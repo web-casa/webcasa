@@ -1,0 +1,103 @@
+# Local
+.DS_Store
+*.local
+*.log*
+
+# Local dev-instance data dirs (encryption keys, auth secrets, tokens) --
+# created ad-hoc for manual testing, e.g. temps_data_pgstat_wt, temps_data_*
+temps_data
+temps_data_*
+
+# Dist
+node_modules
+dist/
+
+# IDE
+.vscode/*
+!.vscode/extensions.json
+.idea
+.vscode
+.claude
+.*-mcp
+.classpath
+.project
+.settings/
+target
+target2
+/ai
+
+.cargo/config.toml
+*.crt
+*.key
+
+target_old
+
+*.mp4
+*.rec
+
+.env
+.env.local
+/secrets/
+
+# Promptfoo eval results may contain project metadata and AI transcripts.
+.promptfoo/
+promptfoo.db
+promptfoo-output/
+
+# Content / blog drafts
+content/
+
+__pycache__
+
+.claude
+.agents/*
+!.agents/skills
+.agents/skills/*
+# First-party contributor-facing dev skills that ship with the repo (for
+# Claude Code / Codex / etc.) live here and are tracked; everything else
+# under .agents (personal marketplace-installed skills) stays ignored.
+!.agents/skills/start-temps
+!.agents/skills/temps-design-system
+!.agents/skills/start-temps-cluster
+!.agents/skills/temps-add-migration-and-entity
+!.agents/skills/temps-add-handler
+!.agents/skills/temps-add-plugin
+!.agents/skills/temps-split-module
+skills-lock.json
+
+# MaxMind GeoLite2 databases — do not commit local copies.
+# The dev cluster reads this from /workspace/GeoLite2-City.mmdb (i.e. the
+# repo root) via the bind mount. Copy from ~/.temps/ once.
+# The only committed copies are the ones shipped in the images (see NOTICE).
+GeoLite2-*.mmdb
+!/crates/temps-cli/GeoLite2-City.mmdb
+!/crates/temps-cli/GeoLite2-ASN.mmdb
+
+.next
+
+# Stray build artifacts dropped at repo root from local cross-builds
+# (e.g. `cargo build --target x86_64-unknown-linux-gnu` copied here).
+# These are 250+ MB binaries that should never be committed.
+/temps-new
+/temps-old
+
+# Private telemetry dashboard — visualizes the anonymous product-telemetry
+# data. The ingest API + schema (telemetry-api/) stay PUBLIC for transparency,
+# but the dashboard contains internal business judgment (which metrics we watch,
+# what "good" looks like) and must NOT be open-sourced. See telemetry-api/ for
+# the public, auditable side.
+/telemetry-dashboard/
+
+# CI compose-security prebuilt-binary pipeline
+ci-prebuilt/
+ci-build-cache/
+
+# CI compose-security prebuilt-binary pipeline
+ci-prebuilt/
+ci-build-cache/
+
+# Verified SDK release artifacts (never source files).
+/sdk-artifacts/
+
+# claude plugin eval output (transcripts, reports)
+evals/results/

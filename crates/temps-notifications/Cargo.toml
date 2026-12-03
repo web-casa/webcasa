@@ -1,0 +1,40 @@
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[package]
+name = "temps-notifications"
+version.workspace = true
+edition.workspace = true
+description = "Notification providers (email, Slack, webhook), alert routing, weekly digests and vulnerability notifications"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+temps-authz = { path = "../temps-authz" }
+temps-core = { path = "../temps-core" }
+temps-entities = { path = "../temps-entities" }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sea-orm = { workspace = true }
+async-trait = { workspace = true }
+lettre = { workspace = true }
+reqwest = { workspace = true }
+chrono = { workspace = true }
+utoipa = { workspace = true, features = ["chrono"] }
+uuid = { workspace = true }
+axum = { workspace = true }
+tracing = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+testcontainers = { workspace = true }
+tower = { workspace = true }
+wiremock = { workspace = true }
+sea-orm-migration = { workspace = true }
+temps-migrations = { path = "../temps-migrations" }
+
+[lints]
+workspace = true

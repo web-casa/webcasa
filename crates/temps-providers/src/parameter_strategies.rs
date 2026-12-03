@@ -1,0 +1,1583 @@
+// SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+use crate::externalsvc::{
+    is_empty_parameter_value as is_empty_value,
+    mariadb::{validate_immutable_mariadb_image, MariaDbSizeProfile, MARIADB_DEFAULT_IMAGE},
+    ServiceResourceLimits,
+};
+use serde_json::{json, Value as JsonValue};
+use std::collections::HashMap;
+
+// ─────────────────────────────────────────────────────────────────────
+// Credential validators (defense in depth)
+//
+// These guard the boundary between user-supplied input and the bash
+// scripts + psql `-d`/`-U` invocations that postgres_cluster.rs and
+// services.rs build. The actual scripts use parameter binding where
+// they can, but two paths are unsafe by design:
+//
+//   1. `node_command` interpolates `${POSTGRES_USER}` and
+//      `${POSTGRES_PASSWORD}` into a SQL heredoc via shell variable
+//      expansion. A password containing `'` breaks the SQL; a crafted
+//      password ("'; ALTER ROLE postgres SUPERUSER PASSWORD 'pwn'; --")
+//      injects DDL.
+//   2. `enable_cluster_wal_archiving` calls `psql -d <database>`.
+//      libpq treats `-d` values containing `=` as a connstring (not a
+//      database name), so `database = "host=evil.com user=postgres"`
+//      is a connection redirect.
+//
+// The cleanest fix would be parameter binding everywhere. That's a
+// bigger refactor; this validator is the wide net that catches the
+// payloads that exploit those holes today.
+// ─────────────────────────────────────────────────────────────────────
+
+/// Match a Postgres SQL identifier: starts with letter/underscore, then
+/// letters/digits/underscores, max 63 bytes (Postgres `NAMEDATALEN-1`).
+/// Deliberately stricter than what Postgres accepts (no quoting, no
+/// dots, no `=`) so we never have to worry about libpq parsing the
+/// value as a connstring or the bash scripts breaking on edge cases.
+fn is_valid_pg_identifier(s: &str) -> bool {
+    if s.is_empty() || s.len() > 63 {
+        return false;
+    }
+    let mut chars = s.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    if !first.is_ascii_alphabetic() && first != '_' {
+        return false;
+    }
+    chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// Reject characters that break the bash heredoc + SQL literal that
+/// `node_command` builds:
+///   - `'` and `\\` would terminate the SQL string literal early
+///   - `\0` is rejected by libpq anyway and corrupts shell strings
+///   - newlines could close a heredoc on certain inputs
+///   - `$` triggers shell expansion inside the bash script
+///
+/// We do allow most printable special characters so users can pick
+/// strong passwords (e.g. `!@#%^&*()_+-=[]{}|:,./?`). Auto-generated
+/// passwords stay base64url-safe so they pass trivially.
+fn is_valid_pg_password(s: &str) -> Result<(), String> {
+    if s.is_empty() {
+        return Err("password cannot be empty".to_string());
+    }
+    if s.len() > 256 {
+        return Err("password too long (max 256 characters)".to_string());
+    }
+    for (i, c) in s.chars().enumerate() {
+        match c {
+            '\'' => return Err(format!("password contains a single quote at position {} — choose a password without ' or \\", i)),
+            '\\' => return Err(format!("password contains a backslash at position {} — choose a password without ' or \\", i)),
+            '\0' => return Err("password contains a null byte".to_string()),
+            '\n' | '\r' => return Err("password contains a newline".to_string()),
+            '$' => return Err(format!("password contains '$' at position {} — disallowed because the cluster startup script uses shell expansion", i)),
+            c if c.is_control() => return Err(format!("password contains control character (U+{:04X}) at position {}", c as u32, i)),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// Strict validator for the `username` and `database` params on
+/// Postgres services (standalone and cluster). See module-level
+/// rationale.
+fn validate_postgres_credentials(params: &HashMap<String, JsonValue>) -> Result<(), String> {
+    // An empty name means "use the default", which `auto_generate_missing` fills.
+    if let Some(JsonValue::String(user)) =
+        params.get("username").filter(|v| !is_empty_value(Some(v)))
+    {
+        if !is_valid_pg_identifier(user) {
+            return Err(format!(
+                "invalid 'username' {:?}: must match ^[A-Za-z_][A-Za-z0-9_]{{0,62}}$ (Postgres identifier rules; we deliberately reject quoted/dotted names to keep the cluster startup script and psql -U safe)",
+                user
+            ));
+        }
+    }
+    if let Some(JsonValue::String(db)) = params.get("database").filter(|v| !is_empty_value(Some(v)))
+    {
+        if !is_valid_pg_identifier(db) {
+            return Err(format!(
+                "invalid 'database' {:?}: must match ^[A-Za-z_][A-Za-z0-9_]{{0,62}}$ — values containing '=' would be parsed by libpq as a connstring, redirecting psql to a different host",
+                db
+            ));
+        }
+    }
+    if let Some(JsonValue::String(pw)) = params.get("password") {
+        // Empty string is a sentinel meaning "auto-generate me later" —
+        // the `auto_generate_missing` step (which runs immediately after
+        // validation) fills it with a `generate_secure_password()` value.
+        // Treating empty as a validation failure here would block the
+        // auto-generate flow that both the UI and the schema documentation
+        // explicitly promise users.
+        if !pw.is_empty() {
+            is_valid_pg_password(pw).map_err(|reason| format!("invalid 'password': {}", reason))?;
+        }
+    }
+    Ok(())
+}
+
+fn is_valid_mariadb_identifier(s: &str) -> bool {
+    if s.is_empty() || s.len() > 63 {
+        return false;
+    }
+    let mut chars = s.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    if !first.is_ascii_alphabetic() && first != '_' {
+        return false;
+    }
+    chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+fn validate_mariadb_password(label: &str, s: &str) -> Result<(), String> {
+    if s.is_empty() {
+        return Ok(());
+    }
+    if s.len() < 8 {
+        return Err(format!("{} must be at least 8 characters", label));
+    }
+    if s.len() > 256 {
+        return Err(format!("{} too long (max 256 characters)", label));
+    }
+    for (i, c) in s.chars().enumerate() {
+        match c {
+            '\'' => {
+                return Err(format!(
+                    "{} contains a single quote at position {}",
+                    label, i
+                ))
+            }
+            '\\' => return Err(format!("{} contains a backslash at position {}", label, i)),
+            '\0' => return Err(format!("{} contains a null byte", label)),
+            '\n' | '\r' => return Err(format!("{} contains a newline", label)),
+            c if c.is_control() => {
+                return Err(format!(
+                    "{} contains control character (U+{:04X}) at position {}",
+                    label, c as u32, i
+                ))
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+fn validate_mariadb_credentials(params: &HashMap<String, JsonValue>) -> Result<(), String> {
+    if let Some(JsonValue::String(user)) = params.get("username") {
+        if !user.is_empty() && !is_valid_mariadb_identifier(user) {
+            return Err(format!(
+                "invalid 'username' {:?}: must match ^[A-Za-z_][A-Za-z0-9_]{{0,62}}$",
+                user
+            ));
+        }
+    }
+    if let Some(JsonValue::String(db)) = params.get("database") {
+        if !db.is_empty() && !is_valid_mariadb_identifier(db) {
+            return Err(format!(
+                "invalid 'database' {:?}: must match ^[A-Za-z_][A-Za-z0-9_]{{0,62}}$",
+                db
+            ));
+        }
+    }
+    if let Some(JsonValue::String(pw)) = params.get("password") {
+        validate_mariadb_password("password", pw)?;
+    }
+    if let Some(JsonValue::String(pw)) = params.get("root_password") {
+        validate_mariadb_password("root_password", pw)?;
+    }
+    Ok(())
+}
+
+fn mariadb_size_profile_from_params(
+    params: &HashMap<String, JsonValue>,
+) -> Result<MariaDbSizeProfile, String> {
+    match params.get("size_profile") {
+        value if is_empty_value(value) => Ok(MariaDbSizeProfile::Small),
+        Some(JsonValue::String(profile)) => MariaDbSizeProfile::parse(profile).ok_or_else(|| {
+            format!(
+                "invalid 'size_profile' {:?}: expected one of small, standard, dedicated",
+                profile
+            )
+        }),
+        Some(other) => Err(format!(
+            "invalid 'size_profile' {:?}: expected a string",
+            other
+        )),
+        None => Ok(MariaDbSizeProfile::Small),
+    }
+}
+
+fn validate_service_resource_limits(params: &HashMap<String, JsonValue>) -> Result<(), String> {
+    let Some(resources) = params.get("resources") else {
+        return Ok(());
+    };
+    if resources.is_null() {
+        return Ok(());
+    }
+    let limits: ServiceResourceLimits = serde_json::from_value(resources.clone())
+        .map_err(|e| format!("invalid 'resources' block: {}", e))?;
+    limits
+        .validate()
+        .map_err(|e| format!("invalid 'resources' block: {}", e))
+}
+
+/// Reject a set of internal-only fields that must never arrive from the
+/// client on a create request.
+///
+/// Each key in `forbidden` maps to a field that is populated exclusively by
+/// server-side logic:
+///
+/// - `container_name` — set only by `import_from_container()`.  A client
+///   supplying it could redirect every Docker operation to an existing
+///   container — including another tenant's, since Docker names are global
+///   and predictable (`{service}-{slug}`).  This is an IDOR.
+///
+/// - `metrics_ingest_key` / `metrics_ingest_url` — set only by the internal
+///   `store_and_apply_ingest_key` path when metrics are enabled.  A client
+///   supplying both at creation time makes the RustFS container push OTLP
+///   metrics (with a client-controlled bearer token) to a client-controlled
+///   URL from inside the Docker bridge network — SSRF and metrics-stream
+///   poisoning.
+///
+/// `validate_for_update` already blocks these via its updateable-keys
+/// allowlist; this closes the matching gap on create.
+fn reject_internal_only_keys(
+    params: &HashMap<String, JsonValue>,
+    forbidden: &[&str],
+) -> Result<(), String> {
+    for &key in forbidden {
+        if params.contains_key(key) {
+            return Err(format!(
+                "'{key}' cannot be set by the client — it is assigned internally only"
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn reject_non_loopback_host(params: &HashMap<String, JsonValue>) -> Result<(), String> {
+    let Some(host) = params.get("host").and_then(JsonValue::as_str) else {
+        return Ok(());
+    };
+    if matches!(host, "localhost" | "127.0.0.1" | "::1" | "[::1]") {
+        return Ok(());
+    }
+    Err(format!(
+        "'host' must target the managed service on loopback, got '{host}'"
+    ))
+}
+
+/// Strategy for validating and managing parameters for a specific service type
+pub trait ParameterStrategy: Send + Sync {
+    /// Validate parameters for service creation - ensures all required parameters are present
+    fn validate_for_creation(&self, params: &HashMap<String, JsonValue>) -> Result<(), String>;
+
+    /// Auto-generate missing optional parameters (port, docker_image, etc.)
+    fn auto_generate_missing(&self, params: &mut HashMap<String, JsonValue>) -> Result<(), String>;
+
+    /// Validate parameters for update - ensures only updateable parameters are being changed
+    fn validate_for_update(&self, updates: &HashMap<String, JsonValue>) -> Result<(), String>;
+
+    /// List of parameter keys that can be updated after service creation
+    fn updateable_keys(&self) -> Vec<&'static str>;
+
+    /// List of parameter keys that are read-only after service creation
+    fn readonly_keys(&self) -> Vec<&'static str>;
+
+    /// Merge updates into existing parameters, rejecting any readonly parameter changes
+    fn merge_updates(
+        &self,
+        existing: &mut HashMap<String, JsonValue>,
+        updates: HashMap<String, JsonValue>,
+    ) -> Result<(), String>;
+
+    /// Get JSON schema for this service's parameters (for UI validation)
+    fn get_schema(&self) -> Option<JsonValue>;
+
+    /// Friendly name for error messages
+    fn service_name(&self) -> &'static str;
+}
+
+/// Database name a PostgreSQL service gets when creation does not name one;
+/// the same value the engine's published parameter schema documents.
+pub const POSTGRES_DEFAULT_DATABASE: &str = "postgres";
+/// Username a PostgreSQL service gets when creation does not name one.
+pub const POSTGRES_DEFAULT_USERNAME: &str = "postgres";
+
+/// PostgreSQL parameter strategy
+pub struct PostgresParameterStrategy;
+
+impl ParameterStrategy for PostgresParameterStrategy {
+    fn validate_for_creation(&self, params: &HashMap<String, JsonValue>) -> Result<(), String> {
+        // `server_tls_*` are injected by the control plane from the TLS record
+        // (ADR 093) and never stored with the parameters.
+        reject_internal_only_keys(
+            params,
+            &["container_name", "server_tls_mode", "server_tls_material"],
+        )?;
+        reject_non_loopback_host(params)?;
+        // `database` and `username` default to the documented
+        // `POSTGRES_DEFAULT_DATABASE` / `POSTGRES_DEFAULT_USERNAME`, and the
+        // password is auto-generated, all in `auto_generate_missing`.
+        // When supplied, validate it can't break the cluster startup
+        // script or be parsed as a libpq connstring (see module docs).
+        validate_postgres_credentials(params)?;
+        Ok(())
+    }
+
+    fn auto_generate_missing(&self, params: &mut HashMap<String, JsonValue>) -> Result<(), String> {
+        if is_empty_value(params.get("database")) {
+            params.insert(
+                "database".to_string(),
+                JsonValue::String(POSTGRES_DEFAULT_DATABASE.to_string()),
+            );
+        }
+        if is_empty_value(params.get("username")) {
+            params.insert(
+                "username".to_string(),
+                JsonValue::String(POSTGRES_DEFAULT_USERNAME.to_string()),
+            );
+        }
+
+        // Auto-assign port if not provided
+        if is_empty_value(params.get("port")) {
+            if let Some(port) = find_available_port(5432) {
+                params.insert("port".to_string(), JsonValue::String(port.to_string()));
+            }
+        }
+
+        // Default docker_image if not provided
+        if is_empty_value(params.get("docker_image")) {
+            params.insert(
+                "docker_image".to_string(),
+                JsonValue::String("gotempsh/postgres-walg:18-bookworm".to_string()),
+            );
+        }
+
+        // Auto-generate password if not provided
+        if is_empty_value(params.get("password")) {
+            params.insert(
+                "password".to_string(),
+                JsonValue::String(generate_secure_password()),
+            );
+        }
+
+        Ok(())
+    }
+
+    fn validate_for_update(&self, updates: &HashMap<String, JsonValue>) -> Result<(), String> {
+        for key in updates.keys() {
+            if !self.updateable_keys().contains(&key.as_str()) {
+                return Err(format!(
+                    "Cannot update parameter '{}' for PostgreSQL. Read-only parameters: {}. Updateable parameters: {}",
+                    key,
+                    self.readonly_keys().join(", "),
+                    self.updateable_keys().join(", ")
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    fn updateable_keys(&self) -> Vec<&'static str> {
+        vec!["port", "docker_image", "max_connections", "ssl_mode"]
+    }
+
+    fn readonly_keys(&self) -> Vec<&'static str> {
+        vec!["database", "username", "password", "host"]
+    }
+
+    fn merge_updates(
+        &self,
+        existing: &mut HashMap<String, JsonValue>,
+        updates: HashMap<String, JsonValue>,
+    ) -> Result<(), String> {
+        self.validate_for_update(&updates)?;
+
+        for (key, value) in updates {
+            existing.insert(key, value);
+        }
+        Ok(())
+    }
+
+    fn get_schema(&self) -> Option<JsonValue> {
+        Some(json!({
+            "type": "object",
+            "title": "PostgreSQL Parameters",
+            "required": [],
+            "properties": {
+                "database": {
+                    "type": "string",
+                    "description": "Database name (read-only after creation)",
+                    "example": "myapp_db",
+                    "default": POSTGRES_DEFAULT_DATABASE
+                },
+                "username": {
+                    "type": "string",
+                    "description": "Database user (read-only after creation)",
+                    "example": "postgres",
+                    "default": POSTGRES_DEFAULT_USERNAME
+                },
+                "password": {
+                    "type": "string",
+                    "description": "User password (read-only after creation, auto-generated if not provided)",
+                    "example": "secure_password"
+                },
+                "host": {
+                    "type": "string",
+                    "description": "Host address (read-only after creation)",
+                    "default": "localhost"
+                },
+                "port": {
+                    "type": "integer",
+                    "description": "Port (updateable)",
+                    "default": 5432
+                },
+                "max_connections": {
+                    "type": "integer",
+                    "description": "Maximum connections (updateable)",
+                    "default": 100
+                },
+                "docker_image": {
+                    "type": "string",
+                    "description": "Docker image (updateable, e.g., gotempsh/postgres-walg:18-bookworm)",
+                    "default": "gotempsh/postgres-walg:18-bookworm"
+                }
+            },
+            "readonly": ["database", "username", "password", "host"]
+        }))
+    }
+
+    fn service_name(&self) -> &'static str {
+        "PostgreSQL"
+    }
+}
+
+/// MariaDB parameter strategy
+pub struct MariaDbParameterStrategy;
+
+impl ParameterStrategy for MariaDbParameterStrategy {
+    fn validate_for_creation(&self, params: &HashMap<String, JsonValue>) -> Result<(), String> {
+        reject_internal_only_keys(params, &["container_name"])?;
+        reject_non_loopback_host(params)?;
+        // Absent/empty is fine here -- `auto_generate_missing` (which runs
+        // after this) fills it with `MARIADB_DEFAULT_IMAGE`, the pinned
+        // managed WAL-G image, same as every other optional field on this
+        // strategy. A caller-supplied image, including that default sent
+        // back from the schema, is held to the immutable-digest bar.
+        if let Some(image) = params
+            .get("docker_image")
+            .and_then(JsonValue::as_str)
+            .filter(|image| !image.trim().is_empty())
+        {
+            validate_immutable_mariadb_image(image)?;
+        }
+        validate_mariadb_credentials(params)?;
+        mariadb_size_profile_from_params(params)?;
+        validate_service_resource_limits(params)?;
+        Ok(())
+    }
+
+    fn auto_generate_missing(&self, params: &mut HashMap<String, JsonValue>) -> Result<(), String> {
+        if is_empty_value(params.get("host")) {
+            params.insert(
+                "host".to_string(),
+                JsonValue::String("localhost".to_string()),
+            );
+        }
+
+        if is_empty_value(params.get("database")) {
+            params.insert("database".to_string(), JsonValue::String("app".to_string()));
+        }
+
+        if is_empty_value(params.get("username")) {
+            params.insert("username".to_string(), JsonValue::String("app".to_string()));
+        }
+
+        if is_empty_value(params.get("port")) {
+            if let Some(port) = find_available_port(3306) {
+                params.insert("port".to_string(), JsonValue::String(port.to_string()));
+            }
+        }
+
+        if is_empty_value(params.get("docker_image")) {
+            params.insert(
+                "docker_image".to_string(),
+                JsonValue::String(MARIADB_DEFAULT_IMAGE.to_string()),
+            );
+        }
+
+        let size_profile = mariadb_size_profile_from_params(params)?;
+        if is_empty_value(params.get("size_profile")) {
+            params.insert(
+                "size_profile".to_string(),
+                JsonValue::String(size_profile.as_str().to_string()),
+            );
+        }
+
+        if is_empty_value(params.get("resources")) {
+            let resources = serde_json::to_value(size_profile.default_resource_limits())
+                .map_err(|e| format!("failed to serialize MariaDB default resources: {}", e))?;
+            params.insert("resources".to_string(), resources);
+        }
+
+        if is_empty_value(params.get("password")) {
+            params.insert(
+                "password".to_string(),
+                JsonValue::String(generate_secure_password()),
+            );
+        }
+
+        if is_empty_value(params.get("root_password")) {
+            params.insert(
+                "root_password".to_string(),
+                JsonValue::String(generate_secure_password()),
+            );
+        }
+
+        Ok(())
+    }
+
+    fn validate_for_update(&self, updates: &HashMap<String, JsonValue>) -> Result<(), String> {
+        for key in updates.keys() {
+            if !self.updateable_keys().contains(&key.as_str()) {
+                return Err(format!(
+                    "Cannot update parameter '{}' for MariaDB. Read-only parameters: {}. Updateable parameters: {}",
+                    key,
+                    self.readonly_keys().join(", "),
+                    self.updateable_keys().join(", ")
+                ));
+            }
+        }
+        if let Some(image) = updates.get("docker_image") {
+            let image = image.as_str().ok_or_else(|| {
+                "MariaDB docker_image must be a string containing an immutable digest".to_string()
+            })?;
+            validate_immutable_mariadb_image(image)?;
+        }
+        Ok(())
+    }
+
+    fn updateable_keys(&self) -> Vec<&'static str> {
+        vec!["port", "docker_image"]
+    }
+
+    fn readonly_keys(&self) -> Vec<&'static str> {
+        vec![
+            "host",
+            "database",
+            "username",
+            "password",
+            "root_password",
+            "size_profile",
+            "resources",
+        ]
+    }
+
+    fn merge_updates(
+        &self,
+        existing: &mut HashMap<String, JsonValue>,
+        updates: HashMap<String, JsonValue>,
+    ) -> Result<(), String> {
+        self.validate_for_update(&updates)?;
+
+        for (key, value) in updates {
+            existing.insert(key, value);
+        }
+        Ok(())
+    }
+
+    fn get_schema(&self) -> Option<JsonValue> {
+        Some(json!({
+            "type": "object",
+            "title": "MariaDB Parameters",
+            "properties": {
+                "database": {
+                    "type": "string",
+                    "description": "Initial database name (read-only after creation)",
+                    "default": "app"
+                },
+                "username": {
+                    "type": "string",
+                    "description": "Application database user (read-only after creation)",
+                    "default": "app"
+                },
+                "password": {
+                    "type": "string",
+                    "description": "Application user password (read-only after creation, auto-generated if not provided)",
+                    "example": "secure_password"
+                },
+                "root_password": {
+                    "type": "string",
+                    "description": "Root password used by Temps for provisioning (read-only after creation, auto-generated if not provided)",
+                    "example": "secure_root_password"
+                },
+                "host": {
+                    "type": "string",
+                    "description": "Host address (read-only after creation)",
+                    "default": "localhost"
+                },
+                "port": {
+                    "type": "integer",
+                    "description": "Port (updateable)",
+                    "default": 3306
+                },
+                "docker_image": {
+                    "type": "string",
+                    "description": "MariaDB image (updateable), an immutable repository@sha256:<64-hex-digest> reference. Defaults to the managed MariaDB 11.4 image with WAL-G, which supports logical and physical backups and continuous archiving.",
+                    "default": MARIADB_DEFAULT_IMAGE
+                },
+                "size_profile": {
+                    "type": "string",
+                    "description": "Managed MariaDB resource/tuning profile. A MariaDB service is shared; linked projects get separate databases inside it.",
+                    "default": "small",
+                    "enum": ["small", "standard", "dedicated"]
+                }
+            },
+            "required": ["docker_image"],
+            "readonly": ["host", "database", "username", "password", "root_password", "size_profile", "resources"]
+        }))
+    }
+
+    fn service_name(&self) -> &'static str {
+        "MariaDB"
+    }
+}
+
+/// Redis parameter strategy
+pub struct RedisParameterStrategy;
+
+impl ParameterStrategy for RedisParameterStrategy {
+    fn validate_for_creation(&self, params: &HashMap<String, JsonValue>) -> Result<(), String> {
+        reject_internal_only_keys(params, &["container_name"])?;
+        reject_non_loopback_host(params)?;
+        // Redis doesn't require parameters for creation
+        Ok(())
+    }
+
+    fn auto_generate_missing(&self, params: &mut HashMap<String, JsonValue>) -> Result<(), String> {
+        // Auto-assign port if not provided
+        if is_empty_value(params.get("port")) {
+            if let Some(port) = find_available_port(6379) {
+                params.insert("port".to_string(), JsonValue::String(port.to_string()));
+            }
+        }
+
+        // Default docker_image if not provided
+        if is_empty_value(params.get("docker_image")) {
+            params.insert(
+                "docker_image".to_string(),
+                JsonValue::String(crate::externalsvc::redis::DEFAULT_REDIS_IMAGE.to_string()),
+            );
+        }
+
+        Ok(())
+    }
+
+    fn validate_for_update(&self, updates: &HashMap<String, JsonValue>) -> Result<(), String> {
+        for key in updates.keys() {
+            if !self.updateable_keys().contains(&key.as_str()) {
+                return Err(format!(
+                    "Cannot update parameter '{}' for Redis. Read-only parameters: {}. Updateable parameters: {}",
+                    key,
+                    self.readonly_keys().join(", "),
+                    self.updateable_keys().join(", ")
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    fn updateable_keys(&self) -> Vec<&'static str> {
+        vec!["port", "docker_image"]
+    }
+
+    fn readonly_keys(&self) -> Vec<&'static str> {
+        vec!["password"]
+    }
+
+    fn merge_updates(
+        &self,
+        existing: &mut HashMap<String, JsonValue>,
+        updates: HashMap<String, JsonValue>,
+    ) -> Result<(), String> {
+        self.validate_for_update(&updates)?;
+
+        for (key, value) in updates {
+            existing.insert(key, value);
+        }
+        Ok(())
+    }
+
+    fn get_schema(&self) -> Option<JsonValue> {
+        Some(json!({
+            "type": "object",
+            "title": "Redis Parameters",
+            "properties": {
+                "password": {
+                    "type": "string",
+                    "description": "Redis password (read-only after creation)",
+                    "example": "secure_password"
+                },
+                "port": {
+                    "type": "integer",
+                    "description": "Port (updateable)",
+                    "default": 6379
+                },
+                "docker_image": {
+                    "type": "string",
+                    "description": format!(
+                        "Docker image (updateable, e.g., {})",
+                        crate::externalsvc::redis::DEFAULT_REDIS_IMAGE
+                    ),
+                    "default": crate::externalsvc::redis::DEFAULT_REDIS_IMAGE
+                }
+            },
+            "readonly": ["password"]
+        }))
+    }
+
+    fn service_name(&self) -> &'static str {
+        "Redis"
+    }
+}
+
+/// MongoDB parameter strategy
+pub struct MongodbParameterStrategy;
+
+impl ParameterStrategy for MongodbParameterStrategy {
+    fn validate_for_creation(&self, params: &HashMap<String, JsonValue>) -> Result<(), String> {
+        reject_internal_only_keys(params, &["container_name"])?;
+        reject_non_loopback_host(params)?;
+        if !params.contains_key("database") || is_empty_value(params.get("database")) {
+            return Err("'database' is required for MongoDB".to_string());
+        }
+        if !params.contains_key("username") || is_empty_value(params.get("username")) {
+            return Err("'username' is required for MongoDB".to_string());
+        }
+        // Password is optional - will be auto-generated if not provided
+        Ok(())
+    }
+
+    fn auto_generate_missing(&self, params: &mut HashMap<String, JsonValue>) -> Result<(), String> {
+        // Auto-assign port if not provided
+        if is_empty_value(params.get("port")) {
+            if let Some(port) = find_available_port(27017) {
+                params.insert("port".to_string(), JsonValue::String(port.to_string()));
+            }
+        }
+
+        // Default docker_image if not provided
+        if is_empty_value(params.get("docker_image")) {
+            params.insert(
+                "docker_image".to_string(),
+                JsonValue::String("mongo:latest".to_string()),
+            );
+        }
+
+        // Auto-generate password if not provided
+        if is_empty_value(params.get("password")) {
+            params.insert(
+                "password".to_string(),
+                JsonValue::String(generate_secure_password()),
+            );
+        }
+
+        Ok(())
+    }
+
+    fn validate_for_update(&self, updates: &HashMap<String, JsonValue>) -> Result<(), String> {
+        for key in updates.keys() {
+            if !self.updateable_keys().contains(&key.as_str()) {
+                return Err(format!(
+                    "Cannot update parameter '{}' for MongoDB. Read-only parameters: {}. Updateable parameters: {}",
+                    key,
+                    self.readonly_keys().join(", "),
+                    self.updateable_keys().join(", ")
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    fn updateable_keys(&self) -> Vec<&'static str> {
+        vec!["port", "docker_image", "replica_set"]
+    }
+
+    fn readonly_keys(&self) -> Vec<&'static str> {
+        vec!["database", "username", "password"]
+    }
+
+    fn merge_updates(
+        &self,
+        existing: &mut HashMap<String, JsonValue>,
+        updates: HashMap<String, JsonValue>,
+    ) -> Result<(), String> {
+        self.validate_for_update(&updates)?;
+
+        // replica_set is one-way: a standalone (None or empty) can be promoted
+        // to a replica set, but unsetting or renaming an existing one would
+        // strand the keyfile and orphan the local.system.replset config.
+        if let Some(new_rs) = updates.get("replica_set") {
+            let new_name = new_rs.as_str().unwrap_or("").trim();
+            let existing_name = existing
+                .get("replica_set")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim();
+            if !existing_name.is_empty() && new_name != existing_name {
+                return Err(format!(
+                    "Cannot change 'replica_set' from '{}' to '{}': renaming or unsetting an existing replica set is not supported",
+                    existing_name, new_name
+                ));
+            }
+        }
+
+        for (key, value) in updates {
+            existing.insert(key, value);
+        }
+        Ok(())
+    }
+
+    fn get_schema(&self) -> Option<JsonValue> {
+        Some(json!({
+            "type": "object",
+            "title": "MongoDB Parameters",
+            "required": ["database", "username"],
+            "properties": {
+                "database": {
+                    "type": "string",
+                    "description": "Database name (read-only after creation)",
+                    "example": "myapp_db"
+                },
+                "username": {
+                    "type": "string",
+                    "description": "Database user (read-only after creation)",
+                    "example": "mongoadmin"
+                },
+                "password": {
+                    "type": "string",
+                    "description": "User password (read-only after creation, auto-generated if not provided)",
+                    "example": "secure_password"
+                },
+                "port": {
+                    "type": "integer",
+                    "description": "Port (updateable)",
+                    "default": 27017
+                },
+                "docker_image": {
+                    "type": "string",
+                    "description": "Docker image (updateable, e.g., mongo:latest)",
+                    "default": "mongo:latest"
+                }
+            },
+            "readonly": ["database", "username", "password"]
+        }))
+    }
+
+    fn service_name(&self) -> &'static str {
+        "MongoDB"
+    }
+}
+
+/// Helper: Get strategy for a service type
+pub fn get_strategy(service_type: &str) -> Option<Box<dyn ParameterStrategy>> {
+    match service_type {
+        "mariadb" => Some(Box::new(MariaDbParameterStrategy)),
+        "postgres" => Some(Box::new(PostgresParameterStrategy)),
+        "redis" => Some(Box::new(RedisParameterStrategy)),
+        "mongodb" => Some(Box::new(MongodbParameterStrategy)),
+        // KV service uses Redis backend
+        "kv" => Some(Box::new(RedisParameterStrategy)),
+        _ => None,
+    }
+}
+
+// ============= Helper Functions =============
+
+use crate::externalsvc::port_util::find_available_port;
+
+fn generate_secure_password() -> String {
+    use rand::RngExt;
+    let mut rng = rand::rng();
+    // Charset must be a subset of what `is_valid_pg_password` accepts.
+    // `$` is intentionally excluded because the cluster startup script
+    // uses shell expansion on env-injected passwords — see the matching
+    // rule in `is_valid_pg_password`. Including it caused ~35% of
+    // auto-generated passwords to fail their own validation.
+    let charset: &[u8] =
+        b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#%^&*_-+=";
+    (0..32)
+        .map(|_| charset[rng.random_range(0..charset.len())] as char)
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_postgres_readonly_parameters() {
+        let strategy = PostgresParameterStrategy;
+        assert!(strategy.readonly_keys().contains(&"database"));
+        assert!(strategy.readonly_keys().contains(&"username"));
+        assert!(strategy.readonly_keys().contains(&"password"));
+        assert!(strategy.readonly_keys().contains(&"host"));
+    }
+
+    #[test]
+    fn test_postgres_updateable_parameters() {
+        let strategy = PostgresParameterStrategy;
+        assert!(strategy.updateable_keys().contains(&"docker_image"));
+        assert!(strategy.updateable_keys().contains(&"port"));
+        assert!(strategy.updateable_keys().contains(&"max_connections"));
+        assert!(strategy.updateable_keys().contains(&"ssl_mode"));
+    }
+
+    /// ADR 093: the TLS mode and certificate are injected by the control
+    /// plane; a client can neither create nor update them as parameters, so
+    /// they can never land in the stored parameter blob.
+    #[test]
+    fn test_postgres_rejects_client_supplied_server_tls_parameters() {
+        let strategy = PostgresParameterStrategy;
+        for key in ["server_tls_mode", "server_tls_material"] {
+            let params = HashMap::from([
+                ("database".to_string(), JsonValue::String("app".into())),
+                ("username".to_string(), JsonValue::String("app".into())),
+                (key.to_string(), JsonValue::String("available".into())),
+            ]);
+            let err = strategy.validate_for_creation(&params).unwrap_err();
+            assert!(err.contains(key), "{err}");
+            let updates = HashMap::from([(key.to_string(), JsonValue::String("off".into()))]);
+            assert!(strategy.validate_for_update(&updates).is_err());
+        }
+    }
+
+    /// The published schema documents `postgres` as the default database and
+    /// username; creation without them must apply those defaults, not refuse.
+    #[test]
+    fn test_postgres_creation_applies_documented_database_and_username_defaults() {
+        let strategy = PostgresParameterStrategy;
+        for mut params in [
+            HashMap::new(),
+            HashMap::from([
+                ("database".to_string(), JsonValue::String(String::new())),
+                ("username".to_string(), JsonValue::Null),
+            ]),
+        ] {
+            strategy
+                .validate_for_creation(&params)
+                .expect("database and username are optional at creation");
+            strategy.auto_generate_missing(&mut params).unwrap();
+            assert_eq!(params["database"], JsonValue::String("postgres".into()));
+            assert_eq!(params["username"], JsonValue::String("postgres".into()));
+        }
+        let schema = strategy.get_schema().unwrap();
+        assert_eq!(schema["required"], serde_json::json!([]));
+        assert_eq!(schema["properties"]["database"]["default"], "postgres");
+        assert_eq!(schema["properties"]["username"]["default"], "postgres");
+    }
+
+    #[test]
+    fn test_postgres_creation_keeps_explicit_database_and_username() {
+        let strategy = PostgresParameterStrategy;
+        let mut params = HashMap::from([
+            ("database".to_string(), JsonValue::String("app".into())),
+            ("username".to_string(), JsonValue::String("app_user".into())),
+        ]);
+        strategy.validate_for_creation(&params).unwrap();
+        strategy.auto_generate_missing(&mut params).unwrap();
+        assert_eq!(params["database"], JsonValue::String("app".into()));
+        assert_eq!(params["username"], JsonValue::String("app_user".into()));
+
+        let bad = HashMap::from([("database".to_string(), JsonValue::String("a=b".into()))]);
+        assert!(strategy.validate_for_creation(&bad).is_err());
+    }
+
+    #[test]
+    fn test_postgres_rejects_readonly_update() {
+        let strategy = PostgresParameterStrategy;
+        let mut updates = HashMap::new();
+        updates.insert(
+            "username".to_string(),
+            JsonValue::String("newuser".to_string()),
+        );
+
+        let result = strategy.validate_for_update(&updates);
+        assert!(result.is_err());
+        assert!(result
+            .unwrap_err()
+            .contains("Cannot update parameter 'username'"));
+    }
+
+    #[test]
+    fn test_postgres_allows_updateable_parameters() {
+        let strategy = PostgresParameterStrategy;
+        let mut updates = HashMap::new();
+        updates.insert(
+            "docker_image".to_string(),
+            JsonValue::String("gotempsh/postgres-walg:18-bookworm".to_string()),
+        );
+        updates.insert("port".to_string(), JsonValue::String("5433".to_string()));
+
+        let result = strategy.validate_for_update(&updates);
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn test_redis_readonly_password() {
+        let strategy = RedisParameterStrategy;
+        let mut updates = HashMap::new();
+        updates.insert(
+            "password".to_string(),
+            JsonValue::String("newpass".to_string()),
+        );
+
+        let result = strategy.validate_for_update(&updates);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_redis_updateable_docker_image() {
+        let strategy = RedisParameterStrategy;
+        let mut updates = HashMap::new();
+        updates.insert(
+            "docker_image".to_string(),
+            JsonValue::String("gotempsh/redis-walg:8-bookworm".to_string()),
+        );
+
+        let result = strategy.validate_for_update(&updates);
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn test_mariadb_generates_defaults() {
+        let strategy = MariaDbParameterStrategy;
+        let mut params = HashMap::new();
+        let image = "ghcr.io/gotempsh/mariadb-walg@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        params.insert(
+            "docker_image".to_string(),
+            JsonValue::String(image.to_string()),
+        );
+
+        strategy
+            .validate_for_creation(&params)
+            .expect("digest-pinned MariaDB image is accepted");
+        strategy
+            .auto_generate_missing(&mut params)
+            .expect("defaults should generate");
+
+        assert_eq!(
+            params.get("database"),
+            Some(&JsonValue::String("app".to_string()))
+        );
+        assert_eq!(
+            params.get("username"),
+            Some(&JsonValue::String("app".to_string()))
+        );
+        assert_eq!(
+            params.get("docker_image"),
+            Some(&JsonValue::String(image.to_string()))
+        );
+        assert_eq!(
+            params.get("size_profile"),
+            Some(&JsonValue::String("small".to_string()))
+        );
+        let resources: ServiceResourceLimits = serde_json::from_value(
+            params
+                .get("resources")
+                .expect("MariaDB defaults should include resource limits")
+                .clone(),
+        )
+        .expect("default MariaDB resources should deserialize");
+        assert_eq!(resources.memory_mb, Some(512));
+        assert_eq!(resources.memory_swap_mb, Some(768));
+        assert_eq!(resources.nano_cpus, Some(750_000_000));
+        assert!(params.get("password").and_then(|v| v.as_str()).is_some());
+        assert!(params
+            .get("root_password")
+            .and_then(|v| v.as_str())
+            .is_some());
+    }
+
+    #[test]
+    fn test_mariadb_missing_image_defaults_instead_of_failing() {
+        // A caller who names no image at all gets the pinned
+        // MARIADB_DEFAULT_IMAGE from auto_generate_missing -- creation must
+        // not require every caller to already know about WAL-G pinning.
+        let strategy = MariaDbParameterStrategy;
+        let mut params = HashMap::new();
+        strategy
+            .validate_for_creation(&params)
+            .expect("missing image defers to auto_generate_missing, not an error");
+        strategy
+            .auto_generate_missing(&mut params)
+            .expect("defaults should generate");
+        assert_eq!(
+            params.get("docker_image"),
+            Some(&JsonValue::String(MARIADB_DEFAULT_IMAGE.to_string()))
+        );
+    }
+
+    /// A client that fills in the schema's advertised default and sends it
+    /// back, as the console and CLI do, is accepted: the default is pinned.
+    #[test]
+    fn test_mariadb_accepts_the_advertised_default_image() {
+        let strategy = MariaDbParameterStrategy;
+        let schema = strategy.get_schema().expect("a MariaDB schema");
+        let advertised = schema["properties"]["docker_image"]["default"]
+            .as_str()
+            .expect("an advertised default image")
+            .to_string();
+        assert_eq!(advertised, MARIADB_DEFAULT_IMAGE);
+        let params = HashMap::from([("docker_image".to_string(), JsonValue::String(advertised))]);
+        strategy
+            .validate_for_creation(&params)
+            .expect("the advertised default must be accepted");
+    }
+
+    #[test]
+    fn test_mariadb_rejects_explicit_mutable_image() {
+        // A caller who *does* name an image is still held to the immutable
+        // bar -- only our own known-safe default is exempt.
+        let strategy = MariaDbParameterStrategy;
+        let params = HashMap::from([(
+            "docker_image".to_string(),
+            JsonValue::String("ghcr.io/gotempsh/mariadb-walg:11.4".to_string()),
+        )]);
+        let mutable = strategy
+            .validate_for_creation(&params)
+            .expect_err("mutable image tag must fail closed");
+        assert!(mutable.contains("must be immutable"));
+    }
+
+    #[test]
+    fn test_mariadb_rejects_readonly_update() {
+        let strategy = MariaDbParameterStrategy;
+        let mut updates = HashMap::new();
+        updates.insert(
+            "root_password".to_string(),
+            JsonValue::String("new-secure-password".to_string()),
+        );
+
+        let result = strategy.validate_for_update(&updates);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_mariadb_rejects_invalid_size_profile() {
+        let strategy = MariaDbParameterStrategy;
+        let mut params = HashMap::new();
+        params.insert(
+            "size_profile".to_string(),
+            JsonValue::String("oversized".to_string()),
+        );
+
+        let result = strategy.validate_for_creation(&params);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_mongodb_updateable_docker_image() {
+        let strategy = MongodbParameterStrategy;
+        let mut updates = HashMap::new();
+        updates.insert(
+            "docker_image".to_string(),
+            JsonValue::String("mongo:9.0".to_string()),
+        );
+
+        let result = strategy.validate_for_update(&updates);
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn test_mongodb_validation_requires_database() {
+        let strategy = MongodbParameterStrategy;
+        let params = HashMap::new();
+
+        let result = strategy.validate_for_creation(&params);
+        assert!(result.is_err());
+        assert!(result.unwrap_err().contains("database"));
+    }
+
+    #[test]
+    fn test_merge_updates_rejects_readonly() {
+        let strategy = PostgresParameterStrategy;
+        let mut existing = HashMap::new();
+        existing.insert(
+            "database".to_string(),
+            JsonValue::String("mydb".to_string()),
+        );
+        existing.insert(
+            "username".to_string(),
+            JsonValue::String("user".to_string()),
+        );
+
+        let mut updates = HashMap::new();
+        updates.insert(
+            "username".to_string(),
+            JsonValue::String("newuser".to_string()),
+        );
+
+        let result = strategy.merge_updates(&mut existing, updates);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_merge_updates_allows_updateable() {
+        let strategy = PostgresParameterStrategy;
+        let mut existing = HashMap::new();
+        existing.insert(
+            "docker_image".to_string(),
+            JsonValue::String("gotempsh/postgres-walg:17-bookworm".to_string()),
+        );
+
+        let mut updates = HashMap::new();
+        updates.insert(
+            "docker_image".to_string(),
+            JsonValue::String("gotempsh/postgres-walg:18-bookworm".to_string()),
+        );
+
+        let result = strategy.merge_updates(&mut existing, updates);
+        assert!(result.is_ok());
+        assert_eq!(
+            existing.get("docker_image").and_then(|v| v.as_str()),
+            Some("gotempsh/postgres-walg:18-bookworm")
+        );
+    }
+
+    // ─── credential validators ─────────────────────────────────────
+
+    fn pg_params(user: &str, db: &str, password: Option<&str>) -> HashMap<String, JsonValue> {
+        let mut p = HashMap::new();
+        p.insert("username".to_string(), JsonValue::String(user.to_string()));
+        p.insert("database".to_string(), JsonValue::String(db.to_string()));
+        if let Some(pw) = password {
+            p.insert("password".to_string(), JsonValue::String(pw.to_string()));
+        }
+        p
+    }
+
+    #[test]
+    fn pg_identifier_accepts_normal_names() {
+        for ok in ["postgres", "my_app", "Foo", "_underscore", "x", "a1b2c3"] {
+            assert!(is_valid_pg_identifier(ok), "{ok} should be valid");
+        }
+    }
+
+    #[test]
+    fn pg_identifier_rejects_dangerous_chars() {
+        for bad in [
+            "",
+            "1starts_with_digit",
+            "has space",
+            "has-dash",
+            "has.dot",
+            "has=equals", // libpq would parse as connstring
+            "has;semi",
+            "has'quote",
+            "has\"quote",
+            "drop table foo",
+            "host=evil.com user=postgres",
+        ] {
+            assert!(!is_valid_pg_identifier(bad), "{bad:?} should be rejected");
+        }
+    }
+
+    #[test]
+    fn pg_identifier_rejects_too_long() {
+        let too_long = "a".repeat(64);
+        assert!(!is_valid_pg_identifier(&too_long));
+        let just_right = "a".repeat(63);
+        assert!(is_valid_pg_identifier(&just_right));
+    }
+
+    #[test]
+    fn pg_password_accepts_strong_passwords() {
+        for ok in [
+            "p@ssw0rd!",
+            "Tr0ub4dor&3",
+            "correct horse battery staple",
+            "AbCdEf123!@#%^&*()-+=[]{}|:,.<>/?~`",
+            "πιοθβ", // unicode is fine
+        ] {
+            assert!(
+                is_valid_pg_password(ok).is_ok(),
+                "{ok:?} should be accepted, got {:?}",
+                is_valid_pg_password(ok)
+            );
+        }
+    }
+
+    #[test]
+    fn pg_password_rejects_sql_injection_payloads() {
+        for bad in [
+            "",
+            "has'quote",
+            "has\\backslash",
+            "has\nnewline",
+            "has\0null",
+            "has$dollar",
+            "'; DROP TABLE pg_authid; --",
+            "x'; ALTER ROLE postgres SUPERUSER PASSWORD 'pwn'; --",
+        ] {
+            assert!(
+                is_valid_pg_password(bad).is_err(),
+                "{bad:?} should be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn validate_credentials_accepts_clean_input() {
+        let ok = pg_params("postgres", "myapp", Some("safe_password_123!"));
+        assert!(validate_postgres_credentials(&ok).is_ok());
+    }
+
+    #[test]
+    fn validate_credentials_rejects_libpq_redirect_in_database() {
+        // psql -d "host=evil.com user=postgres" → libpq parses as connstring
+        let bad = pg_params("postgres", "host=evil.com user=postgres", None);
+        let err = validate_postgres_credentials(&bad).unwrap_err();
+        assert!(err.contains("database"), "got: {err}");
+    }
+
+    #[test]
+    fn validate_credentials_rejects_sql_injection_in_password() {
+        let bad = pg_params(
+            "postgres",
+            "myapp",
+            Some("x'; ALTER ROLE postgres SUPERUSER PASSWORD 'pwn'; --"),
+        );
+        let err = validate_postgres_credentials(&bad).unwrap_err();
+        assert!(err.contains("password"), "got: {err}");
+    }
+
+    #[test]
+    fn validate_credentials_rejects_quoted_username() {
+        let bad = pg_params("evil\"user", "myapp", None);
+        let err = validate_postgres_credentials(&bad).unwrap_err();
+        assert!(err.contains("username"), "got: {err}");
+    }
+
+    #[test]
+    fn postgres_strategy_full_creation_validation() {
+        // End-to-end: validate_for_creation must fail on a bad password
+        // even when database+username are otherwise fine.
+        let strategy = PostgresParameterStrategy;
+        let bad = pg_params("postgres", "myapp", Some("with'quote"));
+        assert!(strategy.validate_for_creation(&bad).is_err());
+
+        let ok = pg_params("postgres", "myapp", Some("strong_password_456!"));
+        assert!(strategy.validate_for_creation(&ok).is_ok());
+    }
+
+    // ─── container_name IDOR guard ─────────────────────────────────────
+    //
+    // `container_name` is internal-only (set by `import_from_container()`).
+    // A client including it in a create request could redirect every Docker
+    // operation to an existing container — including a different tenant's,
+    // since Docker names are global and predictable (`{service}-{slug}`).
+    // These tests confirm that every strategy's `validate_for_creation`
+    // rejects the field before anything is persisted.
+
+    #[test]
+    fn postgres_rejects_client_supplied_container_name() {
+        let strategy = PostgresParameterStrategy;
+        let mut params = HashMap::new();
+        params.insert(
+            "database".to_string(),
+            JsonValue::String("mydb".to_string()),
+        );
+        params.insert(
+            "username".to_string(),
+            JsonValue::String("user".to_string()),
+        );
+        params.insert(
+            "container_name".to_string(),
+            JsonValue::String("postgres-victim-slug".to_string()),
+        );
+        let err = strategy.validate_for_creation(&params).unwrap_err();
+        assert!(
+            err.contains("container_name"),
+            "error should mention 'container_name', got: {err}"
+        );
+    }
+
+    #[test]
+    fn mariadb_rejects_client_supplied_container_name() {
+        let strategy = MariaDbParameterStrategy;
+        let mut params = HashMap::new();
+        params.insert(
+            "container_name".to_string(),
+            JsonValue::String("mariadb-victim-slug".to_string()),
+        );
+        let err = strategy.validate_for_creation(&params).unwrap_err();
+        assert!(
+            err.contains("container_name"),
+            "error should mention 'container_name', got: {err}"
+        );
+    }
+
+    #[test]
+    fn redis_rejects_client_supplied_container_name() {
+        let strategy = RedisParameterStrategy;
+        let mut params = HashMap::new();
+        params.insert(
+            "container_name".to_string(),
+            JsonValue::String("redis-victim-slug".to_string()),
+        );
+        let err = strategy.validate_for_creation(&params).unwrap_err();
+        assert!(
+            err.contains("container_name"),
+            "error should mention 'container_name', got: {err}"
+        );
+    }
+
+    #[test]
+    fn managed_creation_accepts_loopback_host_and_rejects_remote_targets() {
+        for host in ["localhost", "127.0.0.1", "::1", "[::1]"] {
+            let parameters =
+                HashMap::from([("host".to_string(), JsonValue::String(host.to_string()))]);
+            assert!(reject_non_loopback_host(&parameters).is_ok());
+        }
+
+        let parameters = HashMap::from([(
+            "host".to_string(),
+            JsonValue::String("169.254.169.254".to_string()),
+        )]);
+        assert!(reject_non_loopback_host(&parameters).is_err());
+    }
+
+    #[test]
+    fn mongodb_rejects_client_supplied_container_name() {
+        let strategy = MongodbParameterStrategy;
+        let mut params = HashMap::new();
+        params.insert(
+            "database".to_string(),
+            JsonValue::String("mydb".to_string()),
+        );
+        params.insert(
+            "username".to_string(),
+            JsonValue::String("user".to_string()),
+        );
+        params.insert(
+            "container_name".to_string(),
+            JsonValue::String("mongodb-victim-slug".to_string()),
+        );
+        let err = strategy.validate_for_creation(&params).unwrap_err();
+        assert!(
+            err.contains("container_name"),
+            "error should mention 'container_name', got: {err}"
+        );
+    }
+
+    /// Regression: the UI and the parameter schema both promise users that
+    /// leaving the password field empty triggers auto-generation. That only
+    /// works if validation does not reject empty passwords — the
+    /// auto-generator runs in `auto_generate_missing` AFTER
+    /// `validate_for_creation`. An earlier bug returned 400 "password
+    /// cannot be empty" before the generator could run.
+    #[test]
+    fn validate_credentials_accepts_empty_password_for_auto_generation() {
+        let mut params = pg_params("postgres", "myapp", None);
+        params.insert("password".into(), JsonValue::String(String::new()));
+        assert!(
+            validate_postgres_credentials(&params).is_ok(),
+            "empty password must be allowed; the auto-generator fills it"
+        );
+
+        // The full strategy run must also accept empty and produce a non-empty
+        // password after auto_generate_missing has run.
+        let strategy = PostgresParameterStrategy;
+        let mut full = pg_params("postgres", "myapp", None);
+        full.insert("password".into(), JsonValue::String(String::new()));
+        assert!(strategy.validate_for_creation(&full).is_ok());
+        strategy.auto_generate_missing(&mut full).unwrap();
+        let generated = full
+            .get("password")
+            .and_then(|v| v.as_str())
+            .expect("password must be set after auto_generate_missing");
+        assert!(
+            !generated.is_empty(),
+            "auto_generate_missing must fill an empty password"
+        );
+        assert!(
+            is_valid_pg_password(generated).is_ok(),
+            "auto-generated password must itself pass validation"
+        );
+    }
+
+    /// Regression guard for the cross-tenant IDOR: a client-supplied
+    /// `container_name` in a create request would make every subsequent Docker
+    /// operation (start, exec, backup, restore) target that named container
+    /// instead of creating a new one. Because Docker names are global and
+    /// predictable (`mariadb-{slug}`), this lets a tenant redirect operations
+    /// to a different tenant's live database container.
+    ///
+    /// The schema-level `#[schemars(skip)]` only hides the field from the UI
+    /// form — it does NOT stop `serde_json::from_value` from deserialising a
+    /// client-supplied value. `validate_for_creation` must reject it explicitly.
+    #[test]
+    fn test_mariadb_container_name_rejected_by_validate_for_creation() {
+        let strategy = MariaDbParameterStrategy;
+        let mut params = std::collections::HashMap::new();
+        params.insert(
+            "container_name".to_string(),
+            serde_json::Value::String("mariadb-victim-slug".to_string()),
+        );
+        let result = ParameterStrategy::validate_for_creation(&strategy, &params);
+        assert!(
+            result.is_err(),
+            "validate_for_creation must reject a client-supplied container_name"
+        );
+        let err = result.unwrap_err();
+        assert!(
+            err.contains("container_name"),
+            "error message should mention 'container_name', got: {err}"
+        );
+    }
+
+    /// Regression guard for the cross-tenant IDOR: a client-supplied
+    /// `container_name` in a create request would make every subsequent Docker
+    /// operation (start, exec, backup, restore) target that named container
+    /// instead of creating a new one. Because Docker names are global and
+    /// predictable (`postgres-{slug}`), this lets a tenant redirect operations
+    /// to a different tenant's live database container.
+    ///
+    /// The schema-level `#[schemars(skip)]` only hides the field from the UI
+    /// form — it does NOT stop `serde_json::from_value` from deserialising a
+    /// client-supplied value. `validate_for_creation` must reject it explicitly.
+    #[test]
+    fn test_postgres_container_name_rejected_by_validate_for_creation() {
+        let strategy = PostgresParameterStrategy;
+        let mut params = std::collections::HashMap::new();
+        params.insert(
+            "database".to_string(),
+            serde_json::Value::String("mydb".to_string()),
+        );
+        params.insert(
+            "username".to_string(),
+            serde_json::Value::String("myuser".to_string()),
+        );
+        params.insert(
+            "container_name".to_string(),
+            serde_json::Value::String("postgres-victim-slug".to_string()),
+        );
+        let result = ParameterStrategy::validate_for_creation(&strategy, &params);
+        assert!(
+            result.is_err(),
+            "validate_for_creation must reject a client-supplied container_name"
+        );
+        let err = result.unwrap_err();
+        assert!(
+            err.contains("container_name"),
+            "error message should mention 'container_name', got: {err}"
+        );
+    }
+}

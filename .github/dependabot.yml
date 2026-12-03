@@ -1,0 +1,176 @@
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+version: 2
+
+# When and how many: every pull request opened here runs the whole CI suite,
+# and each one merged runs it again on `main`. Opened one per dependency at
+# 11:00 UTC on a Monday, a week's updates were 10 to 13 pull requests inside
+# one hour of the working day, more jobs than GitHub runs at once, and every
+# other pull request queued behind them for two hours (measured). So:
+#
+#   - the schedule is 05:00 UTC, the quietest hours CI has, and the first
+#     runs are over before anyone is waiting for a runner;
+#   - every ecosystem opens at most two pull requests, one for minor and
+#     patch updates and one for majors (three for web/, where React keeps a
+#     group of its own). Fewer pull requests also means fewer of them rebased,
+#     and re-run, each time one is merged.
+#
+# A major update that needs a code change holds back the other majors in its
+# group. Fix it in that pull request, or comment `@dependabot ignore <name>
+# major version` there to drop it from the group.
+updates:
+  # Rust workspace (51 crates under a single Cargo.lock at the repo root).
+  - package-ecosystem: "cargo"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "05:00"
+      timezone: "Etc/UTC"
+    open-pull-requests-limit: 10
+    labels:
+      - "dependencies"
+      - "rust"
+    ignore:
+      # Keep sqlx aligned with sea-orm 1.1 (which requires sqlx ^0.8). A minor
+      # bump to 0.9 splits the graph into two sqlx versions, and 0.9's
+      # SqlSafeStr guard breaks our dynamic queries. Patch bumps within 0.8 are
+      # still allowed. Revisit when we move to sea-orm 2.0 (stable).
+      - dependency-name: "sqlx"
+        update-types:
+          - "version-update:semver-minor"
+          - "version-update:semver-major"
+      # tokio 1.54 panics on the zero-capacity BufStream that pingora-core 0.9.0
+      # builds for every connection (see the note on tokio in Cargo.toml). Patch
+      # bumps within 1.53 are still allowed. Revisit with the next pingora release.
+      - dependency-name: "tokio"
+        update-types:
+          - "version-update:semver-minor"
+          - "version-update:semver-major"
+      # sea-orm 2.0 (major) is still pre-release and pulls sqlx 0.9; hold on 1.1.
+      - dependency-name: "sea-orm"
+        update-types:
+          - "version-update:semver-major"
+      - dependency-name: "sea-orm-migration"
+        update-types:
+          - "version-update:semver-major"
+      # sea-schema minor/major bumps drift ahead of the pinned sea-orm line.
+      - dependency-name: "sea-schema"
+        update-types:
+          - "version-update:semver-minor"
+          - "version-update:semver-major"
+      # aws-config 1.8.17 / aws-sdk-s3 1.134.0 pin aws-smithy-schema ^0.1.0. A
+      # minor bump of these smithy crates pulls aws-smithy-schema 0.2.0 and
+      # breaks aws-config's compile (SharedClientProtocol type mismatch).
+      - dependency-name: "aws-smithy-runtime"
+        update-types:
+          - "version-update:semver-minor"
+          - "version-update:semver-major"
+      - dependency-name: "aws-types"
+        update-types:
+          - "version-update:semver-minor"
+          - "version-update:semver-major"
+    groups:
+      # Patch/minor bumps are low-risk and numerous across 51 crates; batching
+      # them into one PR keeps the review queue sane.
+      cargo-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
+      # Majors share one pull request too (see the note at the top of this
+      # file). They used to get one each for a CI signal of their own: six to
+      # eight full runs every Monday, plus a rebase and re-run of the rest
+      # after each merge, since they all change Cargo.lock.
+      cargo-major:
+        update-types:
+          - "major"
+
+  # Web frontend (web/). Package manager is bun (web/bun.lock present, no
+  # package-lock.json/yarn.lock/pnpm-lock.yaml) per CLAUDE.md, which is why
+  # this uses the "bun" ecosystem (GA since Feb 2025) rather than "npm".
+  - package-ecosystem: "bun"
+    directory: "/web"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "05:00"
+      timezone: "Etc/UTC"
+    open-pull-requests-limit: 10
+    labels:
+      - "dependencies"
+      - "web"
+    ignore:
+      # `typescript` is aliased to the @typescript/typescript6 shim, which
+      # re-exports `@typescript/old` (overridden to typescript@~6.0.3): the
+      # real JS API that typescript-eslint (peer range <6.1.0) and openapi-ts
+      # load. A major "typescript" bump (#1247) re-resolved @typescript/old
+      # onto the shim itself, so `require("typescript")` came back empty and
+      # ESLint crashed in CI. TypeScript 7 already arrives as
+      # `@typescript/native`; keep these two on 6.x until typescript-eslint
+      # supports 7.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@typescript/old"
+        update-types: ["version-update:semver-major"]
+    groups:
+      # react and react-dom MUST be installed at the exact same version --
+      # React throws error #527 at runtime and the console renders a blank
+      # page if they diverge (issue #504, caused by the web-minor-patch group
+      # bumping react-dom to 19.2.8 while leaving react on 19.2.7). Keep them
+      # in a dedicated group, with all update-types, so any React bump lands
+      # as a single atomic PR. The @types packages ride along so the type
+      # surface matches the runtime.
+      react:
+        patterns:
+          - "react"
+          - "react-dom"
+          - "@types/react"
+          - "@types/react-dom"
+        update-types:
+          - "major"
+          - "minor"
+          - "patch"
+      web-minor-patch:
+        patterns:
+          - "*"
+        exclude-patterns:
+          - "react"
+          - "react-dom"
+          - "@types/react"
+          - "@types/react-dom"
+        update-types:
+          - "minor"
+          - "patch"
+      web-major:
+        patterns:
+          - "*"
+        exclude-patterns:
+          - "react"
+          - "react-dom"
+          - "@types/react"
+          - "@types/react-dom"
+        update-types:
+          - "major"
+
+  # GitHub Actions used across .github/workflows/*.yml (including this PR's
+  # new dependency-scan.yml).
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "05:00"
+      timezone: "Etc/UTC"
+    open-pull-requests-limit: 10
+    labels:
+      - "dependencies"
+      - "ci"
+    groups:
+      github-actions-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
+      github-actions-major:
+        update-types:
+          - "major"

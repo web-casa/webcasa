@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[package]
+name = "temps-mcp-server"
+version.workspace = true
+edition.workspace = true
+description = "Axum-native MCP server exposing Temps tools to AI clients, with propose-then-confirm execution for write tools"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+temps-ai-api-tools = { path = "../temps-ai-api-tools" }
+temps-authz = { path = "../temps-authz" }
+temps-core = { path = "../temps-core" }
+temps-config = { path = "../temps-config" }
+
+serde = { workspace = true }
+serde_json = { workspace = true }
+axum = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+utoipa = { workspace = true }
+tokio = { workspace = true }
+serde_json = { workspace = true }
+temps-entities = { path = "../temps-entities" }
+async-trait = { workspace = true }
+chrono = { workspace = true }
+
+[lints]
+workspace = true

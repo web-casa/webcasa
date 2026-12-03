@@ -1,0 +1,46 @@
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[package]
+name = "temps-infra"
+version.workspace = true
+edition.workspace = true
+description = "Platform info and DNS lookup endpoints: server public and private IPs, Docker platform features and A-record resolution"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+temps-config = { path = "../temps-config" }
+# Use workspace dependencies
+tokio = { workspace = true }
+axum = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+utoipa = { workspace = true }
+bollard = { workspace = true }
+reqwest = { workspace = true }
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+
+# Crate-specific dependencies
+if-addrs = { workspace = true }
+parking_lot = { workspace = true }
+async-trait = { workspace = true }
+hickory-resolver = { workspace = true }
+sysinfo = { workspace = true }
+
+# Plugin system dependencies
+temps-core = { path = "../temps-core" }
+temps-authz = { path = "../temps-authz" }
+tracing = { workspace = true }
+
+[dev-dependencies]
+sea-orm = { workspace = true }
+tower = { workspace = true }
+chrono = { workspace = true }
+temps-entities = { path = "../temps-entities" }
+
+[lints]
+workspace = true

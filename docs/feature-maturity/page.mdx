@@ -1,0 +1,102 @@
+---
+title: Feature maturity
+description: What Stable, Beta, and Experimental mean in Temps.
+---
+
+# Feature maturity
+
+Temps labels features by the compatibility promise attached to them. The label
+describes how much a feature may change between releases; it is not a claim
+that a feature can never have a bug.
+
+Stable features do not carry a badge in the console. Beta and Experimental
+features remain fully visible and usable, with a badge beside their navigation
+item and page title.
+
+## Stable
+
+Stable is the intended compatibility commitment between stable `0.1.x`
+releases, starting at `0.1.0`. Prereleases are outside this promise. A label does
+not prove that all journeys passed CI or release qualification. Check the
+candidate release evidence before relying on a GA claim.
+
+- HTTP API shapes, CLI flags, and configuration keys remain compatible within
+  stable `0.1.x` releases, subject to the documented security exception.
+- Database migrations preserve your data across upgrades.
+- Regressions are treated as release-blocking.
+
+See [Compatibility and deprecation](/docs/api-overview#compatibility) for the
+covered interfaces, additive changes, deprecation window, OpenAPI and SDK
+versioning, and how future `0.x` breaking changes are announced. There is no
+compatibility promise across `0.x` minor releases or for a future `1.x` series.
+
+## Beta
+
+The data model or API may still change between releases. Coverage and known
+limitations vary by feature; consult its registry reason and release evidence.
+
+- A Beta label alone does not establish complete end-to-end coverage.
+- Upgrades preserve platform data, while feature-specific schemas may be
+  reshaped or migrated lossily.
+- Breaking changes are documented in the changelog and release notes using
+  the [compatibility notice process](/docs/api-overview#compatibility).
+
+## Experimental
+
+This is under active development. It may change substantially or be removed,
+so do not build critical workflows on it yet.
+
+Changes and removals use the same notice process as Beta features.
+
+Experimental features remain discoverable, but a maturity label does not
+control runtime enablement, configuration or authorization. Check the actual
+feature settings and required integrations before enabling one. Off-by-default
+behavior must be independently verified; the badge is not a security boundary.
+
+## Where the label comes from
+
+Every release ships a build-time feature maturity registry. The console, the
+OpenAPI description, and the Temps CLI read the same registry so the promise is
+consistent across interfaces.
+
+## v0.1.0 scope
+
+The maintainers decided the v0.1.0 scope in
+[#1214](https://github.com/gotempsh/temps/issues/1214). The GA target is
+**single-node core**: deployments, managed services, backups, proxy, domains,
+authentication and authorization, logs, uptime, transactional email, blob/KV,
+feature flags, audit, CLI and console core. These are the Stable entries in the
+registry.
+
+Analytics, error tracking and [status pages](/docs/status-pages) stay Beta for
+v0.1.0, as do multi-node, advanced observability, teams, curated service
+templates, the Temps assistant and the AI gateway (providers, usage, limits and
+activity). Static file hosting is Beta: static sites deploy in the first-run
+suite and survive the upgrade test, and the static bundle API may still change.
+Agents, sandboxes and preview environments, database HA/failover, revenue,
+plugins and vulnerability scanning remain Experimental. MCP surfaces have no
+registry entry and no GA promise.
+
+The source registry in `crates/temps-core/src/feature_maturity.rs` describes the
+labels each build actually exposes. It is discovery input, not release evidence;
+see [release qualification](https://github.com/gotempsh/temps/blob/main/docs/release-testing.md).
+
+### Defaults of Experimental capabilities
+
+A badge does not turn a feature off. These are the actual defaults:
+
+| Capability | Default | How to change it |
+| --- | --- | --- |
+| Workspace preview gateway | On: two containers named `temps-preview-gateway`, listening on `127.0.0.1` only, serve sandbox previews on this host | Turn it off under AI runtime settings &rarr; Preview Gateway |
+| Agent sandbox creation | `AgentSandboxSettings::default()` has `allowed_node_ids: None` (all nodes eligible); the legacy `enabled` field is always true and ignored at runtime | Sandbox settings placement controls; the legacy field is not an off switch |
+
+On a single-admin installation, Temps adopts the Git credential of the account
+that runs it (the GitHub or GitLab CLI login, or a token in its environment) once,
+on first start, and records it in the audit log. Remove that Git provider in the
+console if you do not want it.
+
+The gateway and sandbox settings are defined in
+`crates/temps-config/src/app_settings/mod.rs`. Missing AI
+credentials may prevent an agent run, but do not prove sandbox creation or
+preview infrastructure is disabled. Retest fresh and upgraded settings after any
+default change, preserving explicit operator choices and visible onboarding.

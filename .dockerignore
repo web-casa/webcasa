@@ -1,0 +1,91 @@
+# Git
+.git
+.gitignore
+.gitattributes
+
+# CI/CD
+.github
+.gitlab-ci.yml
+.circleci
+azure-pipelines.yml
+
+# IDEs
+.vscode
+.idea
+*.swp
+*.swo
+*~
+.DS_Store
+*.sublime-project
+*.sublime-workspace
+
+# Build artifacts
+target/
+*.o
+*.a
+*.so
+dist/
+
+# Dependencies
+node_modules/
+yarn.lock
+package-lock.json
+bun.lockb
+
+# Docs and examples
+docs/
+README.md
+CHANGELOG.md
+*.md
+
+# NOTE: LICENSE is intentionally NOT excluded -- Dockerfile's runtime stage
+# COPYs LICENSE, LICENSE-MIT and NOTICE into the image for attribution.
+
+# Development files
+.env
+.env.local
+.env.*.local
+/secrets/
+docker-compose.dev.yml
+.pre-commit-config.yaml
+
+# Test files and coverage
+tests/
+coverage/
+*.profraw
+*.profdata
+
+# Temporary files
+.cache
+tmp/
+temp/
+*.tmp
+*.log
+
+# OS specific
+Thumbs.db
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Development scripts
+scripts/*
+!scripts/source_attribution.py
+!scripts/docker-ingress-entrypoint.sh
+Makefile
+
+# Docker
+Dockerfile.dev
+docker-compose.yml
+docker-compose.*.yml
+
+# Miscellaneous
+.editorconfig
+.prettierrc
+.eslintrc*
+.stylelintrc*
+thoughts/
+
+# CI compose-security prebuilt-binary pipeline
+ci-build-cache/
+**/node_modules/

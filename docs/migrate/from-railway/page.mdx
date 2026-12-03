@@ -1,0 +1,22 @@
+export const metadata = {
+  title: 'Migrate from Railway',
+  description: 'Step-by-step guide to migrating from Railway to Temps. Covers app migration, database setup, environment variables, and Nixpacks compatibility.',
+  alternates: {
+    canonical: '/docs/from-railway',
+  },
+}
+
+
+# Migrate from Railway
+
+<Note>
+The full guide is at [temps.sh/docs/from-railway](https://temps.sh/docs/from-railway). It covers databases, volumes, SQLite snapshots and the worker cutover.
+</Note>
+
+Before you change DNS, stop the workers, bots and schedules on Railway and make a final copy of your data. DNS only moves web traffic, so workers left running process the same jobs twice. See [Cut over workers and data](/docs/import-existing-platform#cut-over-workers-and-data).
+
+Related pages:
+
+- [Migrate from Heroku](/docs/from-heroku) walks through moving an application, its PostgreSQL database and its configuration, and applies to most Railway projects.
+- [Supported platforms](/docs/supported-platforms) lists the frameworks Temps detects and how each is built.
+- [Set up managed services](/docs/set-up-managed-services) covers PostgreSQL, Redis, MongoDB and S3 storage.

@@ -1,0 +1,421 @@
+export const metadata = {
+  title: 'CLI Getting Started',
+  description: 'Install the Temps CLI and manage projects, deployments, environments, and domains directly from your terminal. Supports login, deploy, and logs commands.',
+  alternates: {
+    canonical: '/docs/cli-getting-started',
+  },
+}
+
+# CLI Getting Started
+
+The Temps CLI (`@temps-sdk/cli`) lets you manage projects, deployments, environments, and more directly from your terminal. {{ className: 'lead' }}
+
+---
+
+## Installation
+
+You can run the CLI directly using `bunx` or `npx` without installing it globally, or install it as a global package.
+
+### Run Without Installing
+
+<CodeGroup title="Run CLI commands">
+
+```bash {{ title: 'bunx' }}
+bunx @temps-sdk/cli --version
+```
+
+```bash {{ title: 'npx' }}
+npx @temps-sdk/cli --version
+```
+
+</CodeGroup>
+
+### Global Installation
+
+<CodeGroup title="Install globally">
+
+```bash {{ title: 'bun' }}
+bun add -g @temps-sdk/cli
+```
+
+```bash {{ title: 'npm' }}
+npm install -g @temps-sdk/cli
+```
+
+```bash {{ title: 'pnpm' }}
+pnpm add -g @temps-sdk/cli
+```
+
+```bash {{ title: 'yarn' }}
+yarn global add @temps-sdk/cli
+```
+
+</CodeGroup>
+
+After global installation, the `temps` command is available directly:
+
+```bash
+temps --version
+```
+
+---
+
+## Configuration
+
+Before using the CLI, you need to configure it to connect to your Temps instance.
+
+### Login
+
+<CodeGroup title="Login to Temps">
+
+```bash {{ title: 'bunx' }}
+bunx @temps-sdk/cli login https://your-temps-server.com
+```
+
+```bash {{ title: 'npx' }}
+npx @temps-sdk/cli login https://your-temps-server.com
+```
+
+```bash {{ title: 'global' }}
+temps login https://your-temps-server.com
+```
+
+</CodeGroup>
+
+By default this opens your browser to a Temps approval page — you sign in with the same credentials you use for the web UI (including MFA and SSO) and confirm the device code shown in your terminal. The CLI never prompts for a password. See [Log in to the Temps CLI](/docs/cli-login) for the full flow, including how to authenticate headless CI jobs with `--api-key`, switch between multiple Temps servers, and use `TEMPS_NO_BROWSER=1` on servers without a browser.
+
+### Configure with Wizard
+
+For a guided setup experience:
+
+<CodeGroup title="Run configuration wizard">
+
+```bash {{ title: 'bunx' }}
+bunx @temps-sdk/cli configure
+```
+
+```bash {{ title: 'npx' }}
+npx @temps-sdk/cli configure
+```
+
+```bash {{ title: 'global' }}
+temps configure
+```
+
+</CodeGroup>
+
+---
+
+## Quick Start
+
+Here's a quick workflow to deploy your first project using the CLI.
+
+### 1. List Your Projects
+
+<CodeGroup title="List projects">
+
+```bash {{ title: 'bunx' }}
+bunx @temps-sdk/cli projects list
+```
+
+```bash {{ title: 'npx' }}
+npx @temps-sdk/cli projects list
+```
+
+```bash {{ title: 'global' }}
+temps projects list
+```
+
+</CodeGroup>
+
+### 2. Create a New Project
+
+<CodeGroup title="Create a project">
+
+```bash {{ title: 'bunx' }}
+bunx @temps-sdk/cli projects create \
+  --name my-app \
+  --description "My awesome application" \
+  --repo myuser/my-app
+```
+
+```bash {{ title: 'npx' }}
+npx @temps-sdk/cli projects create \
+  --name my-app \
+  --description "My awesome application" \
+  --repo myuser/my-app
+```
+
+```bash {{ title: 'global' }}
+temps projects create \
+  --name my-app \
+  --description "My awesome application" \
+  --repo myuser/my-app
+```
+
+</CodeGroup>
+
+### 3. Deploy Your Project
+
+<CodeGroup title="Deploy to production">
+
+```bash {{ title: 'bunx' }}
+bunx @temps-sdk/cli deploy --project my-app --environment production
+```
+
+```bash {{ title: 'npx' }}
+npx @temps-sdk/cli deploy --project my-app --environment production
+```
+
+```bash {{ title: 'global' }}
+temps deploy --project my-app --environment production
+```
+
+</CodeGroup>
+
+### 4. View Deployment Logs
+
+<CodeGroup title="Stream logs">
+
+```bash {{ title: 'bunx' }}
+bunx @temps-sdk/cli deployments logs --project my-app --follow
+```
+
+```bash {{ title: 'npx' }}
+npx @temps-sdk/cli deployments logs --project my-app --follow
+```
+
+```bash {{ title: 'global' }}
+temps deployments logs --project my-app --follow
+```
+
+</CodeGroup>
+
+This follows the build and deploy steps of the latest deployment. For your running application's output, use `runtime-logs --project my-app --follow` instead.
+
+---
+
+## Common Commands
+
+### Managing Projects
+
+<CodeGroup title="Project commands">
+
+```bash {{ title: 'bunx' }}
+# List all projects
+bunx @temps-sdk/cli projects list
+
+# Show project details
+bunx @temps-sdk/cli projects show --project my-app
+
+# Delete a project
+bunx @temps-sdk/cli projects delete --project my-app
+```
+
+```bash {{ title: 'npx' }}
+# List all projects
+npx @temps-sdk/cli projects list
+
+# Show project details
+npx @temps-sdk/cli projects show --project my-app
+
+# Delete a project
+npx @temps-sdk/cli projects delete --project my-app
+```
+
+```bash {{ title: 'global' }}
+# List all projects
+temps projects list
+
+# Show project details
+temps projects show --project my-app
+
+# Delete a project
+temps projects delete --project my-app
+```
+
+</CodeGroup>
+
+### Managing Environment Variables
+
+Pass secret values with `--value-file <path>` or `--value-stdin` rather than on the command line, where they end up in shell history, `ps` output and CI logs. The value is sent byte-for-byte; add `--trim-trailing-newline` when a file ends with a newline the value should not have (`project-groups vars set` is the exception: it always drops one final newline). The CLI never prints the value, but shell tracing (`set -x`) can echo an expanded secret into CI logs, so turn it off around secrets. Credential flags on other commands (`--token`, `--password`, `--api-key`, `--secret-key`, ...) take `--<flag>-file` and `--<flag>-stdin` the same way; `templates create` takes secret variables as `--secret-file KEY=PATH` (`KEY=-` reads stdin).
+
+<CodeGroup title="Environment variable commands">
+
+```bash {{ title: 'bunx' }}
+# List environment variables
+bunx @temps-sdk/cli environments vars list --project my-app
+
+# Set an environment variable (prompts for the value)
+bunx @temps-sdk/cli environments vars set --project my-app DATABASE_URL --environments production
+
+# Store a secret from a file, or pipe it from a password manager
+bunx @temps-sdk/cli environments vars set --project my-app DB_PASSWORD --secret --value-file ./db-password.txt --environments production
+op read --no-newline op://vault/db/password | bunx @temps-sdk/cli environments vars set --project my-app DB_PASSWORD --secret --value-stdin --environments production
+
+# Import from .env file
+bunx @temps-sdk/cli environments vars import --project my-app .env --environments production
+```
+
+```bash {{ title: 'npx' }}
+# List environment variables
+npx @temps-sdk/cli environments vars list --project my-app
+
+# Set an environment variable (prompts for the value)
+npx @temps-sdk/cli environments vars set --project my-app DATABASE_URL --environments production
+
+# Store a secret from a file, or pipe it from a password manager
+npx @temps-sdk/cli environments vars set --project my-app DB_PASSWORD --secret --value-file ./db-password.txt --environments production
+op read --no-newline op://vault/db/password | npx @temps-sdk/cli environments vars set --project my-app DB_PASSWORD --secret --value-stdin --environments production
+
+# Import from .env file
+npx @temps-sdk/cli environments vars import --project my-app .env --environments production
+```
+
+```bash {{ title: 'global' }}
+# List environment variables
+temps environments vars list --project my-app
+
+# Set an environment variable (prompts for the value)
+temps environments vars set --project my-app DATABASE_URL --environments production
+
+# Store a secret from a file, or pipe it from a password manager
+temps environments vars set --project my-app DB_PASSWORD --secret --value-file ./db-password.txt --environments production
+op read --no-newline op://vault/db/password | temps environments vars set --project my-app DB_PASSWORD --secret --value-stdin --environments production
+
+# Import from .env file
+temps environments vars import --project my-app .env --environments production
+```
+
+</CodeGroup>
+
+### Managing Domains
+
+<CodeGroup title="Domain commands">
+
+```bash {{ title: 'bunx' }}
+# List domains
+bunx @temps-sdk/cli domains list
+
+# Add a custom domain
+bunx @temps-sdk/cli domains add --domain app.example.com
+
+# Verify domain and get SSL certificate
+bunx @temps-sdk/cli domains verify --domain app.example.com
+```
+
+```bash {{ title: 'npx' }}
+# List domains
+npx @temps-sdk/cli domains list
+
+# Add a custom domain
+npx @temps-sdk/cli domains add --domain app.example.com
+
+# Verify domain and get SSL certificate
+npx @temps-sdk/cli domains verify --domain app.example.com
+```
+
+```bash {{ title: 'global' }}
+# List domains
+temps domains list
+
+# Add a custom domain
+temps domains add --domain app.example.com
+
+# Verify domain and get SSL certificate
+temps domains verify --domain app.example.com
+```
+
+</CodeGroup>
+
+---
+
+## Environment Variables
+
+The CLI respects the following environment variables for configuration:
+
+| Variable | Description |
+|----------|-------------|
+| `TEMPS_API_URL` | Temps API endpoint URL |
+| `TEMPS_API_TOKEN` | Authentication token |
+| `TEMPS_API_KEY` | API key (alternative to token) |
+| `NO_COLOR` | Disable colored output |
+
+Example:
+
+```bash
+export TEMPS_API_URL=https://temps.example.com
+export TEMPS_API_KEY=your-api-key
+temps projects list
+```
+
+---
+
+## Global Options
+
+All commands support these global options:
+
+| Flag | Description |
+|------|-------------|
+| `-v, --version` | Display CLI version |
+| `--no-color` | Disable colored output |
+| `--debug` | Enable debug logging |
+| `-h, --help` | Show help for a command |
+| `--json` | Output results in JSON format |
+
+---
+
+## JSON Output
+
+Most commands support `--json` flag for scripting and automation:
+
+<CodeGroup title="JSON output">
+
+```bash {{ title: 'bunx' }}
+bunx @temps-sdk/cli projects list --json | jq '.[] | .name'
+```
+
+```bash {{ title: 'npx' }}
+npx @temps-sdk/cli projects list --json | jq '.[] | .name'
+```
+
+```bash {{ title: 'global' }}
+temps projects list --json | jq '.[] | .name'
+```
+
+</CodeGroup>
+
+---
+
+## Configuration Files
+
+The CLI stores configuration in:
+
+- **Config file**: `~/.temps/config.json`
+- **Credentials**: `~/.temps/.secrets`
+
+View your current configuration:
+
+<CodeGroup title="Show configuration">
+
+```bash {{ title: 'bunx' }}
+bunx @temps-sdk/cli configure show
+```
+
+```bash {{ title: 'npx' }}
+npx @temps-sdk/cli configure show
+```
+
+```bash {{ title: 'global' }}
+temps configure show
+```
+
+</CodeGroup>
+
+---
+
+## Next Steps
+
+- [CLI Reference](/docs/cli) - Complete command reference with all options
+- [API Reference](/docs/api) - Use the REST API directly
+- [Environment Variables Reference](/docs/environment-variables) - All configuration options

@@ -1,0 +1,387 @@
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+name: Sandbox Images (beta)
+
+# Publishes the sandbox image set + preview gateway to the BETA channel
+# every time `main` advances. Stable channel (canonical `:<version>`,
+# `:latest`, `:stable`) is owned by `release.yml` triggered on `v*.*.*`
+# tags — those two paths must never collide on the same tag.
+#
+# Pipeline shape:
+#
+#   prepare-context  ->  build-and-push-sandbox-images (matrix × 6)
+#                    \\
+#                     -> build-and-push-preview-gateway
+#
+# `prepare-context` compiles the Rust helpers ONCE and pre-renders one
+# Dockerfile per runtime + the bundle tree, then uploads them as an
+# artifact. The matrix jobs download the artifact and feed `docker buildx`
+# directly — they don't touch Rust at all. Saves ~30s of toolchain
+# install × 6 parallel jobs of CI minutes per run.
+#
+# Why a separate workflow:
+#   - `release.yml` runs the full server build/release dance (linux+darwin
+#     binaries, GitHub release notes, Homebrew formula). 99% of `main`
+#     pushes don't need any of that — only the image jobs.
+#   - Path filters keep server-only changes from triggering 20 min of
+#     image rebuilds. The `paths` list below intentionally enumerates
+#     every file that affects image content; if you add a new bundle or
+#     change the install script, ADD IT HERE or builds will silently go
+#     stale.
+#
+# Channel discipline:
+#   - This workflow only ever pushes `:<ver>-beta`, `:beta`, and `:<sha>`.
+#   - It never touches the unsuffixed `:<ver>` or `:latest` refs — those
+#     are reserved for stable releases.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      # Sandbox image content lives in these paths. Keep this list in
+      # lock-step with what `print_dockerfile` + `print_bundle` actually
+      # depend on, otherwise main pushes that change image-affecting code
+      # won't republish and hosts will see stale images.
+      - 'crates/temps-sandbox-providers/src/**'
+      - 'crates/temps-sandbox-providers/examples/print_dockerfile.rs'
+      - 'crates/temps-sandbox-providers/examples/print_bundle.rs'
+      - 'crates/temps-pty-agent/**'
+      - 'crates/temps-git-credential/**'
+      - 'crates/temps-preview-gateway/**'
+      - 'scripts/build-sandbox-images.sh'
+      - 'tools/sandbox-runtime/**'
+      - 'crates/temps-sandbox/src/services/sandbox_service/application_workspace.rs'
+      - '.github/workflows/daemon-images.yml'
+      - '.github/workflows/sandbox-images-beta.yml'
+  # Manual fire for testing the workflow itself or rebuilding without a
+  # code change. Same dry-run knob as release.yml.
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry-run: build but skip pushes"
+        required: false
+        type: boolean
+        default: false
+
+env:
+  CARGO_TERM_COLOR: always
+  # Same CARGO_* and RUST_* variables as release.yml: the cargo cache it reads
+  # from this workflow is keyed on them.
+  CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+  RUST_BACKTRACE: 1
+
+permissions:
+  contents: read
+
+jobs:
+  daemon-images:
+    uses: ./.github/workflows/daemon-images.yml
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    with:
+      channel: beta
+      dry_run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run == true }}
+
+  # ─────────────────────────────────────────────────────────────────────
+  # Compile helpers + render every per-runtime Dockerfile + materialise
+  # the shared bundle, ONCE. The matrix jobs below download the artifact
+  # and skip the entire Rust toolchain install — was duplicated 6 times,
+  # now runs exactly once per workflow.
+  # ─────────────────────────────────────────────────────────────────────
+  prepare-context:
+    name: Prepare sandbox build context
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      sandbox_image_version: ${{ steps.version.outputs.sandbox_image_version }}
+      gateway_version: ${{ steps.version.outputs.gateway_version }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4 # stable branch; version pinned below
+        with:
+          # Keep in sync with rust-toolchain.toml.
+          toolchain: 1.99.1
+
+      - name: Install build dependencies
+        # A workspace crate whose build script runs `prost-build` shells out
+        # to `protoc`. `temps-sandbox-providers` has none in its tree today,
+        # but the dependency would be transitive and invisible from this
+        # workflow's `paths` filter, so a PR that never touches a sandbox path
+        # could still break this job. `release.yml`'s identical
+        # `prepare-sandbox-context` job installs the same package — keep
+        # the two in lock-step.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y protobuf-compiler
+
+      - name: Cache cargo deps
+        uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
+        with:
+          # Read by release.yml's `prepare-sandbox-context`.
+          shared-key: sandbox-image-builder
+
+      - name: Build helpers (print_dockerfile + print_bundle)
+        # Single source of truth: same examples the runtime ships use of.
+        # `pty_agent_bundle::BUNDLE` and `git_credential_bundle::BUNDLE`
+        # are linked into both, so what we materialise here is exactly
+        # what `temps serve` would tar at runtime.
+        run: |
+          cargo build \
+            --example print_dockerfile \
+            --example print_bundle \
+            -p temps-sandbox-providers
+
+      - name: Extract versions
+        id: version
+        run: |
+          # Sandbox image version: pinned constant in docker/image.rs. The
+          # runtime pulls images at this exact tag, so the workflow MUST
+          # publish under the same string. A drift between the two is the
+          # bug the channel split was designed to prevent.
+          IMAGE_VERSION=$(grep -E '^pub const SANDBOX_IMAGE_VERSION' \
+            crates/temps-sandbox-providers/src/docker/image.rs \
+            | sed -E 's/.*"([^"]+)".*/\1/')
+          if [ -z "$IMAGE_VERSION" ]; then
+            echo "::error::Failed to extract SANDBOX_IMAGE_VERSION from docker/image.rs"
+            exit 1
+          fi
+          echo "sandbox_image_version=$IMAGE_VERSION" >> $GITHUB_OUTPUT
+
+          # Gateway version: from its standalone Cargo manifest. Different
+          # release cadence is intentional — gateway and server are
+          # independently versioned.
+          GATEWAY_VERSION=$(grep -E '^version = ' \
+            crates/temps-preview-gateway/Cargo.standalone.toml \
+            | head -n 1 \
+            | sed -E 's/.*"([^"]+)".*/\1/')
+          if [ -z "$GATEWAY_VERSION" ]; then
+            echo "::error::Failed to extract preview gateway version"
+            exit 1
+          fi
+          echo "gateway_version=$GATEWAY_VERSION" >> $GITHUB_OUTPUT
+
+          echo "Sandbox image version: $IMAGE_VERSION"
+          echo "Gateway version:       $GATEWAY_VERSION"
+
+      - name: Render Dockerfiles for every runtime
+        # Pre-generate all 6 Dockerfiles up front so matrix jobs can pick
+        # the right one by name. The runtime's `print_dockerfile` is the
+        # same code that builds in-process tar archives at `temps serve`
+        # time — using the same helper for both paths keeps them in sync.
+        run: |
+          mkdir -p sandbox-context/dockerfiles
+          for runtime in node bun python rust go full; do
+            ./target/debug/examples/print_dockerfile "$runtime" \
+              > "sandbox-context/dockerfiles/$runtime.Dockerfile"
+            echo "  rendered: $runtime"
+          done
+
+      - name: Materialise bundles into shared build context
+        # `print_bundle` writes both `pty_agent_bundle` AND
+        # `git_credential_bundle`. The bundle contents are
+        # runtime-agnostic, so a single materialisation feeds all 6
+        # matrix jobs.
+        run: |
+          mkdir -p sandbox-context/bundle
+          ./target/debug/examples/print_bundle sandbox-context/bundle
+          echo "Bundle layout:"
+          find sandbox-context/bundle -type f | sort
+
+      - name: Upload sandbox build context
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: sandbox-context
+          path: sandbox-context/
+          # Short retention — we don't need the artifact after the
+          # workflow finishes. Lower than the 90-day default to keep
+          # storage tidy.
+          retention-days: 1
+
+  # ─────────────────────────────────────────────────────────────────────
+  # Per-runtime build + push. No Rust toolchain here — these jobs are
+  # pure docker pipelines, fast to spin up.
+  # ─────────────────────────────────────────────────────────────────────
+  build-and-push-sandbox-images:
+    name: Sandbox image (${{ matrix.runtime }})
+    needs: prepare-context
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        runtime: [node, bun, python, rust, go, full]
+    steps:
+      - name: Download prepared context
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        with:
+          name: sandbox-context
+          path: sandbox-context
+
+      - name: Assemble per-runtime build context
+        # `docker buildx build` wants a single directory: the runtime's
+        # rendered Dockerfile + the materialised bundle, side by side.
+        # Copy (not move) the dockerfile so the artifact stays
+        # readable if a later job needs to debug.
+        run: |
+          mkdir -p build-context
+          cp sandbox-context/bundle/* build-context/ -R 2>/dev/null || \
+            cp -r sandbox-context/bundle/. build-context/
+          cp "sandbox-context/dockerfiles/${{ matrix.runtime }}.Dockerfile" \
+             build-context/Dockerfile
+          echo "Build context layout:"
+          find build-context -maxdepth 2 | sort
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Compose tag list (beta only)
+        id: tags
+        # Beta channel publishes only suffixed refs + sha. Never touches
+        # `:<ver>` or `:latest` — those are reserved for stable.
+        run: |
+          REPO="ghcr.io/${{ github.repository_owner }}/temps-sandbox-${{ matrix.runtime }}"
+          VER="${{ needs.prepare-context.outputs.sandbox_image_version }}"
+          SHA="${{ github.sha }}"
+          {
+            echo "list<<TAGS_EOF"
+            echo "$REPO:${VER}-beta"
+            echo "$REPO:beta"
+            echo "$REPO:$SHA"
+            echo "TAGS_EOF"
+          } >> $GITHUB_OUTPUT
+          echo "Will push:"
+          echo "  $REPO:${VER}-beta"
+          echo "  $REPO:beta"
+          echo "  $REPO:$SHA"
+
+      - name: Build and push sandbox image
+        id: image
+        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7
+        with:
+          sbom: true
+          provenance: mode=max
+          context: ./build-context
+          platforms: linux/amd64,linux/arm64
+          # workflow_dispatch with dry_run=true builds without pushing so
+          # we can verify the pipeline end-to-end without polluting the
+          # registry.
+          push: ${{ github.event_name != 'workflow_dispatch' || inputs.dry_run != true }}
+          tags: ${{ steps.tags.outputs.list }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ needs.prepare-context.outputs.sandbox_image_version }}
+            org.opencontainers.image.title=temps-sandbox-${{ matrix.runtime }}
+            org.opencontainers.image.description=Temps workspace sandbox image (${{ matrix.runtime }} runtime, beta channel)
+          cache-from: type=gha,scope=sandbox-${{ matrix.runtime }}
+          cache-to: type=gha,scope=sandbox-${{ matrix.runtime }},mode=max
+
+  # ─────────────────────────────────────────────────────────────────────
+  # Preview gateway has its own crate + own Dockerfile, no shared bundle
+  # work. Gets the version from `prepare-context` output so we don't
+  # reparse the manifest twice. Doesn't depend on the artifact, but does
+  # depend on the prepare job for the version string.
+  # ─────────────────────────────────────────────────────────────────────
+      - name: Set up Cosign for runtime image
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.dry_run != true }}
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Sign published runtime image digest
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.dry_run != true }}
+        env:
+          IMAGE_REPOSITORY: ghcr.io/${{ github.repository_owner }}/temps-sandbox-${{ matrix.runtime }}
+          IMAGE_DIGEST: ${{ steps.image.outputs.digest }}
+        run: |
+          [[ "$IMAGE_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]] || { echo "Invalid published image digest" >&2; exit 1; }
+          cosign sign --yes "$IMAGE_REPOSITORY@$IMAGE_DIGEST"
+
+
+  build-and-push-preview-gateway:
+    name: Preview gateway image
+    needs: prepare-context
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Compose tag list (beta only)
+        id: tags
+        run: |
+          REPO="ghcr.io/${{ github.repository_owner }}/temps-preview-gateway"
+          VER="${{ needs.prepare-context.outputs.gateway_version }}"
+          SHA="${{ github.sha }}"
+          {
+            echo "list<<TAGS_EOF"
+            echo "$REPO:${VER}-beta"
+            echo "$REPO:beta"
+            echo "$REPO:$SHA"
+            echo "TAGS_EOF"
+          } >> $GITHUB_OUTPUT
+
+      - name: Build and push preview gateway image
+        id: image
+        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7
+        with:
+          sbom: true
+          provenance: mode=max
+          context: ./crates/temps-preview-gateway
+          platforms: linux/amd64,linux/arm64
+          push: ${{ github.event_name != 'workflow_dispatch' || inputs.dry_run != true }}
+          tags: ${{ steps.tags.outputs.list }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ needs.prepare-context.outputs.gateway_version }}
+            org.opencontainers.image.title=temps-preview-gateway
+            org.opencontainers.image.description=Temps preview gateway (beta channel)
+          cache-from: type=gha,scope=preview-gateway
+          cache-to: type=gha,scope=preview-gateway,mode=max
+      - name: Set up Cosign for runtime image
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.dry_run != true }}
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Sign published runtime image digest
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.dry_run != true }}
+        env:
+          IMAGE_REPOSITORY: ghcr.io/${{ github.repository_owner }}/temps-preview-gateway
+          IMAGE_DIGEST: ${{ steps.image.outputs.digest }}
+        run: |
+          [[ "$IMAGE_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]] || { echo "Invalid published image digest" >&2; exit 1; }
+          cosign sign --yes "$IMAGE_REPOSITORY@$IMAGE_DIGEST"

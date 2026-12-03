@@ -1,0 +1,725 @@
+export const metadata = {
+  title: "Installation",
+  description:
+    "Complete guide to installing Temps on your VPS or cloud provider. Supports Ubuntu, Debian, and major cloud platforms with one-command setup.",
+  alternates: {
+    canonical: "/docs/installation",
+  },
+};
+
+# Installation
+
+This guide covers all installation methods and production configuration options for Temps. For a quick trial, see the [Quickstart](/docs/quickstart) guide instead. {{ className: 'lead' }}
+
+---
+
+## Verify release downloads
+
+New releases publish a keyless cosign signature bundle beside each binary
+archive, an SPDX dependency SBOM (`temps-sbom.spdx.json`), and GitHub SLSA build
+provenance and SBOM attestations. Older releases may lack these assets; do not
+interpret a missing signature as successful verification. Install
+[cosign](https://docs.sigstore.dev/cosign/system_config/installation/) and the
+GitHub CLI before running these commands.
+
+Choose a published release tag and the archive for your platform. Verify before
+extracting or executing the binary:
+
+```bash
+tag=v0.1.0
+archive=temps-linux-amd64.tar.gz
+identity="https://github.com/gotempsh/temps/.github/workflows/release.yml@refs/tags/$tag"
+gh release download "$tag" --repo gotempsh/temps \
+  --pattern "$archive" --pattern "$archive.sigstore.json" \
+  --pattern temps-sbom.spdx.json
+cosign verify-blob --bundle "$archive.sigstore.json" \
+  --certificate-identity "$identity" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com "$archive"
+gh attestation verify "$archive" --repo gotempsh/temps \
+  --cert-identity "$identity"
+```
+
+The exact certificate identity binds the signature to the release workflow and
+chosen tag. A checksum detects corrupted downloads; it does not establish the
+publisher's identity, because whoever can replace a release's tarball can
+replace its checksum too.
+
+### What the installer and `temps upgrade` verify {{ anchor: true, id: 'release-signature-verification' }}
+
+Both check the SHA-256 checksum and then the signature, before anything is
+unpacked:
+
+| Path | Signature check | Unsigned release (no `.sigstore.json`) | Signature present but invalid |
+| ---- | --------------- | -------------------------------------- | ----------------------------- |
+| `temps upgrade` | Always, in-process. No cosign needed. | Refused; `--allow-unsigned` installs it on the checksum alone | Refused |
+| Console **Update now** | Always, in-process | Refused; run `temps upgrade --version <tag> --allow-unsigned` from a shell | Refused |
+| `temps firecracker setup` / `temps microsandbox setup` fetching guest agents | Always, in-process | Refused; pass the agent path explicitly | Refused |
+| `install.sh` | With `cosign` if it is on `PATH`, else with an authenticated `gh` (`gh attestation verify`), else not at all, with a warning and the commands above | Refused; `--allow-unsigned` installs it on the checksum alone | Install aborted |
+
+The in-process check pins the certificate identity to
+`https://github.com/gotempsh/temps/.github/workflows/release.yml@refs/tags/<tag>`
+for the exact tag being installed, and the issuer to GitHub Actions
+(`https://token.actions.githubusercontent.com`). A valid Sigstore signature
+from any other repository, workflow, branch or tag is rejected. Stable, beta
+and nightly releases all carry this identity. The check also requires the
+certificate to chain to Sigstore's Fulcio CA, and requires its certificate
+transparency timestamp and its Rekor transparency-log entry.
+
+The Sigstore trusted root (CA certificates and log keys) is refreshed from
+Sigstore's TUF repository (`tuf-repo-cdn.sigstore.dev`), with a 30-second
+limit and nothing cached on disk. If that host is unreachable, the trusted root
+built into the `temps` binary is used instead, and a warning is logged.
+Verification never needs extra tools on the server. When it fails, the upgrade
+stops and names the tag, the asset, the expected signer and what was found.
+
+`--allow-unsigned` only covers releases published before signing was
+introduced, which have no bundle. It never accepts a signature that is present
+but does not verify. Pass it to the installer as
+`curl -fsSL https://temps.sh/install.sh | bash -s -- --allow-unsigned <tag>`.
+
+Enterprise Edition binaries (`temps upgrade --tier ee`) come from the
+license-gated download proxy and are checked against its checksum only.
+
+The main container image is signed by digest and carries a GitHub build
+provenance attestation for that digest. Image tags drop the leading `v` (release
+`v0.1.0` is `ghcr.io/gotempsh/temps:0.1.0`). Resolve the tag to its digest once,
+verify that digest, and use that same digest when deploying:
+
+```bash
+digest=$(docker buildx imagetools inspect "ghcr.io/gotempsh/temps:${tag#v}" \
+  --format '{{.Manifest.Digest}}')
+image="ghcr.io/gotempsh/temps@$digest"
+cosign verify "$image" \
+  --certificate-identity "$identity" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+gh attestation verify "oci://$image" --repo gotempsh/temps \
+  --cert-identity "$identity"
+docker buildx imagetools inspect "$image" --format '{{json .SBOM}}'
+docker buildx imagetools inspect "$image" --format '{{json .Provenance}}'
+```
+
+`gh attestation verify` also accepts a tag (`oci://ghcr.io/gotempsh/temps:0.1.0`),
+but a tag can be moved after you verify it; deploy the digest you verified.
+Older releases may have the cosign signature but no image attestation.
+
+BuildKit publishes image SBOM and provenance metadata per platform. Inspect these
+alongside the signed digest; the binary dependency SBOM describes build inputs
+and is not a claim that all packages are present in the runtime image.
+
+## System Requirements
+
+### Minimum Specs (Development/Testing)
+
+| Resource | Requirement |
+| -------- | ----------- |
+| **CPU**  | 2 cores     |
+| **RAM**  | 4GB         |
+| **Disk** | 20GB        |
+
+### Recommended Specs (Production)
+
+| Resource | Requirement |
+| -------- | ----------- |
+| **CPU**  | 4+ cores    |
+| **RAM**  | 8GB+        |
+| **Disk** | 40GB+ SSD   |
+
+### Supported Operating Systems
+
+- **Linux** on AMD64 or ARM64 with glibc 2.35 or newer (Ubuntu 22.04+, Debian 12+).
+  The release binaries are built against glibc 2.35 (Ubuntu 22.04), so they do not
+  support distributions with an older glibc, such as RHEL 8/9, Amazon Linux 2, and
+  Amazon Linux 2023; [build from source](#build-from-source) there.
+- **macOS** (Intel and Apple Silicon)
+
+Everything else a self-hosted install supports, from worker and builder nodes
+to backups, is listed in [What Temps supports](/docs/capabilities).
+
+### Docker, and access to its socket
+
+Temps builds and runs applications as Docker containers, so the server needs a
+running Docker Engine **and the user that runs Temps must be able to open the
+Docker socket** (`/var/run/docker.sock` on Linux). Without that access the
+console does not start: the proxy keeps serving your applications, but the
+console answers `503` and the log shows `Docker dependency check FAILED`.
+
+Check it as that user before you start Temps (here the user is `temps`):
+
+```bash
+sudo -u temps docker info >/dev/null && echo ok
+```
+
+`permission denied while trying to connect to the Docker daemon socket` means
+the user is not allowed to use the socket. Grant it one of two ways:
+
+- **Add the user to the `docker` group** (the socket's group on most
+  distributions), then restart Temps:
+
+  ```bash
+  sudo usermod -aG docker temps
+  ```
+
+- **For a systemd service, grant the group to the service only** with a
+  drop-in, without changing the user's groups everywhere:
+
+  ```bash
+  sudo systemctl edit temps
+  ```
+
+  ```ini
+  [Service]
+  SupplementaryGroups=docker
+  ```
+
+  ```bash
+  sudo systemctl restart temps
+  ```
+
+  `sudo -u temps docker info` keeps failing after this change, because sudo
+  uses the account's own groups and the drop-in only applies to the service.
+  To test with the service's groups, run the check the way systemd runs the
+  service:
+
+  ```bash
+  sudo systemd-run --uid=temps -p SupplementaryGroups=docker --pipe --wait --quiet \
+    docker info >/dev/null && echo ok
+  ```
+
+  Or restart the service and check that its log no longer shows
+  `Docker dependency check FAILED`.
+
+Membership of the `docker` group is equivalent to root on the host, which is
+why Temps runs as a dedicated user. Colima, OrbStack, Rancher Desktop and
+rootless Docker use a different socket; see
+[Docker is not reachable](/docs/troubleshooting#startup). A control plane that
+runs no workloads itself (`temps serve --profile control-plane`) does not need
+Docker at all.
+
+### Required Ports
+
+| Port     | Service                  | Required                |
+| -------- | ------------------------ | ----------------------- |
+| **80**   | HTTP                     | Yes (for Let's Encrypt) |
+| **443**  | HTTPS                    | Yes                     |
+| **8080** | Temps API (configurable) | Yes                     |
+| **5432** | PostgreSQL               | Internal only           |
+| **8123** | ClickHouse HTTP API      | Internal only           |
+
+---
+
+## Database Setup
+
+Temps requires **PostgreSQL with TimescaleDB**. Choose one of these options:
+
+### Option 1: Docker (Recommended)
+
+The easiest way to run PostgreSQL with TimescaleDB:
+
+```bash
+# Create a persistent volume
+docker volume create temps-postgres
+
+# Start TimescaleDB on port 16432 (avoids conflicts with existing PostgreSQL)
+docker run -d \
+  --name temps-postgres \
+  --restart unless-stopped \
+  -v temps-postgres:/home/postgres/pgdata/data \
+  -e POSTGRES_USER=postgres \
+  -e POSTGRES_PASSWORD=temps \
+  -e POSTGRES_DB=temps \
+  -p 16432:5432 \
+  timescale/timescaledb-ha:pg18
+
+# Verify it's running
+docker ps | grep temps-postgres
+```
+
+### Option 2: Native Installation
+
+If you need native PostgreSQL, you must install TimescaleDB separately:
+
+<CodeGroup>
+
+```bash {{ title: 'Ubuntu/Debian' }}
+# Add PostgreSQL repository
+sudo sh -c 'echo "deb http://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" > /etc/apt/sources.list.d/pgdg.list'
+wget --quiet -O - https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo apt-key add -
+
+# Add TimescaleDB repository
+sudo sh -c "echo 'deb https://packagecloud.io/timescale/timescaledb/ubuntu/ $(lsb_release -c -s) main' > /etc/apt/sources.list.d/timescaledb.list"
+wget --quiet -O - https://packagecloud.io/timescale/timescaledb/gpgkey | sudo apt-key add -
+
+# Install PostgreSQL and TimescaleDB
+sudo apt-get update
+sudo apt-get install -y postgresql-15 timescaledb-postgresql-15
+
+# Configure TimescaleDB
+sudo timescaledb-tune --quiet --yes
+sudo systemctl restart postgresql
+
+# Create database and enable extension
+sudo -u postgres createdb temps
+sudo -u postgres psql temps -c "CREATE EXTENSION IF NOT EXISTS timescaledb;"
+```
+
+```bash {{ title: 'macOS (Homebrew)' }}
+# Install PostgreSQL and TimescaleDB
+brew install postgresql@15
+brew install timescaledb
+
+# Configure TimescaleDB
+timescaledb-tune --quiet --yes
+
+# Restart PostgreSQL
+brew services restart postgresql@15
+
+# Create database and enable extension
+createdb temps
+psql temps -c "CREATE EXTENSION IF NOT EXISTS timescaledb;"
+```
+
+</CodeGroup>
+
+---
+
+## Installing Temps
+
+### Quick Install (Recommended)
+
+Install Temps with a single command:
+
+```bash
+curl -fsSL https://temps.sh/deploy.sh | bash
+```
+
+The installer will:
+
+- Detect your platform (Linux/macOS, AMD64/ARM64)
+- Download the appropriate binary
+- Install to `~/.temps/bin/`
+- Add to your PATH
+
+After installation, restart your shell or run:
+
+```bash
+source ~/.zshrc  # or ~/.bashrc
+temps --version
+```
+
+### Homebrew (macOS)
+
+```bash
+# Add the Temps tap
+brew tap gotempsh/tap
+
+# Install Temps
+brew install temps
+
+# Verify installation
+temps --version
+
+# Upgrade to latest version
+brew upgrade temps
+```
+
+### Manual Installation
+
+<CodeGroup>
+
+```bash {{ title: 'Linux AMD64' }}
+curl -LO https://github.com/gotempsh/temps/releases/latest/download/temps-linux-amd64.tar.gz
+tar -xzf temps-linux-amd64.tar.gz
+sudo mv temps /usr/local/bin/temps
+temps --version
+```
+
+```bash {{ title: 'Linux ARM64' }}
+curl -LO https://github.com/gotempsh/temps/releases/latest/download/temps-linux-arm64.tar.gz
+tar -xzf temps-linux-arm64.tar.gz
+sudo mv temps /usr/local/bin/temps
+temps --version
+```
+
+```bash {{ title: 'macOS Intel' }}
+curl -LO https://github.com/gotempsh/temps/releases/latest/download/temps-darwin-amd64.tar.gz
+tar -xzf temps-darwin-amd64.tar.gz
+sudo mv temps /usr/local/bin/temps
+temps --version
+```
+
+```bash {{ title: 'macOS Apple Silicon' }}
+curl -LO https://github.com/gotempsh/temps/releases/latest/download/temps-darwin-arm64.tar.gz
+tar -xzf temps-darwin-arm64.tar.gz
+sudo mv temps /usr/local/bin/temps
+temps --version
+```
+
+</CodeGroup>
+
+`releases/latest` is the newest stable release. To install a specific release,
+replace `latest/download` with `download/<tag>` (for example
+`download/v0.1.0`), and [verify the archive](#verify-release-downloads) before
+extracting it.
+
+### Build from Source
+
+Install the local build prerequisites before compiling from source. The release build compiles native Rust dependencies, OpenTelemetry protobufs, and the web UI bundle.
+
+```bash {{ title: 'Amazon Linux 2023 prerequisites' }}
+sudo dnf groupinstall -y "Development Tools"
+sudo dnf install -y \
+  rust cargo rustfmt rust-std-static-wasm32-unknown-unknown \
+  cmake pkgconf-pkg-config openssl-devel protobuf-compiler \
+  perl-FindBin perl-IPC-Cmd perl-File-Compare perl-File-Copy perl-Time-Piece
+
+cargo install wasm-pack --version 0.15.0 --locked
+```
+
+For Debian/Ubuntu, macOS, and contributor setup details, see [CONTRIBUTING.md](https://github.com/gotempsh/temps/blob/main/CONTRIBUTING.md#prerequisites).
+
+```bash
+# Clone the repository
+git clone https://github.com/gotempsh/temps.git
+cd temps
+
+# Build release binary (includes web UI)
+cargo build --release
+
+# Install
+sudo cp target/release/temps /usr/local/bin/
+temps --version
+```
+
+### Docker Compose from Source
+
+The repository Compose stack requires independent URL-safe PostgreSQL and
+ClickHouse passwords. Copy the template and generate 256-bit hexadecimal
+values (do not use URI punctuation, because some values are also used in
+connection URLs):
+
+```bash
+install -m 600 .env.example .env
+openssl rand -hex 32  # set as POSTGRES_PASSWORD
+openssl rand -hex 32  # set as CLICKHOUSE_PASSWORD
+# Set TEMPS_ADMIN_EMAIL to the initial administrator's email address.
+# Create its password as a permission-restricted Compose secret:
+mkdir -p secrets
+chmod 700 secrets
+{ printf 'tT3!'; openssl rand -hex 32; } > secrets/admin_password
+# Create a separate password for the loopback-only admin ingress. Its Basic
+# auth username is `temps`; never reuse the Temps account password.
+{ printf 'iI4!'; openssl rand -hex 32; } > secrets/admin_ingress_password
+chmod 444 secrets/admin_password secrets/admin_ingress_password
+# Set DOCKER_GID to the container-visible socket group on Linux or macOS:
+# docker run --rm -v /var/run/docker.sock:/var/run/docker.sock alpine:3.22 stat -c '%g' /var/run/docker.sock
+docker compose up --build --detach
+```
+
+The Docker builder compiles Temps inside Alpine, so the resulting binary
+matches the host architecture and the musl-based runtime even when Compose is
+invoked from macOS or a glibc Linux distribution.
+
+Keep `.env` owned by the account that operates Temps and mode `0600`; it
+contains credentials that can access the loopback-published data services.
+
+Compose validates the password alphabet before starting data services. It
+starts TimescaleDB, ClickHouse, and Temps, with persistent volumes for
+each stateful service. Every published port, including Temps HTTP, HTTPS, and
+the console API, is bound to `127.0.0.1`. The public console/ingest listener is
+on port `9000`; the UI and management API are on port `9001`, protected by the
+independent Basic-auth password in `secrets/admin_ingress_password` and then by
+Temps' own authentication. Use username `temps` at the Basic-auth prompt. Use a
+TLS-terminating reverse proxy, mTLS, or a secure tunnel before making any port
+reachable from another host. The ingress password file must contain one
+non-blank line of 16–72 printable ASCII bytes; ingress startup fails closed for
+invalid content. Temps connects to ClickHouse automatically for
+analytics, request logs, metrics, and OpenTelemetry storage.
+Temps joins the private dependency network and the separately named
+`TEMPS_NETWORK_NAME` workload network. PostgreSQL, ClickHouse, and the Temps
+listeners use static addresses on the private network so workload-controlled
+Docker DNS aliases cannot redirect control-plane credentials or listener binds.
+Managed workloads can reach the intentionally public HTTP/TLS/ingest surface,
+but cannot resolve the private admin service name or reach the control-plane
+data services.
+Compose enforces that separation with two ingress containers: the public proxy
+joins the workload network, while the loopback admin proxy joins a dedicated
+bridge that workloads cannot resolve by service name. Docker engines differ in
+cross-bridge routing, so the independent Basic-auth barrier remains mandatory
+even when a client knows the admin proxy's private IP. Both proxies bind to
+explicit private addresses inside their containers; no listener binds to
+`0.0.0.0`.
+
+<Note>
+  Basic auth uses the HTTP `Authorization` header. Browser sessions work because
+  Temps uses cookies, but bearer-token admin clients need a separate trusted
+  path or mTLS design rather than this browser-oriented ingress.
+</Note>
+The control network is also marked internal to block direct routing from the
+workload bridge to those private addresses.
+The Temps process binds its listeners only to the private network interface,
+while Docker publishes them to host loopback. Managed applications therefore
+cannot connect directly to the control-plane HTTP, TLS, or console/admin ports.
+Temps receives Docker-socket access through the socket owner's group while the
+application process remains non-root. Treat membership in that group as
+root-equivalent host access.
+Redis is not a control-plane dependency. Enabling Temps KV storage provisions
+and manages its own Redis service separately.
+
+If a default subnet overlaps a Docker, LAN, or VPN route, change the associated
+values together before the first `docker compose up`: `TEMPS_CONTROL_SUBNET`
+and all three `*_INTERNAL_IP` values for the private control plane;
+`TEMPS_WORKLOAD_SUBNET` and `TEMPS_PUBLIC_INGRESS_IP` for managed workloads;
+or `TEMPS_INGRESS_SUBNET`, `TEMPS_ADMIN_INGRESS_IP`, and
+`TEMPS_INGRESS_GATEWAY_IP` for the loopback admin proxy.
+
+On the first unattended startup, Temps creates `TEMPS_ADMIN_EMAIL` as the
+administrator using the mounted `TEMPS_ADMIN_PASSWORD_FILE`. The password is
+not placed in the container environment, command line, or logs. The source file
+must be `0444` so the image's non-root UID can read—but not modify—the
+bind-mounted secret on Linux; its `0700` parent directory prevents other host
+users from traversing to it. Rotate the password after first login.
+
+For a pull-based install that skips compiling the Rust workspace on the target
+host, use `docker-compose.release.yml` instead of `docker-compose.yml` — same
+`.env`/secrets setup above, but the `temps` service pulls the published
+`ghcr.io/gotempsh/temps` image (`docker compose -f docker-compose.release.yml up --detach`).
+
+---
+
+## Running Temps
+
+### Basic Usage
+
+```bash
+temps serve \
+  --address 0.0.0.0:8080 \
+  --database-url postgresql://postgres:temps@localhost:16432/temps
+```
+
+### Using Environment Variables
+
+```bash
+export TEMPS_ADDRESS=0.0.0.0:8080
+export TEMPS_DATABASE_URL=postgresql://postgres:temps@localhost:16432/temps
+
+temps serve
+```
+
+### Configuration Options
+
+| Environment Variable    | CLI Flag            | Default          | Description                                 |
+| ----------------------- | ------------------- | ---------------- | ------------------------------------------- |
+| `TEMPS_ADDRESS`         | `--address`         | `127.0.0.1:3000` | HTTP server address                         |
+| `TEMPS_DATABASE_URL`    | `--database-url`    | (required)       | PostgreSQL connection string                |
+| `TEMPS_TLS_ADDRESS`     | `--tls-address`     | (optional)       | HTTPS server address                        |
+| `TEMPS_DATA_DIR`        | `--data-dir`        | `~/.temps`       | Data directory for keys/config              |
+| `TEMPS_LOG_LEVEL`       | `--log-level`       | `info`           | Log level (trace, debug, info, warn, error) |
+| `TEMPS_CONSOLE_ADDRESS` | `--console-address` | (optional)       | Admin console address                       |
+| `TEMPS_EXECUTION_ENV`   | (none)              | `host`           | Endpoint context: `host` or `docker`        |
+
+---
+
+## First Run
+
+On first run, Temps automatically:
+
+1. Creates data directory at `~/.temps`
+2. Generates encryption keys and auth secrets
+3. Runs all database migrations
+4. Creates the default admin user
+
+**Save your credentials!** The first login credentials are displayed in the console output.
+
+---
+
+## Production Deployment
+
+### Systemd Service
+
+Create a systemd service for production. The database URL contains the
+database password, so keep it out of the unit file and the command line: store
+it in a root-owned `0600` environment file that only the service reads.
+
+```bash
+sudo install -d -m 0755 /etc/temps
+sudo install -m 0600 /dev/null /etc/temps/temps.env
+echo 'TEMPS_DATABASE_URL=postgresql://temps:password@localhost/temps' \
+  | sudo tee /etc/temps/temps.env > /dev/null
+
+sudo tee /etc/systemd/system/temps.service > /dev/null <<EOF
+[Unit]
+Description=Temps Platform
+After=network.target postgresql.service
+
+[Service]
+Type=simple
+User=temps
+WorkingDirectory=/opt/temps
+EnvironmentFile=/etc/temps/temps.env
+Environment="TEMPS_ADDRESS=0.0.0.0:8080"
+Environment="TEMPS_TLS_ADDRESS=0.0.0.0:8443"
+ExecStart=/usr/local/bin/temps serve
+Restart=always
+RestartSec=10
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+# Enable and start
+sudo systemctl daemon-reload
+sudo systemctl enable temps
+sudo systemctl start temps
+
+# Check status
+sudo systemctl status temps
+```
+
+The `temps` user must be able to open the Docker socket, either through
+membership of the `docker` group or by adding `SupplementaryGroups=docker` to
+the `[Service]` section above (see
+[Docker, and access to its socket](#docker-and-access-to-its-socket)).
+
+`LimitNOFILE` sets how many files and sockets Temps may open. Every proxied
+connection uses two, and the server keeps database, Docker and monitor sockets
+open, so a few hundred deployments use around a thousand while idle. Without
+the line, systemd leaves a soft limit of 1024 and the proxy starts failing with
+`Too many open files` under load. Temps raises its soft limit to the hard limit
+at startup and logs a warning when it is still below 8192.
+
+By default the console answers on every hostname and on the server's bare IP
+address. To serve it only on its own hostname, set the
+[admin access gate](/docs/admin-listener#admin-gate) after the first login.
+
+Never pass `--database-url` on `ExecStart`: the flag still works, but it puts
+the password in `ps` output and in `systemctl cat temps`, and Temps logs a
+warning at startup when it is used.
+
+For stronger isolation, use a systemd credential instead of an environment
+file. Store the bare URL (no `TEMPS_DATABASE_URL=` prefix) in a `0600` file and
+replace the `EnvironmentFile=` line with:
+
+```ini
+LoadCredential=temps_database_url:/etc/temps/database-url
+```
+
+Temps reads `$CREDENTIALS_DIRECTORY/temps_database_url` when
+`TEMPS_DATABASE_URL` is not set. Outside systemd, point
+`TEMPS_DATABASE_URL_FILE` at the same file.
+
+### Reverse Proxy (nginx)
+
+If you're running behind nginx:
+
+An admin can enable **Settings → Security → Proxy client IP** to use the
+visitor IP for analytics and IP-based controls. The database-backed setting
+applies to both `temps serve` and standalone `temps proxy` processes within a
+few seconds. Forwarded-IP trust is off by default.
+Enable it only when nginx connects to Temps over loopback and
+overwrites `X-Real-IP` and either overwrites `X-Forwarded-For` with
+`$remote_addr` or appends `$remote_addr` as the final entry, as below.
+Passing client-supplied headers through unchanged lets clients spoof their IP.
+
+```nginx
+server {
+    listen 80;
+    server_name temps.yourdomain.com;
+
+    location / {
+        proxy_pass http://localhost:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection 'upgrade';
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_cache_bypass $http_upgrade;
+    }
+}
+```
+
+---
+
+## Data Directory
+
+Temps stores sensitive data in `~/.temps` by default:
+
+```
+~/.temps/
+├── encryption_key    # AES-256 encryption key (auto-generated)
+└── auth_secret       # Session authentication secret (auto-generated)
+```
+
+These files are **automatically backed up** by Temps when you configure S3 backup storage. You can also manually back them up for extra safety.
+
+---
+
+## Troubleshooting
+
+### DNS resolves but HTTPS does not connect
+
+Test from a machine outside the server's network. Some providers block connections from a VPS to its own public address. A loopback health check tells you the console process answers locally.
+
+- Direct HTTP-01 needs inbound TCP port 80 to reach the Temps proxy. HTTPS clients need inbound TCP port 443. Check the provider firewall, host firewall and any router port forwards.
+- DNS-01 lets a DNS provider validate a certificate without inbound port 80. Clients still need a route to port 443. A tunnel can publish the hostname when inbound connections are unavailable.
+- A private DNS answer can work on a LAN or VPN. For a public DNS-only record, use the server's public origin address. A proxied console hostname can resolve to the CDN's address.
+- On a generated hostname, the wildcard DNS operator controls the DNS answer. If the service cannot resolve the name, restore DNS or configure your own domain. Repeated certificate requests can exhaust the certificate authority's issuance limits. [Let’s Encrypt rate limits](https://letsencrypt.org/docs/rate-limits/)
+
+### Database Connection Error
+
+```bash
+# If using Docker
+docker ps | grep temps-postgres  # Ensure container is running
+docker logs temps-postgres       # Check for errors
+
+# Test connection
+psql postgresql://postgres:temps@localhost:16432/temps
+```
+
+### TimescaleDB Extension Not Found
+
+This error means TimescaleDB is not installed:
+
+```
+extension "timescaledb" is not available
+```
+
+**Solution:** Use the Docker method (easiest) or install the TimescaleDB package for your PostgreSQL version.
+
+### Port Already in Use
+
+```bash
+# Find process using port
+lsof -i :8080
+
+# Use different port
+temps serve --address 0.0.0.0:9000
+```
+
+### Permission Denied
+
+```bash
+# Check data directory permissions
+ls -la ~/.temps/
+
+# Fix permissions
+chmod 700 ~/.temps/
+chmod 600 ~/.temps/encryption_key
+chmod 600 ~/.temps/auth_secret
+```
+
+---
+
+## Next Steps
+
+After installation:
+
+1. **Complete the onboarding wizard** at your Temps URL
+2. **Connect your Git provider** (GitHub or GitLab)
+3. **Deploy your first application**
+4. **Configure email notifications** for alerts
+5. **Set up backups** for your data
+
+Return to the [Quickstart](/docs/quickstart) guide to deploy your first application, or see [What Temps supports](/docs/capabilities) for everything else Temps can do.

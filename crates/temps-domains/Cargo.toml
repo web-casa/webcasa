@@ -1,0 +1,64 @@
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[package]
+name = "temps-domains"
+version.workspace = true
+edition.workspace = true
+description = "Custom domains and TLS: ACME certificate issuance and renewal, DNS-01 and HTTP-01 challenges, and the domain HTTP handlers"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+temps-auth = { path = "../temps-auth" }
+temps-config = { path = "../temps-config" }
+temps-core = { path = "../temps-core" }
+temps-database = { path = "../temps-database" }
+temps-dns = { path = "../temps-dns" }
+temps-entities = { path = "../temps-entities" }
+temps-monitoring = { path = "../temps-monitoring" }
+temps-notifications = { path = "../temps-notifications" }
+axum = { workspace = true }
+tracing = { workspace = true }
+utoipa = { workspace = true, features = ["chrono"] }
+serde = { workspace = true }
+tokio = { workspace = true }
+tokio-util = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+sea-orm = { workspace = true }
+hickory-resolver = { workspace = true }
+instant-acme = { workspace = true }
+hyper = { workspace = true }
+hyper-rustls = { workspace = true }
+hyper-util = { workspace = true, features = ["client", "client-legacy", "http1"] }
+http-body-util = { workspace = true }
+bytes = { workspace = true }
+rustls-native-certs = { workspace = true }
+rcgen = { workspace = true }
+thiserror = { workspace = true }
+rustls = { workspace = true }
+rustls-pemfile = { workspace = true }
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+cloudflare = {  git="https://github.com/cloudflare/cloudflare-rs", rev = "85fc25c" }
+x509-parser = { workspace = true }
+rustls-pki-types = { workspace = true }
+time = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+temps-audit = { path = "../temps-audit" }
+testcontainers = { workspace = true }
+reqwest = { workspace = true }
+bollard = { workspace = true }
+futures-util = { workspace = true }
+tar = { workspace = true }
+tower.workspace = true
+wiremock = { workspace = true }
+serial_test = { workspace = true }
+
+[lints]
+workspace = true

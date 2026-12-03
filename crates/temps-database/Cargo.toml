@@ -1,0 +1,35 @@
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[package]
+name = "temps-database"
+version.workspace = true
+edition.workspace = true
+description = "PostgreSQL connection setup, startup wait, approximate row counts and fixed-shape batch inserts"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+
+[dependencies]
+temps-core = { path = "../temps-core" }
+sea-orm = { workspace = true, features = ["runtime-tokio-native-tls", "sqlx-postgres"] }
+sqlx = { workspace = true }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+thiserror = { workspace = true }
+
+log = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+testcontainers = { workspace = true }
+anyhow = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }
+tracing-subscriber = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,0 +1,42 @@
+// SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! domains services and utilities
+
+pub mod dns_provider;
+pub mod domain_service;
+pub mod failure_cause;
+pub mod handlers;
+pub mod plugin;
+pub mod tls;
+
+// Re-export commonly used types
+pub use dns_provider::{
+    create_dns_provider_from_settings, CloudflareDnsProvider, DnsProviderService, DummyDnsProvider,
+    ManualDnsProvider,
+};
+
+pub use tls::{
+    Certificate, CertificateFilter, CertificateProvider, CertificateRepository, CertificateStatus,
+    ChallengeType, DefaultCertificateRepository, LetsEncryptProvider, TlsError, TlsService,
+    TlsServiceBuilder,
+};
+
+// Export plugin
+pub use plugin::DomainsPlugin;
+
+// Export handlers state for use in other contexts
+pub use handlers::{
+    configure_routes, create_domain_app_state, create_domain_app_state_with_dns, DomainAppState,
+};
+
+// Export domain service
+pub use domain_service::{
+    ChallengeData, Dns01Automation, Dns01ManualReason, Dns01Outcome, Dns01Policy,
+    Dns01PropagationCheck, Dns01ProviderSource, DomainService, DomainServiceError,
+};
+pub use failure_cause::CertFailureCause;
+
+// Keep the old TlsService available temporarily for backward compatibility
+// This can be removed once all code is migrated to use the new abstracted version
+pub use tls::service::TlsService as NewTlsService;

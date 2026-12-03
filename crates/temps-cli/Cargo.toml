@@ -1,0 +1,155 @@
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[package]
+name = "temps-cli"
+version.workspace = true
+edition.workspace = true
+description = "The temps binary: command dispatch for serve, proxy, agent, join, migrate, backup and admin commands, also usable as a library"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[[bin]]
+name = "temps"
+path = "src/main.rs"
+
+# Expose a library target so out-of-tree binaries (e.g. the EE-bundled
+# `temps` in temps-ee/apps/temps-cli) can call into the CLI dispatch
+# without duplicating subcommand wiring. See ADR 0001 §"Extension points".
+[lib]
+name = "temps_cli"
+path = "src/lib.rs"
+
+[features]
+default = []
+# Embed the network policy eBPF programs (needs nightly Rust with rust-src
+# and bpf-linker at build time). Without it nodes enforce with nftables.
+ebpf = []
+
+[dependencies]
+temps-docker-util = { path = "../temps-docker-util" }
+temps-schema = { path = "../temps-schema" }
+# All library crates
+temps-ai-api-tools = { path = "../temps-ai-api-tools" }
+temps-file-store = { path = "../temps-file-store" }
+temps-audit = { path = "../temps-audit" }
+temps-auth = { path = "../temps-auth" }
+temps-backup = { path = "../temps-backup" }
+temps-config = { path = "../temps-config" }
+temps-config-handlers = { path = "../temps-config-handlers" }
+# `temps backfill cloud-telemetry` loads the instance's own Cloud link state
+# (ADR-040) out of process, so it needs the client directly rather than the
+# plugin that normally owns it inside `temps serve`.
+temps-core = { path = "../temps-core" }
+temps-presets = { path = "../temps-presets" }
+temps-database = { path = "../temps-database" }
+temps-deployer = { path = "../temps-deployer" }
+temps-deployments = { path = "../temps-deployments" }
+temps-dns = { path = "../temps-dns" }
+temps-network = { path = "../temps-network", features = ["control_plane"] }
+temps-domains = { path = "../temps-domains" }
+temps-entities = { path = "../temps-entities" }
+temps-environments = { path = "../temps-environments" }
+temps-git = { path = "../temps-git" }
+temps-import = { path = "../temps-import" }
+temps-infra = { path = "../temps-infra" }
+temps-deployment-logs = { path = "../temps-deployment-logs" }
+temps-mcp-server = { path = "../temps-mcp-server" }
+temps-metrics = { path = "../temps-metrics" }
+temps-monitoring = { path = "../temps-monitoring" }
+temps-notifications = { path = "../temps-notifications" }
+temps-projects = { path = "../temps-projects" }
+temps-providers = { path = "../temps-providers" }
+temps-proxy = { path = "../temps-proxy" }
+temps-workload = { path = "../temps-workload" }
+temps-workload-activator = { path = "../temps-workload-activator" }
+temps-workload-plane = { path = "../temps-workload-plane" }
+temps-routes = { path = "../temps-routes" }
+temps-queue = { path = "../temps-queue" }
+temps-teams = { path = "../temps-teams" }
+temps-project-groups = { path = "../temps-project-groups" }
+temps-webhooks = { path = "../temps-webhooks" }
+tokio-util = { workspace = true }
+
+# CLI and runtime dependencies - reference from crates workspace
+clap = { workspace = true }
+colored = { workspace = true }
+chrono = { workspace = true }
+argon2 = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+opentelemetry = { workspace = true }
+opentelemetry_sdk = { workspace = true }
+opentelemetry-otlp = { workspace = true }
+tracing-opentelemetry = { workspace = true }
+# Blocking HTTPS client handed to the OTLP/HTTP exporter. Must be the same
+# reqwest major opentelemetry-http uses (0.13), not the workspace 0.12.
+reqwest-otlp = { workspace = true }
+anyhow = { workspace = true }
+yaml_serde = { workspace = true }
+dirs = { workspace = true }
+gethostname = { workspace = true }
+rand = { workspace = true }
+hex = { workspace = true }
+bollard = { workspace = true }
+futures = { workspace = true }
+axum = { workspace = true }
+utoipa = { workspace = true }
+utoipa-swagger-ui = { workspace = true }
+async-trait = { workspace = true }
+sea-orm = { workspace = true }
+# Used for Postgres LISTEN/NOTIFY (`settings_change`) so the standalone
+# `temps proxy` picks up admin-gate edits made in another process.
+sqlx = { workspace = true }
+sysinfo = { workspace = true }
+include_dir = { workspace = true }
+ipnet = { workspace = true }
+mime_guess = { workspace = true }
+thiserror = { workspace = true }
+sigstore-verify = { workspace = true }
+aws-sdk-s3 = { workspace = true }
+url = { workspace = true }
+urlencoding = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+flate2 = { workspace = true }
+indicatif = { workspace = true }
+tar = { workspace = true }
+reqwest = { workspace = true }
+rustls = { workspace = true }
+rustls-pemfile = { workspace = true }
+tokio-rustls = { workspace = true }
+hyper = { workspace = true }
+hyper-util = { workspace = true, features = ["default", "http1", "http2", "server-auto"] }
+tower = { workspace = true }
+sha2 = { workspace = true }
+x509-parser = { workspace = true }
+glob = { workspace = true }
+uuid = { workspace = true }
+bytes = { workspace = true }
+base64 = { workspace = true }
+x25519-dalek = { workspace = true }
+http-body-util = { workspace = true }
+libc = { workspace = true }
+tempfile = { workspace = true }
+
+[target.'cfg(not(target_env = "msvc"))'.dependencies]
+tikv-jemallocator = { workspace = true }
+
+[dev-dependencies]
+# In-memory span exporter for the OpenTelemetry layer tests.
+opentelemetry_sdk = { workspace = true, features = ["testing"] }
+# Only for `tests/plugin_sdk_conformance.rs`: proves the SDK's hand-written
+# endpoint table still matches the handlers this crate assembles into the API.
+# Builds a throwaway Sigstore instance (CA, CT log, Rekor) for the release
+# signature tests, so they need neither network nor third-party bundles.
+rcgen = { workspace = true }
+
+[build-dependencies]
+chrono = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,0 +1,60 @@
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[package]
+name = "temps-import"
+version.workspace = true
+edition.workspace = true
+description = "Import orchestrator: HTTP API and services that plan and run migrations of workloads into Temps from other platforms"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+# Workspace dependencies
+temps-docker-util = { path = "../temps-docker-util" }
+temps-import-types = { path = "../temps-import-types" }
+temps-import-docker = { path = "../temps-import-docker" }
+temps-import-kubernetes = { path = "../temps-import-kubernetes" }
+temps-import-coolify = { path = "../temps-import-coolify" }
+temps-import-dokploy = { path = "../temps-import-dokploy" }
+temps-import-caprover = { path = "../temps-import-caprover" }
+temps-import-portainer = { path = "../temps-import-portainer" }
+temps-import-kamal = { path = "../temps-import-kamal" }
+temps-core = { path = "../temps-core" }
+temps-entities = { path = "../temps-entities" }
+temps-deployments = { path = "../temps-deployments" }
+temps-projects = { path = "../temps-projects" }
+temps-authz = { path = "../temps-authz" }
+temps-git = { path = "../temps-git" }
+temps-providers = { path = "../temps-providers" }
+temps-config = { path = "../temps-config" }
+
+# From workspace
+sea-orm = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+tokio = { workspace = true }
+axum = { workspace = true }
+utoipa = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+reqwest = { workspace = true }
+uuid = { workspace = true }
+bollard = { workspace = true }
+url = { workspace = true }
+percent-encoding = { workspace = true }
+futures-util = { workspace = true }
+
+[dev-dependencies]
+temps-database = { path = "../temps-database" }
+temps-deployer = { path = "../temps-deployer" }
+temps-deployment-logs = { path = "../temps-deployment-logs" }
+temps-environments = { path = "../temps-environments" }
+tempfile = { workspace = true }
+sea-orm = { workspace = true, features = ["mock"] }
+
+[lints]
+workspace = true

@@ -1,0 +1,75 @@
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-yaml
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+        # Preserve the pinned upstream catalog byte-for-byte.
+        exclude: ^crates/temps-credential-checks/catalog/gitleaks\.toml$
+  - repo: https://github.com/crate-ci/typos
+    rev: v1.38.1
+    hooks:
+      - id: typos
+
+  # Conventional Commits linter
+  - repo: https://github.com/compilerla/conventional-pre-commit
+    rev: v3.6.0
+    hooks:
+      - id: conventional-pre-commit
+        stages: [commit-msg]
+
+  - repo: local
+    hooks:
+      - id: changelog-format
+        name: validate changelog format
+        entry: python3 scripts/hooks/validate-changelog.py
+        language: system
+        files: ^CHANGELOG\.md$
+        pass_filenames: false
+
+      - id: openapi-canonical
+        name: openapi.json is canonical
+        # Catches the raw server response (minified, one line) being committed
+        # over the formatted file, which reports ~92,000 deletions and buries
+        # the real change, and operations that declare no authentication
+        # without being listed as public. Reads only files: no server, no network.
+        entry: bun apps/temps-cli/scripts/check-openapi.ts
+        language: system
+        files: ^apps/temps-cli/(openapi\.json|openapi-unsecured-operations\.json|scripts/(check-openapi|openapi-security)\.ts)$
+        pass_filenames: false
+
+      - id: cargo-fmt
+        name: cargo fmt
+        entry: cargo fmt --
+        language: system
+        types: [rust]
+        pass_filenames: false # This makes it a lot faster
+
+      # Commit time stays fast: clippy on the crates that own the staged
+      # files only. The full-workspace `--all-features` run happens at push
+      # time (and in CI); it took minutes per commit and got bypassed.
+      - id: cargo-clippy-changed
+        name: cargo clippy (changed crates)
+        language: system
+        types: [rust]
+        stages: [pre-commit]
+        entry: python3 scripts/hooks/clippy-changed-crates.py
+
+      - id: rule-drift
+        name: CLAUDE.md rule drift vs scripts/rule-baseline.json
+        entry: python3 scripts/rule_drift.py
+        language: system
+        files: (\.rs$|^scripts/rule_drift\.py$|^scripts/rule-baseline\.json$)
+        pass_filenames: false
+
+      - id: cargo-clippy
+        name: cargo clippy (workspace, all features)
+        language: system
+        types: [rust]
+        pass_filenames: false
+        stages: [pre-push]
+        entry: cargo clippy --workspace --all-targets --all-features -- -D warnings

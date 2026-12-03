@@ -1,0 +1,419 @@
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+name: Dependency & Container Scan
+
+# Supply-chain scanning for Temps' own code (tracked as bherila/temps#23).
+# This is distinct from crates/temps-vulnerability-scanner, which only scans
+# *deployed customer application images* -- nothing here previously checked
+# Temps' own crates, its own web dependencies, or its own build images.
+#
+# - `cargo-audit` scans the Rust workspace's Cargo.lock against the RustSec
+#   Advisory Database.
+# - `cargo-deny` enforces deny.toml: the licence allow-list, allowed
+#   registries and git sources, bans, and the same advisory ignores as
+#   cargo-audit. Duplicate crate versions are reported, not failed.
+# - `web-audit` scans web/ (bun) dependencies against the same class of
+#   advisory data via `bun audit`.
+# - `container-scan` (schedule/dispatch only) scans the latest
+#   published release image with Trivy. It intentionally does not run on
+#   pull_request: a PR has no fresh image to scan (release.yml only builds
+#   images for pushed `v*.*.*` tags), so scanning the last published
+#   `:latest` (stable), `:beta` and `:nightly` tags weekly is the meaningful
+#   signal here.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "**/Cargo.toml"
+      - "**/Cargo.lock"
+      - "web/package.json"
+      - "web/bun.lock"
+      - "scripts/*advisory_ignores.py"
+      - "deny.toml"
+      - ".github/workflows/dependency-scan.yml"
+  schedule:
+    # Every Monday at 06:00 UTC.
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  cargo-audit:
+    name: Rust Dependency Audit (cargo-audit)
+    env:
+      AUDIT_IGNORE: RUSTSEC-2025-0134,RUSTSEC-2023-0071,RUSTSEC-2024-0388,RUSTSEC-2026-0253,RUSTSEC-2024-0449,RUSTSEC-2025-0141,RUSTSEC-2026-0387,RUSTSEC-2026-0440,RUSTSEC-2026-0543,RUSTSEC-2026-0555,RUSTSEC-2026-0620
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # rustsec/audit-check publishes results as a GitHub check run.
+      checks: write
+      # On `schedule` runs specifically, the action also files/updates a
+      # GitHub issue for any advisory found (see rustsec/audit-check's
+      # README, "Granular Permissions" -- it only does this off cron, not on
+      # pull_request/push). Without this, a schedule run 403s with
+      # "Resource not accessible by integration" against the Issues API even
+      # when zero vulnerabilities are found, since the action still needs to
+      # check for/close a prior issue.
+      issues: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4 # stable branch; version pinned below
+        with:
+          # Keep in sync with rust-toolchain.toml.
+          toolchain: 1.99.1
+
+      # No rust-cache step: nothing in this job compiles (cargo-audit is a
+      # prebuilt binary and reads Cargo.lock), so the cache only ever stored
+      # an empty ~/.cargo and cost a restore on every run.
+
+      # Runs `cargo audit` against Cargo.lock and fails the job if any
+      # RUSTSEC advisory matches a resolved dependency (all advisories, not
+      # just a severity subset -- cargo-audit's advisory-db entries don't
+      # uniformly carry CVSS severity, so "any match" is the safer default
+      # for a supply-chain gate). See PR body for rationale on fail-vs-warn.
+      #
+      # Ignored below are "unmaintained crate" notices (not exploitable
+      # CVEs) for deps we don't control directly:
+      # - RUSTSEC-2025-0134 (rustls-pemfile): used directly across several
+      #   crates; migrating to rustls-pki-types' PemObject API is tracked
+      #   separately, not a drop-in version bump.
+      # - RUSTSEC-2024-0388 (derivative): transitive via pingora-core and
+      #   pingora-load-balancing -> derivative (temps-proxy, temps-edge).
+      #   Proc-macro only; the pinned Pingora 0.9 dependency includes it.
+      # - RUSTSEC-2024-0449 (unsafe-libyaml): workspace crates parse YAML
+      #   with `yaml_serde` (maintained serde_yaml fork on `libyaml-rs`), so
+      #   compose files, temps.yaml, Kamal and kubeconfig input never reach
+      #   unsafe-libyaml. The only remaining path is pingora-core 0.9 ->
+      #   serde_yaml, a non-optional dependency (also on Pingora main as of
+      #   2026-10-12) used solely by ServerConf's YAML conf-file loader.
+      #   Temps never gives Pingora a conf file: temps-proxy builds ServerConf
+      #   in code with `Opt { conf: None }` and temps-edge passes
+      #   `Opt::default()`, so the parser is linked but never fed input.
+      # - RUSTSEC-2025-0141 (bincode 2.0.1): no workspace crate uses bincode.
+      #   Its only dependents are microsandbox-filesystem, msb_krun_devices
+      #   and msb_krun_vmm, all under temps-sandbox-providers' exact-pinned microsandbox
+      #   SDK (ADR-050), which is not linked on musl (the container image) or
+      #   Intel macOS. They encode/decode VM and filesystem state blobs the
+      #   microsandbox runtime writes itself. The latest releases checked on
+      #   2026-10-12 (microsandbox 0.7.8, msb_krun 0.1.41) still require
+      #   `bincode ^2.0.1` non-optionally, so no upgrade drops it. No
+      #   vulnerability is reported against bincode 2.0.1. A temps-core
+      #   Cargo.lock guard test fails if anything else starts depending on it.
+      # - RUSTSEC-2026-0440 (astral-tokio-tar): Astral ended maintenance on
+      #   2026-11-03; no patched version exists. No workspace crate uses it.
+      #   Dependents:
+      #   * microsandbox-image (and microsandbox's `local` feature, enabled by
+      #     temps-sandbox-providers): parses OCI image layer tarballs pulled
+      #     from registries when a microsandbox sandbox boots, so
+      #     registry-supplied archives do reach this parser. Not linked on musl
+      #     (the container image) or Intel macOS, same as bincode above.
+      #   * testcontainers: writes tar archives for copy-to-container and
+      #     reads copy-from-container output, against containers the tests
+      #     start themselves. Test-only: it is a dependency of the dev-only
+      #     temps-test-utils crate and of dev-dependencies, and no crate
+      #     depends on temps-test-utils outside dev-dependencies.
+      #   Checked 2026-11-09: the latest releases (microsandbox and
+      #   microsandbox-image 0.7.14, testcontainers 0.28.0) still require
+      #   `astral-tokio-tar ^0.6`, so no upgrade drops it. Cargo.lock is held
+      #   at 0.6.4, the last 0.6 release, which carries 0.6.3's parser
+      #   hardening (rejects ambiguous PAX/GNU metadata, truncated payloads and
+      #   partial sparse maps). A temps-core guard test fails if anything else
+      #   starts depending on it or if the lock drops below 0.6.4. Replace once
+      #   microsandbox and testcontainers move to a maintained tar crate.
+      # - RUSTSEC-2026-0543 (chrono) and RUSTSEC-2026-0555 (chrono-tz):
+      #   informational "unmaintained" notices, no vulnerability reported.
+      #   chrono is the workspace-wide date type and is required by sea-orm;
+      #   chrono-tz comes with it for timezone handling. Neither has a
+      #   maintained drop-in replacement yet. Drop both once one exists.
+      #
+      # The four below are vulnerability/unsoundness advisories (not "unmaintained"
+      # notices). A version bump here cannot clear any of them: either no fix is
+      # released, or an upstream crate still requires the affected copy.
+      # See also the RSA reachability analysis under Dependency Overrides in Cargo.toml.
+      # - RUSTSEC-2023-0071 (rsa, Marvin Attack). Locked paths and how each
+      #   uses RSA:
+      #   rsa 0.9.10:
+      #   * jsonwebtoken 10 <- octocrab (temps-git, temps-deployments).
+      #   * direct in temps-dns (providers/gcp.rs sign_rs256): GCP Cloud DNS
+      #     service-account JWT *signing*.
+      #   * openidconnect <- temps-auth: OIDC id_token signature
+      #     *verification* (public-key op).
+      #   * direct in temps-email-tracking (sns.rs verify_pkcs1v15): AWS SNS
+      #     message signature *verification* only (public key from the SNS
+      #     signing cert).
+      #   * sqlx-mysql <- sqlx (built because the workspace sqlx enables the
+      #     `mysql` feature): caching_sha2/sha256_password auth on non-TLS
+      #     connections RSA-OAEP *encrypts* the password to the server's
+      #     public key -- encryption, never decryption.
+      #   * dev-dependency only: temps-traefik-discovery (cert_validator.rs test
+      #     module generates throwaway RSA keys) and the
+      #     examples/google-indexing-plugin test module (keygen).
+      #   rsa 0.10.0:
+      #   * jsonwebtoken 12 direct in temps-git, temps-core, temps-ci-tokens
+      #     and examples/google-indexing-plugin: GitHub App and plugin RS256
+      #     JWT *signing* (temps-git github.rs, github_provider.rs,
+      #     git_provider_manager.rs) and RS256 JWT *verification*
+      #     (temps-core gate_access.rs, temps-ci-tokens ci_dispatch.rs).
+      #   * russh/ssh-key <- temps-nodes for SSH node enrollment, where RSA is
+      #     only used for host-key/user-key signatures and verification -- no
+      #     RSA decryption path exists in SSH2.
+      #   Marvin Attack is a chosen-ciphertext *decryption* oracle attack;
+      #   no workspace code calls RSA decryption (no Pkcs1v15Encrypt/Oaep
+      #   decrypt on any input; every `.decrypt(` in the workspace is the
+      #   AES-GCM EncryptionService/CookieCrypto). Uses are signing,
+      #   verification, client-side encryption, and test keygen. The
+      #   signing timing side-channel has not been independently assessed;
+      #   network latency alone does not prove it unobservable. This exception
+      #   requires maintainer risk review. No fixed `rsa` release exists upstream
+      #   yet -- tracked for a ring/aws-lc-rs-backed signing migration.
+      # - RUSTSEC-2026-0253 (lru 0.16.4): the locked aws-sdk-s3 uses this
+      #   series for S3ExpressIdentityCache. Its key has no custom Drop,
+      #   and the cache uses get_or_insert_mut. Moving S3 to lru 0.18
+      #   requires coordinating the AWS SDK and Smithy protocol types.
+      # - RUSTSEC-2026-0387 (crypto-bigint: arithmetic meant to be
+      #   constant-time can branch on secret values; fixed in >= 0.7.6).
+      #   Cargo.lock has 0.7.11 for the copy that russh/rsa pulls in. The 0.5.5
+      #   copy is required by elliptic-curve 0.13 and aws-sigv4 1.5.1.
+      #   Drop this entry once all consumers support the fixed series.
+      # - RUSTSEC-2026-0620 (curve25519-dalek: wrong scalar multiplication on
+      #   the AVX-512 backend; fixed in >= 5.1.0). Every other copy is 5.1.0.
+      #   The 4.1.3 copy comes from microsandbox (its `local` feature needs
+      #   `age`) -> age -> x25519-dalek 2; every released age (0.11.5, 0.12.1)
+      #   still requires curve25519-dalek ^4, which has no fixed release.
+      #   Upstream's advisory scopes 4.0.0-4.1.3 to builds with a *nightly*
+      #   rustc on an AVX-512 CPU: the crate's build script sets `cfg(nightly)`
+      #   only for nightly, and the AVX-512 backend is compiled only under it.
+      #   rust-toolchain.toml pins a stable release, so Temps binaries contain
+      #   the serial/AVX2 backends only. A temps-core guard test fails if the
+      #   toolchain stops being a stable release, if anything but age reaches
+      #   the 4.x copy, or if an affected 5.x copy returns. Drop this entry once
+      #   age moves to x25519-dalek 3 / curve25519-dalek 5.1.
+      # Remove an entry once its upstream is fixed/replaced.
+      # Install a checksum-verified release binary before audit-check runs.
+      # audit-check otherwise compiles cargo-audit from a newly-resolved
+      # dependency graph, which can fail independently of this repository's
+      # Cargo.lock (for example, when an upstream build-only crate is broken).
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2
+        with:
+          tool: cargo-audit@0.22.2
+          fallback: none
+
+      # PRs use the job status directly: audit-check's additional Check API
+      # reporting can fail even after a successful scan. Keep scheduled issue
+      # reporting, and preserve the same advisory policy on both paths.
+      - name: Audit pull request dependencies
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          IFS=',' read -r -a advisories <<< "$AUDIT_IGNORE"
+          args=()
+          for advisory in "${advisories[@]}"; do
+            args+=(--ignore "$advisory")
+          done
+          cargo audit --file Cargo.lock "${args[@]}"
+
+      - name: Run cargo-audit
+        if: github.event_name != 'pull_request'
+        uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998 # v2.0.0
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          ignore: ${{ env.AUDIT_IGNORE }}
+
+      - name: Verify advisory ignores against the cached database
+        run: |
+          python3 -m unittest discover -s scripts -p test_advisory_ignores.py
+          python3 scripts/advisory_ignores.py
+
+  cargo-deny:
+    name: Rust Licences, Sources & Bans (cargo-deny)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      # cargo-deny reads `cargo metadata`, which needs the pinned toolchain
+      # (rust-toolchain.toml) but compiles nothing, so no rust-cache step.
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4 # stable branch; version pinned below
+        with:
+          # Keep in sync with rust-toolchain.toml.
+          toolchain: 1.99.1
+
+      - name: Install cargo-deny
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2
+        with:
+          tool: cargo-deny@0.20.2
+          fallback: none
+
+      # Configuration and the reasoning behind every exception: deny.toml.
+      - name: Run cargo-deny
+        run: cargo deny --locked check licenses bans sources advisories
+
+  web-audit:
+    name: Web Dependency Audit (bun audit)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.2
+          no-cache: ${{ github.ref != 'refs/heads/main' }}
+
+      # Restore always, save only from `main` (see the cargo-audit cache
+      # above): a PR that changes web/bun.lock would otherwise store its own
+      # node_modules copy that no other ref can read.
+      - name: Restore Bun dependencies
+        id: bun-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: web/node_modules
+          key: ${{ runner.os }}-bun-${{ hashFiles('web/bun.lock') }}
+
+      - name: Install web dependencies
+        run: |
+          cd web
+          bun install --frozen-lockfile
+
+      - name: Save Bun dependencies
+        if: github.ref == 'refs/heads/main' && steps.bun-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: web/node_modules
+          key: ${{ runner.os }}-bun-${{ hashFiles('web/bun.lock') }}
+
+      # Fails the job if any high or critical severity advisory is found in
+      # web/'s dependency tree. `bun audit` exits non-zero when findings meet
+      # or exceed --audit-level. Lower severities (low/moderate) are still
+      # printed by the command's own output but do not fail the build.
+      #
+      # Transitive advisories are fixed via package.json `overrides` where a
+      # patched release exists. `--ignore` (functional since bun 1.4, unlike
+      # 1.3.14) is reserved for advisories with no patched release at all;
+      # each entry below says why and when to drop it.
+      #
+      # - GHSA-fc5q-39xc-vjpf (picomatch ReDoS, <= 4.0.7): 4.0.7 is the
+      #   latest published version, so no override can fix it. The only path
+      #   is dev-only lint tooling (@typescript-eslint > tinyglobby > fdir >
+      #   picomatch) that never ships in the console bundle and only matches
+      #   glob patterns from this repository's own config. Remove the ignore
+      #   once a patched picomatch is released.
+      - name: Run bun audit
+        run: |
+          cd web
+          bun audit --audit-level=high --ignore=GHSA-fc5q-39xc-vjpf
+
+  container-scan:
+    name: Container Image Scan (Trivy, ${{ matrix.channel }})
+    # Only meaningful on a schedule/manual run: PRs don't produce a fresh
+    # published image to scan (release.yml only builds+pushes on `v*.*.*`
+    # tags). This job scans whatever is currently published on each release
+    # channel. All three are needed: release.yml moves `:latest` on a stable
+    # tag, `:beta` on betas/RCs and `:nightly` on nightlies, and
+    # docker-compose.release.yml deploys `:latest` by default. Scanning only
+    # `:latest` let the image every nightly ships go unscanned while
+    # `:latest` sat unchanged for months; scanning only `:beta` would hide
+    # vulnerabilities in the image stable installs actually pull.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    strategy:
+      # One channel's findings must not cancel the other channel's scan.
+      fail-fast: false
+      matrix:
+        include:
+          # `:latest` keeps the category this job uploaded under before it
+          # scanned more than one channel, so its existing alerts stay
+          # tracked (and close once a republished image no longer has them)
+          # instead of being orphaned under a category nothing uploads to.
+          - channel: latest
+            sarif-category: ".github/workflows/dependency-scan.yml:container-scan"
+          - channel: beta
+            sarif-category: ".github/workflows/dependency-scan.yml:container-scan-beta"
+          - channel: nightly
+            sarif-category: ".github/workflows/dependency-scan.yml:container-scan-nightly"
+    permissions:
+      contents: read
+      security-events: write
+      # ghcr.io/${{ github.repository_owner }}/temps is a private package --
+      # anonymous pulls 401 (confirmed: `curl
+      # https://ghcr.io/token?scope=repository:gotempsh/temps:pull` returns
+      # UNAUTHORIZED even for this public repo's own image). Trivy's `remote`
+      # fallback therefore needs an authenticated pull, same as release.yml
+      # uses to publish the image in the first place.
+      packages: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pin published image digest
+        id: published_image
+        env:
+          CHANNEL: ${{ matrix.channel }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          image="ghcr.io/${OWNER}/temps:${CHANNEL}"
+          digest="$(docker buildx imagetools inspect "$image" --format '{{json .Manifest}}' | jq -r '.digest // empty')"
+          if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "Could not resolve a valid digest for $image" >&2
+            exit 1
+          fi
+          printf 'ref=%s@%s\n' "${image%:"$CHANNEL"}" "$digest" >> "$GITHUB_OUTPUT"
+
+      - name: Generate Trivy SARIF for published image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          # Both scans use the same immutable digest if the tag moves mid-job.
+          image-ref: ${{ steps.published_image.outputs.ref }}
+          format: sarif
+          output: trivy-results.sarif
+          # SARIF deliberately includes all severities for code scanning.
+          # trivy-action clears the severity filter in SARIF mode by default,
+          # so a separate table scan below enforces the HIGH/CRITICAL gate.
+          exit-code: "0"
+          ignore-unfixed: true
+
+      # Best-effort: only succeeds if the repo has GitHub code scanning
+      # (Advanced Security / public repo) enabled. Non-fatal if not, so it
+      # never masks or replaces the pass/fail signal from the gate below.
+      - name: Upload Trivy results to GitHub code scanning
+        if: ${{ !cancelled() && hashFiles('trivy-results.sarif') != '' }}
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@38112626f97ac1fd7acf3df7ebca51f4677c1b38 # v4
+        with:
+          sarif_file: trivy-results.sarif
+          category: ${{ matrix.sarif-category }}
+
+      - name: Fail on fixable high or critical vulnerabilities
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ steps.published_image.outputs.ref }}
+          format: table
+          severity: "CRITICAL,HIGH"
+          exit-code: "1"
+          ignore-unfixed: true

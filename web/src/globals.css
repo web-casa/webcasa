@@ -1,0 +1,681 @@
+/* SPDX-FileCopyrightText: 2024-2026 Temps Contributors */
+/* SPDX-License-Identifier: MIT OR Apache-2.0 */
+
+/* Import Google Fonts - Geist (Vercel's font family) */
+@import url('https://fonts.googleapis.com/css2?family=Geist:wght@100..900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Geist+Mono:wght@100..900&display=swap');
+
+@import 'tailwindcss';
+@plugin '@tailwindcss/typography';
+
+@source '.';
+@source '../packages/ds/src';
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  /* Native controls and scrollbars follow the console's theme, not the OS:
+     index.html declares `light dark` so the browser never recolours the page,
+     and these rules pick the one that matches the active theme class. */
+  color-scheme: light;
+  /* Vercel-inspired light palette (Geist design system) */
+  /* Main background is pure white, cards sit on subtle gray-50 */
+  --background: oklch(1 0 0); /* #ffffff — geist background */
+  --foreground: oklch(0.145 0 0); /* #0a0a0a — geist foreground */
+  /* Cards pure white, borders provide separation */
+  --card: oklch(1 0 0); /* #ffffff */
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  /* Primary: near-black CTAs like Vercel's "Add New…" button */
+  --primary: oklch(0.145 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  /* gray-50 (#fafafa) — subtle secondary surface */
+  --secondary: oklch(0.985 0 0);
+  --secondary-foreground: oklch(0.145 0 0);
+  /* gray-100 (#f5f5f5) — muted surface for sidebar and inset areas */
+  --muted: oklch(0.97 0 0);
+  /* #696969. Darker than Geist's gray-700 (#737373), which fell just short of
+     4.5:1 (WCAG 1.4.3) on the muted and accent surfaces it often sits on. */
+  --muted-foreground: oklch(0.52 0 0);
+  /* gray-100 (#f2f2f2) — accent hover */
+  --accent: oklch(0.955 0 0);
+  --accent-foreground: oklch(0.145 0 0);
+  /* #d00021. Dark enough for 4.5:1 (WCAG 1.4.3) both as text on white or a
+     destructive/10 tint and behind white text in a filled badge or button;
+     the brighter chart red (#f03744) managed only 3.8:1. */
+  --destructive: oklch(0.54 0.22 25);
+  --destructive-foreground: oklch(0.985 0 0);
+  /* Status semantics — success (green) + warning (amber), matching the chart
+     tones. Used by AlertStateBadge (ok/warn) and the metrics health surfaces. */
+  /* #0f813d. White text on the previous, brighter green (#0da34d) measured
+     3.16:1, below the 4.5:1 WCAG 1.4.3 floor for badges and buttons; this
+     reaches 4.74:1 and, used as text on white, 4.95:1. */
+  --success: oklch(0.53 0.14 150.31); /* green — solid fill paired with white text */
+  --success-foreground: oklch(0.985 0 0);
+  /* Green *text* on light surfaces. --success is a fill colour: as text it
+     falls short of 4.5:1 (WCAG 1.4.3), and Tailwind's green-700 on a green
+     tint measured 4.32:1. This (#197037) reaches 6.2:1 on white and 5.5:1 on
+     a success/10 tint. */
+  --success-strong: oklch(0.48 0.12 150);
+  --warning: oklch(0.773 0.1776 69.61); /* amber */
+  --warning-foreground: oklch(0.145 0 0);
+  /* Amber *text* on light surfaces. --warning is a fill colour: as text on
+     white or a warning/10 tint it reaches only ~2:1. This darker amber
+     (#994a00) clears 4.5:1 on both (WCAG 1.4.3). */
+  --warning-strong: oklch(0.5 0.13 55);
+  /* gray-200 borders (#eaeaea) — Vercel's signature subtle border */
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  /* Vercel blue ring (#0070f3) for focus */
+  --ring: oklch(0.59 0.2032 256.82);
+  /* Vercel signature accent colors for charts */
+  --chart-1: oklch(0.59 0.2032 256.82); /* blue #0070f3 */
+  --chart-2: oklch(0.723 0.1844 150.31); /* green */
+  --chart-3: oklch(0.773 0.1776 69.61); /* amber */
+  --chart-4: oklch(0.627 0.2193 23.03); /* red */
+  --chart-5: oklch(0.645 0.2253 296.37); /* purple */
+  /* Sidebar uses gray-50 — slightly darker than main canvas like Vercel nav rail */
+  --sidebar: oklch(0.985 0 0); /* #fafafa */
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.145 0 0);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.955 0 0); /* #f2f2f2 — hovered nav items */
+  --sidebar-accent-foreground: oklch(0.145 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.59 0.2032 256.82);
+  --font-sans:
+    'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen,
+    Ubuntu, Cantarell, sans-serif;
+  --font-serif: 'Geist', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono:
+    'Geist Mono', ui-monospace, 'Cascadia Code', 'SF Mono', 'Consolas',
+    monospace;
+  --radius: 0.5rem;
+  --shadow-2xs: 0px 4px 10px 0px hsl(0 0% 0% / 0.05);
+  --shadow-xs: 0px 4px 10px 0px hsl(0 0% 0% / 0.05);
+  --shadow-sm:
+    0px 4px 10px 0px hsl(0 0% 0% / 0.1), 0px 1px 2px -1px hsl(0 0% 0% / 0.1);
+  --shadow:
+    0px 4px 10px 0px hsl(0 0% 0% / 0.1), 0px 1px 2px -1px hsl(0 0% 0% / 0.1);
+  --shadow-md:
+    0px 4px 10px 0px hsl(0 0% 0% / 0.1), 0px 2px 4px -1px hsl(0 0% 0% / 0.1);
+  --shadow-lg:
+    0px 4px 10px 0px hsl(0 0% 0% / 0.1), 0px 4px 6px -1px hsl(0 0% 0% / 0.1);
+  --shadow-xl:
+    0px 4px 10px 0px hsl(0 0% 0% / 0.1), 0px 8px 10px -1px hsl(0 0% 0% / 0.1);
+  --shadow-2xl: 0px 4px 10px 0px hsl(0 0% 0% / 0.25);
+  --tracking-normal: 0rem;
+  --spacing: 0.25rem;
+  --shadow-color: #000000;
+  --shadow-opacity: 0.1;
+  --shadow-blur: 10px;
+  --shadow-spread: 0px;
+  --shadow-offset-x: 0px;
+  --shadow-offset-y: 4px;
+  --letter-spacing: 0rem;
+}
+
+.dark {
+  color-scheme: dark;
+  /* Vercel-inspired dark palette (Geist design system) */
+  /* background-0 (#0a0a0a), background-100 (#0a0a0a), background-200 (#000) */
+  --background: oklch(0.145 0 0); /* #0a0a0a — geist background */
+  --foreground: oklch(0.985 0 0); /* #ededed — geist foreground */
+  /* gray-100 (#1a1a1a) for cards and surfaces */
+  --card: oklch(0.205 0 0); /* #1a1a1a */
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0); /* #1a1a1a */
+  --popover-foreground: oklch(0.985 0 0);
+  /* Primary is near-white, used for CTAs like Vercel */
+  --primary: oklch(0.985 0 0);
+  --primary-foreground: oklch(0.145 0 0);
+  /* gray-200 (#2b2b2b) — subtle hover/secondary */
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  /* gray-50 (#111) — muted surface */
+  --muted: oklch(0.178 0 0);
+  --muted-foreground: oklch(0.708 0 0); /* #a1a1a1 — geist gray-700 */
+  /* gray-300 (#3a3a3a) — accent hover */
+  --accent: oklch(0.322 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  /* #f45055. As text it is 5.2:1 on the card colour and 4.7:1 on a
+     destructive/10 tint (the previous #f03744 managed 4.2:1 there). White
+     text on a red this light is only 3.3:1, so the foreground is the same
+     near-black as --warning-foreground (5.8:1). */
+  --destructive: oklch(0.66 0.2 23);
+  --destructive-foreground: oklch(0.145 0 0);
+  /* Status semantics — same green/amber as light (chart tones are mode-stable);
+     dark foreground reads well on both. */
+  /* Bright green fill: white text on it is 3.16:1, so the foreground is the
+     near-black used by --warning-foreground (6.0:1). */
+  --success: oklch(0.627 0.1684 150.31); /* green — solid fill paired with dark text */
+  --success-foreground: oklch(0.145 0 0);
+  /* Green text on dark surfaces: ~9.9:1 on the card colour. */
+  --success-strong: oklch(0.79 0.17 150);
+  --warning: oklch(0.773 0.1776 69.61); /* amber */
+  --warning-foreground: oklch(0.145 0 0);
+  /* On dark surfaces the fill amber already reads at ~9:1. */
+  --warning-strong: oklch(0.773 0.1776 69.61);
+  /* gray-300 (#3a3a3a) — matches --accent; restores the pre-Geist-palette
+     border/input contrast against --card (0.205) that the Vercel rewrite
+     (6b4859637) collapsed from a 0.144 lightness delta down to 0.064,
+     washing out unchecked switches and outlined/disabled buttons */
+  --border: oklch(0.322 0 0);
+  --input: oklch(0.322 0 0);
+  /* Vercel blue ring (#0070f3) */
+  --ring: oklch(0.59 0.2032 256.82);
+  /* Vercel signature accent colors for charts */
+  --chart-1: oklch(0.59 0.2032 256.82); /* blue #0070f3 */
+  --chart-2: oklch(0.723 0.1844 150.31); /* green #50e3c2 */
+  --chart-3: oklch(0.773 0.1776 69.61); /* amber #f5a623 */
+  --chart-4: oklch(0.627 0.2193 23.03); /* red #e5484d */
+  --chart-5: oklch(0.645 0.2253 296.37); /* purple #8a63d2 */
+  /* Sidebar uses pure black like Vercel's nav rail */
+  --sidebar: oklch(0.145 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.985 0 0);
+  --sidebar-primary-foreground: oklch(0.145 0 0);
+  --sidebar-accent: oklch(0.205 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(0.269 0 0);
+  --sidebar-ring: oklch(0.59 0.2032 256.82);
+  --font-sans:
+    'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen,
+    Ubuntu, Cantarell, sans-serif;
+  --font-serif: 'Geist', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono:
+    'Geist Mono', ui-monospace, 'Cascadia Code', 'SF Mono', 'Consolas',
+    monospace;
+  --radius: 0.5rem;
+  --shadow-2xs: 0px 4px 15px 0px hsl(0 0% 0% / 0.2);
+  --shadow-xs: 0px 4px 15px 0px hsl(0 0% 0% / 0.2);
+  --shadow-sm:
+    0px 4px 15px 0px hsl(0 0% 0% / 0.4), 0px 1px 2px -1px hsl(0 0% 0% / 0.4);
+  --shadow:
+    0px 4px 15px 0px hsl(0 0% 0% / 0.4), 0px 1px 2px -1px hsl(0 0% 0% / 0.4);
+  --shadow-md:
+    0px 4px 15px 0px hsl(0 0% 0% / 0.4), 0px 2px 4px -1px hsl(0 0% 0% / 0.4);
+  --shadow-lg:
+    0px 4px 15px 0px hsl(0 0% 0% / 0.4), 0px 4px 6px -1px hsl(0 0% 0% / 0.4);
+  --shadow-xl:
+    0px 4px 15px 0px hsl(0 0% 0% / 0.4), 0px 8px 10px -1px hsl(0 0% 0% / 0.4);
+  --shadow-2xl: 0px 4px 15px 0px hsl(0 0% 0% / 1);
+  --shadow-color: #000000;
+  --shadow-opacity: 0.4;
+  --shadow-blur: 15px;
+  --shadow-spread: 0px;
+  --shadow-offset-x: 0px;
+  --shadow-offset-y: 4px;
+  --letter-spacing: 0rem;
+  --spacing: 0.25rem;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-success-strong: var(--success-strong);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-warning-strong: var(--warning-strong);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --font-sans:
+    'Noto Sans Mono', ui-monospace, 'Cascadia Code', 'SF Mono', monospace,
+    system-ui;
+  --font-mono:
+    'Noto Sans Mono', 'Cascadia Code', 'SF Mono', 'Consolas', monospace;
+  --font-serif: 'Courier Prime', 'IBM Plex Mono', 'Georgia', serif;
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  --shadow-2xs: var(--shadow-2xs);
+  --shadow-xs: var(--shadow-xs);
+  --shadow-sm: var(--shadow-sm);
+  --shadow: var(--shadow);
+  --shadow-md: var(--shadow-md);
+  --shadow-lg: var(--shadow-lg);
+  --shadow-xl: var(--shadow-xl);
+  --shadow-2xl: var(--shadow-2xl);
+
+  --tracking-tighter: calc(var(--tracking-normal) - 0.05em);
+  --tracking-tight: calc(var(--tracking-normal) - 0.025em);
+  --tracking-normal: var(--tracking-normal);
+  --tracking-wide: calc(var(--tracking-normal) + 0.025em);
+  --tracking-wider: calc(var(--tracking-normal) + 0.05em);
+  --tracking-widest: calc(var(--tracking-normal) + 0.1em);
+  --radius: 0.5rem;
+  --spacing: var(--spacing);
+  --letter-spacing: var(--letter-spacing);
+  --shadow-offset-y: var(--shadow-offset-y);
+  --shadow-offset-x: var(--shadow-offset-x);
+  --shadow-spread: var(--shadow-spread);
+  --shadow-blur: var(--shadow-blur);
+  --shadow-opacity: var(--shadow-opacity);
+  --color-shadow-color: var(--shadow-color);
+}
+
+body {
+  letter-spacing: var(--tracking-normal);
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+
+  body {
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    background-color: var(--background);
+    color: var(--foreground);
+    letter-spacing: var(--tracking-normal);
+  }
+}
+
+@layer utilities {
+  /* Hide scrollbar for Chrome, Safari and Opera */
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Hide scrollbar for IE, Edge and Firefox */
+  .no-scrollbar {
+    -ms-overflow-style: none; /* IE and Edge */
+    scrollbar-width: none; /* Firefox */
+  }
+
+  /* Thin, subtle scrollbar — used for chat code blocks and capped panes so the
+     overflow indicator isn't a chunky OS bar over a dark surface. */
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(148 163 184 / 0.35) transparent; /* slate, translucent */
+  }
+  .scrollbar-thin::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  .scrollbar-thin::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    background-color: rgb(148 163 184 / 0.35);
+    border-radius: 9999px;
+  }
+  .scrollbar-thin:hover::-webkit-scrollbar-thumb {
+    background-color: rgb(148 163 184 / 0.55);
+  }
+  .scrollbar-thin::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  /* Animations for Tailwind v4 */
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  @keyframes ping {
+    75%,
+    100% {
+      transform: scale(2);
+      opacity: 0;
+    }
+  }
+
+  @keyframes pulse {
+    50% {
+      opacity: 0.5;
+    }
+  }
+
+  @keyframes bounce {
+    0%,
+    100% {
+      transform: translateY(-25%);
+      animation-timing-function: cubic-bezier(0.8, 0, 1, 1);
+    }
+    50% {
+      transform: none;
+      animation-timing-function: cubic-bezier(0, 0, 0.2, 1);
+    }
+  }
+
+  .animate-spin {
+    animation: spin 1s linear infinite;
+  }
+
+  .animate-ping {
+    animation: ping 1s cubic-bezier(0, 0, 0.2, 1) infinite;
+  }
+
+  .animate-pulse {
+    animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  }
+
+  .animate-bounce {
+    animation: bounce 1s infinite;
+  }
+
+  /* Confetti Animation */
+  @keyframes confetti-fall {
+    0% {
+      transform: translateY(-100vh) rotate(0deg);
+      opacity: 1;
+    }
+    100% {
+      transform: translateY(100vh) rotate(720deg);
+      opacity: 0;
+    }
+  }
+
+  .animate-confetti-fall {
+    animation: confetti-fall 3s ease-out forwards;
+  }
+
+  /* Radix UI Animation Support */
+  @keyframes fadeIn {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  @keyframes fadeOut {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+    }
+  }
+
+  @keyframes zoomIn {
+    from {
+      opacity: 0;
+      transform: scale(0.95);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+
+  @keyframes zoomOut {
+    from {
+      opacity: 1;
+      transform: scale(1);
+    }
+    to {
+      opacity: 0;
+      transform: scale(0.95);
+    }
+  }
+
+  .animate-in {
+    animation-fill-mode: forwards;
+  }
+
+  .animate-out {
+    animation-fill-mode: forwards;
+  }
+
+  .fade-in-0 {
+    animation: fadeIn 150ms ease-out;
+  }
+
+  .fade-out-0 {
+    animation: fadeOut 150ms ease-in;
+  }
+
+  .zoom-in-95 {
+    animation: zoomIn 150ms ease-out;
+  }
+
+  .zoom-out-95 {
+    animation: zoomOut 150ms ease-in;
+  }
+
+  /* Dropdown backdrop support */
+  .bg-popover {
+    background-color: var(--popover);
+    backdrop-filter: blur(8px);
+  }
+
+  .text-popover-foreground {
+    color: var(--popover-foreground);
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+}
+
+/* Fade-in for freshly-arrived log lines in the live viewer.
+   Applied only to rows in the most recently flushed batch — older rows
+   already in the DOM render with no animation cost. 120ms is short enough
+   to feel responsive but long enough that the eye registers the new row
+   appearing rather than the wall just getting taller. Respects reduced-
+   motion preferences. */
+@keyframes log-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.log-fresh-line {
+  animation: log-fade-in 120ms ease-out both;
+}
+
+/* Small pixel-wave used by the AI workspace while a harness or one of its
+   tools is working. Semantic colours keep it legible in either console theme;
+   the reduced-motion block below leaves a quiet, static grid instead. */
+@keyframes ai-activity-pixel {
+  0%,
+  100% {
+    opacity: 0.16;
+  }
+  48% {
+    opacity: 1;
+  }
+}
+
+@keyframes ai-activity-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.ai-activity-pixel {
+  animation: ai-activity-pixel 650ms ease-in-out infinite;
+}
+
+.ai-activity-shimmer {
+  animation: ai-activity-shimmer 1.4s linear infinite;
+}
+
+/* The assistant's work trace: a step slides in as it is taken, the summary
+   fades in as the work settles, and the sparkle breathes while it works. */
+@keyframes ai-trace-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@keyframes ai-trace-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes ai-trace-sparkle {
+  50% {
+    opacity: 0.45;
+    transform: scale(0.82) rotate(45deg);
+  }
+}
+
+.ai-trace-row {
+  animation: ai-trace-in 320ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+.ai-trace-fade {
+  animation: ai-trace-fade 350ms ease-out both;
+}
+
+.ai-trace-sparkle {
+  animation: ai-trace-sparkle 1.6s ease-in-out infinite;
+}
+
+/* First-paint screen (InitialLoadScreen): the mark breathes and a segment
+   sweeps across the track. The reduced-motion block below swaps the sweep for
+   a slow full-bar fade, since a motionless bar looks like a hung load. */
+@keyframes initial-load-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+
+@keyframes initial-load-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.initial-load-mark {
+  animation: initial-load-pulse 1.6s ease-in-out infinite;
+}
+
+.initial-load-bar {
+  animation: initial-load-slide 1.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .initial-load-bar {
+    width: 100%;
+    animation: initial-load-pulse 2s ease-in-out infinite;
+  }
+
+  .log-fresh-line,
+  .ai-activity-pixel,
+  .ai-activity-shimmer,
+  .ai-trace-row,
+  .ai-trace-fade,
+  .ai-trace-sparkle {
+    animation: none;
+  }
+}
+
+/* Shiki syntax highlighting.
+   The docs site (temps-landing) compiles its MDX with the same github-light /
+   github-dark pair and `defaultColor: false`, which makes shiki emit both
+   colours as custom properties on every token instead of baking one theme in.
+   Mapping them here is what lets a snippet follow the console's theme toggle
+   with no re-highlight — and keeps console snippets visually identical to the
+   ones in the documentation. */
+[style*='--shiki-light'] {
+  color: var(--shiki-light);
+}
+
+.dark [style*='--shiki-dark'] {
+  color: var(--shiki-dark);
+}
+
+/* Shiki emits one <span class="line"> per source line, separated by real
+   newlines. The wrapping <pre> already preserves those, so the line spans
+   stay inline — making them blocks would render every break twice and
+   double-space the whole snippet. */
+
+/* Line numbers via a counter rather than injected text, so copying the block
+   never picks the numbers up. */
+.shiki-code.shiki-line-numbers {
+  counter-reset: shiki-line;
+}
+
+.shiki-code.shiki-line-numbers .line::before {
+  counter-increment: shiki-line;
+  content: counter(shiki-line);
+  display: inline-block;
+  min-width: 3ch;
+  padding-right: 1rem;
+  text-align: right;
+  color: color-mix(in oklch, var(--muted-foreground) 40%, transparent);
+  user-select: none;
+}
+
+/* Settled chat transcript rows: the browser skips layout and paint for the ones
+   scrolled out of view, so a very long conversation costs about what its visible
+   screenful costs. `auto` remembers each row's real height once it has rendered,
+   so the scrollbar does not jump as rows come into view. */
+.chat-transcript-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 96px;
+}
+
+/* Radix renders an aria-hidden, transparent checkbox beside every Switch,
+   Checkbox and RadioGroup item that sits inside a <form>, so the control takes
+   part in native form submission and `change` events. It parks the input with
+   `translateX(-100%)` from wherever its static position lands -- at the start
+   of a flex row that is left of the viewport, which layout audits report as a
+   control outside the screen with no scroll container. The input is never
+   seen or focused by a person, so give it no box: it still submits and
+   dispatches, but occupies nothing. */
+:where(button[role='switch'], button[role='checkbox'], button[role='radio'])
+  + input[aria-hidden='true'][tabindex='-1'] {
+  width: 0 !important;
+  height: 0 !important;
+  transform: none !important;
+}

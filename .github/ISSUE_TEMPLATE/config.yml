@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+blank_issues_enabled: false
+contact_links:
+  - name: Documentation
+    url: https://temps.sh/docs
+    about: Check the documentation for usage guides and reference.
+  - name: Discussions
+    url: https://github.com/gotempsh/temps/discussions
+    about: Ask questions and discuss ideas with the community.

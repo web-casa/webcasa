@@ -1,0 +1,55 @@
+{
+  "name": "@temps-sdk/api",
+  "version": "0.1.0-beta.67",
+  "description": "Typed OpenAPI client for the Temps platform REST API. Generated from the Temps OpenAPI spec with @hey-api/openapi-ts.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./client": {
+      "types": "./dist/client/index.d.ts",
+      "import": "./dist/client/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "sideEffects": false,
+  "scripts": {
+    "generate": "openapi-ts && python3 ../../scripts/source_attribution.py annotate packages/api/src",
+    "build": "tsc -p tsconfig.build.json && bun build src/index.ts src/client/index.ts --target node --packages external --outdir dist --root src",
+    "prepublishOnly": "bun run generate && bun run build",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@hey-api/client-fetch": "^0.13.1"
+  },
+  "devDependencies": {
+    "@hey-api/openapi-ts": "^0.99.0",
+    "prettier": "^3.9.6",
+    "typescript": "^5.6.0"
+  },
+  "keywords": [
+    "temps",
+    "openapi",
+    "api-client",
+    "sdk",
+    "paas"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gotempsh/temps.git",
+    "directory": "packages/api"
+  }
+}

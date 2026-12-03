@@ -1,0 +1,97 @@
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[files]
+# Translated READMEs (README.es.md, README.de.md, ...) are not English —
+# the checker "corrects" valid foreign words (oder→order, Cliente→Client).
+# The English README.md itself is still checked.
+# Captured-payload fixtures: real trace/span ids are hex, and the checker
+# "corrects" letter runs inside them, silently corrupting the very data the
+# fixture exists to preserve.
+# Vendored detection rules contain opaque regex data and upstream identifiers.
+extend-exclude = ["README.*.md", "**/__fixtures__/**", "crates/temps-credential-checks/catalog/gitleaks.toml"]
+
+[default]
+# This exact upstream Gitleaks rule ID has a historical spelling.
+# Correcting it silently disables Airtable automatic verification.
+extend-ignore-re = ['"airtable-personnal-access-token"', '"loca\.lt"']
+# `loca.lt` above is localtunnel's public domain, which the sandbox
+# exposure filter matches; "correcting" it to `local.lt` stops the match.
+
+[default.extend-words]
+# Bollard (Docker API client) uses "vertexes" as the field name,
+# matching the upstream Go/BuildKit API naming convention.
+vertexes = "vertexes"
+# Plural of SQL `UNION` — the typos checker tries to "correct" it to
+# `UNIONNs`, which is itself a misspelling. Pin both casings.
+UNIONs = "UNIONs"
+unions = "unions"
+# AIMD = Additive Increase / Multiplicative Decrease (congestion-control term,
+# ADR-021). typos mis-corrects it to "AIMED".
+AIMD = "AIMD"
+# MongoDB query operator `$nin` ("not in"), in the data browser's filter
+# allowlist. typos reads it as a misspelling of "nine"/"min".
+nin = "nin"
+# Linux routing term "oif" (outgoing interface index) and the matching
+# `netlink_packet_route::route::RouteAttribute::Oif` enum variant from the
+# upstream netlink-packet-route crate. typos "corrects" it to "of"/"Of",
+# which silently breaks compilation since `Of` isn't a real variant.
+oif = "oif"
+Oif = "Oif"
+# Expected last four characters of "properly" in a masking regression test.
+erly = "erly"
+# First chunk of "hello" split across two writes in the microsandbox
+# stream-capture line-splitting test (crates/temps-sandbox-providers/src/microsandbox/sdk.rs).
+hel = "hel"
+# The "mis-" prefix in hyphenated words like "mis-routes"/"mis-routing"
+# (ADR-041's ledger docs) and "mis-attribute"/"mis-attributed" (ADR-040 docs
+# and ingest-key handlers). typos tokenizes on the hyphen and mistakes the
+# fragment "mis" for "miss"/"mist".
+mis = "mis"
+# "café" written as `caf\u{e9}` in the AI gateway SSE split-UTF-8 test
+# (crates/temps-ai-gateway/src/handlers/gateway.rs); typos reads the "caf"
+# before the escape as a misspelling of "calf".
+caf = "caf"
+# nftables ICMPv6 neighbour-discovery type names (`nd-router-solicit`,
+# `nd-neighbor-advert`, ...) in the bridge anti-spoofing chain
+# (crates/temps-workload-netpol/src/binding.rs). typos "corrects" the `nd`
+# prefix to "and", which produces a ruleset nft refuses to load.
+nd = "nd"
+
+[default.extend-identifiers]
+# W3C traceparent spec example span-id used in test fixtures
+# (crates/temps-proxy/src/proxy.rs `extract_traceparent_trace_id` tests).
+# Hex string contains "ba" which the spell-checker mistakes for "by"/"be".
+"00f067aa0ba902b7" = "00f067aa0ba902b7"
+# Synthetic parent-span-id fixture in the ADR-040 fidelity tests
+# (crates/temps-otel/src/services/otel_service.rs, crates/temps-cloud-protocol/src/messages.rs) —
+# one hex digit off the W3C example above, deliberately, so a span's own id
+# and its parent's id are never byte-identical in the assertions. Same "ba"
+# false positive.
+"00f067aa0ba902b6" = "00f067aa0ba902b6"
+"deadbeef" = "deadbeef"
+# git-cliff nightly-tag changelog entry (CHANGELOG.md) — the short commit
+# hash "ba96c0f7" isolates to "ba", mistaken for "by"/"be".
+"ba96c0f7" = "ba96c0f7"
+# rustix's write-only file-open flag.
+WRONLY = "WRONLY"
+# Plural of HTTP `DELETE` in a console comment; typos "corrects" it to
+# `DELETEEs`, which is itself a misspelling.
+DELETEs = "DELETEs"
+# nftables' input-interface match (`fib saddr . iif`); "correcting" it to
+# `if` produces a rule nft rejects.
+iif = "iif"
+# The `wrk` HTTP benchmarking tool.
+wrk = "wrk"
+# "catch-alls" (plural of catch-all) in AGENTS.md and docs/plans; typos
+# splits on the hyphen and reads "alls" as "all"/"falls".
+alls = "alls"
+# A deliberate partial search term (the prefix of "cache") in
+# web/src/lib/database-links.test.ts.
+cach = "cach"
+# A fragment of "secret-" asserted absent from serialized output in
+# apps/temps-cli/src/commands/notifications/index.test.ts.
+ecret = "ecret"
+# IIFE = immediately invoked function expression (web/AGENTS.md); typos
+# "corrects" the plural to "IFEs".
+IIFEs = "IIFEs"

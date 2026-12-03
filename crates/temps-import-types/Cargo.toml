@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[package]
+name = "temps-import-types"
+version.workspace = true
+edition.workspace = true
+description = "Import system leaf types: the WorkloadImporter trait, workload and project snapshots, migration plans and errors"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+# Core dependencies
+serde = { version = "1.0", features = ["derive"] }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+thiserror = { workspace = true }
+
+# Async
+async-trait = { workspace = true }
+
+# Database
+sea-orm = { workspace = true }
+
+# OpenAPI
+utoipa = { version = "6.0", features = ["chrono"] }
+
+[lints]
+workspace = true
