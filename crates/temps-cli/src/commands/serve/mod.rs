@@ -489,13 +489,35 @@ impl ServeCommand {
         ip_gate_builder: Option<crate::commands::proxy::FallibleProjectIpGateBuilder>,
         request_policy_gate_builder: Option<crate::commands::proxy::RequestPolicyGateBuilder>,
     ) -> anyhow::Result<()> {
-        // Only this process's own sources: the server never adopts another
-        // service definition's URL. Missing, this lists what was checked.
-        let database_url = crate::database_url_source::resolve_database_url(
+        // Bridge `--data-dir` early so default embedded Turso path resolves under it.
+        if let Some(ref dir) = self.data_dir {
+            std::env::set_var("TEMPS_DATA_DIR", dir);
+            debug!("Data directory set to '{}' from CLI flag", dir.display());
+        }
+        let resolved_data_dir = self
+            .data_dir
+            .clone()
+            .or_else(|| std::env::var_os("TEMPS_DATA_DIR").map(std::path::PathBuf::from))
+            .unwrap_or_else(|| {
+                dirs::home_dir()
+                    .unwrap_or_else(|| std::path::PathBuf::from("."))
+                    .join(".temps")
+            });
+        // Zero-config embedded Turso default: `<data_dir>/data/webcasa.db`.
+        let database_url = match crate::database_url_source::resolve_database_url(
             self.database_url.as_deref(),
             crate::database_url_source::UrlDiscovery::ThisProcess,
-        )?
-        .into_url();
+        ) {
+            Ok(resolved) => resolved.into_url(),
+            Err(_) => {
+                let default_url = temps_database::default_database_url(&resolved_data_dir);
+                info!(
+                    database_url = %default_url,
+                    "No --database-url configured; using default embedded Turso database"
+                );
+                default_url
+            }
+        };
         let has_extra_plugins = !extra_plugins.is_empty();
         let has_ip_gate_builder = ip_gate_builder.is_some();
         let has_request_policy_gate_builder = request_policy_gate_builder.is_some();
@@ -557,21 +579,10 @@ impl ServeCommand {
             debug!("Data directory set to '{}' from CLI flag", dir.display());
         }
 
-        // In split (`--role=console`) mode the console must bind a STABLE,
-        // known address: the sibling `temps proxy` forwards console/UI traffic
-        // to it (proxy `ProxyConfig.console_address`). The default is a random
-        // localhost port (`ServerConfig::get_random_console_address`), which a
-        // separate proxy process cannot discover — so require it explicitly and
-        // fail fast with a clear message rather than binding an ephemeral port
-        // the proxy will never find. (In `all` mode the proxy is in-process and
-        // reads the resolved address directly, so the random default is fine.)
-        if self.role == ServeRole::Console && self.console_address.is_none() {
+        if self.role == ServeRole::Console {
             anyhow::bail!(
-                "`temps serve --role=console` requires a stable console address.\n\n\
-                 Set --console-address (or TEMPS_CONSOLE_ADDRESS), e.g. \
-                 `--console-address 127.0.0.1:8081`, and point the sibling \
-                 `temps proxy --console-address <same>` at it. Without it the \
-                 console would bind a random port the proxy process cannot find."
+                "Web.Casa 2.0 runs the console and Pingora proxy in a single embedded-Turso \
+                 process. Omit `--role=console` (use the default `--role=all`)."
             );
         }
 
@@ -1513,8 +1524,9 @@ impl ServeCommand {
 
         info!("Starting proxy server...");
 
-        // Start proxy server (this will block until shutdown)
-        start_proxy_server(
+        // Keep a handle so we can flush & truncate the embedded Turso WAL to 0 bytes on exit.
+        let shutdown_db = db.clone();
+        let result = start_proxy_server(
             db,
             self.address.clone(),
             self.tls_address.clone(),
@@ -1537,7 +1549,13 @@ impl ServeCommand {
             console_startup_state,
             tunnel_origin,
             private_ingress,
-        )
+        );
+
+        info!("Flushing and truncating embedded Turso WAL on shutdown...");
+        if let Err(err) = rt.block_on(temps_database::shutdown_database(shutdown_db.as_ref())) {
+            warn!(error = %err, "Failed to flush embedded Turso WAL during shutdown");
+        }
+        result
     }
 }
 

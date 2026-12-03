@@ -51,7 +51,7 @@ use crate::jobs::build_image::BuiltImageConfig;
 
 /// Finished rows older than this are deleted when their group next finishes
 /// a build.
-const PRUNE_AFTER: &str = "7 days";
+const PRUNE_AFTER_DAYS: i64 = 7;
 
 /// How often and how long coordinated builds poll, prove they are alive and
 /// wait.
@@ -238,7 +238,7 @@ pub enum Admission {
 pub async fn access_boundary<C: ConnectionTrait>(db: &C, project_id: i32) -> Result<String, DbErr> {
     let rows = db
         .query_all(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
+            DatabaseBackend::Sqlite,
             "SELECT DISTINCT team_id FROM project_team_access WHERE project_id = $1 ORDER BY team_id",
             [Value::from(project_id)],
         ))
@@ -259,12 +259,13 @@ fn boundary_label(teams: &[i32]) -> String {
     }
 }
 
-fn millis(duration: Duration) -> Value {
-    Value::from(i64::try_from(duration.as_millis()).unwrap_or(i64::MAX))
+fn cutoff_before(duration: Duration) -> Value {
+    let millis = i64::try_from(duration.as_millis()).unwrap_or(i64::MAX);
+    (chrono::Utc::now() - chrono::Duration::milliseconds(millis)).into()
 }
 
 fn statement(sql: &str, values: Vec<Value>) -> Statement {
-    Statement::from_sql_and_values(DatabaseBackend::Postgres, sql, values)
+    Statement::from_sql_and_values(DatabaseBackend::Sqlite, sql, values)
 }
 
 /// Coordinates builds through the `identical_builds` table.
@@ -310,13 +311,14 @@ impl Drop for WaitingGuard {
         let db = self.db.clone();
         let (build_id, deployment_id) = (self.build_id, self.deployment_id);
         runtime.spawn(async move {
+            let now = chrono::Utc::now();
             let result = db
                 .execute(statement(
                     "UPDATE identical_builds SET state = 'cancelled', \
                      detail = 'stopped waiting: the deployment was cancelled', \
-                     finished_at = now(), updated_at = now() \
+                     finished_at = $2, updated_at = $2 \
                      WHERE id = $1 AND state = 'waiting'",
-                    vec![build_id.into()],
+                    vec![build_id.into(), now.into()],
                 ))
                 .await;
             if let Err(error) = result {
@@ -388,16 +390,18 @@ impl BuildLease {
         }
         // A lease taken over as `abandoned` (its heartbeat stalled) still
         // records its outcome: the image it built is valid.
+        let now = chrono::Utc::now();
         self.db
             .execute(statement(
                 "UPDATE identical_builds SET state = $2, detail = $3, image = $4, \
-                 finished_at = now(), updated_at = now() \
+                 finished_at = $5, updated_at = $5 \
                  WHERE id = $1 AND state IN ('building', 'abandoned')",
                 vec![
                     self.build_id.into(),
                     state.as_str().into(),
                     detail.map(str::to_string).into(),
                     image.into(),
+                    now.into(),
                 ],
             ))
             .await
@@ -406,15 +410,14 @@ impl BuildLease {
                 "record the outcome of",
             ))?;
         // Prune this group's history; a failure only leaves old rows behind.
+        let prune_cutoff = now - chrono::Duration::days(PRUNE_AFTER_DAYS);
         if let Err(error) = self
             .db
             .execute(statement(
-                &format!(
-                    "DELETE FROM identical_builds WHERE queue_key = $1 \
-                     AND state NOT IN ('waiting', 'building') \
-                     AND updated_at < now() - interval '{PRUNE_AFTER}'"
-                ),
-                vec![self.queue_key.clone().into()],
+                "DELETE FROM identical_builds WHERE queue_key = $1 \
+                 AND state NOT IN ('waiting', 'building') \
+                 AND updated_at < $2",
+                vec![self.queue_key.clone().into(), prune_cutoff.into()],
             ))
             .await
         {
@@ -440,13 +443,14 @@ impl Drop for BuildLease {
         let db = self.db.clone();
         let (build_id, deployment_id) = (self.build_id, self.deployment_id);
         runtime.spawn(async move {
+            let now = chrono::Utc::now();
             let result = db
                 .execute(statement(
                     "UPDATE identical_builds SET state = 'cancelled', \
                      detail = 'the build stopped before it finished (the deployment was cancelled)', \
-                     finished_at = now(), updated_at = now() \
+                     finished_at = $2, updated_at = $2 \
                      WHERE id = $1 AND state = 'building'",
-                    vec![build_id.into()],
+                    vec![build_id.into(), now.into()],
                 ))
                 .await;
             match result {
@@ -593,6 +597,7 @@ impl IdenticalBuildCoordinator {
         ticket: &BuildTicket,
         queue_key: &str,
     ) -> Result<i32, IdenticalBuildError> {
+        let now = chrono::Utc::now();
         let row = self
             .db
             .query_one(statement(
@@ -605,7 +610,7 @@ impl IdenticalBuildCoordinator {
                     access_boundary = EXCLUDED.access_boundary, state = 'waiting', \
                     source_build_id = NULL, image = NULL, \
                     repository = EXCLUDED.repository, commit_sha = EXCLUDED.commit_sha, \
-                    detail = NULL, heartbeat_at = now(), updated_at = now(), finished_at = NULL \
+                    detail = NULL, heartbeat_at = $10, updated_at = $10, finished_at = NULL \
                  RETURNING id",
                 vec![
                     ticket.deployment_id.into(),
@@ -617,6 +622,7 @@ impl IdenticalBuildCoordinator {
                     ticket.access_boundary.clone().into(),
                     ticket.repository.clone().into(),
                     ticket.commit_sha.clone().into(),
+                    now.into(),
                 ],
             ))
             .await
@@ -731,32 +737,32 @@ impl IdenticalBuildCoordinator {
         &self,
         ticket: &BuildTicket,
     ) -> Result<Vec<ReusedBuild>, IdenticalBuildError> {
-        const CURRENT_BOUNDARY: &str =
-            "(SELECT COALESCE('teams:' || string_agg(team_id::text, ',' \
-            ORDER BY team_id), 'unrestricted') FROM (SELECT DISTINCT team_id \
-            FROM project_team_access WHERE project_id = {project}) teams)";
+        let requester_boundary = access_boundary(self.db.as_ref(), ticket.project_id)
+            .await
+            .map_err(IdenticalBuildError::database(
+                ticket.deployment_id,
+                "check the access boundary for",
+            ))?;
+        if requester_boundary != ticket.access_boundary {
+            return Ok(Vec::new());
+        }
         let rows = self
             .db
             .query_all(statement(
-                &format!(
-                    "SELECT b.id, b.deployment_id, b.project_id, b.image, b.repository, b.commit_sha \
-                     FROM identical_builds b \
-                     JOIN projects source ON source.id = b.project_id \
-                     JOIN projects requester ON requester.id = $4 \
-                     WHERE b.fingerprint = $1 AND b.access_boundary = $2 AND b.mode = 'share' \
-                       AND b.state = 'succeeded' AND b.image IS NOT NULL \
-                       AND b.finished_at > now() - ($3::bigint * interval '1 millisecond') \
-                       AND source.identical_build_mode = 'share' AND NOT source.is_deleted \
-                       AND requester.identical_build_mode = 'share' \
-                       AND {source_boundary} = $2 AND {requester_boundary} = $2 \
-                     ORDER BY b.finished_at DESC LIMIT 5",
-                    source_boundary = CURRENT_BOUNDARY.replace("{project}", "b.project_id"),
-                    requester_boundary = CURRENT_BOUNDARY.replace("{project}", "$4"),
-                ),
+                "SELECT b.id, b.deployment_id, b.project_id, b.image, b.repository, b.commit_sha \
+                 FROM identical_builds b \
+                 JOIN projects source ON source.id = b.project_id \
+                 JOIN projects requester ON requester.id = $4 \
+                 WHERE b.fingerprint = $1 AND b.access_boundary = $2 AND b.mode = 'share' \
+                   AND b.state = 'succeeded' AND b.image IS NOT NULL \
+                   AND b.finished_at > $3 \
+                   AND source.identical_build_mode = 'share' AND NOT source.is_deleted \
+                   AND requester.identical_build_mode = 'share' \
+                 ORDER BY b.finished_at DESC LIMIT 20",
                 vec![
                     ticket.identity.fingerprint.clone().into(),
                     ticket.access_boundary.clone().into(),
-                    millis(self.timing.reuse_window),
+                    cutoff_before(self.timing.reuse_window),
                     ticket.project_id.into(),
                 ],
             ))
@@ -775,12 +781,26 @@ impl IdenticalBuildCoordinator {
                 row.try_get::<String>("", "commit_sha")?,
             ))
         };
-        let mut reusable = Vec::with_capacity(rows.len());
+        let mut reusable = Vec::with_capacity(rows.len().min(5));
         for row in rows {
+            if reusable.len() >= 5 {
+                break;
+            }
             let (build_id, deployment_id, project_id, image, repository, commit_sha) = read(&row)
                 .map_err(
                 IdenticalBuildError::database(ticket.deployment_id, "read the reusable image for"),
             )?;
+            if project_id != ticket.project_id {
+                let source_boundary = access_boundary(self.db.as_ref(), project_id)
+                    .await
+                    .map_err(IdenticalBuildError::database(
+                        ticket.deployment_id,
+                        "check the source access boundary for",
+                    ))?;
+                if source_boundary != ticket.access_boundary {
+                    continue;
+                }
+            }
             let image: SharedImage = match serde_json::from_value(image) {
                 Ok(image) => image,
                 Err(error) => {
@@ -812,11 +832,12 @@ impl IdenticalBuildCoordinator {
         ticket: &BuildTicket,
         reused: &ReusedBuild,
     ) -> Result<(), IdenticalBuildError> {
+        let now = chrono::Utc::now();
         self.db
             .execute(statement(
                 "UPDATE identical_builds SET state = 'reused', source_build_id = $2, \
-                 finished_at = now(), updated_at = now() WHERE id = $1",
-                vec![build_id.into(), reused.build_id.into()],
+                 finished_at = $3, updated_at = $3 WHERE id = $1",
+                vec![build_id.into(), reused.build_id.into(), now.into()],
             ))
             .await
             .map_err(IdenticalBuildError::database(
@@ -832,16 +853,21 @@ impl IdenticalBuildCoordinator {
         queue_key: &str,
         deployment_id: i32,
     ) -> Result<(), IdenticalBuildError> {
+        let now = chrono::Utc::now();
         let reaped = self
             .db
             .query_all(statement(
                 "UPDATE identical_builds SET state = 'abandoned', \
                  detail = 'the build stopped reporting progress (its process stopped or restarted); another build took over', \
-                 finished_at = now(), updated_at = now() \
+                 finished_at = $3, updated_at = $3 \
                  WHERE queue_key = $1 AND state = 'building' \
-                   AND heartbeat_at < now() - ($2::bigint * interval '1 millisecond') \
+                   AND heartbeat_at < $2 \
                  RETURNING id, deployment_id",
-                vec![queue_key.into(), millis(self.timing.stale_after)],
+                vec![
+                    queue_key.into(),
+                    cutoff_before(self.timing.stale_after),
+                    now.into(),
+                ],
             ))
             .await
             .map_err(IdenticalBuildError::database(
@@ -867,21 +893,23 @@ impl IdenticalBuildCoordinator {
         queue_key: &str,
         ticket: &BuildTicket,
     ) -> Result<bool, IdenticalBuildError> {
+        let now = chrono::Utc::now();
         let result = self
             .db
             .execute(statement(
-                "UPDATE identical_builds SET state = 'building', heartbeat_at = now(), \
-                    updated_at = now() \
+                "UPDATE identical_builds SET state = 'building', heartbeat_at = $4, \
+                    updated_at = $4 \
                  WHERE id = $1 AND state = 'waiting' \
                    AND NOT EXISTS (SELECT 1 FROM identical_builds b \
                         WHERE b.queue_key = $2 AND b.state = 'building') \
                    AND NOT EXISTS (SELECT 1 FROM identical_builds w \
                         WHERE w.queue_key = $2 AND w.state = 'waiting' AND w.id < $1 \
-                          AND w.heartbeat_at > now() - ($3::bigint * interval '1 millisecond'))",
+                          AND w.heartbeat_at > $3)",
                 vec![
                     build_id.into(),
                     queue_key.into(),
-                    millis(self.timing.stale_after),
+                    cutoff_before(self.timing.stale_after),
+                    now.into(),
                 ],
             ))
             .await;
@@ -907,11 +935,12 @@ impl IdenticalBuildCoordinator {
         let heartbeat = tokio::spawn(async move {
             loop {
                 tokio::time::sleep(interval).await;
+                let now = chrono::Utc::now();
                 match db
                     .execute(statement(
-                        "UPDATE identical_builds SET heartbeat_at = now() \
+                        "UPDATE identical_builds SET heartbeat_at = $2 \
                          WHERE id = $1 AND state = 'building'",
-                        vec![build_id.into()],
+                        vec![build_id.into(), now.into()],
                     ))
                     .await
                 {
@@ -1001,11 +1030,11 @@ impl IdenticalBuildCoordinator {
             .query_one(statement(
                 "SELECT count(*) AS ahead FROM identical_builds \
                  WHERE queue_key = $1 AND state = 'waiting' AND id < $2 \
-                   AND heartbeat_at > now() - ($3::bigint * interval '1 millisecond')",
+                   AND heartbeat_at > $3",
                 vec![
                     queue_key.into(),
                     build_id.into(),
-                    millis(self.timing.stale_after),
+                    cutoff_before(self.timing.stale_after),
                 ],
             ))
             .await
@@ -1055,10 +1084,11 @@ impl IdenticalBuildCoordinator {
     }
 
     async fn touch(&self, build_id: i32, ticket: &BuildTicket) -> Result<(), IdenticalBuildError> {
+        let now = chrono::Utc::now();
         self.db
             .execute(statement(
-                "UPDATE identical_builds SET heartbeat_at = now() WHERE id = $1 AND state = 'waiting'",
-                vec![build_id.into()],
+                "UPDATE identical_builds SET heartbeat_at = $2 WHERE id = $1 AND state = 'waiting'",
+                vec![build_id.into(), now.into()],
             ))
             .await
             .map_err(IdenticalBuildError::database(
@@ -1074,13 +1104,15 @@ impl IdenticalBuildCoordinator {
         ticket: &BuildTicket,
         waited: Duration,
     ) -> Result<(), IdenticalBuildError> {
+        let now = chrono::Utc::now();
         self.db
             .execute(statement(
                 "UPDATE identical_builds SET state = 'timed_out', detail = $2, \
-                 finished_at = now(), updated_at = now() WHERE id = $1 AND state = 'waiting'",
+                 finished_at = $3, updated_at = $3 WHERE id = $1 AND state = 'waiting'",
                 vec![
                     build_id.into(),
                     format!("stopped waiting after {}s", waited.as_secs()).into(),
+                    now.into(),
                 ],
             ))
             .await

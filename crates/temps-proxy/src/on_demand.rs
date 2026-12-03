@@ -513,8 +513,8 @@ impl OnDemandManager {
                 if let Err(e) = self
                     .db
                     .execute(Statement::from_sql_and_values(
-                        sea_orm::DatabaseBackend::Postgres,
-                        "UPDATE environments SET last_activity_at = $1 WHERE id = $2 AND sleeping = false",
+                        sea_orm::DatabaseBackend::Sqlite,
+                        "UPDATE environments SET last_activity_at = ?1 WHERE id = ?2 AND sleeping = 0",
                         [ts.into(), (*env_id).into()],
                     ))
                     .await
@@ -551,8 +551,8 @@ impl OnDemandManager {
         let result = self
             .db
             .execute(Statement::from_sql_and_values(
-                sea_orm::DatabaseBackend::Postgres,
-                "UPDATE environments SET sleeping = true WHERE id = $1 AND sleeping = false RETURNING id",
+                sea_orm::DatabaseBackend::Sqlite,
+                "UPDATE environments SET sleeping = 1 WHERE id = ?1 AND sleeping = 0",
                 [environment_id.into()],
             ))
             .await?;
@@ -638,8 +638,8 @@ impl OnDemandManager {
             let _ = self
                 .db
                 .execute(Statement::from_sql_and_values(
-                    sea_orm::DatabaseBackend::Postgres,
-                    "UPDATE environments SET sleeping = false WHERE id = $1",
+                    sea_orm::DatabaseBackend::Sqlite,
+                    "UPDATE environments SET sleeping = 0 WHERE id = ?1",
                     [environment_id.into()],
                 ))
                 .await;
@@ -822,8 +822,8 @@ impl OnDemandManager {
         let result = self
             .db
             .execute(Statement::from_sql_and_values(
-                sea_orm::DatabaseBackend::Postgres,
-                "UPDATE environments SET sleeping = false WHERE id = $1 AND sleeping = true RETURNING id",
+                sea_orm::DatabaseBackend::Sqlite,
+                "UPDATE environments SET sleeping = 0 WHERE id = ?1 AND sleeping = 1",
                 [environment_id.into()],
             ))
             .await?;
@@ -906,8 +906,8 @@ impl OnDemandManager {
             let _ = self
                 .db
                 .execute(Statement::from_sql_and_values(
-                    sea_orm::DatabaseBackend::Postgres,
-                    "UPDATE environments SET sleeping = true WHERE id = $1",
+                    sea_orm::DatabaseBackend::Sqlite,
+                    "UPDATE environments SET sleeping = 1 WHERE id = ?1",
                     [environment_id.into()],
                 ))
                 .await;
@@ -974,8 +974,8 @@ impl OnDemandManager {
             let _ = self
                 .db
                 .execute(Statement::from_sql_and_values(
-                    sea_orm::DatabaseBackend::Postgres,
-                    "UPDATE environments SET sleeping = true WHERE id = $1",
+                    sea_orm::DatabaseBackend::Sqlite,
+                    "UPDATE environments SET sleeping = 1 WHERE id = ?1",
                     [environment_id.into()],
                 ))
                 .await;
@@ -1051,8 +1051,8 @@ impl OnDemandManager {
         let _ = self
             .db
             .execute(Statement::from_sql_and_values(
-                sea_orm::DatabaseBackend::Postgres,
-                "UPDATE environments SET last_activity_at = $1 WHERE id = $2",
+                sea_orm::DatabaseBackend::Sqlite,
+                "UPDATE environments SET last_activity_at = ?1 WHERE id = ?2",
                 [now_ts.into(), environment_id.into()],
             ))
             .await;
@@ -1110,16 +1110,7 @@ impl OnDemandManager {
     }
 
     async fn notify_route_change(&self) {
-        if let Err(e) = self
-            .db
-            .execute(Statement::from_string(
-                sea_orm::DatabaseBackend::Postgres,
-                "NOTIFY route_table_changes".to_string(),
-            ))
-            .await
-        {
-            error!(error = %e, "Failed to send route_table_changes NOTIFY");
-        }
+        temps_database::notify_channel("route_table_changes", "reload");
     }
 
     /// Start the background idle sweep task in its own thread with a dedicated runtime.

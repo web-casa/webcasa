@@ -202,18 +202,12 @@ impl NodeSshEnrollmentService {
         &self,
         new: NewEnrollment,
     ) -> Result<node_ssh_enrollments::Model, NodeSshEnrollmentError> {
+        let _start_lock = temps_database::acquire_advisory_lock(START_LOCK_KEY).await;
         let txn = self
             .db
             .begin()
             .await
             .map_err(database("start recording the enrollment"))?;
-        txn.execute(Statement::from_sql_and_values(
-            DbBackend::Postgres,
-            "SELECT pg_advisory_xact_lock($1)",
-            [START_LOCK_KEY.into()],
-        ))
-        .await
-        .map_err(database("lock the running enrollments"))?;
         let failed = fail_stale(&txn)
             .await
             .map_err(database("fail interrupted enrollments"))?;
@@ -707,7 +701,7 @@ async fn abandon_orphaned_pairings(
 ) -> Result<u64, DbErr> {
     let [waiting, key_received] = temps_network::pairing::PENDING;
     let orphans = OrphanedPairing::find_by_statement(Statement::from_sql_and_values(
-        DbBackend::Postgres,
+        DbBackend::Sqlite,
         "SELECT e.id AS enrollment_id, p.id AS pairing_id \
          FROM node_ssh_enrollments e JOIN node_pairings p ON p.id = e.pairing_id \
          WHERE e.status = 'failed' AND p.status IN ($1, $2) AND p.node_id IS NULL \
@@ -742,13 +736,15 @@ async fn abandon_orphaned_pairings(
 }
 
 async fn fail_stale(db: &impl ConnectionTrait) -> Result<u64, DbErr> {
+    let now = chrono::Utc::now();
+    let cutoff = now - chrono::Duration::seconds(STALE_AFTER.as_secs() as i64);
     let result = db
         .execute(Statement::from_sql_and_values(
-            DbBackend::Postgres,
+            DbBackend::Sqlite,
             "UPDATE node_ssh_enrollments SET status = 'failed', error = $1, \
-             finished_at = NOW(), updated_at = NOW() \
-             WHERE status = 'running' AND heartbeat_at < NOW() - make_interval(secs => $2)",
-            [INTERRUPTED.into(), STALE_AFTER.as_secs_f64().into()],
+             finished_at = $2, updated_at = $2 \
+             WHERE status = 'running' AND heartbeat_at < $3",
+            [INTERRUPTED.into(), now.into(), cutoff.into()],
         ))
         .await?;
     Ok(result.rows_affected())
@@ -756,12 +752,13 @@ async fn fail_stale(db: &impl ConnectionTrait) -> Result<u64, DbErr> {
 
 /// Running enrollments whose process is still there.
 async fn count_running(db: &impl ConnectionTrait) -> Result<u64, DbErr> {
+    let cutoff = chrono::Utc::now() - chrono::Duration::seconds(STALE_AFTER.as_secs() as i64);
     let row = db
         .query_one(Statement::from_sql_and_values(
-            DbBackend::Postgres,
+            DbBackend::Sqlite,
             "SELECT COUNT(*) AS running FROM node_ssh_enrollments \
-             WHERE status = 'running' AND heartbeat_at >= NOW() - make_interval(secs => $1)",
-            [STALE_AFTER.as_secs_f64().into()],
+             WHERE status = 'running' AND heartbeat_at >= $1",
+            [cutoff.into()],
         ))
         .await?;
     let running = match row {
@@ -897,22 +894,25 @@ fn dropped_note(dropped: u64) -> String {
 }
 
 async fn write_step(db: &DatabaseConnection, id: i32, step: &str) -> Result<(), DbErr> {
+    let now = chrono::Utc::now();
     db.execute(Statement::from_sql_and_values(
-        DbBackend::Postgres,
-        "UPDATE node_ssh_enrollments SET step = $2, updated_at = NOW(), heartbeat_at = NOW() \
+        DbBackend::Sqlite,
+        "UPDATE node_ssh_enrollments SET step = $2, updated_at = $3, heartbeat_at = $3 \
          WHERE id = $1",
-        [id.into(), step.into()],
+        [id.into(), step.into(), now.into()],
     ))
     .await?;
     Ok(())
 }
 
 async fn append_log(db: &DatabaseConnection, id: i32, lines: &str) -> Result<(), DbErr> {
+    let now = chrono::Utc::now();
     db.execute(Statement::from_sql_and_values(
-        DbBackend::Postgres,
-        "UPDATE node_ssh_enrollments SET log = RIGHT(log || $2, $3), updated_at = NOW(), \
-         heartbeat_at = NOW() WHERE id = $1",
-        [id.into(), lines.into(), LOG_LIMIT.into()],
+        DbBackend::Sqlite,
+        "UPDATE node_ssh_enrollments SET \
+         log = CASE WHEN length(log || $2) > $3 THEN substr(log || $2, -$3) ELSE log || $2 END, \
+         updated_at = $4, heartbeat_at = $4 WHERE id = $1",
+        [id.into(), lines.into(), LOG_LIMIT.into(), now.into()],
     ))
     .await?;
     Ok(())
@@ -920,11 +920,12 @@ async fn append_log(db: &DatabaseConnection, id: i32, lines: &str) -> Result<(),
 
 /// Tell other processes this enrollment is still running.
 async fn touch(db: &DatabaseConnection, id: i32) -> Result<(), DbErr> {
+    let now = chrono::Utc::now();
     db.execute(Statement::from_sql_and_values(
-        DbBackend::Postgres,
-        "UPDATE node_ssh_enrollments SET heartbeat_at = NOW() \
+        DbBackend::Sqlite,
+        "UPDATE node_ssh_enrollments SET heartbeat_at = $2 \
          WHERE id = $1 AND status = 'running'",
-        [id.into()],
+        [id.into(), now.into()],
     ))
     .await?;
     Ok(())
@@ -961,11 +962,12 @@ async fn finish(
     } else {
         "failed"
     };
+    let now = chrono::Utc::now();
     db.execute(Statement::from_sql_and_values(
-        DbBackend::Postgres,
+        DbBackend::Sqlite,
         "UPDATE node_ssh_enrollments SET status = $2, error = $3, agent_mode = $4, \
          node_id = COALESCE($5, node_id), step = CASE WHEN $2 = 'succeeded' THEN 'done' \
-         ELSE step END, finished_at = NOW(), updated_at = NOW(), heartbeat_at = NOW() \
+         ELSE step END, finished_at = $6, updated_at = $6, heartbeat_at = $6 \
          WHERE id = $1",
         [
             id.into(),
@@ -975,6 +977,7 @@ async fn finish(
                 .map(|mode| agent_mode_name(mode).to_string())
                 .into(),
             node_id.into(),
+            now.into(),
         ],
     ))
     .await?;

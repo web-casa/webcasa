@@ -46,7 +46,7 @@ SELECT sr.id FROM schedule_runs sr
     "#;
 
     let existing = InFlightRow::find_by_statement(Statement::from_sql_and_values(
-        DatabaseBackend::Postgres,
+        DatabaseBackend::Sqlite,
         in_flight_sql,
         vec![Value::from(schedule_id)],
     ))
@@ -110,7 +110,7 @@ SELECT (
         "#;
 
         let total = CountRow::find_by_statement(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
+            DatabaseBackend::Sqlite,
             count_sql,
             vec![Value::from(schedule_id)],
         ))
@@ -149,11 +149,11 @@ SELECT
     sr.triggered_by      AS triggered_by,
     sr.started_at        AS started_at,
     sr.finished_at       AS finished_at,
-    COUNT(b.id)                                                   AS total_jobs,
-    COUNT(b.id) FILTER (WHERE b.state = 'completed')              AS completed_jobs,
-    COUNT(b.id) FILTER (WHERE b.state = 'failed')                 AS failed_jobs,
-    COUNT(b.id) FILTER (WHERE b.state = 'running')                AS running_jobs,
-    COUNT(b.id) FILTER (WHERE b.state = 'pending')                AS pending_jobs
+    COUNT(b.id)                                                           AS total_jobs,
+    COALESCE(SUM(CASE WHEN b.state = 'completed' THEN 1 ELSE 0 END), 0)  AS completed_jobs,
+    COALESCE(SUM(CASE WHEN b.state = 'failed'    THEN 1 ELSE 0 END), 0)  AS failed_jobs,
+    COALESCE(SUM(CASE WHEN b.state = 'running'   THEN 1 ELSE 0 END), 0)  AS running_jobs,
+    COALESCE(SUM(CASE WHEN b.state = 'pending'   THEN 1 ELSE 0 END), 0)  AS pending_jobs
 FROM schedule_runs sr
 LEFT JOIN backups b ON b.schedule_run_id = sr.id
 WHERE sr.schedule_id = $1
@@ -163,7 +163,7 @@ UNION ALL
 
 -- Synthetic rows for legacy backups (pre-fan-out, no schedule_run_id).
 SELECT
-    (-b.id)::BIGINT      AS run_id,
+    -b.id                AS run_id,
     b.schedule_id        AS schedule_id,
     'cron'               AS triggered_by,
     b.started_at         AS started_at,
@@ -183,7 +183,7 @@ OFFSET $3
         "#;
 
         let raw_rows = RunRow::find_by_statement(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
+            DatabaseBackend::Sqlite,
             sql,
             vec![
                 Value::from(schedule_id),
@@ -261,7 +261,7 @@ SELECT COUNT(*) AS total FROM backups WHERE schedule_run_id = $1
         "#;
 
         let total = CountRow::find_by_statement(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
+            DatabaseBackend::Sqlite,
             count_sql,
             vec![Value::from(run_id)],
         ))
@@ -279,7 +279,7 @@ SELECT COUNT(*) AS total FROM backups WHERE schedule_run_id = $1
 SELECT
     b.id                                            AS backup_id,
     b.backup_id                                     AS backup_uuid,
-    COALESCE(b.metadata::jsonb ->> 'engine', 'control_plane') AS engine,
+    COALESCE(CAST(json_extract(b.metadata, '$.engine') AS TEXT), 'control_plane') AS engine,
     COALESCE(es.name, esb.service_name_snapshot, 'control plane') AS service_name,
     esb.service_id                                  AS service_id,
     b.state                                         AS state,
@@ -298,7 +298,7 @@ OFFSET $3
         "#;
 
         let rows = ScheduleRunJobEntry::find_by_statement(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
+            DatabaseBackend::Sqlite,
             sql,
             vec![
                 Value::from(run_id),
@@ -416,7 +416,7 @@ OFFSET $3
             id: i32,
         }
         let live_children = ChildId::find_by_statement(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
+            DatabaseBackend::Sqlite,
             r#"SELECT id FROM backups
                 WHERE schedule_run_id = $1 AND state IN ('pending', 'running')"#,
             vec![Value::from(schedule_run_id)],
@@ -538,32 +538,33 @@ OFFSET $3
     async fn reconcile_drifted_schedule_runs(&self, schedule_id: i32) -> Result<(), BackupError> {
         use sea_orm::ConnectionTrait;
 
+        let now = chrono::Utc::now();
         let sql = r#"
-UPDATE schedule_runs sr
+UPDATE schedule_runs
    SET finished_at = COALESCE(
        (SELECT MAX(b.finished_at)
           FROM backups b
-         WHERE b.schedule_run_id = sr.id),
-       NOW()
+         WHERE b.schedule_run_id = schedule_runs.id),
+       $2
    )
- WHERE sr.schedule_id = $1
-   AND sr.finished_at IS NULL
+ WHERE schedule_id = $1
+   AND finished_at IS NULL
    AND NOT EXISTS (
        SELECT 1 FROM backups b
-        WHERE b.schedule_run_id = sr.id
+        WHERE b.schedule_run_id = schedule_runs.id
           AND b.state IN ('pending', 'running')
    )
    AND EXISTS (
        SELECT 1 FROM backups b
-        WHERE b.schedule_run_id = sr.id
+        WHERE b.schedule_run_id = schedule_runs.id
    )
         "#;
 
         self.db
             .execute(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
+                DatabaseBackend::Sqlite,
                 sql,
-                vec![Value::from(schedule_id)],
+                vec![Value::from(schedule_id), Value::from(now)],
             ))
             .await
             .map_err(BackupError::Database)?;
@@ -578,8 +579,6 @@ UPDATE schedule_runs sr
         triggered_by_user_id: Option<i32>,
     ) -> Result<ScheduleRunOutcome, BackupError> {
         use sea_orm::{Set, TransactionTrait};
-
-        let now = chrono::Utc::now();
 
         // Compute next_run before opening the transaction so a parse error
         // fails fast without wasted DB work.
@@ -718,9 +717,10 @@ UPDATE schedule_runs sr
         }
 
         // Insert the schedule_runs row.
+        let now = chrono::Utc::now();
         let run_insert_sql = r#"
 INSERT INTO schedule_runs (schedule_id, triggered_by, triggered_by_user_id, started_at, created_at)
-VALUES ($1, $2, $3, NOW(), NOW())
+VALUES ($1, $2, $3, $4, $4)
 RETURNING id
         "#;
 
@@ -730,12 +730,13 @@ RETURNING id
         }
 
         let run_id = RunIdRow::find_by_statement(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
+            DatabaseBackend::Sqlite,
             run_insert_sql,
             vec![
                 Value::from(schedule.id),
                 Value::from(triggered_by.as_str().to_owned()),
                 Value::from(triggered_by_user_id),
+                Value::from(now),
             ],
         ))
         .one(&txn)

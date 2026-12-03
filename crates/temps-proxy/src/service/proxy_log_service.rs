@@ -51,34 +51,28 @@ const SQLSTATE_DEADLOCK_DETECTED: &str = "40P01";
 const SQLSTATE_SERIALIZATION_FAILURE: &str = "40001";
 
 impl ProxyLogServiceError {
-    /// `true` when Postgres rolled the statement back because of a lock or
-    /// serialization conflict (`40P01` deadlock detected, `40001`
-    /// serialization failure) and re-running the identical statement is the
-    /// documented remedy. Both leave no partial rows behind, so retrying
-    /// cannot duplicate entries. Every other error -- connection loss,
-    /// constraint violations, a ClickHouse failure -- is not retried: it will
-    /// not change on a second attempt, or a second attempt could duplicate
-    /// rows.
+    /// `true` when the database rolled the statement back because of a
+    /// transient lock/serialization conflict (`SQLITE_BUSY` / `"database is locked"`,
+    /// or SQLSTATE `40P01` / `40001`) and re-running the identical statement is safe.
     pub fn is_transient_write_conflict(&self) -> bool {
-        use sea_orm::{DbErr, RuntimeErr};
+        use sea_orm::DbErr;
 
-        let error = match self {
-            ProxyLogServiceError::DatabaseError(
-                DbErr::Exec(RuntimeErr::SqlxError(error))
-                | DbErr::Query(RuntimeErr::SqlxError(error)),
-            ) => error,
+        let msg = match self {
+            ProxyLogServiceError::DatabaseError(DbErr::Exec(err) | DbErr::Query(err)) => {
+                err.to_string()
+            }
             ProxyLogServiceError::DatabaseError(_)
             | ProxyLogServiceError::InvalidFilter(_)
             | ProxyLogServiceError::TrafficAggregationRateLimited { .. }
             | ProxyLogServiceError::TrafficAggregationTimeout { .. }
             | ProxyLogServiceError::TrafficAggregationTooManyGroups { .. } => return false,
         };
-        error
-            .as_database_error()
-            .and_then(|database_error| database_error.code())
-            .is_some_and(|code| {
-                code == SQLSTATE_DEADLOCK_DETECTED || code == SQLSTATE_SERIALIZATION_FAILURE
-            })
+        let lower = msg.to_ascii_lowercase();
+        msg.contains(SQLSTATE_DEADLOCK_DETECTED)
+            || msg.contains(SQLSTATE_SERIALIZATION_FAILURE)
+            || lower.contains("database is locked")
+            || lower.contains("sqlite_busy")
+            || lower.contains("database table is locked")
     }
 }
 
@@ -1176,6 +1170,53 @@ impl ProxyLogService {
         Ok(count as i64)
     }
 
+    /// SQLite `strftime` bucketing expression for an ISO-8601 UTC timestamp column.
+    fn sqlite_bucket_expr(column: &str, step_secs: i64) -> String {
+        let step = step_secs.max(1);
+        match step {
+            60 => format!("strftime('%Y-%m-%dT%H:%M:00Z', {column})"),
+            3_600 => format!("strftime('%Y-%m-%dT%H:00:00Z', {column})"),
+            86_400 => format!("strftime('%Y-%m-%dT00:00:00Z', {column})"),
+            _ => format!(
+                "strftime('%Y-%m-%dT%H:%M:%SZ', \
+                 (CAST(strftime('%s', {column}) AS INTEGER) / {step}) * {step}, 'unixepoch')"
+            ),
+        }
+    }
+
+    /// Decode a timestamp column returned by Turso/SQLite (either native
+    /// `DateTime<Utc>` or RFC3339 `String` produced by `strftime` / `MAX`).
+    fn decode_row_timestamp(
+        row: &sea_orm::QueryResult,
+        column: &str,
+    ) -> Option<chrono::DateTime<Utc>> {
+        if let Ok(dt) = row.try_get::<chrono::DateTime<Utc>>("", column) {
+            return Some(dt);
+        }
+        row.try_get::<String>("", column)
+            .ok()
+            .and_then(|raw| DateTime::parse_from_rfc3339(&raw).ok())
+            .map(|dt| dt.with_timezone(&Utc))
+    }
+
+    fn percentile_sorted(sorted: &[f64], p: f64) -> f64 {
+        if sorted.is_empty() {
+            return 0.0;
+        }
+        if sorted.len() == 1 {
+            return sorted[0];
+        }
+        let idx = p.clamp(0.0, 1.0) * ((sorted.len() - 1) as f64);
+        let lo = idx.floor() as usize;
+        let hi = idx.ceil() as usize;
+        if lo == hi {
+            sorted[lo]
+        } else {
+            let frac = idx - (lo as f64);
+            sorted[lo] + (sorted[hi] - sorted[lo]) * frac
+        }
+    }
+
     /// Get time-bucketed statistics
     pub async fn get_time_bucket_stats(
         &self,
@@ -1193,98 +1234,61 @@ impl ProxyLogService {
                 .get_time_bucket_stats(start_time, end_time, bucket_interval, filters)
                 .await;
         }
-        // Interval already checked by enforce_bucket_count.
-
-        // Serve from the 1-minute continuous aggregate when it can answer
-        // this query: every set filter is a grouping column of the aggregate
-        // and the interval is a whole multiple of its 1-minute buckets. That
-        // reads O(minutes × series) pre-aggregated rows instead of every raw
-        // request in the window.
-        if Self::cagg_serves_filters(filters.as_ref())
-            && Self::is_minute_multiple_interval(&bucket_interval)
-            && self.stats_cagg_exists().await
-        {
-            let mut stats = self
-                .get_time_bucket_stats_from_cagg(
-                    start_time,
-                    end_time,
-                    bucket_interval.clone(),
-                    filters.clone(),
-                )
-                .await?;
-            self.attach_response_time_percentiles(
-                &mut stats,
-                start_time,
-                end_time,
-                &bucket_interval,
-                filters.as_ref(),
-            )
-            .await?;
-            return Ok(stats);
-        }
+        let step_secs = Self::interval_to_seconds(&bucket_interval).unwrap_or(3_600);
 
         // Build the base WHERE clause for filters
-        let mut where_clauses = vec!["timestamp >= $1".to_string(), "timestamp < $2".to_string()];
+        let mut where_clauses = vec!["timestamp >= ?1".to_string(), "timestamp < ?2".to_string()];
         let mut param_index = 3;
 
         if let Some(ref f) = filters {
             Self::build_filter_sql(f, &mut param_index, &mut where_clauses);
         }
 
-        let where_clause = if where_clauses.is_empty() {
-            String::new()
-        } else {
-            format!("WHERE {}", where_clauses.join(" AND "))
-        };
-
-        // Pass bucket_interval as a parameterized value to prevent SQL injection
-        let bucket_param_index = param_index;
+        let where_clause = format!("WHERE {}", where_clauses.join(" AND "));
+        let bucket_expr = Self::sqlite_bucket_expr("timestamp", step_secs);
 
         let sql = format!(
             r#"
             SELECT
-                bucket::timestamptz as bucket,
-                COALESCE(count, 0) as request_count,
-                COALESCE(latency_count, 0)::bigint as latency_count,
-                COALESCE(avg_response_time, 0)::float8 as avg_response_time_ms,
-                COALESCE(error_count, 0) as error_count,
-                COALESCE(total_request_bytes, 0)::bigint as total_request_bytes,
-                COALESCE(total_response_bytes, 0)::bigint as total_response_bytes
-            FROM (
-                SELECT
-                    time_bucket_gapfill(${}::interval, timestamp) AS bucket,
-                    COUNT(*) as count,
-                    COUNT(response_time_ms) as latency_count,
-                    AVG(response_time_ms) as avg_response_time,
-                    SUM(CASE WHEN status_code >= 400 THEN 1 ELSE 0 END) as error_count,
-                    SUM(request_size_bytes) as total_request_bytes,
-                    SUM(response_size_bytes) as total_response_bytes
-                FROM proxy_logs
-                {}
-                GROUP BY bucket
-            ) sub
+                {bucket_expr} AS bucket,
+                COUNT(*) AS request_count,
+                COUNT(response_time_ms) AS latency_count,
+                COALESCE(AVG(CAST(response_time_ms AS REAL)), 0.0) AS avg_response_time_ms,
+                COALESCE(SUM(CASE WHEN status_code >= 400 THEN 1 ELSE 0 END), 0) AS error_count,
+                COALESCE(SUM(COALESCE(request_size_bytes, 0)), 0) AS total_request_bytes,
+                COALESCE(SUM(COALESCE(response_size_bytes, 0)), 0) AS total_response_bytes
+            FROM proxy_logs
+            {where_clause}
+            GROUP BY bucket
             ORDER BY bucket ASC
-            "#,
-            bucket_param_index, where_clause
+            "#
         );
 
-        // Execute raw SQL query
-        let db_backend = sea_orm::DatabaseBackend::Postgres;
-
-        // Build values vec for parameterized query
         let mut values: Vec<sea_orm::Value> = vec![start_time.into(), end_time.into()];
-
-        // Add filter values
         if let Some(ref f) = filters {
             Self::add_filter_values(&mut values, f);
         }
 
-        // Add bucket_interval as parameterized value
-        values.push(bucket_interval.clone().into());
-
-        let stmt = sea_orm::Statement::from_sql_and_values(db_backend, &sql, values);
-
+        let stmt =
+            sea_orm::Statement::from_sql_and_values(sea_orm::DatabaseBackend::Sqlite, &sql, values);
         let results = self.db.query_all(stmt).await?;
+
+        // If `proxy_logs` has no rows for this window and filters can be served
+        // from `proxy_log_summaries` (hourly rollup), serve directly from it.
+        if results.is_empty()
+            && Self::summary_serves_filters(filters.as_ref())
+            && self.stats_cagg_exists().await
+        {
+            let summary_stats = self
+                .get_time_bucket_stats_from_summaries(
+                    start_time,
+                    end_time,
+                    step_secs,
+                    filters.as_ref(),
+                )
+                .await?;
+            return Ok(summary_stats);
+        }
 
         let mut stats = Self::rows_to_time_bucket_stats(&results, start_time);
         self.attach_response_time_percentiles(
@@ -1295,84 +1299,140 @@ impl ProxyLogService {
             filters.as_ref(),
         )
         .await?;
-        Ok(stats)
+        Ok(Self::gapfill_time_bucket_stats(
+            stats,
+            start_time,
+            end_time,
+            step_secs,
+        ))
     }
 
-    /// [`Self::get_time_bucket_stats`] served from the `proxy_logs_stats_1m`
-    /// continuous aggregate. Only called when the filter set is representable
-    /// on the aggregate (see [`Self::cagg_serves_filters`]) — under that
-    /// precondition [`Self::build_filter_sql`] emits only `project_id` /
-    /// `environment_id` / `is_bot` / `project_id IS [NOT] NULL` clauses, all
-    /// of which are grouping columns of the aggregate, so the raw-table
-    /// filter helpers are reused unchanged.
-    async fn get_time_bucket_stats_from_cagg(
+    fn summary_serves_filters(filters: Option<&StatsFilters>) -> bool {
+        let Some(f) = filters else { return true };
+        f.method.is_none()
+            && f.client_ip.is_none()
+            && f.deployment_id.is_none()
+            && f.host.is_none()
+            && f.status_code.is_none()
+            && f.routing_status.is_none()
+            && f.request_source.is_none()
+            && f.is_bot.is_none()
+            && f.device_type.is_none()
+            && !f.exclude_synthetic
+    }
+
+    /// Serve rolled-up bucket stats from Turso's `proxy_log_summaries` table.
+    async fn get_time_bucket_stats_from_summaries(
         &self,
         start_time: UtcDateTime,
         end_time: UtcDateTime,
-        bucket_interval: String,
-        filters: Option<StatsFilters>,
+        step_secs: i64,
+        filters: Option<&StatsFilters>,
     ) -> Result<Vec<TimeBucketStats>, ProxyLogServiceError> {
-        let mut where_clauses = vec!["bucket >= $1".to_string(), "bucket < $2".to_string()];
-        let mut param_index = 3;
+        let mut where_clauses = vec![
+            "bucket_start >= ?1".to_string(),
+            "bucket_start < ?2".to_string(),
+        ];
+        let mut values: Vec<sea_orm::Value> = vec![
+            start_time.to_rfc3339().into(),
+            end_time.to_rfc3339().into(),
+        ];
 
-        if let Some(ref f) = filters {
-            Self::build_filter_sql(f, &mut param_index, &mut where_clauses);
+        if let Some(f) = filters {
+            if let Some(pid) = f.project_id {
+                values.push(pid.into());
+                where_clauses.push(format!("project_id = ?{}", values.len()));
+            }
+            if let Some(eid) = f.environment_id {
+                values.push(eid.into());
+                where_clauses.push(format!("environment_id = ?{}", values.len()));
+            }
+            if let Some(ref class) = f.status_code_class {
+                values.push(class.clone().into());
+                where_clauses.push(format!("status_class = ?{}", values.len()));
+            }
+            if let Some(has_project) = f.has_project {
+                where_clauses.push(if has_project {
+                    "project_id > 0".to_string()
+                } else {
+                    "(project_id IS NULL OR project_id = 0)".to_string()
+                });
+            }
         }
 
-        let where_clause = format!("WHERE {}", where_clauses.join(" AND "));
-        let bucket_param_index = param_index;
-
-        // `GROUP BY 1` instead of `GROUP BY bucket`: the aggregate has a real
-        // `bucket` column, which Postgres prefers over the gapfill output
-        // alias — naming it would silently group at 1-minute resolution
-        // regardless of the requested interval.
+        let bucket_expr = Self::sqlite_bucket_expr("bucket_start", step_secs);
         let sql = format!(
             r#"
             SELECT
-                bucket::timestamptz as bucket,
-                COALESCE(count, 0)::bigint as request_count,
-                COALESCE(latency_count, 0)::bigint as latency_count,
-                COALESCE(avg_response_time, 0)::float8 as avg_response_time_ms,
-                COALESCE(error_count, 0)::bigint as error_count,
-                COALESCE(total_request_bytes, 0)::bigint as total_request_bytes,
-                COALESCE(total_response_bytes, 0)::bigint as total_response_bytes
-            FROM (
-                SELECT
-                    time_bucket_gapfill(${}::interval, bucket) AS bucket,
-                    SUM(request_count) as count,
-                    SUM(response_time_count) as latency_count,
-                    SUM(sum_response_time_ms)::float8
-                        / NULLIF(SUM(response_time_count), 0)::float8 as avg_response_time,
-                    SUM(error_4xx_plus_count) as error_count,
-                    SUM(sum_request_bytes) as total_request_bytes,
-                    SUM(sum_response_bytes) as total_response_bytes
-                FROM proxy_logs_stats_1m
-                {}
-                GROUP BY 1
-            ) sub
+                {bucket_expr} AS bucket,
+                COALESCE(SUM(request_count), 0) AS request_count,
+                COALESCE(SUM(request_count), 0) AS latency_count,
+                CASE
+                    WHEN COALESCE(SUM(request_count), 0) > 0
+                    THEN SUM(avg_latency_ms * request_count) / CAST(SUM(request_count) AS REAL)
+                    ELSE 0.0
+                END AS avg_response_time_ms,
+                COALESCE(SUM(error_count), 0) AS error_count,
+                0 AS total_request_bytes,
+                COALESCE(SUM(total_bytes), 0) AS total_response_bytes
+            FROM proxy_log_summaries
+            WHERE {}
+            GROUP BY bucket
             ORDER BY bucket ASC
             "#,
-            bucket_param_index, where_clause
+            where_clauses.join(" AND ")
         );
 
-        let mut values: Vec<sea_orm::Value> = vec![start_time.into(), end_time.into()];
-        if let Some(ref f) = filters {
-            Self::add_filter_values(&mut values, f);
-        }
-        values.push(bucket_interval.into());
-
-        let stmt = sea_orm::Statement::from_sql_and_values(
-            sea_orm::DatabaseBackend::Postgres,
-            &sql,
-            values,
-        );
+        let stmt =
+            sea_orm::Statement::from_sql_and_values(sea_orm::DatabaseBackend::Sqlite, &sql, values);
         let results = self.db.query_all(stmt).await?;
-
-        Ok(Self::rows_to_time_bucket_stats(&results, start_time))
+        let stats = Self::rows_to_time_bucket_stats(&results, start_time);
+        Ok(Self::gapfill_time_bucket_stats(
+            stats,
+            start_time,
+            end_time,
+            step_secs,
+        ))
     }
 
-    /// Map raw query rows (shared column shape of the raw-table and
-    /// aggregate time-bucket queries) into [`TimeBucketStats`].
+    /// Fill missing buckets across `[start_time, end_time)` in Rust so charts
+    /// receive a continuous x-axis without TimescaleDB `time_bucket_gapfill`.
+    fn gapfill_time_bucket_stats(
+        stats: Vec<TimeBucketStats>,
+        start_time: UtcDateTime,
+        end_time: UtcDateTime,
+        step_secs: i64,
+    ) -> Vec<TimeBucketStats> {
+        let step = step_secs.max(1);
+        let mut by_epoch: BTreeMap<i64, TimeBucketStats> = BTreeMap::new();
+        for item in stats {
+            if let Ok(dt) = DateTime::parse_from_rfc3339(&item.bucket) {
+                by_epoch.insert(dt.timestamp(), item);
+            }
+        }
+        let mut slot = start_time.timestamp().div_euclid(step) * step;
+        let end_ts = end_time.timestamp();
+        while slot < end_ts {
+            if let Some(dt) = DateTime::<Utc>::from_timestamp(slot, 0) {
+                by_epoch.entry(slot).or_insert_with(|| TimeBucketStats {
+                    bucket: dt.to_rfc3339(),
+                    request_count: 0,
+                    latency_count: 0,
+                    avg_response_time_ms: 0.0,
+                    p50_response_time_ms: 0.0,
+                    p95_response_time_ms: 0.0,
+                    p99_response_time_ms: 0.0,
+                    error_count: 0,
+                    total_request_bytes: 0,
+                    total_response_bytes: 0,
+                });
+            }
+            slot = slot.saturating_add(step);
+        }
+        by_epoch.into_values().collect()
+    }
+
+    /// Map raw query rows into [`TimeBucketStats`].
     fn rows_to_time_bucket_stats(
         results: &[sea_orm::QueryResult],
         fallback_bucket: UtcDateTime,
@@ -1380,8 +1440,8 @@ impl ProxyLogService {
         results
             .iter()
             .map(|row| {
-                let bucket: chrono::DateTime<Utc> =
-                    row.try_get("", "bucket").unwrap_or(fallback_bucket);
+                let bucket =
+                    Self::decode_row_timestamp(row, "bucket").unwrap_or(fallback_bucket);
                 let request_count: i64 = row.try_get("", "request_count").unwrap_or(0);
                 let latency_count: i64 = row.try_get("", "latency_count").unwrap_or(0);
                 let avg_response_time_ms: f64 =
@@ -1407,13 +1467,7 @@ impl ProxyLogService {
             .collect()
     }
 
-    /// Overlay p50/p95/p99 from the raw `proxy_logs` table onto already-bucketed
-    /// count/avg/byte stats.
-    ///
-    /// Counts come from the continuous aggregate when it can answer (sums roll
-    /// up losslessly). Percentiles cannot be reconstructed from those sums, so
-    /// this is a second, project-scoped scan of `response_time_ms` — the same
-    /// index the dashboard already uses, and only the timing column.
+    /// Overlay p50/p95/p99 from `proxy_logs` onto already-bucketed stats.
     async fn attach_response_time_percentiles(
         &self,
         stats: &mut [TimeBucketStats],
@@ -1426,55 +1480,47 @@ impl ProxyLogService {
             return Ok(());
         }
 
-        let mut where_clauses = vec!["timestamp >= $1".to_string(), "timestamp < $2".to_string()];
+        let step_secs = Self::interval_to_seconds(bucket_interval).unwrap_or(3_600);
+        let bucket_expr = Self::sqlite_bucket_expr("timestamp", step_secs);
+
+        let mut where_clauses = vec![
+            "timestamp >= ?1".to_string(),
+            "timestamp < ?2".to_string(),
+            "response_time_ms IS NOT NULL".to_string(),
+        ];
         let mut param_index = 3;
         if let Some(f) = filters {
             Self::build_filter_sql(f, &mut param_index, &mut where_clauses);
         }
         let where_clause = format!("WHERE {}", where_clauses.join(" AND "));
-        let bucket_param_index = param_index;
 
         let sql = format!(
-            r#"
-            SELECT
-                bucket::timestamptz as bucket,
-                COALESCE(p50, 0)::float8 as p50_response_time_ms,
-                COALESCE(p95, 0)::float8 as p95_response_time_ms,
-                COALESCE(p99, 0)::float8 as p99_response_time_ms
-            FROM (
-                SELECT
-                    time_bucket(${}::interval, timestamp) AS bucket,
-                    percentile_cont(0.50) WITHIN GROUP (ORDER BY response_time_ms) as p50,
-                    percentile_cont(0.95) WITHIN GROUP (ORDER BY response_time_ms) as p95,
-                    percentile_cont(0.99) WITHIN GROUP (ORDER BY response_time_ms) as p99
-                FROM proxy_logs
-                {}
-                GROUP BY bucket
-            ) sub
-            "#,
-            bucket_param_index, where_clause
+            "SELECT {bucket_expr} AS bucket, response_time_ms \
+             FROM proxy_logs \
+             {where_clause} \
+             ORDER BY bucket ASC, response_time_ms ASC"
         );
 
         let mut values: Vec<sea_orm::Value> = vec![start_time.into(), end_time.into()];
         if let Some(f) = filters {
             Self::add_filter_values(&mut values, f);
         }
-        values.push(bucket_interval.to_string().into());
 
-        let stmt = sea_orm::Statement::from_sql_and_values(
-            sea_orm::DatabaseBackend::Postgres,
-            &sql,
-            values,
-        );
+        let stmt =
+            sea_orm::Statement::from_sql_and_values(sea_orm::DatabaseBackend::Sqlite, &sql, values);
         let rows = self.db.query_all(stmt).await?;
 
-        let mut by_epoch: HashMap<i64, (f64, f64, f64)> = HashMap::with_capacity(rows.len());
+        let mut latencies_by_epoch: HashMap<i64, Vec<f64>> = HashMap::new();
         for row in rows {
-            let bucket: DateTime<Utc> = row.try_get("", "bucket").unwrap_or(start_time);
-            let p50: f64 = row.try_get("", "p50_response_time_ms").unwrap_or(0.0);
-            let p95: f64 = row.try_get("", "p95_response_time_ms").unwrap_or(0.0);
-            let p99: f64 = row.try_get("", "p99_response_time_ms").unwrap_or(0.0);
-            by_epoch.insert(bucket.timestamp(), (p50, p95, p99));
+            let Some(bucket) = Self::decode_row_timestamp(&row, "bucket") else {
+                continue;
+            };
+            if let Ok(ms) = row.try_get::<i32>("", "response_time_ms") {
+                latencies_by_epoch
+                    .entry(bucket.timestamp())
+                    .or_default()
+                    .push(f64::from(ms));
+            }
         }
 
         for bucket in stats.iter_mut() {
@@ -1484,10 +1530,10 @@ impl ProxyLogService {
             else {
                 continue;
             };
-            if let Some((p50, p95, p99)) = by_epoch.get(&ts) {
-                bucket.p50_response_time_ms = *p50;
-                bucket.p95_response_time_ms = *p95;
-                bucket.p99_response_time_ms = *p99;
+            if let Some(sorted) = latencies_by_epoch.get(&ts) {
+                bucket.p50_response_time_ms = Self::percentile_sorted(sorted, 0.50);
+                bucket.p95_response_time_ms = Self::percentile_sorted(sorted, 0.95);
+                bucket.p99_response_time_ms = Self::percentile_sorted(sorted, 0.99);
             }
         }
 
@@ -1502,9 +1548,6 @@ impl ProxyLogService {
         end_time: UtcDateTime,
         is_bot: Option<bool>,
     ) -> Result<Vec<ProjectHealthSummary>, ProxyLogServiceError> {
-        // The handler validates `project_ids` non-empty (and caps it at 100),
-        // so this is always scoped to an explicit project list, never "every
-        // project" — the scoped cap applies.
         Self::enforce_window_span(start_time, end_time, !project_ids.is_empty())?;
 
         if let Some(storage) = &self.storage {
@@ -1516,74 +1559,40 @@ impl ProxyLogService {
             return Ok(vec![]);
         }
 
-        // Build placeholders for project IDs ($3, $4, $5, ...)
         let placeholders: Vec<String> = project_ids
             .iter()
             .enumerate()
-            .map(|(i, _)| format!("${}", i + 3))
+            .map(|(i, _)| format!("?{}", i + 3))
             .collect();
         let placeholders_str = placeholders.join(", ");
 
         let (bot_clause, bot_value) = match is_bot {
             Some(flag) => (
-                format!(" AND is_bot = ${}", project_ids.len() + 3),
+                format!(" AND is_bot = ?{}", project_ids.len() + 3),
                 Some(flag),
             ),
             None => (String::new(), None),
         };
 
-        // Prefer the pre-aggregated 1-minute continuous aggregate: it reads
-        // O(minutes × projects) rows instead of every raw request in the
-        // window, which on high-traffic installs (millions of rows per hour)
-        // is the difference between milliseconds and a 20s+ scan. Both
-        // queries take the identical parameter list, so only the SQL differs.
-        let sql = if self.stats_cagg_exists().await {
-            format!(
-                r#"
-                SELECT
-                    project_id,
-                    date_trunc('hour', bucket) AS hour,
-                    COALESCE(SUM(request_count), 0)::bigint as request_count,
-                    COALESCE(SUM(error_5xx_plus_count), 0)::bigint as error_count,
-                    COALESCE(SUM(response_time_count), 0)::bigint as latency_count,
-                    COALESCE(
-                        SUM(sum_response_time_ms)::float8
-                            / NULLIF(SUM(response_time_count), 0)::float8,
-                        0
-                    ) as avg_response_time_ms
-                FROM proxy_logs_stats_1m
-                WHERE bucket >= $1
-                  AND bucket < $2
-                  AND is_system_request = FALSE
-                  AND project_id IN ({}){}
-                GROUP BY project_id, date_trunc('hour', bucket)
-                ORDER BY project_id, hour
-                "#,
-                placeholders_str, bot_clause
-            )
-        } else {
-            format!(
-                r#"
-                SELECT
-                    project_id,
-                    date_trunc('hour', timestamp) AS hour,
-                    COALESCE(COUNT(*), 0) as request_count,
-                    COALESCE(SUM(CASE WHEN status_code >= 500 THEN 1 ELSE 0 END), 0) as error_count,
-                    COUNT(response_time_ms) as latency_count,
-                    COALESCE(AVG(response_time_ms)::float8, 0) as avg_response_time_ms
-                FROM proxy_logs
-                WHERE timestamp >= $1
-                  AND timestamp < $2
-                  AND is_system_request = FALSE
-                  AND project_id IN ({}){}
-                GROUP BY project_id, date_trunc('hour', timestamp)
-                ORDER BY project_id, hour
-                "#,
-                placeholders_str, bot_clause
-            )
-        };
+        let sql = format!(
+            r#"
+            SELECT
+                project_id,
+                strftime('%Y-%m-%dT%H:00:00Z', timestamp) AS hour,
+                COUNT(*) AS request_count,
+                COALESCE(SUM(CASE WHEN status_code >= 500 THEN 1 ELSE 0 END), 0) AS error_count,
+                COUNT(response_time_ms) AS latency_count,
+                COALESCE(AVG(CAST(response_time_ms AS REAL)), 0.0) AS avg_response_time_ms
+            FROM proxy_logs
+            WHERE timestamp >= ?1
+              AND timestamp < ?2
+              AND is_system_request = 0
+              AND project_id IN ({placeholders_str}){bot_clause}
+            GROUP BY project_id, hour
+            ORDER BY project_id, hour
+            "#
+        );
 
-        let db_backend = sea_orm::DatabaseBackend::Postgres;
         let mut values: Vec<sea_orm::Value> = vec![start_time.into(), end_time.into()];
         for &id in project_ids {
             values.push(id.into());
@@ -1592,12 +1601,48 @@ impl ProxyLogService {
             values.push(flag.into());
         }
 
-        let stmt = sea_orm::Statement::from_sql_and_values(db_backend, &sql, values);
-        let results = self.db.query_all(stmt).await?;
+        let stmt =
+            sea_orm::Statement::from_sql_and_values(sea_orm::DatabaseBackend::Sqlite, &sql, values);
+        let mut results = self.db.query_all(stmt).await?;
 
-        // Build each summary and its hourly request-count series from the same
-        // grouped query. This keeps the dashboard batch endpoint at one
-        // telemetry query regardless of the number of projects requested.
+        // Fallback to `proxy_log_summaries` when `proxy_logs` is empty and no bot filter is set.
+        if results.is_empty() && is_bot.is_none() && self.stats_cagg_exists().await {
+            let summary_sql = format!(
+                r#"
+                SELECT
+                    project_id,
+                    strftime('%Y-%m-%dT%H:00:00Z', bucket_start) AS hour,
+                    COALESCE(SUM(request_count), 0) AS request_count,
+                    COALESCE(SUM(CASE WHEN status_class = '5xx' THEN request_count ELSE 0 END), 0) AS error_count,
+                    COALESCE(SUM(request_count), 0) AS latency_count,
+                    CASE
+                        WHEN COALESCE(SUM(request_count), 0) > 0
+                        THEN SUM(avg_latency_ms * request_count) / CAST(SUM(request_count) AS REAL)
+                        ELSE 0.0
+                    END AS avg_response_time_ms
+                FROM proxy_log_summaries
+                WHERE bucket_start >= ?1
+                  AND bucket_start < ?2
+                  AND project_id IN ({placeholders_str})
+                GROUP BY project_id, hour
+                ORDER BY project_id, hour
+                "#
+            );
+            let mut summary_values: Vec<sea_orm::Value> = vec![
+                start_time.to_rfc3339().into(),
+                end_time.to_rfc3339().into(),
+            ];
+            for &id in project_ids {
+                summary_values.push(id.into());
+            }
+            let summary_stmt = sea_orm::Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Sqlite,
+                &summary_sql,
+                summary_values,
+            );
+            results = self.db.query_all(summary_stmt).await?;
+        }
+
         let mut summaries: std::collections::HashMap<i32, ProjectHealthSummary> =
             std::collections::HashMap::new();
 
@@ -1607,9 +1652,9 @@ impl ProxyLogService {
                     "Failed to decode project_id in projects health query: {error}"
                 )))
             })?;
-            let hour: DateTime<Utc> = row.try_get("", "hour").map_err(|error| {
+            let hour = Self::decode_row_timestamp(&row, "hour").ok_or_else(|| {
                 ProxyLogServiceError::DatabaseError(DbErr::Custom(format!(
-                    "Failed to decode hourly bucket for project {project_id}: {error}"
+                    "Failed to decode hourly bucket for project {project_id}"
                 )))
             })?;
             let request_count: i64 = row.try_get("", "request_count").map_err(|error| {
@@ -1723,37 +1768,37 @@ impl ProxyLogService {
         where_clauses: &mut Vec<String>,
     ) -> String {
         if filters.method.is_some() {
-            where_clauses.push(format!("method = ${}", param_index));
+            where_clauses.push(format!("method = ?{}", param_index));
             *param_index += 1;
         }
         if filters.client_ip.is_some() {
-            where_clauses.push(format!("client_ip = ${}", param_index));
+            where_clauses.push(format!("client_ip = ?{}", param_index));
             *param_index += 1;
         }
         if filters.project_id.is_some() {
-            where_clauses.push(format!("project_id = ${}", param_index));
+            where_clauses.push(format!("project_id = ?{}", param_index));
             *param_index += 1;
         }
         if filters.environment_id.is_some() {
-            where_clauses.push(format!("environment_id = ${}", param_index));
+            where_clauses.push(format!("environment_id = ?{}", param_index));
             *param_index += 1;
         }
         if filters.deployment_id.is_some() {
-            where_clauses.push(format!("deployment_id = ${}", param_index));
+            where_clauses.push(format!("deployment_id = ?{}", param_index));
             *param_index += 1;
         }
         if filters.host.is_some() {
-            where_clauses.push(format!("host = ${}", param_index));
+            where_clauses.push(format!("host = ?{}", param_index));
             *param_index += 1;
         }
         if filters.status_code.is_some() {
-            where_clauses.push(format!("status_code = ${}", param_index));
+            where_clauses.push(format!("status_code = ?{}", param_index));
             *param_index += 1;
         }
         if let Some(ref class) = filters.status_code_class {
             if let Some((min, max)) = Self::status_class_range(class) {
                 where_clauses.push(format!(
-                    "status_code >= ${} AND status_code < ${}",
+                    "status_code >= ?{} AND status_code < ?{}",
                     param_index,
                     *param_index + 1
                 ));
@@ -1762,19 +1807,19 @@ impl ProxyLogService {
             }
         }
         if filters.routing_status.is_some() {
-            where_clauses.push(format!("routing_status = ${}", param_index));
+            where_clauses.push(format!("routing_status = ?{}", param_index));
             *param_index += 1;
         }
         if filters.request_source.is_some() {
-            where_clauses.push(format!("request_source = ${}", param_index));
+            where_clauses.push(format!("request_source = ?{}", param_index));
             *param_index += 1;
         }
         if filters.is_bot.is_some() {
-            where_clauses.push(format!("is_bot = ${}", param_index));
+            where_clauses.push(format!("is_bot = ?{}", param_index));
             *param_index += 1;
         }
         if filters.device_type.is_some() {
-            where_clauses.push(format!("device_type = ${}", param_index));
+            where_clauses.push(format!("device_type = ?{}", param_index));
             *param_index += 1;
         }
         if let Some(has_project) = filters.has_project {
@@ -1783,7 +1828,6 @@ impl ProxyLogService {
             } else {
                 "project_id IS NULL".to_string()
             });
-            // no parameterized value — the predicate is fully in SQL
         }
         if filters.exclude_synthetic {
             where_clauses.push("request_source <> 'temps_monitor'".to_string());
@@ -1873,33 +1917,27 @@ impl ProxyLogService {
         valid_units.contains(&parts[1])
     }
 
-    /// True when the `proxy_logs_stats_1m` continuous aggregate exists.
-    ///
-    /// Checked per call (one cheap catalog lookup, dwarfed by the stats query
-    /// it guards) so behaviour is correct both before the creating migration
-    /// has run and immediately after, without process-lifetime caching. On
-    /// lookup failure the caller falls back to the raw-table path.
+    /// True when the `proxy_log_summaries` rollup table exists in Turso.
     async fn stats_cagg_exists(&self) -> bool {
         let stmt = sea_orm::Statement::from_string(
-            sea_orm::DatabaseBackend::Postgres,
-            "SELECT to_regclass('proxy_logs_stats_1m') IS NOT NULL as cagg_exists".to_string(),
+            sea_orm::DatabaseBackend::Sqlite,
+            "SELECT 1 AS cagg_exists FROM sqlite_master \
+             WHERE type = 'table' AND name = 'proxy_log_summaries'"
+                .to_string(),
         );
         match self.db.query_one(stmt).await {
-            Ok(Some(row)) => row.try_get::<bool>("", "cagg_exists").unwrap_or(false),
+            Ok(Some(_)) => true,
             Ok(None) => false,
             Err(e) => {
                 tracing::debug!(
-                    "proxy_logs_stats_1m existence check failed ({e}); using raw proxy_logs path"
+                    "proxy_log_summaries existence check failed ({e}); using raw proxy_logs path"
                 );
                 false
             }
         }
     }
 
-    /// True when every set filter dimension is a grouping column of
-    /// `proxy_logs_stats_1m` (`project_id`, `environment_id`, `is_bot`,
-    /// `is_system_request`, `has_project`). Any other filter forces the
-    /// raw-table path.
+    #[cfg(test)]
     fn cagg_serves_filters(filters: Option<&StatsFilters>) -> bool {
         let Some(f) = filters else { return true };
         f.method.is_none()
@@ -1914,11 +1952,7 @@ impl ProxyLogService {
             && !f.exclude_synthetic
     }
 
-    /// True for intervals that are whole multiples of the aggregate's
-    /// 1-minute buckets ("5 minutes", "1 hour", …). Calendar units (month,
-    /// year) qualify too: minute-truncated buckets never straddle a calendar
-    /// boundary. Sub-minute units ("30 seconds") do not align and take the
-    /// raw-table path. Assumes [`Self::is_valid_interval`] already passed.
+    #[cfg(test)]
     fn is_minute_multiple_interval(interval: &str) -> bool {
         let parts: Vec<&str> = interval.split_whitespace().collect();
         let Some(unit) = parts.get(1) else {
@@ -1941,13 +1975,23 @@ impl ProxyLogService {
         )
     }
 
+    /// Build `bot_name IN (?k, ?k+1, ...)` for SQLite and push the agent names.
+    fn append_known_agents_filter(
+        known: &[&str],
+        next_idx: &mut i32,
+        where_clauses: &mut Vec<String>,
+        values: &mut Vec<sea_orm::Value>,
+    ) {
+        let mut placeholders = Vec::with_capacity(known.len());
+        for agent in known {
+            placeholders.push(format!("?{}", *next_idx));
+            values.push((*agent).to_owned().into());
+            *next_idx += 1;
+        }
+        where_clauses.push(format!("bot_name IN ({})", placeholders.join(", ")));
+    }
+
     /// Aggregate AI-agent traffic for a project over a time window.
-    ///
-    /// `bot_name` is the canonical agent name written at ingest time by
-    /// [`crate::ai_agent_detector::detect`], so this is a cheap `GROUP BY`
-    /// scoped to rows the detector already classified. Each row is mapped back
-    /// to its provider in Rust so the response carries the logo-ready
-    /// `(provider, agent, count)` triple the UI needs.
     pub async fn get_ai_agent_breakdown(
         &self,
         project_id: Option<i32>,
@@ -1980,50 +2024,39 @@ impl ProxyLogService {
             return Ok(vec![]);
         }
 
-        // Pre-filter with `is_bot = true AND bot_name IN (...)` so the planner
-        // can use the existing (timestamp DESC) index on the hypertable instead
-        // of scanning everything.
         let mut where_clauses: Vec<String> = vec![
-            "timestamp >= $1".to_string(),
-            "timestamp < $2".to_string(),
-            "is_bot = true".to_string(),
+            "timestamp >= ?1".to_string(),
+            "timestamp < ?2".to_string(),
+            "is_bot = 1".to_string(),
             "bot_name IS NOT NULL".to_string(),
         ];
         let mut values: Vec<sea_orm::Value> = vec![start_time.into(), end_time.into()];
         let mut next_idx = 3i32;
 
         if let Some(pid) = project_id {
-            where_clauses.push(format!("project_id = ${}", next_idx));
+            where_clauses.push(format!("project_id = ?{}", next_idx));
             values.push(pid.into());
             next_idx += 1;
         }
         if let Some(eid) = environment_id {
-            where_clauses.push(format!("environment_id = ${}", next_idx));
+            where_clauses.push(format!("environment_id = ?{}", next_idx));
             values.push(eid.into());
             next_idx += 1;
         }
-        // Exact-path filter so the UI can drill a single page row down into the
-        // per-agent counts that crawled THAT page.
         if let Some(ref p) = path {
-            where_clauses.push(format!("path = ${}", next_idx));
+            where_clauses.push(format!("path = ?{}", next_idx));
             values.push(p.clone().into());
             next_idx += 1;
         }
 
-        // Bind known agent names as an `ANY($N::text[])` so the SQL is stable
-        // even as we grow the taxonomy. The list comes from
-        // `ai_agent_detector::known_agents`, so it cannot contain anything
-        // user-supplied.
-        where_clauses.push(format!("bot_name = ANY(${}::text[])", next_idx));
-        let agents_owned: Vec<String> = known.iter().map(|s| (*s).to_owned()).collect();
-        values.push(agents_owned.into());
+        Self::append_known_agents_filter(&known, &mut next_idx, &mut where_clauses, &mut values);
 
         let sql = format!(
             r#"
             SELECT bot_name,
-                   COUNT(*)::bigint AS request_count,
-                   COUNT(DISTINCT client_ip)::bigint AS unique_ips,
-                   MAX(timestamp)::timestamptz AS last_seen
+                   COUNT(*) AS request_count,
+                   COUNT(DISTINCT client_ip) AS unique_ips,
+                   MAX(timestamp) AS last_seen
             FROM proxy_logs
             WHERE {where}
             GROUP BY bot_name
@@ -2035,14 +2068,12 @@ impl ProxyLogService {
         );
 
         let stmt = sea_orm::Statement::from_sql_and_values(
-            sea_orm::DatabaseBackend::Postgres,
+            sea_orm::DatabaseBackend::Sqlite,
             &sql,
             values,
         );
         let results = self.db.query_all(stmt).await?;
 
-        // Map agent name -> (provider, purpose) once so we don't walk the
-        // taxonomy for every row.
         let agent_index: std::collections::HashMap<
             &'static str,
             &'static crate::ai_agent_detector::AiAgentMatch,
@@ -2062,9 +2093,7 @@ impl ProxyLogService {
                     purpose: meta.purpose.as_str().to_string(),
                     request_count: row.try_get("", "request_count").unwrap_or(0),
                     unique_ips: row.try_get("", "unique_ips").unwrap_or(0),
-                    last_seen: row
-                        .try_get::<chrono::DateTime<Utc>>("", "last_seen")
-                        .ok()
+                    last_seen: Self::decode_row_timestamp(&row, "last_seen")
                         .map(|d| d.to_rfc3339()),
                 })
             })
@@ -2074,12 +2103,6 @@ impl ProxyLogService {
     }
 
     /// Aggregate which pages AI agents crawled most over a time window.
-    ///
-    /// Same pre-filter as [`Self::get_ai_agent_breakdown`] (`is_bot = true AND
-    /// bot_name IN (known)`), but grouped by `path`. Each row carries the total
-    /// request count, the number of *distinct* AI agents that hit the page, and
-    /// the last time any agent touched it — so the UI can answer "what content
-    /// are the bots most interested in, and how broadly?".
     pub async fn get_ai_page_breakdown(
         &self,
         project_id: Option<i32>,
@@ -2113,42 +2136,38 @@ impl ProxyLogService {
         }
 
         let mut where_clauses: Vec<String> = vec![
-            "timestamp >= $1".to_string(),
-            "timestamp < $2".to_string(),
-            "is_bot = true".to_string(),
+            "timestamp >= ?1".to_string(),
+            "timestamp < ?2".to_string(),
+            "is_bot = 1".to_string(),
             "bot_name IS NOT NULL".to_string(),
         ];
         let mut values: Vec<sea_orm::Value> = vec![start_time.into(), end_time.into()];
         let mut next_idx = 3i32;
 
         if let Some(pid) = project_id {
-            where_clauses.push(format!("project_id = ${}", next_idx));
+            where_clauses.push(format!("project_id = ?{}", next_idx));
             values.push(pid.into());
             next_idx += 1;
         }
         if let Some(eid) = environment_id {
-            where_clauses.push(format!("environment_id = ${}", next_idx));
+            where_clauses.push(format!("environment_id = ?{}", next_idx));
             values.push(eid.into());
             next_idx += 1;
         }
-        // Exact-path filter so callers can ask "how many AI agents hit THIS
-        // page?" and get a single precise row regardless of `limit`.
         if let Some(ref p) = path {
-            where_clauses.push(format!("path = ${}", next_idx));
+            where_clauses.push(format!("path = ?{}", next_idx));
             values.push(p.clone().into());
             next_idx += 1;
         }
 
-        where_clauses.push(format!("bot_name = ANY(${}::text[])", next_idx));
-        let agents_owned: Vec<String> = known.iter().map(|s| (*s).to_owned()).collect();
-        values.push(agents_owned.into());
+        Self::append_known_agents_filter(&known, &mut next_idx, &mut where_clauses, &mut values);
 
         let sql = format!(
             r#"
             SELECT path,
-                   COUNT(*)::bigint AS request_count,
-                   COUNT(DISTINCT bot_name)::bigint AS agent_count,
-                   MAX(timestamp)::timestamptz AS last_seen
+                   COUNT(*) AS request_count,
+                   COUNT(DISTINCT bot_name) AS agent_count,
+                   MAX(timestamp) AS last_seen
             FROM proxy_logs
             WHERE {where}
             GROUP BY path
@@ -2160,7 +2179,7 @@ impl ProxyLogService {
         );
 
         let stmt = sea_orm::Statement::from_sql_and_values(
-            sea_orm::DatabaseBackend::Postgres,
+            sea_orm::DatabaseBackend::Sqlite,
             &sql,
             values,
         );
@@ -2172,10 +2191,7 @@ impl ProxyLogService {
                 path: row.try_get("", "path").unwrap_or_default(),
                 request_count: row.try_get("", "request_count").unwrap_or(0),
                 agent_count: row.try_get("", "agent_count").unwrap_or(0),
-                last_seen: row
-                    .try_get::<chrono::DateTime<Utc>>("", "last_seen")
-                    .ok()
-                    .map(|d| d.to_rfc3339()),
+                last_seen: Self::decode_row_timestamp(&row, "last_seen").map(|d| d.to_rfc3339()),
             })
             .collect();
 
@@ -2183,12 +2199,6 @@ impl ProxyLogService {
     }
 
     /// Pages breakdown for a *single* AI agent over a time window.
-    ///
-    /// Groups `proxy_logs` by `path` but pre-filters to one canonical
-    /// `bot_name` (e.g. `"ChatGPT-User"`), so the caller can answer "which
-    /// pages did ChatGPT users visit, and how many times?". The agent name is
-    /// validated against `ai_agent_detector::known_agents` so unknown strings
-    /// return an empty result rather than a table scan.
     pub async fn get_ai_agent_pages(
         &self,
         agent: &str,
@@ -2206,22 +2216,22 @@ impl ProxyLogService {
         }
 
         let mut where_clauses: Vec<String> = vec![
-            "timestamp >= $1".to_string(),
-            "timestamp < $2".to_string(),
-            "is_bot = true".to_string(),
-            "bot_name = $3".to_string(),
+            "timestamp >= ?1".to_string(),
+            "timestamp < ?2".to_string(),
+            "is_bot = 1".to_string(),
+            "bot_name = ?3".to_string(),
         ];
         let mut values: Vec<sea_orm::Value> =
             vec![start_time.into(), end_time.into(), agent.to_owned().into()];
         let mut next_idx = 4i32;
 
         if let Some(pid) = project_id {
-            where_clauses.push(format!("project_id = ${}", next_idx));
+            where_clauses.push(format!("project_id = ?{}", next_idx));
             values.push(pid.into());
             next_idx += 1;
         }
         if let Some(eid) = environment_id {
-            where_clauses.push(format!("environment_id = ${}", next_idx));
+            where_clauses.push(format!("environment_id = ?{}", next_idx));
             values.push(eid.into());
             next_idx += 1;
         }
@@ -2230,9 +2240,9 @@ impl ProxyLogService {
         let sql = format!(
             r#"
             SELECT path,
-                   COUNT(*)::bigint AS request_count,
-                   COUNT(DISTINCT client_ip)::bigint AS unique_ips,
-                   MAX(timestamp)::timestamptz AS last_seen
+                   COUNT(*) AS request_count,
+                   COUNT(DISTINCT client_ip) AS unique_ips,
+                   MAX(timestamp) AS last_seen
             FROM proxy_logs
             WHERE {where}
             GROUP BY path
@@ -2244,7 +2254,7 @@ impl ProxyLogService {
         );
 
         let stmt = sea_orm::Statement::from_sql_and_values(
-            sea_orm::DatabaseBackend::Postgres,
+            sea_orm::DatabaseBackend::Sqlite,
             &sql,
             values,
         );
@@ -2256,10 +2266,7 @@ impl ProxyLogService {
                 path: row.try_get("", "path").unwrap_or_default(),
                 request_count: row.try_get("", "request_count").unwrap_or(0),
                 unique_ips: row.try_get("", "unique_ips").unwrap_or(0),
-                last_seen: row
-                    .try_get::<chrono::DateTime<Utc>>("", "last_seen")
-                    .ok()
-                    .map(|d| d.to_rfc3339()),
+                last_seen: Self::decode_row_timestamp(&row, "last_seen").map(|d| d.to_rfc3339()),
             })
             .collect();
 
@@ -2267,16 +2274,6 @@ impl ProxyLogService {
     }
 
     /// Time-bucketed AI-agent request counts, split by provider or by agent.
-    ///
-    /// Same pre-filter as [`Self::get_ai_agent_breakdown`] (`is_bot = true AND
-    /// bot_name IN (known)`) so the planner uses the `(timestamp DESC)` index,
-    /// but the result is grouped by `time_bucket(interval, timestamp)` and the
-    /// raw `bot_name`. The caller passes the bucket interval (validated against
-    /// the same allowlist as [`Self::get_time_bucket_stats`]) and chooses the
-    /// grouping dimension via `group_by` (`"provider"` or `"agent"`); provider
-    /// roll-up is done in Rust off the agent taxonomy so the SQL stays a single
-    /// stable shape. Each row is `(bucket, key, count)` — the UI pivots these
-    /// into one stacked series per key, mirroring the traffic time-series chart.
     pub async fn get_ai_agent_timeline(
         &self,
         project_id: Option<i32>,
@@ -2311,94 +2308,52 @@ impl ProxyLogService {
             return Ok(vec![]);
         }
 
+        let step_secs = Self::interval_to_seconds(&bucket_interval).unwrap_or(3_600);
+        let bucket_expr = Self::sqlite_bucket_expr("timestamp", step_secs);
+
         let mut where_clauses: Vec<String> = vec![
-            "timestamp >= $1".to_string(),
-            "timestamp < $2".to_string(),
-            "is_bot = true".to_string(),
+            "timestamp >= ?1".to_string(),
+            "timestamp < ?2".to_string(),
+            "is_bot = 1".to_string(),
             "bot_name IS NOT NULL".to_string(),
         ];
         let mut values: Vec<sea_orm::Value> = vec![start_time.into(), end_time.into()];
         let mut next_idx = 3i32;
 
         if let Some(pid) = project_id {
-            where_clauses.push(format!("project_id = ${}", next_idx));
+            where_clauses.push(format!("project_id = ?{}", next_idx));
             values.push(pid.into());
             next_idx += 1;
         }
         if let Some(eid) = environment_id {
-            where_clauses.push(format!("environment_id = ${}", next_idx));
+            where_clauses.push(format!("environment_id = ?{}", next_idx));
             values.push(eid.into());
             next_idx += 1;
         }
 
-        let agents_param_idx = next_idx;
-        where_clauses.push(format!("bot_name = ANY(${}::text[])", agents_param_idx));
-        let agents_owned: Vec<String> = known.iter().map(|s| (*s).to_owned()).collect();
-        values.push(agents_owned.into());
-        next_idx += 1;
-
-        // The bucket interval is bound next, then the window bounds.
-        // We build the full bucket spine with `generate_series` and LEFT JOIN
-        // the real per-agent counts onto it (the same approach the analytics
-        // hourly-visits query uses). We deliberately do NOT use
-        // `time_bucket_gapfill` here: it fails to fill gaps when the data spans
-        // only a single bucket, which is exactly the edge case we hit. The
-        // `generate_series` spine guarantees EVERY bucket in the window is
-        // present regardless. The spine yields one row per
-        // (bucket, agent-with-data); empty buckets appear once with a NULL agent
-        // and zero count, which the frontend uses purely to keep the x-axis
-        // continuous. Payload stays lean: it's (buckets-with-data × agents) +
-        // (empty buckets × 1), not buckets × all known agents.
-        let bucket_param_idx = next_idx;
-        values.push(bucket_interval.into());
-        next_idx += 1;
-        let gap_start_idx = next_idx;
-        values.push(start_time.into());
-        next_idx += 1;
-        let gap_end_idx = next_idx;
-        values.push(end_time.into());
+        Self::append_known_agents_filter(&known, &mut next_idx, &mut where_clauses, &mut values);
 
         let sql = format!(
             r#"
-            WITH spine AS (
-                SELECT generate_series(
-                    time_bucket(${bucket}::interval, ${gstart}::timestamptz),
-                    time_bucket(${bucket}::interval, ${gend}::timestamptz),
-                    ${bucket}::interval
-                ) AS bucket
-            ),
-            data AS (
-                SELECT
-                    time_bucket(${bucket}::interval, timestamp) AS bucket,
-                    bot_name AS agent,
-                    COUNT(*)::bigint AS request_count
-                FROM proxy_logs
-                WHERE {where}
-                GROUP BY bucket, bot_name
-            )
             SELECT
-                s.bucket AS bucket,
-                d.agent AS agent,
-                COALESCE(d.request_count, 0)::bigint AS request_count
-            FROM spine s
-            LEFT JOIN data d ON d.bucket = s.bucket
-            ORDER BY s.bucket ASC
+                {bucket_expr} AS bucket,
+                bot_name AS agent,
+                COUNT(*) AS request_count
+            FROM proxy_logs
+            WHERE {where}
+            GROUP BY bucket, bot_name
+            ORDER BY bucket ASC
             "#,
-            bucket = bucket_param_idx,
-            gstart = gap_start_idx,
-            gend = gap_end_idx,
             where = where_clauses.join(" AND "),
         );
 
         let stmt = sea_orm::Statement::from_sql_and_values(
-            sea_orm::DatabaseBackend::Postgres,
+            sea_orm::DatabaseBackend::Sqlite,
             &sql,
             values,
         );
         let results = self.db.query_all(stmt).await?;
 
-        // Map agent -> provider once so provider roll-up doesn't re-walk the
-        // taxonomy per row.
         let agent_index: std::collections::HashMap<
             &'static str,
             &'static crate::ai_agent_detector::AiAgentMatch,
@@ -2407,24 +2362,27 @@ impl ProxyLogService {
             .map(|(_, m)| (m.agent, m))
             .collect();
 
-        // Aggregate into (bucket, key) buckets. When grouping by provider we sum
-        // every agent that maps to the same provider within a bucket. We also
-        // record every spine bucket — including the LEFT-JOIN empty ones whose
-        // agent is NULL — so the result carries the full x-axis and the chart
-        // doesn't collapse gaps.
+        // Build the continuous bucket spine in Rust.
+        let mut all_buckets: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+        let step = step_secs.max(1);
+        let mut slot = start_time.timestamp().div_euclid(step) * step;
+        let end_ts = end_time.timestamp();
+        while slot <= end_ts {
+            if let Some(dt) = DateTime::<Utc>::from_timestamp(slot, 0) {
+                all_buckets.insert(dt.to_rfc3339());
+            }
+            slot = slot.saturating_add(step);
+        }
+
         let mut acc: std::collections::HashMap<(String, String), i64> =
             std::collections::HashMap::new();
-        let mut all_buckets: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
         for row in results {
-            let bucket: chrono::DateTime<Utc> = match row.try_get("", "bucket") {
-                Ok(b) => b,
-                Err(_) => continue,
+            let Some(bucket) = Self::decode_row_timestamp(&row, "bucket") else {
+                continue;
             };
             let bucket_iso = bucket.to_rfc3339();
             all_buckets.insert(bucket_iso.clone());
 
-            // Empty spine buckets have a NULL agent — they contribute to the
-            // x-axis but carry no series count.
             let agent: String = match row.try_get::<Option<String>>("", "agent") {
                 Ok(Some(a)) => a,
                 _ => continue,
@@ -2451,9 +2409,6 @@ impl ProxyLogService {
             })
             .collect();
 
-        // Emit a zero-count marker for every bucket that had no AI traffic so the
-        // frontend sees the complete time axis. `key` is empty for these; the UI
-        // treats an empty key purely as an x-axis placeholder.
         let buckets_with_data: std::collections::HashSet<&str> =
             rows.iter().map(|r| r.bucket.as_str()).collect();
         let empty_markers: Vec<AiAgentTimelineRow> = all_buckets
@@ -2467,20 +2422,12 @@ impl ProxyLogService {
             .collect();
         rows.extend(empty_markers);
 
-        // Stable ordering: bucket ASC, then key, so the frontend pivot is
-        // deterministic and series colours stay put across refreshes.
         rows.sort_by(|a, b| a.bucket.cmp(&b.bucket).then_with(|| a.key.cmp(&b.key)));
 
         Ok(rows)
     }
 
     /// HTTP status-class breakdown for AI-agent traffic.
-    ///
-    /// Same pre-filter as the AI agent breakdown (`is_bot = true AND bot_name IN
-    /// (known)`), grouped by status class (`1xx`, `2xx`, `3xx`, `4xx`, `5xx`, `other`).
-    /// Surfaces whether crawlers are getting served (`2xx`) or hitting broken /
-    /// blocked pages (`4xx`/`5xx`) — a content-health signal the request tables
-    /// don't make obvious.
     pub async fn get_ai_status_breakdown(
         &self,
         project_id: Option<i32>,
@@ -2505,31 +2452,27 @@ impl ProxyLogService {
         }
 
         let mut where_clauses: Vec<String> = vec![
-            "timestamp >= $1".to_string(),
-            "timestamp < $2".to_string(),
-            "is_bot = true".to_string(),
+            "timestamp >= ?1".to_string(),
+            "timestamp < ?2".to_string(),
+            "is_bot = 1".to_string(),
             "bot_name IS NOT NULL".to_string(),
         ];
         let mut values: Vec<sea_orm::Value> = vec![start_time.into(), end_time.into()];
         let mut next_idx = 3i32;
 
         if let Some(pid) = project_id {
-            where_clauses.push(format!("project_id = ${}", next_idx));
+            where_clauses.push(format!("project_id = ?{}", next_idx));
             values.push(pid.into());
             next_idx += 1;
         }
         if let Some(eid) = environment_id {
-            where_clauses.push(format!("environment_id = ${}", next_idx));
+            where_clauses.push(format!("environment_id = ?{}", next_idx));
             values.push(eid.into());
             next_idx += 1;
         }
 
-        where_clauses.push(format!("bot_name = ANY(${}::text[])", next_idx));
-        let agents_owned: Vec<String> = known.iter().map(|s| (*s).to_owned()).collect();
-        values.push(agents_owned.into());
+        Self::append_known_agents_filter(&known, &mut next_idx, &mut where_clauses, &mut values);
 
-        // Bucket the raw status into a class label in SQL so the result is a
-        // small fixed set of rows regardless of how many distinct codes appear.
         let sql = format!(
             r#"
             SELECT
@@ -2541,7 +2484,7 @@ impl ProxyLogService {
                     WHEN status_code >= 500 AND status_code < 600 THEN '5xx'
                     ELSE 'other'
                 END AS status_class,
-                COUNT(*)::bigint AS request_count
+                COUNT(*) AS request_count
             FROM proxy_logs
             WHERE {where}
             GROUP BY status_class
@@ -2551,7 +2494,7 @@ impl ProxyLogService {
         );
 
         let stmt = sea_orm::Statement::from_sql_and_values(
-            sea_orm::DatabaseBackend::Postgres,
+            sea_orm::DatabaseBackend::Sqlite,
             &sql,
             values,
         );
@@ -2830,62 +2773,21 @@ impl ProjectHealthSummary {
     }
 }
 
-/// Test double for a Postgres error carrying a given SQLSTATE, shared with the
-/// batch writer's retry tests.
+/// Test double for a database error carrying a given SQLSTATE/code, shared with
+/// the batch writer's retry tests.
 #[cfg(test)]
 pub(crate) mod test_support {
     use super::ProxyLogServiceError;
-    use sea_orm::sqlx::error::{DatabaseError, ErrorKind};
     use sea_orm::{DbErr, RuntimeErr};
-    use std::borrow::Cow;
-    use std::fmt;
 
-    #[derive(Debug)]
-    struct FakePgError {
-        code: &'static str,
-        message: &'static str,
+    fn runtime_error(code: &'static str, message: &'static str) -> RuntimeErr {
+        RuntimeErr::Internal(format!("{message} ({code})"))
     }
 
-    impl fmt::Display for FakePgError {
-        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-            write!(f, "{} ({})", self.message, self.code)
-        }
-    }
-
-    impl std::error::Error for FakePgError {}
-
-    impl DatabaseError for FakePgError {
-        fn message(&self) -> &str {
-            self.message
-        }
-        fn code(&self) -> Option<Cow<'_, str>> {
-            Some(Cow::Borrowed(self.code))
-        }
-        fn as_error(&self) -> &(dyn std::error::Error + Send + Sync + 'static) {
-            self
-        }
-        fn as_error_mut(&mut self) -> &mut (dyn std::error::Error + Send + Sync + 'static) {
-            self
-        }
-        fn into_error(self: Box<Self>) -> Box<dyn std::error::Error + Send + Sync + 'static> {
-            self
-        }
-        fn kind(&self) -> ErrorKind {
-            ErrorKind::Other
-        }
-    }
-
-    fn sqlx_error(code: &'static str, message: &'static str) -> RuntimeErr {
-        RuntimeErr::SqlxError(sea_orm::sqlx::Error::Database(Box::new(FakePgError {
-            code,
-            message,
-        })))
-    }
-
-    /// A statement-level Postgres failure with the given SQLSTATE, shaped the
-    /// way sea-orm surfaces it from `execute`.
+    /// A statement-level failure with the given code, shaped the way sea-orm
+    /// surfaces it from `execute`.
     pub(crate) fn pg_exec_error(code: &'static str, message: &'static str) -> ProxyLogServiceError {
-        ProxyLogServiceError::DatabaseError(DbErr::Exec(sqlx_error(code, message)))
+        ProxyLogServiceError::DatabaseError(DbErr::Exec(runtime_error(code, message)))
     }
 
     /// Same failure shaped the way sea-orm surfaces it from `query_*`.
@@ -2893,7 +2795,7 @@ pub(crate) mod test_support {
         code: &'static str,
         message: &'static str,
     ) -> ProxyLogServiceError {
-        ProxyLogServiceError::DatabaseError(DbErr::Query(sqlx_error(code, message)))
+        ProxyLogServiceError::DatabaseError(DbErr::Query(runtime_error(code, message)))
     }
 }
 

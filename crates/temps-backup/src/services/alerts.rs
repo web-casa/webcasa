@@ -71,24 +71,23 @@ impl SweepStats {
 /// verbosity.
 pub async fn sweep_backup_alerts(db: &DatabaseConnection) -> Result<SweepStats, sea_orm::DbErr> {
     let mut stats = SweepStats::default();
+    let now = chrono::Utc::now();
+    let one_hour_ago = now - chrono::Duration::hours(1);
+    let six_hours_ago = now - chrono::Duration::hours(6);
 
     // ── Step A: Open overdue-schedule alerts ──────────────────────────────────
-    //
-    // Identifies enabled schedules whose next_run has passed by > 1 hour and
-    // that have no open alert yet. Escalates to 'critical' when the condition
-    // has persisted > 6 hours (scheduler has been dead for a long time).
     let sql_open_overdue = r#"
 INSERT INTO backup_alerts (kind, schedule_id, severity, message, opened_at)
 SELECT
     'overdue_schedule',
     s.id,
-    CASE WHEN NOW() - s.next_run > INTERVAL '6 hours' THEN 'critical' ELSE 'warning' END,
+    CASE WHEN s.next_run < $3 THEN 'critical' ELSE 'warning' END,
     'Schedule "' || s.name || '" (id=' || s.id || ') has next_run ' || s.next_run || ' but no job has fired',
-    NOW()
+    $1
 FROM backup_schedules s
 WHERE s.enabled = true
   AND s.next_run IS NOT NULL
-  AND s.next_run < NOW() - INTERVAL '1 hour'
+  AND s.next_run < $2
   AND NOT EXISTS (
       SELECT 1 FROM backup_alerts a
       WHERE a.schedule_id = s.id AND a.resolved_at IS NULL
@@ -99,20 +98,14 @@ RETURNING id
 
     let open_overdue_rows = db
         .query_all(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
+            DatabaseBackend::Sqlite,
             sql_open_overdue,
-            vec![],
+            vec![now.into(), one_hour_ago.into(), six_hours_ago.into()],
         ))
         .await?;
 
     let opened_overdue = open_overdue_rows.len() as u64;
     stats.opened_overdue = opened_overdue;
-
-    for _ in &open_overdue_rows {
-        // Log each new alert as INFO so operators see it without filtering.
-        // We do not have the schedule_id/name in scope here; the message is in
-        // the row. A single aggregate log below covers the batch.
-    }
 
     if opened_overdue > 0 {
         info!(
@@ -123,27 +116,16 @@ RETURNING id
     }
 
     // ── Step B: Open stalled-backup alerts ────────────────────────────────────
-    //
-    // Identifies `backups` rows stuck in `pending` for >1 hour with no
-    // open alert. After the queue migration this means: the trigger
-    // inserted the row and published the message, but the consumer
-    // never dispatched it (e.g. process crashed in the gap, or the
-    // consumer is wedged).
-    //
-    // Since the FK column was dropped (job_id used to point at
-    // backup_jobs), uniqueness is enforced by the message text alone —
-    // good enough as a back-stop. The dedup is best-effort; the resolve
-    // step below clears any stragglers.
     let sql_open_stalled = r#"
 INSERT INTO backup_alerts (kind, severity, message, opened_at)
 SELECT
     'stalled_job',
     'warning',
-    'Backup ' || b.id || ' (backup_uuid=' || b.backup_id || ') has been pending for ' || (NOW() - b.started_at)::text,
-    NOW()
+    'Backup ' || b.id || ' (backup_uuid=' || b.backup_id || ') has been pending since ' || b.started_at,
+    $1
 FROM backups b
 WHERE b.state = 'pending'
-  AND b.started_at < NOW() - INTERVAL '1 hour'
+  AND b.started_at < $2
   AND NOT EXISTS (
       SELECT 1 FROM backup_alerts a
       WHERE a.kind = 'stalled_job'
@@ -155,9 +137,9 @@ RETURNING id
 
     let open_stalled_rows = db
         .query_all(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
+            DatabaseBackend::Sqlite,
             sql_open_stalled,
-            vec![],
+            vec![now.into(), one_hour_ago.into()],
         ))
         .await?;
 
@@ -173,29 +155,28 @@ RETURNING id
     }
 
     // ── Step C: Resolve overdue-schedule alerts whose condition cleared ────────
-    //
-    // Clears open overdue_schedule alerts when the schedule has fired (next_run
-    // advanced past the threshold), was disabled, or next_run became NULL.
     let sql_resolve_overdue = r#"
-UPDATE backup_alerts a
-SET resolved_at = NOW()
-FROM backup_schedules s
-WHERE a.schedule_id = s.id
-  AND a.resolved_at IS NULL
-  AND a.kind = 'overdue_schedule'
-  AND (
-      s.next_run IS NULL
-      OR s.next_run >= NOW() - INTERVAL '1 hour'
-      OR s.enabled = false
+UPDATE backup_alerts
+SET resolved_at = $1
+WHERE resolved_at IS NULL
+  AND kind = 'overdue_schedule'
+  AND EXISTS (
+      SELECT 1 FROM backup_schedules s
+      WHERE s.id = backup_alerts.schedule_id
+        AND (
+            s.next_run IS NULL
+            OR s.next_run >= $2
+            OR s.enabled = false
+        )
   )
-RETURNING a.id
+RETURNING id
 "#;
 
     let resolve_overdue_rows = db
         .query_all(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
+            DatabaseBackend::Sqlite,
             sql_resolve_overdue,
-            vec![],
+            vec![now.into(), one_hour_ago.into()],
         ))
         .await?;
 
@@ -211,27 +192,24 @@ RETURNING a.id
     }
 
     // ── Step D: Resolve stalled alerts whose backup left 'pending' ────────────
-    //
-    // Clears open stalled_job alerts whose backup's state is no longer
-    // 'pending' (it was dispatched, completed, failed, or cancelled).
-    // Match on the message text since the FK column was dropped — slow
-    // but correct, and the alert table is tiny.
     let sql_resolve_stalled = r#"
-UPDATE backup_alerts a
-SET resolved_at = NOW()
-FROM backups b
-WHERE a.resolved_at IS NULL
-  AND a.kind = 'stalled_job'
-  AND a.message LIKE 'Backup ' || b.id || ' (%'
-  AND b.state != 'pending'
-RETURNING a.id
+UPDATE backup_alerts
+SET resolved_at = $1
+WHERE resolved_at IS NULL
+  AND kind = 'stalled_job'
+  AND EXISTS (
+      SELECT 1 FROM backups b
+      WHERE backup_alerts.message LIKE 'Backup ' || b.id || ' (%'
+        AND b.state != 'pending'
+  )
+RETURNING id
 "#;
 
     let resolve_stalled_rows = db
         .query_all(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
+            DatabaseBackend::Sqlite,
             sql_resolve_stalled,
-            vec![],
+            vec![now.into()],
         ))
         .await?;
 

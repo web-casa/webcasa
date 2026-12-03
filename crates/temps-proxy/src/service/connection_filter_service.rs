@@ -56,11 +56,11 @@ impl BlocklistSource for DbBlocklistSource {
     async fn load_blocked(&self) -> Result<Vec<String>, sea_orm::DbErr> {
         use sea_orm::{ConnectionTrait, Statement};
 
-        let sql = "SELECT ip_address::text FROM ip_access_control WHERE action = 'block'";
+        let sql = "SELECT ip_address FROM ip_access_control WHERE action = 'block'";
         let rows = self
             .db
             .query_all(Statement::from_string(
-                sea_orm::DatabaseBackend::Postgres,
+                sea_orm::DatabaseBackend::Sqlite,
                 sql.to_string(),
             ))
             .await?;

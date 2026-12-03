@@ -696,15 +696,9 @@ impl GateService {
     }
 }
 
-/// `pg_notify('route_table_changes')`, best effort: the idle reconcile picks
-/// up anything a lost notification misses.
-pub async fn announce_route_change(db: &DatabaseConnection) {
-    if let Err(error) = db
-        .execute_unprepared("SELECT pg_notify('route_table_changes', '')")
-        .await
-    {
-        debug!(%error, "could not announce a route change");
-    }
+/// Announce a route table change via the in-process control-plane event bus.
+pub async fn announce_route_change(_db: &DatabaseConnection) {
+    temps_database::notify_channel("route_table_changes", "");
 }
 
 /// When a gate session ends: the earlier of 8 hours and the console
@@ -737,10 +731,10 @@ FROM gate_sessions gs
 JOIN addr a ON a.address_id = gs.address_id
 LEFT JOIN sessions s ON s.id = gs.console_session_id AND s.user_id = gs.user_id
 LEFT JOIN users u ON u.id = gs.user_id
-WHERE gs.expires_at > now()
+WHERE gs.expires_at > CURRENT_TIMESTAMP
   AND (
     gs.revoked_at IS NOT NULL
-    OR s.id IS NULL OR s.expires_at <= now() OR s.mfa_pending
+    OR s.id IS NULL OR s.expires_at <= CURRENT_TIMESTAMP OR s.mfa_pending = 1
     OR u.id IS NULL OR u.deleted_at IS NOT NULL
     OR NOT (
         EXISTS (
@@ -758,17 +752,26 @@ WHERE gs.expires_at > now()
     )
     OR (
         a.gate_allow IS NOT NULL
-        AND jsonb_typeof(a.gate_allow) = 'object'
+        AND json_type(a.gate_allow) = 'object'
         AND (
-            jsonb_array_length(COALESCE(a.gate_allow->'users', '[]'::jsonb)) > 0
-            OR jsonb_array_length(COALESCE(a.gate_allow->'teams', '[]'::jsonb)) > 0
+            json_array_length(COALESCE(json_extract(a.gate_allow, '$.users'), '[]')) > 0
+            OR json_array_length(COALESCE(json_extract(a.gate_allow, '$.teams'), '[]')) > 0
         )
         AND NOT (
-            COALESCE(a.gate_allow->'users', '[]'::jsonb) @> to_jsonb(gs.user_id)
+            EXISTS (
+                SELECT 1
+                FROM json_each(COALESCE(json_extract(a.gate_allow, '$.users'), '[]')) je
+                WHERE je.value = gs.user_id
+            )
             OR EXISTS (
-                SELECT 1 FROM team_members tm
+                SELECT 1
+                FROM team_members tm
                 WHERE tm.user_id = gs.user_id
-                  AND COALESCE(a.gate_allow->'teams', '[]'::jsonb) @> to_jsonb(tm.team_id)
+                  AND EXISTS (
+                      SELECT 1
+                      FROM json_each(COALESCE(json_extract(a.gate_allow, '$.teams'), '[]')) je
+                      WHERE je.value = tm.team_id
+                  )
             )
         )
     )
@@ -782,7 +785,7 @@ pub async fn revoked_sessions<C: ConnectionTrait>(
 ) -> Result<HashMap<String, Vec<String>>, DbErr> {
     let rows = db
         .query_all(Statement::from_string(
-            sea_orm::DatabaseBackend::Postgres,
+            sea_orm::DatabaseBackend::Sqlite,
             REVOKED_SESSIONS_SQL,
         ))
         .await?;

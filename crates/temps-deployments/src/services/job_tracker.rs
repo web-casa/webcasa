@@ -293,7 +293,7 @@ impl JobTracker for DeploymentJobTracker {
             .db
             .as_ref()
             .execute(Statement::from_sql_and_values(
-                sea_orm::DatabaseBackend::Postgres,
+                sea_orm::DatabaseBackend::Sqlite,
                 sql,
                 vec![
                     EntityJobStatus::Cancelled.into(),

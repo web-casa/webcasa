@@ -381,13 +381,9 @@ impl SecretService {
         key: &str,
         environment_ids: &[i32],
         excluded_secret_id: Option<i32>,
-    ) -> Result<(), SecretError> {
-        txn.execute(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
-            "SELECT pg_advisory_xact_lock($1, hashtext($2))",
-            [project_id.into(), key.to_string().into()],
-        ))
-        .await?;
+    ) -> Result<tokio::sync::OwnedMutexGuard<()>, SecretError> {
+        let lock =
+            temps_database::acquire_named_lock(&format!("secret:{project_id}:{key}")).await;
 
         let mut query = secrets::Entity::find()
             .filter(secrets::Column::ProjectId.eq(project_id))
@@ -412,7 +408,7 @@ impl SecretService {
                 key: key.to_string(),
             });
         }
-        Ok(())
+        Ok(lock)
     }
 
     /// One page of the secrets visible to a project, newest first, optionally
@@ -586,7 +582,9 @@ impl SecretService {
                         .iter()
                         .map(|environment| environment.id)
                         .collect::<Vec<_>>();
-                    Self::claim_key_scope(txn, project_id, &key, &environment_ids, None).await?;
+                    let _key_lock =
+                        Self::claim_key_scope(txn, project_id, &key, &environment_ids, None)
+                            .await?;
 
                     let new_row = secrets::ActiveModel {
                         project_id: Set(project_id),
@@ -863,7 +861,7 @@ impl SecretService {
             .chain(preserved_ids.iter())
             .copied()
             .collect::<Vec<_>>();
-        Self::claim_key_scope(
+        let _key_lock = Self::claim_key_scope(
             txn,
             project_id,
             key,
@@ -930,8 +928,8 @@ impl SecretService {
                 project_id,
             })?;
         txn.execute(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
-            "SELECT id FROM http_checks WHERE secret_id = $1 ORDER BY id FOR UPDATE",
+            DatabaseBackend::Sqlite,
+            "SELECT id FROM http_checks WHERE secret_id = $1 ORDER BY id",
             [secret_id.into()],
         ))
         .await?;

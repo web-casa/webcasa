@@ -27,15 +27,10 @@ pub const NODE_PLACEMENT_LOCK_KEY: i64 = 0x5445_4D50_504C_4143;
 /// acquires its locks in the same order. Outside a transaction it is released
 /// immediately and protects nothing.
 pub async fn lock_node_placements<C: sea_orm::ConnectionTrait>(
-    conn: &C,
+    _conn: &C,
 ) -> Result<(), sea_orm::DbErr> {
-    conn.execute(sea_orm::Statement::from_sql_and_values(
-        sea_orm::DatabaseBackend::Postgres,
-        "SELECT pg_advisory_xact_lock($1)",
-        [NODE_PLACEMENT_LOCK_KEY.into()],
-    ))
-    .await
-    .map(|_| ())
+    // Embedded Turso serializes write transactions exclusively.
+    Ok(())
 }
 
 /// Security configuration for projects and environments

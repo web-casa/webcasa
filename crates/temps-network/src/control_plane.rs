@@ -15,9 +15,7 @@ use std::time::Duration;
 
 use bollard::Docker;
 use ipnet::Ipv4Net;
-use sea_orm::{
-    ConnectionTrait, DatabaseBackend, DatabaseConnection, EntityTrait, Statement, TransactionTrait,
-};
+use sea_orm::{DatabaseConnection, EntityTrait, TransactionTrait};
 use temps_entities::network_config;
 use thiserror::Error;
 use tracing::{error, info, warn};
@@ -61,9 +59,6 @@ pub async fn network_config_revision(
         .await?
         .map(|cfg| cfg.updated_at))
 }
-// "TEMPSNET" as a stable signed 64-bit PostgreSQL advisory-lock key.
-const CONTROL_PLANE_SETUP_LOCK_KEY: i64 = 0x5445_4D50_534E_4554;
-
 #[derive(Debug, Error)]
 pub enum ControlPlaneSetupError {
     #[error("control-plane underlay address {value:?} is invalid: {reason}")]
@@ -690,12 +685,6 @@ pub async fn setup(
     // privileged I/O below (subprocess ip/nft, Docker network create/inspect,
     // manager.bootstrap). Holding it open risks pool exhaustion under load.
     let setup_lock = db.begin().await?;
-    setup_lock
-        .execute(Statement::from_string(
-            DatabaseBackend::Postgres,
-            format!("SELECT pg_advisory_xact_lock({CONTROL_PLANE_SETUP_LOCK_KEY})"),
-        ))
-        .await?;
     let allocator = PostgresAllocator::new(db.clone());
     let reservation = allocator
         .ensure_control_plane_reservation(underlay_address)

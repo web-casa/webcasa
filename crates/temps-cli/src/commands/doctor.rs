@@ -702,57 +702,28 @@ impl DoctorCommand {
 
         report.add("Connection", CheckResult::Pass("Connected".to_string()));
 
-        // PostgreSQL version
+        // Embedded Turso / SQLite engine version
         match db
             .query_one(Statement::from_string(
-                DatabaseBackend::Postgres,
-                "SELECT version()".to_string(),
+                DatabaseBackend::Sqlite,
+                "SELECT sqlite_version() AS version".to_string(),
             ))
             .await
         {
             Ok(Some(row)) => {
                 use sea_orm::TryGetable;
                 if let Ok(version) = String::try_get_by(&row, "version") {
-                    // Extract just the version part (e.g., "PostgreSQL 16.2 on ...")
-                    let short = version.split(" on ").next().unwrap_or(&version).to_string();
-                    report.add("Server", CheckResult::Info(short));
+                    report.add(
+                        "Engine",
+                        CheckResult::Pass(format!("Embedded Turso (SQLite compat v{})", version)),
+                    );
                 }
             }
             Ok(None) => {}
             Err(e) => {
                 report.add(
-                    "Server version",
-                    CheckResult::Warn(format!("Could not query: {}", e)),
-                );
-            }
-        }
-
-        // TimescaleDB extension
-        match db
-            .query_one(Statement::from_string(
-                DatabaseBackend::Postgres,
-                "SELECT extversion FROM pg_extension WHERE extname = 'timescaledb'".to_string(),
-            ))
-            .await
-        {
-            Ok(Some(row)) => {
-                use sea_orm::TryGetable;
-                if let Ok(ver) = String::try_get_by(&row, "extversion") {
-                    report.add("TimescaleDB", CheckResult::Pass(format!("v{}", ver)));
-                }
-            }
-            Ok(None) => {
-                report.add(
-                    "TimescaleDB",
-                    CheckResult::Warn(
-                        "Extension not installed. Analytics features may not work.".to_string(),
-                    ),
-                );
-            }
-            Err(e) => {
-                report.add(
-                    "TimescaleDB",
-                    CheckResult::Warn(format!("Could not check: {}", e)),
+                    "Engine",
+                    CheckResult::Warn(format!("Could not query Turso version: {}", e)),
                 );
             }
         }
@@ -772,7 +743,7 @@ impl DoctorCommand {
         // A migration that changes hypertable constraints locks every chunk in
         // one transaction; warn while the lock table can still be resized,
         // before a binary with such a migration is installed.
-        let lock_capacity = temps_schema::read_lock_capacity(db.get_postgres_connection_pool())
+        let lock_capacity = temps_schema::read_lock_capacity(&db)
             .await
             .map_err(|error| error.to_string());
         report.add(
@@ -787,10 +758,9 @@ impl DoctorCommand {
             .as_ref()
             .is_ok_and(|status| status.pending().is_empty())
         {
-            let remaining =
-                temps_schema::remaining_telemetry_foreign_keys(db.get_postgres_connection_pool())
-                    .await
-                    .map_err(|error| error.to_string());
+            let remaining = temps_schema::remaining_telemetry_foreign_keys(&db)
+                .await
+                .map_err(|error| error.to_string());
             report.add(
                 "Telemetry foreign keys",
                 telemetry_foreign_keys_result(remaining.as_ref()),

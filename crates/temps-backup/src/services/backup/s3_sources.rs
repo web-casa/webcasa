@@ -175,7 +175,7 @@ impl BackupService {
         request: CreateS3SourceRequest,
     ) -> Result<temps_entities::s3_sources::Model, BackupError> {
         let txn = self.db.begin().await?;
-        lock_default_source_assignment(&txn).await?;
+        let _default_lock = lock_default_source_assignment(&txn).await?;
 
         let existing_count = temps_entities::s3_sources::Entity::find()
             .count(&txn)
@@ -327,7 +327,7 @@ impl BackupService {
         id: i32,
     ) -> Result<temps_entities::s3_sources::Model, BackupError> {
         let txn = self.db.begin().await?;
-        lock_default_source_assignment(&txn).await?;
+        let _default_lock = lock_default_source_assignment(&txn).await?;
         // Checked under the lock: a source deleted in the meantime must not
         // leave the install with the old default cleared and no new one.
         if temps_entities::s3_sources::Entity::find_by_id(id)
@@ -499,7 +499,7 @@ impl BackupService {
         // commit between the reference checks below and the delete (one that
         // did would be removed by the `ON DELETE CASCADE` on `backups`).
         let txn = self.db.begin().await?;
-        lock_default_source_assignment(&txn).await?;
+        let _default_lock = lock_default_source_assignment(&txn).await?;
         let current = temps_entities::s3_sources::Entity::find_by_id(id)
             .lock_exclusive()
             .one(&txn)
@@ -835,17 +835,9 @@ fn s3_source_not_found(id: i32) -> BackupError {
 }
 
 async fn lock_default_source_assignment(
-    txn: &sea_orm::DatabaseTransaction,
-) -> Result<(), BackupError> {
-    sea_orm::ConnectionTrait::execute(
-        txn,
-        sea_orm::Statement::from_string(
-            sea_orm::DatabaseBackend::Postgres,
-            "SELECT pg_advisory_xact_lock(hashtext('temps.s3_sources.default'))",
-        ),
-    )
-    .await?;
-    Ok(())
+    _txn: &sea_orm::DatabaseTransaction,
+) -> Result<tokio::sync::OwnedMutexGuard<()>, BackupError> {
+    Ok(temps_database::acquire_named_lock("temps.s3_sources.default").await)
 }
 
 /// Whether `error` is the single-default unique index rejecting a write.

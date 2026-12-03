@@ -131,14 +131,9 @@ impl Default for ProjectDataPurgeConfig {
     }
 }
 
-/// What the database offers for purging hypertables, read once per pass.
+/// Marker for TimescaleDB support (disabled on embedded Turso/SQLite).
 #[derive(Debug, Clone, Copy, Default)]
-struct TimescaleSupport {
-    installed: bool,
-    /// Whether `timescaledb.max_tuples_decompressed_per_dml_transaction`
-    /// exists in this TimescaleDB version; setting it otherwise fails.
-    decompression_limit: bool,
-}
+struct TimescaleSupport;
 
 /// A purge reserved by this worker for one pass.
 #[derive(Debug, Clone)]
@@ -184,7 +179,7 @@ impl ProjectDataPurger {
         project_name: &str,
     ) -> Result<(), DbErr> {
         conn.execute(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
+            DatabaseBackend::Sqlite,
             "INSERT INTO project_data_purges (project_id, project_name) VALUES ($1, $2) \
              ON CONFLICT (project_id) DO NOTHING",
             [project_id.into(), project_name.into()],
@@ -284,20 +279,22 @@ impl ProjectDataPurger {
     }
 
     async fn claim_next(&self) -> Result<Option<ClaimedPurge>, ProjectDataPurgeError> {
+        let now = chrono::Utc::now();
+        let lease_until = now + chrono::Duration::seconds(self.config.lease.as_secs() as i64);
         let row = self
             .db
             .query_one(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
+                DatabaseBackend::Sqlite,
                 "UPDATE project_data_purges \
-                 SET lease_until = now() + $1 * interval '1 second', passes = passes + 1 \
+                 SET lease_until = $1, passes = passes + 1 \
                  WHERE project_id = ( \
                      SELECT project_id FROM project_data_purges \
-                     WHERE completed_at IS NULL AND next_attempt_at <= now() \
-                       AND (lease_until IS NULL OR lease_until < now()) \
+                     WHERE completed_at IS NULL AND next_attempt_at <= $2 \
+                       AND (lease_until IS NULL OR lease_until < $2) \
                      ORDER BY next_attempt_at, project_id \
-                     LIMIT 1 FOR UPDATE SKIP LOCKED) \
-                 RETURNING project_id, project_name, requested_at, now() AS pass_started_at",
-                [(self.config.lease.as_secs() as i64).into()],
+                     LIMIT 1) \
+                 RETURNING project_id, project_name, requested_at",
+                [lease_until.into(), now.into()],
             ))
             .await
             .map_err(|source| ProjectDataPurgeError::Queue {
@@ -315,7 +312,7 @@ impl ProjectDataPurger {
             project_id: row.try_get("", "project_id").map_err(decode)?,
             project_name: row.try_get("", "project_name").map_err(decode)?,
             requested_at: row.try_get("", "requested_at").map_err(decode)?,
-            pass_started_at: row.try_get("", "pass_started_at").map_err(decode)?,
+            pass_started_at: now,
         }))
     }
 
@@ -323,7 +320,7 @@ impl ProjectDataPurger {
         let row = self
             .db
             .query_one(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
+                DatabaseBackend::Sqlite,
                 "SELECT EXISTS (SELECT 1 FROM projects WHERE id = $1) AS exists",
                 [project_id.into()],
             ))
@@ -351,33 +348,9 @@ impl ProjectDataPurger {
 
     async fn timescale_support(
         &self,
-        project_id: i32,
+        _project_id: i32,
     ) -> Result<TimescaleSupport, ProjectDataPurgeError> {
-        let row = self
-            .db
-            .query_one(Statement::from_string(
-                DatabaseBackend::Postgres,
-                "SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'timescaledb') \
-                        AS installed, \
-                        EXISTS (SELECT 1 FROM pg_settings WHERE name = \
-                            'timescaledb.max_tuples_decompressed_per_dml_transaction') \
-                        AS decompression_limit",
-            ))
-            .await
-            .and_then(|row| match row {
-                Some(row) => Ok(TimescaleSupport {
-                    installed: row.try_get("", "installed")?,
-                    decompression_limit: row.try_get("", "decompression_limit")?,
-                }),
-                None => Ok(TimescaleSupport::default()),
-            })
-            .map_err(|source| ProjectDataPurgeError::Purge {
-                project_id,
-                relation: "pg_extension".to_string(),
-                step: "check for TimescaleDB",
-                source,
-            })?;
-        Ok(row)
+        Ok(TimescaleSupport::default())
     }
 
     async fn purge_table(
@@ -398,8 +371,8 @@ impl ProjectDataPurger {
         let exists = self
             .db
             .query_one(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
-                "SELECT to_regclass($1) IS NOT NULL AS exists",
+                DatabaseBackend::Sqlite,
+                "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = $1) AS exists",
                 [table.into()],
             ))
             .await
@@ -412,47 +385,9 @@ impl ProjectDataPurger {
             return Ok(0);
         }
 
-        let removed = if timescale.installed && self.is_hypertable(project_id, table).await? {
-            // A ctid only identifies a row within one physical relation, so a
-            // hypertable is purged chunk by chunk and never through its parent.
-            let chunks = self
-                .db
-                .query_all(Statement::from_sql_and_values(
-                    DatabaseBackend::Postgres,
-                    "SELECT format('%I.%I', c.chunk_schema, c.chunk_name) AS chunk, \
-                            c.is_compressed \
-                     FROM timescaledb_information.chunks c \
-                     WHERE format('%I.%I', c.hypertable_schema, c.hypertable_name)::regclass \
-                           = to_regclass($1) \
-                     ORDER BY c.range_start, c.chunk_name",
-                    [table.into()],
-                ))
-                .await
-                .map_err(purge_error("list chunks"))?
-                .into_iter()
-                .map(|row| {
-                    Ok::<_, DbErr>((
-                        row.try_get::<String>("", "chunk")?,
-                        row.try_get::<bool>("", "is_compressed")?,
-                    ))
-                })
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(purge_error("decode chunks"))?;
-            let mut removed = 0;
-            for (chunk, is_compressed) in chunks {
-                removed += if is_compressed {
-                    self.purge_compressed_chunk(project_id, &chunk, timescale)
-                        .await?
-                } else {
-                    self.purge_relation_in_batches(project_id, &chunk, timescale)
-                        .await?
-                };
-            }
-            removed
-        } else {
-            self.purge_relation_in_batches(project_id, &format!("\"{table}\""), timescale)
-                .await?
-        };
+        let removed = self
+            .purge_relation_in_batches(project_id, &format!("\"{table}\""), timescale)
+            .await?;
         if removed > 0 {
             debug!(
                 project_id,
@@ -462,48 +397,7 @@ impl ProjectDataPurger {
         Ok(removed)
     }
 
-    async fn is_hypertable(
-        &self,
-        project_id: i32,
-        table: &str,
-    ) -> Result<bool, ProjectDataPurgeError> {
-        self.db
-            .query_one(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
-                "SELECT EXISTS ( \
-                     SELECT 1 FROM timescaledb_information.hypertables h \
-                     WHERE format('%I.%I', h.hypertable_schema, h.hypertable_name)::regclass \
-                           = to_regclass($1)) AS exists",
-                [table.into()],
-            ))
-            .await
-            .and_then(|row| match row {
-                Some(row) => row.try_get::<bool>("", "exists"),
-                None => Ok(false),
-            })
-            .map_err(|source| ProjectDataPurgeError::Purge {
-                project_id,
-                relation: table.to_string(),
-                step: "check whether it is a hypertable",
-                source,
-            })
-    }
-
-    /// Remove the project's rows from a compressed chunk in one statement.
-    /// The predicate is on the `segmentby` column alone, so whole compressed
-    /// batches are dropped without decompression.
-    async fn purge_compressed_chunk(
-        &self,
-        project_id: i32,
-        chunk: &str,
-        timescale: TimescaleSupport,
-    ) -> Result<u64, ProjectDataPurgeError> {
-        let sql = format!("DELETE FROM {chunk} WHERE project_id = $1");
-        self.execute_batch(project_id, chunk, &sql, timescale).await
-    }
-
-    /// Remove the project's rows from a plain table or an uncompressed chunk,
-    /// at most `batch_size` per statement.
+    /// Remove the project's rows from a table, at most `batch_size` per statement.
     async fn purge_relation_in_batches(
         &self,
         project_id: i32,
@@ -513,8 +407,8 @@ impl ProjectDataPurger {
         // `project_id` is checked again on the outer delete, so a row can
         // only ever be removed if it belongs to the purged project.
         let sql = format!(
-            "DELETE FROM {relation} WHERE project_id = $1 AND ctid = ANY(ARRAY( \
-                 SELECT ctid FROM {relation} WHERE project_id = $1 LIMIT {limit}))",
+            "DELETE FROM {relation} WHERE project_id = $1 AND rowid IN ( \
+                 SELECT rowid FROM {relation} WHERE project_id = $1 LIMIT {limit})",
             limit = self.config.batch_size,
         );
         let mut removed = 0;
@@ -529,14 +423,14 @@ impl ProjectDataPurger {
         }
     }
 
-    /// Run one purge statement in its own transaction under the statement
-    /// timeout, then renew the lease, record progress and pause.
+    /// Run one purge statement in its own transaction, then renew the lease,
+    /// record progress and pause.
     async fn execute_batch(
         &self,
         project_id: i32,
         relation: &str,
         sql: &str,
-        timescale: TimescaleSupport,
+        _timescale: TimescaleSupport,
     ) -> Result<u64, ProjectDataPurgeError> {
         let purge_error = |step: &'static str| {
             move |source| ProjectDataPurgeError::Purge {
@@ -551,39 +445,23 @@ impl ProjectDataPurger {
             .begin()
             .await
             .map_err(purge_error("begin a transaction"))?;
-        txn.execute_unprepared(&format!(
-            "SET LOCAL statement_timeout = {}",
-            self.config.statement_timeout.as_millis()
-        ))
-        .await
-        .map_err(purge_error("set the statement timeout"))?;
-        if timescale.decompression_limit {
-            txn.execute_unprepared(&format!(
-                "SET LOCAL timescaledb.max_tuples_decompressed_per_dml_transaction = {}",
-                self.config.max_decompressed_tuples
-            ))
-            .await
-            .map_err(purge_error("set the decompression limit"))?;
-        }
         let removed = txn
             .execute(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
+                DatabaseBackend::Sqlite,
                 sql,
                 [project_id.into()],
             ))
             .await
             .map_err(purge_error("delete rows"))?
             .rows_affected();
+        let lease_until =
+            chrono::Utc::now() + chrono::Duration::seconds(self.config.lease.as_secs() as i64);
         txn.execute(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
+            DatabaseBackend::Sqlite,
             "UPDATE project_data_purges \
-             SET lease_until = now() + $2 * interval '1 second', rows_deleted = rows_deleted + $3 \
+             SET lease_until = $2, rows_deleted = rows_deleted + $3 \
              WHERE project_id = $1",
-            [
-                project_id.into(),
-                (self.config.lease.as_secs() as i64).into(),
-                (removed as i64).into(),
-            ],
+            [project_id.into(), lease_until.into(), (removed as i64).into()],
         ))
         .await
         .map_err(purge_error("record progress"))?;
@@ -600,10 +478,10 @@ impl ProjectDataPurger {
         removed: u64,
     ) -> Result<PassOutcome, ProjectDataPurgeError> {
         // A settle window too large for chrono never elapses.
-        let settled = match chrono::Duration::from_std(self.config.settle) {
-            Ok(settle) => claim.pass_started_at >= claim.requested_at + settle,
-            Err(_) => false,
-        };
+        let settle_dur = chrono::Duration::from_std(self.config.settle).ok();
+        let settled = settle_dur
+            .map(|settle| claim.pass_started_at >= claim.requested_at + settle)
+            .unwrap_or(false);
         if removed == 0 && settled {
             self.complete(claim.project_id, None).await?;
             info!(
@@ -614,27 +492,21 @@ impl ProjectDataPurger {
             return Ok(PassOutcome::Completed);
         }
 
-        // Rows found: verify again once the settle window has passed, which
-        // also catches rows a batching writer flushed after the delete. No
-        // rows yet but too early: wait out the rest of the window.
-        let next_attempt_sql = if removed > 0 {
-            "now() + $2 * interval '1 second'"
+        let now = chrono::Utc::now();
+        let settle = settle_dur.unwrap_or_else(|| chrono::Duration::seconds(i64::MAX / 2));
+        let next_attempt_at = if removed > 0 {
+            now + settle
         } else {
-            "GREATEST(now(), requested_at + $2 * interval '1 second')"
+            now.max(claim.requested_at + settle)
         };
         self.db
             .execute(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
-                format!(
-                    "UPDATE project_data_purges \
-                     SET next_attempt_at = {next_attempt_sql}, lease_until = NULL, \
-                         consecutive_failures = 0, last_error = NULL \
-                     WHERE project_id = $1"
-                ),
-                [
-                    claim.project_id.into(),
-                    (self.config.settle.as_secs() as i64).into(),
-                ],
+                DatabaseBackend::Sqlite,
+                "UPDATE project_data_purges \
+                 SET next_attempt_at = $2, lease_until = NULL, \
+                     consecutive_failures = 0, last_error = NULL \
+                 WHERE project_id = $1",
+                [claim.project_id.into(), next_attempt_at.into()],
             ))
             .await
             .map_err(|source| ProjectDataPurgeError::Queue {
@@ -657,14 +529,15 @@ impl ProjectDataPurger {
         project_id: i32,
         note: Option<&str>,
     ) -> Result<(), ProjectDataPurgeError> {
+        let now = chrono::Utc::now();
         self.db
             .execute(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
+                DatabaseBackend::Sqlite,
                 "UPDATE project_data_purges \
-                 SET completed_at = now(), lease_until = NULL, consecutive_failures = 0, \
-                     last_error = $2 \
+                 SET completed_at = $2, lease_until = NULL, consecutive_failures = 0, \
+                     last_error = $3 \
                  WHERE project_id = $1",
-                [project_id.into(), note.map(str::to_string).into()],
+                [project_id.into(), now.into(), note.map(str::to_string).into()],
             ))
             .await
             .map_err(|source| ProjectDataPurgeError::Queue {
@@ -687,24 +560,34 @@ impl ProjectDataPurger {
             }
             message.truncate(cut);
         }
+        let failures = self
+            .db
+            .query_one(Statement::from_sql_and_values(
+                DatabaseBackend::Sqlite,
+                "SELECT consecutive_failures FROM project_data_purges WHERE project_id = $1",
+                [project_id.into()],
+            ))
+            .await
+            .ok()
+            .flatten()
+            .and_then(|row| row.try_get::<i32>("", "consecutive_failures").ok())
+            .unwrap_or(0)
+            .clamp(0, 30) as u32;
+        let delay_secs = (self.config.retry_base.as_secs_f64() * 2f64.powi(failures as i32))
+            .min(self.config.retry_max.as_secs_f64());
+        let next_attempt_at =
+            chrono::Utc::now() + chrono::Duration::milliseconds((delay_secs * 1000.0) as i64);
         // Backoff doubles per consecutive failure: base, 2×base, ... capped.
         self.db
             .execute(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
+                DatabaseBackend::Sqlite,
                 "UPDATE project_data_purges \
                  SET consecutive_failures = consecutive_failures + 1, \
                      last_error = $2, \
                      lease_until = NULL, \
-                     next_attempt_at = now() + LEAST($4::float8, \
-                         $3::float8 * power(2, LEAST(consecutive_failures, 30))) \
-                         * interval '1 second' \
+                     next_attempt_at = $3 \
                  WHERE project_id = $1",
-                [
-                    project_id.into(),
-                    message.into(),
-                    self.config.retry_base.as_secs_f64().into(),
-                    self.config.retry_max.as_secs_f64().into(),
-                ],
+                [project_id.into(), message.into(), next_attempt_at.into()],
             ))
             .await
             .map_err(|source| ProjectDataPurgeError::Queue {

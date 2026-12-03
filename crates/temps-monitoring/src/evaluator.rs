@@ -242,7 +242,7 @@ impl AlertEvaluator {
         let rows = self
             .db
             .query_all(Statement::from_string(
-                sea_orm::DatabaseBackend::Postgres,
+                sea_orm::DatabaseBackend::Sqlite,
                 "SELECT id FROM nodes WHERE id <> 0",
             ))
             .await
@@ -268,7 +268,7 @@ impl AlertEvaluator {
             let rows = self
                 .db
                 .query_all(Statement::from_sql_and_values(
-                    sea_orm::DatabaseBackend::Postgres,
+                    sea_orm::DatabaseBackend::Sqlite,
                     format!(
                         "SELECT DISTINCT node_id FROM monitoring_alert_rules \
                          WHERE node_id IS NOT NULL AND node_id <> 0 \
@@ -296,10 +296,10 @@ impl AlertEvaluator {
         let removed = self
             .db
             .execute(Statement::from_string(
-                sea_orm::DatabaseBackend::Postgres,
-                "DELETE FROM monitoring_alert_rules r \
-                 WHERE r.node_id IS NOT NULL AND r.node_id <> 0 \
-                 AND NOT EXISTS (SELECT 1 FROM nodes n WHERE n.id = r.node_id)",
+                sea_orm::DatabaseBackend::Sqlite,
+                "DELETE FROM monitoring_alert_rules \
+                 WHERE node_id IS NOT NULL AND node_id <> 0 \
+                 AND NOT EXISTS (SELECT 1 FROM nodes n WHERE n.id = monitoring_alert_rules.node_id)",
             ))
             .await
             .map_err(MetricsError::DatabaseError)?;

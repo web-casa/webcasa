@@ -463,7 +463,7 @@ impl VolumeStore {
         let now = Utc::now();
         self.db
             .execute(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
+                DatabaseBackend::Sqlite,
                 "INSERT INTO workload_volume_attachments (volume_id, mount_path, read_only) \
                  VALUES ($1, $2, $3) \
                  ON CONFLICT (volume_id) DO UPDATE \
@@ -505,12 +505,13 @@ impl VolumeStore {
         volume_id: i64,
         node_id: i32,
     ) -> Result<i32, VolumeStoreError> {
+        let now = Utc::now();
         self.db
             .execute(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
-                "UPDATE workload_volumes SET node_id = $1, updated_at = NOW() \
+                DatabaseBackend::Sqlite,
+                "UPDATE workload_volumes SET node_id = $1, updated_at = $3 \
                  WHERE id = $2 AND node_id IS NULL AND deleted_at IS NULL",
-                vec![node_id.into(), volume_id.into()],
+                vec![node_id.into(), volume_id.into(), now.into()],
             ))
             .await
             .map_err(db("binding the volume to its node", owner))?;

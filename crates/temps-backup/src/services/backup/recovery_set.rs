@@ -419,14 +419,15 @@ impl BackupService {
         }
 
         let candidates = Candidate::find_by_statement(Statement::from_string(
-            DatabaseBackend::Postgres,
+            DatabaseBackend::Sqlite,
             r#"
 SELECT cp.id
   FROM backups cp
  WHERE cp.schedule_run_id IS NOT NULL
    AND cp.state = 'completed'
-   AND cp.metadata::jsonb ->> 'engine' = 'control_plane'
-   AND COALESCE((cp.metadata::jsonb ->> 'recovery_set_published')::boolean, false) = false
+   AND json_valid(cp.metadata)
+   AND CAST(json_extract(cp.metadata, '$.engine') AS TEXT) = 'control_plane'
+   AND COALESCE(CAST(json_extract(cp.metadata, '$.recovery_set_published') AS TEXT), 'false') IN ('false', '0')
    AND NOT EXISTS (
        SELECT 1
          FROM backups sibling

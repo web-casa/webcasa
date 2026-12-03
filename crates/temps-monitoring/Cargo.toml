@@ -18,6 +18,7 @@ reqwest = { workspace = true }
 temps-authz = { path = "../temps-authz" }
 temps-core = { path = "../temps-core" }
 temps-config = { path = "../temps-config" }
+temps-database = { path = "../temps-database" }
 temps-deployer = { path = "../temps-deployer" }
 temps-entities = { path = "../temps-entities" }
 temps-metrics = { path = "../temps-metrics" }

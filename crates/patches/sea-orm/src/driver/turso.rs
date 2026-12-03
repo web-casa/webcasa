@@ -116,6 +116,23 @@ impl TursoRow {
         }
         T::from_turso_value(raw).map_err(|msg| TryGetError::DbErr(type_err(msg)))
     }
+
+    #[cfg(feature = "postgres-array")]
+    pub fn try_get_json_array<T: serde::de::DeserializeOwned, I: ColIdx>(
+        &self,
+        idx: I,
+    ) -> Result<Vec<T>, TryGetError> {
+        let raw = self.get_raw(idx)?;
+        match raw {
+            turso::Value::Null => Err(TryGetError::Null(format!("{idx:?}"))),
+            turso::Value::Text(s) => serde_json::from_str::<Vec<T>>(s).map_err(|e| {
+                TryGetError::DbErr(type_err(format!("Cannot decode JSON array from '{s}': {e}")))
+            }),
+            other => Err(TryGetError::DbErr(type_err(format!(
+                "Cannot decode JSON array from {other:?}"
+            )))),
+        }
+    }
 }
 
 impl From<TursoRow> for QueryResult {
@@ -409,7 +426,7 @@ impl TursoFromValue for time::Date {
     fn from_turso_value(val: &turso::Value) -> Result<Self, String> {
         match val {
             turso::Value::Text(s) => {
-                let fmt = time::format_description::parse("[year]-[month]-[day]")
+                let fmt = time::format_description::parse_borrowed::<2>("[year]-[month]-[day]")
                     .map_err(|e| e.to_string())?;
                 time::Date::parse(s, &fmt).map_err(|e| format!("Cannot parse Date '{s}': {e}"))
             }
@@ -423,7 +440,7 @@ impl TursoFromValue for time::Time {
     fn from_turso_value(val: &turso::Value) -> Result<Self, String> {
         match val {
             turso::Value::Text(s) => {
-                let fmt = time::format_description::parse("[hour]:[minute]:[second]")
+                let fmt = time::format_description::parse_borrowed::<2>("[hour]:[minute]:[second]")
                     .map_err(|e| e.to_string())?;
                 time::Time::parse(s, &fmt).map_err(|e| format!("Cannot parse Time '{s}': {e}"))
             }
@@ -485,6 +502,25 @@ pub(crate) fn sea_value_to_turso(val: &SeaValue) -> turso::Value {
         SeaValue::Decimal(opt) => opt.as_ref().map(|d| turso::Value::Text(d.to_string())).unwrap_or(turso::Value::Null),
         #[cfg(feature = "with-bigdecimal")]
         SeaValue::BigDecimal(opt) => opt.as_ref().map(|d| turso::Value::Text(d.to_string())).unwrap_or(turso::Value::Null),
+        #[cfg(feature = "postgres-array")]
+        SeaValue::Array(_, opt) => opt
+            .as_ref()
+            .map(|items| {
+                let json_items: Vec<serde_json::Value> = items
+                    .iter()
+                    .map(|item| match sea_value_to_turso(item) {
+                        turso::Value::Null => serde_json::Value::Null,
+                        turso::Value::Integer(i) => serde_json::Value::from(i),
+                        turso::Value::Real(f) => serde_json::Value::from(f),
+                        turso::Value::Text(s) => serde_json::Value::String(s),
+                        turso::Value::Blob(b) => serde_json::Value::from(b),
+                    })
+                    .collect();
+                turso::Value::Text(
+                    serde_json::to_string(&json_items).unwrap_or_else(|_| "[]".to_string()),
+                )
+            })
+            .unwrap_or(turso::Value::Null),
         #[allow(unreachable_patterns)]
         _ => turso::Value::Null,
     }
@@ -523,14 +559,95 @@ fn is_write_statement(sql: &str) -> bool {
     }
 }
 
+/// Convert PostgreSQL-style numbered placeholders (`$1`, `$2`, ...) outside SQL string literals,
+/// quoted identifiers, and line comments into SQLite/Turso indexed placeholders (`?1`, `?2`, ...).
+/// Fast path returns `Cow::Borrowed` with zero allocation when no `$` appears in `sql`.
+fn normalize_sql_placeholders<'a>(sql: &'a str) -> std::borrow::Cow<'a, str> {
+    if !sql.contains('$') {
+        return std::borrow::Cow::Borrowed(sql);
+    }
+    let bytes = sql.as_bytes();
+    let mut out = String::with_capacity(sql.len());
+    let mut last_flush = 0usize;
+    let mut i = 0usize;
+    let mut in_single = false;
+    let mut in_double = false;
+    let mut in_line_comment = false;
+
+    while i < bytes.len() {
+        let b = bytes[i];
+        if in_line_comment {
+            if b == b'\n' {
+                in_line_comment = false;
+            }
+            i += 1;
+            continue;
+        }
+        if in_single {
+            if b == b'\'' {
+                if i + 1 < bytes.len() && bytes[i + 1] == b'\'' {
+                    i += 2;
+                    continue;
+                }
+                in_single = false;
+            }
+            i += 1;
+            continue;
+        }
+        if in_double {
+            if b == b'"' {
+                if i + 1 < bytes.len() && bytes[i + 1] == b'"' {
+                    i += 2;
+                    continue;
+                }
+                in_double = false;
+            }
+            i += 1;
+            continue;
+        }
+        if b == b'-' && i + 1 < bytes.len() && bytes[i + 1] == b'-' {
+            in_line_comment = true;
+            i += 2;
+            continue;
+        }
+        if b == b'\'' {
+            in_single = true;
+            i += 1;
+            continue;
+        }
+        if b == b'"' {
+            in_double = true;
+            i += 1;
+            continue;
+        }
+        if b == b'$' && i + 1 < bytes.len() && bytes[i + 1].is_ascii_digit() {
+            let prev_is_ident =
+                i > 0 && (bytes[i - 1].is_ascii_alphanumeric() || bytes[i - 1] == b'_');
+            if !prev_is_ident {
+                out.push_str(&sql[last_flush..i]);
+                out.push('?');
+                last_flush = i + 1;
+            }
+        }
+        i += 1;
+    }
+
+    if last_flush == 0 {
+        std::borrow::Cow::Borrowed(sql)
+    } else {
+        out.push_str(&sql[last_flush..]);
+        std::borrow::Cow::Owned(out)
+    }
+}
+
 async fn run_query_on_conn(
     conn: &turso::Connection,
     stmt: &Statement,
 ) -> Result<Vec<TursoRow>, DbErr> {
     let params = extract_params(stmt);
-    let sql = stmt.sql.as_str();
+    let sql = normalize_sql_placeholders(stmt.sql.as_str());
     offload_turso(async {
-        let mut rows = conn.query(sql, params).await.map_err(turso_query_err)?;
+        let mut rows = conn.query(sql.as_ref(), params).await.map_err(turso_query_err)?;
         let col_names = rows.column_names();
         let col_count = col_names.len();
         let mut col_index = HashMap::with_capacity(col_count);
@@ -562,9 +679,9 @@ async fn run_execute_on_conn(
     stmt: &Statement,
 ) -> Result<TursoExecResult, DbErr> {
     let params = extract_params(stmt);
-    let sql = stmt.sql.as_str();
+    let sql = normalize_sql_placeholders(stmt.sql.as_str());
     offload_turso(async {
-        let rows_affected = conn.execute(sql, params).await.map_err(turso_exec_err)?;
+        let rows_affected = conn.execute(sql.as_ref(), params).await.map_err(turso_exec_err)?;
         let last_insert_id = conn.last_insert_rowid().max(0) as u64;
         Ok(TursoExecResult {
             last_insert_id,
@@ -625,10 +742,11 @@ pub struct TursoPoolConnection {
 /// Exclusive per-transaction Turso connection holding write & WAL-gate permits for strict isolation.
 pub struct TursoTxConnection {
     conn: turso::Connection,
+    pool: TursoPoolConnection,
     depth: usize,
     needs_rollback: bool,
-    _write_guard: OwnedMutexGuard<()>,
-    _wal_read_guard: OwnedRwLockReadGuard<()>,
+    write_guard: Option<OwnedMutexGuard<()>>,
+    wal_read_guard: Option<OwnedRwLockReadGuard<()>>,
 }
 
 impl std::fmt::Debug for TursoTxConnection {
@@ -685,6 +803,10 @@ impl TursoTxConnection {
             .map_err(turso_query_err)?;
         self.depth = 0;
         self.needs_rollback = false;
+        // Release transaction locks BEFORE running maybe_auto_checkpoint (which acquires wal_gate.write()).
+        let _ = self.write_guard.take();
+        let _ = self.wal_read_guard.take();
+        self.pool.maybe_auto_checkpoint().await;
         Ok(())
     }
 
@@ -707,6 +829,8 @@ impl TursoTxConnection {
             .map_err(turso_query_err)?;
         self.depth = 0;
         self.needs_rollback = false;
+        let _ = self.write_guard.take();
+        let _ = self.wal_read_guard.take();
         Ok(())
     }
 
@@ -760,6 +884,7 @@ pub struct TursoConnector;
 impl TursoConnector {
     pub fn accepts(url: &str) -> bool {
         url.starts_with("turso://")
+            || url.starts_with("turso:")
             || url.starts_with("sqlite://")
             || url.starts_with("sqlite:")
             || url == ":memory:"
@@ -768,6 +893,7 @@ impl TursoConnector {
     fn normalize_path(url: &str) -> (String, Option<PathBuf>) {
         let raw = url
             .strip_prefix("turso://")
+            .or_else(|| url.strip_prefix("turso:"))
             .or_else(|| url.strip_prefix("sqlite://"))
             .or_else(|| url.strip_prefix("sqlite:"))
             .unwrap_or(url);
@@ -870,9 +996,16 @@ impl TursoPoolConnection {
             .unwrap_or(0)
     }
 
-    fn open_conn(&self) -> Result<turso::Connection, DbErr> {
+    async fn open_conn(&self) -> Result<turso::Connection, DbErr> {
         let conn = self.inner.db.connect().map_err(turso_conn_err)?;
-        let _ = conn.busy_timeout(std::time::Duration::ZERO);
+        offload_turso(async {
+            let _ = conn.busy_timeout(std::time::Duration::ZERO);
+            conn.execute("PRAGMA foreign_keys = ON", ())
+                .await
+                .map_err(turso_conn_err)?;
+            Ok::<_, DbErr>(())
+        })
+        .await?;
         Ok(conn)
     }
 
@@ -896,7 +1029,7 @@ impl TursoPoolConnection {
         }
         let _wal_write = self.inner.wal_gate.write().await;
         let _write_guard = self.inner.write_lock.lock().await;
-        let conn = self.open_conn()?;
+        let conn = self.open_conn().await?;
 
         offload_turso(async {
             let mut rows = conn
@@ -928,7 +1061,7 @@ impl TursoPoolConnection {
         let res = {
             let _wal_read = self.inner.wal_gate.read().await;
             let _write_guard = self.inner.write_lock.lock().await;
-            let conn = self.open_conn()?;
+            let conn = self.open_conn().await?;
             run_execute_on_conn(&conn, &stmt).await?
         };
         self.maybe_auto_checkpoint().await;
@@ -940,7 +1073,7 @@ impl TursoPoolConnection {
         let res = {
             let _wal_read = self.inner.wal_gate.read().await;
             let _write_guard = self.inner.write_lock.lock().await;
-            let conn = self.open_conn()?;
+            let conn = self.open_conn().await?;
             run_execute_unprepared_on_conn(&conn, sql).await?
         };
         self.maybe_auto_checkpoint().await;
@@ -957,7 +1090,7 @@ impl TursoPoolConnection {
             } else {
                 None
             };
-            let conn = self.open_conn()?;
+            let conn = self.open_conn().await?;
             run_query_on_conn(&conn, &stmt).await?
         };
         if is_write {
@@ -976,7 +1109,7 @@ impl TursoPoolConnection {
             } else {
                 None
             };
-            let conn = self.open_conn()?;
+            let conn = self.open_conn().await?;
             run_query_on_conn(&conn, &stmt).await?
         };
         if is_write {
@@ -1014,17 +1147,18 @@ impl TursoPoolConnection {
     ) -> Result<DatabaseTransaction, DbErr> {
         let wal_read_guard = Arc::clone(&self.inner.wal_gate).read_owned().await;
         let write_guard = Arc::clone(&self.inner.write_lock).lock_owned().await;
-        let conn = self.open_conn()?;
+        let conn = self.open_conn().await?;
         offload_turso(async { conn.execute("BEGIN IMMEDIATE", ()).await })
             .await
             .map_err(turso_query_err)?;
 
         let tx_conn = TursoTxConnection {
             conn,
+            pool: self.clone(),
             depth: 1,
             needs_rollback: true,
-            _write_guard: write_guard,
-            _wal_read_guard: wal_read_guard,
+            write_guard: Some(write_guard),
+            wal_read_guard: Some(wal_read_guard),
         };
 
         DatabaseTransaction::new_turso(tx_conn, self.inner.metric_callback.clone())

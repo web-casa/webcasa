@@ -252,7 +252,7 @@ pub async fn load_image_instance_id<C: ConnectionTrait>(
 ) -> Result<Option<String>, ImageOwnershipError> {
     let row = db
         .query_one(Statement::from_string(
-            DatabaseBackend::Postgres,
+            DatabaseBackend::Sqlite,
             "SELECT instance_id FROM image_ownership_identity WHERE id = 1",
         ))
         .await
@@ -278,7 +278,7 @@ pub async fn ensure_image_instance_id<C: ConnectionTrait>(
         return Ok(id);
     }
     db.execute(Statement::from_sql_and_values(
-        DatabaseBackend::Postgres,
+        DatabaseBackend::Sqlite,
         "INSERT INTO image_ownership_identity (id, instance_id) VALUES (1, $1) \
          ON CONFLICT (id) DO NOTHING",
         [uuid::Uuid::new_v4().to_string().into()],

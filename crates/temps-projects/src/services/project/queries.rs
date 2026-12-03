@@ -298,7 +298,6 @@ impl ProjectService {
         group_filter: Option<GroupFilter>,
         order: super::ProjectOrder,
     ) -> Result<(Vec<Project>, i64), ProjectError> {
-        use sea_orm::sea_query::extension::postgres::PgExpr;
         use sea_orm::sea_query::LikeExpr;
         use sea_orm::PaginatorTrait;
         use sea_orm::QueryOrder;
@@ -347,25 +346,29 @@ impl ProjectService {
                 query = query.filter(projects::Column::Id.is_not_in(hidden.iter().copied()));
             }
             if let Some(search) = search {
-                let pattern = format!("%{}%", escape_like(search));
+                let pattern = format!("%{}%", escape_like(search)).to_lowercase();
                 // Table-qualified: the page query joins `git_providers`, which
                 // has a `name` column of its own, and an unqualified `name`
-                // here is rejected by Postgres as ambiguous.
+                // would be ambiguous.
                 query = query.filter(
                     Condition::any()
                         .add(
-                            sea_orm::sea_query::Expr::col((
-                                projects::Entity,
-                                projects::Column::Name,
+                            sea_orm::sea_query::Expr::expr(sea_orm::sea_query::Func::lower(
+                                sea_orm::sea_query::Expr::col((
+                                    projects::Entity,
+                                    projects::Column::Name,
+                                )),
                             ))
-                            .ilike(LikeExpr::new(pattern.clone())),
+                            .like(LikeExpr::new(pattern.clone())),
                         )
                         .add(
-                            sea_orm::sea_query::Expr::col((
-                                projects::Entity,
-                                projects::Column::Slug,
+                            sea_orm::sea_query::Expr::expr(sea_orm::sea_query::Func::lower(
+                                sea_orm::sea_query::Expr::col((
+                                    projects::Entity,
+                                    projects::Column::Slug,
+                                )),
                             ))
-                            .ilike(LikeExpr::new(pattern.clone())),
+                            .like(LikeExpr::new(pattern.clone())),
                         ),
                 );
             }

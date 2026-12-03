@@ -888,7 +888,7 @@ impl ClusterDnsService {
             values.push(node_id.into());
         }
         let rows = SourceRow::find_by_statement(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
+            DatabaseBackend::Sqlite,
             format!(
                 "SELECT se.target_ip FROM service_endpoints se \
                  JOIN environments e ON se.owner_kind = 'environment' AND e.id = se.owner_id \

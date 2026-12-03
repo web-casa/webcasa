@@ -57,28 +57,6 @@ struct EnvironmentToClean {
 /// control plane or a node that is not offline:
 /// - a live row of a deployment a teardown sweeps (it was never removed), or
 /// - a row a drain or failover took out of routing without confirming the
-///   container was gone (`retired`, `failed_over`, `failed_over_recovering`).
-const ENVIRONMENTS_TO_CLEAN_SQL: &str = r#"
-SELECT DISTINCT e.project_id, e.id AS environment_id, e.current_deployment_id
-FROM deployment_containers dc
-JOIN deployments d ON d.id = dc.deployment_id
-JOIN environments e ON e.id = d.environment_id
-JOIN deployments cur ON cur.id = e.current_deployment_id
-LEFT JOIN nodes n ON n.id = dc.node_id
-WHERE e.id > $1
-  AND e.deleted_at IS NULL
-  AND (dc.node_id IS NULL OR n.status <> 'offline')
-  AND (
-        (dc.deleted_at IS NULL AND d.state = ANY($2))
-     OR (dc.deleted_at IS NOT NULL AND dc.node_id IS NOT NULL AND dc.status = ANY($3))
-  )
-  AND d.id <> cur.id
-  AND (d.created_at < cur.created_at OR (d.created_at = cur.created_at AND d.id < cur.id))
-  AND cur.updated_at < $4
-ORDER BY e.id
-LIMIT $5
-"#;
-
 /// Deployment states whose live containers a teardown removes: the ones it
 /// sweeps, and the finished ones whose containers it retries.
 fn swept_states() -> Vec<String> {
@@ -188,17 +166,50 @@ impl WorkflowExecutionService {
         after_environment_id: i32,
         settled_before: chrono::DateTime<chrono::Utc>,
     ) -> Result<Vec<EnvironmentToClean>, sea_orm::DbErr> {
-        let statement = Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
-            ENVIRONMENTS_TO_CLEAN_SQL,
-            [
-                after_environment_id.into(),
-                swept_states().into(),
-                out_of_routing_statuses().into(),
-                settled_before.into(),
-                (MAX_ENVIRONMENTS_PER_PASS as i64).into(),
-            ],
+        let states = swept_states();
+        let statuses = out_of_routing_statuses();
+        let mut values: Vec<sea_orm::Value> = vec![after_environment_id.into()];
+        let state_placeholders: Vec<String> = states
+            .into_iter()
+            .map(|s| {
+                values.push(s.into());
+                format!("${}", values.len())
+            })
+            .collect();
+        let status_placeholders: Vec<String> = statuses
+            .into_iter()
+            .map(|s| {
+                values.push(s.into());
+                format!("${}", values.len())
+            })
+            .collect();
+        values.push(settled_before.into());
+        let settled_param = values.len();
+        values.push((MAX_ENVIRONMENTS_PER_PASS as i64).into());
+        let limit_param = values.len();
+        let sql = format!(
+            "SELECT DISTINCT e.project_id, e.id AS environment_id, e.current_deployment_id \
+             FROM deployment_containers dc \
+             JOIN deployments d ON d.id = dc.deployment_id \
+             JOIN environments e ON e.id = d.environment_id \
+             JOIN deployments cur ON cur.id = e.current_deployment_id \
+             LEFT JOIN nodes n ON n.id = dc.node_id \
+             WHERE e.id > $1 \
+               AND e.deleted_at IS NULL \
+               AND (dc.node_id IS NULL OR n.status <> 'offline') \
+               AND ( \
+                     (dc.deleted_at IS NULL AND d.state IN ({})) \
+                  OR (dc.deleted_at IS NOT NULL AND dc.node_id IS NOT NULL AND dc.status IN ({})) \
+               ) \
+               AND d.id <> cur.id \
+               AND (d.created_at < cur.created_at OR (d.created_at = cur.created_at AND d.id < cur.id)) \
+               AND cur.updated_at < ${settled_param} \
+             ORDER BY e.id \
+             LIMIT ${limit_param}",
+            state_placeholders.join(", "),
+            status_placeholders.join(", "),
         );
+        let statement = Statement::from_sql_and_values(DatabaseBackend::Sqlite, sql, values);
         let rows = self.db.query_all(statement).await?;
         rows.iter()
             .map(|row| EnvironmentToClean::from_query_result(row, ""))

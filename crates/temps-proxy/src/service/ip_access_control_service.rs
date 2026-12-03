@@ -264,12 +264,12 @@ impl IpAccessControlService {
         use sea_orm::{ConnectionTrait, Statement};
 
         let check_sql =
-            "SELECT COUNT(*) as count FROM ip_access_control WHERE ip_address = $1::inet";
+            "SELECT COUNT(*) as count FROM ip_access_control WHERE ip_address = ?1";
 
         let check_result = self
             .db
             .query_one(Statement::from_sql_and_values(
-                sea_orm::DatabaseBackend::Postgres,
+                sea_orm::DatabaseBackend::Sqlite,
                 check_sql,
                 vec![request.ip_address.clone().into()],
             ))
@@ -286,14 +286,14 @@ impl IpAccessControlService {
 
         let sql = r#"
             INSERT INTO ip_access_control (ip_address, action, reason, created_by, created_at, updated_at)
-            VALUES ($1::inet, $2, $3, $4, $5, $6)
-            RETURNING id, ip_address::text, action, reason, created_by, created_at, updated_at
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+            RETURNING id, ip_address, action, reason, created_by, created_at, updated_at
         "#;
 
         let result = self
             .db
             .query_one(Statement::from_sql_and_values(
-                sea_orm::DatabaseBackend::Postgres,
+                sea_orm::DatabaseBackend::Sqlite,
                 sql,
                 vec![
                     request.ip_address.clone().into(),
@@ -342,12 +342,12 @@ impl IpAccessControlService {
 
         let (sql, values) = if let Some(action) = action_filter {
             (
-                "SELECT id, ip_address::text, action, reason, created_by, created_at, updated_at FROM ip_access_control WHERE action = $1 ORDER BY created_at DESC".to_string(),
+                "SELECT id, ip_address, action, reason, created_by, created_at, updated_at FROM ip_access_control WHERE action = ?1 ORDER BY created_at DESC".to_string(),
                 vec![action.into()],
             )
         } else {
             (
-                "SELECT id, ip_address::text, action, reason, created_by, created_at, updated_at FROM ip_access_control ORDER BY created_at DESC".to_string(),
+                "SELECT id, ip_address, action, reason, created_by, created_at, updated_at FROM ip_access_control ORDER BY created_at DESC".to_string(),
                 vec![],
             )
         };
@@ -355,7 +355,7 @@ impl IpAccessControlService {
         let rows = self
             .db
             .query_all(Statement::from_sql_and_values(
-                sea_orm::DatabaseBackend::Postgres,
+                sea_orm::DatabaseBackend::Sqlite,
                 &sql,
                 values,
             ))
@@ -384,12 +384,12 @@ impl IpAccessControlService {
     ) -> Result<ip_access_control::Model, IpAccessControlError> {
         use sea_orm::{ConnectionTrait, Statement};
 
-        let sql = "SELECT id, ip_address::text, action, reason, created_by, created_at, updated_at FROM ip_access_control WHERE id = $1";
+        let sql = "SELECT id, ip_address, action, reason, created_by, created_at, updated_at FROM ip_access_control WHERE id = ?1";
 
         let result = self
             .db
             .query_one(Statement::from_sql_and_values(
-                sea_orm::DatabaseBackend::Postgres,
+                sea_orm::DatabaseBackend::Sqlite,
                 sql,
                 vec![id.into()],
             ))
@@ -502,37 +502,37 @@ impl IpAccessControlService {
         let mut param_counter = 1;
 
         if let Some(ip_address) = &request.ip_address {
-            updates.push(format!("ip_address = ${}::inet", param_counter));
+            updates.push(format!("ip_address = ?{}", param_counter));
             values.push(ip_address.clone().into());
             param_counter += 1;
         }
 
         if let Some(action) = &request.action {
-            updates.push(format!("action = ${}", param_counter));
+            updates.push(format!("action = ?{}", param_counter));
             values.push(action.clone().into());
             param_counter += 1;
         }
 
         if let Some(reason) = &request.reason {
-            updates.push(format!("reason = ${}", param_counter));
+            updates.push(format!("reason = ?{}", param_counter));
             values.push(Some(reason.clone()).into());
             param_counter += 1;
         }
 
         // Always update updated_at
-        updates.push(format!("updated_at = ${}", param_counter));
+        updates.push(format!("updated_at = ?{}", param_counter));
         values.push(now.into());
         param_counter += 1;
 
         // Add id for WHERE clause
         values.push(id.into());
-        let mut condition = format!("id = ${}", param_counter);
+        let mut condition = format!("id = ?{}", param_counter);
         param_counter += 1;
 
         // Only write over the address and action that were judged above.
         if judged {
             condition.push_str(&format!(
-                " AND ip_address = ${}::inet AND action = ${}",
+                " AND ip_address = ?{} AND action = ?{}",
                 param_counter,
                 param_counter + 1
             ));
@@ -541,7 +541,7 @@ impl IpAccessControlService {
         }
 
         let sql = format!(
-            "UPDATE ip_access_control SET {} WHERE {} RETURNING id, ip_address::text, action, reason, created_by, created_at, updated_at",
+            "UPDATE ip_access_control SET {} WHERE {} RETURNING id, ip_address, action, reason, created_by, created_at, updated_at",
             updates.join(", "),
             condition
         );
@@ -549,7 +549,7 @@ impl IpAccessControlService {
         let result = self
             .db
             .query_one(Statement::from_sql_and_values(
-                sea_orm::DatabaseBackend::Postgres,
+                sea_orm::DatabaseBackend::Sqlite,
                 &sql,
                 values,
             ))
@@ -587,8 +587,8 @@ impl IpAccessControlService {
         let row = self
             .db
             .query_one(Statement::from_sql_and_values(
-                sea_orm::DatabaseBackend::Postgres,
-                "DELETE FROM ip_access_control WHERE id = $1 RETURNING id, ip_address::text, \
+                sea_orm::DatabaseBackend::Sqlite,
+                "DELETE FROM ip_access_control WHERE id = ?1 RETURNING id, ip_address, \
                  action, reason, created_by, created_at, updated_at",
                 [id.into()],
             ))

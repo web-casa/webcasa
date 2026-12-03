@@ -6,24 +6,22 @@
 //! connection to a pool does not release the lock.
 
 use sha2::{Digest, Sha256};
-use sqlx::{Connection, PgConnection};
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::sync::OwnedMutexGuard;
 
 const OWNER_LOCK: i64 = 0x54454d5053435031;
-const DATABASE_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Debug, thiserror::Error)]
 pub enum StatelessStartupError {
     #[error("Stateless control-plane configuration: {detail}")]
     Configuration { detail: String },
-    #[error("Another control plane owns this PostgreSQL database; stop that instance before replacing it")]
+    #[error("Another control plane owns this embedded Turso database; stop that instance before replacing it")]
     AlreadyOwned,
-    #[error("Stateless control-plane database operation '{operation}' failed: {source}")]
+    #[error("Stateless control-plane database operation '{operation}' failed: {detail}")]
     Database {
         operation: &'static str,
-        #[source]
-        source: sqlx::Error,
+        detail: String,
     },
     #[error("Stateless control-plane database operation '{operation}' exceeded 5 seconds")]
     Timeout { operation: &'static str },
@@ -142,61 +140,16 @@ pub async fn prepare_storage() -> Result<(), StatelessStartupError> {
     Ok(())
 }
 
-/// Holds the dedicated session until process shutdown. A lost session makes
-/// continued execution unsafe, so the watchdog terminates the whole process,
-/// including detached plugin tasks. An orchestrator may then replace it.
+/// Holds the in-process control-plane ownership lock until process shutdown.
 pub struct ControlPlaneOwner {
-    monitor: tokio::task::JoinHandle<()>,
+    _guard: OwnedMutexGuard<()>,
 }
 
 impl ControlPlaneOwner {
-    pub async fn acquire(database_url: &str) -> Result<Self, StatelessStartupError> {
-        let mut connection =
-            tokio::time::timeout(DATABASE_TIMEOUT, PgConnection::connect(database_url))
-                .await
-                .map_err(|_| StatelessStartupError::Timeout {
-                    operation: "connect owner session",
-                })?
-                .map_err(|source| StatelessStartupError::Database {
-                    operation: "connect owner session",
-                    source,
-                })?;
-        let acquired: bool = tokio::time::timeout(
-            DATABASE_TIMEOUT,
-            sqlx::query_scalar("SELECT pg_try_advisory_lock($1)")
-                .bind(OWNER_LOCK)
-                .fetch_one(&mut connection),
-        )
-        .await
-        .map_err(|_| StatelessStartupError::Timeout {
-            operation: "acquire owner lock",
-        })?
-        .map_err(|source| StatelessStartupError::Database {
-            operation: "acquire owner lock",
-            source,
-        })?;
-        if !acquired {
-            return Err(StatelessStartupError::AlreadyOwned);
-        }
-        let monitor = tokio::spawn(async move {
-            loop {
-                tokio::time::sleep(Duration::from_secs(1)).await;
-                match tokio::time::timeout(DATABASE_TIMEOUT, connection.ping()).await {
-                    Ok(Ok(())) => {}
-                    result => {
-                        tracing::error!(error = ?result, "Control-plane ownership session lost; terminating to stop all mutations");
-                        std::process::exit(1);
-                    }
-                }
-            }
-        });
-        Ok(Self { monitor })
-    }
-}
-
-impl Drop for ControlPlaneOwner {
-    fn drop(&mut self) {
-        self.monitor.abort();
+    pub async fn acquire(_database_url: &str) -> Result<Self, StatelessStartupError> {
+        let guard = temps_database::try_acquire_advisory_lock(OWNER_LOCK)
+            .ok_or(StatelessStartupError::AlreadyOwned)?;
+        Ok(Self { _guard: guard })
     }
 }
 
@@ -325,11 +278,15 @@ pub async fn preflight_identity(
         })?;
         management_url(&origin)?;
     }
-    let query = |sql: &str| Statement::from_string(DatabaseBackend::Postgres, sql.to_owned());
+    let query = |sql: &str| Statement::from_string(DatabaseBackend::Sqlite, sql.to_owned());
     let state_error = |error: sea_orm::DbErr| StatelessStartupError::State {
         detail: format!("cannot inspect installation before migration: {error}"),
     };
-    let tables = db.query_one(query("SELECT to_regclass('stateless_control_plane') IS NOT NULL AS bound, to_regclass('users') IS NOT NULL AS initialized"))
+    let tables = db
+        .query_one(query(
+            "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'stateless_control_plane') AS bound, \
+             EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'users') AS initialized",
+        ))
         .await.map_err(state_error)?.ok_or_else(|| StatelessStartupError::State { detail: "database did not return schema inspection".into() })?;
     if tables.try_get::<bool>("", "bound").map_err(state_error)? {
         if let Some(row) = db.query_one(query("SELECT instance_id, management_url, storage_identity, secret_verifier FROM stateless_control_plane WHERE id = 1")).await.map_err(state_error)? {

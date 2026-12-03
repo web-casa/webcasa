@@ -322,7 +322,7 @@ impl BackupService {
 
         let global_row =
             BackupCollectionGlobalRow::find_by_statement(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
+                DatabaseBackend::Sqlite,
                 r#"SELECT EXISTS (
                     SELECT 1
                     FROM backups b
@@ -345,7 +345,7 @@ impl BackupService {
 
         let service_rows =
             BackupCollectionServiceRow::find_by_statement(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
+                DatabaseBackend::Sqlite,
                 r#"SELECT DISTINCT esb.service_id
                     FROM backups b
                     JOIN external_service_backups esb ON esb.backup_id = b.id
@@ -445,7 +445,7 @@ impl BackupService {
 
         let global_row =
             BackupCollectionGlobalRow::find_by_statement(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
+                DatabaseBackend::Sqlite,
                 r#"SELECT EXISTS (
                     SELECT 1
                     FROM backups b
@@ -467,7 +467,7 @@ impl BackupService {
 
         let service_rows =
             BackupCollectionServiceRow::find_by_statement(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
+                DatabaseBackend::Sqlite,
                 r#"SELECT DISTINCT esb.service_id
                     FROM backups b
                     JOIN external_service_backups esb ON esb.backup_id = b.id

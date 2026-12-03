@@ -465,13 +465,8 @@ impl DeploymentService {
         // the lock first commits (or observes "paused" and bails) before the
         // other proceeds, so no unpaused-read can ever precede this write
         // without the write also being visible to it.
+        let _env_lock = temps_database::acquire_advisory_lock(environment_id as i64).await;
         let txn = self.db.begin().await?;
-        txn.execute(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
-            "SELECT pg_advisory_xact_lock($1)",
-            [sea_orm::Value::BigInt(Some(environment_id as i64))],
-        ))
-        .await?;
         let mut active_deployment: deployments::ActiveModel = deployment.into();
         active_deployment.state = Set("paused".to_string());
         active_deployment.update(&txn).await?;

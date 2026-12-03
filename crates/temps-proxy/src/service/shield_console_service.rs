@@ -27,7 +27,7 @@ use temps_entities::{
     shield_snapshots,
 };
 use temps_shield::{Index, ListVerdict, Network, ShieldMode, ShieldSnapshot};
-use tracing::{error, info};
+use tracing::info;
 use utoipa::{IntoParams, ToSchema};
 
 use crate::storage::shield_stats::{
@@ -419,7 +419,7 @@ pub enum ShieldEntryScope {
 /// [`EntryOwner::project_id`]. Written so the `shield_operator_entries_owner`
 /// index serves it: a platform entry has no project, and project ids are
 /// positive.
-const OWNER_ROWS: &str = "scope = $1 AND COALESCE(project_id, 0) = COALESCE($2::int, 0)";
+const OWNER_ROWS: &str = "scope = ?1 AND COALESCE(project_id, 0) = COALESCE(?2, 0)";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EntryOwner {
@@ -1068,23 +1068,8 @@ impl ShieldConsoleService {
 
     /// Bypass tokens reach every ingress with the route table; ask it to
     /// reload so a revoked token stops working now, not at the next deploy.
-    async fn notify_routes(&self, project_id: i32) {
-        // A fixed string: Postgres has no parameterised NOTIFY.
-        if let Err(e) = self
-            .db
-            .execute(Statement::from_string(
-                DatabaseBackend::Postgres,
-                "NOTIFY route_table_changes".to_string(),
-            ))
-            .await
-        {
-            error!(
-                error = %e,
-                project_id,
-                "Failed to notify route_table_changes after a Shield bypass token change; \
-                 ingresses keep the previous tokens until the next route reload"
-            );
-        }
+    async fn notify_routes(&self, _project_id: i32) {
+        temps_database::notify_channel("route_table_changes", "reload");
     }
 
     // ---- operator entries -------------------------------------------------
@@ -1098,7 +1083,7 @@ impl ShieldConsoleService {
         }
         let rows = shield_operator_entries::Entity::find()
             .from_raw_sql(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
+                DatabaseBackend::Sqlite,
                 format!(
                     "SELECT {ENTRY_COLUMNS} FROM shield_operator_entries \
                      WHERE {OWNER_ROWS} \
@@ -1121,10 +1106,10 @@ impl ShieldConsoleService {
     ) -> Result<ShieldEntryResponse, ShieldConsoleError> {
         let row = shield_operator_entries::Entity::find()
             .from_raw_sql(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
+                DatabaseBackend::Sqlite,
                 format!(
                     "SELECT {ENTRY_COLUMNS} FROM shield_operator_entries \
-                     WHERE id = $1 AND scope = $2 AND project_id IS NOT DISTINCT FROM $3"
+                     WHERE id = ?1 AND scope = ?2 AND project_id IS ?3"
                 ),
                 [
                     entry_id.into(),
@@ -1171,11 +1156,11 @@ impl ShieldConsoleService {
         let (network, ja4) = subject.columns();
         let row = shield_operator_entries::Entity::find()
             .from_raw_sql(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
+                DatabaseBackend::Sqlite,
                 format!(
                     "INSERT INTO shield_operator_entries \
                          (scope, project_id, network, ja4, verdict, note, created_by, expires_at) \
-                     VALUES ($1, $2, $3::cidr, $4, $5, $6, $7, $8) \
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) \
                      RETURNING {ENTRY_COLUMNS}"
                 ),
                 [
@@ -1205,10 +1190,10 @@ impl ShieldConsoleService {
         check_expiry(request.expires_at)?;
         let row = shield_operator_entries::Entity::find()
             .from_raw_sql(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
+                DatabaseBackend::Sqlite,
                 format!(
-                    "UPDATE shield_operator_entries SET verdict = $1, note = $2, expires_at = $3 \
-                     WHERE id = $4 AND scope = $5 AND project_id IS NOT DISTINCT FROM $6 \
+                    "UPDATE shield_operator_entries SET verdict = ?1, note = ?2, expires_at = ?3 \
+                     WHERE id = ?4 AND scope = ?5 AND project_id IS ?6 \
                      RETURNING {ENTRY_COLUMNS}"
                 ),
                 [
@@ -1236,10 +1221,10 @@ impl ShieldConsoleService {
     ) -> Result<ShieldEntryResponse, ShieldConsoleError> {
         let row = shield_operator_entries::Entity::find()
             .from_raw_sql(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
+                DatabaseBackend::Sqlite,
                 format!(
                     "DELETE FROM shield_operator_entries \
-                     WHERE id = $1 AND scope = $2 AND project_id IS NOT DISTINCT FROM $3 \
+                     WHERE id = ?1 AND scope = ?2 AND project_id IS ?3 \
                      RETURNING {ENTRY_COLUMNS}"
                 ),
                 [
@@ -1280,20 +1265,18 @@ impl ShieldConsoleService {
                 "A search holds at most {MAX_PROPOSAL_SEARCH_CHARS} characters"
             )));
         }
-        // Only the filters that are set go into the query, so each shape gets
-        // its own plan on the `(status, last_seen, id)` or `(last_seen, id)`
-        // index rather than a generic one that sorts every row.
-        let mut matches = String::from("expires_at > now()");
-        let mut values: Vec<sea_orm::Value> = Vec::new();
+        let now = Utc::now();
+        let mut matches = String::from("expires_at > ?1");
+        let mut values: Vec<sea_orm::Value> = vec![now.into()];
         if let Some(status) = query.status {
             values.push(status.as_str().into());
-            matches.push_str(&format!(" AND status = ${}", values.len()));
+            matches.push_str(&format!(" AND status = ?{}", values.len()));
         }
-        // `strpos` rather than LIKE, so `%` and `_` in a search are plain text.
+        // `instr` rather than LIKE, so `%` and `_` in a search are plain text.
         if let Some(search) = search {
             values.push(search.into());
             matches.push_str(&format!(
-                " AND strpos(lower(subject), lower(${})) > 0",
+                " AND instr(lower(subject), lower(?{})) > 0",
                 values.len()
             ));
         }
@@ -1301,8 +1284,8 @@ impl ShieldConsoleService {
         let txn = self.db.begin().await?;
         let total: i64 = txn
             .query_one(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
-                format!("SELECT COUNT(*)::bigint AS total FROM shield_observed WHERE {matches}"),
+                DatabaseBackend::Sqlite,
+                format!("SELECT COUNT(*) AS total FROM shield_observed WHERE {matches}"),
                 values.clone(),
             ))
             .await?
@@ -1314,10 +1297,10 @@ impl ShieldConsoleService {
         values.push(i64::try_from(offset).unwrap_or(i64::MAX).into());
         let rows = shield_observed::Entity::find()
             .from_raw_sql(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
+                DatabaseBackend::Sqlite,
                 format!(
                     "SELECT * FROM shield_observed WHERE {matches} \
-                     ORDER BY last_seen DESC, id DESC LIMIT ${limit_at} OFFSET ${}",
+                     ORDER BY last_seen DESC, id DESC LIMIT ?{limit_at} OFFSET ?{}",
                     limit_at + 1
                 ),
                 values,
@@ -1349,17 +1332,19 @@ impl ShieldConsoleService {
                 "A proposal is approved or rejected, not set back to pending",
             ));
         }
+        let now = Utc::now();
         let row = shield_observed::Entity::find()
             .from_raw_sql(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
+                DatabaseBackend::Sqlite,
                 "UPDATE shield_observed \
-                 SET status = $2, decided_at = now(), decided_by = $3 \
-                 WHERE id = $1 AND expires_at > now() \
+                 SET status = ?2, decided_at = ?4, decided_by = ?3 \
+                 WHERE id = ?1 AND expires_at > ?4 \
                  RETURNING *",
                 [
                     proposal_id.into(),
                     status.as_str().into(),
                     decided_by.into(),
+                    now.into(),
                 ],
             ))
             .one(self.db.as_ref())
@@ -1384,11 +1369,11 @@ impl ShieldConsoleService {
         let row = self
             .db
             .query_one(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
+                DatabaseBackend::Sqlite,
                 format!(
                     "SELECT \
-                         COUNT(*) FILTER (WHERE network = $3::cidr OR ja4 = $4)::bigint AS same, \
-                         COUNT(*)::bigint AS total \
+                         COALESCE(SUM(CASE WHEN network = ?3 OR ja4 = ?4 THEN 1 ELSE 0 END), 0) AS same, \
+                         COUNT(*) AS total \
                      FROM shield_operator_entries \
                      WHERE {OWNER_ROWS}"
                 ),
@@ -1411,8 +1396,8 @@ impl ShieldConsoleService {
     }
 }
 
-/// The entry columns, with the CIDR as text so the entity can read it.
-const ENTRY_COLUMNS: &str = "id, scope, project_id, network::text AS network, ja4, verdict, \
+/// The entry columns.
+const ENTRY_COLUMNS: &str = "id, scope, project_id, network, ja4, verdict, \
      note, created_by, created_at, expires_at";
 
 /// What an operator entry matches.

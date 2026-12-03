@@ -370,7 +370,7 @@ impl JobProcessorService {
                 .filter(deployments::Column::EnvironmentId.eq(environment_id))
                 .filter(deployments::Column::State.is_in(IN_FLIGHT_DEPLOYMENT_STATES))
                 .filter(Expr::cust_with_values(
-                    "metadata ->> 'sourceBundlePath' = $1",
+                    "CAST(json_extract(metadata, '$.sourceBundlePath') AS TEXT) = $1",
                     [bundle_path.clone()],
                 ));
             let in_flight_query = if let Some(source_deployment_id) = recovery_of_deployment_id {
@@ -440,13 +440,13 @@ impl JobProcessorService {
                         "ready",
                     ]))
                     .filter(Expr::cust_with_values(
-                        "metadata ->> 'sourceBundlePath' = $1",
+                        "CAST(json_extract(metadata, '$.sourceBundlePath') AS TEXT) = $1",
                         [bundle_path.clone()],
                     )),
                 DeploymentDuplicateKey::DurableCommand(job_id)
                 | DeploymentDuplicateKey::DurableSourceBundle { job_id, .. } => duplicate_query
                     .filter(Expr::cust_with_values(
-                        "context_vars ->> 'durable_job_id' = $1",
+                        "CAST(json_extract(context_vars, '$.durable_job_id') AS TEXT) = $1",
                         [job_id.to_string()],
                     )),
             };
@@ -1124,48 +1124,88 @@ impl JobProcessorService {
     /// A job the restart killed did not finish its work, so it closes as
     /// `Failure`: nothing reading job status may take it for a completed step.
     async fn reconcile_interrupted_workflows(db: &DbConnection) -> Result<(), JobProcessorError> {
-        let result = db
-            .execute(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
-                r#"
-WITH interrupted AS (
-    UPDATE deployment_jobs
-    SET status = $3,
-        finished_at = now(),
-        updated_at = now(),
-        error_message = COALESCE(error_message, $1)
-    WHERE status = $4
-    RETURNING deployment_id
-), affected AS (
-    SELECT DISTINCT deployment_id FROM interrupted
-)
-UPDATE deployments d
-SET state = 'failed',
-    finished_at = now(),
-    updated_at = now(),
-    cancelled_reason = COALESCE(cancelled_reason, $2)
-FROM affected a, environments e
-WHERE d.id = a.deployment_id
-  AND e.id = d.environment_id
-  AND d.state IN ('pending', 'running')
-  AND e.current_deployment_id IS DISTINCT FROM d.id
-"#,
+        let now = chrono::Utc::now();
+        let txn = db.begin().await.map_err(|error| {
+            JobProcessorError::DatabaseError(format!(
+                "begin startup reconciliation of interrupted workflows: {error}"
+            ))
+        })?;
+        let job_rows = txn
+            .query_all(Statement::from_sql_and_values(
+                DatabaseBackend::Sqlite,
+                "UPDATE deployment_jobs \
+                 SET status = $2, \
+                     finished_at = $4, \
+                     updated_at = $4, \
+                     error_message = COALESCE(error_message, $1) \
+                 WHERE status = $3 \
+                 RETURNING deployment_id",
                 [
                     CONTROL_PLANE_RESTART_JOB_REASON.into(),
-                    CONTROL_PLANE_RESTART_FAILED_REASON.into(),
                     JobStatus::Failure.to_value().into(),
                     JobStatus::Running.to_value().into(),
+                    now.into(),
                 ],
             ))
             .await
             .map_err(|error| {
                 JobProcessorError::DatabaseError(format!(
-                    "reconcile interrupted deployment workflows at startup: {error}"
+                    "reconcile interrupted deployment jobs at startup: {error}"
                 ))
             })?;
-        if result.rows_affected() > 0 {
+        let mut affected: std::collections::BTreeSet<i32> = std::collections::BTreeSet::new();
+        for row in job_rows {
+            if let Ok(deployment_id) = row.try_get::<i32>("", "deployment_id") {
+                affected.insert(deployment_id);
+            }
+        }
+        let mut failed_count = 0u64;
+        if !affected.is_empty() {
+            let mut values: Vec<sea_orm::Value> =
+                vec![CONTROL_PLANE_RESTART_FAILED_REASON.into(), now.into()];
+            let placeholders: Vec<String> = affected
+                .into_iter()
+                .map(|id| {
+                    values.push(id.into());
+                    format!("${}", values.len())
+                })
+                .collect();
+            let result = txn
+                .execute(Statement::from_sql_and_values(
+                    DatabaseBackend::Sqlite,
+                    format!(
+                        "UPDATE deployments \
+                         SET state = 'failed', \
+                             finished_at = $2, \
+                             updated_at = $2, \
+                             cancelled_reason = COALESCE(cancelled_reason, $1) \
+                         WHERE id IN ({}) \
+                           AND state IN ('pending', 'running') \
+                           AND EXISTS ( \
+                               SELECT 1 FROM environments e \
+                               WHERE e.id = deployments.environment_id \
+                                 AND e.current_deployment_id IS NOT deployments.id \
+                           )",
+                        placeholders.join(", ")
+                    ),
+                    values,
+                ))
+                .await
+                .map_err(|error| {
+                    JobProcessorError::DatabaseError(format!(
+                        "reconcile interrupted deployment workflows at startup: {error}"
+                    ))
+                })?;
+            failed_count = result.rows_affected();
+        }
+        txn.commit().await.map_err(|error| {
+            JobProcessorError::DatabaseError(format!(
+                "commit startup reconciliation of interrupted workflows: {error}"
+            ))
+        })?;
+        if failed_count > 0 {
             warn!(
-                deployments_failed = result.rows_affected(),
+                deployments_failed = failed_count,
                 "Marked interrupted deployments failed during startup reconciliation"
             );
         }

@@ -157,7 +157,7 @@ impl PostgresShieldStats {
     ) -> Result<Vec<sea_orm::QueryResult>, ShieldStatsError> {
         self.db
             .query_all(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
+                DatabaseBackend::Sqlite,
                 sql,
                 [
                     scope.project_id.into(),
@@ -179,25 +179,39 @@ fn count(value: i64) -> u64 {
     u64::try_from(value).unwrap_or(0)
 }
 
-/// Rows of one environment in the window, `$1`–`$4`, in `proxy_logs` or
+/// Rows of one environment in the window, `?1`–`?4`, in `proxy_logs` or
 /// `shield_events`.
-const PG_SCOPE: &str = "project_id = $1 AND environment_id = $2 \
-     AND timestamp >= $3 AND timestamp < $4";
+const SQLITE_SCOPE: &str = "project_id = ?1 AND environment_id = ?2 \
+     AND timestamp >= ?3 AND timestamp < ?4";
 
-/// [`PG_SCOPE`] for `proxy_logs` aliased as `p`.
-const PG_SCOPE_P: &str = "p.project_id = $1 AND p.environment_id = $2 \
-     AND p.timestamp >= $3 AND p.timestamp < $4";
+fn percentile_sorted(sorted: &[f64], p: f64) -> Option<f64> {
+    if sorted.is_empty() {
+        return None;
+    }
+    if sorted.len() == 1 {
+        return Some(sorted[0]);
+    }
+    let idx = p.clamp(0.0, 1.0) * ((sorted.len() - 1) as f64);
+    let lo = idx.floor() as usize;
+    let hi = idx.ceil() as usize;
+    if lo == hi {
+        Some(sorted[lo])
+    } else {
+        let frac = idx - (lo as f64);
+        Some(sorted[lo] + (sorted[hi] - sorted[lo]) * frac)
+    }
+}
 
 #[async_trait]
 impl ShieldStatsStorage for PostgresShieldStats {
     fn backend(&self) -> &'static str {
-        "postgres"
+        "sqlite"
     }
 
     async fn verdict_counts(&self, scope: StatsScope) -> Result<Vec<KeyedCount>, ShieldStatsError> {
         let sql = format!(
-            "SELECT shield_verdict AS key, COUNT(*)::bigint AS count FROM proxy_logs \
-             WHERE {PG_SCOPE} AND shield_verdict IS NOT NULL AND shield_verdict <> '' \
+            "SELECT shield_verdict AS key, COUNT(*) AS count FROM proxy_logs \
+             WHERE {SQLITE_SCOPE} AND shield_verdict IS NOT NULL AND shield_verdict <> '' \
              GROUP BY shield_verdict"
         );
         keyed(
@@ -207,29 +221,56 @@ impl ShieldStatsStorage for PostgresShieldStats {
     }
 
     async fn source_counts(&self, scope: StatsScope) -> Result<Vec<KeyedCount>, ShieldStatsError> {
-        // Only a request with a verdict carries reasons; saying so lets the
-        // partial `idx_proxy_logs_shield_verdict` index skip every other row.
         let sql = format!(
-            "SELECT label AS key, COUNT(*)::bigint AS count FROM ( \
-                 SELECT DISTINCT p.id, p.timestamp, \
-                     split_part(split_part(r.reason, ' (', 1), ' on ', 1) AS label \
-                 FROM proxy_logs p \
-                 CROSS JOIN LATERAL jsonb_array_elements_text(p.shield_reasons) AS r(reason) \
-                 WHERE {PG_SCOPE_P} AND p.shield_verdict IS NOT NULL AND p.shield_verdict <> '' \
-                     AND jsonb_typeof(p.shield_reasons) = 'array' \
-             ) labelled \
-             GROUP BY label ORDER BY count DESC, label LIMIT {MAX_SOURCES}"
+            "SELECT id, shield_reasons FROM proxy_logs \
+             WHERE {SQLITE_SCOPE} AND shield_verdict IS NOT NULL AND shield_verdict <> '' \
+               AND shield_reasons IS NOT NULL"
         );
-        keyed(
-            self.rows("source_counts", &sql, scope).await?,
-            "source_counts",
-        )
+        let rows = self.rows("source_counts", &sql, scope).await?;
+        let mut counts: std::collections::HashMap<String, u64> = std::collections::HashMap::new();
+        for row in rows {
+            let raw: Option<serde_json::Value> = row
+                .try_get("", "shield_reasons")
+                .or_else(|_| {
+                    row.try_get::<Option<String>>("", "shield_reasons")
+                        .map(|opt| opt.and_then(|s| serde_json::from_str(&s).ok()))
+                })
+                .map_err(pg_err("source_counts"))?;
+            let Some(serde_json::Value::Array(items)) = raw else {
+                continue;
+            };
+            let mut seen_for_row: std::collections::HashSet<String> =
+                std::collections::HashSet::new();
+            for item in items {
+                let Some(reason) = item.as_str() else {
+                    continue;
+                };
+                let label = reason
+                    .split(" (")
+                    .next()
+                    .unwrap_or(reason)
+                    .split(" on ")
+                    .next()
+                    .unwrap_or(reason)
+                    .to_string();
+                if seen_for_row.insert(label.clone()) {
+                    *counts.entry(label).or_insert(0) += 1;
+                }
+            }
+        }
+        let mut out: Vec<KeyedCount> = counts
+            .into_iter()
+            .map(|(key, count)| KeyedCount { key, count })
+            .collect();
+        out.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.key.cmp(&b.key)));
+        out.truncate(usize::try_from(MAX_SOURCES).unwrap_or(usize::MAX));
+        Ok(out)
     }
 
     async fn event_counts(&self, scope: StatsScope) -> Result<Vec<EventCount>, ShieldStatsError> {
         let sql = format!(
-            "SELECT kind, verdict, mode, COUNT(*)::bigint AS count FROM shield_events \
-             WHERE {PG_SCOPE} GROUP BY kind, verdict, mode"
+            "SELECT kind, verdict, mode, COUNT(*) AS count FROM shield_events \
+             WHERE {SQLITE_SCOPE} GROUP BY kind, verdict, mode"
         );
         self.rows("event_counts", &sql, scope)
             .await?
@@ -248,24 +289,23 @@ impl ShieldStatsStorage for PostgresShieldStats {
 
     async fn solve_times(&self, scope: StatsScope) -> Result<SolveTimes, ShieldStatsError> {
         let sql = format!(
-            "SELECT COUNT(solve_ms)::bigint AS samples, \
-                 percentile_cont(0.5) WITHIN GROUP (ORDER BY solve_ms) AS median, \
-                 percentile_cont(0.9) WITHIN GROUP (ORDER BY solve_ms) AS p90 \
-             FROM shield_events \
-             WHERE {PG_SCOPE} AND kind = 'challenge_solved' AND solve_ms IS NOT NULL"
+            "SELECT solve_ms FROM shield_events \
+             WHERE {SQLITE_SCOPE} AND kind = 'challenge_solved' AND solve_ms IS NOT NULL \
+             ORDER BY solve_ms ASC"
         );
         let rows = self.rows("solve_times", &sql, scope).await?;
-        let Some(row) = rows.first() else {
-            return Ok(SolveTimes::default());
-        };
-        let read = || -> Result<SolveTimes, DbErr> {
-            Ok(SolveTimes {
-                samples: count(row.try_get("", "samples")?),
-                median_ms: row.try_get("", "median")?,
-                p90_ms: row.try_get("", "p90")?,
-            })
-        };
-        read().map_err(pg_err("solve_times"))
+        let mut values: Vec<f64> = Vec::with_capacity(rows.len());
+        for row in rows {
+            let ms: i32 = row
+                .try_get("", "solve_ms")
+                .map_err(pg_err("solve_times"))?;
+            values.push(f64::from(ms));
+        }
+        Ok(SolveTimes {
+            samples: values.len() as u64,
+            median_ms: percentile_sorted(&values, 0.5),
+            p90_ms: percentile_sorted(&values, 0.9),
+        })
     }
 
     async fn recent_events(

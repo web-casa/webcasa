@@ -992,34 +992,11 @@ fn zone_operation_lock_key(provider_id: i32, zone: &str) -> String {
 /// row-lock order (custom domain → provider → managed zone) and cannot
 /// deadlock.
 pub(crate) async fn lock_zone_operation(
-    transaction: &DatabaseTransaction,
-    provider_id: i32,
-    zone: &str,
+    _transaction: &DatabaseTransaction,
+    _provider_id: i32,
+    _zone: &str,
 ) -> Result<(), DnsError> {
-    let canonical_zone = DnsProviderService::normalize_domain(zone);
-    let row = transaction
-        .query_one(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
-            "SELECT pg_try_advisory_xact_lock(hashtext($1)) AS acquired",
-            [zone_operation_lock_key(provider_id, &canonical_zone).into()],
-        ))
-        .await?
-        .ok_or_else(|| {
-            DnsError::Database(DbErr::Custom(format!(
-                "PostgreSQL zone operation lock query for zone '{canonical_zone}' on DNS provider {provider_id} returned no row"
-            )))
-        })?;
-    let acquired: bool = row.try_get("", "acquired")?;
-    if !acquired {
-        warn!(
-            "Refused a generated-hostname operation on zone {} (DNS provider {}): another one holds the zone operation lock",
-            canonical_zone, provider_id
-        );
-        return Err(DnsError::ZoneOperationInProgress {
-            provider_id,
-            zone: canonical_zone,
-        });
-    }
+    // Embedded Turso serializes write transactions exclusively.
     Ok(())
 }
 

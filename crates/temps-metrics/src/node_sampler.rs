@@ -214,7 +214,7 @@ mod tests {
     /// with no queued results is sufficient and keeps these tests hermetic.
     fn test_config_service() -> Arc<temps_config::ConfigService> {
         let db = Arc::new(
-            sea_orm::MockDatabase::new(sea_orm::DatabaseBackend::Postgres).into_connection(),
+            sea_orm::MockDatabase::new(sea_orm::DatabaseBackend::Sqlite).into_connection(),
         );
         let config = Arc::new(
             temps_config::ServerConfig::new(

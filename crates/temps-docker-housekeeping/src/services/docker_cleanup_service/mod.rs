@@ -865,38 +865,24 @@ impl DockerOnlyCleanupScheduler {
 /// Every field is read through `COALESCE`/`NULLIF` so a NULL or empty value
 /// never reads as "not an upload". No user input is interpolated.
 const SQL_HANDED_OVER_IMAGE: &str = r#"(
-       COALESCE(d.context_vars ->> 'trigger', '') = 'image_upload'
-    OR COALESCE(d.metadata ->> 'imageUploadedLocally', 'false') <> 'false'
-    OR NULLIF(d.metadata ->> 'uploadedImageId', '') IS NOT NULL
-    OR COALESCE(d.metadata ->> 'externalImageRef', '') LIKE 'temps.internal/%'
-    OR (d.metadata ->> 'externalImageId' IS NOT NULL
-        AND NULLIF(d.metadata ->> 'externalImageRef', '') IS NULL)
+       COALESCE(CAST(json_extract(d.context_vars, '$.trigger') AS TEXT), '') = 'image_upload'
+    OR COALESCE(CAST(json_extract(d.metadata, '$.imageUploadedLocally') AS TEXT), 'false') NOT IN ('false', '0')
+    OR NULLIF(CAST(json_extract(d.metadata, '$.uploadedImageId') AS TEXT), '') IS NOT NULL
+    OR COALESCE(CAST(json_extract(d.metadata, '$.externalImageRef') AS TEXT), '') LIKE 'temps.internal/%'
+    OR (json_extract(d.metadata, '$.externalImageId') IS NOT NULL
+        AND NULLIF(CAST(json_extract(d.metadata, '$.externalImageRef') AS TEXT), '') IS NULL)
 )"#;
 
-/// SQL predicate over `deployments d` joined to `projects p`: this deployment
-/// row makes its image unrecoverable, so it must never be pruned.
-///
-/// Either the image was handed over ([`SQL_HANDED_OVER_IMAGE`]), or it
-/// belongs to a non-git project and is not a registry pull. The second arm is
-/// deliberately broader than strictly necessary: a `Manual`-source project
-/// can deploy a rebuildable git-built image, but its row doesn't say so.
-///
-/// Rollback and promotion rows record no image metadata of their own (their
-/// provenance is that of the deployment they reuse), so they are neutral
-/// here rather than protecting every image they ever reused. That is safe
-/// because the original deployment always takes part in the same decision:
-/// a candidate exists only because a build record or a registry deployment
-/// names it, and that row is one of its references.
 fn sql_unrecoverable_deployment() -> String {
     format!(
         r#"COALESCE(
             {SQL_HANDED_OVER_IMAGE}
             OR (
                 p.source_type <> 'git'
-                AND NULLIF(d.metadata ->> 'externalImageRef', '') IS NULL
-                AND COALESCE(d.context_vars ->> 'trigger', '') NOT IN ('rollback', 'promotion')
+                AND NULLIF(CAST(json_extract(d.metadata, '$.externalImageRef') AS TEXT), '') IS NULL
+                AND COALESCE(CAST(json_extract(d.context_vars, '$.trigger') AS TEXT), '') NOT IN ('rollback', 'promotion')
             ),
-            TRUE
+            1
         )"#
     )
 }
@@ -905,7 +891,7 @@ fn sql_unrecoverable_deployment() -> String {
 /// image can be pulled again from the reference it recorded.
 fn sql_registry_pull() -> String {
     format!(
-        r#"(NULLIF(d.metadata ->> 'externalImageRef', '') IS NOT NULL
+        r#"(NULLIF(CAST(json_extract(d.metadata, '$.externalImageRef') AS TEXT), '') IS NOT NULL
             AND NOT {SQL_HANDED_OVER_IMAGE})"#
     )
 }
@@ -968,55 +954,9 @@ fn canonical_repository_spelling(reference: &str) -> String {
     }
 }
 
-/// SQL expression giving [`canonical_image_reference`] of `expr`, a column
-/// expression (never user input). NULL stays NULL.
-fn sql_canonical_image_reference(expr: &str) -> String {
-    let c = sql_canonical_repository_spelling(expr);
-    // A colon after the last `/` is a tag; `@` is a digest.
-    format!(
-        r"(CASE
-            WHEN {c} = '' OR {c} LIKE 'sha256:%'
-              OR strpos({c}, '@') > 0 OR {c} ~ ':[^/]*$' THEN {c}
-            ELSE {c} || ':latest'
-        END)"
-    )
-}
-
-/// SQL expression giving `canonical_repository_spelling` of `expr`.
-fn sql_canonical_repository_spelling(expr: &str) -> String {
-    let n = format!(r"regexp_replace({expr}, '^index\.docker\.io/', 'docker.io/')");
-    format!(
-        r"(CASE
-            WHEN {n} = '' OR {n} LIKE 'sha256:%' THEN {n}
-            WHEN {n} LIKE 'docker.io/%' THEN
-                CASE WHEN strpos(substr({n}, 11), '/') = 0
-                     THEN 'docker.io/library/' || substr({n}, 11)
-                     ELSE {n}
-                END
-            WHEN strpos({n}, '/') = 0 THEN 'docker.io/library/' || {n}
-            WHEN split_part({n}, '/', 1) ~ '[.:]'
-              OR split_part({n}, '/', 1) = 'localhost' THEN {n}
-            ELSE 'docker.io/' || {n}
-        END)"
-    )
-}
-
-/// SQL expression giving the repository of a canonical image key
-/// ([`sql_canonical_image_reference`]): the key without its `@digest` or
-/// `:tag`. On two canonical keys, equality agrees with comparing their
-/// [`image_repository`] in Rust.
-fn sql_canonical_key_repository(expr: &str) -> String {
-    format!(r"regexp_replace(regexp_replace({expr}, '@.*$', ''), ':[^:/]*$', '')")
-}
-
 /// SQL expression normalising an image ID column expression to the
 /// `sha256:<hex>` form Docker lists, so a row that recorded the bare hex
 /// matches too. Empty and NULL give NULL.
-///
-/// `expr` is parenthesised before use: `||` and `->>` share one precedence
-/// level and associate left, so `'sha256:' || d.metadata ->> 'id'` would
-/// parse as `('sha256:' || d.metadata) ->> 'id'` and fail with
-/// `operator does not exist: text ->> unknown`.
 fn sql_normalized_image_id(expr: &str) -> String {
     let e = format!("({expr})");
     format!(
@@ -1028,20 +968,31 @@ fn sql_normalized_image_id(expr: &str) -> String {
     )
 }
 
+/// Normalise an image ID to `sha256:<hex>`. Empty strings give `None`.
+fn normalize_image_id(raw: Option<&str>) -> Option<String> {
+    let trimmed = raw?.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if trimmed.starts_with("sha256:") {
+        Some(trimmed.to_string())
+    } else {
+        Some(format!("sha256:{trimmed}"))
+    }
+}
+
 /// SQL scalar subquery: the local image ID the registry pull of deployment
-/// `deployment_id` (a column expression) recorded, or NULL. A mutable tag
-/// (`app:latest`) moves on to newer images, so this ID — not the tag — is
-/// what still identifies the image that deployment actually ran.
+/// `deployment_id` (a column expression) recorded, or NULL.
 fn sql_pulled_image_id(deployment_id: &str) -> String {
     format!(
         r"(SELECT {image_id}
            FROM deployment_jobs pj
            WHERE pj.deployment_id = {deployment_id}
              AND pj.job_type = 'PullExternalImageJob'
-             AND NULLIF(pj.outputs ->> 'image_id', '') IS NOT NULL
+             AND NULLIF(CAST(json_extract(pj.outputs, '$.image_id') AS TEXT), '') IS NOT NULL
            ORDER BY pj.id DESC
            LIMIT 1)",
-        image_id = sql_normalized_image_id("pj.outputs ->> 'image_id'"),
+        image_id = sql_normalized_image_id("CAST(json_extract(pj.outputs, '$.image_id') AS TEXT)"),
     )
 }
 
@@ -1085,6 +1036,7 @@ impl LocalImageIndex {
     /// image), `null` when never. The query uses it to drop, before its
     /// `LIMIT`, an image no recorded name would remove, so such images
     /// cannot fill every run's window.
+    #[cfg(test)]
     fn query_input(&self) -> serde_json::Value {
         serde_json::Value::Array(
             self.images
@@ -1789,242 +1741,346 @@ impl DockerCleanupService {
     ) -> Result<HashMap<String, (chrono::DateTime<chrono::Utc>, Vec<String>)>, sea_orm::DbErr> {
         use sea_orm::{ActiveEnum, ConnectionTrait, Statement};
 
-        let limit = i64::try_from(self.max_deployment_images_per_run).unwrap_or(i64::MAX);
+        let now = chrono::Utc::now();
+        let limit = usize::try_from(self.max_deployment_images_per_run).unwrap_or(usize::MAX);
         let build_succeeded = temps_entities::types::JobStatus::Success.to_value();
-        let local_references = index.query_input();
-        let protected_ids = serde_json::Value::Array(
-            protected
-                .iter()
-                .map(|id| serde_json::Value::String(id.clone()))
-                .collect(),
-        );
-        // Only fixed predicates are interpolated; every value is a bind
-        // parameter.
-        let sql = format!(
-            r#"
-                WITH local_refs AS (
-                    SELECT DISTINCT
-                        e ->> 0 AS image_id,
-                        {key_e} AS image_key,
-                        e ->> 2 AS removable_as
-                    FROM jsonb_array_elements($4::jsonb) AS e
-                ),
-                local_ids AS (
-                    SELECT DISTINCT image_id FROM local_refs
-                ),
-                built AS (
-                    SELECT DISTINCT
-                        dj.deployment_id,
-                        dj.outputs ->> 'image_tag' AS image_name
-                    FROM deployment_jobs dj
-                    WHERE dj.job_type = 'BuildImageJob'
-                      AND dj.status = $3
-                      AND dj.outputs ->> 'image_tag' IS NOT NULL
-                ),
-                pulled_ids AS (
-                    SELECT DISTINCT dj.deployment_id, {pulled_id} AS image_id
-                    FROM deployment_jobs dj
-                    WHERE dj.job_type = 'PullExternalImageJob'
-                      AND dj.status = $3
-                      AND NULLIF(dj.outputs ->> 'image_id', '') IS NOT NULL
-                ),
-                candidate_ids AS (
-                    SELECT lr.image_id
-                    FROM built b
-                    JOIN local_refs lr ON lr.image_key = {key_b}
-                    WHERE b.image_name NOT LIKE '%/%'
-                    UNION
-                    SELECT lr.image_id
-                    FROM deployments d
-                    JOIN local_refs lr ON lr.image_key = {key_d_ref}
-                    WHERE {registry_pull}
-                    UNION
-                    SELECT pi.image_id
-                    FROM pulled_ids pi
-                    JOIN local_ids li ON li.image_id = pi.image_id
-                    JOIN deployments d ON d.id = pi.deployment_id
-                    WHERE {registry_pull}
-                ),
-                image_keys AS (
-                    SELECT lr.image_id, lr.image_key
-                    FROM local_refs lr
-                    JOIN candidate_ids ci ON ci.image_id = lr.image_id
-                ),
-                refs AS (
-                    SELECT ik.image_id, b.deployment_id, ik.image_key AS name_key
-                    FROM built b
-                    JOIN image_keys ik ON ik.image_key = {key_b}
-                    UNION
-                    SELECT ik.image_id, d.id, ik.image_key
-                    FROM deployments d
-                    JOIN image_keys ik ON ik.image_key = {key_d_name}
-                    UNION
-                    SELECT ik.image_id, d.id, ik.image_key
-                    FROM deployments d
-                    JOIN image_keys ik ON ik.image_key = {key_d_ref}
-                    UNION
-                    SELECT pi.image_id, d.id, {key_d_ref}
-                    FROM pulled_ids pi
-                    JOIN candidate_ids ci ON ci.image_id = pi.image_id
-                    JOIN deployments d ON d.id = pi.deployment_id
-                    UNION
-                    SELECT ci.image_id, d.id, NULL
-                    FROM deployments d
-                    JOIN candidate_ids ci ON ci.image_id = {uploaded_id}
-                ),
-                -- Mirrors `LocalImageIndex::removal_names`: an image whose
-                -- removable references match no recorded name is kept, so
-                -- it must not take a slot in the LIMIT window either.
-                removable_images AS (
-                    SELECT DISTINCT r.image_id
-                    FROM refs r
-                    JOIN local_refs lr ON lr.image_id = r.image_id
-                    WHERE (lr.removable_as = 'tag' AND lr.image_key = r.name_key)
-                       OR (lr.removable_as = 'digest' AND {repo_lr} = {repo_r})
-                ),
-                built_keys AS (
-                    SELECT DISTINCT {key_b} AS image_key FROM built b
-                ),
-                live_local_keys AS (
-                    SELECT DISTINCT {key_dci} AS image_key
-                    FROM deployment_containers dci
-                    WHERE dci.node_id IS NULL
-                      AND dci.deleted_at IS NULL
-                ),
-                image_flags AS (
-                    SELECT
-                        ci.image_id,
-                        NOT EXISTS (
-                            SELECT 1
-                            FROM image_keys ik
-                            JOIN built_keys bk ON bk.image_key = ik.image_key
-                            WHERE ik.image_id = ci.image_id
-                        ) AS registry_only,
-                        EXISTS (
-                            SELECT 1
-                            FROM image_keys ik
-                            JOIN live_local_keys lk ON lk.image_key = ik.image_key
-                            WHERE ik.image_id = ci.image_id
-                        ) AS named_by_live_container
-                    FROM candidate_ids ci
-                ),
-                ref_rows AS (
-                    SELECT
-                        r.image_id,
-                        r.name_key,
-                        f.registry_only,
-                        f.named_by_live_container,
-                        d.created_at,
-                        d.created_at < NOW() - (
-                            COALESCE(p.image_retention_hours, $1) * INTERVAL '1 hour'
-                        ) AS expired,
-                        COALESCE(
-                            d.state IN (
-                                'pending', 'creating', 'running',
-                                'in_progress', 'built', 'paused'
-                            ),
-                            TRUE
-                        ) AS in_flight,
-                        {unrecoverable} AS unrecoverable,
-                        EXISTS (
-                            SELECT 1
-                            FROM deployment_containers dcl
-                            WHERE dcl.deployment_id = d.id
-                              AND dcl.node_id IS NULL
-                              AND dcl.deleted_at IS NULL
-                        ) AS has_live_local_container,
-                        EXISTS (
-                            SELECT 1
-                            FROM deployment_containers dcr
-                            WHERE dcr.deployment_id = d.id
-                              AND dcr.node_id IS NOT NULL
-                        ) AS on_remote_node
-                    FROM refs r
-                    JOIN image_flags f ON f.image_id = r.image_id
-                    JOIN deployments d ON d.id = r.deployment_id
-                    JOIN projects p ON p.id = d.project_id
-                )
-                SELECT
-                    image_id,
-                    MIN(created_at) AS oldest_reference,
-                    string_agg(DISTINCT name_key, E'\n') AS named_keys
-                FROM ref_rows
-                WHERE image_id IN (SELECT image_id FROM removable_images)
-                  AND image_id NOT IN (
-                      SELECT jsonb_array_elements_text($5::jsonb)
-                  )
-                GROUP BY image_id
-                HAVING BOOL_AND(expired)
-                   AND NOT BOOL_OR(in_flight)
-                   AND NOT BOOL_OR(unrecoverable)
-                   AND NOT BOOL_OR(has_live_local_container)
-                   AND (BOOL_AND(registry_only) OR NOT BOOL_OR(on_remote_node))
-                   AND NOT BOOL_OR(named_by_live_container)
-                ORDER BY MIN(created_at) ASC
-                LIMIT $2
-                "#,
-            registry_pull = sql_registry_pull(),
-            unrecoverable = sql_unrecoverable_deployment(),
-            key_e = sql_canonical_image_reference("(e ->> 1)"),
-            key_b = sql_canonical_image_reference("b.image_name"),
-            key_d_name = sql_canonical_image_reference("d.image_name"),
-            key_d_ref = sql_canonical_image_reference("d.metadata ->> 'externalImageRef'"),
-            key_dci = sql_canonical_image_reference("dci.image_name"),
-            pulled_id = sql_normalized_image_id("dj.outputs ->> 'image_id'"),
-            uploaded_id = sql_normalized_image_id("d.metadata ->> 'uploadedImageId'"),
-            repo_lr = sql_canonical_key_repository("lr.image_key"),
-            repo_r = sql_canonical_key_repository("r.name_key"),
-        );
-        let rows = self
+
+        // 1. Successful BuildImageJob outputs
+        let built_rows = self
             .db
             .as_ref()
             .query_all(Statement::from_sql_and_values(
-                sea_orm::DatabaseBackend::Postgres,
-                sql,
-                vec![
-                    default_hours.into(),
-                    limit.into(),
-                    build_succeeded.into(),
-                    local_references.into(),
-                    protected_ids.into(),
-                ],
+                sea_orm::DatabaseBackend::Sqlite,
+                "SELECT DISTINCT dj.deployment_id, CAST(json_extract(dj.outputs, '$.image_tag') AS TEXT) AS image_name \
+                 FROM deployment_jobs dj \
+                 WHERE dj.job_type = 'BuildImageJob' \
+                   AND dj.status = $1 \
+                   AND json_extract(dj.outputs, '$.image_tag') IS NOT NULL",
+                vec![build_succeeded.clone().into()],
+            ))
+            .await?;
+        let mut built_by_key: HashMap<String, Vec<i32>> = HashMap::new();
+        let mut built_keys: HashSet<String> = HashSet::new();
+        let mut candidate_ids: HashSet<String> = HashSet::new();
+        for row in built_rows {
+            let deployment_id: i32 = row.try_get("", "deployment_id")?;
+            let image_name: String = row.try_get("", "image_name")?;
+            let key = canonical_image_reference(&image_name);
+            built_keys.insert(key.clone());
+            built_by_key.entry(key.clone()).or_default().push(deployment_id);
+            if !image_name.contains('/') {
+                if let Some(image_id) = index.ids_by_key.get(&key) {
+                    candidate_ids.insert(image_id.clone());
+                }
+            }
+        }
+
+        // 2. Successful PullExternalImageJob image IDs
+        let pulled_rows = self
+            .db
+            .as_ref()
+            .query_all(Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Sqlite,
+                "SELECT DISTINCT dj.deployment_id, CAST(json_extract(dj.outputs, '$.image_id') AS TEXT) AS raw_id \
+                 FROM deployment_jobs dj \
+                 WHERE dj.job_type = 'PullExternalImageJob' \
+                   AND dj.status = $1 \
+                   AND NULLIF(CAST(json_extract(dj.outputs, '$.image_id') AS TEXT), '') IS NOT NULL",
+                vec![build_succeeded.into()],
+            ))
+            .await?;
+        let mut pulled_by_deployment: HashMap<i32, Vec<String>> = HashMap::new();
+        for row in pulled_rows {
+            let deployment_id: i32 = row.try_get("", "deployment_id")?;
+            let raw_id: Option<String> = row.try_get("", "raw_id")?;
+            if let Some(image_id) = normalize_image_id(raw_id.as_deref()) {
+                pulled_by_deployment
+                    .entry(deployment_id)
+                    .or_default()
+                    .push(image_id);
+            }
+        }
+
+        // 3. Live local containers and remote-node deployments
+        let live_local_rows = self
+            .db
+            .as_ref()
+            .query_all(Statement::from_string(
+                sea_orm::DatabaseBackend::Sqlite,
+                "SELECT deployment_id, image_name FROM deployment_containers \
+                 WHERE node_id IS NULL AND deleted_at IS NULL"
+                    .to_string(),
+            ))
+            .await?;
+        let mut live_local_deployments: HashSet<i32> = HashSet::new();
+        let mut live_local_keys: HashSet<String> = HashSet::new();
+        for row in live_local_rows {
+            let deployment_id: i32 = row.try_get("", "deployment_id")?;
+            let image_name: Option<String> = row.try_get("", "image_name")?;
+            live_local_deployments.insert(deployment_id);
+            if let Some(name) = image_name {
+                live_local_keys.insert(canonical_image_reference(&name));
+            }
+        }
+        let remote_rows = self
+            .db
+            .as_ref()
+            .query_all(Statement::from_string(
+                sea_orm::DatabaseBackend::Sqlite,
+                "SELECT DISTINCT deployment_id FROM deployment_containers WHERE node_id IS NOT NULL"
+                    .to_string(),
+            ))
+            .await?;
+        let remote_deployments: HashSet<i32> = remote_rows
+            .into_iter()
+            .map(|row| row.try_get::<i32>("", "deployment_id"))
+            .collect::<Result<_, _>>()?;
+
+        // 4. Deployments joined with projects
+        let dep_rows = self
+            .db
+            .as_ref()
+            .query_all(Statement::from_string(
+                sea_orm::DatabaseBackend::Sqlite,
+                format!(
+                    "SELECT d.id, d.image_name, d.state, d.created_at, \
+                            CAST(json_extract(d.metadata, '$.externalImageRef') AS TEXT) AS ext_ref, \
+                            CAST(json_extract(d.metadata, '$.uploadedImageId') AS TEXT) AS uploaded_id, \
+                            p.image_retention_hours, \
+                            ({registry_pull}) AS is_registry_pull, \
+                            ({unrecoverable}) AS is_unrecoverable \
+                     FROM deployments d \
+                     JOIN projects p ON p.id = d.project_id",
+                    registry_pull = sql_registry_pull(),
+                    unrecoverable = sql_unrecoverable_deployment(),
+                ),
             ))
             .await?;
 
-        let mut oldest_and_names_by_image = HashMap::new();
-        for row in rows {
-            let image_id: String = row.try_get("", "image_id")?;
-            let oldest_reference: chrono::DateTime<chrono::Utc> =
-                row.try_get("", "oldest_reference")?;
-            let named_keys: Option<String> = row.try_get("", "named_keys")?;
-            let named_keys: Vec<String> = named_keys
+        struct DepInfo {
+            created_at: chrono::DateTime<chrono::Utc>,
+            expired: bool,
+            in_flight: bool,
+            unrecoverable: bool,
+            has_live_local_container: bool,
+            on_remote_node: bool,
+            image_name_key: Option<String>,
+            ext_ref_key: Option<String>,
+            uploaded_id: Option<String>,
+        }
+        let mut deps: HashMap<i32, DepInfo> = HashMap::with_capacity(dep_rows.len());
+        for row in dep_rows {
+            let id: i32 = row.try_get("", "id")?;
+            let image_name: Option<String> = row.try_get("", "image_name")?;
+            let state: Option<String> = row.try_get("", "state")?;
+            let created_at: chrono::DateTime<chrono::Utc> = row.try_get("", "created_at")?;
+            let ext_ref: Option<String> = row.try_get("", "ext_ref")?;
+            let uploaded_id: Option<String> = row.try_get("", "uploaded_id")?;
+            let retention_hours: Option<i64> = row.try_get("", "image_retention_hours")?;
+            let is_registry_pull: bool = row.try_get("", "is_registry_pull")?;
+            let is_unrecoverable: bool = row.try_get("", "is_unrecoverable")?;
+
+            let ext_ref_key = ext_ref
                 .as_deref()
-                .unwrap_or_default()
-                .lines()
-                .map(str::to_string)
-                .collect();
-            oldest_and_names_by_image.insert(image_id, (oldest_reference, named_keys));
+                .filter(|s| !s.is_empty())
+                .map(canonical_image_reference);
+            let image_name_key = image_name
+                .as_deref()
+                .filter(|s| !s.is_empty())
+                .map(canonical_image_reference);
+            let uploaded_id = normalize_image_id(uploaded_id.as_deref());
+
+            if is_registry_pull {
+                if let Some(ref key) = ext_ref_key {
+                    if let Some(image_id) = index.ids_by_key.get(key) {
+                        candidate_ids.insert(image_id.clone());
+                    }
+                }
+                if let Some(pulled) = pulled_by_deployment.get(&id) {
+                    for pid in pulled {
+                        if index.images.contains_key(pid) {
+                            candidate_ids.insert(pid.clone());
+                        }
+                    }
+                }
+            }
+
+            let hours = retention_hours.unwrap_or(default_hours);
+            let expired = created_at < now - chrono::Duration::hours(hours);
+            let in_flight = match state.as_deref() {
+                Some("pending" | "creating" | "running" | "in_progress" | "built" | "paused") => {
+                    true
+                }
+                Some(_) => false,
+                None => true,
+            };
+
+            deps.insert(
+                id,
+                DepInfo {
+                    created_at,
+                    expired,
+                    in_flight,
+                    unrecoverable: is_unrecoverable,
+                    has_live_local_container: live_local_deployments.contains(&id),
+                    on_remote_node: remote_deployments.contains(&id),
+                    image_name_key,
+                    ext_ref_key,
+                    uploaded_id,
+                },
+            );
+        }
+
+        // Remove already-protected IDs
+        candidate_ids.retain(|id| !protected.contains(id));
+        if candidate_ids.is_empty() {
+            return Ok(HashMap::new());
+        }
+
+        // Map keys -> candidate image_ids
+        let mut keys_for_image: HashMap<&str, Vec<String>> = HashMap::new();
+        for (key, image_id) in &index.ids_by_key {
+            if candidate_ids.contains(image_id) {
+                keys_for_image
+                    .entry(image_id.as_str())
+                    .or_default()
+                    .push(key.clone());
+            }
+        }
+
+        // Collect refs per candidate image_id: (deployment_id, Option<name_key>)
+        let mut refs_by_image: HashMap<String, Vec<(i32, Option<String>)>> = HashMap::new();
+        for (image_id, keys) in &keys_for_image {
+            let entry = refs_by_image.entry((*image_id).to_string()).or_default();
+            for key in keys {
+                if let Some(dep_ids) = built_by_key.get(key) {
+                    for &dep_id in dep_ids {
+                        entry.push((dep_id, Some(key.clone())));
+                    }
+                }
+            }
+        }
+        for (&dep_id, info) in &deps {
+            if let Some(ref key) = info.image_name_key {
+                if let Some(image_id) = index.ids_by_key.get(key) {
+                    if candidate_ids.contains(image_id) {
+                        refs_by_image
+                            .entry(image_id.clone())
+                            .or_default()
+                            .push((dep_id, Some(key.clone())));
+                    }
+                }
+            }
+            if let Some(ref key) = info.ext_ref_key {
+                if let Some(image_id) = index.ids_by_key.get(key) {
+                    if candidate_ids.contains(image_id) {
+                        refs_by_image
+                            .entry(image_id.clone())
+                            .or_default()
+                            .push((dep_id, Some(key.clone())));
+                    }
+                }
+            }
+            if let Some(pulled) = pulled_by_deployment.get(&dep_id) {
+                for pid in pulled {
+                    if candidate_ids.contains(pid) {
+                        refs_by_image
+                            .entry(pid.clone())
+                            .or_default()
+                            .push((dep_id, info.ext_ref_key.clone()));
+                    }
+                }
+            }
+            if let Some(ref uid) = info.uploaded_id {
+                if candidate_ids.contains(uid) {
+                    refs_by_image
+                        .entry(uid.clone())
+                        .or_default()
+                        .push((dep_id, None));
+                }
+            }
+        }
+
+        let mut eligible: Vec<(String, chrono::DateTime<chrono::Utc>, Vec<String>)> = Vec::new();
+        for (image_id, image_refs) in refs_by_image {
+            if image_refs.is_empty() {
+                continue;
+            }
+            let image_keys = keys_for_image
+                .get(image_id.as_str())
+                .map(Vec::as_slice)
+                .unwrap_or_default();
+            let registry_only = !image_keys.iter().any(|k| built_keys.contains(k));
+            let named_by_live_container = image_keys.iter().any(|k| live_local_keys.contains(k));
+            if named_by_live_container {
+                continue;
+            }
+
+            let mut all_expired = true;
+            let mut any_in_flight = false;
+            let mut any_unrecoverable = false;
+            let mut any_live_local = false;
+            let mut any_remote = false;
+            let mut oldest: Option<chrono::DateTime<chrono::Utc>> = None;
+            let mut named_set: HashSet<String> = HashSet::new();
+
+            for (dep_id, name_key) in image_refs {
+                let Some(dep) = deps.get(&dep_id) else {
+                    continue;
+                };
+                if !dep.expired {
+                    all_expired = false;
+                }
+                any_in_flight |= dep.in_flight;
+                any_unrecoverable |= dep.unrecoverable;
+                any_live_local |= dep.has_live_local_container;
+                any_remote |= dep.on_remote_node;
+                oldest = Some(match oldest {
+                    Some(prev) => prev.min(dep.created_at),
+                    None => dep.created_at,
+                });
+                if let Some(k) = name_key {
+                    named_set.insert(k);
+                }
+            }
+
+            if !all_expired
+                || any_in_flight
+                || any_unrecoverable
+                || any_live_local
+                || (!registry_only && any_remote)
+            {
+                continue;
+            }
+            let named_keys: Vec<String> = named_set.into_iter().collect();
+            if index.removal_names(&image_id, &named_keys).is_empty() {
+                continue;
+            }
+            if let Some(oldest_ref) = oldest {
+                eligible.push((image_id, oldest_ref, named_keys));
+            }
+        }
+
+        eligible.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| a.0.cmp(&b.0)));
+        eligible.truncate(limit);
+
+        let mut oldest_and_names_by_image = HashMap::with_capacity(eligible.len());
+        for (image_id, oldest_ref, named_keys) in eligible {
+            oldest_and_names_by_image.insert(image_id, (oldest_ref, named_keys));
         }
 
         Ok(oldest_and_names_by_image)
     }
 
-    /// Image names among the newest `keep_recent` deployments for each
-    /// project+environment scope, via a window function. Bounded by
-    /// (project, environment) pairs × `keep_recent`, not total deployment
-    /// history.
     async fn recently_protected_image_names(
         &self,
         keep_recent: u64,
     ) -> Result<Vec<String>, sea_orm::DbErr> {
         use sea_orm::{ConnectionTrait, Statement};
 
-        // The image ID the pull recorded is listed too: under a mutable tag
-        // (`app:latest`) the name now points at a newer image than the one
-        // these deployments ran.
         let sql = format!(
             r#"
-                SELECT DISTINCT n.image_name
+                SELECT ranked.image_name, {pulled_id} AS pulled_image_id
                 FROM (
                     SELECT
                         id,
@@ -2036,11 +2092,7 @@ impl DockerCleanupService {
                     FROM deployments
                     WHERE image_name IS NOT NULL
                 ) ranked
-                CROSS JOIN LATERAL (
-                    VALUES (ranked.image_name), ({pulled_id})
-                ) AS n(image_name)
                 WHERE ranked.rn <= $1
-                  AND n.image_name IS NOT NULL
                 "#,
             pulled_id = sql_pulled_image_id("ranked.id"),
         );
@@ -2048,39 +2100,33 @@ impl DockerCleanupService {
             .db
             .as_ref()
             .query_all(Statement::from_sql_and_values(
-                sea_orm::DatabaseBackend::Postgres,
+                sea_orm::DatabaseBackend::Sqlite,
                 sql,
-                // `as i64` would silently wrap a value above i64::MAX negative,
-                // making `rn <= $1` match zero rows and emptying the
-                // rollback-floor protection right before an irreversible
-                // delete — every other error path in this function fails
-                // closed (aborts the run), so this must too.
                 vec![i64::try_from(keep_recent).unwrap_or(i64::MAX).into()],
             ))
             .await?;
 
-        rows.into_iter()
-            .map(|row| row.try_get::<String>("", "image_name"))
-            .collect()
+        let mut names = HashSet::new();
+        for row in rows {
+            if let Some(name) = row.try_get::<Option<String>>("", "image_name")? {
+                names.insert(name);
+            }
+            if let Some(pulled) = row.try_get::<Option<String>>("", "pulled_image_id")? {
+                names.insert(pulled);
+            }
+        }
+        Ok(names.into_iter().collect())
     }
 
-    /// Image names for whatever each environment is currently serving.
-    /// Bounded by environment count via a direct join, not deployment
-    /// history size.
     async fn actively_served_image_names(&self) -> Result<Vec<String>, sea_orm::DbErr> {
         use sea_orm::{ConnectionTrait, Statement};
 
-        // With the image ID its pull recorded, as for the rollback floor.
         let sql = format!(
             r#"
-                SELECT DISTINCT n.image_name
+                SELECT d.image_name, {pulled_id} AS pulled_image_id
                 FROM environments e
                 JOIN deployments d ON d.id = e.current_deployment_id
-                CROSS JOIN LATERAL (
-                    VALUES (d.image_name), ({pulled_id})
-                ) AS n(image_name)
                 WHERE e.current_deployment_id IS NOT NULL
-                  AND n.image_name IS NOT NULL
                 "#,
             pulled_id = sql_pulled_image_id("d.id"),
         );
@@ -2088,80 +2134,65 @@ impl DockerCleanupService {
             .db
             .as_ref()
             .query_all(Statement::from_string(
-                sea_orm::DatabaseBackend::Postgres,
+                sea_orm::DatabaseBackend::Sqlite,
                 sql,
             ))
             .await?;
 
-        rows.into_iter()
-            .map(|row| row.try_get::<String>("", "image_name"))
-            .collect()
+        let mut names = HashSet::new();
+        for row in rows {
+            if let Some(name) = row.try_get::<Option<String>>("", "image_name")? {
+                names.insert(name);
+            }
+            if let Some(pulled) = row.try_get::<Option<String>>("", "pulled_image_id")? {
+                names.insert(pulled);
+            }
+        }
+        Ok(names.into_iter().collect())
     }
 
-    /// Image names that must never be pruned because nothing can produce them
-    /// again ([`sql_unrecoverable_deployment`]): uploads, claimed local
-    /// images, external images known only by ID, and builds of non-git
-    /// projects. A registry image deployment is *not* listed: it can be
-    /// pulled again.
-    ///
-    /// Matched on the deployment's own provenance rather than on the tag text,
-    /// because the upload endpoint lets the caller supply an arbitrary `tag`.
-    /// Both the recorded `image_name` and the external image reference are
-    /// listed, since a failed upload deployment never writes `image_name`
-    /// while its image is still on disk.
-    ///
-    /// `source_type <> 'git'` is deliberately broader than strictly necessary:
-    /// a `Manual`-source project (`SourceType::Manual`, "accepts any
-    /// deployment method") *can* deploy from a rebuildable git-built image,
-    /// but the project row doesn't distinguish that case from a genuinely
-    /// unrebuildable one, so every non-registry image from a non-`Git`
-    /// project is protected. This costs disk on `Manual` projects that happen
-    /// to be rebuildable; the alternative — trying to infer rebuildability
-    /// from something other than the source_type column — risks a false
-    /// negative that permanently deletes an image with no way back.
-    /// Over-retention is the safe direction here; under-retention is not.
     async fn unrecoverable_image_names(&self) -> Result<Vec<String>, sea_orm::DbErr> {
         use sea_orm::{ConnectionTrait, Statement};
 
-        // No user input is interpolated — this is a fixed predicate over JSON
-        // columns that Sea-ORM's query builder cannot express directly.
         let sql = format!(
             r#"
-                SELECT DISTINCT n.image_name
+                SELECT
+                    d.image_name,
+                    NULLIF(CAST(json_extract(d.metadata, '$.externalImageRef') AS TEXT), '') AS ext_ref,
+                    {uploaded_id} AS uploaded_id
                 FROM deployments d
                 JOIN projects p ON p.id = d.project_id
-                CROSS JOIN LATERAL (
-                    VALUES
-                        (d.image_name),
-                        (NULLIF(d.metadata ->> 'externalImageRef', '')),
-                        ({uploaded_id})
-                ) AS n(image_name)
-                WHERE n.image_name IS NOT NULL
-                  AND {unrecoverable}
+                WHERE {unrecoverable}
                 "#,
             unrecoverable = sql_unrecoverable_deployment(),
-            uploaded_id = sql_normalized_image_id("d.metadata ->> 'uploadedImageId'"),
+            uploaded_id = sql_normalized_image_id(
+                "CAST(json_extract(d.metadata, '$.uploadedImageId') AS TEXT)"
+            ),
         );
         let rows = self
             .db
             .as_ref()
             .query_all(Statement::from_string(
-                sea_orm::DatabaseBackend::Postgres,
+                sea_orm::DatabaseBackend::Sqlite,
                 sql,
             ))
             .await?;
 
-        rows.into_iter()
-            .map(|row| row.try_get::<String>("", "image_name"))
-            .collect()
+        let mut names = HashSet::new();
+        for row in rows {
+            if let Some(name) = row.try_get::<Option<String>>("", "image_name")? {
+                names.insert(name);
+            }
+            if let Some(ext) = row.try_get::<Option<String>>("", "ext_ref")? {
+                names.insert(ext);
+            }
+            if let Some(up) = row.try_get::<Option<String>>("", "uploaded_id")? {
+                names.insert(up);
+            }
+        }
+        Ok(names.into_iter().collect())
     }
 
-    /// Image names whose deployment containers are recorded against a worker
-    /// node rather than the control plane, unless the image is purely a
-    /// registry pull: the control plane's copy of a built image is what a
-    /// rollback on that worker streams from, while a registry image is pulled
-    /// by the worker itself. A name any build recorded stays protected, even
-    /// if a registry deployment also used it.
     async fn remote_node_image_names(&self) -> Result<Vec<String>, sea_orm::DbErr> {
         use sea_orm::{ConnectionTrait, Statement};
 
@@ -2177,12 +2208,12 @@ impl DockerCleanupService {
                           SELECT 1
                           FROM deployment_jobs dj
                           WHERE dj.job_type = 'BuildImageJob'
-                            AND dj.outputs ->> 'image_tag' = od.image_name
+                            AND CAST(json_extract(dj.outputs, '$.image_tag') AS TEXT) = od.image_name
                       )
                       OR NOT EXISTS (
                           SELECT 1
                           FROM deployments d
-                          WHERE d.metadata ->> 'externalImageRef' = od.image_name
+                          WHERE CAST(json_extract(d.metadata, '$.externalImageRef') AS TEXT) = od.image_name
                             AND {registry_pull}
                       )
                   )
@@ -2193,7 +2224,7 @@ impl DockerCleanupService {
             .db
             .as_ref()
             .query_all(Statement::from_string(
-                sea_orm::DatabaseBackend::Postgres,
+                sea_orm::DatabaseBackend::Sqlite,
                 sql,
             ))
             .await?;
@@ -2285,7 +2316,7 @@ impl DockerCleanupService {
             .db
             .as_ref()
             .execute(sea_orm::Statement::from_sql_and_values(
-                sea_orm::DatabaseBackend::Postgres,
+                sea_orm::DatabaseBackend::Sqlite,
                 "DELETE FROM static_asset_cache WHERE created_at < $1",
                 [cutoff.into()],
             ))

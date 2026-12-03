@@ -395,14 +395,71 @@ pub trait ProxyShutdownSignal: Send + Sync {
     fn wait_for_signal(&self) -> Pin<Box<dyn Future<Output = ()> + Send>>;
 }
 
-/// Bridge between our custom trait and Pingora's ShutdownSignalWatch
+/// Coordinates graceful draining of the background [`ProxyLogBatchWriter`]
+/// thread before the embedded Turso WAL is truncated during shutdown.
+struct ProxyLogWriterShutdown {
+    shutdown_tx: tokio::sync::watch::Sender<bool>,
+    handle: std::sync::Mutex<Option<std::thread::JoinHandle<()>>>,
+}
+
+impl ProxyLogWriterShutdown {
+    fn new(
+        shutdown_tx: tokio::sync::watch::Sender<bool>,
+        handle: std::thread::JoinHandle<()>,
+    ) -> Self {
+        Self {
+            shutdown_tx,
+            handle: std::sync::Mutex::new(Some(handle)),
+        }
+    }
+
+    async fn drain_and_join(&self) {
+        let _ = self.shutdown_tx.send(true);
+        let handle = match self.handle.lock() {
+            Ok(mut guard) => guard.take(),
+            Err(poisoned) => poisoned.into_inner().take(),
+        };
+        let Some(handle) = handle else {
+            return;
+        };
+        let join_fut = tokio::task::spawn_blocking(move || {
+            if let Err(err) = handle.join() {
+                tracing::warn!(
+                    "Proxy log batch writer thread panicked during shutdown: {:?}",
+                    err
+                );
+            }
+        });
+        if tokio::time::timeout(Duration::from_secs(3), join_fut)
+            .await
+            .is_err()
+        {
+            tracing::warn!("Timed out waiting 3s for proxy log batch writer to drain");
+        }
+    }
+}
+
+/// Bridge between our custom trait and Pingora's ShutdownSignalWatch.
+/// Drains the proxy log batch writer first, then flushes and truncates the
+/// embedded Turso WAL to 0 bytes before returning `FastShutdown` so
+/// `webcasa.db-wal` is always cleanly checkpointed on SIGTERM.
 struct ShutdownSignalBridge {
     signal: Box<dyn ProxyShutdownSignal>,
+    db: Arc<DbConnection>,
+    writer_shutdown: Arc<ProxyLogWriterShutdown>,
 }
 
 impl ShutdownSignalBridge {
-    fn new(signal: Box<dyn ProxyShutdownSignal>) -> Self {
-        Self { signal }
+    fn new(
+        signal: Box<dyn ProxyShutdownSignal>,
+        db: Arc<DbConnection>,
+        writer_shutdown: Arc<ProxyLogWriterShutdown>,
+    ) -> Self {
+        Self {
+            signal,
+            db,
+            writer_shutdown,
+        }
     }
 }
 
@@ -410,6 +467,12 @@ impl ShutdownSignalBridge {
 impl pingora::server::ShutdownSignalWatch for ShutdownSignalBridge {
     async fn recv(&self) -> pingora::server::ShutdownSignal {
         self.signal.wait_for_signal().await;
+        info!("Shutdown signal received; draining proxy log batch writer before WAL checkpoint");
+        self.writer_shutdown.drain_and_join().await;
+        info!("Flushing and truncating embedded Turso WAL");
+        if let Err(error) = temps_database::shutdown_database(self.db.as_ref()).await {
+            tracing::warn!(%error, "Failed to flush embedded Turso WAL during shutdown");
+        }
         pingora::server::ShutdownSignal::FastShutdown
     }
 }
@@ -565,8 +628,9 @@ pub fn setup_proxy_server(
     // Get services from plugin registry
     let config_service = context.require_service::<temps_config::ConfigService>();
 
-    // Select the proxy-log storage backend (TimescaleDB).
-    let proxy_log_storage = crate::storage::build_proxy_log_storage(db.clone());
+    // Select the proxy-log storage backend (embedded Turso + daily JSONL under data_dir).
+    let proxy_log_storage =
+        crate::storage::build_proxy_log_storage_with_data_dir(db.clone(), &config.data_dir);
 
     // One counter set shared by the batch writer (log write retries/drops) and
     // the load balancer (request counters), so the metrics sampler persists
@@ -579,7 +643,10 @@ pub fn setup_proxy_server(
             db.clone(),
             proxy_log_storage,
         );
-    let proxy_log_writer = proxy_log_writer.with_metrics(proxy_metrics.clone());
+    let (writer_shutdown_tx, writer_shutdown_rx) = tokio::sync::watch::channel(false);
+    let proxy_log_writer = proxy_log_writer
+        .with_metrics(proxy_metrics.clone())
+        .with_shutdown(writer_shutdown_rx);
     let proxy_log_handle = proxy_log_handle.with_metrics(proxy_metrics.clone());
 
     // Spawn the batch writer background task. The runtime is built here so a
@@ -593,9 +660,16 @@ pub fn setup_proxy_server(
                 e
             )
         })?;
-    std::thread::spawn(move || {
-        rt.block_on(proxy_log_writer.run());
-    });
+    let writer_thread = std::thread::Builder::new()
+        .name("proxy-log-writer".to_string())
+        .spawn(move || {
+            rt.block_on(proxy_log_writer.run());
+        })
+        .map_err(|e| anyhow::anyhow!("Failed to spawn proxy log batch writer thread: {}", e))?;
+    let writer_shutdown = Arc::new(ProxyLogWriterShutdown::new(
+        writer_shutdown_tx,
+        writer_thread,
+    ));
 
     let ip_access_control_service = Arc::new(
         crate::service::ip_access_control_service::IpAccessControlService::new(db.clone()),
@@ -923,6 +997,13 @@ pub fn setup_proxy_server(
     debug!("TCP connection filter configured for early IP blocking");
 
     server.add_service(proxy_service);
+    server.add_service(pingora_core::services::background::background_service(
+        "turso-wal-shutdown",
+        TursoShutdownService {
+            db: db.clone(),
+            writer_shutdown: writer_shutdown.clone(),
+        },
+    ));
 
     info!("Starting proxy server on {}", proxy_config.address);
     if let Some(ref tls_addr) = proxy_config.tls_address {
@@ -930,11 +1011,34 @@ pub fn setup_proxy_server(
     }
 
     let run_args = RunArgs {
-        shutdown_signal: Box::new(ShutdownSignalBridge::new(shutdown_signal)),
+        shutdown_signal: Box::new(ShutdownSignalBridge::new(
+            shutdown_signal,
+            db.clone(),
+            writer_shutdown,
+        )),
     };
     server.run(run_args);
 
     Ok(())
+}
+
+/// Pingora background service that waits for Pingora's graceful shutdown signal
+/// and flushes/truncates the embedded Turso WAL to 0 bytes before the process exits.
+struct TursoShutdownService {
+    db: Arc<DbConnection>,
+    writer_shutdown: Arc<ProxyLogWriterShutdown>,
+}
+
+#[async_trait]
+impl pingora_core::services::background::BackgroundService for TursoShutdownService {
+    async fn start(&self, mut shutdown: pingora_core::server::ShutdownWatch) {
+        let _ = shutdown.changed().await;
+        self.writer_shutdown.drain_and_join().await;
+        info!("Pingora shutdown received; flushing and truncating embedded Turso WAL");
+        if let Err(error) = temps_database::shutdown_database(self.db.as_ref()).await {
+            tracing::warn!(%error, "Failed to flush embedded Turso WAL during Pingora shutdown");
+        }
+    }
 }
 
 /// Bind every configured proxy listener address, holding all of them open
@@ -1126,8 +1230,9 @@ pub fn create_proxy_service(
     // Get services from plugin registry
     let config_service = context.require_service::<temps_config::ConfigService>();
 
-    // Select the proxy-log storage backend (TimescaleDB).
-    let proxy_log_storage = crate::storage::build_proxy_log_storage(db.clone());
+    // Select the proxy-log storage backend (embedded Turso + daily JSONL under data_dir).
+    let proxy_log_storage =
+        crate::storage::build_proxy_log_storage_with_data_dir(db.clone(), &config.data_dir);
 
     // One counter set shared by the batch writer (log write retries/drops) and
     // the load balancer (request counters), so the metrics sampler persists
@@ -1154,9 +1259,12 @@ pub fn create_proxy_service(
                 e
             )
         })?;
-    std::thread::spawn(move || {
-        rt.block_on(proxy_log_writer.run());
-    });
+    std::thread::Builder::new()
+        .name("proxy-log-writer".to_string())
+        .spawn(move || {
+            rt.block_on(proxy_log_writer.run());
+        })
+        .map_err(|e| anyhow::anyhow!("Failed to spawn proxy log batch writer thread: {}", e))?;
 
     let ip_access_control_service = Arc::new(
         crate::service::ip_access_control_service::IpAccessControlService::new(db.clone()),
@@ -1219,6 +1327,7 @@ pub fn create_proxy_service(
 #[cfg(test)]
 mod plugin_setup_runtime_tests {
     use super::*;
+    use sea_orm::{ConnectionTrait, DatabaseBackend, Statement};
 
     #[test]
     fn a_connection_opened_during_setup_stays_usable_afterwards() {
@@ -1227,33 +1336,27 @@ mod plugin_setup_runtime_tests {
             .build()
             .unwrap();
         let _context = other_runtime.enter();
-        let database = match other_runtime.block_on(temps_test_utils::TestDatabase::new()) {
-            Ok(database) => database,
-            Err(error)
-                if temps_test_utils::is_container_runtime_unavailable(&error.to_string()) =>
-            {
-                eprintln!("Skipping plugin setup runtime test: Docker unavailable: {error}");
-                return;
-            }
-            Err(error) => panic!("plugin setup runtime test database failed: {error}"),
-        };
-        // One connection, so the acquire below must get the one setup opened.
-        let pool = sqlx::postgres::PgPoolOptions::new()
-            .max_connections(1)
-            .acquire_timeout(Duration::from_secs(3))
-            .connect_lazy(&database.database_url)
-            .unwrap();
+        let db = other_runtime
+            .block_on(temps_database::connect_without_migrations(":memory:"))
+            .expect("open in-memory Turso");
 
-        let setup_pool = pool.clone();
+        let setup_db = db.clone();
         block_on_refresh_runtime(async move {
-            drop(setup_pool.acquire().await.unwrap());
-            // Gives the connection time to go back into the pool.
-            tokio::time::sleep(Duration::from_millis(300)).await;
+            setup_db
+                .query_one(Statement::from_string(
+                    DatabaseBackend::Sqlite,
+                    "SELECT 1 AS ok".to_string(),
+                ))
+                .await
+                .expect("query inside refresh runtime");
         })
         .unwrap();
 
         other_runtime
-            .block_on(pool.acquire())
+            .block_on(db.query_one(Statement::from_string(
+                DatabaseBackend::Sqlite,
+                "SELECT 1 AS ok".to_string(),
+            )))
             .expect("a connection opened during setup must stay usable");
     }
 }

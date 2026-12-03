@@ -212,17 +212,17 @@ impl IngestSetupService {
         // credential checks. A credential bound to a soft-deleted environment
         // is rejected by the ingest routes, so it does not count here either.
         let row = IngestSetupRow::find_by_statement(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
+            DatabaseBackend::Sqlite,
             r#"
             SELECT p.slug,
-                   ($2::int IS NULL OR EXISTS (
+                   ($2 IS NULL OR EXISTS (
                        SELECT 1 FROM environments e
                        WHERE e.id = $2 AND e.project_id = p.id AND e.deleted_at IS NULL
                    )) AS environment_found,
                    EXISTS (
                        SELECT 1 FROM analytics_ingest_keys k
                        WHERE k.project_id = p.id AND k.is_active AND k.revoked_at IS NULL
-                         AND ($2::int IS NULL OR k.environment_id IS NULL OR k.environment_id = $2)
+                         AND ($2 IS NULL OR k.environment_id IS NULL OR k.environment_id = $2)
                          AND (k.environment_id IS NULL OR EXISTS (
                              SELECT 1 FROM environments ke
                              WHERE ke.id = k.environment_id AND ke.deleted_at IS NULL
@@ -231,7 +231,7 @@ impl IngestSetupService {
                    EXISTS (
                        SELECT 1 FROM project_dsns d
                        WHERE d.project_id = p.id AND d.is_active
-                         AND ($2::int IS NULL OR d.environment_id IS NULL OR d.environment_id = $2)
+                         AND ($2 IS NULL OR d.environment_id IS NULL OR d.environment_id = $2)
                          AND (d.environment_id IS NULL OR EXISTS (
                              SELECT 1 FROM environments de
                              WHERE de.id = d.environment_id AND de.deleted_at IS NULL

@@ -859,8 +859,8 @@ impl InstallationMode {
 pub async fn installation_mode(db: &DbConnection) -> Result<InstallationMode, ConfigServiceError> {
     let table = db
         .query_one(Statement::from_string(
-            DatabaseBackend::Postgres,
-            "SELECT to_regclass('stateless_control_plane') IS NOT NULL AS present".to_string(),
+            DatabaseBackend::Sqlite,
+            "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'stateless_control_plane') AS present".to_string(),
         ))
         .await
         .map_err(|source| ConfigServiceError::InstallationModeDatabase {
@@ -881,7 +881,7 @@ pub async fn installation_mode(db: &DbConnection) -> Result<InstallationMode, Co
 
     let identity = db
         .query_one(Statement::from_string(
-            DatabaseBackend::Postgres,
+            DatabaseBackend::Sqlite,
             "SELECT EXISTS (SELECT 1 FROM stateless_control_plane WHERE id = 1) AS present"
                 .to_string(),
         ))
@@ -1299,7 +1299,12 @@ impl ConfigService {
     pub fn get_database_backend(&self) -> DatabaseBackend {
         let database_url = &self.config.database_url;
 
-        if database_url.starts_with("sqlite://") || database_url.starts_with("sqlite:") {
+        if database_url.starts_with("turso://")
+            || database_url.starts_with("turso:")
+            || database_url.starts_with("sqlite://")
+            || database_url.starts_with("sqlite:")
+            || database_url == ":memory:"
+        {
             DatabaseBackend::Sqlite
         } else if database_url.starts_with("postgres://")
             || database_url.starts_with("postgresql://")
@@ -2353,6 +2358,7 @@ WHERE proc_name IN ('policy_compression', 'policy_retention')
         {
             self.invalidate_settings_cache().await;
         }
+        temps_database::notify_channel("settings_change", "");
 
         Ok(result)
     }
@@ -2426,85 +2432,32 @@ WHERE proc_name IN ('policy_compression', 'policy_retention')
                 }
             };
             let listen = async move {
-                use sqlx::postgres::{PgListener, PgPool};
+                let _ = database_url;
+                let mut rx = temps_database::control_plane_events().subscribe();
+                info!("Started listening for in-process settings_change events");
 
-                // Establish the initial connection + subscription. A failure here is
-                // non-fatal: the cache TTL still expires settings within 5s.
-                let pool = match PgPool::connect(&database_url).await {
-                    Ok(pool) => pool,
-                    Err(e) => {
-                        warn!(
-                            "settings_change listener: failed to connect to Postgres ({}); \
-                         falling back to {}s cache TTL only",
-                            e,
-                            SETTINGS_CACHE_TTL.as_secs()
-                        );
-                        return;
-                    }
-                };
-
-                let mut pg_listener = match PgListener::connect_with(&pool).await {
-                    Ok(listener) => listener,
-                    Err(e) => {
-                        warn!(
-                            "settings_change listener: failed to create PgListener ({}); \
-                         falling back to {}s cache TTL only",
-                            e,
-                            SETTINGS_CACHE_TTL.as_secs()
-                        );
-                        return;
-                    }
-                };
-
-                if let Err(e) = pg_listener.listen("settings_change").await {
-                    warn!(
-                        "settings_change listener: failed to subscribe ({}); \
-                     falling back to {}s cache TTL only",
-                        e,
-                        SETTINGS_CACHE_TTL.as_secs()
-                    );
-                    return;
-                }
-                info!("Started listening for settings_change events");
-
-                // Pure event-driven loop: invalidate on each NOTIFY. After a
-                // listener error we reconnect, re-subscribe, and invalidate once to
-                // catch any change missed during the gap.
                 loop {
-                    match pg_listener.recv().await {
-                        Ok(_notification) => {
-                            let Some(service) = service.upgrade() else {
-                                return;
-                            };
-                            service.invalidate_settings_cache().await;
-                        }
-                        Err(e) => {
-                            warn!("Error receiving settings_change notification: {}", e);
-
-                            // Back off, then attempt to reconnect.
-                            tokio::time::sleep(tokio::time::Duration::from_secs(5)).await;
-
-                            match PgListener::connect_with(&pool).await {
-                                Ok(mut new_listener) => {
-                                    if let Err(e) = new_listener.listen("settings_change").await {
-                                        warn!("Failed to re-subscribe to settings_change: {}", e);
-                                    } else {
-                                        pg_listener = new_listener;
-                                        info!("Reconnected to settings_change listener");
-                                    }
-                                }
-                                Err(e) => {
-                                    warn!("Failed to reconnect settings_change listener: {}", e);
-                                }
+                    match rx.recv().await {
+                        Ok(notification) => {
+                            if notification.channel != "settings_change" {
+                                continue;
                             }
-
-                            // Recovery: invalidate so a NOTIFY missed during the gap
-                            // can't leave the cache holding stale settings.
                             let Some(service) = service.upgrade() else {
                                 return;
                             };
                             service.invalidate_settings_cache().await;
                         }
+                        Err(tokio::sync::broadcast::error::RecvError::Lagged(skipped)) => {
+                            debug!(
+                                skipped,
+                                "settings_change listener lagged; reloading settings snapshot"
+                            );
+                            let Some(service) = service.upgrade() else {
+                                return;
+                            };
+                            service.invalidate_settings_cache().await;
+                        }
+                        Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
                     }
                 }
             };

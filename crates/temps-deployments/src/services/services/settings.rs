@@ -29,7 +29,7 @@ impl DeploymentService {
             .db
             .as_ref()
             .execute(sea_orm::Statement::from_string(
-                sea_orm::DatabaseBackend::Postgres,
+                sea_orm::DatabaseBackend::Sqlite,
                 sql,
             ))
             .await?;

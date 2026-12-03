@@ -88,7 +88,8 @@ impl ProjectService {
             )))?;
 
         if locked.name.to_lowercase() != new_name.to_lowercase() {
-            self.lock_project_name_available(txn, new_name, Some(project_id))
+            let _name_lock = self
+                .lock_project_name_available(txn, new_name, Some(project_id))
                 .await?;
         }
         Ok(if locked.name == new_name {
@@ -144,15 +145,20 @@ impl ProjectService {
         };
         // Legacy duplicate display names must not block unrelated edits or
         // recasing. Only a new normalized name claims the shared namespace.
-        if changing_name {
-            if let Err(error) = self
+        let _name_lock = if changing_name {
+            match self
                 .lock_project_name_available(&txn, &name, if inserting { None } else { id })
                 .await
             {
-                txn.rollback().await?;
-                return Err(error);
+                Ok(lock) => Some(lock),
+                Err(error) => {
+                    txn.rollback().await?;
+                    return Err(error);
+                }
             }
-        }
+        } else {
+            None
+        };
         let result = if inserting {
             active.insert(&txn).await
         } else {
@@ -176,14 +182,13 @@ impl ProjectService {
         txn: &DatabaseTransaction,
         name: &str,
         exclude: Option<i32>,
-    ) -> Result<(), ProjectError> {
+    ) -> Result<tokio::sync::OwnedMutexGuard<()>, ProjectError> {
         use sea_orm::sea_query::{Expr, Func};
-        txn.query_one(Statement::from_sql_and_values(
-            sea_orm::DatabaseBackend::Postgres,
-            "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
-            [format!("temps-project-name:{}", name.to_lowercase()).into()],
+        let lock = temps_database::acquire_named_lock(&format!(
+            "temps-project-name:{}",
+            name.to_lowercase()
         ))
-        .await?;
+        .await;
         let mut query = projects::Entity::find()
             .filter(projects::Column::IsDeleted.eq(false))
             .filter(
@@ -197,7 +202,7 @@ impl ProjectService {
                 name: name.to_string(),
             });
         }
-        Ok(())
+        Ok(lock)
     }
 
     pub(super) async fn ensure_project_name_available(

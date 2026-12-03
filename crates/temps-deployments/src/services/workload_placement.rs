@@ -649,9 +649,13 @@ struct LoadRow {
 /// column is `json`, hence the `jsonb` cast for `jsonb_typeof`.
 fn snapshot_amount_sql(key: &str) -> String {
     format!(
-        "(CASE WHEN jsonb_typeof(d.deployment_config::jsonb -> '{key}') = 'number' \
-              THEN NULLIF(GREATEST((d.deployment_config::jsonb ->> '{key}')::numeric, 0), 0) END)"
+        "(CASE WHEN json_type(d.deployment_config, '$.{key}') IN ('integer', 'real') \
+              THEN NULLIF(MAX(CAST(json_extract(d.deployment_config, '$.{key}') AS REAL), 0), 0) END)"
     )
+}
+
+fn sql_ceil_nonneg(expr: &str) -> String {
+    format!("(CAST(({expr}) AS INTEGER) + (({expr}) > CAST(({expr}) AS INTEGER)))")
 }
 
 /// What the deployment containers on each node reserve, per node: the
@@ -662,20 +666,23 @@ fn snapshot_amount_sql(key: &str) -> String {
 fn container_load_sql() -> String {
     // The snapshot stores CPU in microcores (1_000_000 = 1 core) and memory
     // in MB, as the deploy job reads them.
+    let cpu_req = snapshot_amount_sql("cpuRequest");
+    let cpu_lim = snapshot_amount_sql("cpuLimit");
     format!(
         "SELECT COALESCE(dc.node_id, 0) AS node_id, COUNT(*) AS instances, \
-                CAST(SUM(COALESCE(CEIL({cpu_request} / 1000), \
-                                  CEIL(dc.cpu_limit_cores * 1000), \
-                                  CEIL({cpu_limit} / 1000), \
-                                  $1)) AS BIGINT) AS cpu_millis, \
-                CAST(SUM(COALESCE({memory_request}, {memory_limit}, $2)) AS BIGINT) AS memory_mb \
+                CAST(SUM(COALESCE({cpu_req_ceil}, \
+                                  {cpu_cores_ceil}, \
+                                  {cpu_lim_ceil}, \
+                                  $1)) AS INTEGER) AS cpu_millis, \
+                CAST(SUM(COALESCE({memory_request}, {memory_limit}, $2)) AS INTEGER) AS memory_mb \
            FROM deployment_containers dc \
            LEFT JOIN deployments d ON d.id = dc.deployment_id \
           WHERE dc.deleted_at IS NULL \
             AND (dc.status IS NULL OR dc.status NOT IN ('exited', 'stopped', 'failed', 'cancelled')) \
           GROUP BY 1",
-        cpu_request = snapshot_amount_sql("cpuRequest"),
-        cpu_limit = snapshot_amount_sql("cpuLimit"),
+        cpu_req_ceil = sql_ceil_nonneg(&format!("{cpu_req} / 1000.0")),
+        cpu_cores_ceil = sql_ceil_nonneg("dc.cpu_limit_cores * 1000.0"),
+        cpu_lim_ceil = sql_ceil_nonneg(&format!("{cpu_lim} / 1000.0")),
         memory_request = snapshot_amount_sql("memoryRequest"),
         memory_limit = snapshot_amount_sql("memoryLimit"),
     )
@@ -785,7 +792,7 @@ impl WorkloadPlacementService {
         let default =
             temps_workload_plane::scheduler::kind_default_reservation(WorkloadKind::Deployment);
         let rows = LoadRow::find_by_statement(Statement::from_sql_and_values(
-            DbBackend::Postgres,
+            DbBackend::Sqlite,
             container_load_sql(),
             vec![
                 (default.cpu_millis as i64).into(),

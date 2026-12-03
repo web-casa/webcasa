@@ -27,17 +27,17 @@ async fn purge_stale_instantiation_secrets(
     retention: std::time::Duration,
 ) {
     use sea_orm::ConnectionTrait;
-    let interval_secs = retention.as_secs();
+    let now = chrono::Utc::now();
+    let cutoff = now - chrono::Duration::seconds(retention.as_secs() as i64);
     match db
-        .execute(sea_orm::Statement::from_string(
-            sea_orm::DatabaseBackend::Postgres,
-            format!(
-                "UPDATE template_instantiations \
-                 SET secrets = NULL, updated_at = NOW() \
-                 WHERE secrets IS NOT NULL \
-                   AND status NOT IN ('pending', 'running') \
-                   AND updated_at < NOW() - INTERVAL '{interval_secs} seconds'"
-            ),
+        .execute(sea_orm::Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Sqlite,
+            "UPDATE template_instantiations \
+             SET secrets = NULL, updated_at = $1 \
+             WHERE secrets IS NOT NULL \
+               AND status NOT IN ('pending', 'running') \
+               AND updated_at < $2",
+            [now.into(), cutoff.into()],
         ))
         .await
     {

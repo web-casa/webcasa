@@ -870,11 +870,11 @@ impl ProjectGroupService {
         // placements cannot both read the same maximum.
         let rows = conn
             .query_all(sea_orm::Statement::from_sql_and_values(
-                sea_orm::DatabaseBackend::Postgres,
+                sea_orm::DatabaseBackend::Sqlite,
                 "INSERT INTO project_group_members \
                      (project_id, group_id, position, inherits_repository, added_at) \
                  VALUES ($1, $2, \
-                     COALESCE($3::int, (SELECT COALESCE(MAX(position) + 1, 0) \
+                     COALESCE($3, (SELECT COALESCE(MAX(position) + 1, 0) \
                                           FROM project_group_members WHERE group_id = $2)), \
                      FALSE, $4) \
                  ON CONFLICT (project_id) DO UPDATE SET \

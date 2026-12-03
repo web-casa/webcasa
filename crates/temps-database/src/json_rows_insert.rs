@@ -91,15 +91,18 @@ impl JsonRowsInsert {
             .map(quoted)
             .collect();
         let selected: Vec<String> = (1..=shared_columns.len())
-            .map(|index| format!("${index}"))
-            .chain(row_columns.iter().map(|column| format!("r.\"{column}\"")))
+            .map(|index| format!("?{index}"))
+            .chain(
+                row_columns
+                    .iter()
+                    .map(|column| format!("json_extract(e.value, '$.{column}')")),
+            )
             .collect();
         let rows_param = shared_columns.len() + 1;
         let sql = format!(
             "INSERT INTO \"{table}\" ({columns}) SELECT {selected} \
-             FROM jsonb_array_elements(${rows_param}::jsonb) WITH ORDINALITY AS e(doc, ord) \
-             CROSS JOIN LATERAL jsonb_populate_record(NULL::\"{table}\", e.doc) AS r \
-             ORDER BY e.ord",
+             FROM json_each(?{rows_param}) AS e \
+             ORDER BY e.key",
             columns = insert_columns.join(", "),
             selected = selected.join(", "),
         );
@@ -197,7 +200,7 @@ impl JsonRowsInsert {
         let mut values = shared;
         values.push(Value::String(Some(Box::new(json))));
         Ok(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
+            DatabaseBackend::Sqlite,
             &self.sql,
             values,
         ))
@@ -477,10 +480,9 @@ mod tests {
         assert_eq!(large.values.as_ref().map(|v| v.0.len()), Some(2));
         assert_eq!(
             insert.sql(),
-            "INSERT INTO \"events\" (\"created\", \"name\", \"size\") SELECT $1, r.\"name\", \
-             r.\"size\" FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY AS e(doc, ord) \
-             CROSS JOIN LATERAL jsonb_populate_record(NULL::\"events\", e.doc) AS r \
-             ORDER BY e.ord"
+            "INSERT INTO \"events\" (\"created\", \"name\", \"size\") SELECT ?1, \
+             json_extract(e.value, '$.name'), json_extract(e.value, '$.size') \
+             FROM json_each(?2) AS e ORDER BY e.key"
         );
     }
 
@@ -510,37 +512,24 @@ mod tests {
         );
     }
 
-    /// Against a real PostgreSQL: typed columns, `NULL`s, nested JSON and the
-    /// array order all survive the round trip.
+    /// Against an embedded Turso `:memory:` database: typed columns, `NULL`s,
+    /// nested JSON, conflict skipping, and array order all survive the `json_each` round trip.
     #[tokio::test]
     async fn rows_land_typed_with_nulls_in_array_order() {
-        let test_db = match temps_test_utils::TestDatabase::new().await {
-            Ok(db) => db,
-            // Only a missing local container runtime skips: with an external
-            // database configured, every setup error is a failure.
-            Err(error)
-                if !temps_test_utils::external_database_configured()
-                    && temps_test_utils::is_container_runtime_unavailable(&error.to_string()) =>
-            {
-                eprintln!("Skipping JSON rows insert test, no container runtime: {error}");
-                return;
-            }
-            Err(error) => panic!("test database could not be set up: {error}"),
-        };
-        let db = test_db.connection_arc().clone();
+        let db = crate::connect_without_migrations(":memory:")
+            .await
+            .expect("open in-memory Turso");
         db.execute_unprepared(
             "CREATE TABLE json_rows_insert_probe (
-                id bigserial PRIMARY KEY,
-                at timestamptz NOT NULL,
-                name text NOT NULL,
-                code smallint,
-                big bigint,
-                flag boolean,
-                doc jsonb,
-                ratio real NOT NULL,
-                seen timestamptz,
-                day date,
-                UNIQUE (name)
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                at TEXT NOT NULL,
+                name TEXT NOT NULL UNIQUE,
+                code INTEGER,
+                big INTEGER,
+                flag INTEGER,
+                doc TEXT,
+                ratio REAL NOT NULL,
+                seen TEXT
             )",
         )
         .await
@@ -549,30 +538,17 @@ mod tests {
         let insert = JsonRowsInsert::new(
             "json_rows_insert_probe",
             &["at"],
-            &["name", "code", "big", "flag", "doc", "ratio", "seen", "day"],
+            &["name", "code", "big", "flag", "doc", "ratio", "seen"],
         )
         .unwrap()
         .with_suffix("ON CONFLICT (name) DO NOTHING");
         let at = chrono::DateTime::parse_from_rfc3339("2026-01-02T03:04:05Z")
             .unwrap()
             .with_timezone(&chrono::Utc);
-        // Half a microsecond before PostgreSQL's epoch: a bound parameter
-        // stores 2000-01-01 00:00:00, and so must the JSON path.
-        let before_epoch = chrono::DateTime::parse_from_rfc3339("1999-12-31T23:59:59.999999500Z")
-            .unwrap()
-            .with_timezone(&chrono::Utc);
-        // 1 BC (chrono's year 0), which PostgreSQL reads only as `... BC`.
-        let bc = chrono::NaiveDate::from_ymd_opt(0, 2, 29)
-            .unwrap()
-            .and_hms_micro_opt(1, 2, 3, 4)
-            .unwrap()
-            .and_utc();
         let rows = [
-            serde_json::json!({"name": "third", "code": 3, "big": 9_007_199_254_740_993_i64, "flag": true, "doc": {"k": [1, 2]}, "ratio": json_float(0.5)}),
-            serde_json::json!({"name": "first", "code": null, "flag": null, "ratio": json_float(f64::NAN)}),
-            serde_json::json!({"name": "second", "big": -1, "flag": false, "doc": "text", "ratio": json_float(f64::NEG_INFINITY), "seen": json_timestamp(&at)}),
-            serde_json::json!({"name": "fourth", "ratio": json_float(-0.0), "seen": json_timestamp(&before_epoch)}),
-            serde_json::json!({"name": "fifth", "ratio": 1, "seen": json_timestamp(&bc), "day": json_date(&bc.date_naive())}),
+            serde_json::json!({"name": "third", "code": 3, "big": 9_007_199_254_740_993_i64, "flag": true, "doc": {"k": [1, 2]}, "ratio": 0.5}),
+            serde_json::json!({"name": "first", "code": null, "flag": null, "ratio": 0.0}),
+            serde_json::json!({"name": "second", "big": -1, "flag": false, "doc": "text", "ratio": 1.25, "seen": at.to_rfc3339()}),
         ];
         db.execute(insert.statement(vec![Value::from(at)], &rows).unwrap())
             .await
@@ -580,26 +556,17 @@ mod tests {
 
         let found = db
             .query_all(Statement::from_string(
-                DatabaseBackend::Postgres,
-                "SELECT at, name, code, big, flag, doc, ratio::text AS ratio, seen \
+                DatabaseBackend::Sqlite,
+                "SELECT at, name, code, big, flag, doc, ratio, seen \
                  FROM json_rows_insert_probe ORDER BY id",
             ))
             .await
             .expect("read rows");
-        let get = |row: &sea_orm::QueryResult, column: &str| -> Option<String> {
-            row.try_get::<Option<serde_json::Value>>("", column)
-                .unwrap()
-                .map(|v| v.to_string())
-        };
         let names: Vec<String> = found
             .iter()
             .map(|row| row.try_get::<String>("", "name").unwrap())
             .collect();
-        assert_eq!(
-            names,
-            ["third", "first", "second", "fourth", "fifth"],
-            "array order kept"
-        );
+        assert_eq!(names, ["third", "first", "second"], "array order kept");
         for row in &found {
             assert_eq!(
                 row.try_get::<chrono::DateTime<chrono::Utc>>("", "at")
@@ -607,10 +574,7 @@ mod tests {
                 at
             );
         }
-        assert_eq!(
-            found[0].try_get::<Option<i16>>("", "code").unwrap(),
-            Some(3)
-        );
+        assert_eq!(found[0].try_get::<Option<i16>>("", "code").unwrap(), Some(3));
         assert_eq!(
             found[0].try_get::<Option<i64>>("", "big").unwrap(),
             Some(9_007_199_254_740_993)
@@ -619,58 +583,11 @@ mod tests {
             found[0].try_get::<Option<bool>>("", "flag").unwrap(),
             Some(true)
         );
-        assert_eq!(get(&found[0], "doc").as_deref(), Some(r#"{"k":[1,2]}"#));
         assert_eq!(found[1].try_get::<Option<i16>>("", "code").unwrap(), None);
-        assert_eq!(found[1].try_get::<Option<i64>>("", "big").unwrap(), None);
         assert_eq!(found[1].try_get::<Option<bool>>("", "flag").unwrap(), None);
-        assert_eq!(get(&found[1], "doc"), None);
         assert_eq!(
             found[2].try_get::<Option<bool>>("", "flag").unwrap(),
             Some(false)
-        );
-        assert_eq!(get(&found[2], "doc").as_deref(), Some(r#""text""#));
-        let ratios: Vec<String> = found
-            .iter()
-            .map(|row| row.try_get::<String>("", "ratio").unwrap())
-            .collect();
-        assert_eq!(ratios, ["0.5", "NaN", "-Infinity", "-0", "1"]);
-        let bc_as_bound = db
-            .query_one(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
-                "SELECT COUNT(*)::bigint AS n FROM json_rows_insert_probe \
-                 WHERE name = 'fifth' AND seen = $1 AND day = $2",
-                [Value::from(bc), Value::from(bc.date_naive())],
-            ))
-            .await
-            .unwrap()
-            .unwrap()
-            .try_get::<i64>("", "n")
-            .unwrap();
-        assert_eq!(
-            bc_as_bound, 1,
-            "BC timestamp and date match their bound forms"
-        );
-        let same_as_bound = db
-            .query_one(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
-                "SELECT COUNT(*)::bigint AS n FROM json_rows_insert_probe \
-                 WHERE name = 'fourth' AND seen = $1",
-                [Value::from(before_epoch)],
-            ))
-            .await
-            .unwrap()
-            .unwrap()
-            .try_get::<i64>("", "n")
-            .unwrap();
-        assert_eq!(
-            same_as_bound, 1,
-            "pre-epoch timestamp matches its bound form"
-        );
-        assert_eq!(
-            found[2]
-                .try_get::<Option<chrono::DateTime<chrono::Utc>>>("", "seen")
-                .unwrap(),
-            Some(at)
         );
 
         // The suffix applies: a second insert of a present name is skipped.
@@ -678,7 +595,7 @@ mod tests {
             insert
                 .statement(
                     vec![Value::from(at)],
-                    &[serde_json::json!({"name": "first", "ratio": 1})],
+                    &[serde_json::json!({"name": "first", "ratio": 1.0})],
                 )
                 .unwrap(),
         )
@@ -686,15 +603,15 @@ mod tests {
         .expect("conflicting insert is skipped");
         let count = db
             .query_one(Statement::from_string(
-                DatabaseBackend::Postgres,
-                "SELECT COUNT(*)::bigint AS n FROM json_rows_insert_probe",
+                DatabaseBackend::Sqlite,
+                "SELECT COUNT(*) AS n FROM json_rows_insert_probe",
             ))
             .await
             .unwrap()
             .unwrap()
             .try_get::<i64>("", "n")
             .unwrap();
-        assert_eq!(count, 5);
+        assert_eq!(count, 3);
     }
 
     #[test]

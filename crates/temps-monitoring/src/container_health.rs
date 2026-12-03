@@ -15,8 +15,8 @@ use crate::alarm_service::{
 };
 use futures::{stream, StreamExt};
 use sea_orm::{
-    sea_query::Expr, ActiveValue::Set, ColumnTrait, ConnectionTrait, DatabaseBackend,
-    DatabaseConnection, DbErr, EntityTrait, QueryFilter, Statement, TransactionTrait,
+    sea_query::Expr, ActiveValue::Set, ColumnTrait, DatabaseConnection, DbErr, EntityTrait,
+    QueryFilter, TransactionTrait,
 };
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
@@ -883,14 +883,10 @@ impl ContainerHealthMonitor {
         deployment_containers::Entity::update(active)
             .exec(&txn)
             .await?;
-        if port_changed {
-            txn.execute(Statement::from_string(
-                DatabaseBackend::Postgres,
-                "SELECT pg_notify('route_table_changes', '')".to_string(),
-            ))
-            .await?;
-        }
         txn.commit().await?;
+        if port_changed {
+            temps_database::notify_channel("route_table_changes", "");
+        }
         Ok(())
     }
 
@@ -1296,14 +1292,10 @@ impl ContainerHealthMonitor {
             txn.rollback().await?;
             return Ok(false);
         }
-        if container.container_port.is_some() {
-            txn.execute(Statement::from_string(
-                DatabaseBackend::Postgres,
-                "SELECT pg_notify('route_table_changes', '')".to_string(),
-            ))
-            .await?;
-        }
         txn.commit().await?;
+        if container.container_port.is_some() {
+            temps_database::notify_channel("route_table_changes", "");
+        }
         info!(
             container_id = container.id,
             deployment_id = container.deployment_id,

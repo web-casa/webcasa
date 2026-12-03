@@ -57,7 +57,41 @@ fn db_error(operation: &'static str, source: sea_orm::DbErr) -> RuntimeHealthErr
     RuntimeHealthError::Database { operation, source }
 }
 fn sql(query: &str, values: Vec<sea_orm::Value>) -> Statement {
-    Statement::from_sql_and_values(DatabaseBackend::Postgres, query, values)
+    Statement::from_sql_and_values(DatabaseBackend::Sqlite, query, values)
+}
+
+static MONOTONIC_EPOCH: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+
+fn next_epoch() -> i64 {
+    let now_us = Utc::now().timestamp_micros().max(1);
+    let mut prev = MONOTONIC_EPOCH.load(std::sync::atomic::Ordering::Relaxed);
+    loop {
+        let next = now_us.max(prev + 1);
+        match MONOTONIC_EPOCH.compare_exchange_weak(
+            prev,
+            next,
+            std::sync::atomic::Ordering::AcqRel,
+            std::sync::atomic::Ordering::Relaxed,
+        ) {
+            Ok(_) => return next,
+            Err(actual) => prev = actual,
+        }
+    }
+}
+
+fn far_future() -> DateTime<Utc> {
+    chrono::DateTime::<Utc>::from_timestamp(253_402_300_799, 0).unwrap_or_else(Utc::now)
+}
+
+fn floor_minute(ts: DateTime<Utc>) -> DateTime<Utc> {
+    let secs = ts.timestamp();
+    let floored = secs - secs.rem_euclid(60);
+    chrono::DateTime::<Utc>::from_timestamp(floored, 0).unwrap_or(ts)
+}
+
+fn is_missing_table_error(err: &sea_orm::DbErr) -> bool {
+    let msg = err.to_string().to_ascii_lowercase();
+    msg.contains("no such table") || msg.contains("does not exist")
 }
 
 /// Safe, immutable configuration. It intentionally cannot contain exec argv.
@@ -150,10 +184,21 @@ pub async fn save_revision(
         let revision: Uuid = row
             .try_get("", "revision_id")
             .map_err(|e| db_error("decode revision identity", e))?;
-        assignments.push(serde_json::json!({"id":Uuid::new_v4(),"revision_id":revision,"container_record_id":id,"node_id":node}));
+        assignments.push((Uuid::new_v4(), revision, id, node));
     }
-    if !assignments.is_empty() {
-        transaction.execute(sql("INSERT INTO runtime_health_assignments(id,revision_id,container_record_id,node_id) SELECT id,revision_id,container_record_id,node_id FROM jsonb_to_recordset($1) AS replica(id uuid,revision_id uuid,container_record_id integer,node_id integer) ON CONFLICT(container_record_id) DO NOTHING",vec![serde_json::Value::Array(assignments).into()])).await.map_err(|e|db_error("persist replica assignment batch",e))?;
+    for (assignment_id, revision_id, container_record_id, node_id) in assignments {
+        transaction
+            .execute(sql(
+                "INSERT INTO runtime_health_assignments(id,revision_id,container_record_id,node_id) VALUES($1,$2,$3,$4) ON CONFLICT(container_record_id) DO NOTHING",
+                vec![
+                    assignment_id.into(),
+                    revision_id.into(),
+                    container_record_id.into(),
+                    node_id.into(),
+                ],
+            ))
+            .await
+            .map_err(|e| db_error("persist replica assignment batch", e))?;
     }
     transaction
         .commit()
@@ -456,19 +501,37 @@ impl RuntimeHealthService {
         blocked: Vec<i32>,
         limit: u64,
     ) -> Result<Option<(i64, Vec<Placement>)>, RuntimeHealthError> {
-        let lease = self.db.query_one(sql("INSERT INTO runtime_health_coordinator(singleton,owner,expires_at) VALUES(TRUE,$1,clock_timestamp()+interval '30 seconds') ON CONFLICT(singleton) DO UPDATE SET owner=EXCLUDED.owner, term=CASE WHEN runtime_health_coordinator.owner=EXCLUDED.owner THEN runtime_health_coordinator.term ELSE nextval('runtime_health_epoch') END, expires_at=EXCLUDED.expires_at WHERE runtime_health_coordinator.owner=EXCLUDED.owner OR runtime_health_coordinator.expires_at<=clock_timestamp() RETURNING term", vec![self.coordinator.into()])).await.map_err(|e| db_error("claim coordinator lease", e))?;
+        let now = Utc::now();
+        let expires_at = now + chrono::Duration::seconds(30);
+        let lease = match self
+            .db
+            .query_one(sql(
+                "INSERT INTO runtime_health_coordinator(singleton,owner,term,expires_at) VALUES(1,$1,$2,$3) ON CONFLICT(singleton) DO UPDATE SET owner=EXCLUDED.owner, term=CASE WHEN runtime_health_coordinator.owner=EXCLUDED.owner THEN runtime_health_coordinator.term ELSE EXCLUDED.term END, expires_at=EXCLUDED.expires_at WHERE runtime_health_coordinator.owner=EXCLUDED.owner OR runtime_health_coordinator.expires_at<=$4 RETURNING term",
+                vec![
+                    self.coordinator.into(),
+                    next_epoch().into(),
+                    expires_at.into(),
+                    now.into(),
+                ],
+            ))
+            .await
+        {
+            Ok(lease) => lease,
+            Err(e) if is_missing_table_error(&e) => return Ok(None),
+            Err(e) => return Err(db_error("claim coordinator lease", e)),
+        };
         let Some(lease) = lease else {
             return Ok(None);
         };
         let term: i64 = lease
             .try_get("", "term")
             .map_err(|e| db_error("decode coordinator term", e))?;
-        let query = "SELECT a.*,clock_timestamp() AS loaded_at,r.project_id,r.environment_id,r.deployment_id,r.configuration,c.container_id,c.container_port, (a.retired_at IS NULL AND e.current_deployment_id=r.deployment_id AND d.state IN ('completed','deployed') AND c.deleted_at IS NULL AND NOT p.is_deleted AND c.node_id IS NOT DISTINCT FROM a.node_id) AS current, (COALESCE(h.enabled,TRUE) AND NOT COALESCE(h.paused,FALSE) AND NOT e.sleeping) AS monitoring, ((a.activated_at IS NOT NULL AND (e.current_deployment_id IS NULL OR EXISTS(SELECT 1 FROM deployments selected WHERE selected.id=e.current_deployment_id AND selected.state IN ('completed','deployed')))) OR d.state IN ('failed','cancelled','canceled','stopped') OR c.deleted_at IS NOT NULL OR p.is_deleted OR c.node_id IS DISTINCT FROM a.node_id) AS terminal, (h.environment_id IS NULL OR h.revision_id IS DISTINCT FROM r.id OR h.accounted_excluded IS DISTINCT FROM (NOT COALESCE(h.enabled,TRUE) OR COALESCE(h.paused,FALSE) OR e.sleeping) OR (h.state<>'unknown' AND h.valid_until<=clock_timestamp()) OR COALESCE(a.observed_at>h.accounted_at,FALSE)) AS accounting_due FROM runtime_health_assignments a JOIN runtime_health_revisions r ON r.id=a.revision_id JOIN deployment_containers c ON c.id=a.container_record_id JOIN environments e ON e.id=r.environment_id JOIN projects p ON p.id=r.project_id JOIN deployments d ON d.id=r.deployment_id LEFT JOIN runtime_health_environments h ON h.environment_id=e.id WHERE a.next_reconcile_at<=clock_timestamp() AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements_text($2) blocked WHERE blocked.value::int=COALESCE(a.node_id,0)) ORDER BY a.next_reconcile_at,a.id LIMIT $1";
+        let query = "SELECT a.*,$3 AS loaded_at,r.project_id,r.environment_id,r.deployment_id,r.configuration,c.container_id,c.container_port, (a.retired_at IS NULL AND e.current_deployment_id=r.deployment_id AND d.state IN ('completed','deployed') AND c.deleted_at IS NULL AND NOT p.is_deleted AND c.node_id IS a.node_id) AS current, (COALESCE(h.enabled,1) AND NOT COALESCE(h.paused,0) AND NOT e.sleeping) AS monitoring, ((a.activated_at IS NOT NULL AND (e.current_deployment_id IS NULL OR EXISTS(SELECT 1 FROM deployments selected WHERE selected.id=e.current_deployment_id AND selected.state IN ('completed','deployed')))) OR d.state IN ('failed','cancelled','canceled','stopped') OR c.deleted_at IS NOT NULL OR p.is_deleted OR c.node_id IS NOT a.node_id) AS terminal, (h.environment_id IS NULL OR h.revision_id IS NOT r.id OR h.accounted_excluded IS NOT (NOT COALESCE(h.enabled,1) OR COALESCE(h.paused,0) OR e.sleeping) OR (h.state<>'unknown' AND h.valid_until<=$3) OR COALESCE(a.observed_at>h.accounted_at,0)) AS accounting_due FROM runtime_health_assignments a JOIN runtime_health_revisions r ON r.id=a.revision_id JOIN deployment_containers c ON c.id=a.container_record_id JOIN environments e ON e.id=r.environment_id JOIN projects p ON p.id=r.project_id JOIN deployments d ON d.id=r.deployment_id LEFT JOIN runtime_health_environments h ON h.environment_id=e.id WHERE a.next_reconcile_at<=$3 AND NOT EXISTS(SELECT 1 FROM json_each($2) blocked WHERE CAST(blocked.value AS INTEGER)=COALESCE(a.node_id,0)) ORDER BY a.next_reconcile_at,a.id LIMIT $1";
         let blocked = serde_json::to_value(blocked)
             .map_err(|_| RuntimeHealthError::Configuration { deployment_id: 0 })?;
         let rows = Placement::find_by_statement(sql(
             query,
-            vec![(limit.min(BATCH) as i64).into(), blocked.into()],
+            vec![(limit.min(BATCH) as i64).into(), blocked.into(), now.into()],
         ))
         .all(self.db.as_ref())
         .await
@@ -483,11 +546,34 @@ impl RuntimeHealthService {
         term: i64,
         changed: &mut std::collections::BTreeSet<i32>,
     ) -> Result<(), RuntimeHealthError> {
-        // Claim this batch in one write. Pending completion revisions remain
+        // Claim this batch in one transaction. Pending completion revisions remain
         // pending; they must never be retired or probed before activation.
-        let ids = serde_json::to_value(rows.iter().map(|row| row.id).collect::<Vec<_>>())
-            .map_err(|_| RuntimeHealthError::Configuration { deployment_id: 0 })?;
-        self.db.execute(sql("UPDATE runtime_health_assignments a SET next_reconcile_at=clock_timestamp()+interval '5 seconds',activated_at=CASE WHEN e.current_deployment_id=r.deployment_id AND d.state IN ('completed','deployed') THEN COALESCE(a.activated_at,clock_timestamp()) ELSE a.activated_at END,retired_at=CASE WHEN (e.current_deployment_id IS DISTINCT FROM r.deployment_id OR d.state NOT IN ('completed','deployed') OR c.deleted_at IS NOT NULL OR p.is_deleted OR c.node_id IS DISTINCT FROM a.node_id) AND ((a.activated_at IS NOT NULL AND (e.current_deployment_id IS NULL OR EXISTS(SELECT 1 FROM deployments selected WHERE selected.id=e.current_deployment_id AND selected.state IN ('completed','deployed')))) OR d.state IN ('failed','cancelled','canceled','stopped') OR c.deleted_at IS NOT NULL OR p.is_deleted OR c.node_id IS DISTINCT FROM a.node_id) THEN COALESCE(a.retired_at,clock_timestamp()) ELSE a.retired_at END FROM runtime_health_revisions r,deployments d,environments e,deployment_containers c,projects p WHERE a.id IN (SELECT value::uuid FROM jsonb_array_elements_text($1)) AND r.id=a.revision_id AND d.id=r.deployment_id AND e.id=r.environment_id AND c.id=a.container_record_id AND p.id=r.project_id AND EXISTS(SELECT 1 FROM runtime_health_coordinator WHERE owner=$2 AND term=$3 AND expires_at>clock_timestamp())",vec![ids.into(),self.coordinator.into(),term.into()])).await.map_err(|e| db_error("claim assignment reconciliation batch", e))?;
+        let now = Utc::now();
+        let next_reconcile = now + chrono::Duration::seconds(5);
+        let claim_tx = self
+            .db
+            .begin()
+            .await
+            .map_err(|e| db_error("begin assignment reconciliation claim", e))?;
+        for row in &rows {
+            claim_tx
+                .execute(sql(
+                    "UPDATE runtime_health_assignments SET next_reconcile_at=$2,activated_at=CASE WHEN EXISTS(SELECT 1 FROM runtime_health_revisions r JOIN deployments d ON d.id=r.deployment_id JOIN environments e ON e.id=r.environment_id WHERE r.id=runtime_health_assignments.revision_id AND e.current_deployment_id=r.deployment_id AND d.state IN ('completed','deployed')) THEN COALESCE(activated_at,$3) ELSE activated_at END,retired_at=CASE WHEN EXISTS(SELECT 1 FROM runtime_health_revisions r JOIN deployments d ON d.id=r.deployment_id JOIN environments e ON e.id=r.environment_id JOIN deployment_containers c ON c.id=runtime_health_assignments.container_record_id JOIN projects p ON p.id=r.project_id WHERE r.id=runtime_health_assignments.revision_id AND (e.current_deployment_id IS NOT r.deployment_id OR d.state NOT IN ('completed','deployed') OR c.deleted_at IS NOT NULL OR p.is_deleted OR c.node_id IS NOT runtime_health_assignments.node_id) AND ((runtime_health_assignments.activated_at IS NOT NULL AND (e.current_deployment_id IS NULL OR EXISTS(SELECT 1 FROM deployments selected WHERE selected.id=e.current_deployment_id AND selected.state IN ('completed','deployed')))) OR d.state IN ('failed','cancelled','canceled','stopped') OR c.deleted_at IS NOT NULL OR p.is_deleted OR c.node_id IS NOT runtime_health_assignments.node_id)) THEN COALESCE(retired_at,$3) ELSE retired_at END WHERE id=$1 AND EXISTS(SELECT 1 FROM runtime_health_coordinator WHERE owner=$4 AND term=$5 AND expires_at>$3)",
+                    vec![
+                        row.id.into(),
+                        next_reconcile.into(),
+                        now.into(),
+                        self.coordinator.into(),
+                        term.into(),
+                    ],
+                ))
+                .await
+                .map_err(|e| db_error("claim assignment reconciliation batch", e))?;
+        }
+        claim_tx
+            .commit()
+            .await
+            .map_err(|e| db_error("commit assignment reconciliation claim", e))?;
         if rows.iter().all(|row| !row.current && !row.terminal) {
             return Ok(());
         }
@@ -500,9 +586,22 @@ impl RuntimeHealthService {
             .map(|row| row.id)
             .collect::<Vec<_>>();
         if !expired.is_empty() {
+            let now = Utc::now();
             let ids = serde_json::to_value(&expired)
                 .map_err(|_| RuntimeHealthError::Configuration { deployment_id: 0 })?;
-            self.db.execute(sql("UPDATE runtime_health_assignments a SET next_reconcile_at='infinity'::timestamptz,valid_until=clock_timestamp(),state='unknown',reason='monitoring_inactive' WHERE a.id IN (SELECT value::uuid FROM jsonb_array_elements_text($1)) AND (a.lease_until IS NULL OR a.lease_until<=clock_timestamp()) AND (a.retired_at IS NOT NULL OR EXISTS(SELECT 1 FROM runtime_health_revisions r JOIN environments e ON e.id=r.environment_id LEFT JOIN runtime_health_environments h ON h.environment_id=e.id WHERE r.id=a.revision_id AND (e.sleeping OR NOT COALESCE(h.enabled,TRUE) OR COALESCE(h.paused,FALSE)))) AND EXISTS(SELECT 1 FROM runtime_health_coordinator WHERE owner=$2 AND term=$3 AND expires_at>clock_timestamp())",vec![ids.into(),self.coordinator.into(),term.into()])).await.map_err(|e| db_error("park revoked runtime assignments",e))?;
+            self.db
+                .execute(sql(
+                    "UPDATE runtime_health_assignments SET next_reconcile_at=$4,valid_until=$5,state='unknown',reason='monitoring_inactive' WHERE id IN (SELECT CAST(value AS TEXT) FROM json_each($1)) AND (lease_until IS NULL OR lease_until<=$5) AND (retired_at IS NOT NULL OR EXISTS(SELECT 1 FROM runtime_health_revisions r JOIN environments e ON e.id=r.environment_id LEFT JOIN runtime_health_environments h ON h.environment_id=e.id WHERE r.id=runtime_health_assignments.revision_id AND (e.sleeping OR NOT COALESCE(h.enabled,1) OR COALESCE(h.paused,0)))) AND EXISTS(SELECT 1 FROM runtime_health_coordinator WHERE owner=$2 AND term=$3 AND expires_at>$5)",
+                    vec![
+                        ids.into(),
+                        self.coordinator.into(),
+                        term.into(),
+                        far_future().into(),
+                        now.into(),
+                    ],
+                ))
+                .await
+                .map_err(|e| db_error("park revoked runtime assignments", e))?;
         }
         let rows = rows
             .into_iter()
@@ -541,7 +640,27 @@ impl RuntimeHealthService {
                         .await
                         .is_ok();
                 }
-                self.db.execute(sql("UPDATE runtime_health_assignments SET lease_until=CASE WHEN $3 THEN clock_timestamp() ELSE lease_until END,next_reconcile_at=CASE WHEN $3 THEN 'infinity'::timestamptz ELSE clock_timestamp()+interval '5 seconds' END,valid_until=clock_timestamp(),state='unknown',reason='monitoring_inactive' WHERE id=$1 AND epoch=$2 AND EXISTS(SELECT 1 FROM runtime_health_coordinator WHERE owner=$4 AND term=$5 AND expires_at>clock_timestamp())",vec![row.id.into(),row.epoch.into(),quiescent.into(),self.coordinator.into(),term.into()])).await.map_err(|e| db_error("revoke inactive monitoring",e))?;
+                let now = Utc::now();
+                let next_reconcile = if quiescent {
+                    far_future()
+                } else {
+                    now + chrono::Duration::seconds(5)
+                };
+                self.db
+                    .execute(sql(
+                        "UPDATE runtime_health_assignments SET lease_until=CASE WHEN $3 THEN $6 ELSE lease_until END,next_reconcile_at=$7,valid_until=$6,state='unknown',reason='monitoring_inactive' WHERE id=$1 AND epoch=$2 AND EXISTS(SELECT 1 FROM runtime_health_coordinator WHERE owner=$4 AND term=$5 AND expires_at>$6)",
+                        vec![
+                            row.id.into(),
+                            row.epoch.into(),
+                            quiescent.into(),
+                            self.coordinator.into(),
+                            term.into(),
+                            now.into(),
+                            next_reconcile.into(),
+                        ],
+                    ))
+                    .await
+                    .map_err(|e| db_error("revoke inactive monitoring", e))?;
                 continue;
             }
             let config: EffectiveProbeRevision = serde_json::from_value(row.configuration.clone())
@@ -564,7 +683,25 @@ impl RuntimeHealthService {
                         deployment_id: row.deployment_id,
                     }
                 })?;
-                let renewed = self.db.query_one(sql("UPDATE runtime_health_assignments SET epoch=CASE WHEN session IS DISTINCT FROM $2 OR lease_until IS NULL OR lease_until<=clock_timestamp() THEN nextval('runtime_health_epoch') ELSE epoch END, last_sequence=CASE WHEN session IS DISTINCT FROM $2 OR lease_until IS NULL OR lease_until<=clock_timestamp() THEN 0 ELSE last_sequence END, session=$2,execution_owner=$3,renewal=renewal+1,lease_until=clock_timestamp()+interval '120 seconds' WHERE id=$1 AND retired_at IS NULL AND EXISTS(SELECT 1 FROM runtime_health_revisions r JOIN environments e ON e.id=r.environment_id JOIN deployments d ON d.id=r.deployment_id JOIN projects p ON p.id=r.project_id JOIN deployment_containers c ON c.id=runtime_health_assignments.container_record_id WHERE r.id=runtime_health_assignments.revision_id AND e.current_deployment_id=r.deployment_id AND d.state IN ('completed','deployed') AND NOT p.is_deleted AND NOT e.sleeping AND c.deleted_at IS NULL AND c.node_id IS NOT DISTINCT FROM runtime_health_assignments.node_id AND NOT EXISTS(SELECT 1 FROM runtime_health_environments h WHERE h.environment_id=e.id AND (h.paused OR NOT h.enabled))) AND EXISTS(SELECT 1 FROM runtime_health_coordinator WHERE owner=$4 AND term=$5 AND expires_at>clock_timestamp()) RETURNING epoch,renewal",vec![row.id.into(),identity.session.into(),owner.into(),self.coordinator.into(),term.into()])).await.map_err(|e| db_error("persist execution lease", e))?;
+                let now = Utc::now();
+                let lease_until = now + chrono::Duration::seconds(120);
+                let renewed = self
+                    .db
+                    .query_one(sql(
+                        "UPDATE runtime_health_assignments SET epoch=CASE WHEN session IS NOT $2 OR lease_until IS NULL OR lease_until<=$6 THEN $7 ELSE epoch END, last_sequence=CASE WHEN session IS NOT $2 OR lease_until IS NULL OR lease_until<=$6 THEN 0 ELSE last_sequence END, session=$2,execution_owner=$3,renewal=renewal+1,lease_until=$8 WHERE id=$1 AND retired_at IS NULL AND EXISTS(SELECT 1 FROM runtime_health_revisions r JOIN environments e ON e.id=r.environment_id JOIN deployments d ON d.id=r.deployment_id JOIN projects p ON p.id=r.project_id JOIN deployment_containers c ON c.id=runtime_health_assignments.container_record_id WHERE r.id=runtime_health_assignments.revision_id AND e.current_deployment_id=r.deployment_id AND d.state IN ('completed','deployed') AND NOT p.is_deleted AND NOT e.sleeping AND c.deleted_at IS NULL AND c.node_id IS runtime_health_assignments.node_id AND NOT EXISTS(SELECT 1 FROM runtime_health_environments h WHERE h.environment_id=e.id AND (h.paused OR NOT h.enabled))) AND EXISTS(SELECT 1 FROM runtime_health_coordinator WHERE owner=$4 AND term=$5 AND expires_at>$6) RETURNING epoch,renewal",
+                        vec![
+                            row.id.into(),
+                            identity.session.into(),
+                            owner.into(),
+                            self.coordinator.into(),
+                            term.into(),
+                            now.into(),
+                            next_epoch().into(),
+                            lease_until.into(),
+                        ],
+                    ))
+                    .await
+                    .map_err(|e| db_error("persist execution lease", e))?;
                 let Some(renewed) = renewed else {
                     continue;
                 };
@@ -602,15 +739,41 @@ impl RuntimeHealthService {
                     .is_err()
                 {
                     // Do not keep an unacknowledged lease looking authorized.
+                    let now = Utc::now();
                     let rejection = self
                         .db
                         .begin()
                         .await
                         .map_err(|e| db_error("begin rejected authorization", e))?;
-                    // Match policy updates' environment-before-assignment lock
-                    // order while ending the previous coverage atomically.
-                    rejection.query_one(sql("SELECT environment_id FROM runtime_health_environments WHERE environment_id=$1 FOR UPDATE",vec![row.environment_id.into()])).await.map_err(|e| db_error("lock rejected authorization coverage", e))?;
-                    rejection.execute(sql("WITH rejected AS (UPDATE runtime_health_assignments SET lease_until=clock_timestamp(),valid_until=clock_timestamp(),unknown_since=CASE WHEN state='unknown' AND reason='authorization_failed' THEN COALESCE(unknown_since,clock_timestamp()) ELSE clock_timestamp() END,state='unknown',reason='authorization_failed' WHERE id=$1 AND epoch=$2 AND renewal=$3 AND EXISTS(SELECT 1 FROM runtime_health_coordinator WHERE owner=$4 AND term=$5 AND expires_at>clock_timestamp()) RETURNING revision_id,valid_until) UPDATE runtime_health_environments h SET valid_until=LEAST(h.valid_until,rejected.valid_until) FROM rejected WHERE h.revision_id=rejected.revision_id",vec![row.id.into(),epoch.into(),renewal.into(),self.coordinator.into(),term.into()])).await.map_err(|e| db_error("expire rejected lease", e))?;
+                    let rejected = rejection
+                        .query_one(sql(
+                            "UPDATE runtime_health_assignments SET lease_until=$6,valid_until=$6,unknown_since=CASE WHEN state='unknown' AND reason='authorization_failed' THEN COALESCE(unknown_since,$6) ELSE $6 END,state='unknown',reason='authorization_failed' WHERE id=$1 AND epoch=$2 AND renewal=$3 AND EXISTS(SELECT 1 FROM runtime_health_coordinator WHERE owner=$4 AND term=$5 AND expires_at>$6) RETURNING revision_id,valid_until",
+                            vec![
+                                row.id.into(),
+                                epoch.into(),
+                                renewal.into(),
+                                self.coordinator.into(),
+                                term.into(),
+                                now.into(),
+                            ],
+                        ))
+                        .await
+                        .map_err(|e| db_error("expire rejected lease", e))?;
+                    if let Some(rejected_row) = rejected {
+                        let revision_id: Uuid = rejected_row
+                            .try_get("", "revision_id")
+                            .map_err(|e| db_error("decode rejected revision", e))?;
+                        let valid_until: DateTime<Utc> = rejected_row
+                            .try_get("", "valid_until")
+                            .map_err(|e| db_error("decode rejected valid_until", e))?;
+                        rejection
+                            .execute(sql(
+                                "UPDATE runtime_health_environments SET valid_until=CASE WHEN valid_until<$1 THEN valid_until ELSE $1 END WHERE revision_id=$2",
+                                vec![valid_until.into(), revision_id.into()],
+                            ))
+                            .await
+                            .map_err(|e| db_error("shorten rejected environment coverage", e))?;
+                    }
                     rejection
                         .commit()
                         .await
@@ -624,7 +787,23 @@ impl RuntimeHealthService {
         if authorized.is_empty() {
             return Ok(());
         }
-        let collection = self.db.query_one(sql("INSERT INTO runtime_health_collections(node_key,coordinator) SELECT $1,$2 WHERE EXISTS(SELECT 1 FROM runtime_health_coordinator WHERE owner=$2 AND term=$3 AND expires_at>clock_timestamp()) ON CONFLICT(node_key) DO UPDATE SET coordinator=EXCLUDED.coordinator,epoch=CASE WHEN runtime_health_collections.coordinator<>EXCLUDED.coordinator OR runtime_health_collections.last_success_at IS NULL OR runtime_health_collections.last_success_at<clock_timestamp()-interval '15 seconds' THEN nextval('runtime_health_epoch') ELSE runtime_health_collections.epoch END WHERE EXISTS(SELECT 1 FROM runtime_health_coordinator WHERE owner=$2 AND term=$3 AND expires_at>clock_timestamp()) RETURNING epoch",vec![node.unwrap_or(0).into(),self.coordinator.into(),term.into()])).await.map_err(|e| db_error("fence reporting session", e))?;
+        let now = Utc::now();
+        let stale_before = now - chrono::Duration::seconds(15);
+        let collection = self
+            .db
+            .query_one(sql(
+                "INSERT INTO runtime_health_collections(node_key,coordinator,epoch) SELECT $1,$2,$6 WHERE EXISTS(SELECT 1 FROM runtime_health_coordinator WHERE owner=$2 AND term=$3 AND expires_at>$4) ON CONFLICT(node_key) DO UPDATE SET coordinator=EXCLUDED.coordinator,epoch=CASE WHEN runtime_health_collections.coordinator<>EXCLUDED.coordinator OR runtime_health_collections.last_success_at IS NULL OR runtime_health_collections.last_success_at<$5 THEN EXCLUDED.epoch ELSE runtime_health_collections.epoch END WHERE EXISTS(SELECT 1 FROM runtime_health_coordinator WHERE owner=$2 AND term=$3 AND expires_at>$4) RETURNING epoch",
+                vec![
+                    node.unwrap_or(0).into(),
+                    self.coordinator.into(),
+                    term.into(),
+                    now.into(),
+                    stale_before.into(),
+                    next_epoch().into(),
+                ],
+            ))
+            .await
+            .map_err(|e| db_error("fence reporting session", e))?;
         let Some(collection) = collection else {
             return Ok(());
         };
@@ -650,7 +829,18 @@ impl RuntimeHealthService {
         {
             return Err(RuntimeHealthError::StaleReport);
         }
-        self.db.execute(sql("UPDATE runtime_health_collections SET last_success_at=clock_timestamp() WHERE node_key=$1 AND epoch=$2 AND coordinator=$3",vec![node.unwrap_or(0).into(),collection_epoch.into(),self.coordinator.into()])).await.map_err(|e| db_error("acknowledge reporting session", e))?;
+        self.db
+            .execute(sql(
+                "UPDATE runtime_health_collections SET last_success_at=$4 WHERE node_key=$1 AND epoch=$2 AND coordinator=$3",
+                vec![
+                    node.unwrap_or(0).into(),
+                    collection_epoch.into(),
+                    self.coordinator.into(),
+                    Utc::now().into(),
+                ],
+            ))
+            .await
+            .map_err(|e| db_error("acknowledge reporting session", e))?;
         let accepted = self
             .accept_batch(&authorized, identity.session, batch.observations, term)
             .await?;
@@ -709,52 +899,105 @@ impl RuntimeHealthService {
             }
             // Receipt starts coverage; age only shortens forward freshness.
             // All rows are validated before one atomic current/history write.
-            validated.push(serde_json::json!({
-                "id":row.id,"revision":row.revision_id,"container_id":row.container_id,
-                "epoch":observation.epoch as i64,"sequence":observation.sequence as i64,
-                "state":observation.state,"reason":observation.reason,
-                "deadline": row.loaded_at + chrono::Duration::milliseconds((freshness * 1000 - sample.age_ms) as i64),
-            }));
+            let state_str = serde_json::to_value(observation.state)
+                .ok()
+                .and_then(|v| v.as_str().map(str::to_owned))
+                .unwrap_or_else(|| "unknown".to_string());
+            let reason_str = serde_json::to_value(observation.reason)
+                .ok()
+                .and_then(|v| v.as_str().map(str::to_owned))
+                .unwrap_or_else(|| "unknown".to_string());
+            validated.push((
+                row.id,
+                row.revision_id,
+                row.container_id.clone(),
+                observation.epoch as i64,
+                observation.sequence as i64,
+                state_str,
+                reason_str,
+                row.loaded_at
+                    + chrono::Duration::milliseconds((freshness * 1000 - sample.age_ms) as i64),
+            ));
         }
         if validated.is_empty() {
             return Ok(Vec::new());
         }
-        let rows = self.db.query_all(sql(r#"
-WITH accepted AS (
- UPDATE runtime_health_assignments a SET
-  state=sample.state,reason=sample.reason,last_sequence=sample.sequence,
-  observed_at=statement_timestamp(),
-  valid_until=sample.deadline,
-  failure_streak=CASE WHEN c.status IS NOT DISTINCT FROM 'stopped' THEN 0
-   WHEN sample.state='unhealthy' THEN
-   CASE WHEN a.valid_until>clock_timestamp() THEN LEAST(a.failure_streak+1,1000) ELSE 1 END ELSE 0 END,
-  recovery_streak=CASE WHEN sample.state='healthy' THEN
-   CASE WHEN a.valid_until>clock_timestamp() THEN LEAST(a.recovery_streak+1,1000) ELSE 1 END ELSE 0 END,
-  unknown_since=CASE WHEN sample.state='unknown' THEN COALESCE(a.unknown_since,clock_timestamp()) ELSE NULL END
- FROM jsonb_to_recordset($1) AS sample(id uuid,revision uuid,container_id text,epoch bigint,sequence bigint,state text,reason text,deadline timestamptz),
-  runtime_health_revisions r,deployment_containers c,environments e,deployments d,projects p
- WHERE sample.deadline>clock_timestamp() AND a.id=sample.id AND a.session=$2 AND a.epoch=sample.epoch AND a.last_sequence<sample.sequence
-  AND a.lease_until>clock_timestamp() AND a.retired_at IS NULL
-  AND r.id=a.revision_id AND r.id=sample.revision AND p.id=r.project_id AND NOT p.is_deleted
-  AND c.id=a.container_record_id AND c.container_id=sample.container_id
-  AND c.node_id IS NOT DISTINCT FROM a.node_id AND c.deleted_at IS NULL
-  AND e.id=r.environment_id AND e.current_deployment_id=r.deployment_id AND NOT e.sleeping
-  AND d.id=r.deployment_id AND d.state IN ('completed','deployed')
-  AND NOT EXISTS(SELECT 1 FROM runtime_health_environments h WHERE h.environment_id=e.id AND (NOT h.enabled OR h.paused))
-  AND EXISTS(SELECT 1 FROM runtime_health_coordinator WHERE owner=$3 AND term=$4 AND expires_at>clock_timestamp())
- RETURNING a.id,a.epoch,a.last_sequence,a.state,a.reason,a.valid_until
-), stored AS (
- INSERT INTO runtime_health_samples(assignment_id,epoch,sequence,state,reason,valid_until)
- SELECT id,epoch,last_sequence,state,reason,valid_until FROM accepted ON CONFLICT DO NOTHING RETURNING assignment_id
-)
-SELECT assignment_id FROM stored
-"#,vec![serde_json::Value::Array(validated).into(),session.into(),self.coordinator.into(),term.into()])).await.map_err(|e|db_error("accept fenced observation batch",e))?;
-        rows.into_iter()
-            .map(|row| {
-                row.try_get("", "assignment_id")
-                    .map_err(|e| db_error("decode accepted observation", e))
-            })
-            .collect()
+        let now = Utc::now();
+        let tx = self
+            .db
+            .begin()
+            .await
+            .map_err(|e| db_error("begin fenced observation batch", e))?;
+        let mut accepted_ids = Vec::with_capacity(validated.len());
+        for (id, revision, container_id, epoch, sequence, state, reason, deadline) in validated {
+            if deadline <= now {
+                continue;
+            }
+            let updated = tx
+                .query_one(sql(
+                    "UPDATE runtime_health_assignments SET state=$1,reason=$2,last_sequence=$3,observed_at=$4,valid_until=$5,failure_streak=CASE WHEN (SELECT c.status FROM deployment_containers c WHERE c.id=runtime_health_assignments.container_record_id) IS 'stopped' THEN 0 WHEN $1='unhealthy' THEN CASE WHEN valid_until>$4 THEN MIN(failure_streak+1,1000) ELSE 1 END ELSE 0 END,recovery_streak=CASE WHEN $1='healthy' THEN CASE WHEN valid_until>$4 THEN MIN(recovery_streak+1,1000) ELSE 1 END ELSE 0 END,unknown_since=CASE WHEN $1='unknown' THEN COALESCE(unknown_since,$4) ELSE NULL END WHERE id=$6 AND session=$7 AND epoch=$8 AND last_sequence<$3 AND lease_until>$4 AND retired_at IS NULL AND EXISTS(SELECT 1 FROM runtime_health_revisions r JOIN deployment_containers c ON c.id=runtime_health_assignments.container_record_id JOIN environments e ON e.id=r.environment_id JOIN deployments d ON d.id=r.deployment_id JOIN projects p ON p.id=r.project_id WHERE r.id=runtime_health_assignments.revision_id AND r.id=$9 AND NOT p.is_deleted AND c.container_id=$10 AND c.node_id IS runtime_health_assignments.node_id AND c.deleted_at IS NULL AND e.current_deployment_id=r.deployment_id AND NOT e.sleeping AND d.state IN ('completed','deployed') AND NOT EXISTS(SELECT 1 FROM runtime_health_environments h WHERE h.environment_id=e.id AND (NOT h.enabled OR h.paused))) AND EXISTS(SELECT 1 FROM runtime_health_coordinator WHERE owner=$11 AND term=$12 AND expires_at>$4) RETURNING id,epoch,last_sequence,state,reason,valid_until",
+                    vec![
+                        state.into(),
+                        reason.into(),
+                        sequence.into(),
+                        now.into(),
+                        deadline.into(),
+                        id.into(),
+                        session.into(),
+                        epoch.into(),
+                        revision.into(),
+                        container_id.into(),
+                        self.coordinator.into(),
+                        term.into(),
+                    ],
+                ))
+                .await
+                .map_err(|e| db_error("accept fenced observation batch", e))?;
+            if let Some(row) = updated {
+                let a_id: Uuid = row
+                    .try_get("", "id")
+                    .map_err(|e| db_error("decode accepted observation id", e))?;
+                let a_epoch: i64 = row
+                    .try_get("", "epoch")
+                    .map_err(|e| db_error("decode accepted observation epoch", e))?;
+                let a_seq: i64 = row
+                    .try_get("", "last_sequence")
+                    .map_err(|e| db_error("decode accepted observation sequence", e))?;
+                let a_state: String = row
+                    .try_get("", "state")
+                    .map_err(|e| db_error("decode accepted observation state", e))?;
+                let a_reason: String = row
+                    .try_get("", "reason")
+                    .map_err(|e| db_error("decode accepted observation reason", e))?;
+                let a_valid: DateTime<Utc> = row
+                    .try_get("", "valid_until")
+                    .map_err(|e| db_error("decode accepted observation valid_until", e))?;
+                let inserted = tx
+                    .query_one(sql(
+                        "INSERT INTO runtime_health_samples(assignment_id,epoch,sequence,state,reason,valid_until) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING RETURNING assignment_id",
+                        vec![
+                            a_id.into(),
+                            a_epoch.into(),
+                            a_seq.into(),
+                            a_state.into(),
+                            a_reason.into(),
+                            a_valid.into(),
+                        ],
+                    ))
+                    .await
+                    .map_err(|e| db_error("store accepted observation sample", e))?;
+                if let Some(ins) = inserted {
+                    let stored_id: Uuid = ins
+                        .try_get("", "assignment_id")
+                        .map_err(|e| db_error("decode accepted observation", e))?;
+                    accepted_ids.push(stored_id);
+                }
+            }
+        }
+        tx.commit()
+            .await
+            .map_err(|e| db_error("commit fenced observation batch", e))?;
+        Ok(accepted_ids)
     }
 }
 
@@ -916,9 +1159,10 @@ async fn persist_coverage<C: ConnectionTrait>(
     accounting: &Accounting,
     previous_valid_until: DateTime<Utc>,
 ) -> Result<(), RuntimeHealthError> {
-    if accounting.revision_id.is_none()
-        || (!accounting.accounted_excluded && accounting.state == "unknown")
-    {
+    let Some(revision_id) = accounting.revision_id else {
+        return Ok(());
+    };
+    if !accounting.accounted_excluded && accounting.state == "unknown" {
         return Ok(());
     }
     let previous_valid_until = previous_valid_until.min(
@@ -926,44 +1170,57 @@ async fn persist_coverage<C: ConnectionTrait>(
             .new_observation_at
             .unwrap_or(previous_valid_until),
     );
-    connection
-        .execute(sql(
-            ACCOUNT_COVERAGE_SQL,
-            vec![
-                environment_id.into(),
-                accounting.accounted_at.into(),
-                accounting.now.into(),
-                previous_valid_until.into(),
-                accounting.state.clone().into(),
-                accounting.accounted_excluded.into(),
-                accounting.revision_id.into(),
-            ],
-        ))
-        .await
-        .map_err(|e| db_error("store uptime coverage buckets", e))?;
+    let start_at = accounting
+        .accounted_at
+        .max(accounting.now - chrono::Duration::days(30));
+    let valid_at = previous_valid_until.min(accounting.now);
+    let end_at = if accounting.accounted_excluded {
+        accounting.now
+    } else {
+        valid_at
+    };
+    if end_at <= start_at {
+        return Ok(());
+    }
+    let mut bucket_at = floor_minute(start_at);
+    let one_min = chrono::Duration::minutes(1);
+    while bucket_at <= end_at {
+        let bucket_end = bucket_at + one_min;
+        let total_from = bucket_at.max(start_at);
+        let total_until = bucket_end.min(end_at);
+        let total = (total_until - total_from).num_milliseconds().max(0) as f64 / 1000.0;
+        if total > 0.0 {
+            let known_until = bucket_end.min(valid_at).min(end_at);
+            let known = (known_until - total_from).num_milliseconds().max(0) as f64 / 1000.0;
+            let (healthy_s, unhealthy_s, unknown_s, excluded_s) = if accounting.accounted_excluded {
+                (0.0, 0.0, 0.0, total)
+            } else {
+                match accounting.state.as_str() {
+                    "healthy" => (known, 0.0, (total - known).max(0.0), 0.0),
+                    "unhealthy" => (0.0, known, (total - known).max(0.0), 0.0),
+                    _ => (0.0, 0.0, total, 0.0),
+                }
+            };
+            connection
+                .execute(sql(
+                    "INSERT INTO runtime_health_buckets(environment_id,revision_id,bucket_at,healthy_seconds,unhealthy_seconds,unknown_seconds,excluded_seconds) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(environment_id,revision_id,bucket_at) DO UPDATE SET healthy_seconds=runtime_health_buckets.healthy_seconds+EXCLUDED.healthy_seconds, unhealthy_seconds=runtime_health_buckets.unhealthy_seconds+EXCLUDED.unhealthy_seconds, unknown_seconds=runtime_health_buckets.unknown_seconds+EXCLUDED.unknown_seconds, excluded_seconds=runtime_health_buckets.excluded_seconds+EXCLUDED.excluded_seconds",
+                    vec![
+                        environment_id.into(),
+                        revision_id.into(),
+                        bucket_at.into(),
+                        healthy_s.into(),
+                        unhealthy_s.into(),
+                        unknown_s.into(),
+                        excluded_s.into(),
+                    ],
+                ))
+                .await
+                .map_err(|e| db_error("store uptime coverage buckets", e))?;
+        }
+        bucket_at += one_min;
+    }
     Ok(())
 }
-
-const ACCOUNT_COVERAGE_SQL: &str = r#"
-WITH bounds AS (
- SELECT GREATEST($2::timestamptz,$3::timestamptz-interval '30 days') AS start_at,CASE WHEN $6 THEN $3::timestamptz ELSE LEAST($4::timestamptz,$3::timestamptz) END AS end_at,LEAST($4::timestamptz,$3::timestamptz) AS valid_at
-), parts AS (
- SELECT b AS bucket_at,
- GREATEST(0,EXTRACT(epoch FROM LEAST(b+interval '1 minute',end_at)-GREATEST(b,start_at)))::double precision AS total,
- GREATEST(0,EXTRACT(epoch FROM LEAST(b+interval '1 minute',valid_at,end_at)-GREATEST(b,start_at)))::double precision AS known
- FROM bounds, LATERAL generate_series(date_bin(interval '1 minute',start_at,'2000-01-01'::timestamptz),end_at,interval '1 minute') b
-)
-INSERT INTO runtime_health_buckets(environment_id,revision_id,bucket_at,healthy_seconds,unhealthy_seconds,unknown_seconds,excluded_seconds)
-SELECT $1,$7,bucket_at,CASE WHEN NOT $6 AND $5='healthy' THEN known ELSE 0 END,
-CASE WHEN NOT $6 AND $5='unhealthy' THEN known ELSE 0 END,
-CASE WHEN $6 THEN 0 WHEN $5 IN ('healthy','unhealthy') THEN total-known ELSE total END,
-CASE WHEN $6 THEN total ELSE 0 END FROM parts WHERE total>0
-ON CONFLICT(environment_id,revision_id,bucket_at) DO UPDATE SET
- healthy_seconds=runtime_health_buckets.healthy_seconds+EXCLUDED.healthy_seconds,
- unhealthy_seconds=runtime_health_buckets.unhealthy_seconds+EXCLUDED.unhealthy_seconds,
- unknown_seconds=runtime_health_buckets.unknown_seconds+EXCLUDED.unknown_seconds,
- excluded_seconds=runtime_health_buckets.excluded_seconds+EXCLUDED.excluded_seconds
-"#;
 
 impl RuntimeHealthService {
     async fn account_environment(
@@ -971,18 +1228,31 @@ impl RuntimeHealthService {
         environment_id: i32,
         term: i64,
     ) -> Result<(), RuntimeHealthError> {
+        let now = Utc::now();
         let transaction = self
             .db
             .begin()
             .await
             .map_err(|e| db_error("begin uptime accounting", e))?;
-        let leader = transaction.query_one(sql("SELECT term FROM runtime_health_coordinator WHERE owner=$1 AND term=$2 AND expires_at>clock_timestamp() FOR SHARE",vec![self.coordinator.into(),term.into()])).await.map_err(|e| db_error("fence uptime accounting", e))?;
+        let leader = transaction
+            .query_one(sql(
+                "SELECT term FROM runtime_health_coordinator WHERE owner=$1 AND term=$2 AND expires_at>$3",
+                vec![self.coordinator.into(), term.into(), now.into()],
+            ))
+            .await
+            .map_err(|e| db_error("fence uptime accounting", e))?;
         if leader.is_none() {
             return Ok(());
         }
         let revision = ActiveRevision::find_by_statement(sql("SELECT r.id,r.configuration,r.created_at,e.sleeping FROM runtime_health_revisions r JOIN environments e ON e.current_deployment_id=r.deployment_id JOIN deployments d ON d.id=r.deployment_id WHERE e.id=$1 AND d.state IN ('completed','deployed')",vec![environment_id.into()])).one(&transaction).await.map_err(|e| db_error("load current uptime revision", e))?;
         let Some(revision) = revision else {
-            let accounting = Accounting::find_by_statement(sql("SELECT h.*,clock_timestamp() AS now,(SELECT MIN(a.observed_at) FROM runtime_health_assignments a WHERE a.revision_id=h.revision_id AND a.observed_at>h.accounted_at) AS new_observation_at FROM runtime_health_environments h WHERE h.environment_id=$1 FOR UPDATE OF h",vec![environment_id.into()])).one(&transaction).await.map_err(|e| db_error("lock retired uptime accounting", e))?;
+            let accounting = Accounting::find_by_statement(sql(
+                "SELECT h.*,$2 AS now,(SELECT MIN(a.observed_at) FROM runtime_health_assignments a WHERE a.revision_id=h.revision_id AND a.observed_at>h.accounted_at) AS new_observation_at FROM runtime_health_environments h WHERE h.environment_id=$1",
+                vec![environment_id.into(), now.into()],
+            ))
+            .one(&transaction)
+            .await
+            .map_err(|e| db_error("lock retired uptime accounting", e))?;
             if let Some(accounting) = accounting {
                 persist_coverage(
                     &transaction,
@@ -1000,7 +1270,17 @@ impl RuntimeHealthService {
             return Ok(());
         };
         transaction.execute(sql("INSERT INTO runtime_health_environments(environment_id,revision_id) VALUES($1,$2) ON CONFLICT(environment_id) DO NOTHING",vec![environment_id.into(),revision.id.into()])).await.map_err(|e| db_error("initialize uptime accounting", e))?;
-        let accounting = Accounting::find_by_statement(sql("SELECT h.*,clock_timestamp() AS now,(SELECT MIN(a.observed_at) FROM runtime_health_assignments a WHERE a.revision_id=h.revision_id AND a.observed_at>h.accounted_at) AS new_observation_at FROM runtime_health_environments h WHERE h.environment_id=$1 FOR UPDATE OF h",vec![environment_id.into()])).one(&transaction).await.map_err(|e| db_error("lock uptime accounting", e))?.ok_or(RuntimeHealthError::NotFound { project_id: 0, environment_id })?;
+        let accounting = Accounting::find_by_statement(sql(
+            "SELECT h.*,$2 AS now,(SELECT MIN(a.observed_at) FROM runtime_health_assignments a WHERE a.revision_id=h.revision_id AND a.observed_at>h.accounted_at) AS new_observation_at FROM runtime_health_environments h WHERE h.environment_id=$1",
+            vec![environment_id.into(), now.into()],
+        ))
+        .one(&transaction)
+        .await
+        .map_err(|e| db_error("lock uptime accounting", e))?
+        .ok_or(RuntimeHealthError::NotFound {
+            project_id: 0,
+            environment_id,
+        })?;
         let previous_valid_until = if accounting.revision_id == Some(revision.id) {
             accounting.valid_until
         } else {
@@ -1021,7 +1301,14 @@ impl RuntimeHealthService {
             .required_healthy
             .and_then(|count| u32::try_from(count).ok())
             .unwrap_or(config.desired_replicas);
-        let counts = transaction.query_one(sql("SELECT COUNT(*) FILTER(WHERE a.state='healthy')::bigint AS healthy,COUNT(*) FILTER(WHERE a.state='unhealthy')::bigint AS unhealthy,MIN(LEAST(a.valid_until,a.lease_until)) AS valid_until FROM runtime_health_assignments a JOIN deployment_containers c ON c.id=a.container_record_id WHERE a.revision_id=$1 AND a.retired_at IS NULL AND c.deleted_at IS NULL AND c.node_id IS NOT DISTINCT FROM a.node_id AND a.valid_until>$2 AND a.lease_until>$2",vec![revision.id.into(),accounting.now.into()])).await.map_err(|e| db_error("aggregate current replicas", e))?.ok_or(RuntimeHealthError::Configuration { deployment_id: 0 })?;
+        let counts = transaction
+            .query_one(sql(
+                "SELECT COALESCE(SUM(CASE WHEN a.state='healthy' THEN 1 ELSE 0 END),0) AS healthy,COALESCE(SUM(CASE WHEN a.state='unhealthy' THEN 1 ELSE 0 END),0) AS unhealthy,MIN(CASE WHEN a.valid_until<a.lease_until THEN a.valid_until ELSE a.lease_until END) AS valid_until FROM runtime_health_assignments a JOIN deployment_containers c ON c.id=a.container_record_id WHERE a.revision_id=$1 AND a.retired_at IS NULL AND c.deleted_at IS NULL AND c.node_id IS a.node_id AND a.valid_until>$2 AND a.lease_until>$2",
+                vec![revision.id.into(), accounting.now.into()],
+            ))
+            .await
+            .map_err(|e| db_error("aggregate current replicas", e))?
+            .ok_or(RuntimeHealthError::Configuration { deployment_id: 0 })?;
         let healthy = counts
             .try_get::<i64>("", "healthy")
             .map_err(|e| db_error("decode healthy replica count", e))? as u32;
@@ -1053,7 +1340,21 @@ impl RuntimeHealthService {
                 _ => "insufficient_fresh_observations",
             })
         };
-        transaction.execute(sql("UPDATE runtime_health_environments SET revision_id=$2,state=$3,reason=$4,valid_until=$5,accounted_at=$6,accounted_excluded=$7,eligible_since=CASE WHEN revision_id IS DISTINCT FROM $2 THEN $6 ELSE eligible_since END WHERE environment_id=$1",vec![environment_id.into(),revision.id.into(),state.into(),reason.into(),valid_until.unwrap_or(accounting.now).into(),accounting.now.into(),excluded.into()])).await.map_err(|e| db_error("advance uptime accounting", e))?;
+        transaction
+            .execute(sql(
+                "UPDATE runtime_health_environments SET revision_id=$2,state=$3,reason=$4,valid_until=$5,accounted_at=$6,accounted_excluded=$7,eligible_since=CASE WHEN revision_id IS NOT $2 THEN $6 ELSE eligible_since END WHERE environment_id=$1",
+                vec![
+                    environment_id.into(),
+                    revision.id.into(),
+                    state.into(),
+                    reason.into(),
+                    valid_until.unwrap_or(accounting.now).into(),
+                    accounting.now.into(),
+                    excluded.into(),
+                ],
+            ))
+            .await
+            .map_err(|e| db_error("advance uptime accounting", e))?;
         transaction
             .commit()
             .await
@@ -1088,7 +1389,18 @@ impl RuntimeHealthService {
         project_id: i32,
         environment_id: i32,
     ) -> Result<RuntimeHealthSummary, RuntimeHealthError> {
-        let view = EnvironmentView::find_by_statement(sql("SELECT e.sleeping,p.preset::text AS preset,(SELECT bool_and(c.container_port IS NULL) FROM deployment_containers c WHERE c.deployment_id=e.current_deployment_id AND c.deleted_at IS NULL) AS portless,r.id AS revision_id,r.configuration,h.enabled,h.paused,h.required_healthy,h.state,h.reason,h.valid_until,h.accounted_at,h.eligible_since,h.revision_id AS accounting_revision,(SELECT MIN(a.observed_at) FROM runtime_health_assignments a WHERE a.revision_id=h.revision_id AND a.observed_at>h.accounted_at) AS new_observation_at,clock_timestamp() AS now FROM environments e JOIN projects p ON p.id=e.project_id LEFT JOIN runtime_health_revisions r ON r.deployment_id=e.current_deployment_id LEFT JOIN runtime_health_environments h ON h.environment_id=e.id WHERE e.id=$1 AND e.project_id=$2 AND NOT p.is_deleted",vec![environment_id.into(),project_id.into()])).one(self.db.as_ref()).await.map_err(|e| db_error("read environment runtime health", e))?.ok_or(RuntimeHealthError::NotFound { project_id, environment_id })?;
+        let now = Utc::now();
+        let view = EnvironmentView::find_by_statement(sql(
+            "SELECT e.sleeping,p.preset AS preset,(SELECT CASE WHEN COUNT(c.id)=0 THEN NULL ELSE MIN(CASE WHEN c.container_port IS NULL THEN 1 ELSE 0 END) END FROM deployment_containers c WHERE c.deployment_id=e.current_deployment_id AND c.deleted_at IS NULL) AS portless,r.id AS revision_id,r.configuration,h.enabled,h.paused,h.required_healthy,h.state,h.reason,h.valid_until,h.accounted_at,h.eligible_since,h.revision_id AS accounting_revision,(SELECT MIN(a.observed_at) FROM runtime_health_assignments a WHERE a.revision_id=h.revision_id AND a.observed_at>h.accounted_at) AS new_observation_at,$3 AS now FROM environments e JOIN projects p ON p.id=e.project_id LEFT JOIN runtime_health_revisions r ON r.deployment_id=e.current_deployment_id LEFT JOIN runtime_health_environments h ON h.environment_id=e.id WHERE e.id=$1 AND e.project_id=$2 AND NOT p.is_deleted",
+            vec![environment_id.into(), project_id.into(), now.into()],
+        ))
+        .one(self.db.as_ref())
+        .await
+        .map_err(|e| db_error("read environment runtime health", e))?
+        .ok_or(RuntimeHealthError::NotFound {
+            project_id,
+            environment_id,
+        })?;
         let configuration = view
             .configuration
             .map(serde_json::from_value::<EffectiveProbeRevision>)
@@ -1141,7 +1453,15 @@ impl RuntimeHealthService {
         .to_string();
         let mut replicas = Vec::new();
         if let Some(revision) = view.revision_id {
-            let rows = self.db.query_all(sql("SELECT a.container_record_id,CASE WHEN a.valid_until>clock_timestamp() AND a.lease_until>clock_timestamp() AND c.deleted_at IS NULL AND c.node_id IS NOT DISTINCT FROM a.node_id THEN a.state ELSE 'unknown' END AS state,CASE WHEN a.state='unknown' OR (a.valid_until>clock_timestamp() AND a.lease_until>clock_timestamp()) THEN a.reason ELSE 'stale' END AS reason,a.observed_at FROM runtime_health_assignments a JOIN deployment_containers c ON c.id=a.container_record_id WHERE a.revision_id=$1 AND a.retired_at IS NULL ORDER BY a.container_record_id LIMIT 1000",vec![revision.into()])).await.map_err(|e| db_error("read runtime replicas", e))?;
+            let now = Utc::now();
+            let rows = self
+                .db
+                .query_all(sql(
+                    "SELECT a.container_record_id,CASE WHEN a.valid_until>$2 AND a.lease_until>$2 AND c.deleted_at IS NULL AND c.node_id IS a.node_id THEN a.state ELSE 'unknown' END AS state,CASE WHEN a.state='unknown' OR (a.valid_until>$2 AND a.lease_until>$2) THEN a.reason ELSE 'stale' END AS reason,a.observed_at FROM runtime_health_assignments a JOIN deployment_containers c ON c.id=a.container_record_id WHERE a.revision_id=$1 AND a.retired_at IS NULL ORDER BY a.container_record_id LIMIT 1000",
+                    vec![revision.into(), now.into()],
+                ))
+                .await
+                .map_err(|e| db_error("read runtime replicas", e))?;
             for row in rows {
                 replicas.push(RuntimeReplicaHealth {
                     replica_id: row
@@ -1206,41 +1526,51 @@ impl RuntimeHealthService {
                 // Exact whole-bucket start keeps coverage math independent of
                 // dashboard polling time. The final live interval is projected
                 // on reads, so a dead coordinator can never preserve green.
-                let rows = self.db.query_all(sql(r#"
-WITH bounds AS (
- SELECT date_bin(interval '1 minute',$2::timestamptz,'2000-01-01'::timestamptz)-interval '24 hours' AS start_at,$2::timestamptz AS end_at
-)
-SELECT b AS bucket_at,
- GREATEST(0,EXTRACT(epoch FROM LEAST(b+interval '1 minute',end_at)-GREATEST(b,start_at,$3::timestamptz)))::double precision AS total,
- COALESCE(h.healthy_seconds,0)::double precision AS healthy,
- COALESCE(h.unhealthy_seconds,0)::double precision AS unhealthy,
- COALESCE(h.excluded_seconds,0)::double precision AS excluded
-FROM bounds,LATERAL generate_series(start_at,end_at,interval '1 minute') b
-LEFT JOIN runtime_health_buckets h ON h.environment_id=$1 AND h.revision_id=$4 AND h.bucket_at=b
-ORDER BY b
-"#,vec![environment_id.into(),view.now.into(),eligible_since.into(),view.revision_id.into()])).await.map_err(|e| db_error("read uptime buckets", e))?;
-                for row in rows {
-                    let bucket_at: DateTime<Utc> = row
+                let start_at = floor_minute(view.now) - chrono::Duration::hours(24);
+                let end_at = view.now;
+                let stored_rows = self
+                    .db
+                    .query_all(sql(
+                        "SELECT bucket_at, COALESCE(healthy_seconds,0) AS healthy, COALESCE(unhealthy_seconds,0) AS unhealthy, COALESCE(excluded_seconds,0) AS excluded FROM runtime_health_buckets WHERE environment_id=$1 AND revision_id=$2 AND bucket_at>=$3 AND bucket_at<=$4 ORDER BY bucket_at",
+                        vec![
+                            environment_id.into(),
+                            view.revision_id.into(),
+                            start_at.into(),
+                            end_at.into(),
+                        ],
+                    ))
+                    .await
+                    .map_err(|e| db_error("read uptime buckets", e))?;
+                let mut stored = BTreeMap::<DateTime<Utc>, (f64, f64, f64)>::new();
+                for row in stored_rows {
+                    let b_at: DateTime<Utc> = row
                         .try_get("", "bucket_at")
                         .map_err(|e| db_error("decode bucket time", e))?;
-                    let duration: f64 = row
-                        .try_get("", "total")
-                        .map_err(|e| db_error("decode bucket duration", e))?;
-                    if duration == 0.0 {
-                        continue;
-                    }
-                    let mut h: f64 = row
+                    let h: f64 = row
                         .try_get("", "healthy")
                         .map_err(|e| db_error("decode healthy duration", e))?;
-                    let mut u: f64 = row
+                    let u: f64 = row
                         .try_get("", "unhealthy")
                         .map_err(|e| db_error("decode unhealthy duration", e))?;
-                    let mut x: f64 = row
+                    let x: f64 = row
                         .try_get("", "excluded")
                         .map_err(|e| db_error("decode excluded duration", e))?;
+                    stored.insert(b_at, (h, u, x));
+                }
+                let one_min = chrono::Duration::minutes(1);
+                let mut bucket_at = start_at;
+                while bucket_at <= end_at {
+                    let from_edge = bucket_at.max(start_at).max(eligible_since);
+                    let until_edge = (bucket_at + one_min).min(end_at);
+                    let duration = (until_edge - from_edge).num_milliseconds().max(0) as f64 / 1000.0;
+                    if duration == 0.0 {
+                        bucket_at += one_min;
+                        continue;
+                    }
+                    let (mut h, mut u, mut x) = stored.get(&bucket_at).copied().unwrap_or((0.0, 0.0, 0.0));
                     if let Some(accounted_at) = view.accounted_at {
                         let from = accounted_at.max(bucket_at).max(eligible_since);
-                        let until = view.now.min(bucket_at + chrono::Duration::minutes(1));
+                        let until = view.now.min(bucket_at + one_min);
                         let remaining = (until - from).num_milliseconds().max(0) as f64 / 1000.0;
                         if !active {
                             x += remaining;
@@ -1270,6 +1600,7 @@ ORDER BY b
                         bucket_at,
                         coverage: RuntimeCoverage::new(h, u, unknown, x),
                     });
+                    bucket_at += one_min;
                 }
             }
         }
@@ -1313,13 +1644,24 @@ ORDER BY b
         }) {
             return Err(RuntimeHealthError::Configuration { deployment_id: 0 });
         }
+        let now = Utc::now();
         let transaction = self
             .db
             .begin()
             .await
             .map_err(|e| db_error("begin runtime policy update", e))?;
         transaction.execute(sql("INSERT INTO runtime_health_environments(environment_id) VALUES($1) ON CONFLICT(environment_id) DO NOTHING",vec![environment_id.into()])).await.map_err(|e| db_error("initialize runtime policy",e))?;
-        let accounting=Accounting::find_by_statement(sql("SELECT h.*,clock_timestamp() AS now,(SELECT MIN(a.observed_at) FROM runtime_health_assignments a WHERE a.revision_id=h.revision_id AND a.observed_at>h.accounted_at) AS new_observation_at FROM runtime_health_environments h WHERE h.environment_id=$1 FOR UPDATE OF h",vec![environment_id.into()])).one(&transaction).await.map_err(|e| db_error("lock runtime policy",e))?.ok_or(RuntimeHealthError::NotFound { project_id,environment_id })?;
+        let accounting = Accounting::find_by_statement(sql(
+            "SELECT h.*,$2 AS now,(SELECT MIN(a.observed_at) FROM runtime_health_assignments a WHERE a.revision_id=h.revision_id AND a.observed_at>h.accounted_at) AS new_observation_at FROM runtime_health_environments h WHERE h.environment_id=$1",
+            vec![environment_id.into(), now.into()],
+        ))
+        .one(&transaction)
+        .await
+        .map_err(|e| db_error("lock runtime policy", e))?
+        .ok_or(RuntimeHealthError::NotFound {
+            project_id,
+            environment_id,
+        })?;
         persist_coverage(
             &transaction,
             environment_id,
@@ -1332,7 +1674,19 @@ ORDER BY b
         // resume, expire its DB authority so the next grant must use a higher
         // epoch and a new observation; a queued pre-pause success cannot revive
         // current health or its alert streaks.
-        transaction.execute(sql("UPDATE runtime_health_assignments SET next_reconcile_at=clock_timestamp(),valid_until=clock_timestamp(),state='unknown',reason='policy_changed',failure_streak=0,recovery_streak=0,unknown_since=clock_timestamp(),lease_until=CASE WHEN $2 AND NOT $3 THEN clock_timestamp() ELSE lease_until END WHERE revision_id IN (SELECT id FROM runtime_health_revisions WHERE environment_id=$1) AND retired_at IS NULL",vec![environment_id.into(),policy.enabled.into(),policy.paused.into()])).await.map_err(|e| db_error("fence policy reconciliation",e))?;
+        let fence_now = Utc::now();
+        transaction
+            .execute(sql(
+                "UPDATE runtime_health_assignments SET next_reconcile_at=$4,valid_until=$4,state='unknown',reason='policy_changed',failure_streak=0,recovery_streak=0,unknown_since=$4,lease_until=CASE WHEN $2 AND NOT $3 THEN $4 ELSE lease_until END WHERE revision_id IN (SELECT id FROM runtime_health_revisions WHERE environment_id=$1) AND retired_at IS NULL",
+                vec![
+                    environment_id.into(),
+                    policy.enabled.into(),
+                    policy.paused.into(),
+                    fence_now.into(),
+                ],
+            ))
+            .await
+            .map_err(|e| db_error("fence policy reconciliation", e))?;
         transaction
             .commit()
             .await
@@ -2202,18 +2556,32 @@ struct AlarmDelivery {
 
 impl RuntimeHealthService {
     async fn stage_alarms(&self, ids: Vec<Uuid>, term: i64) -> Result<(), RuntimeHealthError> {
+        let now = Utc::now();
+        let lost_before = now - chrono::Duration::seconds(120);
         let transaction = self
             .db
             .begin()
             .await
             .map_err(|e| db_error("begin runtime alarm transitions", e))?;
-        let leader=transaction.query_one(sql("SELECT term FROM runtime_health_coordinator WHERE owner=$1 AND term=$2 AND expires_at>clock_timestamp() FOR SHARE",vec![self.coordinator.into(),term.into()])).await.map_err(|e| db_error("fence runtime alarm transitions",e))?;
+        let leader = transaction
+            .query_one(sql(
+                "SELECT term FROM runtime_health_coordinator WHERE owner=$1 AND term=$2 AND expires_at>$3",
+                vec![self.coordinator.into(), term.into(), now.into()],
+            ))
+            .await
+            .map_err(|e| db_error("fence runtime alarm transitions", e))?;
         if leader.is_none() {
             return Ok(());
         }
         let ids = serde_json::to_value(ids)
             .map_err(|_| RuntimeHealthError::Configuration { deployment_id: 0 })?;
-        let rows=AlarmCandidate::find_by_statement(sql("SELECT a.id,r.configuration,a.state,COALESCE(a.valid_until>clock_timestamp() AND a.lease_until>clock_timestamp(),FALSE) AS fresh,((a.state='unknown' AND a.reason IN ('runtime_unavailable','unauthorized','endpoint_unavailable','identity_mismatch','cancelled','authorization_failed') AND a.unknown_since<clock_timestamp()-interval '120 seconds') OR COALESCE(LEAST(a.valid_until,a.lease_until),a.activated_at,a.created_at)<clock_timestamp()-interval '120 seconds') AS lost,(a.retired_at IS NOT NULL OR e.current_deployment_id IS DISTINCT FROM r.deployment_id OR d.state NOT IN ('completed','deployed') OR c.deleted_at IS NOT NULL OR c.status IS NOT DISTINCT FROM 'stopped' OR p.is_deleted OR NOT COALESCE(h.enabled,TRUE) OR COALESCE(h.paused,FALSE) OR e.sleeping OR r.configuration->>'unavailable_reason' IS NOT NULL) AS inactive,a.failure_streak,a.recovery_streak,a.alarm_state,a.monitoring_lost FROM runtime_health_assignments a JOIN runtime_health_revisions r ON r.id=a.revision_id JOIN deployment_containers c ON c.id=a.container_record_id JOIN environments e ON e.id=r.environment_id JOIN deployments d ON d.id=r.deployment_id JOIN projects p ON p.id=r.project_id LEFT JOIN runtime_health_environments h ON h.environment_id=e.id WHERE a.id IN (SELECT value::uuid FROM jsonb_array_elements_text($1)) ORDER BY a.id FOR UPDATE OF a",vec![ids.into()])).all(&transaction).await.map_err(|e| db_error("load runtime alarm transitions",e))?;
+        let rows = AlarmCandidate::find_by_statement(sql(
+            "SELECT a.id,r.configuration,a.state,COALESCE(a.valid_until>$2 AND a.lease_until>$2,0) AS fresh,((a.state='unknown' AND a.reason IN ('runtime_unavailable','unauthorized','endpoint_unavailable','identity_mismatch','cancelled','authorization_failed') AND a.unknown_since<$3) OR COALESCE(CASE WHEN a.valid_until IS NULL THEN a.lease_until WHEN a.lease_until IS NULL THEN a.valid_until WHEN a.valid_until<a.lease_until THEN a.valid_until ELSE a.lease_until END,a.activated_at,a.created_at)<$3) AS lost,(a.retired_at IS NOT NULL OR e.current_deployment_id IS NOT r.deployment_id OR d.state NOT IN ('completed','deployed') OR c.deleted_at IS NOT NULL OR c.status IS 'stopped' OR p.is_deleted OR NOT COALESCE(h.enabled,1) OR COALESCE(h.paused,0) OR e.sleeping OR json_extract(r.configuration,'$.unavailable_reason') IS NOT NULL) AS inactive,a.failure_streak,a.recovery_streak,a.alarm_state,a.monitoring_lost FROM runtime_health_assignments a JOIN runtime_health_revisions r ON r.id=a.revision_id JOIN deployment_containers c ON c.id=a.container_record_id JOIN environments e ON e.id=r.environment_id JOIN deployments d ON d.id=r.deployment_id JOIN projects p ON p.id=r.project_id LEFT JOIN runtime_health_environments h ON h.environment_id=e.id WHERE a.id IN (SELECT CAST(value AS TEXT) FROM json_each($1)) ORDER BY a.id",
+            vec![ids.into(), now.into(), lost_before.into()],
+        ))
+        .all(&transaction)
+        .await
+        .map_err(|e| db_error("load runtime alarm transitions", e))?;
         for row in rows {
             let config: EffectiveProbeRevision = serde_json::from_value(row.configuration)
                 .map_err(|_| RuntimeHealthError::Configuration { deployment_id: 0 })?;
@@ -2275,7 +2643,14 @@ impl RuntimeHealthService {
         let Some(alarms) = self.alarms.get() else {
             return Ok(());
         };
-        let events=AlarmDelivery::find_by_statement(sql("SELECT o.id,o.assignment_id,o.event_type,r.project_id,r.environment_id,r.deployment_id,a.container_record_id,COALESCE(a.retired_at IS NULL AND e.current_deployment_id=r.deployment_id AND d.state IN ('completed','deployed') AND c.deleted_at IS NULL AND c.status IS DISTINCT FROM 'stopped' AND NOT e.sleeping AND COALESCE(h.enabled,TRUE) AND NOT COALESCE(h.paused,FALSE),FALSE) AS current,a.alarm_state,a.monitoring_lost FROM runtime_health_alarm_outbox o LEFT JOIN runtime_health_assignments a ON a.id=o.assignment_id LEFT JOIN runtime_health_revisions r ON r.id=a.revision_id LEFT JOIN deployments d ON d.id=r.deployment_id LEFT JOIN environments e ON e.id=r.environment_id LEFT JOIN deployment_containers c ON c.id=a.container_record_id LEFT JOIN runtime_health_environments h ON h.environment_id=e.id WHERE o.delivered_at IS NULL AND o.ready_at<=clock_timestamp() AND EXISTS(SELECT 1 FROM runtime_health_coordinator WHERE owner=$1 AND term=$2 AND expires_at>clock_timestamp()) ORDER BY o.ready_at,o.id LIMIT 100",vec![self.coordinator.into(),term.into()])).all(self.db.as_ref()).await.map_err(|e| db_error("load runtime alarm outbox",e))?;
+        let now = Utc::now();
+        let events = AlarmDelivery::find_by_statement(sql(
+            "SELECT o.id,o.assignment_id,o.event_type,r.project_id,r.environment_id,r.deployment_id,a.container_record_id,COALESCE(a.retired_at IS NULL AND e.current_deployment_id=r.deployment_id AND d.state IN ('completed','deployed') AND c.deleted_at IS NULL AND c.status IS NOT 'stopped' AND NOT e.sleeping AND COALESCE(h.enabled,1) AND NOT COALESCE(h.paused,0),0) AS current,a.alarm_state,a.monitoring_lost FROM runtime_health_alarm_outbox o LEFT JOIN runtime_health_assignments a ON a.id=o.assignment_id LEFT JOIN runtime_health_revisions r ON r.id=a.revision_id LEFT JOIN deployments d ON d.id=r.deployment_id LEFT JOIN environments e ON e.id=r.environment_id LEFT JOIN deployment_containers c ON c.id=a.container_record_id LEFT JOIN runtime_health_environments h ON h.environment_id=e.id WHERE o.delivered_at IS NULL AND o.ready_at<=$3 AND EXISTS(SELECT 1 FROM runtime_health_coordinator WHERE owner=$1 AND term=$2 AND expires_at>$3) ORDER BY o.ready_at,o.id LIMIT 100",
+            vec![self.coordinator.into(), term.into(), now.into()],
+        ))
+        .all(self.db.as_ref())
+        .await
+        .map_err(|e| db_error("load runtime alarm outbox", e))?;
         for event in events {
             let probe = event.event_type.ends_with("probe");
             let alarm_type = if probe {
@@ -2293,7 +2668,14 @@ impl RuntimeHealthService {
             let result = if firing && should_fire {
                 // A crash between insert and acknowledgement must not create a
                 // second alarm for the same durable transition.
-                let existing=self.db.query_one(sql("SELECT id FROM alarms WHERE alarm_type=$1 AND metadata->>'runtime_health_event'=$2 LIMIT 1",vec![alarm_type.as_str().into(),event.id.to_string().into()])).await.map_err(|e| db_error("deduplicate runtime alarm delivery",e))?;
+                let existing = self
+                    .db
+                    .query_one(sql(
+                        "SELECT id FROM alarms WHERE alarm_type=$1 AND CAST(json_extract(metadata,'$.runtime_health_event') AS TEXT)=$2 LIMIT 1",
+                        vec![alarm_type.as_str().into(), event.id.to_string().into()],
+                    ))
+                    .await
+                    .map_err(|e| db_error("deduplicate runtime alarm delivery", e))?;
                 if existing.is_some() {
                     Ok(())
                 } else {
@@ -2308,11 +2690,24 @@ impl RuntimeHealthService {
             };
             match result {
                 Ok(()) => {
-                    self.db.execute(sql("UPDATE runtime_health_alarm_outbox SET delivered_at=clock_timestamp() WHERE id=$1",vec![event.id.into()])).await.map_err(|e| db_error("acknowledge runtime alarm delivery",e))?;
+                    self.db
+                        .execute(sql(
+                            "UPDATE runtime_health_alarm_outbox SET delivered_at=$2 WHERE id=$1",
+                            vec![event.id.into(), Utc::now().into()],
+                        ))
+                        .await
+                        .map_err(|e| db_error("acknowledge runtime alarm delivery", e))?;
                 }
                 Err(error) => {
                     tracing::warn!(event_id=%event.id,%error,"Runtime health alarm delivery will retry");
-                    self.db.execute(sql("UPDATE runtime_health_alarm_outbox SET attempts=LEAST(attempts+1,1000),ready_at=clock_timestamp()+interval '30 seconds' WHERE id=$1",vec![event.id.into()])).await.map_err(|e| db_error("retry runtime alarm delivery",e))?;
+                    let retry_at = Utc::now() + chrono::Duration::seconds(30);
+                    self.db
+                        .execute(sql(
+                            "UPDATE runtime_health_alarm_outbox SET attempts=MIN(attempts+1,1000),ready_at=$2 WHERE id=$1",
+                            vec![event.id.into(), retry_at.into()],
+                        ))
+                        .await
+                        .map_err(|e| db_error("retry runtime alarm delivery", e))?;
                 }
             }
         }
@@ -2320,7 +2715,15 @@ impl RuntimeHealthService {
     }
 
     async fn expire_environments(&self, term: i64) -> Result<(), RuntimeHealthError> {
-        let rows=self.db.query_all(sql("SELECT environment_id FROM runtime_health_environments WHERE state IN ('healthy','unhealthy') AND valid_until<=clock_timestamp() ORDER BY valid_until,environment_id LIMIT 100",vec![])).await.map_err(|e|db_error("load expired runtime environments",e))?;
+        let now = Utc::now();
+        let rows = self
+            .db
+            .query_all(sql(
+                "SELECT environment_id FROM runtime_health_environments WHERE state IN ('healthy','unhealthy') AND valid_until<=$1 ORDER BY valid_until,environment_id LIMIT 100",
+                vec![now.into()],
+            ))
+            .await
+            .map_err(|e| db_error("load expired runtime environments", e))?;
         for row in rows {
             let environment_id: i32 = row
                 .try_get("", "environment_id")
@@ -2337,15 +2740,45 @@ impl RuntimeHealthService {
         }
         *next = tokio::time::Instant::now() + Duration::from_secs(5);
         drop(next);
-        for query in [
-            "DELETE FROM runtime_health_samples WHERE (assignment_id,epoch,sequence) IN (SELECT assignment_id,epoch,sequence FROM runtime_health_samples WHERE received_at<clock_timestamp()-interval '7 days' ORDER BY received_at LIMIT 2000)",
-            "DELETE FROM runtime_health_buckets WHERE (environment_id,revision_id,bucket_at) IN (SELECT environment_id,revision_id,bucket_at FROM runtime_health_buckets WHERE bucket_at<clock_timestamp()-interval '30 days' ORDER BY bucket_at LIMIT 2000)",
-            "DELETE FROM runtime_health_alarm_outbox WHERE id IN (SELECT id FROM runtime_health_alarm_outbox WHERE delivered_at<clock_timestamp()-interval '7 days' ORDER BY delivered_at LIMIT 2000)",
+        let now = Utc::now();
+        let cutoff_7d = now - chrono::Duration::days(7);
+        let cutoff_30d = now - chrono::Duration::days(30);
+        for (query, cutoff) in [
+            (
+                "DELETE FROM runtime_health_samples WHERE rowid IN (SELECT rowid FROM runtime_health_samples WHERE received_at<$3 ORDER BY received_at LIMIT 2000) AND EXISTS(SELECT 1 FROM runtime_health_coordinator WHERE owner=$1 AND term=$2 AND expires_at>$4)",
+                cutoff_7d,
+            ),
+            (
+                "DELETE FROM runtime_health_buckets WHERE rowid IN (SELECT rowid FROM runtime_health_buckets WHERE bucket_at<$3 ORDER BY bucket_at LIMIT 2000) AND EXISTS(SELECT 1 FROM runtime_health_coordinator WHERE owner=$1 AND term=$2 AND expires_at>$4)",
+                cutoff_30d,
+            ),
+            (
+                "DELETE FROM runtime_health_alarm_outbox WHERE rowid IN (SELECT rowid FROM runtime_health_alarm_outbox WHERE delivered_at<$3 ORDER BY delivered_at LIMIT 2000) AND EXISTS(SELECT 1 FROM runtime_health_coordinator WHERE owner=$1 AND term=$2 AND expires_at>$4)",
+                cutoff_7d,
+            ),
         ] {
-            self.db.execute(sql(&format!("{query} AND EXISTS(SELECT 1 FROM runtime_health_coordinator WHERE owner=$1 AND term=$2 AND expires_at>clock_timestamp())"),vec![self.coordinator.into(),term.into()])).await.map_err(|e| db_error("prune bounded runtime history",e))?;
+            self.db
+                .execute(sql(
+                    query,
+                    vec![
+                        self.coordinator.into(),
+                        term.into(),
+                        cutoff.into(),
+                        now.into(),
+                    ],
+                ))
+                .await
+                .map_err(|e| db_error("prune bounded runtime history", e))?;
         }
         if let Some(alarms) = self.alarms.get() {
-            let orphans=self.db.query_all(sql("SELECT DISTINCT metadata->>'runtime_health_assignment' AS assignment_id,alarm_type FROM alarms WHERE alarm_type IN ('runtime_probe_failed','runtime_monitoring_lost') AND status IN ('firing','acknowledged') AND metadata->>'runtime_health_assignment' IS NOT NULL AND NOT EXISTS(SELECT 1 FROM runtime_health_assignments a JOIN runtime_health_revisions r ON r.id=a.revision_id JOIN environments e ON e.id=r.environment_id WHERE a.id::text=alarms.metadata->>'runtime_health_assignment' AND a.retired_at IS NULL AND e.current_deployment_id=r.deployment_id) LIMIT 100",vec![])).await.map_err(|e| db_error("load retired runtime alarms",e))?;
+            let orphans = self
+                .db
+                .query_all(sql(
+                    "SELECT DISTINCT CAST(json_extract(metadata,'$.runtime_health_assignment') AS TEXT) AS assignment_id,alarm_type FROM alarms WHERE alarm_type IN ('runtime_probe_failed','runtime_monitoring_lost') AND status IN ('firing','acknowledged') AND json_extract(metadata,'$.runtime_health_assignment') IS NOT NULL AND NOT EXISTS(SELECT 1 FROM runtime_health_assignments a JOIN runtime_health_revisions r ON r.id=a.revision_id JOIN environments e ON e.id=r.environment_id WHERE CAST(a.id AS TEXT)=CAST(json_extract(alarms.metadata,'$.runtime_health_assignment') AS TEXT) AND a.retired_at IS NULL AND e.current_deployment_id=r.deployment_id) LIMIT 100",
+                    vec![],
+                ))
+                .await
+                .map_err(|e| db_error("load retired runtime alarms", e))?;
             for row in orphans {
                 let assignment: String = row
                     .try_get("", "assignment_id")
@@ -2393,6 +2826,12 @@ impl RuntimeHealthService {
                 environment_id: 0,
             });
         }
-        RuntimeWorkloadMetadata::find_by_statement(sql("SELECT e.id AS environment_id,(SELECT bool_and(c.container_port IS NULL) FROM deployment_containers c WHERE c.deployment_id=e.current_deployment_id AND c.deleted_at IS NULL) AS portless,(r.id IS NOT NULL) AS configured FROM environments e LEFT JOIN runtime_health_revisions r ON r.deployment_id=e.current_deployment_id WHERE e.project_id=$1 AND e.deleted_at IS NULL ORDER BY e.id LIMIT 1000",vec![project_id.into()])).all(self.db.as_ref()).await.map_err(|e|db_error("list runtime workload metadata",e))
+        RuntimeWorkloadMetadata::find_by_statement(sql(
+            "SELECT e.id AS environment_id,(SELECT CASE WHEN COUNT(c.id)=0 THEN NULL ELSE MIN(CASE WHEN c.container_port IS NULL THEN 1 ELSE 0 END) END FROM deployment_containers c WHERE c.deployment_id=e.current_deployment_id AND c.deleted_at IS NULL) AS portless,(r.id IS NOT NULL) AS configured FROM environments e LEFT JOIN runtime_health_revisions r ON r.deployment_id=e.current_deployment_id WHERE e.project_id=$1 AND e.deleted_at IS NULL ORDER BY e.id LIMIT 1000",
+            vec![project_id.into()],
+        ))
+        .all(self.db.as_ref())
+        .await
+        .map_err(|e| db_error("list runtime workload metadata", e))
     }
 }

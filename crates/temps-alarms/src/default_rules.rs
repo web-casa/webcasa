@@ -133,8 +133,8 @@ pub async fn seed_default_rules(
         let sql = format!(
             "INSERT INTO monitoring_alert_rules \
              (service_id, deployment_id, name, metric_name, threshold, comparator, severity, for_duration_secs, enabled) \
-             VALUES ({service_id}, NULL, '{name}', '{metric_name}', {threshold}, '{comparator}', '{severity}', {for_duration}, true) \
-             ON CONFLICT (service_id, metric_name) WHERE service_id IS NOT NULL DO NOTHING",
+             SELECT {service_id}, NULL, '{name}', '{metric_name}', {threshold}, '{comparator}', '{severity}', {for_duration}, 1 \
+             WHERE NOT EXISTS (SELECT 1 FROM monitoring_alert_rules WHERE service_id = {service_id} AND metric_name = '{metric_name}')",
             service_id = service_id,
             name = seed.name.replace('\'', "''"),
             metric_name = seed.metric_name.replace('\'', "''"),
@@ -146,7 +146,7 @@ pub async fn seed_default_rules(
 
         transaction
             .execute(sea_orm::Statement::from_string(
-                sea_orm::DatabaseBackend::Postgres,
+                sea_orm::DatabaseBackend::Sqlite,
                 sql,
             ))
             .await
@@ -180,8 +180,8 @@ pub async fn seed_default_container_rules(
         let sql = format!(
             "INSERT INTO monitoring_alert_rules \
              (service_id, deployment_id, name, metric_name, threshold, comparator, severity, for_duration_secs, enabled) \
-             VALUES (NULL, {deployment_id}, '{name}', '{metric_name}', {threshold}, '{comparator}', '{severity}', {for_duration}, true) \
-             ON CONFLICT (deployment_id, metric_name) WHERE deployment_id IS NOT NULL DO NOTHING",
+             SELECT NULL, {deployment_id}, '{name}', '{metric_name}', {threshold}, '{comparator}', '{severity}', {for_duration}, 1 \
+             WHERE NOT EXISTS (SELECT 1 FROM monitoring_alert_rules WHERE deployment_id = {deployment_id} AND metric_name = '{metric_name}')",
             deployment_id = deployment_id,
             name = seed.name.replace('\'', "''"),
             metric_name = seed.metric_name.replace('\'', "''"),
@@ -192,7 +192,7 @@ pub async fn seed_default_container_rules(
         );
 
         db.execute(sea_orm::Statement::from_string(
-            sea_orm::DatabaseBackend::Postgres,
+            sea_orm::DatabaseBackend::Sqlite,
             sql,
         ))
         .await
@@ -341,12 +341,11 @@ fn seed_node_rules_statement(node_id: i32, seeds: &[RuleSeed]) -> Option<sea_orm
         })
         .collect();
     Some(sea_orm::Statement::from_sql_and_values(
-        sea_orm::DatabaseBackend::Postgres,
+        sea_orm::DatabaseBackend::Sqlite,
         format!(
-            "INSERT INTO monitoring_alert_rules \
+            "INSERT OR IGNORE INTO monitoring_alert_rules \
              (service_id, deployment_id, node_id, name, metric_name, threshold, comparator, severity, for_duration_secs, enabled) \
-             VALUES {} \
-             ON CONFLICT (node_id, metric_name) WHERE node_id IS NOT NULL DO NOTHING",
+             VALUES {}",
             rows.join(", ")
         ),
         values,

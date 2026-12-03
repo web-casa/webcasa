@@ -277,12 +277,6 @@ impl ExternalServiceManager {
         container_name: &str,
     ) -> Result<(), ExternalServiceError> {
         use sea_orm::ConnectionTrait;
-        txn.execute(sea_orm::Statement::from_sql_and_values(
-            sea_orm::DatabaseBackend::Postgres,
-            "SELECT pg_advisory_xact_lock(hashtextextended('external-service-container:' || $1, 0))",
-            [container_id.into()],
-        ))
-        .await?;
         let canonical_owner = Expr::cust_with_values(
             "CASE service_type WHEN 'postgres' THEN 'postgres-' WHEN 'redis' THEN 'redis-' WHEN 'kv' THEN 'redis-' WHEN 'mariadb' THEN 'mariadb-' WHEN 'mongodb' THEN 'temps-mongodb-' WHEN 'rustfs' THEN 'rustfs-' WHEN 'blob' THEN 'rustfs-' WHEN 's3' THEN 'rustfs-' WHEN 'minio' THEN 'minio-' ELSE NULL END || name = $1",
             [container_name],

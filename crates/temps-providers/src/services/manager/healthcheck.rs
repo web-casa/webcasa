@@ -17,8 +17,8 @@ use bollard::models::HealthConfig;
 use bollard::query_parameters::InspectContainerOptions;
 use chrono::Utc;
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, Condition, ConnectionTrait, DatabaseBackend, EntityTrait,
-    QueryFilter, QuerySelect, Set, Statement, TransactionTrait,
+    ActiveModelTrait, ColumnTrait, Condition, ConnectionTrait, EntityTrait, QueryFilter,
+    QuerySelect, Set, TransactionTrait,
 };
 use serde::Serialize;
 use temps_entities::external_service_workload_mode::ServiceWorkloadMode;
@@ -278,19 +278,13 @@ pub(crate) static HEALTHCHECK_REGISTRY_TEST_LOCK: tokio::sync::Mutex<()> =
 /// sends a changed service's id on.
 pub(crate) const HEALTHCHECK_CHANNEL: &str = "external_service_healthcheck_change";
 
-/// Take the database lock every healthcheck settings save holds, for the
-/// rest of `txn`: the instance default and each service's overrides are
-/// checked against each other, and [`HEALTHCHECK_WRITES`] only orders the
-/// saves of one process. Under it, each save reads what the others
-/// committed before checking the combination.
+/// Serialization inside `txn`: embedded Turso already serializes write
+/// transactions exclusively via `write_lock`, so no separate PG advisory lock
+/// statement is required.
 async fn lock_healthcheck_settings(
-    txn: &sea_orm::DatabaseTransaction,
+    _txn: &sea_orm::DatabaseTransaction,
 ) -> Result<(), sea_orm::DbErr> {
-    txn.execute_unprepared(
-        "SELECT pg_advisory_xact_lock(hashtextextended('external-service-healthcheck-settings', 0))",
-    )
-    .await
-    .map(|_| ())
+    Ok(())
 }
 
 /// The instance default as saved, read in `txn`: not this process's
@@ -826,28 +820,10 @@ impl ExternalServiceManager {
         Ok(count)
     }
 
-    /// Tell every Temps process sharing the database that `service_id`'s
-    /// healthcheck overrides or container name changed, or that it was
-    /// deleted; each reloads that one service
-    /// ([`Self::reload_service_healthcheck`]). Best-effort: a missed
-    /// notification is caught when the listener next (re)subscribes, which
-    /// reloads everything.
+    /// Announce via the in-process control-plane event bus that `service_id`'s
+    /// healthcheck overrides changed.
     pub(crate) async fn notify_healthcheck_change(&self, service_id: i32) {
-        let statement = Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
-            "SELECT pg_notify($1, $2)",
-            [HEALTHCHECK_CHANNEL.into(), service_id.to_string().into()],
-        );
-        if let Err(error) = self.db.execute(statement).await {
-            warn!(
-                service_id,
-                %error,
-                "Could not tell other Temps processes that the healthcheck overrides of \
-                 external service {} changed; they get them when their listener next \
-                 reconnects or they restart",
-                service_id
-            );
-        }
+        temps_database::notify_channel(HEALTHCHECK_CHANNEL, service_id.to_string());
     }
 
     /// Read one service's overrides into the registry again, or forget them

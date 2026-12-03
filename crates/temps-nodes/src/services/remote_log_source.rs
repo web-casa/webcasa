@@ -133,7 +133,9 @@ impl RemoteLogSourceImpl {
             .filter(workload_instances::Column::NodeId.is_null())
             .filter(workload_instances::Column::Phase.eq("running"))
             .filter(workloads::Column::DeletedAt.is_null())
-            .filter(Expr::cust("workloads.spec->>'isolation' = 'micro_vm'"))
+            .filter(Expr::cust(
+                "json_extract(workloads.spec, '$.isolation') = 'micro_vm'",
+            ))
             .all(self.db.as_ref())
             .await
             .map_err(database)?;

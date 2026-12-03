@@ -18,8 +18,8 @@ use std::sync::Arc;
 use chrono::Utc;
 use sea_orm::sea_query::LockType;
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseBackend, DatabaseConnection,
-    EntityTrait, QueryFilter, QuerySelect, Set, Statement, TransactionTrait,
+    ActiveModelTrait, ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter, QuerySelect, Set,
+    TransactionTrait,
 };
 use serde::Serialize;
 use temps_core::docker_socket_grant::DeployCaller;
@@ -132,17 +132,11 @@ fn lease_capacity_for(max_connections: u32) -> usize {
     ((max_connections / 2) as usize).max(1)
 }
 
-/// The lease capacity of `db`'s pool; one for a connection that is not a
-/// Postgres pool (it cannot hold a lease anyway).
-fn lease_capacity_of(db: &DatabaseConnection) -> usize {
-    match db {
-        DatabaseConnection::SqlxPostgresPoolConnection(_) => lease_capacity_for(
-            db.get_postgres_connection_pool()
-                .options()
-                .get_max_connections(),
-        ),
-        _ => 1,
-    }
+/// The lease capacity for concurrent repository changes.
+/// With embedded Turso, leases are held in-process via advisory locks rather
+/// than pinning pooled database connections.
+fn lease_capacity_of(_db: &DatabaseConnection) -> usize {
+    lease_capacity_for(32)
 }
 
 /// Whether `project` already points at the group's repository and branch.
@@ -719,56 +713,19 @@ impl GroupRepositoryService {
                         ),
                     },
                 })?;
-        let lease = self.lease_repository_writes(group_id).await?;
-        let outcome = self
-            .apply_repository_leased(group_id, repo, authorized_follower_ids, caller)
-            .await;
-        // Nothing was written through the lease's transaction, so ending it
-        // is only about releasing the advisory lock.
-        if let Err(error) = lease.rollback().await {
-            tracing::warn!(
-                group_id,
-                error = %error,
-                "project groups: releasing the repository write lease failed; it is released \
-                 when the connection is closed"
-            );
-        }
-        outcome
+        let _lease = self.lease_repository_writes(group_id)?;
+        self.apply_repository_leased(group_id, repo, authorized_follower_ids, caller)
+            .await
     }
 
-    /// Takes the group's repository write lease: a transaction-scoped
-    /// advisory lock, held by the returned (otherwise idle) transaction until
-    /// it ends, that serializes every change of one group's repository from
-    /// the check to the last member write.
-    ///
-    /// It is taken before any row lock of the lock order on
-    /// [`ProjectGroupService`] and never waited for (`try`), so it cannot take
-    /// part in a lock cycle, and a busy group neither parks requests on pool
-    /// connections nor stacks them up behind provider round trips. The key is
-    /// scoped to the current schema as well as the group id, so two schemas
-    /// that reuse the same group id do not contend.
-    async fn lease_repository_writes(
+    /// Takes the group's repository write lease: an in-process named advisory
+    /// lock held for the duration of the returned guard, serializing every
+    /// change of one group's repository from the check to the last member write.
+    fn lease_repository_writes(
         &self,
         group_id: i32,
-    ) -> Result<sea_orm::DatabaseTransaction, ProjectGroupError> {
-        let txn = self
-            .db
-            .begin()
-            .await
-            .map_err(ProjectGroupError::db(format!(
-                "starting the repository write lease of project group {group_id}"
-            )))?;
-        if let Err(error) = try_lock_repository_writes(&txn, group_id).await {
-            if let Err(rollback) = txn.rollback().await {
-                tracing::warn!(
-                    group_id,
-                    error = %rollback,
-                    "project groups: rollback failed after {error}"
-                );
-            }
-            return Err(error);
-        }
-        Ok(txn)
+    ) -> Result<tokio::sync::OwnedMutexGuard<()>, ProjectGroupError> {
+        try_lock_repository_writes(group_id)
     }
 
     /// [`Self::apply_repository`] while the caller holds the group's
@@ -853,6 +810,9 @@ impl GroupRepositoryService {
         group_id: i32,
         authorized_follower_ids: &HashSet<i32>,
     ) -> Result<project_groups::Model, ProjectGroupError> {
+        // A change that is still writing through to the members must
+        // finish before the group is detached from them.
+        let _lease = try_lock_repository_writes(group_id)?;
         let txn = self
             .db
             .begin()
@@ -861,9 +821,6 @@ impl GroupRepositoryService {
                 "starting transaction for clearing repository of project group {group_id}"
             )))?;
         let result = async {
-            // A change that is still writing through to the members must
-            // finish before the group is detached from them.
-            try_lock_repository_writes(&txn, group_id).await?;
             let locked = ProjectGroupService::lock_repository_followers(
                 &txn,
                 group_id,
@@ -1020,38 +977,14 @@ impl GroupRepositoryService {
     }
 }
 
-/// Takes the transaction-scoped advisory lock that serializes changes to one
-/// group's repository, without waiting for it. See
+/// Takes the named advisory lock that serializes changes to one group's
+/// repository, without waiting for it. See
 /// [`GroupRepositoryService::lease_repository_writes`].
-async fn try_lock_repository_writes<C: ConnectionTrait>(
-    conn: &C,
+fn try_lock_repository_writes(
     group_id: i32,
-) -> Result<(), ProjectGroupError> {
-    let row = conn
-        .query_one(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
-            "SELECT pg_try_advisory_xact_lock(\
-                 hashtextextended(current_schema() || ':project_group_repository:' || $1::text, 0)\
-             ) AS acquired",
-            [group_id.into()],
-        ))
-        .await
-        .map_err(ProjectGroupError::db(format!(
-            "taking the repository write lease of project group {group_id}"
-        )))?;
-    let acquired = match row {
-        Some(row) => row
-            .try_get::<bool>("", "acquired")
-            .map_err(ProjectGroupError::db(format!(
-                "reading the repository write lease of project group {group_id}"
-            )))?,
-        None => false,
-    };
-    if acquired {
-        Ok(())
-    } else {
-        Err(ProjectGroupError::RepositoryChangeInProgress { group_id })
-    }
+) -> Result<tokio::sync::OwnedMutexGuard<()>, ProjectGroupError> {
+    temps_database::try_acquire_named_lock(&format!("project_group_repository:{group_id}"))
+        .ok_or(ProjectGroupError::RepositoryChangeInProgress { group_id })
 }
 
 /// Whether `group` still stores exactly `repo` (as returned by

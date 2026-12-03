@@ -4,7 +4,6 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/patches/libsqlite3-sys-compat",
     # Application crates
     "crates/temps-cli",
     # Library crates
@@ -161,27 +160,24 @@ uuid = { version = "1.10.0", features = ["v4", "v5", "fast-rng", "macro-diagnost
 # ============================================================================
 turso = { version = "0.9.0-pre.8", default-features = false, features = ["simd"] }
 sea-orm = { version = "1.1.20", features = [
-    "sqlx-sqlite",
+    "turso",
+    "postgres-array",
     "sqlite-use-returning-for-3_35",
-    "sqlx-postgres",
     "runtime-tokio-rustls",
     "macros",
     "with-chrono",
     "with-json",
     "with-uuid",
+    "with-rust_decimal",
     "debug-print",
     "mock"
 ] }
-sea-orm-migration = { version = "1.1", features = [
-    "sqlx-sqlite",
-    "sqlite-use-returning-for-3_35",
-    "sqlx-postgres",
+sea-orm-migration = { version = "1.1", default-features = false, features = [
     "runtime-tokio-rustls"
 ] }
-# Pinned to 0.8 to match sea-orm 1.1's sqlx: a direct 0.9 dep splits the graph
-# into two sqlx versions and 0.9's SqlSafeStr guard breaks our dynamic queries.
+# Used ONLY by user-managed database providers (temps-providers-postgres, temps-providers-mariadb)
+# to connect to user-provisioned database containers, never for the Web.Casa control plane.
 sqlx = { version = "0.8", features = ["postgres", "mysql", "runtime-tokio"] }
-rusqlite = { version = "0.32.0", features = ["bundled", "trace"] }
 
 # ============================================================================
 # HTTP Framework & Web Server
@@ -661,6 +657,4 @@ debug = false
 # Patched dependencies
 # ============================================================================
 [patch.crates-io]
-# SQLx compatibility layer; the native library is libsqlite3-sys 0.39.1.
-libsqlite3-sys = { path = "crates/patches/libsqlite3-sys-compat" }
 sea-orm = { path = "crates/patches/sea-orm" }

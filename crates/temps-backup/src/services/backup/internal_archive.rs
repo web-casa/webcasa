@@ -869,6 +869,15 @@ impl BackupService {
     }
 
     pub(super) async fn read_archive_settings(&self) -> Result<ArchiveSettings, BackupError> {
+        if self.db.get_database_backend() != DatabaseBackend::Postgres {
+            return Ok(ArchiveSettings {
+                archive_mode: "off".to_string(),
+                archive_command: String::new(),
+                archive_library: None,
+                archive_command_source: None,
+                archive_command_sourcefile: None,
+            });
+        }
         ArchiveSettings::find_by_statement(Statement::from_string(
             DatabaseBackend::Postgres,
             "SELECT current_setting('archive_mode') AS archive_mode, \

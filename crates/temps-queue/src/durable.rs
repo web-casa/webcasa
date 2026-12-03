@@ -216,23 +216,14 @@ impl JobQueue for DurableBroadcastQueue {
                     job_type: job.to_string(),
                     details: format!("begin durable enqueue: {error}"),
                 })?;
-            transaction
-                .execute(Statement::from_string(
-                    DbBackend::Postgres,
-                    "SELECT pg_advisory_xact_lock(837216420119)".to_string(),
-                ))
-                .await
-                .map_err(|error| QueueError::Persistence {
-                    job_type: job.to_string(),
-                    details: format!("lock durable queue quota: {error}"),
-                })?;
+            // Embedded Turso serializes write transactions exclusively; no PG advisory lock needed.
             transaction
                 .execute(Statement::from_sql_and_values(
-                    DbBackend::Postgres,
+                    DbBackend::Sqlite,
                     "DELETE FROM durable_jobs WHERE id IN (SELECT j.id FROM durable_jobs j \
                  WHERE NOT EXISTS (SELECT 1 FROM durable_job_deliveries d \
                  WHERE d.job_id = j.id AND d.completed_at IS NULL) \
-                 ORDER BY j.created_at DESC, j.id DESC OFFSET $1)",
+                 ORDER BY j.created_at DESC, j.id DESC LIMIT -1 OFFSET ?1)",
                     [MAX_RETAINED_TERMINAL_JOBS.into()],
                 ))
                 .await

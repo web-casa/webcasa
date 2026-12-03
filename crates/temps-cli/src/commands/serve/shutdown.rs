@@ -32,10 +32,8 @@ impl CtrlCShutdownSignal {
             // Cancel running deployments
             self.cleanup_deployments().await;
 
-            // Database cleanup
-            self.cleanup_database().await;
-
-            // File system cleanup
+            // File system cleanup (note: embedded Turso WAL truncation runs in
+            // ShutdownSignalBridge *after* ProxyLogBatchWriter drains and exits)
             self.cleanup_files().await;
 
             info!("Resource cleanup completed successfully");
@@ -94,29 +92,6 @@ impl CtrlCShutdownSignal {
         }
     }
 
-    async fn cleanup_database(&self) {
-        debug!("Cleaning up database connections...");
-
-        // Try to unwrap the Arc to get ownership for closing
-        // Note: If there are other references, we can't close it directly
-        match Arc::try_unwrap(Arc::clone(&self.db)) {
-            Ok(db) => {
-                // We got exclusive ownership, close the connection
-                if let Err(e) = db.close().await {
-                    warn!("Error closing database connection: {}", e);
-                } else {
-                    debug!("Database connection closed successfully");
-                }
-            }
-            Err(_arc) => {
-                // Other references still exist, cannot close
-                debug!("Database still has other references, skipping close");
-            }
-        }
-
-        debug!("Database cleanup completed");
-    }
-
     async fn cleanup_files(&self) {
         debug!("Cleaning up temporary files...");
 
@@ -145,16 +120,46 @@ impl ProxyShutdownSignal for CtrlCShutdownSignal {
         let data_dir = self.data_dir.clone();
 
         Box::pin(async move {
-            if let Err(e) = tokio::signal::ctrl_c().await {
-                // Without a handler there is no Ctrl+C to wait for. Never
-                // resolve, so the proxy keeps serving instead of shutting
-                // down; SIGINT then falls back to the default disposition.
-                error!(
-                    "Failed to listen for ctrl-c signal, graceful Ctrl+C shutdown disabled: {e}"
-                );
-                std::future::pending::<()>().await;
+            #[cfg(unix)]
+            {
+                let mut sigterm = match tokio::signal::unix::signal(
+                    tokio::signal::unix::SignalKind::terminate(),
+                ) {
+                    Ok(stream) => Some(stream),
+                    Err(e) => {
+                        warn!("Failed to register SIGTERM handler: {e}");
+                        None
+                    }
+                };
+                tokio::select! {
+                    res = tokio::signal::ctrl_c() => {
+                        if let Err(e) = res {
+                            error!("Failed to listen for ctrl-c signal: {e}");
+                            std::future::pending::<()>().await;
+                        }
+                        info!("Received SIGINT (Ctrl+C), initiating graceful shutdown...");
+                    }
+                    _ = async {
+                        if let Some(ref mut s) = sigterm {
+                            s.recv().await;
+                        } else {
+                            std::future::pending::<()>().await;
+                        }
+                    } => {
+                        info!("Received SIGTERM, initiating graceful shutdown...");
+                    }
+                }
             }
-            info!("Received Ctrl+C, initiating graceful shutdown...");
+            #[cfg(not(unix))]
+            {
+                if let Err(e) = tokio::signal::ctrl_c().await {
+                    error!(
+                        "Failed to listen for ctrl-c signal, graceful Ctrl+C shutdown disabled: {e}"
+                    );
+                    std::future::pending::<()>().await;
+                }
+                info!("Received Ctrl+C, initiating graceful shutdown...");
+            }
 
             // Create a new instance for cleanup since we moved into the async block
             let cleanup_handler = CtrlCShutdownSignal::new(cleanup_timeout, db, data_dir);

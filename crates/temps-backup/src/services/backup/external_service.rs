@@ -40,7 +40,7 @@ impl BackupService {
 
         // Count total rows so the caller can render pagination controls.
         let count_stmt = Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
+            DatabaseBackend::Sqlite,
             r#"SELECT COUNT(*) AS cnt
                FROM external_service_backups esb
                WHERE esb.service_id = $1"#,
@@ -60,7 +60,7 @@ impl BackupService {
 
         // Fetch the page of backups.
         let rows_stmt = Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
+            DatabaseBackend::Sqlite,
             r#"SELECT
                    b.id,
                    b.backup_id,
@@ -149,7 +149,7 @@ ORDER BY esb.id ASC
         "#;
 
         let rows = ChildBackupEntry::find_by_statement(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
+            DatabaseBackend::Sqlite,
             sql,
             vec![Value::Int(Some(parent_backup_id))],
         ))

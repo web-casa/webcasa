@@ -110,7 +110,7 @@ pub async fn owned_sandbox<C: ConnectionTrait>(
     user_id: i32,
 ) -> Result<Option<AskingSandbox>, DbErr> {
     AskingSandbox::find_by_statement(Statement::from_sql_and_values(
-        DatabaseBackend::Postgres,
+        DatabaseBackend::Sqlite,
         "SELECT id, public_id, node_id FROM sandboxes \
          WHERE public_id = $1 AND user_id = $2 AND status <> 'destroyed'",
         [public_id.into(), user_id.into()],
@@ -153,7 +153,7 @@ pub async fn sandbox_internal_access_verdict<C: ConnectionTrait>(
     let caller = InternalAccessSandboxCaller::from_public_id(&sandbox.public_id);
     let grants: Vec<InternalAccessSandboxGrantScope> =
         SandboxGrantRow::find_by_statement(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
+            DatabaseBackend::Sqlite,
             "SELECT target_environment_id FROM internal_access_sandbox_grants \
              WHERE target_project_id = $1 AND sandbox_id = $2",
             [target.project_id.into(), sandbox.id.into()],
@@ -195,11 +195,11 @@ async fn internal_route_target<C: ConnectionTrait>(
             return Ok(None);
         };
         return TargetRow::find_by_statement(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
+            DatabaseBackend::Sqlite,
             "SELECT p.id AS project_id, p.name AS project_name, p.slug AS project_slug, \
                     e.id AS environment_id, e.name AS environment_name \
              FROM environments e JOIN projects p ON p.id = e.project_id \
-             WHERE lower(btrim(e.subdomain)) = $1 AND NOT p.is_deleted \
+             WHERE lower(trim(e.subdomain)) = $1 AND NOT p.is_deleted \
                AND e.deleted_at IS NULL \
                AND NOT EXISTS (SELECT 1 FROM dns_name_claims c \
                                WHERE c.fqdn = $2 AND c.owner_kind <> $3) \
@@ -214,7 +214,7 @@ async fn internal_route_target<C: ConnectionTrait>(
         .await;
     };
     TargetRow::find_by_statement(Statement::from_sql_and_values(
-        DatabaseBackend::Postgres,
+        DatabaseBackend::Sqlite,
         "SELECT p.id AS project_id, p.name AS project_name, p.slug AS project_slug, \
                 e.id AS environment_id, e.name AS environment_name \
          FROM environments e JOIN projects p ON p.id = e.project_id \
@@ -255,7 +255,7 @@ pub async fn internal_access_verdict<C: ConnectionTrait>(
         Vec::new()
     } else {
         GrantRow::find_by_statement(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
+            DatabaseBackend::Sqlite,
             "SELECT target_environment_id, caller_environment_id \
              FROM internal_access_grants \
              WHERE target_project_id = $1 AND caller_project_id = $2",

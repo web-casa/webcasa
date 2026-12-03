@@ -70,13 +70,13 @@ fn alarm_type_placeholders(alarm_types: &[AlarmType], first: usize) -> (String, 
 /// set to `$1` and `metadata.resolution_detail` to the SQL expression
 /// `detail`. A stored `metadata` that is not a JSON object (absent, or a bare
 /// `null`) starts from `{}`.
-fn resolve_with_reason(detail: &str) -> String {
+fn resolve_with_reason(now_param: &str, detail: &str) -> String {
     format!(
         "status = 'resolved', \
-         resolved_at = clock_timestamp(), \
-         updated_at = clock_timestamp(), \
-         metadata = (CASE WHEN jsonb_typeof(metadata) = 'object' THEN metadata ELSE '{{}}'::jsonb END) \
-             || jsonb_build_object('resolution', $1::text, 'resolution_detail', {detail})"
+         resolved_at = {now_param}, \
+         updated_at = {now_param}, \
+         metadata = json_set(CASE WHEN json_type(metadata) = 'object' THEN metadata ELSE '{{}}' END, \
+             '$.resolution', $1, '$.resolution_detail', {detail})"
     )
 }
 
@@ -102,7 +102,7 @@ fn cleared_condition_sql(
         for alarm_type in condition.alarm_types {
             let type_param = first + values.len();
             types.push(format!("${type_param}"));
-            cases.push(format!("WHEN ${type_param} THEN ${}::text", type_param + 1));
+            cases.push(format!("WHEN ${type_param} THEN ${}", type_param + 1));
             values.push(Value::from(alarm_type.as_str()));
             values.push(Value::from(condition.detail));
         }
@@ -133,11 +133,12 @@ impl AlarmService {
         container_id: i32,
         cleared: &[ClearedCondition<'_>],
     ) -> Result<Vec<i32>, AlarmError> {
-        let (type_list, detail_case, condition_values) = cleared_condition_sql(cleared, 3);
+        let (type_list, detail_case, condition_values) = cleared_condition_sql(cleared, 4);
         if condition_values.is_empty() {
             return Ok(Vec::new());
         }
-        let set = resolve_with_reason(&detail_case);
+        let now = Utc::now();
+        let set = resolve_with_reason("$3", &detail_case);
         let sql = format!(
             "UPDATE alarms SET {set} \
              WHERE container_id = $2 \
@@ -145,11 +146,11 @@ impl AlarmService {
                AND alarm_type IN ({type_list}) \
              RETURNING *"
         );
-        let mut values: Vec<Value> = vec![CONDITION_CLEARED.into(), container_id.into()];
+        let mut values: Vec<Value> = vec![CONDITION_CLEARED.into(), container_id.into(), now.into()];
         values.extend(condition_values);
 
         let mut resolved = alarms::Model::find_by_statement(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
+            DatabaseBackend::Sqlite,
             sql,
             values,
         ))
@@ -197,8 +198,9 @@ impl AlarmService {
             .chain(CONTAINER_RESOURCE_ALARM_TYPES.iter())
             .copied()
             .collect();
-        let (type_list, type_values) = alarm_type_placeholders(&alarm_types, 4);
-        let set = resolve_with_reason("$2::text");
+        let (type_list, type_values) = alarm_type_placeholders(&alarm_types, 5);
+        let now = Utc::now();
+        let set = resolve_with_reason("$4", "$2");
         let sql = format!(
             "UPDATE alarms SET {set} \
              WHERE id IN ( \
@@ -217,11 +219,12 @@ impl AlarmService {
             CONTAINER_REMOVED.into(),
             "The container this alarm was about no longer exists.".into(),
             limit.into(),
+            now.into(),
         ];
         values.extend(type_values);
 
         let mut resolved = alarms::Model::find_by_statement(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
+            DatabaseBackend::Sqlite,
             sql,
             values,
         ))

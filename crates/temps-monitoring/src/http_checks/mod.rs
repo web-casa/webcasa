@@ -793,37 +793,61 @@ impl HttpChecksService {
         self.view(saved)
     }
     pub async fn delete(&self, project_id: i32, id: i32) -> Result<(), HttpChecksError> {
-        let deleted = self
+        let tx = self
             .db
+            .begin()
+            .await
+            .map_err(|e| db_error(project_id, "begin delete", e))?;
+        let target = tx
             .query_one(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
-                "WITH variable_lock AS MATERIALIZED ( \
-                     SELECT id FROM env_vars WHERE id = (SELECT env_var_id FROM http_checks WHERE project_id = $1 AND id = $2) FOR NO KEY UPDATE \
-                 ), secret_lock AS MATERIALIZED ( \
-                     SELECT id FROM secrets WHERE id = (SELECT secret_id FROM http_checks WHERE project_id = $1 AND id = $2) FOR NO KEY UPDATE \
-                 ), target AS ( \
-                     SELECT checks.id, checks.env_var_id, checks.secret_id, checks.automatic_provider FROM http_checks AS checks \
-                     WHERE checks.project_id = $1 AND checks.id = $2 \
-                       AND (checks.env_var_id IS NULL OR EXISTS(SELECT 1 FROM variable_lock)) \
-                       AND (checks.secret_id IS NULL OR EXISTS(SELECT 1 FROM secret_lock)) \
-                     FOR UPDATE OF checks \
-                ), suppression AS ( \
-                     INSERT INTO env_check_suppressions(env_var_id, automatic_provider) \
-                     SELECT env_var_id, automatic_provider FROM target \
-                     WHERE env_var_id IS NOT NULL AND automatic_provider IS NOT NULL \
-                     ON CONFLICT (env_var_id, automatic_provider) DO NOTHING \
-                 ), secret_suppression AS ( \
-                     INSERT INTO secret_check_suppressions(secret_id, automatic_provider) \
-                     SELECT secret_id, automatic_provider FROM target \
-                     WHERE secret_id IS NOT NULL AND automatic_provider IS NOT NULL \
-                     ON CONFLICT (secret_id, automatic_provider) DO NOTHING \
-                 ) \
-                 DELETE FROM http_checks WHERE id IN (SELECT id FROM target) RETURNING id",
+                DatabaseBackend::Sqlite,
+                "SELECT id, env_var_id, secret_id, automatic_provider FROM http_checks WHERE project_id = $1 AND id = $2",
                 [project_id.into(), id.into()],
             ))
             .await
             .map_err(|e| db_error(project_id, "delete", e))?;
-        if deleted.is_none() {
+        let Some(row) = target else {
+            return Err(HttpChecksError::NotFound { project_id, id });
+        };
+        let env_var_id: Option<i32> = row
+            .try_get("", "env_var_id")
+            .map_err(|e| db_error(project_id, "delete", e))?;
+        let secret_id: Option<i32> = row
+            .try_get("", "secret_id")
+            .map_err(|e| db_error(project_id, "delete", e))?;
+        let automatic_provider: Option<String> = row
+            .try_get("", "automatic_provider")
+            .map_err(|e| db_error(project_id, "delete", e))?;
+        if let (Some(env_var_id), Some(provider)) = (env_var_id, automatic_provider.as_ref()) {
+            tx.execute(Statement::from_sql_and_values(
+                DatabaseBackend::Sqlite,
+                "INSERT INTO env_check_suppressions(env_var_id, automatic_provider) VALUES($1, $2) ON CONFLICT (env_var_id, automatic_provider) DO NOTHING",
+                [env_var_id.into(), provider.clone().into()],
+            ))
+            .await
+            .map_err(|e| db_error(project_id, "delete", e))?;
+        }
+        if let (Some(secret_id), Some(provider)) = (secret_id, automatic_provider.as_ref()) {
+            tx.execute(Statement::from_sql_and_values(
+                DatabaseBackend::Sqlite,
+                "INSERT INTO secret_check_suppressions(secret_id, automatic_provider) VALUES($1, $2) ON CONFLICT (secret_id, automatic_provider) DO NOTHING",
+                [secret_id.into(), provider.clone().into()],
+            ))
+            .await
+            .map_err(|e| db_error(project_id, "delete", e))?;
+        }
+        let deleted = tx
+            .execute(Statement::from_sql_and_values(
+                DatabaseBackend::Sqlite,
+                "DELETE FROM http_checks WHERE project_id = $1 AND id = $2",
+                [project_id.into(), id.into()],
+            ))
+            .await
+            .map_err(|e| db_error(project_id, "delete", e))?;
+        tx.commit()
+            .await
+            .map_err(|e| db_error(project_id, "commit delete", e))?;
+        if deleted.rows_affected() == 0 {
             return Err(HttpChecksError::NotFound { project_id, id });
         }
         Ok(())
@@ -840,8 +864,21 @@ impl HttpChecksService {
             .map_err(|_| HttpChecksError::Busy { id })?;
         self.row(project_id, id).await?;
         let token = uuid::Uuid::new_v4().to_string();
-        let statement=Statement::from_sql_and_values(DatabaseBackend::Postgres,
-            "UPDATE http_checks SET lease_until=NOW()+INTERVAL '60 seconds',lease_token=$3 WHERE id=$1 AND project_id=$2 AND (lease_until IS NULL OR lease_until<NOW()) AND (last_checked_at IS NULL OR last_checked_at<NOW()-INTERVAL '30 seconds') RETURNING *", [id.into(),project_id.into(),token.into()]);
+        let now = Utc::now();
+        let lease_until = now + chrono::Duration::seconds(60);
+        let cooldown_cutoff = now - chrono::Duration::seconds(30);
+        let statement = Statement::from_sql_and_values(
+            DatabaseBackend::Sqlite,
+            "UPDATE http_checks SET lease_until=$4,lease_token=$3 WHERE id=$1 AND project_id=$2 AND (lease_until IS NULL OR lease_until<$5) AND (last_checked_at IS NULL OR last_checked_at<$6) RETURNING *",
+            [
+                id.into(),
+                project_id.into(),
+                token.into(),
+                lease_until.into(),
+                now.into(),
+                cooldown_cutoff.into(),
+            ],
+        );
         let row = http_checks::Entity::find()
             .from_raw_sql(statement)
             .one(self.db.as_ref())
@@ -1000,10 +1037,13 @@ impl HttpChecksService {
         now: DateTime<Utc>,
     ) -> Result<(), HttpChecksError> {
         let next = if regular {
-            Expr::cust_with_values(
-                r#"$1 + make_interval(secs => "interval_seconds")"#,
-                [sea_orm::Value::from(now)],
-            )
+            let interval_seconds = http_checks::Entity::find_by_id(row.id)
+                .one(self.db.as_ref())
+                .await
+                .map_err(|e| db_error(row.project_id, "read check interval", e))?
+                .map(|current| current.interval_seconds)
+                .unwrap_or(row.interval_seconds);
+            Expr::value(now + Duration::seconds(i64::from(interval_seconds)))
         } else {
             Expr::value(now + Duration::seconds(300))
         };
@@ -1100,8 +1140,13 @@ impl HttpChecksService {
                 };
                 // One indexed claim per tick, independent of catalog or total row count.
                 // Atomic lease is safe across multiple Temps control-plane processes.
-                let statement=Statement::from_sql_and_values(DatabaseBackend::Postgres,
-                    "UPDATE http_checks SET lease_until=NOW()+INTERVAL '60 seconds',lease_token=$1 WHERE id=(SELECT id FROM http_checks WHERE enabled AND next_check_at<=NOW() AND (lease_until IS NULL OR lease_until<NOW()) ORDER BY next_check_at,id LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING *", [uuid::Uuid::new_v4().to_string().into()]);
+                let now = Utc::now();
+                let lease_until = now + chrono::Duration::seconds(60);
+                let statement = Statement::from_sql_and_values(
+                    DatabaseBackend::Sqlite,
+                    "UPDATE http_checks SET lease_until=$2,lease_token=$1 WHERE id=(SELECT id FROM http_checks WHERE enabled AND next_check_at<=$3 AND (lease_until IS NULL OR lease_until<$3) ORDER BY next_check_at,id LIMIT 1) RETURNING *",
+                    [uuid::Uuid::new_v4().to_string().into(), lease_until.into(), now.into()],
+                );
                 match http_checks::Entity::find()
                     .from_raw_sql(statement)
                     .one(self.db.as_ref())

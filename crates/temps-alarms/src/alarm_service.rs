@@ -415,51 +415,38 @@ impl AlarmRuleIdentity {
 /// are not rule-driven either, so a rule's alarm never suppresses a rule-less
 /// one that merely shares its type and scope.
 fn rule_identity_condition(identity: Option<&AlarmRuleIdentity>) -> Condition {
-    use sea_orm::sea_query::extension::postgres::PgExpr;
-    use sea_orm::sea_query::ExprTrait;
-
-    // `metadata ->> 'key'` / `metadata -> 'key'`, with the key bound as a
-    // parameter like every other value in the query.
-    let metadata = || alarms::Column::Metadata.into_expr();
+    use sea_orm::sea_query::Expr;
 
     let condition = Condition::all();
     let Some(identity) = identity else {
-        return condition.add(metadata().cast_json_field("rule_id").is_null());
+        return condition.add(Expr::cust("json_extract(metadata, '$.rule_id') IS NULL"));
     };
-    let condition = condition.add(
-        metadata()
-            .cast_json_field("rule_id")
-            .eq(identity.rule_id.to_string()),
-    );
+    let condition = condition.add(Expr::cust_with_values(
+        "CAST(json_extract(metadata, '$.rule_id') AS TEXT) = $1",
+        [identity.rule_id.to_string()],
+    ));
     let condition = match &identity.source {
-        Some(source) => condition.add(metadata().cast_json_field("source").eq(source.as_str())),
-        None => condition.add(metadata().cast_json_field("source").is_null()),
+        Some(source) => condition.add(Expr::cust_with_values(
+            "CAST(json_extract(metadata, '$.source') AS TEXT) = $1",
+            [source.as_str()],
+        )),
+        None => condition.add(Expr::cust("json_extract(metadata, '$.source') IS NULL")),
     };
     match &identity.series_key {
-        Some(series_key) => condition.add(
-            metadata()
-                .get_json_field("series_key")
-                .eq(series_key.clone()),
-        ),
-        // A static rule has no series. An absent key is SQL NULL for `->`, but a
-        // stored JSON `null` comes back as jsonb `'null'`, so match both or an
-        // alarm written with an explicit `"series_key": null` would never
-        // match its own cooldown.
-        None => condition.add(
-            Condition::any()
-                .add(metadata().get_json_field("series_key").is_null())
-                .add(
-                    metadata()
-                        .get_json_field("series_key")
-                        .eq(serde_json::Value::Null),
-                ),
-        ),
+        Some(series_key) => condition.add(Expr::cust_with_values(
+            "json(json_extract(metadata, '$.series_key')) = json($1)",
+            [series_key.to_string()],
+        )),
+        None => condition.add(Expr::cust("json_extract(metadata, '$.series_key') IS NULL")),
     }
 }
 
 /// Restrict an alarms query to the alarms of one node.
 fn alarm_for_node(node_id: i64) -> sea_orm::sea_query::SimpleExpr {
-    sea_orm::sea_query::Expr::cust_with_values("metadata->>'node_id' = $1", [node_id.to_string()])
+    sea_orm::sea_query::Expr::cust_with_values(
+        "CAST(json_extract(metadata, '$.node_id') AS TEXT) = $1",
+        [node_id.to_string()],
+    )
 }
 
 /// Condition matching the optional list filters of [`AlarmFilters`]. Shared
@@ -693,9 +680,10 @@ impl AlarmService {
         ) {
             return Ok(None);
         }
-        let row=self.db.query_one(Statement::from_sql_and_values(DatabaseBackend::Postgres,
-            "INSERT INTO alarms(project_id,environment_id,deployment_id,container_id,alarm_type,severity,status,title,message,metadata,fired_at) SELECT r.project_id,r.environment_id,r.deployment_id,a.container_record_id,$1,$2,'firing',$3,$4,$5,clock_timestamp() FROM runtime_health_assignments a JOIN runtime_health_revisions r ON r.id=a.revision_id JOIN environments e ON e.id=r.environment_id JOIN deployments d ON d.id=r.deployment_id JOIN deployment_containers c ON c.id=a.container_record_id JOIN projects p ON p.id=r.project_id JOIN runtime_health_alarm_outbox o ON o.assignment_id=a.id AND o.id=$7 LEFT JOIN runtime_health_environments h ON h.environment_id=e.id WHERE a.id=$6 AND a.retired_at IS NULL AND o.delivered_at IS NULL AND e.current_deployment_id=r.deployment_id AND d.state IN ('completed','deployed') AND c.deleted_at IS NULL AND c.node_id IS NOT DISTINCT FROM a.node_id AND NOT p.is_deleted AND NOT e.sleeping AND COALESCE(h.enabled,TRUE) AND NOT COALESCE(h.paused,FALSE) AND (($1='runtime_probe_failed' AND a.alarm_state='unhealthy' AND o.event_type='fire_probe') OR ($1='runtime_monitoring_lost' AND a.monitoring_lost AND o.event_type='fire_lost')) AND EXISTS(SELECT 1 FROM runtime_health_coordinator WHERE owner=$8 AND term=$9 AND expires_at>clock_timestamp()) AND NOT EXISTS(SELECT 1 FROM alarms existing WHERE existing.alarm_type=$1 AND existing.status IN ('firing','acknowledged') AND existing.metadata->>'runtime_health_assignment'=$10) ON CONFLICT DO NOTHING RETURNING id",
-            vec![request.alarm_type.as_str().into(),request.severity.as_str().into(),request.title.clone().into(),request.message.clone().into(),request.metadata.clone().into(),assignment_id.into(),event_id.into(),coordinator.into(),term.into(),assignment_id.to_string().into()])).await?;
+        let now = Utc::now();
+        let row=self.db.query_one(Statement::from_sql_and_values(DatabaseBackend::Sqlite,
+            "INSERT INTO alarms(project_id,environment_id,deployment_id,container_id,alarm_type,severity,status,title,message,metadata,fired_at) SELECT r.project_id,r.environment_id,r.deployment_id,a.container_record_id,$1,$2,'firing',$3,$4,$5,$11 FROM runtime_health_assignments a JOIN runtime_health_revisions r ON r.id=a.revision_id JOIN environments e ON e.id=r.environment_id JOIN deployments d ON d.id=r.deployment_id JOIN deployment_containers c ON c.id=a.container_record_id JOIN projects p ON p.id=r.project_id JOIN runtime_health_alarm_outbox o ON o.assignment_id=a.id AND o.id=$7 LEFT JOIN runtime_health_environments h ON h.environment_id=e.id WHERE a.id=$6 AND a.retired_at IS NULL AND o.delivered_at IS NULL AND e.current_deployment_id=r.deployment_id AND d.state IN ('completed','deployed') AND c.deleted_at IS NULL AND c.node_id IS a.node_id AND NOT p.is_deleted AND NOT e.sleeping AND COALESCE(h.enabled,TRUE) AND NOT COALESCE(h.paused,FALSE) AND (($1='runtime_probe_failed' AND a.alarm_state='unhealthy' AND o.event_type='fire_probe') OR ($1='runtime_monitoring_lost' AND a.monitoring_lost AND o.event_type='fire_lost')) AND EXISTS(SELECT 1 FROM runtime_health_coordinator WHERE owner=$8 AND term=$9 AND expires_at>$11) AND NOT EXISTS(SELECT 1 FROM alarms existing WHERE existing.alarm_type=$1 AND existing.status IN ('firing','acknowledged') AND CAST(json_extract(existing.metadata, '$.runtime_health_assignment') AS TEXT)=$10) ON CONFLICT DO NOTHING RETURNING id",
+            vec![request.alarm_type.as_str().into(),request.severity.as_str().into(),request.title.clone().into(),request.message.clone().into(),request.metadata.clone().into(),assignment_id.into(),event_id.into(),coordinator.into(),term.into(),assignment_id.to_string().into(),now.into()])).await?;
         let Some(row) = row else {
             return Ok(None);
         };
@@ -734,9 +722,10 @@ impl AlarmService {
             return Ok(());
         }
         use sea_orm::FromQueryResult;
-        let rows=alarms::Model::find_by_statement(Statement::from_sql_and_values(DatabaseBackend::Postgres,
-            "UPDATE alarms SET status='resolved',resolved_at=clock_timestamp() WHERE id IN (SELECT ar.id FROM alarms ar WHERE ar.alarm_type=$1 AND ar.status IN ('firing','acknowledged') AND ar.metadata->>'runtime_health_assignment'=$2 AND NOT EXISTS(SELECT 1 FROM runtime_health_assignments a JOIN runtime_health_revisions r ON r.id=a.revision_id JOIN environments e ON e.id=r.environment_id LEFT JOIN runtime_health_environments h ON h.environment_id=e.id WHERE a.id::text=$2 AND a.retired_at IS NULL AND e.current_deployment_id=r.deployment_id AND NOT e.sleeping AND COALESCE(h.enabled,TRUE) AND NOT COALESCE(h.paused,FALSE) AND (($1='runtime_probe_failed' AND a.alarm_state='unhealthy') OR ($1='runtime_monitoring_lost' AND a.monitoring_lost))) ORDER BY ar.id LIMIT 100) RETURNING *",
-            vec![alarm_type.as_str().into(),assignment_id.into()])).all(self.db.as_ref()).await?;
+        let now = Utc::now();
+        let rows=alarms::Model::find_by_statement(Statement::from_sql_and_values(DatabaseBackend::Sqlite,
+            "UPDATE alarms SET status='resolved',resolved_at=$3 WHERE id IN (SELECT ar.id FROM alarms ar WHERE ar.alarm_type=$1 AND ar.status IN ('firing','acknowledged') AND CAST(json_extract(ar.metadata, '$.runtime_health_assignment') AS TEXT)=$2 AND NOT EXISTS(SELECT 1 FROM runtime_health_assignments a JOIN runtime_health_revisions r ON r.id=a.revision_id JOIN environments e ON e.id=r.environment_id LEFT JOIN runtime_health_environments h ON h.environment_id=e.id WHERE CAST(a.id AS TEXT)=$2 AND a.retired_at IS NULL AND e.current_deployment_id=r.deployment_id AND NOT e.sleeping AND COALESCE(h.enabled,TRUE) AND NOT COALESCE(h.paused,FALSE) AND (($1='runtime_probe_failed' AND a.alarm_state='unhealthy') OR ($1='runtime_monitoring_lost' AND a.monitoring_lost))) ORDER BY ar.id LIMIT 100) RETURNING *",
+            vec![alarm_type.as_str().into(),assignment_id.into(),now.into()])).all(self.db.as_ref()).await?;
         for alarm in rows {
             if let Err(error) = self
                 .job_queue
@@ -884,7 +873,7 @@ impl AlarmService {
         );
 
         txn.execute(Statement::from_string(
-            DatabaseBackend::Postgres,
+            DatabaseBackend::Sqlite,
             update_sql,
         ))
         .await
@@ -1125,7 +1114,7 @@ impl AlarmService {
         let closed = self
             .db
             .query_all(Statement::from_string(
-                DatabaseBackend::Postgres,
+                DatabaseBackend::Sqlite,
                 update_sql,
             ))
             .await
@@ -1607,12 +1596,12 @@ impl AlarmService {
                 .and_then(|m| m.get("cron_monitor_id"));
             if let Some(id) = monitor_id.and_then(|id| id.as_i64()) {
                 query = query.filter(sea_orm::sea_query::Expr::cust_with_values(
-                    "metadata->>'cron_monitor_id' = $1",
+                    "CAST(json_extract(metadata, '$.cron_monitor_id') AS TEXT) = $1",
                     [id.to_string()],
                 ));
             } else {
                 query = query.filter(sea_orm::sea_query::Expr::cust(
-                    "metadata->>'cron_monitor_id' IS NULL",
+                    "json_extract(metadata, '$.cron_monitor_id') IS NULL",
                 ));
             }
         }

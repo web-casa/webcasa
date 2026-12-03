@@ -29,9 +29,6 @@ temps-entities = { path = "../temps-entities" }
 # Postgres collector
 tokio-postgres = { workspace = true, features = ["with-serde_json-1"] }
 
-# MariaDB collector (a single short-lived MySqlConnection per scrape).
-sqlx = { workspace = true }
-
 # MongoDB collector. Use mongodb's own re-exported `mongodb::bson` types
 # rather than a standalone `bson` dependency — a standalone version can drift
 # out of sync with whatever bson version `mongodb` pins internally.
@@ -58,6 +55,7 @@ libc = { workspace = true }
 sysinfo = { workspace = true }
 
 [dev-dependencies]
+temps-database = { path = "../temps-database" }
 testcontainers = { workspace = true, features = ["http_wait_plain"] }
 tempfile = { workspace = true }
 

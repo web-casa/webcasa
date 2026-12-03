@@ -341,9 +341,9 @@ async fn deleted_projects<C: ConnectionTrait>(
     let read_error = |source| OrphanSweepError::DeletedProjects { source };
     let rows = db
         .query_all(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
+            DatabaseBackend::Sqlite,
             "SELECT project_id, deleted_at FROM deleted_project_images \
-             ORDER BY checked_at ASC NULLS FIRST, project_id LIMIT $1",
+             ORDER BY checked_at IS NOT NULL, checked_at ASC, project_id LIMIT $1",
             [i64::try_from(limit).unwrap_or(i64::MAX).into()],
         ))
         .await
@@ -367,12 +367,16 @@ async fn existing_project_ids<C: ConnectionTrait>(
         count: project_ids.len(),
         source,
     };
-    let ids: Vec<i32> = project_ids.iter().copied().collect();
+    if project_ids.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let values: Vec<sea_orm::Value> = project_ids.iter().copied().map(Into::into).collect();
+    let placeholders: Vec<String> = (1..=values.len()).map(|i| format!("${i}")).collect();
     let rows = db
         .query_all(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
-            "SELECT id FROM projects WHERE id = ANY($1)",
-            [ids.into()],
+            DatabaseBackend::Sqlite,
+            format!("SELECT id FROM projects WHERE id IN ({})", placeholders.join(", ")),
+            values,
         ))
         .await
         .map_err(lookup_error)?;
@@ -391,30 +395,36 @@ async fn settle_records<C: ConnectionTrait>(
     retire: &[DeletedProject],
     touch: &[DeletedProject],
 ) {
-    const RETIRE: &str = "DELETE FROM deleted_project_images d \
-         USING unnest($1::int[], $2::timestamptz[]) AS r(project_id, deleted_at) \
-         WHERE d.project_id = r.project_id AND d.deleted_at = r.deleted_at";
-    const TOUCH: &str = "UPDATE deleted_project_images d SET checked_at = now() \
-         FROM unnest($1::int[], $2::timestamptz[]) AS r(project_id, deleted_at) \
-         WHERE d.project_id = r.project_id AND d.deleted_at = r.deleted_at";
-    for (records, sql, retiring) in [(retire, RETIRE, true), (touch, TOUCH, false)] {
-        if records.is_empty() {
-            continue;
-        }
-        let ids: Vec<i32> = records.iter().map(|record| record.project_id).collect();
-        let deleted_at: Vec<chrono::DateTime<chrono::Utc>> =
-            records.iter().map(|record| record.deleted_at).collect();
+    let now = chrono::Utc::now();
+    for record in retire {
         if let Err(error) = db
             .execute(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
-                sql,
-                [ids.clone().into(), deleted_at.into()],
+                DatabaseBackend::Sqlite,
+                "DELETE FROM deleted_project_images WHERE project_id = $1 AND deleted_at = $2",
+                [record.project_id.into(), record.deleted_at.into()],
             ))
             .await
         {
             tracing::warn!(
-                project_ids = ?ids,
-                retiring,
+                project_id = record.project_id,
+                retiring = true,
+                %error,
+                "Could not update the records of deleted projects' images; they are checked again next run"
+            );
+        }
+    }
+    for record in touch {
+        if let Err(error) = db
+            .execute(Statement::from_sql_and_values(
+                DatabaseBackend::Sqlite,
+                "UPDATE deleted_project_images SET checked_at = $1 WHERE project_id = $2 AND deleted_at = $3",
+                [now.into(), record.project_id.into(), record.deleted_at.into()],
+            ))
+            .await
+        {
+            tracing::warn!(
+                project_id = record.project_id,
+                retiring = false,
                 %error,
                 "Could not update the records of deleted projects' images; they are checked again next run"
             );

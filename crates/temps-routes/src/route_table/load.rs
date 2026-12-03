@@ -1247,9 +1247,9 @@ impl CachedPeerTable {
         }
         use sea_orm::FromQueryResult;
         let rows = Claimed::find_by_statement(sea_orm::Statement::from_sql_and_values(
-            sea_orm::DatabaseBackend::Postgres,
+            sea_orm::DatabaseBackend::Sqlite,
             "SELECT fqdn FROM dns_name_claims \
-             WHERE owner_kind <> $1 AND fqdn ~ '^[^.]+\\.temps\\.local$'",
+             WHERE owner_kind <> ?1 AND fqdn LIKE '%.temps.local' AND fqdn NOT LIKE '%.%.temps.local'",
             [temps_core::internal_access::ENVIRONMENT_ALIAS_OWNER_KIND.into()],
         ))
         .all(self.db.as_ref())

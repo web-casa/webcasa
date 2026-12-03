@@ -43,7 +43,6 @@ use sea_orm::{
     ConnectionTrait, DatabaseBackend, DatabaseConnection, DatabaseTransaction, DbErr, Statement,
     TransactionTrait,
 };
-use serde::Serialize;
 use temps_shield::{browsers, signatures, ListVerdict};
 use tracing::{debug, info, warn};
 
@@ -518,10 +517,10 @@ impl ShieldLearning {
     /// Read the window's evidence and upsert what it promotes. `None` when
     /// another control plane holds the lock.
     pub async fn promote(&self) -> Result<Option<Promoted>, LearningError> {
-        let txn = self.db.begin().await?;
-        if !try_lock(&txn, PROMOTE_LOCK).await? {
+        let Some(_lock_guard) = temps_database::try_acquire_named_lock(PROMOTE_LOCK) else {
             return Ok(None);
-        }
+        };
+        let txn = self.db.begin().await?;
         let now_ms = Utc::now().timestamp_millis();
         let window = Window {
             start_ms: now_ms - millis(WINDOW),
@@ -567,15 +566,17 @@ impl ShieldLearning {
     /// Delete what is past its time. `None` when another control plane
     /// holds the lock.
     pub async fn prune(&self) -> Result<Option<Pruned>, LearningError> {
-        let txn = self.db.begin().await?;
-        if !try_lock(&txn, PRUNE_LOCK).await? {
+        let Some(_lock_guard) = temps_database::try_acquire_named_lock(PRUNE_LOCK) else {
             return Ok(None);
-        }
+        };
+        let now = Utc::now();
+        let txn = self.db.begin().await?;
         let mut pruned = Pruned {
             observed: txn
-                .execute(Statement::from_string(
-                    DatabaseBackend::Postgres,
-                    "DELETE FROM shield_observed WHERE expires_at <= now()",
+                .execute(Statement::from_sql_and_values(
+                    DatabaseBackend::Sqlite,
+                    "DELETE FROM shield_observed WHERE expires_at <= ?1",
+                    [now.into()],
                 ))
                 .await?
                 .rows_affected(),
@@ -583,9 +584,9 @@ impl ShieldLearning {
             // left by a compile that failed between its insert and delete.
             snapshots: txn
                 .execute(Statement::from_sql_and_values(
-                    DatabaseBackend::Postgres,
+                    DatabaseBackend::Sqlite,
                     "DELETE FROM shield_snapshots WHERE revision NOT IN \
-                     (SELECT revision FROM shield_snapshots ORDER BY revision DESC LIMIT $1)",
+                     (SELECT revision FROM shield_snapshots ORDER BY revision DESC LIMIT ?1)",
                     [KEEP_SNAPSHOTS.into()],
                 ))
                 .await?
@@ -595,18 +596,18 @@ impl ShieldLearning {
         // Phase 1 retired the table; it stays until a migration drops it.
         let sessions = txn
             .query_one(Statement::from_string(
-                DatabaseBackend::Postgres,
-                "SELECT to_regclass('challenge_sessions') IS NOT NULL AS present",
+                DatabaseBackend::Sqlite,
+                "SELECT 1 AS present FROM sqlite_master \
+                 WHERE type = 'table' AND name = 'challenge_sessions'",
             ))
             .await?
-            .map(|row| row.try_get::<bool>("", "present"))
-            .transpose()?
-            .unwrap_or(false);
+            .is_some();
         if sessions {
             pruned.challenge_sessions = txn
-                .execute(Statement::from_string(
-                    DatabaseBackend::Postgres,
-                    "DELETE FROM challenge_sessions WHERE expires_at <= now()",
+                .execute(Statement::from_sql_and_values(
+                    DatabaseBackend::Sqlite,
+                    "DELETE FROM challenge_sessions WHERE expires_at <= ?1",
+                    [now.into()],
                 ))
                 .await?
                 .rows_affected();
@@ -615,18 +616,16 @@ impl ShieldLearning {
 
         // Old events in batches, each its own short transaction under the
         // lock, so a large backlog never becomes one long delete.
-        let retention_secs = EVENT_RETENTION.as_secs() as f64;
+        let cutoff = now
+            - chrono::Duration::from_std(EVENT_RETENTION).unwrap_or(chrono::Duration::days(30));
         for _ in 0..MAX_PRUNE_BATCHES {
             let txn = self.db.begin().await?;
-            if !try_lock(&txn, PRUNE_LOCK).await? {
-                break;
-            }
             let deleted = txn
                 .execute(Statement::from_sql_and_values(
-                    DatabaseBackend::Postgres,
+                    DatabaseBackend::Sqlite,
                     "DELETE FROM shield_events WHERE id IN (SELECT id FROM shield_events \
-                     WHERE timestamp < now() - make_interval(secs => $1) LIMIT $2)",
-                    [retention_secs.into(), PRUNE_BATCH.into()],
+                     WHERE timestamp < ?1 LIMIT ?2)",
+                    [cutoff.into(), PRUNE_BATCH.into()],
                 ))
                 .await?
                 .rows_affected();
@@ -652,17 +651,8 @@ fn millis(duration: Duration) -> i64 {
     i64::try_from(duration.as_millis()).unwrap_or(i64::MAX)
 }
 
-async fn try_lock(txn: &DatabaseTransaction, name: &str) -> Result<bool, DbErr> {
-    Ok(txn
-        .query_one(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
-            "SELECT pg_try_advisory_xact_lock(hashtext($1)) AS acquired",
-            [name.into()],
-        ))
-        .await?
-        .map(|row| row.try_get::<bool>("", "acquired"))
-        .transpose()?
-        .unwrap_or(false))
+fn dt_from_millis(ms: i64) -> chrono::DateTime<Utc> {
+    chrono::DateTime::<Utc>::from_timestamp_millis(ms).unwrap_or_else(Utc::now)
 }
 
 /// Unexpired rows seen within the window: the ones whose `last_seen` tells
@@ -672,17 +662,17 @@ async fn stored_rows(
     txn: &DatabaseTransaction,
     window_start_ms: i64,
 ) -> Result<HashMap<(ObservedKind, String), Stored>, DbErr> {
+    let now = Utc::now();
+    let window_start = dt_from_millis(window_start_ms);
     let rows = txn
         .query_all(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
-            "SELECT kind, subject, verdict, \
-             floor(extract(epoch FROM last_seen) * 1000)::bigint AS last_seen_ms, \
-             floor(extract(epoch FROM expires_at) * 1000)::bigint AS expires_at_ms \
+            DatabaseBackend::Sqlite,
+            "SELECT kind, subject, verdict, last_seen, expires_at \
              FROM shield_observed \
-             WHERE expires_at > now() \
-               AND last_seen >= to_timestamp(0) + $1 * interval '1 millisecond' \
-             ORDER BY last_seen DESC LIMIT $2",
-            [window_start_ms.into(), MAX_STORED.into()],
+             WHERE expires_at > ?1 \
+               AND last_seen >= ?2 \
+             ORDER BY last_seen DESC LIMIT ?3",
+            [now.into(), window_start.into(), MAX_STORED.into()],
         ))
         .await?;
     let mut stored = HashMap::with_capacity(rows.len());
@@ -694,28 +684,18 @@ async fn stored_rows(
         else {
             continue;
         };
+        let last_seen: chrono::DateTime<Utc> = row.try_get("", "last_seen")?;
+        let expires_at: chrono::DateTime<Utc> = row.try_get("", "expires_at")?;
         stored.insert(
             (kind, row.try_get::<String>("", "subject")?),
             Stored {
                 verdict,
-                last_seen_ms: row.try_get("", "last_seen_ms")?,
-                expires_at_ms: row.try_get("", "expires_at_ms")?,
+                last_seen_ms: last_seen.timestamp_millis(),
+                expires_at_ms: expires_at.timestamp_millis(),
             },
         );
     }
     Ok(stored)
-}
-
-#[derive(Serialize)]
-struct UpsertRow<'a> {
-    kind: &'static str,
-    subject: &'a str,
-    verdict: &'static str,
-    reason: &'a str,
-    first_seen: i64,
-    last_seen: i64,
-    hits: i64,
-    expires_at: i64,
 }
 
 /// Insert or extend the rows. New rows are pending proposals. An unexpired
@@ -724,53 +704,56 @@ struct UpsertRow<'a> {
 /// never of something other than what the admin saw, and only its evidence
 /// grows. An expired row starts over as a new pending proposal.
 async fn upsert(txn: &DatabaseTransaction, promotions: &[&Promotion]) -> Result<(), DbErr> {
-    let rows: Vec<UpsertRow<'_>> = promotions
-        .iter()
-        .map(|p| UpsertRow {
-            kind: p.kind.as_str(),
-            subject: &p.subject,
-            verdict: p.verdict.as_str(),
-            reason: &p.reason,
-            first_seen: p.first_seen_ms,
-            last_seen: p.last_seen_ms,
-            hits: i64::try_from(p.hits).unwrap_or(i64::MAX),
-            expires_at: p.expires_at_ms,
-        })
-        .collect();
-    let rows = serde_json::to_value(&rows).map_err(|e| DbErr::Custom(e.to_string()))?;
-    txn.execute(Statement::from_sql_and_values(
-        DatabaseBackend::Postgres,
-        "INSERT INTO shield_observed AS o \
-             (kind, subject, verdict, reason, first_seen, last_seen, hits, expires_at) \
-         SELECT p.kind, p.subject, p.verdict, p.reason, \
-             to_timestamp(0) + p.first_seen * interval '1 millisecond', \
-             to_timestamp(0) + p.last_seen * interval '1 millisecond', \
-             p.hits, \
-             to_timestamp(0) + p.expires_at * interval '1 millisecond' \
-         FROM jsonb_to_recordset($1::jsonb) AS p(kind text, subject text, verdict text, \
-             reason text, first_seen bigint, last_seen bigint, hits bigint, expires_at bigint) \
-         ON CONFLICT (kind, subject) DO UPDATE SET \
-             verdict = CASE WHEN o.expires_at > now() \
-                 AND (o.verdict = 'block' OR o.status <> 'pending') \
-                 THEN o.verdict ELSE EXCLUDED.verdict END, \
-             reason = CASE WHEN o.expires_at > now() \
-                 AND ((o.verdict = 'block' AND EXCLUDED.verdict <> 'block') \
-                     OR o.status <> 'pending') \
-                 THEN o.reason ELSE EXCLUDED.reason END, \
-             status = CASE WHEN o.expires_at > now() THEN o.status ELSE 'pending' END, \
-             decided_at = CASE WHEN o.expires_at > now() THEN o.decided_at END, \
-             decided_by = CASE WHEN o.expires_at > now() THEN o.decided_by END, \
-             first_seen = CASE WHEN o.expires_at > now() \
-                 THEN LEAST(o.first_seen, EXCLUDED.first_seen) ELSE EXCLUDED.first_seen END, \
-             last_seen = CASE WHEN o.expires_at > now() \
-                 THEN GREATEST(o.last_seen, EXCLUDED.last_seen) ELSE EXCLUDED.last_seen END, \
-             hits = CASE WHEN o.expires_at > now() \
-                 THEN o.hits + EXCLUDED.hits ELSE EXCLUDED.hits END, \
-             expires_at = CASE WHEN o.expires_at > now() \
-                 THEN GREATEST(o.expires_at, EXCLUDED.expires_at) ELSE EXCLUDED.expires_at END",
-        [rows.into()],
-    ))
-    .await?;
+    let now = Utc::now();
+    for p in promotions {
+        let first_seen = dt_from_millis(p.first_seen_ms);
+        let last_seen = dt_from_millis(p.last_seen_ms);
+        let expires_at = dt_from_millis(p.expires_at_ms);
+        let hits = i64::try_from(p.hits).unwrap_or(i64::MAX);
+        txn.execute(Statement::from_sql_and_values(
+            DatabaseBackend::Sqlite,
+            "INSERT INTO shield_observed \
+                 (kind, subject, verdict, reason, first_seen, last_seen, hits, expires_at) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) \
+             ON CONFLICT (kind, subject) DO UPDATE SET \
+                 verdict = CASE WHEN shield_observed.expires_at > ?9 \
+                     AND (shield_observed.verdict = 'block' OR shield_observed.status <> 'pending') \
+                     THEN shield_observed.verdict ELSE excluded.verdict END, \
+                 reason = CASE WHEN shield_observed.expires_at > ?9 \
+                     AND ((shield_observed.verdict = 'block' AND excluded.verdict <> 'block') \
+                         OR shield_observed.status <> 'pending') \
+                     THEN shield_observed.reason ELSE excluded.reason END, \
+                 status = CASE WHEN shield_observed.expires_at > ?9 \
+                     THEN shield_observed.status ELSE 'pending' END, \
+                 decided_at = CASE WHEN shield_observed.expires_at > ?9 \
+                     THEN shield_observed.decided_at ELSE NULL END, \
+                 decided_by = CASE WHEN shield_observed.expires_at > ?9 \
+                     THEN shield_observed.decided_by ELSE NULL END, \
+                 first_seen = CASE WHEN shield_observed.expires_at > ?9 \
+                     THEN MIN(shield_observed.first_seen, excluded.first_seen) \
+                     ELSE excluded.first_seen END, \
+                 last_seen = CASE WHEN shield_observed.expires_at > ?9 \
+                     THEN MAX(shield_observed.last_seen, excluded.last_seen) \
+                     ELSE excluded.last_seen END, \
+                 hits = CASE WHEN shield_observed.expires_at > ?9 \
+                     THEN shield_observed.hits + excluded.hits ELSE excluded.hits END, \
+                 expires_at = CASE WHEN shield_observed.expires_at > ?9 \
+                     THEN MAX(shield_observed.expires_at, excluded.expires_at) \
+                     ELSE excluded.expires_at END",
+            [
+                p.kind.as_str().into(),
+                p.subject.clone().into(),
+                p.verdict.as_str().into(),
+                p.reason.clone().into(),
+                first_seen.into(),
+                last_seen.into(),
+                hits.into(),
+                expires_at.into(),
+                now.into(),
+            ],
+        ))
+        .await?;
+    }
     Ok(())
 }
 
@@ -786,94 +769,121 @@ fn non_empty(text: Option<String>) -> Option<String> {
     text.filter(|t| !t.is_empty())
 }
 
-/// The evidence queries without ClickHouse.
+/// The evidence queries against embedded Turso (`shield_events`).
 mod postgres {
     use super::*;
-
-    #[derive(Serialize)]
-    struct Since<'a> {
-        subject: &'a str,
-        at: i64,
-    }
-
-    fn since_json(since: &[(String, i64)]) -> Result<serde_json::Value, DbErr> {
-        let rows: Vec<Since<'_>> = since
-            .iter()
-            .map(|(subject, at)| Since { subject, at: *at })
-            .collect();
-        serde_json::to_value(rows).map_err(|e| DbErr::Custom(e.to_string()))
-    }
 
     pub(super) async fn addresses(
         txn: &DatabaseTransaction,
         since: &[(String, i64)],
         window: Window,
     ) -> Result<Vec<AddressEvidence>, DbErr> {
+        let since_map: HashMap<&str, i64> = since.iter().map(|(s, at)| (s.as_str(), *at)).collect();
+        let start_dt = dt_from_millis(window.start_ms);
         let rows = txn
             .query_all(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
-                "WITH since AS ( \
-                     SELECT subject, at FROM jsonb_to_recordset($1::jsonb) AS w(subject text, at bigint) \
-                 ), events AS ( \
-                     SELECT e.ip, e.signature, \
-                         floor(extract(epoch FROM e.timestamp) * 1000)::bigint AS ms, \
-                         (e.kind = 'verdict' AND COALESCE(e.signature, '') <> '') AS exploit, \
-                         e.kind = 'challenge_failed' AS failed, \
-                         (e.kind = 'challenge_issued' \
-                             AND e.timestamp <= to_timestamp(0) + $3 * interval '1 millisecond' \
-                             AND NOT EXISTS (SELECT 1 FROM shield_events s \
-                                 WHERE s.ip = e.ip AND s.kind = 'challenge_solved' \
-                                   AND s.timestamp >= e.timestamp \
-                                   AND s.timestamp <= e.timestamp + interval '5 minutes')) AS abandoned, \
-                         COALESCE(w.at, -1) AS since \
-                     FROM shield_events e LEFT JOIN since w ON w.subject = e.ip \
-                     WHERE e.timestamp > to_timestamp(0) + $2 * interval '1 millisecond' \
-                       AND ((e.kind = 'verdict' AND COALESCE(e.signature, '') <> '') \
-                            OR e.kind IN ('challenge_failed', 'challenge_issued')) \
-                 ) \
-                 SELECT ip, \
-                     count(*) FILTER (WHERE exploit) AS exploits, \
-                     (array_agg(signature ORDER BY ms DESC) FILTER (WHERE exploit))[1] AS signature, \
-                     count(*) FILTER (WHERE failed) AS failed, \
-                     count(*) FILTER (WHERE abandoned) AS abandoned, \
-                     count(*) FILTER (WHERE (exploit OR failed OR abandoned) AND ms > since) AS new_hits, \
-                     min(ms) FILTER (WHERE exploit OR failed OR abandoned) AS first_seen_ms, \
-                     max(ms) FILTER (WHERE exploit OR failed OR abandoned) AS last_seen_ms \
-                 FROM events GROUP BY ip \
-                 HAVING count(*) FILTER (WHERE exploit) > 0 \
-                     OR count(*) FILTER (WHERE failed OR abandoned) >= $4 \
-                 ORDER BY count(*) FILTER (WHERE exploit) DESC, ip LIMIT $5",
-                [
-                    since_json(since)?.into(),
-                    window.start_ms.into(),
-                    window.judged_before_ms.into(),
-                    (CHALLENGE_FAILURES as i64).into(),
-                    MAX_ADDRESSES.into(),
-                ],
+                DatabaseBackend::Sqlite,
+                "SELECT ip, kind, signature, timestamp \
+                 FROM shield_events \
+                 WHERE timestamp > ?1 \
+                   AND ((kind = 'verdict' AND COALESCE(signature, '') <> '') \
+                        OR kind IN ('challenge_failed', 'challenge_issued', 'challenge_solved'))",
+                [start_dt.into()],
             ))
             .await?;
-        let mut evidence = Vec::with_capacity(rows.len());
+
+        #[derive(Default)]
+        struct RawIpEvents {
+            solved_ms: Vec<i64>,
+            items: Vec<(String, Option<String>, i64)>,
+        }
+
+        let mut by_ip: HashMap<String, RawIpEvents> = HashMap::new();
         for row in rows {
-            let ip: String = row.try_get("", "ip")?;
-            let Some(ip) = parse_ip(&ip) else {
+            let ip_str: String = row.try_get("", "ip")?;
+            let kind: String = row.try_get("", "kind")?;
+            let signature: Option<String> = non_empty(row.try_get("", "signature")?);
+            let ts: chrono::DateTime<Utc> = row.try_get("", "timestamp")?;
+            let ms = ts.timestamp_millis();
+            let entry = by_ip.entry(ip_str).or_default();
+            if kind == "challenge_solved" {
+                entry.solved_ms.push(ms);
+            } else {
+                entry.items.push((kind, signature, ms));
+            }
+        }
+
+        let five_min_ms: i64 = 5 * 60 * 1_000;
+        let mut evidence: Vec<AddressEvidence> = Vec::new();
+        for (ip_str, raw) in by_ip {
+            let Some(ip) = parse_ip(&ip_str) else {
                 continue;
             };
-            let count = |column: &str| -> Result<u64, DbErr> {
-                Ok(u64::try_from(row.try_get::<i64>("", column)?).unwrap_or(0))
-            };
-            evidence.push(AddressEvidence {
-                ip,
-                exploits: count("exploits")?,
-                signature: non_empty(row.try_get("", "signature")?),
-                failed_challenges: count("failed")?,
-                abandoned_challenges: count("abandoned")?,
-                new_hits: count("new_hits")?,
-                first_seen_ms: row
-                    .try_get::<Option<i64>>("", "first_seen_ms")?
-                    .unwrap_or(0),
-                last_seen_ms: row.try_get::<Option<i64>>("", "last_seen_ms")?.unwrap_or(0),
-            });
+            let since_ms = since_map.get(ip_str.as_str()).copied().unwrap_or(-1);
+            let mut exploits: u64 = 0;
+            let mut failed: u64 = 0;
+            let mut abandoned: u64 = 0;
+            let mut new_hits: u64 = 0;
+            let mut latest_exploit_sig: Option<(i64, String)> = None;
+            let mut first_seen_ms: Option<i64> = None;
+            let mut last_seen_ms: Option<i64> = None;
+
+            for (kind, sig, ms) in raw.items {
+                let is_exploit = kind == "verdict" && sig.is_some();
+                let is_failed = kind == "challenge_failed";
+                let is_abandoned = kind == "challenge_issued"
+                    && ms <= window.judged_before_ms
+                    && !raw
+                        .solved_ms
+                        .iter()
+                        .any(|&s_ms| s_ms >= ms && s_ms <= ms.saturating_add(five_min_ms));
+
+                if is_exploit {
+                    exploits += 1;
+                    if let Some(s) = sig {
+                        if latest_exploit_sig
+                            .as_ref()
+                            .is_none_or(|(prev_ms, _)| ms > *prev_ms)
+                        {
+                            latest_exploit_sig = Some((ms, s));
+                        }
+                    }
+                }
+                if is_failed {
+                    failed += 1;
+                }
+                if is_abandoned {
+                    abandoned += 1;
+                }
+                if is_exploit || is_failed || is_abandoned {
+                    if ms > since_ms {
+                        new_hits += 1;
+                    }
+                    first_seen_ms = Some(first_seen_ms.map_or(ms, |cur| cur.min(ms)));
+                    last_seen_ms = Some(last_seen_ms.map_or(ms, |cur| cur.max(ms)));
+                }
+            }
+
+            if exploits > 0 || (failed + abandoned) >= CHALLENGE_FAILURES {
+                evidence.push(AddressEvidence {
+                    ip,
+                    exploits,
+                    signature: latest_exploit_sig.map(|(_, s)| s),
+                    failed_challenges: failed,
+                    abandoned_challenges: abandoned,
+                    new_hits,
+                    first_seen_ms: first_seen_ms.unwrap_or(0),
+                    last_seen_ms: last_seen_ms.unwrap_or(0),
+                });
+            }
         }
+
+        evidence.sort_by(|a, b| {
+            b.exploits
+                .cmp(&a.exploits)
+                .then_with(|| a.ip.to_string().cmp(&b.ip.to_string()))
+        });
+        evidence.truncate(usize::try_from(MAX_ADDRESSES).unwrap_or(usize::MAX));
         Ok(evidence)
     }
 
@@ -882,63 +892,127 @@ mod postgres {
         since: &[(String, i64)],
         window: Window,
     ) -> Result<Vec<Sighting>, DbErr> {
+        let since_map: HashMap<&str, i64> = since.iter().map(|(s, at)| (s.as_str(), *at)).collect();
+        let start_dt = dt_from_millis(window.start_ms);
         let rows = txn
             .query_all(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
-                "WITH since AS ( \
-                     SELECT subject, at FROM jsonb_to_recordset($1::jsonb) AS w(subject text, at bigint) \
-                 ), events AS ( \
-                     SELECT ja4, ip, kind, user_agent, signature, \
-                         floor(extract(epoch FROM timestamp) * 1000)::bigint AS ms, \
-                         (kind = 'verdict' AND COALESCE(signature, '') <> '') AS exploit \
-                     FROM shield_events \
-                     WHERE timestamp > to_timestamp(0) + $2 * interval '1 millisecond' \
-                       AND COALESCE(ja4, '') <> '' \
-                 ), candidates AS ( \
-                     SELECT ja4 FROM events WHERE exploit GROUP BY ja4 \
-                     HAVING count(DISTINCT ip) >= $3 \
-                     ORDER BY count(DISTINCT ip) DESC, ja4 LIMIT $4 \
-                 ) \
-                 SELECT e.ja4, e.ip, \
-                     count(*) FILTER (WHERE e.exploit) AS exploits, \
-                     count(*) FILTER (WHERE e.exploit AND e.ms > COALESCE(w.at, -1)) AS new_exploits, \
-                     bool_or(e.kind = 'challenge_solved') AS solved, \
-                     (array_agg(e.user_agent) FILTER (WHERE NOT e.exploit))[1] AS user_agent, \
-                     (array_agg(e.signature ORDER BY e.ms DESC) FILTER (WHERE e.exploit))[1] AS signature, \
-                     min(e.ms) FILTER (WHERE e.exploit) AS first_seen_ms, \
-                     max(e.ms) FILTER (WHERE e.exploit) AS last_seen_ms \
-                 FROM events e JOIN candidates c ON c.ja4 = e.ja4 \
-                 LEFT JOIN since w ON w.subject = e.ja4 \
-                 GROUP BY e.ja4, e.ip ORDER BY e.ja4, e.ip LIMIT $5",
-                [
-                    since_json(since)?.into(),
-                    window.start_ms.into(),
-                    (FINGERPRINT_ADDRESSES as i64).into(),
-                    MAX_FINGERPRINTS.into(),
-                    MAX_SIGHTINGS.into(),
-                ],
+                DatabaseBackend::Sqlite,
+                "SELECT ja4, ip, kind, user_agent, signature, timestamp \
+                 FROM shield_events \
+                 WHERE timestamp > ?1 AND COALESCE(ja4, '') <> ''",
+                [start_dt.into()],
             ))
             .await?;
-        let mut sightings = Vec::with_capacity(rows.len());
+
+        struct RawEvent {
+            ja4: String,
+            ip: String,
+            kind: String,
+            user_agent: Option<String>,
+            signature: Option<String>,
+            ms: i64,
+        }
+
+        let mut events = Vec::with_capacity(rows.len());
+        let mut exploit_ips_by_ja4: HashMap<String, std::collections::HashSet<String>> =
+            HashMap::new();
         for row in rows {
+            let ja4: String = row.try_get("", "ja4")?;
             let ip: String = row.try_get("", "ip")?;
-            let Some(ip) = parse_ip(&ip) else {
+            let kind: String = row.try_get("", "kind")?;
+            let user_agent: Option<String> = non_empty(row.try_get("", "user_agent")?);
+            let signature: Option<String> = non_empty(row.try_get("", "signature")?);
+            let ts: chrono::DateTime<Utc> = row.try_get("", "timestamp")?;
+            let ms = ts.timestamp_millis();
+            if kind == "verdict" && signature.is_some() {
+                exploit_ips_by_ja4
+                    .entry(ja4.clone())
+                    .or_default()
+                    .insert(ip.clone());
+            }
+            events.push(RawEvent {
+                ja4,
+                ip,
+                kind,
+                user_agent,
+                signature,
+                ms,
+            });
+        }
+
+        let mut candidate_list: Vec<(String, usize)> = exploit_ips_by_ja4
+            .into_iter()
+            .filter(|(_, ips)| (ips.len() as u64) >= FINGERPRINT_ADDRESSES)
+            .map(|(ja4, ips)| (ja4, ips.len()))
+            .collect();
+        candidate_list.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        candidate_list.truncate(usize::try_from(MAX_FINGERPRINTS).unwrap_or(usize::MAX));
+        let candidates: std::collections::HashSet<String> =
+            candidate_list.into_iter().map(|(ja4, _)| ja4).collect();
+
+        #[derive(Default)]
+        struct Acc {
+            exploits: u64,
+            new_exploits: u64,
+            solved: bool,
+            user_agent: Option<String>,
+            latest_sig: Option<(i64, String)>,
+            first_seen_ms: Option<i64>,
+            last_seen_ms: Option<i64>,
+        }
+
+        let mut grouped: std::collections::BTreeMap<(String, String), Acc> =
+            std::collections::BTreeMap::new();
+        for ev in events {
+            if !candidates.contains(&ev.ja4) {
+                continue;
+            }
+            let since_ms = since_map.get(ev.ja4.as_str()).copied().unwrap_or(-1);
+            let is_exploit = ev.kind == "verdict" && ev.signature.is_some();
+            let acc = grouped.entry((ev.ja4, ev.ip)).or_default();
+            if ev.kind == "challenge_solved" {
+                acc.solved = true;
+            }
+            if is_exploit {
+                acc.exploits += 1;
+                if ev.ms > since_ms {
+                    acc.new_exploits += 1;
+                }
+                if let Some(sig) = ev.signature {
+                    if acc
+                        .latest_sig
+                        .as_ref()
+                        .is_none_or(|(prev_ms, _)| ev.ms > *prev_ms)
+                    {
+                        acc.latest_sig = Some((ev.ms, sig));
+                    }
+                }
+                acc.first_seen_ms = Some(acc.first_seen_ms.map_or(ev.ms, |cur| cur.min(ev.ms)));
+                acc.last_seen_ms = Some(acc.last_seen_ms.map_or(ev.ms, |cur| cur.max(ev.ms)));
+            } else if acc.user_agent.is_none() {
+                acc.user_agent = ev.user_agent;
+            }
+        }
+
+        let mut sightings = Vec::new();
+        for ((ja4, ip_str), acc) in grouped {
+            let Some(ip) = parse_ip(&ip_str) else {
                 continue;
             };
-            let count = |column: &str| -> Result<u64, DbErr> {
-                Ok(u64::try_from(row.try_get::<i64>("", column)?).unwrap_or(0))
-            };
             sightings.push(Sighting {
-                ja4: row.try_get("", "ja4")?,
+                ja4,
                 ip,
-                exploits: count("exploits")?,
-                new_exploits: count("new_exploits")?,
-                solved: row.try_get::<Option<bool>>("", "solved")?.unwrap_or(false),
-                user_agent: non_empty(row.try_get("", "user_agent")?),
-                signature: non_empty(row.try_get("", "signature")?),
-                first_seen_ms: row.try_get("", "first_seen_ms")?,
-                last_seen_ms: row.try_get("", "last_seen_ms")?,
+                exploits: acc.exploits,
+                new_exploits: acc.new_exploits,
+                solved: acc.solved,
+                user_agent: acc.user_agent,
+                signature: acc.latest_sig.map(|(_, s)| s),
+                first_seen_ms: acc.first_seen_ms,
+                last_seen_ms: acc.last_seen_ms,
             });
+            if sightings.len() >= usize::try_from(MAX_SIGHTINGS).unwrap_or(usize::MAX) {
+                break;
+            }
         }
         Ok(sightings)
     }

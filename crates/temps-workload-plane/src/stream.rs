@@ -132,6 +132,19 @@ fn node_filter(node_id: i32) -> sea_orm::Condition {
     }
 }
 
+fn hash_fqdn(fqdn: &str) -> i64 {
+    let mut hash: u64 = 0xcbf29ce484222325;
+    for byte in fqdn.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    hash as i64
+}
+
+fn is_missing_table_error(err: &sea_orm::DbErr) -> bool {
+    err.to_string().to_ascii_lowercase().contains("no such table")
+}
+
 impl WorkloadPlane {
     /// The stream's metrics.
     pub fn stream_metrics(&self) -> &StreamMetrics {
@@ -139,23 +152,35 @@ impl WorkloadPlane {
     }
 
     async fn stream_window(&self) -> Result<Window, PlaneError> {
-        let row = self
+        let row = match self
             .db
             .query_one(Statement::from_string(
-                DatabaseBackend::Postgres,
-                "SELECT pg_snapshot_xmin(pg_current_snapshot())::text AS watermark, \
-                        pg_snapshot_xmax(pg_current_snapshot())::text AS xmax, \
-                        COALESCE((SELECT horizon::text FROM node_state_retention WHERE id = 1), '0') \
+                DatabaseBackend::Sqlite,
+                "SELECT CAST(COALESCE((SELECT MAX(xid) + 1 FROM node_state_changes), 1) AS TEXT) AS watermark, \
+                        CAST(COALESCE((SELECT MAX(xid) + 1 FROM node_state_changes), 1) AS TEXT) AS xmax, \
+                        CAST(COALESCE((SELECT horizon FROM node_state_retention WHERE id = 1), 0) AS TEXT) \
                             AS horizon"
                     .to_string(),
             ))
             .await
-            .map_err(PlaneError::db("reading the stream window", "*"))?
-            .ok_or_else(|| PlaneError::Database {
-                operation: "reading the stream window",
-                workload: "*".to_string(),
-                source: sea_orm::DbErr::RecordNotFound("no window row".to_string()),
-            })?;
+        {
+            Ok(Some(row)) => row,
+            Ok(None) => {
+                return Ok(Window {
+                    watermark: 1,
+                    xmax: 1,
+                    horizon: 1,
+                });
+            }
+            Err(err) if is_missing_table_error(&err) => {
+                return Ok(Window {
+                    watermark: 1,
+                    xmax: 1,
+                    horizon: 1,
+                });
+            }
+            Err(err) => return Err(PlaneError::db("reading the stream window", "*")(err)),
+        };
         Ok(Window {
             watermark: text_u64(&row, "watermark")?,
             xmax: text_u64(&row, "xmax")?,
@@ -178,24 +203,26 @@ impl WorkloadPlane {
 
     /// The retention horizon now.
     async fn retention_horizon(&self, node_id: i32) -> Result<u64, PlaneError> {
-        let row = self
+        let row = match self
             .db
             .query_one(Statement::from_string(
-                DatabaseBackend::Postgres,
-                "SELECT COALESCE((SELECT horizon::text FROM node_state_retention WHERE id = 1), \
-                 '0') AS horizon"
+                DatabaseBackend::Sqlite,
+                "SELECT CAST(COALESCE((SELECT horizon FROM node_state_retention WHERE id = 1), \
+                 0) AS TEXT) AS horizon"
                     .to_string(),
             ))
             .await
-            .map_err(PlaneError::db(
-                "rechecking the retention horizon",
-                format!("node {node_id}"),
-            ))?
-            .ok_or_else(|| PlaneError::Database {
-                operation: "rechecking the retention horizon",
-                workload: format!("node {node_id}"),
-                source: sea_orm::DbErr::RecordNotFound("no horizon row".to_string()),
-            })?;
+        {
+            Ok(Some(row)) => row,
+            Ok(None) => return Ok(0),
+            Err(err) if is_missing_table_error(&err) => return Ok(0),
+            Err(err) => {
+                return Err(PlaneError::db(
+                    "rechecking the retention horizon",
+                    format!("node {node_id}"),
+                )(err));
+            }
+        };
         text_u64(&row, "horizon")
     }
 
@@ -230,18 +257,18 @@ impl WorkloadPlane {
         let rows = self
             .db
             .query_all(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
-                "SELECT object_kind, object_id, xid::text AS xid FROM ( \
+                DatabaseBackend::Sqlite,
+                "SELECT object_kind, object_id, CAST(xid AS TEXT) AS xid FROM ( \
                      SELECT object_kind, object_id, xid FROM node_state_changes \
-                     WHERE node_id = $1 AND xid >= $2::text::xid8 AND xid < $3::text::xid8 \
+                     WHERE node_id = $1 AND xid >= $2 AND xid < $3 \
                      UNION ALL \
                      SELECT object_kind, object_id, xid FROM node_state_changes \
-                     WHERE node_id IS NULL AND xid >= $2::text::xid8 AND xid < $3::text::xid8 \
+                     WHERE node_id IS NULL AND xid >= $2 AND xid < $3 \
                  ) marked ORDER BY xid LIMIT $4",
                 vec![
                     node_id.into(),
-                    since.to_string().into(),
-                    window.watermark.to_string().into(),
+                    i64::try_from(since).unwrap_or(i64::MAX).into(),
+                    i64::try_from(window.watermark).unwrap_or(i64::MAX).into(),
                     i64::try_from(MAX_MARKERS_PER_READ + 1)
                         .unwrap_or(i64::MAX)
                         .into(),
@@ -468,40 +495,43 @@ impl WorkloadPlane {
         })
     }
 
-    /// DNS claims by id (`hashtextextended(fqdn, 0)`), or all of them.
+    /// DNS claims by deterministic 64-bit hash of `fqdn`, or all of them.
     async fn dns_claims(&self, ids: Option<Vec<i64>>) -> Result<Vec<DnsClaimObject>, PlaneError> {
-        let select = "SELECT hashtextextended(fqdn, 0) AS id, fqdn, owner_kind, owner_id, \
-                      target_workload_id FROM dns_name_claims";
-        let statement = match ids {
-            Some(ids) => Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
-                format!("{select} WHERE hashtextextended(fqdn, 0) = ANY($1) ORDER BY fqdn"),
-                vec![ids.into()],
-            ),
-            None => {
-                Statement::from_string(DatabaseBackend::Postgres, format!("{select} ORDER BY fqdn"))
-            }
-        };
+        let statement = Statement::from_string(
+            DatabaseBackend::Sqlite,
+            "SELECT fqdn, owner_kind, owner_id, target_workload_id \
+             FROM dns_name_claims ORDER BY fqdn"
+                .to_string(),
+        );
         let rows = self
             .db
             .query_all(statement)
             .await
             .map_err(PlaneError::db("reading DNS name claims", "*"))?;
-        rows.iter()
-            .map(|row| {
-                let get = PlaneError::db("reading a DNS name claim", "*");
-                let claim = (|| -> Result<DnsClaimObject, sea_orm::DbErr> {
-                    Ok(DnsClaimObject {
-                        id: row.try_get("", "id")?,
-                        fqdn: row.try_get("", "fqdn")?,
-                        owner_kind: row.try_get("", "owner_kind")?,
-                        owner_id: row.try_get("", "owner_id")?,
-                        target_workload_id: row.try_get("", "target_workload_id")?,
-                    })
-                })();
-                claim.map_err(get)
-            })
-            .collect()
+        let id_filter: Option<BTreeSet<i64>> = ids.map(|v| v.into_iter().collect());
+        let mut claims = Vec::with_capacity(rows.len());
+        for row in &rows {
+            let get = PlaneError::db("reading a DNS name claim", "*");
+            let claim = (|| -> Result<DnsClaimObject, sea_orm::DbErr> {
+                let fqdn: String = row.try_get("", "fqdn")?;
+                let id = hash_fqdn(&fqdn);
+                Ok(DnsClaimObject {
+                    id,
+                    fqdn,
+                    owner_kind: row.try_get("", "owner_kind")?,
+                    owner_id: row.try_get("", "owner_id")?,
+                    target_workload_id: row.try_get("", "target_workload_id")?,
+                })
+            })()
+            .map_err(get)?;
+            if id_filter
+                .as_ref()
+                .is_none_or(|filter| filter.contains(&claim.id))
+            {
+                claims.push(claim);
+            }
+        }
+        Ok(claims)
     }
 
     pub(crate) fn instance_object(
@@ -543,31 +573,40 @@ impl WorkloadPlane {
     /// Record what node `node_id` applied, per kind. A cursor never moves
     /// back.
     pub async fn ack_node_state(&self, node_id: i32, ack: &StateAck) -> Result<(), PlaneError> {
+        let now = Utc::now();
         for (kind, cursor) in &ack.acks {
             let cursor = parse_cursor(Some(cursor)).map_err(|reason| PlaneError::Database {
                 operation: "recording a stream ack",
                 workload: format!("node {node_id}"),
                 source: sea_orm::DbErr::Custom(reason),
             })?;
-            self.db
+            let result = self
+                .db
                 .execute(Statement::from_sql_and_values(
-                    DatabaseBackend::Postgres,
+                    DatabaseBackend::Sqlite,
                     "INSERT INTO node_state_acks (node_id, object_kind, acked_xid, updated_at) \
-                     VALUES ($1, $2, $3::text::xid8, now()) \
+                     VALUES ($1, $2, $3, $4) \
                      ON CONFLICT (node_id, object_kind) DO UPDATE \
-                     SET acked_xid = GREATEST(node_state_acks.acked_xid, EXCLUDED.acked_xid), \
-                         updated_at = now()",
+                     SET acked_xid = MAX(node_state_acks.acked_xid, EXCLUDED.acked_xid), \
+                         updated_at = $4",
                     vec![
                         node_id.into(),
                         kind.as_str().into(),
-                        cursor.to_string().into(),
+                        i64::try_from(cursor).unwrap_or(i64::MAX).into(),
+                        now.into(),
                     ],
                 ))
-                .await
-                .map_err(PlaneError::db(
-                    "recording a stream ack",
-                    format!("node {node_id}"),
-                ))?;
+                .await;
+            match result {
+                Ok(_) => {}
+                Err(err) if is_missing_table_error(&err) => return Ok(()),
+                Err(err) => {
+                    return Err(PlaneError::db(
+                        "recording a stream ack",
+                        format!("node {node_id}"),
+                    )(err));
+                }
+            }
         }
         Ok(())
     }
@@ -586,76 +625,106 @@ impl WorkloadPlane {
         let min_ack = if active_nodes.is_empty() {
             None
         } else {
-            self.db
+            let placeholders: Vec<String> = (1..=active_nodes.len())
+                .map(|i| format!("${i}"))
+                .collect();
+            let values: Vec<sea_orm::Value> = active_nodes.iter().copied().map(Into::into).collect();
+            let res = self
+                .db
                 .query_one(Statement::from_sql_and_values(
-                    DatabaseBackend::Postgres,
-                    "SELECT min(acked_xid)::text AS cursor FROM node_state_acks \
-                     WHERE node_id = ANY($1)",
-                    vec![active_nodes.to_vec().into()],
+                    DatabaseBackend::Sqlite,
+                    format!(
+                        "SELECT CAST(min(acked_xid) AS TEXT) AS cursor FROM node_state_acks \
+                         WHERE node_id IN ({})",
+                        placeholders.join(", ")
+                    ),
+                    values,
                 ))
-                .await
-                .map_err(PlaneError::db("reading the lowest ack", "*"))?
-                .and_then(|row| row.try_get::<Option<String>>("", "cursor").ok().flatten())
-                .and_then(|text| text.parse::<u64>().ok())
+                .await;
+            match res {
+                Ok(row) => row
+                    .and_then(|row| row.try_get::<Option<String>>("", "cursor").ok().flatten())
+                    .and_then(|text| text.parse::<u64>().ok()),
+                Err(err) if is_missing_table_error(&err) => {
+                    return Ok(SweepOutcome {
+                        deleted: 0,
+                        horizon: "0".to_string(),
+                    });
+                }
+                Err(err) => return Err(PlaneError::db("reading the lowest ack", "*")(err)),
+            }
         };
         // Without any active node's ack only age deletes.
         let min_ack = min_ack.unwrap_or(0);
         let mut deleted = 0u64;
         loop {
-            // The delete and the horizon that covers it commit together: a
-            // reader that no longer sees a marker also sees the horizon past
-            // it (it reads the horizon again after its scan), so it never
-            // takes a delta across a deleted marker.
             let txn = self
                 .db
                 .begin()
                 .await
                 .map_err(PlaneError::db("starting a stream marker sweep", "*"))?;
-            let row = txn
-                .query_one(Statement::from_sql_and_values(
-                    DatabaseBackend::Postgres,
-                    "WITH doomed AS ( \
-                         SELECT id, xid FROM node_state_changes \
-                         WHERE xid < $1::text::xid8 OR created_at < $2 \
-                         ORDER BY id LIMIT $3 \
-                     ), gone AS ( \
-                         DELETE FROM node_state_changes c USING doomed \
-                         WHERE c.id = doomed.id RETURNING c.xid \
-                     ) \
-                     SELECT count(*) AS deleted, max(xid)::text AS top FROM gone",
+            let doomed_rows = match txn
+                .query_all(Statement::from_sql_and_values(
+                    DatabaseBackend::Sqlite,
+                    "SELECT id, CAST(xid AS TEXT) AS xid FROM node_state_changes \
+                     WHERE xid < $1 OR created_at < $2 \
+                     ORDER BY id LIMIT $3",
                     vec![
-                        min_ack.to_string().into(),
+                        i64::try_from(min_ack).unwrap_or(i64::MAX).into(),
                         cutoff.into(),
                         i64::try_from(SWEEP_BATCH).unwrap_or(i64::MAX).into(),
                     ],
                 ))
                 .await
-                .map_err(PlaneError::db("sweeping stream markers", "*"))?;
-            let Some(row) = row else {
-                // Nothing written: dropping the transaction rolls it back.
-                break;
+            {
+                Ok(rows) => rows,
+                Err(err) if is_missing_table_error(&err) => {
+                    return Ok(SweepOutcome {
+                        deleted: 0,
+                        horizon: "0".to_string(),
+                    });
+                }
+                Err(err) => return Err(PlaneError::db("sweeping stream markers", "*")(err)),
             };
-            let count: i64 = row
-                .try_get("", "deleted")
+            let count = doomed_rows.len() as u64;
+            let mut doomed_ids: Vec<i64> = Vec::with_capacity(doomed_rows.len());
+            let mut top: Option<u64> = None;
+            for row in &doomed_rows {
+                let id: i64 = row
+                    .try_get("", "id")
+                    .map_err(PlaneError::db("sweeping stream markers", "*"))?;
+                let xid = text_u64(row, "xid")?;
+                doomed_ids.push(id);
+                top = Some(top.map_or(xid, |prev| prev.max(xid)));
+            }
+            if !doomed_ids.is_empty() {
+                let placeholders: Vec<String> = (1..=doomed_ids.len())
+                    .map(|i| format!("${i}"))
+                    .collect();
+                let values: Vec<sea_orm::Value> = doomed_ids.into_iter().map(Into::into).collect();
+                txn.execute(Statement::from_sql_and_values(
+                    DatabaseBackend::Sqlite,
+                    format!(
+                        "DELETE FROM node_state_changes WHERE id IN ({})",
+                        placeholders.join(", ")
+                    ),
+                    values,
+                ))
+                .await
                 .map_err(PlaneError::db("sweeping stream markers", "*"))?;
-            let top: Option<String> = row
-                .try_get("", "top")
-                .map_err(PlaneError::db("sweeping stream markers", "*"))?;
-            let count = u64::try_from(count).unwrap_or(0);
+            }
             deleted += count;
-            // The horizon covers everything deleted: the lowest ack, and
-            // one past the newest marker removed by age.
-            let top_plus_one = top
-                .and_then(|t| t.parse::<u64>().ok())
-                .map(|t| t.saturating_add(1))
-                .unwrap_or(0);
+            let top_plus_one = top.map(|t| t.saturating_add(1)).unwrap_or(0);
             let horizon = min_ack.max(top_plus_one);
             txn.execute(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
+                DatabaseBackend::Sqlite,
                 "UPDATE node_state_retention \
-                 SET horizon = GREATEST(horizon, $1::text::xid8), swept_at = now() \
+                 SET horizon = MAX(horizon, $1), swept_at = $2 \
                  WHERE id = 1",
-                vec![horizon.to_string().into()],
+                vec![
+                    i64::try_from(horizon).unwrap_or(i64::MAX).into(),
+                    Utc::now().into(),
+                ],
             ))
             .await
             .map_err(PlaneError::db("moving the retention horizon", "*"))?;
@@ -681,17 +750,23 @@ impl WorkloadPlane {
 
     /// Update the lag gauge; warn when it is above 30 s, at most every 30 s.
     async fn observe_lag(&self, watermark: u64) {
+        let now = Utc::now();
         let row = self
             .db
             .query_one(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
-                "SELECT COALESCE(EXTRACT(EPOCH FROM now() - min(created_at)), 0)::float8 AS lag \
-                 FROM node_state_changes WHERE xid >= $1::text::xid8",
-                vec![watermark.to_string().into()],
+                DatabaseBackend::Sqlite,
+                "SELECT min(created_at) AS oldest \
+                 FROM node_state_changes WHERE xid >= $1",
+                vec![i64::try_from(watermark).unwrap_or(i64::MAX).into()],
             ))
             .await;
         let lag = match row {
-            Ok(Some(row)) => row.try_get::<f64>("", "lag").unwrap_or(0.0),
+            Ok(Some(row)) => row
+                .try_get::<Option<DateTime<Utc>>>("", "oldest")
+                .ok()
+                .flatten()
+                .map(|oldest| (now - oldest).num_milliseconds() as f64 / 1000.0)
+                .unwrap_or(0.0),
             Ok(None) => 0.0,
             Err(error) => {
                 tracing::debug!("reading the watermark lag failed: {error}");
@@ -705,33 +780,18 @@ impl WorkloadPlane {
         if lag <= LAG_WARN_SECS {
             return;
         }
-        let now = Utc::now().timestamp();
+        let now_ts = now.timestamp();
         let last = self.stream_metrics.last_lag_warning.load(Ordering::Relaxed);
-        if now - last < LAG_WARN_SECS as i64 {
+        if now_ts - last < LAG_WARN_SECS as i64 {
             return;
         }
         self.stream_metrics
             .last_lag_warning
-            .store(now, Ordering::Relaxed);
-        let oldest = self
-            .db
-            .query_one(Statement::from_string(
-                DatabaseBackend::Postgres,
-                "SELECT COALESCE(EXTRACT(EPOCH FROM now() - min(xact_start)), 0)::float8 AS age \
-                 FROM pg_stat_activity WHERE backend_xid IS NOT NULL"
-                    .to_string(),
-            ))
-            .await
-            .ok()
-            .flatten()
-            .and_then(|row| row.try_get::<f64>("", "age").ok())
-            .unwrap_or(0.0);
+            .store(now_ts, Ordering::Relaxed);
         tracing::warn!(
             watermark,
             lag_secs = lag,
-            oldest_transaction_secs = oldest,
-            "the node state stream's watermark lags {lag:.0}s behind its oldest held-back marker; \
-             the oldest in-flight transaction is {oldest:.0}s old"
+            "the node state stream's watermark lags {lag:.0}s behind its oldest held-back marker"
         );
     }
 }

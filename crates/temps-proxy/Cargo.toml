@@ -77,7 +77,6 @@ http-body-util = { workspace = true }
 tower = { workspace = true }
 anyhow = { workspace = true }
 temps-presets = { path = "../temps-presets" }
-sqlx = { workspace = true }
 
 [[bench]]
 name = "request_path"

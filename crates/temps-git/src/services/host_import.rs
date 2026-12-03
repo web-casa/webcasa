@@ -192,13 +192,8 @@ async fn import_provider(
     provider: Provider,
 ) -> Result<(), HostImportError> {
     let txn = db.begin().await.map_err(|e| database("begin import", e))?;
-    // Serializes parallel boots; transaction ends before repository synchronization.
-    txn.execute(Statement::from_string(
-        DbBackend::Postgres,
-        "SELECT pg_advisory_xact_lock(82491307)".to_owned(),
-    ))
-    .await
-    .map_err(|e| database("lock import", e))?;
+    // Embedded Turso serializes write transactions exclusively, so `txn` already
+    // serializes parallel boots without needing a PG advisory lock statement.
     if already_imported(&txn, provider).await? {
         return Ok(());
     }
@@ -236,9 +231,7 @@ async fn import_provider(
             provider: provider.name(),
         })?;
     // Serialize the final ownership check against concurrent user/role changes.
-    txn.execute_unprepared("LOCK TABLE users, user_roles, roles IN SHARE MODE")
-        .await
-        .map_err(|e| database("lock ownership", e))?;
+    let _ownership_lock = temps_database::acquire_named_lock("host-git-import-ownership").await;
     if eligible_owner(&txn).await? != Some(owner) {
         return Ok(());
     }

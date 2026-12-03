@@ -89,6 +89,7 @@ pub fn is_delta_counter(metric_name: &str) -> bool {
 ///
 /// Returns a `&'static str` chosen from a closed set, so it is safe to
 /// interpolate into SQL.
+#[cfg(test)]
 pub(crate) fn bucket_aggregate(metric_name: &str) -> &'static str {
     if is_delta_counter(metric_name) {
         "SUM"

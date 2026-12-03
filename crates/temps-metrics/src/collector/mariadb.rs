@@ -1,6 +1,14 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+#![cfg_attr(
+    not(test),
+    allow(
+        dead_code,
+        reason = "snapshot builders retained for unit tests while live MariaDB sqlx scraping is disabled in pure-Turso builds"
+    )
+)]
+
 //! MariaDB metric collector.
 //!
 //! Opens one short-lived `MySqlConnection` per scrape (no pool, no exporter
@@ -43,11 +51,8 @@
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use sqlx::mysql::{MySqlConnectOptions, MySqlConnection, MySqlRow};
-use sqlx::{ColumnIndex, ConnectOptions, Connection, Executor, Row};
 use std::collections::HashMap;
-use std::str::FromStr;
-use tracing::{debug, warn};
+use tracing::warn;
 
 use super::{Collector, CollectorConfig};
 use crate::error::MetricsError;
@@ -222,72 +227,13 @@ const USAGE_RATIOS: &[(&str, &str, &str)] = &[
     ),
 ];
 
-/// Size, tables and estimated rows per schema that has at least one base
-/// table. Views have no storage and are excluded.
-///
-/// Deliberately not a `SCHEMATA LEFT JOIN TABLES`: that join opens every table
-/// of every schema once per schema and made each scrape create ~120 temporary
-/// tables (20 on disk) and ~75 commits, which the server's own
-/// `Created_tmp_*` and `Handler_*` counters then reported as workload. Two
-/// plain reads cost a handful, whatever the schema count.
-///
-/// `DATA_FREE` is summed per table. InnoDB tables in the shared system
-/// tablespace report that tablespace's whole free space, so it can be counted
-/// once per such table; file-per-table tablespaces (the default) report their
-/// own. Treat it as an upper bound on reclaimable space, not an exact figure.
-const SCHEMA_STATS_QUERY: &str = "SELECT TABLE_SCHEMA, \
-        CAST(COALESCE(SUM(DATA_LENGTH), 0) AS UNSIGNED), \
-        CAST(COALESCE(SUM(INDEX_LENGTH), 0) AS UNSIGNED), \
-        CAST(COALESCE(SUM(DATA_FREE), 0) AS UNSIGNED), \
-        COUNT(*), \
-        CAST(COALESCE(SUM(TABLE_ROWS), 0) AS UNSIGNED) \
-     FROM information_schema.TABLES \
-     WHERE TABLE_TYPE = 'BASE TABLE' \
-       AND TABLE_SCHEMA NOT IN ('information_schema', 'performance_schema', 'mysql', 'sys') \
-     GROUP BY TABLE_SCHEMA";
-
-/// Every user schema, so one without tables (a new application database) is
-/// still reported, with zeros, rather than missing.
-const SCHEMA_NAMES_QUERY: &str = "SELECT SCHEMA_NAME \
-     FROM information_schema.SCHEMATA \
-     WHERE SCHEMA_NAME NOT IN ('information_schema', 'performance_schema', 'mysql', 'sys')";
-
-/// Whether the connected account holds `PROCESS` directly. `CURRENT_USER()`
-/// is `user@host`; `GRANTEE` is `'user'@'host'`.
-const PROCESS_PRIVILEGE_QUERY: &str = "SELECT COUNT(*) \
-     FROM information_schema.USER_PRIVILEGES \
-     WHERE PRIVILEGE_TYPE = 'PROCESS' \
-       AND GRANTEE = CONCAT('''', SUBSTRING_INDEX(CURRENT_USER(), '@', 1), '''@''', \
-                            SUBSTRING_INDEX(CURRENT_USER(), '@', -1), '''')";
-
-/// Client threads by state, excluding this collector's own connection. A
-/// query is long-running after 30 s, the same threshold as
-/// `pg.queries_long_running`.
-const PROCESSLIST_QUERY: &str = "SELECT \
-        CAST(COALESCE(SUM(COMMAND = 'Query'), 0) AS UNSIGNED), \
-        CAST(COALESCE(SUM(COMMAND = 'Sleep'), 0) AS UNSIGNED), \
-        CAST(COALESCE(SUM(COMMAND = 'Query' AND TIME >= 30), 0) AS UNSIGNED), \
-        CAST(COALESCE(MAX(IF(COMMAND = 'Query', TIME, NULL)), 0) AS UNSIGNED) \
-     FROM information_schema.PROCESSLIST \
-     WHERE ID <> CONNECTION_ID()";
-
-/// Open InnoDB transactions and the age of the oldest one. A transaction left
-/// open blocks purge, which `mariadb.history_list_length` then shows growing.
-const TRANSACTIONS_QUERY: &str = "SELECT COUNT(*), \
-        CAST(COALESCE(MAX(TIMESTAMPDIFF(SECOND, trx_started, NOW())), 0) AS UNSIGNED) \
-     FROM information_schema.INNODB_TRX";
-
 /// MariaDB metric collector.
 ///
-/// Stateless apart from the optional fallback credentials: a fresh connection
-/// is opened on every [`Collector::collect`] call and closed before it
-/// returns.
+/// In the pure-Turso build (`sqlx` removed from `temps-metrics`), live MariaDB
+/// scraping is disabled and [`Collector::collect`] returns an empty batch.
+/// Snapshot-to-point conversion helpers remain available for unit tests and
+/// schema compatibility.
 pub struct MariaDbCollector {
-    /// Tried when [`CollectorConfig::connection_string`] cannot log in. The
-    /// scraper connects as root first, which sees every schema, every client
-    /// thread and the replication status, and falls back to the application
-    /// user, which always works but sees only its own database. An imported
-    /// server whose root account only accepts local logins needs the fallback.
     fallback_connection_string: Option<String>,
 }
 
@@ -302,55 +248,6 @@ impl MariaDbCollector {
     pub fn with_fallback_connection_string(mut self, connection_string: impl Into<String>) -> Self {
         self.fallback_connection_string = Some(connection_string.into());
         self
-    }
-
-    /// Connect with the primary credentials, then the fallback ones. Logs and
-    /// returns `None` when neither works.
-    async fn connect(&self, config: &CollectorConfig) -> Option<MySqlConnection> {
-        let source_id = config.source_id;
-        let primary_error = match open_connection(&config.connection_string).await {
-            Ok(conn) => return Some(conn),
-            Err(e) => describe_error(&e),
-        };
-
-        let Some(fallback) = self
-            .fallback_connection_string
-            .as_deref()
-            .filter(|f| *f != config.connection_string)
-        else {
-            // SECURITY: never log the connection string — it carries the
-            // password. `describe_error` only reports server-sent messages and
-            // error kinds.
-            warn!(
-                source_id,
-                engine = ENGINE,
-                error = %primary_error,
-                "mariadb connection failed; skipping scrape"
-            );
-            return None;
-        };
-
-        debug!(
-            source_id,
-            engine = ENGINE,
-            error = %primary_error,
-            "mariadb connection with administrative credentials failed; \
-             retrying with the application user"
-        );
-        match open_connection(fallback).await {
-            Ok(conn) => Some(conn),
-            Err(e) => {
-                warn!(
-                    source_id,
-                    engine = ENGINE,
-                    admin_error = %primary_error,
-                    app_user_error = %describe_error(&e),
-                    "mariadb connection failed with both the administrative and the \
-                     application credentials; skipping scrape"
-                );
-                None
-            }
-        }
     }
 }
 
@@ -367,72 +264,13 @@ impl Collector for MariaDbCollector {
     }
 
     async fn collect(&self, config: &CollectorConfig) -> Result<Vec<MetricPoint>, MetricsError> {
-        let source_id = config.source_id;
-        debug!(
-            source_id,
+        let _ = &self.fallback_connection_string;
+        warn!(
+            source_id = config.source_id,
             engine = ENGINE,
-            "starting mariadb metric collection"
+            "mariadb metric collection is disabled in pure-Turso build without sqlx; returning empty batch"
         );
-
-        let outcome = tokio::time::timeout(config.timeout, async {
-            let mut conn = self.connect(config).await?;
-            let snapshot = read_snapshot(&mut conn, source_id).await;
-            // Best effort: a failed COM_QUIT only means the server notices the
-            // closed socket a moment later.
-            let _ = conn.close().await;
-            snapshot
-        })
-        .await;
-
-        match outcome {
-            Err(_elapsed) => {
-                warn!(
-                    source_id,
-                    engine = ENGINE,
-                    timeout_secs = config.timeout.as_secs(),
-                    "mariadb metric collection timed out; returning empty batch"
-                );
-                Ok(vec![])
-            }
-            // Already logged by `connect` / `read_snapshot`.
-            Ok(None) => Ok(vec![]),
-            Ok(Some(snapshot)) => {
-                let points = build_points(&snapshot, config);
-                debug!(
-                    source_id,
-                    engine = ENGINE,
-                    point_count = points.len(),
-                    "mariadb metric collection complete"
-                );
-                Ok(points)
-            }
-        }
-    }
-}
-
-async fn open_connection(connection_string: &str) -> Result<MySqlConnection, sqlx::Error> {
-    MySqlConnectOptions::from_str(connection_string)?
-        .connect()
-        .await
-}
-
-/// A loggable description of a connection or query error that cannot leak
-/// credentials. Server errors (e.g. `1045 (28000): Access denied for user
-/// 'root'@'10.0.0.5'`) are reported verbatim — the server never echoes the
-/// password. Client-side errors are reduced to their kind, since some of them
-/// render the connection options.
-fn describe_error(error: &sqlx::Error) -> String {
-    match error {
-        sqlx::Error::Database(db) => match db.code() {
-            Some(code) => format!("{code}: {}", db.message()),
-            None => db.message().to_string(),
-        },
-        sqlx::Error::Io(e) => format!("io error: {e}"),
-        sqlx::Error::Tls(_) => "tls error".to_string(),
-        sqlx::Error::Protocol(_) => "protocol error".to_string(),
-        sqlx::Error::Configuration(_) => "invalid connection options".to_string(),
-        sqlx::Error::PoolTimedOut | sqlx::Error::PoolClosed => "connection pool error".to_string(),
-        _ => "unexpected client error".to_string(),
+        Ok(vec![])
     }
 }
 
@@ -516,81 +354,8 @@ pub(crate) struct ReplicaStatus {
     pub sql_running: bool,
 }
 
-/// Run all metric queries. Returns `None` (after logging) only when the
-/// mandatory global status read fails.
-async fn read_snapshot(conn: &mut MySqlConnection, source_id: i32) -> Option<MariaDbSnapshot> {
-    let status_rows = match conn.fetch_all(status_query().as_str()).await {
-        Ok(rows) => rows,
-        Err(e) => {
-            warn!(
-                source_id,
-                engine = ENGINE,
-                error = %describe_error(&e),
-                "mariadb SHOW GLOBAL STATUS failed; returning empty batch"
-            );
-            return None;
-        }
-    };
-    let status = parse_name_value_rows(status_rows.iter().filter_map(name_value));
-
-    let variables = match conn.fetch_all(variables_query().as_str()).await {
-        Ok(rows) => parse_name_value_rows(rows.iter().filter_map(name_value)),
-        Err(e) => {
-            warn!(
-                source_id,
-                engine = ENGINE,
-                error = %describe_error(&e),
-                "mariadb SHOW GLOBAL VARIABLES failed; skipping configured limits"
-            );
-            HashMap::new()
-        }
-    };
-
-    let schemas = read_schemas(conn, source_id).await;
-
-    let activity = read_activity(conn, source_id).await;
-    let replica = read_replica_status(conn, source_id).await;
-
-    Some(MariaDbSnapshot {
-        status,
-        variables,
-        schemas,
-        activity,
-        replica,
-    })
-}
-
-/// Storage per schema. The size query is the mandatory half; if only the name
-/// list fails, schemas without tables are simply not listed.
-async fn read_schemas(conn: &mut MySqlConnection, source_id: i32) -> Vec<SchemaStats> {
-    let measured: Vec<SchemaStats> = match conn.fetch_all(SCHEMA_STATS_QUERY).await {
-        Ok(rows) => rows.iter().filter_map(schema_stats).collect(),
-        Err(e) => {
-            warn!(
-                source_id,
-                engine = ENGINE,
-                error = %describe_error(&e),
-                "mariadb schema statistics query failed; skipping database sizes"
-            );
-            return Vec::new();
-        }
-    };
-    let names: Vec<String> = match conn.fetch_all(SCHEMA_NAMES_QUERY).await {
-        Ok(rows) => rows.iter().filter_map(|row| column_text(row, 0)).collect(),
-        Err(e) => {
-            debug!(
-                source_id,
-                engine = ENGINE,
-                error = %describe_error(&e),
-                "mariadb schema list query failed; schemas without tables are not reported"
-            );
-            Vec::new()
-        }
-    };
-    with_empty_schemas(measured, names)
-}
-
 /// Add a zeroed entry for every name in `names` that `measured` lacks.
+#[cfg(test)]
 pub(crate) fn with_empty_schemas(
     mut measured: Vec<SchemaStats>,
     names: impl IntoIterator<Item = String>,
@@ -608,141 +373,11 @@ pub(crate) fn with_empty_schemas(
     measured
 }
 
-fn schema_stats(row: &MySqlRow) -> Option<SchemaStats> {
-    let count = |index: usize| column_f64(row, index).map_or(0, |v| v.max(0.0) as u64);
-    Some(SchemaStats {
-        name: column_text(row, 0)?,
-        data_bytes: count(1),
-        index_bytes: count(2),
-        free_bytes: count(3),
-        tables: count(4),
-        rows_estimated: count(5),
-    })
-}
-
-/// Thread and transaction activity, when the account may see every thread.
-async fn read_activity(conn: &mut MySqlConnection, source_id: i32) -> Option<ActivityStats> {
-    let has_process = match conn.fetch_all(PROCESS_PRIVILEGE_QUERY).await {
-        Ok(rows) => rows
-            .first()
-            .and_then(|row| column_f64(row, 0))
-            .is_some_and(|n| n > 0.0),
-        Err(e) => {
-            debug!(
-                source_id,
-                engine = ENGINE,
-                error = %describe_error(&e),
-                "mariadb privilege check failed; skipping connection activity"
-            );
-            return None;
-        }
-    };
-    if !has_process {
-        debug!(
-            source_id,
-            engine = ENGINE,
-            "mariadb account lacks the PROCESS privilege; skipping connection activity"
-        );
-        return None;
-    }
-
-    let row = match conn.fetch_all(PROCESSLIST_QUERY).await {
-        Ok(rows) => rows.into_iter().next()?,
-        Err(e) => {
-            debug!(
-                source_id,
-                engine = ENGINE,
-                error = %describe_error(&e),
-                "mariadb process list query failed; skipping connection activity"
-            );
-            return None;
-        }
-    };
-    let value = |index: usize| column_f64(&row, index).unwrap_or(0.0);
-    let mut activity = ActivityStats {
-        connections_active: value(0),
-        connections_idle: value(1),
-        queries_long_running: value(2),
-        oldest_query_seconds: value(3),
-        transactions: None,
-    };
-
-    match conn.fetch_all(TRANSACTIONS_QUERY).await {
-        Ok(rows) => {
-            activity.transactions = rows.first().map(|row| TransactionStats {
-                open: column_f64(row, 0).unwrap_or(0.0),
-                oldest_seconds: column_f64(row, 1).unwrap_or(0.0),
-            });
-        }
-        Err(e) => debug!(
-            source_id,
-            engine = ENGINE,
-            error = %describe_error(&e),
-            "mariadb INNODB_TRX query failed; skipping open transactions"
-        ),
-    }
-    Some(activity)
-}
-
-/// Statements that list replication state, most specific first.
-///
-/// MariaDB can replicate from several primaries at once, one named connection
-/// each; plain `SHOW REPLICA STATUS` only reports the default connection, so
-/// the `ALL` forms (MariaDB 10.5.1+ / older spelling) come first. MySQL has no
-/// `ALL` form and reports its channels in `SHOW REPLICA STATUS` (8.0.22+) or
-/// `SHOW SLAVE STATUS` (removed in 8.4). A server that is not a replica
-/// returns no row.
-const REPLICA_STATUS_QUERIES: [&str; 4] = [
-    "SHOW ALL REPLICAS STATUS",
-    "SHOW ALL SLAVES STATUS",
-    "SHOW REPLICA STATUS",
-    "SHOW SLAVE STATUS",
-];
-
-async fn read_replica_status(conn: &mut MySqlConnection, source_id: i32) -> Option<ReplicaStatus> {
-    let mut last_error = None;
-    for statement in REPLICA_STATUS_QUERIES {
-        match conn.fetch_all(statement).await {
-            Ok(rows) => {
-                let sources: Vec<ReplicaStatus> = rows.iter().map(replica_from_row).collect();
-                return aggregate_replicas(&sources);
-            }
-            Err(e) => last_error = Some(e),
-        }
-    }
-    if let Some(e) = last_error {
-        // Usually a missing REPLICA MONITOR / REPLICATION CLIENT privilege
-        // when connected as the application user.
-        debug!(
-            source_id,
-            engine = ENGINE,
-            error = %describe_error(&e),
-            "mariadb replication status unavailable; skipping replication metrics"
-        );
-    }
-    None
-}
-
-fn replica_from_row(row: &MySqlRow) -> ReplicaStatus {
-    // Column names changed from Slave/Master to Replica/Source over time.
-    let running = |names: [&str; 2]| {
-        names
-            .into_iter()
-            .find_map(|name| column_text(row, name))
-            .is_some_and(|state| state.trim().eq_ignore_ascii_case("yes"))
-    };
-    ReplicaStatus {
-        lag_seconds: column_f64(row, "Seconds_Behind_Master")
-            .or_else(|| column_f64(row, "Seconds_Behind_Source")),
-        io_running: running(["Slave_IO_Running", "Replica_IO_Running"]),
-        sql_running: running(["Slave_SQL_Running", "Replica_SQL_Running"]),
-    }
-}
-
 /// One status for a server replicating from several primaries: it is only as
 /// healthy as its worst connection, so the lag is the largest known lag and a
 /// thread counts as running only if it runs on every connection. `None` when
 /// the server is not a replica.
+#[cfg(test)]
 fn aggregate_replicas(sources: &[ReplicaStatus]) -> Option<ReplicaStatus> {
     if sources.is_empty() {
         return None;
@@ -759,6 +394,7 @@ fn aggregate_replicas(sources: &[ReplicaStatus]) -> Option<ReplicaStatus> {
 
 /// `SHOW GLOBAL STATUS` restricted to the variables this collector reads, so
 /// the server does not serialise its ~500 status variables every scrape.
+#[cfg(test)]
 fn status_query() -> String {
     let names = STATUS_COUNTERS
         .iter()
@@ -773,6 +409,7 @@ fn status_query() -> String {
 }
 
 /// `SHOW GLOBAL VARIABLES` restricted to the limits this collector reports.
+#[cfg(test)]
 fn variables_query() -> String {
     let names = VARIABLE_GAUGES.iter().map(|(variable, _)| *variable);
     format!(
@@ -782,6 +419,7 @@ fn variables_query() -> String {
 }
 
 /// `'a', 'b'` for an `IN` list of the compile-time variable names above.
+#[cfg(test)]
 fn quoted<'a>(names: impl Iterator<Item = &'a str>) -> String {
     names
         .map(|name| format!("'{name}'"))
@@ -789,13 +427,9 @@ fn quoted<'a>(names: impl Iterator<Item = &'a str>) -> String {
         .join(", ")
 }
 
-/// `(Variable_name, Value)` of a `SHOW STATUS` / `SHOW VARIABLES` row.
-fn name_value(row: &MySqlRow) -> Option<(String, String)> {
-    Some((column_text(row, 0)?, column_text(row, 1)?))
-}
-
 /// Keep the numeric values of `SHOW STATUS`-style rows, keyed by lowercase
 /// name. Non-numeric values (`ON`, `OFF`, version strings) are dropped.
+#[cfg_attr(not(test), allow(dead_code, reason = "used by scraper unit tests"))]
 pub(crate) fn parse_name_value_rows(
     rows: impl IntoIterator<Item = (String, String)>,
 ) -> HashMap<String, f64> {
@@ -805,33 +439,6 @@ pub(crate) fn parse_name_value_rows(
             Some((name.to_ascii_lowercase(), number))
         })
         .collect()
-}
-
-/// A column as text. `SHOW` output is usually `VARCHAR`, but some servers
-/// report it with a binary collation, which sqlx only decodes as bytes.
-fn column_text<I: ColumnIndex<MySqlRow> + Copy>(row: &MySqlRow, index: I) -> Option<String> {
-    if let Ok(value) = row.try_get::<Option<String>, _>(index) {
-        return value;
-    }
-    row.try_get::<Option<Vec<u8>>, _>(index)
-        .ok()
-        .flatten()
-        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-}
-
-/// A column as a number, whatever integer, float or text type the server used
-/// for it. `None` for SQL `NULL`, a missing column, or a non-numeric value.
-fn column_f64<I: ColumnIndex<MySqlRow> + Copy>(row: &MySqlRow, index: I) -> Option<f64> {
-    if let Ok(value) = row.try_get::<Option<u64>, _>(index) {
-        return value.map(|v| v as f64);
-    }
-    if let Ok(value) = row.try_get::<Option<i64>, _>(index) {
-        return value.map(|v| v as f64);
-    }
-    if let Ok(value) = row.try_get::<Option<f64>, _>(index) {
-        return value;
-    }
-    column_text(row, index).and_then(|text| text.trim().parse::<f64>().ok())
 }
 
 /// Accumulates the points of one scrape with shared timestamp and labels.
@@ -1664,220 +1271,5 @@ mod tests {
         let result = MariaDbCollector::new().collect(&config).await;
         assert!(matches!(result, Ok(points) if points.is_empty()));
         assert!(started.elapsed() < Duration::from_secs(2));
-    }
-
-    /// Server counters a scrape could inflate, keyed by lowercase name.
-    async fn status_counters(conn: &mut MySqlConnection) -> HashMap<String, i64> {
-        let rows = conn
-            .fetch_all(
-                "SHOW GLOBAL STATUS WHERE Variable_name IN \
-                 ('Created_tmp_tables', 'Created_tmp_disk_tables', 'Handler_commit')",
-            )
-            .await
-            .expect("read status counters");
-        rows.iter()
-            .filter_map(name_value)
-            .filter_map(|(name, value)| Some((name.to_ascii_lowercase(), value.parse().ok()?)))
-            .collect()
-    }
-
-    /// Scrapes a real `mariadb` container: as root, and as the application
-    /// user after a rejected root login (the path an imported server whose
-    /// root only accepts local logins takes).
-    #[tokio::test]
-    async fn scrapes_a_real_mariadb_server() {
-        use temps_test_containers::TestContainerExt;
-        use testcontainers::{
-            core::{ContainerPort, WaitFor},
-            runners::AsyncRunner,
-            GenericImage, ImageExt,
-        };
-
-        // Reserved URI characters prove the scraper's encoding round-trips.
-        const ROOT_PASSWORD: &str = "r00t:p@ss/w#rd?1";
-
-        let container = match GenericImage::new("mariadb", "lts")
-            .with_exposed_port(ContainerPort::Tcp(3306))
-            .with_wait_for(WaitFor::message_on_stderr("ready for connections"))
-            .with_env_var("MARIADB_ROOT_PASSWORD", ROOT_PASSWORD)
-            .with_env_var("MARIADB_DATABASE", "appdb")
-            .with_env_var("MARIADB_USER", "app")
-            .with_env_var("MARIADB_PASSWORD", "app-secret")
-            .with_test_labels()
-            .start()
-            .await
-        {
-            Ok(container) => container,
-            Err(e) => {
-                println!("Docker not available, skipping: {e}");
-                return;
-            }
-        };
-        let (Ok(host), Ok(port)) = (
-            container.get_host().await,
-            container.get_host_port_ipv4(3306).await,
-        ) else {
-            println!("Could not resolve the test container's address, skipping");
-            return;
-        };
-        // Encoded exactly as the scraper encodes stored credentials.
-        let root_url = format!(
-            "mysql://root:{}@{host}:{port}/",
-            crate::scraper::urlencoded(ROOT_PASSWORD)
-        );
-        let app_url = format!("mysql://app:app-secret@{host}:{port}/");
-
-        // The entrypoint runs a temporary, socket-only server first and logs
-        // "ready for connections" for it too; retry until TCP accepts.
-        let mut setup = None;
-        // Each attempt is bounded: a published port that accepts TCP but never
-        // sends the server greeting must fail the test, not hang it.
-        for _ in 0..60 {
-            if let Ok(Ok(conn)) =
-                tokio::time::timeout(Duration::from_secs(2), open_connection(&app_url)).await
-            {
-                setup = Some(conn);
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(500)).await;
-        }
-        let mut setup = setup.expect("test mariadb must accept connections");
-        setup
-            .execute("CREATE TABLE appdb.items (id INT PRIMARY KEY, body TEXT) ENGINE=InnoDB")
-            .await
-            .expect("create table");
-        setup
-            .execute("INSERT INTO appdb.items VALUES (1, 'a'), (2, 'b'), (3, 'c')")
-            .await
-            .expect("insert rows");
-        // Left open with an uncommitted transaction, so root sees an active
-        // InnoDB transaction and an idle client thread.
-        setup.execute("BEGIN").await.expect("begin");
-        setup
-            .execute("UPDATE appdb.items SET body = 'z' WHERE id = 1")
-            .await
-            .expect("update in open transaction");
-
-        let config = CollectorConfig::new(77, SourceKind::Database, root_url.clone())
-            .with_timeout(Duration::from_secs(10));
-        let mut probe = open_connection(&root_url).await.expect("root probe");
-        let before = status_counters(&mut probe).await;
-        let points = MariaDbCollector::new()
-            .collect(&config)
-            .await
-            .expect("collect never errors");
-        let after = status_counters(&mut probe).await;
-        let _ = probe.close().await;
-        // The server's own counters are charted as workload, so a scrape must
-        // not inflate them: the schema statistics once joined SCHEMATA to
-        // TABLES and cost ~120 temporary tables (~20 on disk) and ~75 commits
-        // each time.
-        for (name, limit) in [
-            ("created_tmp_tables", 25),
-            ("created_tmp_disk_tables", 5),
-            ("handler_commit", 10),
-        ] {
-            let spent = after[name] - before[name];
-            assert!(
-                spent <= limit,
-                "one scrape cost {spent} {name} (limit {limit})"
-            );
-        }
-        let names: Vec<&str> = points.iter().map(|p| p.name.as_str()).collect();
-        for expected in [
-            "mariadb.connections",
-            "mariadb.max_connections",
-            "mariadb.connections_used_ratio",
-            "mariadb.threads_running",
-            "mariadb.uptime_seconds",
-            "mariadb.queries_total",
-            "mariadb.slow_queries_total",
-            "mariadb.statements_select_total",
-            "mariadb.commits_total",
-            "mariadb.deadlocks_total",
-            "mariadb.row_lock_waits_total",
-            "mariadb.tmp_disk_tables_total",
-            "mariadb.network_sent_bytes_total",
-            "mariadb.redo_log_written_bytes_total",
-            "mariadb.aborted_connects_total",
-            "mariadb.rows_read_total",
-            "mariadb.rows_inserted_total",
-            "mariadb.buffer_pool_size_bytes",
-            "mariadb.buffer_pool_usage_ratio",
-            "mariadb.buffer_pool_dirty_ratio",
-            "mariadb.history_list_length",
-            "mariadb.checkpoint_age_ratio",
-            "mariadb.table_open_cache_usage_ratio",
-            "mariadb.open_files_usage_ratio",
-            "mariadb.database_size_bytes",
-            "mariadb.tables",
-            "mariadb.connections_active",
-            "mariadb.connections_idle",
-            "mariadb.transactions_open",
-        ] {
-            assert!(
-                names.contains(&expected),
-                "{expected} missing from {names:?}"
-            );
-        }
-        let value = |name: &str| point(&points, name).map(|p| p.value);
-        assert!(
-            value("mariadb.connections").is_some_and(|c| c >= 2.0),
-            "the collector's and the setup connection are counted"
-        );
-        assert!(
-            value("mariadb.connections_idle").is_some_and(|c| c >= 1.0),
-            "the setup connection idles between statements"
-        );
-        assert!(
-            value("mariadb.transactions_open").is_some_and(|t| t >= 1.0),
-            "the setup connection holds an open transaction"
-        );
-        let appdb = |name: &str| {
-            points
-                .iter()
-                .find(|p| {
-                    p.name == name && p.labels.get("schema").map(String::as_str) == Some("appdb")
-                })
-                .map(|p| p.value)
-        };
-        assert!(
-            appdb("mariadb.database_size_bytes").is_some_and(|s| s > 0.0),
-            "appdb holds an InnoDB table"
-        );
-        assert_eq!(appdb("mariadb.tables"), Some(1.0));
-        assert!(
-            point(&points, "mariadb.replication_lag_seconds").is_none()
-                && point(&points, "mariadb.replica_sql_running").is_none(),
-            "a standalone server is not a replica"
-        );
-        let _ = setup.close().await;
-
-        // Root rejected → the application user still yields a batch. The
-        // replication status and process list it may not read are skipped,
-        // not fatal, and not under-reported.
-        let bad_root = CollectorConfig::new(
-            78,
-            SourceKind::Database,
-            format!("mysql://root:wrong-password@{host}:{port}/"),
-        )
-        .with_timeout(Duration::from_secs(10));
-        let points = MariaDbCollector::new()
-            .with_fallback_connection_string(app_url)
-            .collect(&bad_root)
-            .await
-            .expect("collect never errors");
-        assert!(
-            point(&points, "mariadb.queries_total").is_some(),
-            "fallback to the application user must still collect"
-        );
-        assert!(
-            point(&points, "mariadb.connections_active").is_none(),
-            "without PROCESS the process list shows only the user's own threads"
-        );
-        assert!(points.iter().any(|p| {
-            p.name == "mariadb.database_size_bytes"
-                && p.labels.get("schema").map(String::as_str) == Some("appdb")
-        }));
     }
 }

@@ -479,12 +479,8 @@ impl ProjectService {
                     DeployCaller::from_instance_admin(caller.authority.may_claim_reserved_slug()),
                 )?;
             }
-            txn.execute(Statement::from_sql_and_values(
-                sea_orm::DatabaseBackend::Postgres,
-                "SELECT pg_advisory_xact_lock(hashtext('project-slug:' || $1))",
-                [slug_value.clone().into()],
-            ))
-            .await?;
+            let _slug_lock =
+                temps_database::acquire_named_lock(&format!("project-slug:{slug_value}")).await;
             // Check if the slug is already taken by another project
             let existing = projects::Entity::find()
                 .filter(projects::Column::Slug.eq(&slug_value))
@@ -1065,9 +1061,9 @@ impl ProjectService {
     /// [`Self::enqueue_route_reload`].
     pub(super) async fn publish_route_reload<C: ConnectionTrait>(
         &self,
-        conn: &C,
+        _conn: &C,
         project_id: i32,
-        rolled_back_scope: &str,
+        _rolled_back_scope: &str,
     ) -> Result<(), ProjectError> {
         let payload = serde_json::json!({
             "action": "UPDATE",
@@ -1075,25 +1071,7 @@ impl ProjectService {
             "field": "preset_config.public_ports",
         })
         .to_string();
-        conn.execute(Statement::from_sql_and_values(
-            sea_orm::DatabaseBackend::Postgres,
-            "SELECT pg_notify('project_route_change', $1)",
-            [payload.into()],
-        ))
-        .await
-        .map_err(|database_error| {
-            // The driver text can name the connection target or a constraint, so
-            // it stays in the operator's logs rather than the HTTP response.
-            error!(
-                project_id,
-                error = %database_error,
-                "Failed to publish project route-reload NOTIFY"
-            );
-            ProjectError::RouteReloadFailed {
-                project_id,
-                rolled_back_scope: rolled_back_scope.to_string(),
-            }
-        })?;
+        temps_database::notify_channel("project_route_change", payload);
 
         Ok(())
     }

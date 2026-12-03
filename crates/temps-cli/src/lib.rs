@@ -23,7 +23,7 @@ pub(crate) mod service_definition;
 use clap::{Parser, Subcommand};
 use commands::{
     ApiKeyCommand, BackupCommand, BuildCommand, DeployCommand, DoctorCommand, DomainCommand,
-    MigrateCommand, NetworkCommand, NodeCommand, ProxyCommand, ResetPasswordCommand, ServeCommand,
+    MigrateCommand, NetworkCommand, NodeCommand, ResetPasswordCommand, ServeCommand,
     SetupCommand, UpgradeCommand,
 };
 use tracing_subscriber::{layer::SubscriberExt, Layer};
@@ -60,10 +60,8 @@ pub struct Cli {
 
 #[derive(Subcommand)]
 pub enum Commands {
-    /// Start the HTTP API server
+    /// Start the HTTP API server and integrated Pingora reverse proxy
     Serve(ServeCommand),
-    /// Start only the proxy server
-    Proxy(ProxyCommand),
     /// Initial setup: create admin user, configure DNS/Git providers, and domain
     #[command(alias = "init")]
     Setup(Box<SetupCommand>),
@@ -295,9 +293,6 @@ pub fn dispatch_with_request_policy_gate(
             ip_gate_builder,
             request_policy_gate_builder,
         ),
-        Commands::Proxy(proxy_cmd) => {
-            proxy_cmd.execute_with_gates(ip_gate_builder, request_policy_gate_builder)
-        }
         Commands::Setup(setup_cmd) => setup_cmd.execute(),
         Commands::Migrate(migrate_cmd) => migrate_cmd.execute(),
         Commands::ResetAdminPassword(reset_cmd) => reset_cmd.execute(),
@@ -503,7 +498,7 @@ unsafe fn scrub_argv_raw(
 /// about that definition, and on a one-shot command the log line would land
 /// in stdout ahead of output that scripts parse.
 fn reports_database_url_source(command: &Commands) -> bool {
-    matches!(command, Commands::Serve(_) | Commands::Proxy(_))
+    matches!(command, Commands::Serve(_))
 }
 
 /// The long-running servers that hold a descriptor per connection, named for
@@ -511,7 +506,6 @@ fn reports_database_url_source(command: &Commands) -> bool {
 fn server_needing_file_descriptors(command: &Commands) -> Option<&'static str> {
     match command {
         Commands::Serve(_) => Some("serve"),
-        Commands::Proxy(_) => Some("proxy"),
         _ => None,
     }
 }

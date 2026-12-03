@@ -736,14 +736,15 @@ impl ClaimLease {
     }
 
     async fn renew(&self) -> Renewal {
+        let now = Utc::now();
         let write = template_instantiations::Entity::update_many()
             .col_expr(
                 template_instantiations::Column::HeartbeatAt,
-                Expr::cust("NOW()"),
+                Expr::value(now),
             )
             .col_expr(
                 template_instantiations::Column::UpdatedAt,
-                Expr::cust("NOW()"),
+                Expr::value(now),
             )
             .filter(template_instantiations::Column::Id.eq(self.id))
             .filter(template_instantiations::Column::ClaimToken.eq(self.token.as_str()))
@@ -854,26 +855,29 @@ impl Ledger {
         lease_secs: i64,
     ) -> Result<Option<template_instantiations::Model>, InstantiationError> {
         use sea_orm::ConnectionTrait;
+        let now = Utc::now();
+        let stale_before = now - chrono::Duration::seconds(lease_secs);
+        let claim_token = uuid::Uuid::new_v4().to_string();
         let row = self
             .db
             .query_one(sea_orm::Statement::from_sql_and_values(
-                sea_orm::DatabaseBackend::Postgres,
+                sea_orm::DatabaseBackend::Sqlite,
                 "UPDATE template_instantiations \
                  SET status = 'running', \
-                     claimed_at = NOW(), \
-                     heartbeat_at = NOW(), \
-                     updated_at = NOW(), \
-                     claim_token = gen_random_uuid()::text \
+                     claimed_at = $2, \
+                     heartbeat_at = $2, \
+                     updated_at = $2, \
+                     claim_token = $3 \
                  WHERE id = $1 \
                    AND (status IN ('pending', 'failed') \
                         OR (status = 'running' \
                             AND (heartbeat_at IS NULL \
-                                 OR heartbeat_at < NOW() - ($2::BIGINT * INTERVAL '1 second')))) \
+                                 OR heartbeat_at < $4))) \
                  RETURNING id, user_id, idempotency_key, kind, template_slug, name, \
                            group_id, status, plan, secrets, error, \
                            created_at, updated_at, finished_at, claimed_at, heartbeat_at, \
                            claim_token",
-                [id.into(), lease_secs.into()],
+                [id.into(), now.into(), claim_token.into(), stale_before.into()],
             ))
             .await
             .map_err(InstantiationError::database(format!(

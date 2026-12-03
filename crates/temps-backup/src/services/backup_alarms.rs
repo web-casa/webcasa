@@ -383,67 +383,54 @@ struct Lookup {
 /// text, to find the rows run on behalf of a schedule: casting the text column
 /// would let one malformed row fail the whole sweep.
 async fn candidates(db: &DatabaseConnection, lookups: &[Lookup]) -> Result<Vec<Candidate>, DbErr> {
-    let mut rows = Vec::with_capacity(lookups.len());
-    let mut values: Vec<DbValue> = Vec::with_capacity(lookups.len() * 6);
+    let mut results = Vec::new();
+    let sql = format!(
+        r#"SELECT $1 AS lookup, b.id, b.schedule_id, b.s3_source_id, b.metadata, b.started_at,
+                  child.service_id
+           FROM backups b
+           LEFT JOIN external_service_backups child ON child.backup_id = b.id
+           WHERE b.state = 'completed'
+             AND b.started_at > $5
+             AND ($7 IS NULL
+                  OR b.started_at < $6
+                  OR (b.started_at = $6 AND b.id < $7))
+             AND child.service_id IS $4
+             AND (b.s3_source_id = $3
+                  OR b.schedule_id = $2
+                  OR (b.schedule_id IS NULL
+                      AND $2 IS NOT NULL
+                      AND json_valid(b.metadata)
+                      AND CAST(json_extract(b.metadata, '$.{ON_BEHALF_OF_SCHEDULE}') AS INTEGER) = $2))
+           ORDER BY b.started_at DESC, b.id DESC
+           LIMIT {CANDIDATES_PER_LOOKUP}"#
+    );
     for (index, lookup) in lookups.iter().enumerate() {
         let (origin, target) = lookup.subject;
-        let first = values.len() + 1;
-        rows.push(format!(
-            "({index}, ${}::integer, ${}::integer, ${}::integer, ${}::timestamptz, \
-             ${}::timestamptz, ${}::integer)",
-            first,
-            first + 1,
-            first + 2,
-            first + 3,
-            first + 4,
-            first + 5,
-        ));
         let (schedule_id, s3_source_id) = match origin {
             Origin::Schedule(schedule_id) => (Some(schedule_id), None),
             Origin::S3Source(s3_source_id) => (None, Some(s3_source_id)),
         };
-        values.extend([
+        let values: Vec<DbValue> = vec![
+            (index as i64).into(),
             schedule_id.into(),
             s3_source_id.into(),
             target.service_id().into(),
             lookup.after.into(),
             lookup.before.map(|(started_at, _)| started_at).into(),
             lookup.before.map(|(_, id)| id).into(),
-        ]);
+        ];
+        let rows = db
+            .query_all(Statement::from_sql_and_values(
+                DatabaseBackend::Sqlite,
+                &sql,
+                values,
+            ))
+            .await?;
+        for row in &rows {
+            results.push(Candidate::from_query_result(row, "")?);
+        }
     }
-    let sql = format!(
-        r#"SELECT l.lookup, c.*
-           FROM (VALUES {rows}) AS l(lookup, schedule_id, s3_source_id, service_id, after,
-                                     before_start, before_id)
-           CROSS JOIN LATERAL (
-               SELECT b.id, b.schedule_id, b.s3_source_id, b.metadata, b.started_at,
-                      child.service_id
-               FROM backups b
-               LEFT JOIN external_service_backups child ON child.backup_id = b.id
-               WHERE b.state = 'completed'
-                 AND b.started_at > l.after
-                 AND (l.before_id IS NULL
-                      OR (b.started_at, b.id) < (l.before_start, l.before_id))
-                 AND child.service_id IS NOT DISTINCT FROM l.service_id
-                 AND (b.s3_source_id = l.s3_source_id
-                      OR b.schedule_id = l.schedule_id
-                      OR (b.schedule_id IS NULL
-                          AND b.metadata ~ ('"{ON_BEHALF_OF_SCHEDULE}"[[:space:]]*:[[:space:]]*'
-                                              || l.schedule_id || '[[:space:]]*[,}}]')))
-               ORDER BY b.started_at DESC, b.id DESC
-               LIMIT {CANDIDATES_PER_LOOKUP}
-           ) c"#,
-        rows = rows.join(", "),
-    );
-    db.query_all(Statement::from_sql_and_values(
-        DatabaseBackend::Postgres,
-        sql,
-        values,
-    ))
-    .await?
-    .iter()
-    .map(|row| Candidate::from_query_result(row, ""))
-    .collect()
+    Ok(results)
 }
 
 /// Read what decides whether `failures` are over.

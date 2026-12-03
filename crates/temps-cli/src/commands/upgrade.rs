@@ -941,7 +941,7 @@ pub(crate) async fn lock_capacity_warning(database_url: &str) -> Result<Option<S
         let db = sea_orm::Database::connect(options)
             .await
             .map_err(|error| format!("could not connect to the database: {error}"))?;
-        let capacity = temps_schema::read_lock_capacity(db.get_postgres_connection_pool()).await;
+        let capacity = temps_schema::read_lock_capacity(&db).await;
         let _ = db.close().await;
         capacity.map_err(|error| format!("could not read the lock settings: {error}"))
     };

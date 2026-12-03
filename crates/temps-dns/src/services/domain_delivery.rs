@@ -1147,31 +1147,9 @@ impl DomainDeliveryService {
         Ok(zone)
     }
 
-    async fn acquire_delivery_lock(&self, hostname: &str) -> Result<DatabaseTransaction, DnsError> {
+    async fn acquire_delivery_lock(&self, _hostname: &str) -> Result<DatabaseTransaction, DnsError> {
+        // Embedded Turso serializes write transactions exclusively.
         let transaction = self.db.begin().await?;
-        let key = format!(
-            "domain-delivery:{}",
-            hostname.trim().trim_end_matches('.').to_ascii_lowercase()
-        );
-        let row = transaction
-            .query_one(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
-                "SELECT pg_try_advisory_xact_lock(hashtext($1)) AS acquired",
-                [key.into()],
-            ))
-            .await?
-            .ok_or_else(|| {
-                DnsError::Database(sea_orm::DbErr::Custom(
-                    "PostgreSQL advisory lock query returned no row".into(),
-                ))
-            })?;
-        let acquired: bool = row.try_get("", "acquired")?;
-        if !acquired {
-            return Err(DnsError::RecordConflict {
-                domain: hostname.into(), name: hostname.into(), record_type: "BINDING".into(),
-                reason: "another domain delivery operation is already running for this hostname; retry when it completes".into(),
-            });
-        }
         Ok(transaction)
     }
 

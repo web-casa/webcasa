@@ -338,12 +338,10 @@ impl ProjectService {
             .column(temps_entities::nodes::Column::Name)
             .filter(sea_orm::sea_query::Expr::cust_with_values(
                 format!(
-                    "\"capacity\" -> '{}' @> $1::jsonb",
+                    "EXISTS (SELECT 1 FROM json_each(json_extract(\"capacity\", '$.{}')) WHERE value = $1)",
                     temps_core::docker_socket_grant::NODE_CAPACITY_KEY
                 ),
-                [sea_orm::Value::from(
-                    serde_json::Value::from(vec![slug.to_string()]).to_string(),
-                )],
+                [sea_orm::Value::from(slug.to_string())],
             ))
             .order_by_asc(temps_entities::nodes::Column::Name)
             .into_tuple::<String>()

@@ -910,7 +910,10 @@ impl WorkloadPlane {
         instance_id: &str,
     ) -> Result<Option<(i64, String)>, PlaneError> {
         let row = workload_instances::Entity::find()
-            .filter(Expr::cust_with_values("handle->>'id' = $1", [instance_id]))
+            .filter(Expr::cust_with_values(
+                "CAST(json_extract(handle, '$.id') AS TEXT) = $1",
+                [instance_id],
+            ))
             .order_by_desc(workload_instances::Column::Id)
             .limit(1)
             .one(self.db.as_ref())
@@ -1053,10 +1056,13 @@ impl WorkloadPlane {
 
         let inserted = db
             .query_one(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
+                DatabaseBackend::Sqlite,
                 "INSERT INTO workloads (owner_kind, owner_id, name, spec, finalizers) \
-                 VALUES ($1, $2, $3, $4, $5) \
-                 ON CONFLICT (owner_kind, owner_id, name) WHERE deleted_at IS NULL DO NOTHING \
+                 SELECT $1, $2, $3, $4, $5 \
+                 WHERE NOT EXISTS ( \
+                     SELECT 1 FROM workloads \
+                     WHERE owner_kind = $1 AND owner_id = $2 AND name = $3 AND deleted_at IS NULL \
+                 ) \
                  RETURNING id",
                 vec![
                     owner.kind.as_str().into(),
@@ -1568,12 +1574,16 @@ pub async fn isolation_of_instances(
     let rows: Vec<(String, i64, serde_json::Value)> = workload_instances::Entity::find()
         .inner_join(workloads::Entity)
         .filter(
-            Expr::expr(Expr::cust("\"workload_instances\".\"handle\"->>'id'"))
-                .is_in(instance_ids.iter().map(String::as_str)),
+            Expr::expr(Expr::cust(
+                "CAST(json_extract(\"workload_instances\".\"handle\", '$.id') AS TEXT)",
+            ))
+            .is_in(instance_ids.iter().map(String::as_str)),
         )
         .order_by_asc(workload_instances::Column::Id)
         .select_only()
-        .expr(Expr::cust("\"workload_instances\".\"handle\"->>'id'"))
+        .expr(Expr::cust(
+            "CAST(json_extract(\"workload_instances\".\"handle\", '$.id') AS TEXT)",
+        ))
         .column(workloads::Column::Id)
         .column(workloads::Column::Spec)
         .into_tuple()

@@ -11,8 +11,8 @@ use std::sync::Arc;
 
 use sea_orm::sea_query::OnConflict;
 use sea_orm::{
-    ActiveModelTrait, ActiveValue::Set, ConnectionTrait, DatabaseConnection, EntityTrait,
-    QuerySelect, TransactionTrait,
+    ActiveModelTrait, ActiveValue::Set, DatabaseConnection, EntityTrait, QuerySelect,
+    TransactionTrait,
 };
 use temps_core::worker_ingress::{
     is_ingress_lease_secs, MAX_INGRESS_LEASE_SECS, MIN_INGRESS_LEASE_SECS,
@@ -275,12 +275,8 @@ impl NodePublicIngressService {
         let mut active: nodes::ActiveModel = node.into();
         active.public_ingress_lease_secs = Set(stored);
         let node = active.update(&txn).await.map_err(save)?;
-        // Delivered at commit: the node's parked snapshot request answers
-        // with the new lease instead of at the end of its long-poll.
-        txn.execute_unprepared("SELECT pg_notify('route_table_changes', '')")
-            .await
-            .map_err(save)?;
         txn.commit().await.map_err(save)?;
+        temps_database::notify_channel("route_table_changes", "");
         Ok(IngressLeaseChange {
             node,
             previous_lease_secs,

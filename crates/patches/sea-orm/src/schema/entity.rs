@@ -192,6 +192,10 @@ where
     E: EntityTrait,
 {
     let orm_column_def = column.def();
+    let is_single_pk = <<E::PrimaryKey as PrimaryKeyTrait>::ValueType as PrimaryKeyArity>::ARITY
+        == 1
+        && E::PrimaryKey::iter()
+            .any(|pk| column.to_string() == pk.into_column().to_string());
     let types = match &orm_column_def.col_type {
         ColumnType::Enum { name, variants } => match backend {
             DbBackend::MySql => {
@@ -199,8 +203,24 @@ where
                 ColumnType::custom(format!("ENUM('{}')", variants.join("', '")).as_str())
             }
             DbBackend::Postgres => ColumnType::Custom(SeaRc::clone(name)),
-            DbBackend::Sqlite => orm_column_def.col_type,
+            DbBackend::Sqlite => ColumnType::Text,
         },
+        #[cfg(feature = "postgres-array")]
+        ColumnType::Array(_) if backend == DbBackend::Sqlite => ColumnType::Text,
+        #[cfg(feature = "postgres-vector")]
+        ColumnType::Vector(dim) if backend == DbBackend::Sqlite => {
+            ColumnType::custom(format!("F32_BLOB({})", dim.unwrap_or(1536)))
+        }
+        ColumnType::Cidr | ColumnType::Inet | ColumnType::MacAddr
+            if backend == DbBackend::Sqlite =>
+        {
+            ColumnType::Text
+        }
+        ColumnType::BigInteger | ColumnType::SmallInteger | ColumnType::TinyInteger
+            if backend == DbBackend::Sqlite && is_single_pk && E::PrimaryKey::auto_increment() =>
+        {
+            ColumnType::Integer
+        }
         _ => orm_column_def.col_type,
     };
     let mut column_def = ColumnDef::new_with_type(column, types);

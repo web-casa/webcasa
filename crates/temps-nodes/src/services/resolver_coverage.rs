@@ -75,7 +75,7 @@ struct CurrentDeploymentRow {
 
 /// Deployments that are still their environment's current one, with their
 /// project and environment, in one query.
-const CURRENT_DEPLOYMENTS_SQL: &str = r#"
+const CURRENT_DEPLOYMENTS_SQL_PREFIX: &str = r#"
 SELECT d.id AS deployment_id,
        p.id AS project_id,
        p.name AS project_name,
@@ -85,9 +85,7 @@ SELECT d.id AS deployment_id,
 FROM deployments d
 JOIN environments e ON e.current_deployment_id = d.id AND e.deleted_at IS NULL
 JOIN projects p ON p.id = e.project_id AND p.deleted_at IS NULL
-WHERE d.id = ANY($1)
-ORDER BY p.name, e.name
-"#;
+WHERE d.id IN ("#;
 
 pub struct ResolverCoverageService {
     db: Arc<DatabaseConnection>,
@@ -145,10 +143,19 @@ impl ResolverCoverageService {
             .take(MAX_REPORTED_DEPLOYMENTS)
             .collect();
         let count = ids.len();
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let placeholders: Vec<String> = (1..=ids.len()).map(|i| format!("${i}")).collect();
+        let values: Vec<sea_orm::Value> = ids.into_iter().map(Into::into).collect();
+        let sql = format!(
+            "{CURRENT_DEPLOYMENTS_SQL_PREFIX}{}) ORDER BY p.name, e.name",
+            placeholders.join(", ")
+        );
         let rows = CurrentDeploymentRow::find_by_statement(Statement::from_sql_and_values(
-            DbBackend::Postgres,
-            CURRENT_DEPLOYMENTS_SQL,
-            [ids.into()],
+            DbBackend::Sqlite,
+            sql,
+            values,
         ))
         .all(self.db.as_ref())
         .await

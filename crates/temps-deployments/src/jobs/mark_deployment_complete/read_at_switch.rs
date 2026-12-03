@@ -59,10 +59,10 @@ impl MarkDeploymentCompleteJob {
                 backend,
                 r#"
 UPDATE deployments
-SET metadata = (
-    CASE WHEN jsonb_typeof(metadata::jsonb) = 'object' THEN metadata::jsonb ELSE '{}'::jsonb END
-    || jsonb_build_object('pulledImageId', $1::text)
-)::json
+SET metadata = json_set(
+    CASE WHEN json_type(metadata) = 'object' THEN metadata ELSE '{}' END,
+    '$.pulledImageId', $1
+)
 WHERE id = $2
 "#,
                 [image_id.into(), self.deployment_id.into()],

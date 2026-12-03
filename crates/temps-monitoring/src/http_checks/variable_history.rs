@@ -105,8 +105,10 @@ impl HttpChecksService {
             .begin()
             .await
             .map_err(|e| db_error(0, "begin automatic detection", e))?;
-        let variables=env_vars::Entity::find().from_raw_sql(Statement::from_string(DatabaseBackend::Postgres,
-            "SELECT e.* FROM env_vars e LEFT JOIN env_check_detection d ON d.env_var_id=e.id WHERE d.env_var_id IS NULL OR d.retry_after <= NOW() ORDER BY COALESCE(d.retry_after, '-infinity'::timestamptz), e.id LIMIT 20 FOR NO KEY UPDATE OF e SKIP LOCKED")).all(&tx).await.map_err(|e|db_error(0,"find unscanned variables",e))?;
+        let now = Utc::now();
+        let retry_after = now + chrono::Duration::minutes(5);
+        let variables=env_vars::Entity::find().from_raw_sql(Statement::from_sql_and_values(DatabaseBackend::Sqlite,
+            "SELECT e.* FROM env_vars e LEFT JOIN env_check_detection d ON d.env_var_id=e.id WHERE d.env_var_id IS NULL OR d.retry_after <= $1 ORDER BY d.retry_after IS NOT NULL, d.retry_after, e.id LIMIT 20", [now.into()])).all(&tx).await.map_err(|e|db_error(0,"find unscanned variables",e))?;
         for variable in variables {
             let project_id = variable.project_id;
             let value = if variable.is_encrypted {
@@ -115,8 +117,8 @@ impl HttpChecksService {
                     Err(_) => {
                         // A corrupt credential must not block detection for other variables.
                         // History records the first failure only, not every retry.
-                        tx.execute(Statement::from_sql_and_values(DatabaseBackend::Postgres,"INSERT INTO env_var_history(project_id,env_var_id,kind) SELECT $1,$2,'detection_unavailable' WHERE NOT EXISTS(SELECT 1 FROM env_check_detection WHERE env_var_id=$2 AND retry_after IS NOT NULL)",[project_id.into(),variable.id.into()])).await.map_err(|e|db_error(project_id,"record unavailable detection",e))?;
-                        tx.execute(Statement::from_sql_and_values(DatabaseBackend::Postgres,"INSERT INTO env_check_detection(env_var_id,observed_updated_at,retry_after) VALUES($1,$2,NOW()+INTERVAL '5 minutes') ON CONFLICT(env_var_id) DO UPDATE SET retry_after=EXCLUDED.retry_after",[variable.id.into(),variable.updated_at.into()])).await.map_err(|e|db_error(project_id,"record unavailable detection marker",e))?;
+                        tx.execute(Statement::from_sql_and_values(DatabaseBackend::Sqlite,"INSERT INTO env_var_history(project_id,env_var_id,kind) SELECT $1,$2,'detection_unavailable' WHERE NOT EXISTS(SELECT 1 FROM env_check_detection WHERE env_var_id=$2 AND retry_after IS NOT NULL)",[project_id.into(),variable.id.into()])).await.map_err(|e|db_error(project_id,"record unavailable detection",e))?;
+                        tx.execute(Statement::from_sql_and_values(DatabaseBackend::Sqlite,"INSERT INTO env_check_detection(env_var_id,observed_updated_at,retry_after) VALUES($1,$2,$3) ON CONFLICT(env_var_id) DO UPDATE SET retry_after=EXCLUDED.retry_after",[variable.id.into(),variable.updated_at.into(),retry_after.into()])).await.map_err(|e|db_error(project_id,"record unavailable detection marker",e))?;
                         tracing::warn!(
                             project_id,
                             env_var_id = variable.id,
@@ -137,7 +139,7 @@ impl HttpChecksService {
                 &value,
             )
             .await?;
-            tx.execute(Statement::from_sql_and_values(DatabaseBackend::Postgres,"INSERT INTO env_check_detection(env_var_id,observed_updated_at) VALUES($1,$2) ON CONFLICT(env_var_id) DO UPDATE SET observed_updated_at=EXCLUDED.observed_updated_at,retry_after=NULL",[variable.id.into(),variable.updated_at.into()])).await.map_err(|e|db_error(project_id,"record automatic detection",e))?;
+            tx.execute(Statement::from_sql_and_values(DatabaseBackend::Sqlite,"INSERT INTO env_check_detection(env_var_id,observed_updated_at) VALUES($1,$2) ON CONFLICT(env_var_id) DO UPDATE SET observed_updated_at=EXCLUDED.observed_updated_at,retry_after=NULL",[variable.id.into(),variable.updated_at.into()])).await.map_err(|e|db_error(project_id,"record automatic detection",e))?;
         }
         tx.commit()
             .await

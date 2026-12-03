@@ -330,8 +330,8 @@ pub fn classify_deployment(
 
 /// SQL mirror of [`classify_deployment`] over a `deployments` row aliased `d`.
 const DEPLOYMENT_KIND_SQL: &str = "CASE \
-     WHEN COALESCE(d.metadata->>'isRollback', 'false') = 'true' \
-       OR d.context_vars->>'trigger' = 'rollback' THEN 'rollback' \
+     WHEN COALESCE(CAST(json_extract(d.metadata, '$.isRollback') AS TEXT), 'false') IN ('true', '1') \
+       OR CAST(json_extract(d.context_vars, '$.trigger') AS TEXT) = 'rollback' THEN 'rollback' \
      WHEN d.promoted_from_deployment_id IS NOT NULL THEN 'promotion' \
      ELSE 'deployment' END";
 
@@ -587,8 +587,8 @@ pub(crate) fn build_operations_query(
     };
 
     let count_sql = format!(
-        "{cte} SELECT COUNT(*) FILTER (WHERE {status_filter}) AS total, \
-         COUNT(*) FILTER (WHERE status IN ({})) AS running_count FROM ops",
+        "{cte} SELECT COALESCE(SUM(CASE WHEN {status_filter} THEN 1 ELSE 0 END), 0) AS total, \
+         COALESCE(SUM(CASE WHEN status IN ({}) THEN 1 ELSE 0 END), 0) AS running_count FROM ops",
         statuses_sql(OperationStatus::is_active)
     );
     let count_values = params.values.clone();
@@ -755,18 +755,22 @@ fn where_clause(base: Vec<String>, extra: Vec<String>) -> String {
     format!("WHERE {}", all.join(" AND "))
 }
 
-/// `int` from a JSON text value only when it is all digits, so a malformed
-/// value can never fail the whole query on a cast.
+/// `int` from a JSON value only when it is an integer or 1..9 ASCII digits,
+/// so a malformed value can never fail the whole query on a cast.
 fn json_int(expr: &str) -> String {
-    format!("CASE WHEN ({expr}) ~ '^[0-9]{{1,9}}$' THEN ({expr})::int END")
+    format!(
+        "CASE WHEN typeof({expr}) = 'integer' THEN CAST({expr} AS INTEGER) \
+         WHEN length(CAST({expr} AS TEXT)) BETWEEN 1 AND 9 \
+           AND CAST({expr} AS TEXT) NOT GLOB '*[^0-9]*' THEN CAST({expr} AS INTEGER) END"
+    )
 }
 
 fn deployments_branch(window: &str, filters: &ProjectFilters<'_>) -> String {
     let status = DEPLOYMENT_STATES.case_sql("d.state");
     let related = format!(
         "COALESCE({}, {})",
-        json_int("d.metadata->>'rolledBackFromId'"),
-        json_int("d.context_vars->>'source_deployment_id'")
+        json_int("json_extract(d.metadata, '$.rolledBackFromId')"),
+        json_int("json_extract(d.context_vars, '$.source_deployment_id')")
     );
     let failure =
         format!("CASE WHEN ({status}) IN ('failed', 'cancelled') THEN d.cancelled_reason END");
@@ -775,15 +779,15 @@ fn deployments_branch(window: &str, filters: &ProjectFilters<'_>) -> String {
         DEPLOYMENT_STATES.unfinished_states_sql()
     )];
     format!(
-        "SELECT 'deployment:' || d.id::text AS op_id, {DEPLOYMENT_KIND_SQL} AS kind, \
+        "SELECT 'deployment:' || CAST(d.id AS TEXT) AS op_id, {DEPLOYMENT_KIND_SQL} AS kind, \
          {status} AS status, d.state AS raw_state, d.project_id AS project_id, \
          p.slug AS project_slug, d.environment_id AS environment_id, \
-         e.name AS environment_name, d.id AS deployment_id, NULL::int AS service_id, \
-         NULL::text AS service_name, NULL::int AS backup_id, NULL::text AS backup_uuid, \
-         NULL::int AS s3_source_id, NULL::int AS restore_run_id, NULL::int AS agent_run_id, \
-         NULL::text AS phase, NULL::text AS mode, NULL::text AS target_service_name, \
+         e.name AS environment_name, d.id AS deployment_id, NULL AS service_id, \
+         NULL AS service_name, NULL AS backup_id, NULL AS backup_uuid, \
+         NULL AS s3_source_id, NULL AS restore_run_id, NULL AS agent_run_id, \
+         NULL AS phase, NULL AS mode, NULL AS target_service_name, \
          {failure} AS failure_reason, d.created_at AS created_at, d.started_at AS started_at, \
-         d.finished_at AS finished_at, NULL::int AS triggered_by_user_id, \
+         d.finished_at AS finished_at, NULL AS triggered_by_user_id, \
          CASE WHEN d.promoted_from_deployment_id IS NOT NULL \
            THEN d.promoted_from_deployment_id ELSE {related} END AS related_deployment_id, \
          d.branch_ref AS branch_ref, d.commit_sha AS commit_sha \
@@ -799,9 +803,9 @@ fn deployments_branch(window: &str, filters: &ProjectFilters<'_>) -> String {
 /// to exactly one live project.
 fn sole_project_join(service_column: &str) -> String {
     format!(
-        "LEFT JOIN LATERAL (SELECT MIN(ps.project_id) AS project_id, COUNT(*) AS links \
+        "LEFT JOIN (SELECT ps.service_id, MIN(ps.project_id) AS project_id, COUNT(*) AS links \
          FROM project_services ps JOIN projects lp ON lp.id = ps.project_id AND lp.is_deleted = false \
-         WHERE ps.service_id = {service_column}) sp ON true \
+         GROUP BY ps.service_id) sp ON sp.service_id = {service_column} \
          LEFT JOIN projects p ON p.id = sp.project_id AND sp.links = 1"
     )
 }
@@ -813,17 +817,17 @@ fn restore_branch(window: &str, filters: &ProjectFilters<'_>) -> String {
         RESTORE_STATES.unfinished_states_sql()
     )];
     format!(
-        "SELECT 'restore:' || r.id::text AS op_id, 'restore' AS kind, {status} AS status, \
+        "SELECT 'restore:' || CAST(r.id AS TEXT) AS op_id, 'restore' AS kind, {status} AS status, \
          r.status AS raw_state, p.id AS project_id, p.slug AS project_slug, \
-         NULL::int AS environment_id, NULL::text AS environment_name, NULL::int AS deployment_id, \
+         NULL AS environment_id, NULL AS environment_name, NULL AS deployment_id, \
          r.source_service_id AS service_id, es.name AS service_name, \
-         r.source_backup_id AS backup_id, NULL::text AS backup_uuid, NULL::int AS s3_source_id, \
-         r.id AS restore_run_id, NULL::int AS agent_run_id, r.phase AS phase, r.mode AS mode, \
+         r.source_backup_id AS backup_id, NULL AS backup_uuid, NULL AS s3_source_id, \
+         r.id AS restore_run_id, NULL AS agent_run_id, r.phase AS phase, r.mode AS mode, \
          r.target_service_name AS target_service_name, \
          CASE WHEN ({status}) IN ('failed', 'cancelled') THEN r.error_message END AS failure_reason, \
          r.created_at AS created_at, r.started_at AS started_at, r.finished_at AS finished_at, \
-         NULLIF(r.created_by, 0) AS triggered_by_user_id, NULL::int AS related_deployment_id, \
-         NULL::text AS branch_ref, NULL::text AS commit_sha \
+         NULLIF(r.created_by, 0) AS triggered_by_user_id, NULL AS related_deployment_id, \
+         NULL AS branch_ref, NULL AS commit_sha \
          FROM restore_runs r \
          LEFT JOIN external_services es ON es.id = r.source_service_id \
          {} {}",
@@ -853,20 +857,21 @@ fn backups_branch(window: &str, filters: &ProjectFilters<'_>) -> String {
         BACKUP_STATES.unfinished_states_sql()
     )];
     format!(
-        "SELECT 'backup:' || b.id::text AS op_id, 'backup' AS kind, {status} AS status, \
+        "SELECT 'backup:' || CAST(b.id AS TEXT) AS op_id, 'backup' AS kind, {status} AS status, \
          b.state AS raw_state, p.id AS project_id, p.slug AS project_slug, \
-         NULL::int AS environment_id, NULL::text AS environment_name, NULL::int AS deployment_id, \
+         NULL AS environment_id, NULL AS environment_name, NULL AS deployment_id, \
          esb.service_id AS service_id, COALESCE(es.name, esb.service_name_snapshot) AS service_name, \
          b.id AS backup_id, b.backup_id AS backup_uuid, b.s3_source_id AS s3_source_id, \
-         NULL::int AS restore_run_id, NULL::int AS agent_run_id, NULL::text AS phase, \
-         NULL::text AS mode, NULL::text AS target_service_name, \
+         NULL AS restore_run_id, NULL AS agent_run_id, NULL AS phase, \
+         NULL AS mode, NULL AS target_service_name, \
          CASE WHEN ({status}) IN ('failed', 'cancelled') THEN b.error_message END AS failure_reason, \
          b.started_at AS created_at, b.started_at AS started_at, b.finished_at AS finished_at, \
-         NULLIF(b.created_by, 0) AS triggered_by_user_id, NULL::int AS related_deployment_id, \
-         NULL::text AS branch_ref, NULL::text AS commit_sha \
+         NULLIF(b.created_by, 0) AS triggered_by_user_id, NULL AS related_deployment_id, \
+         NULL AS branch_ref, NULL AS commit_sha \
          FROM backups b \
-         LEFT JOIN LATERAL (SELECT x.service_id, x.service_name_snapshot \
-           FROM external_service_backups x WHERE x.backup_id = b.id ORDER BY x.id LIMIT 1) esb ON true \
+         LEFT JOIN external_service_backups esb ON esb.id = ( \
+           SELECT MIN(x.id) FROM external_service_backups x WHERE x.backup_id = b.id \
+         ) \
          LEFT JOIN external_services es ON es.id = esb.service_id \
          {} {}",
         sole_project_join("esb.service_id"),
@@ -893,17 +898,17 @@ fn autofix_branch(window: &str, filters: &ProjectFilters<'_>) -> String {
         ),
     ];
     format!(
-        "SELECT 'autofix:' || ar.id::text AS op_id, 'autofix' AS kind, {status} AS status, \
+        "SELECT 'autofix:' || CAST(ar.id AS TEXT) AS op_id, 'autofix' AS kind, {status} AS status, \
          ar.status AS raw_state, ar.project_id AS project_id, p.slug AS project_slug, \
-         NULL::int AS environment_id, NULL::text AS environment_name, \
-         ar.preview_deployment_id AS deployment_id, NULL::int AS service_id, \
-         NULL::text AS service_name, NULL::int AS backup_id, NULL::text AS backup_uuid, \
-         NULL::int AS s3_source_id, NULL::int AS restore_run_id, ar.id AS agent_run_id, \
-         ar.phase AS phase, NULL::text AS mode, NULL::text AS target_service_name, \
+         NULL AS environment_id, NULL AS environment_name, \
+         ar.preview_deployment_id AS deployment_id, NULL AS service_id, \
+         NULL AS service_name, NULL AS backup_id, NULL AS backup_uuid, \
+         NULL AS s3_source_id, NULL AS restore_run_id, ar.id AS agent_run_id, \
+         ar.phase AS phase, NULL AS mode, NULL AS target_service_name, \
          CASE WHEN ({status}) IN ('failed', 'cancelled') THEN ar.error_message END AS failure_reason, \
          ar.created_at AS created_at, ar.started_at AS started_at, ar.completed_at AS finished_at, \
-         ar.triggered_by_user_id AS triggered_by_user_id, NULL::int AS related_deployment_id, \
-         NULL::text AS branch_ref, NULL::text AS commit_sha \
+         ar.triggered_by_user_id AS triggered_by_user_id, NULL AS related_deployment_id, \
+         NULL AS branch_ref, NULL AS commit_sha \
          FROM agent_runs ar \
          JOIN projects p ON p.id = ar.project_id AND p.is_deleted = false \
          {}",
@@ -1133,7 +1138,7 @@ impl OperationsService {
         };
 
         let counts = CountRow::find_by_statement(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
+            DatabaseBackend::Sqlite,
             built.count_sql,
             built.count_values,
         ))
@@ -1151,7 +1156,7 @@ impl OperationsService {
             .unwrap_or((0, 0));
 
         let rows = OperationRow::find_by_statement(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
+            DatabaseBackend::Sqlite,
             built.page_sql,
             built.page_values,
         ))

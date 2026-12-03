@@ -5,29 +5,28 @@
 name = "temps-database"
 version.workspace = true
 edition.workspace = true
-description = "PostgreSQL connection setup, startup wait, approximate row counts and fixed-shape batch inserts"
+description = "Embedded Turso database connection setup, WAL lifecycle, advisory locks, in-process event bus, and fixed-shape batch inserts"
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
 
-
 [dependencies]
 temps-core = { path = "../temps-core" }
-sea-orm = { workspace = true, features = ["runtime-tokio-native-tls", "sqlx-postgres"] }
-sqlx = { workspace = true }
+sea-orm = { workspace = true }
+turso = { workspace = true }
+dashmap = { workspace = true }
 tokio = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 chrono = { workspace = true }
 thiserror = { workspace = true }
-
 log = { workspace = true }
 tracing = { workspace = true }
 
 [dev-dependencies]
-testcontainers = { workspace = true }
 anyhow = { workspace = true }
+tempfile = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 tracing-subscriber = { workspace = true }
 

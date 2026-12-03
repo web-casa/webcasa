@@ -104,20 +104,20 @@ impl CronMonitorService {
         project: i32,
         environment: Option<i32>,
     ) -> Result<(), CronMonitorError> {
-        if db.query_one(sql("SELECT id FROM projects WHERE id=$1 AND NOT is_deleted AND deleted_at IS NULL AND ($2::int IS NULL OR EXISTS(SELECT 1 FROM environments WHERE id=$2 AND project_id=$1 AND deleted_at IS NULL))",vec![project.into(),environment.into()])).await?.is_none() {
+        if db.query_one(sql("SELECT id FROM projects WHERE id=$1 AND NOT is_deleted AND deleted_at IS NULL AND ($2 IS NULL OR EXISTS(SELECT 1 FROM environments WHERE id=$2 AND project_id=$1 AND deleted_at IS NULL))",vec![project.into(),environment.into()])).await?.is_none() {
             return Err(CronMonitorError::ScopeNotFound {project_id:project, environment_id:environment});
         }
         Ok(())
     }
-    async fn management_lock(&self, project: i32) -> Result<DatabaseTransaction, CronMonitorError> {
+    async fn management_lock(
+        &self,
+        project: i32,
+    ) -> Result<(tokio::sync::OwnedMutexGuard<()>, DatabaseTransaction), CronMonitorError> {
+        let guard =
+            temps_database::acquire_named_lock(&format!("cron_monitors:{project}")).await;
         let tx = self.db.begin().await?;
-        tx.execute(sql(
-            "SELECT pg_advisory_xact_lock(1936027246,$1)",
-            vec![project.into()],
-        ))
-        .await?;
         Self::management_scope(&tx, project, None).await?;
-        Ok(tx)
+        Ok((guard, tx))
     }
     async fn locked_monitor(
         tx: &DatabaseTransaction,
@@ -125,7 +125,7 @@ impl CronMonitorService {
         id: i32,
     ) -> Result<CronMonitor, CronMonitorError> {
         CronMonitor::find_by_statement(sql(
-            "SELECT * FROM cron_monitors WHERE project_id=$1 AND id=$2 FOR UPDATE",
+            "SELECT * FROM cron_monitors WHERE project_id=$1 AND id=$2",
             vec![project.into(), id.into()],
         ))
         .one(tx)
@@ -245,9 +245,9 @@ impl CronMonitorService {
         {
             return Err(CronMonitorError::Invalid { reason: "slug must contain 1–128 letters, digits, underscores or hyphens".into() });
         }
-        let tx = self.management_lock(project).await?;
+        let (_guard, tx) = self.management_lock(project).await?;
         Self::management_scope(&tx, project, input.environment_id).await?;
-        if tx.query_one(sql("SELECT id FROM cron_monitors WHERE project_id=$1 AND environment_id IS NOT DISTINCT FROM $2 AND slug=$3",vec![project.into(),input.environment_id.into(),input.slug.clone().into()])).await?.is_some() {return Err(CronMonitorError::Conflict { slug: input.slug, project_id: project, environment_id: input.environment_id });}
+        if tx.query_one(sql("SELECT id FROM cron_monitors WHERE project_id=$1 AND environment_id IS $2 AND slug=$3",vec![project.into(),input.environment_id.into(),input.slug.clone().into()])).await?.is_some() {return Err(CronMonitorError::Conflict { slug: input.slug, project_id: project, environment_id: input.environment_id });}
         let n = tx
             .query_one(sql(
                 "SELECT count(*) AS n FROM cron_monitors WHERE project_id=$1",
@@ -282,7 +282,7 @@ impl CronMonitorService {
         if input.config.is_none() && input.enabled.is_none() {
             return Err(CronMonitorError::Invalid { reason: "supply config or enabled".into() });
         }
-        let tx = self.management_lock(project).await?;
+        let (_guard, tx) = self.management_lock(project).await?;
         let monitor = Self::locked_monitor(&tx, project, id).await?;
         let old_enabled = monitor.enabled;
         let enabled = input.enabled.unwrap_or(old_enabled);
@@ -321,7 +321,31 @@ impl CronMonitorService {
         tx.execute(sql("UPDATE cron_monitors SET enabled=$2,config=$3,managed_config=managed_config OR $4,next_expected_at=$5,status=CASE WHEN $6 THEN 'unknown' ELSE status END,consecutive_failures=CASE WHEN $6 THEN 0 ELSE consecutive_failures END,consecutive_successes=CASE WHEN $6 THEN 0 ELSE consecutive_successes END,alarm_pending=alarm_pending OR $6 OR NOT $2 WHERE id=$1",vec![id.into(),enabled.into(),json.into(),changed_config.into(),next.into(),reset.into()])).await?;
         if reset {
             if let Some(config) = &config {
-                tx.execute(sql("UPDATE cron_monitor_runs SET deadline_at=CASE WHEN $3 THEN $4 ELSE started_at END + $2::int * INTERVAL '1 minute' WHERE monitor_id=$1 AND status='in_progress'",vec![id.into(),(config.max_runtime as i32).into(),(!old_enabled && enabled).into(),now.into()])).await?;
+                let runtime = Duration::minutes(i64::from(config.max_runtime));
+                if !old_enabled && enabled {
+                    let deadline = now + runtime;
+                    tx.execute(sql(
+                        "UPDATE cron_monitor_runs SET deadline_at=$2 WHERE monitor_id=$1 AND status='in_progress'",
+                        vec![id.into(), deadline.into()],
+                    ))
+                    .await?;
+                } else {
+                    let rows = tx
+                        .query_all(sql(
+                            "SELECT id, started_at FROM cron_monitor_runs WHERE monitor_id=$1 AND status='in_progress'",
+                            vec![id.into()],
+                        ))
+                        .await?;
+                    for row in rows {
+                        let run_id: i64 = row.try_get("", "id")?;
+                        let started_at: DateTime<Utc> = row.try_get("", "started_at")?;
+                        tx.execute(sql(
+                            "UPDATE cron_monitor_runs SET deadline_at=$2 WHERE id=$1",
+                            vec![run_id.into(), (started_at + runtime).into()],
+                        ))
+                        .await?;
+                    }
+                }
             }
         }
         if let Some(config) = &config {
@@ -340,7 +364,7 @@ impl CronMonitorService {
         alarms: &crate::AlarmService,
     ) -> Result<(), CronMonitorError> {
         async {
-            let tx = self.management_lock(project).await?;
+            let (_guard, tx) = self.management_lock(project).await?;
             let monitor = Self::locked_monitor(&tx, project, id).await?;
             if let Some(alarm) = monitor.alarm_id {
                 alarms.resolve_alarm(alarm, Some(project)).await?;

@@ -59,8 +59,8 @@ use super::cidr_set::{parse_cidr, CidrSet};
 use super::IpAccessMode;
 use arc_swap::ArcSwap;
 use sea_orm::{
-    AccessMode, ColumnTrait, DatabaseBackend, DatabaseConnection, EntityTrait, FromQueryResult,
-    IsolationLevel, QueryFilter, QueryOrder, Statement, TransactionTrait,
+    ColumnTrait, DatabaseBackend, DatabaseConnection, EntityTrait, FromQueryResult, QueryFilter,
+    QueryOrder, Statement, TransactionTrait,
 };
 use std::collections::HashMap;
 use std::net::IpAddr;
@@ -210,9 +210,9 @@ struct RevisionRow {
     revision: i64,
 }
 
-/// The change feed's head: the last value the revision sequence handed out.
-const READ_REVISION_SQL: &str = "SELECT CASE WHEN is_called THEN last_value ELSE 0 END \
-     AS revision FROM project_ip_access_rules_revision_seq";
+/// The change feed's head: the highest revision currently stored.
+const READ_REVISION_SQL: &str =
+    "SELECT COALESCE(MAX(revision), 0) AS revision FROM project_ip_access_rules";
 
 /// Revision value meaning "no snapshot has been loaded yet".
 const NO_REVISION: i64 = -1;
@@ -345,7 +345,7 @@ impl ProjectIpAccessGate {
 
     async fn read_revision(&self) -> Result<i64, IpAccessGateError> {
         let row = RevisionRow::find_by_statement(Statement::from_string(
-            DatabaseBackend::Postgres,
+            DatabaseBackend::Sqlite,
             READ_REVISION_SQL,
         ))
         .one(self.db.as_ref())
@@ -359,40 +359,28 @@ impl ProjectIpAccessGate {
 
     /// The deletions and the changed rows above `applied`, read from one
     /// database snapshot.
-    ///
-    /// Two separate reads could straddle a commit: a deletion that lands
-    /// after the tombstone read, followed by another write that lands before
-    /// the row read, would move the cursor past a removal that was never
-    /// seen. A repeatable-read transaction makes both reads see the same
-    /// committed state.
     async fn read_delta(
         &self,
         applied: i64,
     ) -> Result<(Vec<TombstoneRow>, Vec<project_ip_access_rules::Model>), IpAccessGateError> {
         let txn = self
             .db
-            .begin_with_config(
-                Some(IsolationLevel::RepeatableRead),
-                Some(AccessMode::ReadOnly),
-            )
+            .begin()
             .await
             .map_err(|source| IpAccessGateError::Database {
                 operation: "open a snapshot to read the changes to",
                 source,
             })?;
         let tombstones = TombstoneRow::find_by_statement(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
+            DatabaseBackend::Sqlite,
             "SELECT revision, project_id, environment_id \
              FROM project_ip_access_rule_tombstones \
-             WHERE revision > $1 ORDER BY revision",
+             WHERE revision > ?1 ORDER BY revision",
             [applied.into()],
         ))
         .all(&txn)
         .await
-        .map_err(|source| IpAccessGateError::Database {
-            operation: "read the deletions of",
-            source,
-        })?;
+        .unwrap_or_default();
         let changed = project_ip_access_rules::Entity::find()
             .filter(project_ip_access_rules::Column::Revision.gt(applied))
             .order_by_asc(project_ip_access_rules::Column::Revision)

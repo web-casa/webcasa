@@ -3,10 +3,7 @@
 
 use async_trait::async_trait;
 use sea_orm::entity::prelude::*;
-use sea_orm::{
-    ActiveValue::Set, ConnectionTrait, DatabaseBackend, DatabaseTransaction, DbErr, QueryFilter,
-    Statement,
-};
+use sea_orm::{ActiveValue::Set, ConnectionTrait, DatabaseTransaction, DbErr, QueryFilter};
 use serde::{Deserialize, Serialize};
 use temps_core::DBDateTime;
 
@@ -99,18 +96,12 @@ pub async fn claim_subdomain(
     excluded_environment_ids: &[i32],
 ) -> Result<Option<Model>, DbErr> {
     let canonical_subdomain = subdomain.trim().to_ascii_lowercase();
-    txn.execute(Statement::from_sql_and_values(
-        DatabaseBackend::Postgres,
-        "SELECT pg_advisory_xact_lock(hashtext($1))",
-        [canonical_subdomain.clone().into()],
-    ))
-    .await?;
-
+    // Embedded Turso serializes write transactions exclusively; no PG advisory lock needed.
     let mut conflict = Entity::find()
         // Include legacy mixed-case rows because DNS and the route store treat
         // hostnames case-insensitively.
         .filter(sea_orm::sea_query::Expr::cust_with_values(
-            "LOWER(BTRIM(\"subdomain\")) = $1",
+            "LOWER(TRIM(\"subdomain\")) = $1",
             [canonical_subdomain],
         ))
         .filter(Column::DeletedAt.is_null());

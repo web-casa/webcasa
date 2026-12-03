@@ -116,14 +116,15 @@ impl IdenticalBuildSettingsService {
         &self,
         project_id: i32,
     ) -> Result<IdenticalBuildActivity, IdenticalBuildSettingsError> {
+        let cutoff = chrono::Utc::now() - chrono::Duration::days(30);
         let rows = self
             .db
             .query_all(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
+                DatabaseBackend::Sqlite,
                 "SELECT state, count(*) AS builds FROM identical_builds \
-                 WHERE project_id = $1 AND created_at > now() - interval '30 days' \
+                 WHERE project_id = $1 AND created_at > $2 \
                  GROUP BY state",
-                [project_id.into()],
+                [project_id.into(), cutoff.into()],
             ))
             .await
             .map_err(db_error(project_id, "read the recent activity of"))?;

@@ -8,7 +8,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use sqlx::postgres::PgListener;
 
 use serde::Serialize;
 use temps_config::{ConfigService, ManagedServiceHealthcheckSettings};
@@ -325,79 +324,49 @@ impl HealthcheckDefaultsService {
         });
     }
 
-    /// Subscribe to [`HEALTHCHECK_CHANNEL`], reload everything, then reload
-    /// each service named until the connection is lost.
-    async fn listen_for_registry_changes(&self, database_url: &str) {
+    /// Subscribe to [`HEALTHCHECK_CHANNEL`] on the in-process control-plane event bus,
+    /// reload everything, then reload each service named.
+    async fn listen_for_registry_changes(&self, _database_url: &str) {
         let retry_secs = LISTENER_RETRY.as_secs();
-        let mut listener = match PgListener::connect(database_url).await {
-            Ok(listener) => listener,
-            Err(error) => {
-                warn!(
-                    %error,
-                    retry_secs,
-                    "Could not connect to listen for other Temps processes' healthcheck \
-                     changes; retrying"
-                );
-                return;
-            }
-        };
-        if let Err(error) = listener.listen(HEALTHCHECK_CHANNEL).await {
-            warn!(
-                %error,
-                retry_secs,
-                "Could not listen for other Temps processes' healthcheck changes; retrying"
-            );
-            return;
-        }
-        // A failed read is a database error (a service that cannot be
-        // classified is logged and skipped): reconnect and read again.
+        let mut rx = temps_database::control_plane_events().subscribe();
         if let Err(error) = self.reload_registry().await {
             warn!(
                 %error,
                 retry_secs,
                 "Could not reload the managed service healthcheck overrides after \
-                 subscribing; reconnecting to read them again"
+                 subscribing; retrying"
             );
             return;
         }
-        debug!("Listening for managed service healthcheck changes");
+        debug!("Listening for in-process managed service healthcheck changes");
         loop {
-            // `try_recv` rather than `recv`, which reconnects silently and
-            // would drop what was sent in between without a reload.
-            match listener.try_recv().await {
-                Ok(Some(notification)) => {
+            match rx.recv().await {
+                Ok(notification) => {
+                    if notification.channel != HEALTHCHECK_CHANNEL {
+                        continue;
+                    }
                     if let Err(error) = self
-                        .handle_registry_notification(notification.payload())
+                        .handle_registry_notification(&notification.payload)
                         .await
                     {
-                        // A database error, likely transient. The
-                        // notification is consumed, so reconnect: the reload
-                        // on resubscribing reads this service again.
                         warn!(
                             %error,
-                            payload = notification.payload(),
+                            payload = %notification.payload,
                             retry_secs,
                             "Could not reload the healthcheck overrides of a changed service; \
-                             reconnecting to read them again"
+                             reloading all overrides"
                         );
                         return;
                     }
                 }
-                Ok(None) => {
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(skipped)) => {
                     warn!(
-                        retry_secs,
-                        "Lost the connection listening for healthcheck changes; reconnecting"
+                        skipped,
+                        "Healthcheck registry listener lagged; reloading all overrides"
                     );
                     return;
                 }
-                Err(error) => {
-                    warn!(
-                        %error,
-                        retry_secs,
-                        "Error listening for healthcheck changes; reconnecting"
-                    );
-                    return;
-                }
+                Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
             }
         }
     }

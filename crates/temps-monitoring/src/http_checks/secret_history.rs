@@ -89,10 +89,12 @@ impl HttpChecksService {
             .begin()
             .await
             .map_err(|e| db_error(0, "begin automatic secret detection", e))?;
+        let now = Utc::now();
+        let retry_after = now + chrono::Duration::minutes(5);
         let candidates = SecretCandidate::find_by_statement(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
-            "SELECT s.id,s.project_id,s.key,CASE WHEN octet_length(s.value) <= $1 THEN s.value END AS value FROM secrets s LEFT JOIN secret_check_detection d ON d.secret_id=s.id WHERE d.secret_id IS NULL OR d.retry_after <= NOW() ORDER BY COALESCE(d.retry_after,'-infinity'::timestamptz), s.id LIMIT 20 FOR NO KEY UPDATE OF s SKIP LOCKED",
-            [MAX_SCANNED_CIPHERTEXT_BYTES.into()],
+            DatabaseBackend::Sqlite,
+            "SELECT s.id,s.project_id,s.key,CASE WHEN length(CAST(s.value AS BLOB)) <= $1 THEN s.value END AS value FROM secrets s LEFT JOIN secret_check_detection d ON d.secret_id=s.id WHERE d.secret_id IS NULL OR d.retry_after <= $2 ORDER BY d.retry_after IS NOT NULL, d.retry_after, s.id LIMIT 20",
+            [MAX_SCANNED_CIPHERTEXT_BYTES.into(), now.into()],
         ))
         .all(&tx)
         .await
@@ -118,8 +120,8 @@ impl HttpChecksService {
                 Some(Err(_)) => {
                     // A corrupt secret must not block detection for the others. History
                     // records the first failure only, not every five-minute retry.
-                    tx.execute(Statement::from_sql_and_values(DatabaseBackend::Postgres,"INSERT INTO secret_history(project_id,secret_id,kind) SELECT $1,$2,'detection_unavailable' WHERE NOT EXISTS(SELECT 1 FROM secret_check_detection WHERE secret_id=$2 AND retry_after IS NOT NULL)",[project_id.into(),secret.id.into()])).await.map_err(|e|db_error(project_id,"record unavailable secret detection",e))?;
-                    tx.execute(Statement::from_sql_and_values(DatabaseBackend::Postgres,"INSERT INTO secret_check_detection(secret_id,retry_after) VALUES($1,NOW()+INTERVAL '5 minutes') ON CONFLICT(secret_id) DO UPDATE SET retry_after=EXCLUDED.retry_after",[secret.id.into()])).await.map_err(|e|db_error(project_id,"record unavailable secret detection marker",e))?;
+                    tx.execute(Statement::from_sql_and_values(DatabaseBackend::Sqlite,"INSERT INTO secret_history(project_id,secret_id,kind) SELECT $1,$2,'detection_unavailable' WHERE NOT EXISTS(SELECT 1 FROM secret_check_detection WHERE secret_id=$2 AND retry_after IS NOT NULL)",[project_id.into(),secret.id.into()])).await.map_err(|e|db_error(project_id,"record unavailable secret detection",e))?;
+                    tx.execute(Statement::from_sql_and_values(DatabaseBackend::Sqlite,"INSERT INTO secret_check_detection(secret_id,retry_after) VALUES($1,$2) ON CONFLICT(secret_id) DO UPDATE SET retry_after=EXCLUDED.retry_after",[secret.id.into(),retry_after.into()])).await.map_err(|e|db_error(project_id,"record unavailable secret detection marker",e))?;
                     tracing::warn!(
                         project_id,
                         secret_id = secret.id,
@@ -129,10 +131,10 @@ impl HttpChecksService {
                 }
                 None => {
                     // Too large to hold an inspectable credential: drop a stale automatic check.
-                    tx.execute(Statement::from_sql_and_values(DatabaseBackend::Postgres,"DELETE FROM http_checks WHERE secret_id=$1 AND automatic_provider IS NOT NULL",[secret.id.into()])).await.map_err(|e|db_error(project_id,"remove automatic check for oversized secret",e))?;
+                    tx.execute(Statement::from_sql_and_values(DatabaseBackend::Sqlite,"DELETE FROM http_checks WHERE secret_id=$1 AND automatic_provider IS NOT NULL",[secret.id.into()])).await.map_err(|e|db_error(project_id,"remove automatic check for oversized secret",e))?;
                 }
             }
-            tx.execute(Statement::from_sql_and_values(DatabaseBackend::Postgres,"INSERT INTO secret_check_detection(secret_id) VALUES($1) ON CONFLICT(secret_id) DO UPDATE SET retry_after=NULL",[secret.id.into()])).await.map_err(|e|db_error(project_id,"record automatic secret detection",e))?;
+            tx.execute(Statement::from_sql_and_values(DatabaseBackend::Sqlite,"INSERT INTO secret_check_detection(secret_id) VALUES($1) ON CONFLICT(secret_id) DO UPDATE SET retry_after=NULL",[secret.id.into()])).await.map_err(|e|db_error(project_id,"record automatic secret detection",e))?;
         }
         tx.commit()
             .await

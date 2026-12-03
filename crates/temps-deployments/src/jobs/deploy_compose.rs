@@ -14,8 +14,7 @@ use crate::workflow::WorkflowError;
 use crate::workflow::WorkflowTask;
 use async_trait::async_trait;
 use sea_orm::{
-    sea_query::Expr, ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, QuerySelect, Set,
-    TransactionTrait,
+    sea_query::Expr, ColumnTrait, EntityTrait, QueryFilter, QuerySelect, Set, TransactionTrait,
 };
 use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
@@ -646,21 +645,13 @@ impl DeployComposeJob {
                     containers.len(), self.project_id, self.environment_id, self.deployment_id
                 ))
             })?;
-        transaction
-            .execute_unprepared("SELECT pg_notify('route_table_changes', '')")
-            .await
-            .map_err(|error| {
-                WorkflowError::JobExecutionFailed(format!(
-                    "Failed to invalidate routes for {} retired Compose container record(s) in project {} environment {} before deployment {}: {error}",
-                    containers.len(), self.project_id, self.environment_id, self.deployment_id
-                ))
-            })?;
         transaction.commit().await.map_err(|error| {
             WorkflowError::JobExecutionFailed(format!(
                 "Failed to commit Compose container retirement for project {} environment {} before deployment {}: {error}",
                 self.project_id, self.environment_id, self.deployment_id
             ))
         })?;
+        temps_database::notify_channel("route_table_changes", "");
 
         Ok(())
     }

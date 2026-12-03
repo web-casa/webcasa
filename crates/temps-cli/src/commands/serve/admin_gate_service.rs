@@ -422,10 +422,9 @@ impl AdminGateService {
     /// The task never gives up: connect, subscribe and recv failures all retry
     /// with capped backoff rather than returning, because a listener that
     /// silently exits leaves the process enforcing a stale allowlist with no
-    /// indication anything is wrong. A 60s reconcile tick runs alongside the
-    /// subscription so a NOTIFY dropped during a transparent reconnect
-    /// self-heals instead of stranding the gate.
-    pub fn start_settings_listener(self: &Arc<Self>, database_url: String) {
+    /// Subscribe to in-process `settings_change` notifications on the control-plane
+    /// event bus to refresh the admin gate allowlist immediately.
+    pub fn start_settings_listener(self: &Arc<Self>, _database_url: String) {
         let service = Arc::clone(self);
 
         // Env precedence: the DB is not the source of truth here, so there is
@@ -435,97 +434,29 @@ impl AdminGateService {
         }
 
         tokio::spawn(async move {
-            use sqlx::postgres::{PgListener, PgPoolOptions};
+            let mut rx = temps_database::control_plane_events().subscribe();
+            info!(
+                "Admin gate: listening for in-process settings_change to refresh the allowlist"
+            );
+            reload_logging_failure(&service).await;
 
-            // One connection is all a listener needs; the process already has a
-            // Sea-ORM pool for everything else and this runs on a 4 GB box
-            // alongside the proxy.
-            let pool = loop {
-                match PgPoolOptions::new()
-                    .max_connections(1)
-                    .connect(&database_url)
-                    .await
-                {
-                    Ok(pool) => break pool,
-                    Err(e) => {
-                        tracing::warn!(
-                            error = %e,
-                            "Admin gate: failed to connect for settings_change LISTEN; \
-                             retrying in {}s. Until this succeeds the gate keeps its \
-                             boot-time allowlist and will NOT see console edits.",
-                            RECONNECT_BACKOFF_MAX.as_secs()
-                        );
-                        tokio::time::sleep(RECONNECT_BACKOFF_MAX).await;
-                    }
-                }
-            };
+            let mut reconcile = tokio::time::interval(RECONCILE_INTERVAL);
+            reconcile.tick().await;
 
-            // Outer loop owns listener construction so every reconnect builds a
-            // FRESH `PgListener`. Re-calling `listen()` on an existing one
-            // appends to its internal channel list and re-issues LISTEN for
-            // every entry on reconnect, which leaks on a flapping connection.
-            let mut backoff = RECONNECT_BACKOFF_MIN;
             loop {
-                let mut listener = match PgListener::connect_with(&pool).await {
-                    Ok(mut listener) => match listener.listen(SETTINGS_CHANGE_CHANNEL).await {
-                        Ok(()) => {
-                            backoff = RECONNECT_BACKOFF_MIN;
-                            info!(
-                                "Admin gate: listening for settings_change to refresh the allowlist"
-                            );
-                            listener
-                        }
-                        Err(e) => {
-                            tracing::warn!(
-                                error = %e,
-                                "Admin gate: failed to subscribe to settings_change; retrying"
-                            );
-                            tokio::time::sleep(backoff).await;
-                            backoff = (backoff * 2).min(RECONNECT_BACKOFF_MAX);
-                            continue;
-                        }
-                    },
-                    Err(e) => {
-                        tracing::warn!(
-                            error = %e,
-                            "Admin gate: failed to create PgListener; retrying"
-                        );
-                        tokio::time::sleep(backoff).await;
-                        backoff = (backoff * 2).min(RECONNECT_BACKOFF_MAX);
-                        continue;
-                    }
-                };
-
-                // Reload once on (re)subscribe so anything written while we had
-                // no subscription is picked up immediately.
-                reload_logging_failure(&service).await;
-
-                // `PgListener::recv` reconnects transparently and documents that
-                // notifications received while the connection was down are NOT
-                // replayed — so a Postgres restart or connection reaper silently
-                // eats the NOTIFY without ever returning an error. The interval
-                // is the reconciliation floor that makes that self-healing: one
-                // indexed single-row read per minute, which is nothing next to
-                // being silently stuck on a stale allowlist.
-                let mut reconcile = tokio::time::interval(RECONCILE_INTERVAL);
-                reconcile.tick().await; // first tick completes immediately
-
-                loop {
-                    tokio::select! {
-                        received = listener.recv() => match received {
-                            Ok(_) => reload_logging_failure(&service).await,
-                            Err(e) => {
-                                tracing::warn!(
-                                    error = %e,
-                                    "Admin gate: settings_change listener error; rebuilding"
-                                );
-                                tokio::time::sleep(backoff).await;
-                                backoff = (backoff * 2).min(RECONNECT_BACKOFF_MAX);
-                                break;
+                tokio::select! {
+                    received = rx.recv() => match received {
+                        Ok(notification) => {
+                            if notification.channel == SETTINGS_CHANGE_CHANNEL {
+                                reload_logging_failure(&service).await;
                             }
-                        },
-                        _ = reconcile.tick() => reload_logging_failure(&service).await,
-                    }
+                        }
+                        Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+                            reload_logging_failure(&service).await;
+                        }
+                        Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                    },
+                    _ = reconcile.tick() => reload_logging_failure(&service).await,
                 }
             }
         });

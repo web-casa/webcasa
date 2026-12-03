@@ -310,17 +310,19 @@ impl BackupService {
         // Build a single multi-row INSERT with ON CONFLICT DO NOTHING for
         // idempotency. Sea-ORM `insert_many` does not expose ON CONFLICT in
         // a portable way, so we drop to raw SQL.
+        let now = chrono::Utc::now();
         let mut sql = String::from(
             "INSERT INTO backup_schedule_services (schedule_id, service_id, created_at) VALUES ",
         );
-        let mut params: Vec<sea_orm::Value> = Vec::with_capacity(unique_ids.len() * 2 + 1);
+        let mut params: Vec<sea_orm::Value> = Vec::with_capacity(unique_ids.len() + 2);
         params.push(sea_orm::Value::from(schedule_id));
+        params.push(sea_orm::Value::from(now));
         for (idx, sid) in unique_ids.iter().enumerate() {
             if idx > 0 {
                 sql.push_str(", ");
             }
-            let p = idx + 2; // $1 = schedule_id, $2.. = service_ids
-            sql.push_str(&format!("($1, ${}, NOW())", p));
+            let p = idx + 3; // $1 = schedule_id, $2 = now, $3.. = service_ids
+            sql.push_str(&format!("($1, ${}, $2)", p));
             params.push(sea_orm::Value::from(*sid));
         }
         sql.push_str(" ON CONFLICT (schedule_id, service_id) DO NOTHING");
@@ -328,7 +330,7 @@ impl BackupService {
         let result = self
             .db
             .execute(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
+                DatabaseBackend::Sqlite,
                 &sql,
                 params,
             ))
@@ -893,18 +895,32 @@ impl BackupService {
                 // `timestamp + interval` in Postgres raises an error (aborting
                 // the whole transaction) instead of saturating on overflow.
                 let clamped_days = i64::from(days).min(MAX_RETENTION_DAYS_FOR_SQL_ARITHMETIC);
-                let recomputed = txn
-                    .execute(Statement::from_sql_and_values(
-                        DatabaseBackend::Postgres,
-                        "UPDATE backups SET expires_at = started_at + ($1 * interval '1 day') \
-                         WHERE schedule_id = $2",
-                        vec![Value::from(clamped_days), Value::from(id)],
+                let backup_rows = txn
+                    .query_all(Statement::from_sql_and_values(
+                        DatabaseBackend::Sqlite,
+                        "SELECT id, started_at FROM backups WHERE schedule_id = $1",
+                        vec![Value::from(id)],
                     ))
                     .await?;
+                let mut rows_updated = 0u64;
+                for row in backup_rows {
+                    let backup_id: i32 = row.try_get("", "id")?;
+                    let started_at: chrono::DateTime<chrono::Utc> =
+                        row.try_get("", "started_at")?;
+                    let expires_at = started_at + chrono::Duration::days(clamped_days);
+                    let res = txn
+                        .execute(Statement::from_sql_and_values(
+                            DatabaseBackend::Sqlite,
+                            "UPDATE backups SET expires_at = $1 WHERE id = $2",
+                            vec![Value::from(expires_at), Value::from(backup_id)],
+                        ))
+                        .await?;
+                    rows_updated += res.rows_affected();
+                }
                 info!(
                     schedule_id = id,
                     retention_period_days = days,
-                    rows_updated = recomputed.rows_affected(),
+                    rows_updated,
                     "Recomputed backup retention deadlines after a retention_period change",
                 );
             }

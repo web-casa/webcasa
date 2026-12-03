@@ -1495,15 +1495,9 @@ async fn precreate_cluster_members(
     member_results: &[ClusterMemberResult],
     member_specs: &[ClusterMemberSpec],
 ) -> Result<(HashMap<i32, service_members::Model>, u16), ExternalServiceError> {
-    use sea_orm::ConnectionTrait;
-
     let transaction = db.begin().await?;
-    transaction
-        .execute(sea_orm::Statement::from_string(
-            sea_orm::DatabaseBackend::Postgres,
-            format!("SELECT pg_advisory_xact_lock({CLUSTER_PORT_LOCK_KEY})"),
-        ))
-        .await?;
+    // Embedded Turso serializes write transactions exclusively, so `transaction`
+    // already provides mutual exclusion for cluster port-block reservation.
     let used = used_cluster_ports(&transaction, service_id).await?;
     let base_port = select_cluster_port_base(service_id, &used).ok_or_else(|| {
         ExternalServiceError::ClusterPortsUnavailable {

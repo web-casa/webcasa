@@ -39,7 +39,7 @@ impl HttpChecksService {
             suppressions,
         } = subject;
         tx.execute(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
+            DatabaseBackend::Sqlite,
             format!("DELETE FROM http_checks WHERE {column}=$1 AND automatic_provider IS NOT NULL AND EXISTS(SELECT 1 FROM http_checks manual WHERE manual.{column}=$1 AND manual.automatic_provider IS NULL)"),
             [id.into()],
         ))
@@ -49,7 +49,7 @@ impl HttpChecksService {
         let Some(check) = temps_credential_checks::automatic_check(&candidates, value) else {
             // A renamed/replaced credential must never keep being sent to its former issuer.
             tx.execute(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
+                DatabaseBackend::Sqlite,
                 format!(
                     "DELETE FROM http_checks WHERE {column}=$1 AND automatic_provider IS NOT NULL"
                 ),
@@ -68,20 +68,86 @@ impl HttpChecksService {
             .encryption
             .encrypt_string(&spec)
             .map_err(|_| HttpChecksError::Encryption { project_id })?;
-        tx.execute(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
-            format!("INSERT INTO http_checks(project_id,{column},kind,name,encrypted_spec,automatic_provider) SELECT $1,$2,$6,$3,$4,$5 WHERE NOT EXISTS(SELECT 1 FROM http_checks WHERE {column}=$2 AND automatic_provider IS NULL) AND NOT EXISTS(SELECT 1 FROM {suppressions} WHERE {column}=$2 AND automatic_provider IN ($5,'*')) ON CONFLICT({column}) WHERE automatic_provider IS NOT NULL DO UPDATE SET automatic_provider=EXCLUDED.automatic_provider,kind=EXCLUDED.kind,encrypted_spec=EXCLUDED.encrypted_spec,name=EXCLUDED.name,last_result=NULL,last_checked_at=NULL,lease_token=NULL,lease_until=NULL,next_check_at=NOW() WHERE http_checks.automatic_provider IS DISTINCT FROM EXCLUDED.automatic_provider"),
-            [
-                project_id.into(),
-                id.into(),
-                check.check_name().into(),
-                encrypted.into(),
-                check.provider().to_owned().into(),
-                check.kind().as_str().into(),
-            ],
-        ))
-        .await
-        .map_err(|e| db_error(project_id, "create automatic check", e))?;
+        let now = Utc::now();
+        let has_manual = tx
+            .query_one(Statement::from_sql_and_values(
+                DatabaseBackend::Sqlite,
+                format!(
+                    "SELECT 1 AS ok FROM http_checks WHERE {column}=$1 AND automatic_provider IS NULL LIMIT 1"
+                ),
+                [id.into()],
+            ))
+            .await
+            .map_err(|e| db_error(project_id, "check manual http check", e))?
+            .is_some();
+        if has_manual {
+            return Ok(());
+        }
+        let suppressed = tx
+            .query_one(Statement::from_sql_and_values(
+                DatabaseBackend::Sqlite,
+                format!(
+                    "SELECT 1 AS ok FROM {suppressions} WHERE {column}=$1 AND automatic_provider IN ($2,'*') LIMIT 1"
+                ),
+                [id.into(), check.provider().to_owned().into()],
+            ))
+            .await
+            .map_err(|e| db_error(project_id, "check automatic suppression", e))?
+            .is_some();
+        if suppressed {
+            return Ok(());
+        }
+        let existing = tx
+            .query_one(Statement::from_sql_and_values(
+                DatabaseBackend::Sqlite,
+                format!(
+                    "SELECT id, automatic_provider FROM http_checks WHERE {column}=$1 AND automatic_provider IS NOT NULL LIMIT 1"
+                ),
+                [id.into()],
+            ))
+            .await
+            .map_err(|e| db_error(project_id, "lookup automatic check", e))?;
+        if let Some(row) = existing {
+            let existing_id: i32 = row
+                .try_get("", "id")
+                .map_err(|e| db_error(project_id, "read automatic check id", e))?;
+            let existing_provider: Option<String> = row
+                .try_get("", "automatic_provider")
+                .map_err(|e| db_error(project_id, "read automatic check provider", e))?;
+            if existing_provider.as_deref() != Some(check.provider()) {
+                tx.execute(Statement::from_sql_and_values(
+                    DatabaseBackend::Sqlite,
+                    "UPDATE http_checks SET automatic_provider=$1,kind=$2,encrypted_spec=$3,name=$4,last_result=NULL,last_checked_at=NULL,lease_token=NULL,lease_until=NULL,next_check_at=$5 WHERE id=$6",
+                    [
+                        check.provider().to_owned().into(),
+                        check.kind().as_str().into(),
+                        encrypted.into(),
+                        check.check_name().into(),
+                        now.into(),
+                        existing_id.into(),
+                    ],
+                ))
+                .await
+                .map_err(|e| db_error(project_id, "update automatic check", e))?;
+            }
+        } else {
+            tx.execute(Statement::from_sql_and_values(
+                DatabaseBackend::Sqlite,
+                format!(
+                    "INSERT INTO http_checks(project_id,{column},kind,name,encrypted_spec,automatic_provider) VALUES($1,$2,$3,$4,$5,$6)"
+                ),
+                [
+                    project_id.into(),
+                    id.into(),
+                    check.kind().as_str().into(),
+                    check.check_name().into(),
+                    encrypted.into(),
+                    check.provider().to_owned().into(),
+                ],
+            ))
+            .await
+            .map_err(|e| db_error(project_id, "create automatic check", e))?;
+        }
         Ok(())
     }
 }

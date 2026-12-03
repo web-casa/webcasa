@@ -5,7 +5,7 @@
 name = "temps-migrations"
 version.workspace = true
 edition.workspace = true
-description = "Sea-ORM database migrations for the Temps PostgreSQL and TimescaleDB schema"
+description = "Sea-ORM embedded Turso database migrations for Web.Casa 2.0"
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
@@ -18,12 +18,10 @@ sea-orm = { workspace = true }
 tracing = { workspace = true }
 
 [dev-dependencies]
-bollard = { workspace = true }
-testcontainers = { workspace = true }
-tokio = { workspace = true }
+temps-database = { path = "../temps-database" }
+tokio = { workspace = true, features = ["full"] }
+tempfile = { workspace = true }
 anyhow = { workspace = true }
-# LISTEN for the NOTIFYs route triggers send.
-sqlx = { workspace = true }
 
 [lints]
 workspace = true

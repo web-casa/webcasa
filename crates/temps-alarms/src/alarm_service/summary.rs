@@ -114,17 +114,17 @@ impl AlarmService {
         // queries could each see a different set of open alarms (one
         // resolving in between) and disagree on `total_active` vs `by_type`.
         let sql = format!(
-            "SELECT status, severity, alarm_type, COUNT(*)::bigint AS cnt, \
-                    COUNT(*) FILTER (WHERE fired_at >= $1)::bigint AS last_24h, \
-                    COUNT(*) FILTER (WHERE fired_at < $1 AND fired_at >= $2)::bigint AS from_1d_to_7d, \
-                    COUNT(*) FILTER (WHERE fired_at < $2)::bigint AS older_than_7d \
+            "SELECT status, severity, alarm_type, COUNT(*) AS cnt, \
+                    COALESCE(SUM(CASE WHEN fired_at >= $1 THEN 1 ELSE 0 END), 0) AS last_24h, \
+                    COALESCE(SUM(CASE WHEN fired_at < $1 AND fired_at >= $2 THEN 1 ELSE 0 END), 0) AS from_1d_to_7d, \
+                    COALESCE(SUM(CASE WHEN fired_at < $2 THEN 1 ELSE 0 END), 0) AS older_than_7d \
              FROM alarms WHERE {scope} \
              GROUP BY status, severity, alarm_type"
         );
         let rows = self
             .db
             .query_all(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
+                DatabaseBackend::Sqlite,
                 sql,
                 values,
             ))

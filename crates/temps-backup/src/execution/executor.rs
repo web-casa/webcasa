@@ -41,8 +41,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sea_orm::{
-    ConnectionTrait, DatabaseBackend, DatabaseConnection, FromQueryResult, Statement,
-    Value as SValue,
+    ConnectionTrait, DatabaseBackend, DatabaseConnection, Statement, Value as SValue,
 };
 use tokio::sync::{Mutex, OwnedSemaphorePermit, Semaphore};
 use tokio::task::JoinHandle;
@@ -359,46 +358,34 @@ impl BackupExecutor {
     ///
     /// Returns the number of `backups` rows flipped.
     pub async fn reconcile_orphans_on_startup(&self) -> Result<u64, sea_orm::DbErr> {
-        #[derive(FromQueryResult)]
-        struct FlippedCounts {
-            backups: i64,
-            children: i64,
-        }
-
-        let sql = r#"
-WITH failed_backups AS (
-    UPDATE backups
-       SET state         = 'failed',
-           finished_at   = COALESCE(finished_at, NOW()),
-           error_message = COALESCE(error_message, 'Process restarted while backup was running')
-     WHERE state IN ('pending', 'running')
-     RETURNING id
-), failed_children AS (
-    UPDATE external_service_backups
-       SET state         = 'failed',
-           finished_at   = COALESCE(finished_at, NOW()),
-           error_message = COALESCE(error_message, 'Process restarted while backup was running')
-     WHERE state IN ('pending', 'running')
-     RETURNING id
-)
-SELECT (SELECT COUNT(*) FROM failed_backups)  AS backups,
-       (SELECT COUNT(*) FROM failed_children) AS children
-        "#;
-
-        let flipped = FlippedCounts::find_by_statement(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
-            sql,
-            vec![],
-        ))
-        .one(self.inner.db.as_ref())
-        .await?;
-
-        let (backups, children) = flipped.map_or((0, 0), |counts| {
-            (
-                u64::try_from(counts.backups).unwrap_or(0),
-                u64::try_from(counts.children).unwrap_or(0),
-            )
-        });
+        use sea_orm::TransactionTrait;
+        let now = chrono::Utc::now();
+        let txn = self.inner.db.begin().await?;
+        let backups = txn
+            .execute(Statement::from_sql_and_values(
+                DatabaseBackend::Sqlite,
+                "UPDATE backups \
+                 SET state = 'failed', \
+                     finished_at = COALESCE(finished_at, $1), \
+                     error_message = COALESCE(error_message, 'Process restarted while backup was running') \
+                 WHERE state IN ('pending', 'running')",
+                vec![SValue::from(now)],
+            ))
+            .await?
+            .rows_affected();
+        let children = txn
+            .execute(Statement::from_sql_and_values(
+                DatabaseBackend::Sqlite,
+                "UPDATE external_service_backups \
+                 SET state = 'failed', \
+                     finished_at = COALESCE(finished_at, $1), \
+                     error_message = COALESCE(error_message, 'Process restarted while backup was running') \
+                 WHERE state IN ('pending', 'running')",
+                vec![SValue::from(now)],
+            ))
+            .await?
+            .rows_affected();
+        txn.commit().await?;
         if backups > 0 || children > 0 {
             warn!(
                 backups,
@@ -555,29 +542,31 @@ SELECT (SELECT COUNT(*) FROM failed_backups)  AS backups,
     }
 
     async fn mark_backup_running(&self, backup_id: i32) -> Result<(), sea_orm::DbErr> {
-        let sql = r#"
-WITH updated_backup AS (
-    UPDATE backups
-       SET state      = 'running',
-           started_at = COALESCE(started_at, NOW())
-     WHERE id         = $1
-       AND state      = 'pending'
-     RETURNING id
-)
-UPDATE external_service_backups
-   SET state      = 'running',
-       started_at = COALESCE(started_at, NOW())
- WHERE backup_id IN (SELECT id FROM updated_backup)
-   AND state      = 'pending'
-        "#;
-        self.inner
-            .db
+        use sea_orm::TransactionTrait;
+        let now = chrono::Utc::now();
+        let txn = self.inner.db.begin().await?;
+        let updated = txn
             .execute(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
-                sql,
-                vec![SValue::from(backup_id)],
+                DatabaseBackend::Sqlite,
+                "UPDATE backups \
+                 SET state = 'running', \
+                     started_at = COALESCE(started_at, $2) \
+                 WHERE id = $1 AND state = 'pending'",
+                vec![SValue::from(backup_id), SValue::from(now)],
             ))
             .await?;
+        if updated.rows_affected() > 0 {
+            txn.execute(Statement::from_sql_and_values(
+                DatabaseBackend::Sqlite,
+                "UPDATE external_service_backups \
+                 SET state = 'running', \
+                     started_at = COALESCE(started_at, $2) \
+                 WHERE backup_id = $1 AND state = 'pending'",
+                vec![SValue::from(backup_id), SValue::from(now)],
+            ))
+            .await?;
+        }
+        txn.commit().await?;
         Ok(())
     }
 
@@ -685,45 +674,52 @@ UPDATE external_service_backups
         engine_key: &str,
         outcome: BackupOutcome,
     ) -> Result<(), sea_orm::DbErr> {
-        let sql = r#"
-WITH updated_backup AS (
-    UPDATE backups
-       SET state            = 'completed',
-           finished_at      = COALESCE(finished_at, NOW()),
-           s3_location      = $1,
-           size_bytes       = $2,
-           compression_type = $3
-     WHERE id               = $4
-       AND state            = 'running'
-     RETURNING id
-), updated_children AS (
-    UPDATE external_service_backups
-       SET state            = 'completed',
-           finished_at      = COALESCE(finished_at, NOW()),
-           s3_location      = $1,
-           size_bytes       = $2,
-           compression_type = $3
-     WHERE backup_id IN (SELECT id FROM updated_backup)
-       AND state IN ('pending', 'running')
-)
-SELECT id FROM updated_backup
-        "#;
-        let transitioned = self
-            .inner
-            .db
-            .query_one(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
-                sql,
+        use sea_orm::TransactionTrait;
+        let now = chrono::Utc::now();
+        let txn = self.inner.db.begin().await?;
+        let updated = txn
+            .execute(Statement::from_sql_and_values(
+                DatabaseBackend::Sqlite,
+                "UPDATE backups \
+                 SET state = 'completed', \
+                     finished_at = COALESCE(finished_at, $5), \
+                     s3_location = $1, \
+                     size_bytes = $2, \
+                     compression_type = $3 \
+                 WHERE id = $4 AND state = 'running'",
                 vec![
                     SValue::from(outcome.location.clone()),
                     SValue::from(outcome.size_bytes),
                     SValue::from(outcome.compression.clone()),
                     SValue::from(backup_id),
+                    SValue::from(now),
                 ],
             ))
             .await?;
+        let transitioned = updated.rows_affected() > 0;
+        if transitioned {
+            txn.execute(Statement::from_sql_and_values(
+                DatabaseBackend::Sqlite,
+                "UPDATE external_service_backups \
+                 SET state = 'completed', \
+                     finished_at = COALESCE(finished_at, $5), \
+                     s3_location = $1, \
+                     size_bytes = $2, \
+                     compression_type = $3 \
+                 WHERE backup_id = $4 AND state IN ('pending', 'running')",
+                vec![
+                    SValue::from(outcome.location.clone()),
+                    SValue::from(outcome.size_bytes),
+                    SValue::from(outcome.compression.clone()),
+                    SValue::from(backup_id),
+                    SValue::from(now),
+                ],
+            ))
+            .await?;
+        }
+        txn.commit().await?;
 
-        if transitioned.is_none() {
+        if !transitioned {
             // The row points at nothing it uploaded, so the artifact is not
             // reachable through retention or deletion. Leave a trail for the
             // operator; removing it is not this path's call to make.

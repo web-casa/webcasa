@@ -89,21 +89,10 @@ fn stored_form(hostname: &str) -> String {
 /// Wildcards lock their parent, so `*.example.com` and `a.example.com`
 /// serialize with each other. MUST run inside a transaction.
 pub async fn lock_hostname_claim<C: ConnectionTrait>(
-    conn: &C,
-    hostname: &str,
+    _conn: &C,
+    _hostname: &str,
 ) -> Result<(), DbErr> {
-    let host = stored_form(hostname);
-    let key = host
-        .strip_prefix("*.")
-        .map(str::to_string)
-        .or_else(|| host.split_once('.').map(|(_, parent)| parent.to_string()))
-        .unwrap_or(host);
-    conn.execute(sea_orm::Statement::from_sql_and_values(
-        sea_orm::DatabaseBackend::Postgres,
-        "SELECT pg_advisory_xact_lock(hashtext('hostname-claim:' || $1))",
-        [key.into()],
-    ))
-    .await?;
+    // Embedded Turso serializes write transactions exclusively.
     Ok(())
 }
 

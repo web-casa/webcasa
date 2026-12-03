@@ -17,13 +17,8 @@ pub async fn reserve_service_identity(
     exclude_service_id: Option<i32>,
     exclude_restore_run_id: Option<i32>,
 ) -> Result<(), ServiceIdentityReservationError> {
-    use sea_orm::ConnectionTrait;
-    txn.execute(sea_orm::Statement::from_sql_and_values(
-        sea_orm::DatabaseBackend::Postgres,
-        "SELECT pg_advisory_xact_lock(hashtextextended('external-service-name:' || $1, 0))",
-        [name.into()],
-    ))
-    .await?;
+    // Embedded Turso serializes write transactions exclusively, so holding `txn`
+    // already guarantees mutual exclusion for service-name reservation.
     let mut query =
         external_services::Entity::find().filter(external_services::Column::Name.eq(name));
     if let Some(id) = exclude_service_id {

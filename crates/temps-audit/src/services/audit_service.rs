@@ -45,64 +45,71 @@ enum ResourceReadPlan {
 // and service versions come from `access_vault_audit_events_recent`, where they
 // were attributed when written. The outer query merges at most three pages.
 const ATTRIBUTED_RESOURCE_IDS_SQL: &str = r"WITH candidates AS (
- (SELECT id, audit_date FROM audit_logs WHERE temps_audit_json(data)->>'resource_id' = $1
-  AND ($2::text IS NULL OR operation_type LIKE $2) AND ($3::integer IS NULL OR user_id=$3)
-  AND ($4::timestamptz IS NULL OR audit_date >= $4) AND ($5::timestamptz IS NULL OR audit_date <= $5)
-  ORDER BY audit_date DESC, id DESC LIMIT ($6::bigint + $7::bigint))
+ SELECT id, audit_date FROM (
+  SELECT id, audit_date FROM audit_logs WHERE json_extract(data, '$.resource_id') = $1
+  AND ($2 IS NULL OR operation_type LIKE $2) AND ($3 IS NULL OR user_id=$3)
+  AND ($4 IS NULL OR audit_date >= $4) AND ($5 IS NULL OR audit_date <= $5)
+  ORDER BY audit_date DESC, id DESC LIMIT ($6 + $7)
+ )
  UNION
- (SELECT id, audit_date FROM audit_logs WHERE temps_audit_json(data)->>'vault_id' = $1
-  AND ($2::text IS NULL OR operation_type LIKE $2) AND ($3::integer IS NULL OR user_id=$3)
-  AND ($4::timestamptz IS NULL OR audit_date >= $4) AND ($5::timestamptz IS NULL OR audit_date <= $5)
-  ORDER BY audit_date DESC, id DESC LIMIT ($6::bigint + $7::bigint))
+ SELECT id, audit_date FROM (
+  SELECT id, audit_date FROM audit_logs WHERE json_extract(data, '$.vault_id') = $1
+  AND ($2 IS NULL OR operation_type LIKE $2) AND ($3 IS NULL OR user_id=$3)
+  AND ($4 IS NULL OR audit_date >= $4) AND ($5 IS NULL OR audit_date <= $5)
+  ORDER BY audit_date DESC, id DESC LIMIT ($6 + $7)
+ )
  UNION
- (SELECT event.audit_log_id AS id, event.audit_date FROM access_vault_audit_events event
+ SELECT id, audit_date FROM (
+  SELECT event.audit_log_id AS id, event.audit_date FROM access_vault_audit_events event
   JOIN audit_logs log ON log.id = event.audit_log_id
   WHERE event.vault_id = $1
-  AND ($2::text IS NULL OR log.operation_type LIKE $2) AND ($3::integer IS NULL OR log.user_id=$3)
-  AND ($4::timestamptz IS NULL OR event.audit_date >= $4) AND ($5::timestamptz IS NULL OR event.audit_date <= $5)
-  ORDER BY event.audit_date DESC, event.audit_log_id DESC LIMIT ($6::bigint + $7::bigint))
+  AND ($2 IS NULL OR log.operation_type LIKE $2) AND ($3 IS NULL OR log.user_id=$3)
+  AND ($4 IS NULL OR event.audit_date >= $4) AND ($5 IS NULL OR event.audit_date <= $5)
+  ORDER BY event.audit_date DESC, event.audit_log_id DESC LIMIT ($6 + $7)
+ )
 )
 SELECT id FROM candidates ORDER BY audit_date DESC, id DESC LIMIT $6 OFFSET $7";
 
-// The read-time enumeration the attribution replaces, kept for the upgrade
-// window. Child resources are probed one key at a time through LATERAL, so
-// each key contributes at most `offset + limit` rows, but the number of keys
-// grows with the vault's history. OFFSET 0 on the LATERAL subqueries keeps the
-// planner from flattening them back into an unbounded join.
+// Read-time enumeration over child tables, compatible with SQLite/Turso.
 const ENUMERATED_RESOURCE_IDS_SQL: &str = r"WITH candidates AS (
- (SELECT id, audit_date FROM audit_logs WHERE temps_audit_json(data)->>'resource_id' = $1
-  AND ($2::text IS NULL OR operation_type LIKE $2) AND ($3::integer IS NULL OR user_id=$3)
-  AND ($4::timestamptz IS NULL OR audit_date >= $4) AND ($5::timestamptz IS NULL OR audit_date <= $5)
-  ORDER BY audit_date DESC, id DESC LIMIT ($6::bigint + $7::bigint))
+ SELECT id, audit_date FROM (
+  SELECT id, audit_date FROM audit_logs WHERE json_extract(data, '$.resource_id') = $1
+  AND ($2 IS NULL OR operation_type LIKE $2) AND ($3 IS NULL OR user_id=$3)
+  AND ($4 IS NULL OR audit_date >= $4) AND ($5 IS NULL OR audit_date <= $5)
+  ORDER BY audit_date DESC, id DESC LIMIT ($6 + $7)
+ )
  UNION
- (SELECT id, audit_date FROM audit_logs WHERE temps_audit_json(data)->>'vault_id' = $1
-  AND ($2::text IS NULL OR operation_type LIKE $2) AND ($3::integer IS NULL OR user_id=$3)
-  AND ($4::timestamptz IS NULL OR audit_date >= $4) AND ($5::timestamptz IS NULL OR audit_date <= $5)
-  ORDER BY audit_date DESC, id DESC LIMIT ($6::bigint + $7::bigint))
+ SELECT id, audit_date FROM (
+  SELECT id, audit_date FROM audit_logs WHERE json_extract(data, '$.vault_id') = $1
+  AND ($2 IS NULL OR operation_type LIKE $2) AND ($3 IS NULL OR user_id=$3)
+  AND ($4 IS NULL OR audit_date >= $4) AND ($5 IS NULL OR audit_date <= $5)
+  ORDER BY audit_date DESC, id DESC LIMIT ($6 + $7)
+ )
  UNION
- (SELECT event.id, event.audit_date FROM access_service_audit_scopes scope
-  CROSS JOIN LATERAL (
-   SELECT id, audit_date FROM audit_logs
-   WHERE temps_audit_json(data)->>'service_scope_key' = scope.scope_key
-   AND ($2::text IS NULL OR operation_type LIKE $2) AND ($3::integer IS NULL OR user_id=$3)
-   AND ($4::timestamptz IS NULL OR audit_date >= $4) AND ($5::timestamptz IS NULL OR audit_date <= $5)
-   ORDER BY audit_date DESC, id DESC LIMIT ($6::bigint + $7::bigint) OFFSET 0
-  ) event WHERE scope.vault_id = $1)
+ SELECT id, audit_date FROM (
+  SELECT event.id, event.audit_date FROM audit_logs event
+  JOIN access_service_audit_scopes scope ON json_extract(event.data, '$.service_scope_key') = scope.scope_key
+  WHERE scope.vault_id = $1
+  AND ($2 IS NULL OR event.operation_type LIKE $2) AND ($3 IS NULL OR event.user_id=$3)
+  AND ($4 IS NULL OR event.audit_date >= $4) AND ($5 IS NULL OR event.audit_date <= $5)
+  ORDER BY event.audit_date DESC, event.id DESC LIMIT ($6 + $7)
+ )
  UNION
- (SELECT event.id, event.audit_date FROM (
+ SELECT id, audit_date FROM (
+  SELECT event.id, event.audit_date FROM audit_logs event
+  JOIN (
    SELECT id FROM access_bundles WHERE vault_id = $1
    UNION SELECT id FROM access_sessions WHERE vault_id = $1
    UNION SELECT id FROM access_vault_links WHERE vault_id = $1
-   UNION SELECT unnest(service_ids) FROM access_vaults WHERE id = $1
-   UNION SELECT service_id FROM access_vault_service_history WHERE vault_id = $1
-  ) child CROSS JOIN LATERAL (
-   SELECT id, audit_date FROM audit_logs
-   WHERE temps_audit_json(data)->>'resource_id' = child.id
-   AND NOT (temps_audit_json(data) ? 'vault_id' OR temps_audit_json(data) ? 'service_scope_key')
-   AND ($2::text IS NULL OR operation_type LIKE $2) AND ($3::integer IS NULL OR user_id=$3)
-   AND ($4::timestamptz IS NULL OR audit_date >= $4) AND ($5::timestamptz IS NULL OR audit_date <= $5)
-   ORDER BY audit_date DESC, id DESC LIMIT ($6::bigint + $7::bigint) OFFSET 0
-  ) event)
+   UNION SELECT value AS id FROM access_vaults, json_each(access_vaults.service_ids) WHERE access_vaults.id = $1
+   UNION SELECT service_id AS id FROM access_vault_service_history WHERE vault_id = $1
+  ) child ON json_extract(event.data, '$.resource_id') = child.id
+  WHERE json_extract(event.data, '$.vault_id') IS NULL
+  AND json_extract(event.data, '$.service_scope_key') IS NULL
+  AND ($2 IS NULL OR event.operation_type LIKE $2) AND ($3 IS NULL OR event.user_id=$3)
+  AND ($4 IS NULL OR event.audit_date >= $4) AND ($5 IS NULL OR event.audit_date <= $5)
+  ORDER BY event.audit_date DESC, event.id DESC LIMIT ($6 + $7)
+ )
 )
 SELECT id FROM candidates ORDER BY audit_date DESC, id DESC LIMIT $6 OFFSET $7";
 
@@ -127,7 +134,7 @@ fn resource_ids_statement(
     plan: ResourceReadPlan,
 ) -> Statement {
     Statement::from_sql_and_values(
-        DatabaseBackend::Postgres,
+        DatabaseBackend::Sqlite,
         match plan {
             ResourceReadPlan::Attributed => ATTRIBUTED_RESOURCE_IDS_SQL,
             ResourceReadPlan::Enumerated => ENUMERATED_RESOURCE_IDS_SQL,
@@ -214,13 +221,17 @@ impl AuditService {
         if self.attribution_ready.load(Ordering::Acquire) {
             return Ok(ResourceReadPlan::Attributed);
         }
-        let ready = AttributionReady::find_by_statement(Statement::from_string(
-            DatabaseBackend::Postgres,
+        let ready = match AttributionReady::find_by_statement(Statement::from_string(
+            DatabaseBackend::Sqlite,
             ATTRIBUTION_READY_SQL,
         ))
         .one(self.db.as_ref())
-        .await?
-        .is_some_and(|row| row.ready);
+        .await
+        {
+            Ok(row) => row.is_some_and(|row| row.ready),
+            Err(err) if err.to_string().to_ascii_lowercase().contains("no such table") => false,
+            Err(err) => return Err(err),
+        };
         if ready {
             self.attribution_ready.store(true, Ordering::Release);
             Ok(ResourceReadPlan::Attributed)
@@ -280,7 +291,7 @@ impl AuditService {
         }
 
         let statement = Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
+            DatabaseBackend::Sqlite,
             r#"
 WITH expired AS (
     SELECT id

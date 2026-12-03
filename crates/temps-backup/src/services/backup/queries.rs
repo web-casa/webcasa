@@ -40,7 +40,7 @@ ORDER BY a.opened_at DESC
 "#;
 
         BackupAlertEntry::find_by_statement(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
+            DatabaseBackend::Sqlite,
             sql,
             vec![],
         ))

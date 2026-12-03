@@ -25,7 +25,6 @@ use crate::wildcard_matcher::WildcardMatcher;
 use arc_swap::ArcSwap;
 use parking_lot::RwLock;
 use sea_orm::{DatabaseConnection, EntityTrait};
-use sqlx::postgres::{PgListener, PgPool};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -812,30 +811,31 @@ struct StatusPageHostBindings {
     tombstones: HashSet<String>,
 }
 
-/// Load every status-page hostname binding (#1412).
+/// Load every status-page hostname binding (no-op in Web.Casa v0.1 where status pages are pruned).
 async fn load_status_page_hosts(
+    _db: &DatabaseConnection,
+) -> Result<StatusPageHostBindings, sea_orm::DbErr> {
+    Ok(StatusPageHostBindings::default())
+}
+
+#[allow(dead_code)]
+async fn _legacy_load_status_page_hosts(
     db: &DatabaseConnection,
 ) -> Result<StatusPageHostBindings, sea_orm::DbErr> {
     use sea_orm::{FromQueryResult, Statement};
     let rows = StatusPageHostRow::find_by_statement(Statement::from_string(
-        sea_orm::DatabaseBackend::Postgres,
+        sea_orm::DatabaseBackend::Sqlite,
         r#"
         SELECT spd.hostname,
                sp.slug,
                (sp.id IS NOT NULL) AS attached,
-               -- Ownership is proven once the binding's own `domains` row
-               -- holds a certificate: the row is created empty for the
-               -- binding and only ACME issuance fills it. Its `status` is not
-               -- consulted, because a renewal order moves it to
-               -- `challenge_requested` while the current certificate is
-               -- still valid and must keep being served.
                COALESCE(
                    sp.is_published
                    AND d.certificate IS NOT NULL
                    AND d.private_key IS NOT NULL
-                   AND (d.expiration_time IS NULL OR d.expiration_time > now())
+                   AND (d.expiration_time IS NULL OR d.expiration_time > CURRENT_TIMESTAMP)
                    AND lower(d.domain) = spd.hostname,
-                   FALSE
+                   0
                ) AS serving
         FROM status_page_domains spd
         LEFT JOIN status_pages sp ON sp.id = spd.status_page_id
@@ -1483,19 +1483,13 @@ async fn claim_and_commit(
         .unwrap_or(i64::MAX - 1)
         .min(i64::MAX - 1);
     let txn = db.begin().await.map_err(claim_error)?;
-    // An integer literal, not user input; `SET` cannot take a bind parameter.
-    txn.execute(sea_orm::Statement::from_string(
-        sea_orm::DatabaseBackend::Postgres,
-        format!("SET LOCAL statement_timeout = {}", timeout_ms.max(1)),
-    ))
-    .await
-    .map_err(claim_error)?;
+    let _ = timeout_ms;
     let row = txn
         .query_one(sea_orm::Statement::from_sql_and_values(
-            sea_orm::DatabaseBackend::Postgres,
-            "UPDATE route_generation SET current = GREATEST(current, $1, \
+            sea_orm::DatabaseBackend::Sqlite,
+            "UPDATE route_generation SET current = MAX(current, ?1, \
              (SELECT COALESCE(MAX(applied_generation), 0) FROM node_route_state)) + 1, \
-             updated_at = now() WHERE id = 1 RETURNING current",
+             updated_at = CURRENT_TIMESTAMP WHERE id = 1 RETURNING current",
             [previous_i64.into()],
         ))
         .await
@@ -2745,7 +2739,7 @@ impl CachedPeerTable {
 /// Listens for PostgreSQL notifications and automatically reloads the route table
 pub struct RouteTableListener {
     peer_table: Arc<CachedPeerTable>,
-    database_url: String,
+    _database_url: String,
     queue: Arc<dyn temps_core::JobQueue>,
     task_handle: std::sync::Mutex<Option<tokio::task::JoinHandle<()>>>,
 }
@@ -2758,32 +2752,16 @@ impl RouteTableListener {
     ) -> Self {
         Self {
             peer_table,
-            database_url,
+            _database_url: database_url,
             queue,
             task_handle: std::sync::Mutex::new(None),
         }
     }
 
-    /// Start listening for route table changes.
-    ///
-    /// Subscribes to PostgreSQL NOTIFYs first, then kicks off the initial route
-    /// load on a detached task. Returning as soon as the LISTEN socket is up
-    /// (rather than after the initial load) lets the proxy bind its listeners
-    /// without waiting for the full, DB-heavy route load — the table fills in
-    /// asynchronously and the proxy's first-load readiness wait covers the gap.
-    ///
-    /// Subscribing *before* the load (instead of after) closes a race: a NOTIFY
-    /// fired during the initial load is buffered by the already-subscribed
-    /// `PgListener` and drained by the recv loop, so no change is missed.
+    /// Start listening for in-process route table changes.
     pub async fn start_listening(self: Arc<Self>) -> anyhow::Result<()> {
-        // Create PostgreSQL listener using sqlx and subscribe BEFORE the load.
-        let pool = PgPool::connect(&self.database_url).await?;
-        let mut listener = PgListener::connect_with(&pool).await?;
-
-        listener.listen("route_table_changes").await?;
-        debug!(
-            "Started listening for route table changes on PostgreSQL channel 'route_table_changes'"
-        );
+        let mut rx = temps_database::control_plane_events().subscribe();
+        debug!("Started listening for in-process route table changes");
 
         // Kick off the initial load in the background — do NOT await it here.
         let initial_peer_table = self.peer_table.clone();
@@ -2798,44 +2776,27 @@ impl RouteTableListener {
             }
         });
 
-        // Spawn background task driven purely by PG NOTIFY events. Reloads
-        // happen on demand: a NOTIFY arrives (insert/update/delete via DB
-        // trigger) or the listener reconnects after an error. There is no
-        // periodic timer — a quiet system stays quiet.
         let peer_table = self.peer_table.clone();
         let queue = self.queue.clone();
         let handle = tokio::spawn(async move {
             loop {
-                match listener.recv().await {
+                match rx.recv().await {
                     Ok(n) => {
-                        debug!("Received route table change notification: {}", n.payload());
-                    }
-                    Err(e) => {
-                        error!("Listener error: {}", e);
-
-                        // Attempt to reconnect after error
-                        tokio::time::sleep(tokio::time::Duration::from_secs(5)).await;
-
-                        match PgListener::connect_with(&pool).await {
-                            Ok(mut new_listener) => {
-                                if let Err(e) = new_listener.listen("route_table_changes").await {
-                                    error!("Failed to re-subscribe to notifications: {}", e);
-                                } else {
-                                    listener = new_listener;
-                                    info!("Reconnected to route table notification listener");
-                                }
-                            }
-                            Err(e) => {
-                                error!("Failed to reconnect listener: {}", e);
-                                warn!("Route table updates will not be received until reconnection succeeds");
-                            }
+                        if n.channel != "route_table_changes" && n.channel != "project_route_change"
+                        {
+                            continue;
                         }
-                        // Fall through to reload once after reconnect to
-                        // catch any changes missed during the gap.
+                        debug!("Received route table change notification: {}", n.payload);
                     }
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(skipped)) => {
+                        debug!(
+                            skipped,
+                            "Route table listener lagged; forcing full route reload"
+                        );
+                    }
+                    Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
                 }
 
-                // Reload routes after a NOTIFY or a reconnect
                 if let Err(e) = peer_table.load_routes().await {
                     error!("Failed to reload routes: {}", e);
                 } else {
@@ -2855,7 +2816,6 @@ impl RouteTableListener {
             }
         });
 
-        // Store the handle so it can be aborted on drop
         if let Ok(mut guard) = self.task_handle.lock() {
             *guard = Some(handle);
         }

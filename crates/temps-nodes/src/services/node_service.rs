@@ -2253,11 +2253,11 @@ impl NodeService {
         let saved = self
             .db
             .query_one(sea_orm::Statement::from_sql_and_values(
-                sea_orm::DatabaseBackend::Postgres,
-                "UPDATE nodes SET build_limits = jsonb_set($2::jsonb, '{_version}', to_jsonb(COALESCE((build_limits->>'_version')::bigint, 0) + 1)) \
+                sea_orm::DatabaseBackend::Sqlite,
+                "UPDATE nodes SET build_limits = json_set($2, '$._version', COALESCE(CAST(json_extract(build_limits, '$._version') AS INTEGER), 0) + 1) \
                  WHERE id = $1 AND role = 'worker' \
-                   AND ($3::text IS NULL OR COALESCE(build_limits->>'_version', '0') = $3::text) \
-                 RETURNING build_limits->>'_version' AS revision",
+                   AND ($3 IS NULL OR COALESCE(CAST(json_extract(build_limits, '$._version') AS TEXT), '0') = $3) \
+                 RETURNING CAST(json_extract(build_limits, '$._version') AS TEXT) AS revision",
                 vec![
                     node_id.into(),
                     value.into(),
@@ -2322,10 +2322,7 @@ impl NodeService {
             active.public_ingress_unsupported_reasons = Set(serde_json::json!([]));
         }
         let updated = active.update(db).await?;
-        // Inside a transaction Postgres delivers this at commit, after the
-        // rest of the change is visible.
-        db.execute_unprepared("SELECT pg_notify('route_table_changes', '')")
-            .await?;
+        temps_database::notify_channel("route_table_changes", "");
         Ok(updated)
     }
 
@@ -2486,7 +2483,7 @@ impl NodeService {
         }
 
         let rows = NodeReplicas::find_by_statement(sea_orm::Statement::from_string(
-            sea_orm::DatabaseBackend::Postgres,
+            sea_orm::DatabaseBackend::Sqlite,
             "SELECT COALESCE(node_id, 0) AS node_id, COUNT(*) AS replicas \
                FROM deployment_containers \
               WHERE deleted_at IS NULL \
@@ -2932,7 +2929,10 @@ impl NodeService {
             )
             .col_expr(
                 deployment_containers::Column::DeletedAt,
-                Expr::cust("COALESCE(deleted_at, now())"),
+                Expr::cust_with_values(
+                    "COALESCE(deleted_at, $1)",
+                    [sea_orm::Value::from(chrono::Utc::now())],
+                ),
             )
             .col_expr(
                 deployment_containers::Column::ErrorMessage,
@@ -3057,7 +3057,9 @@ impl NodeService {
     ) -> Result<Vec<(NodePlacementReference, PlacementRow)>, sea_orm::DbErr> {
         let names_node = |table: &str| {
             Expr::cust_with_values(
-                format!("{table}.deployment_config -> 'targetNodes' @> jsonb_build_array($1::int)"),
+                format!(
+                    "EXISTS (SELECT 1 FROM json_each(json_extract({table}.deployment_config, '$.targetNodes')) WHERE value = $1)"
+                ),
                 [node_id],
             )
         };
@@ -3512,7 +3514,10 @@ impl NodeService {
             )
             .col_expr(
                 deployment_containers::Column::DeletedAt,
-                Expr::cust("COALESCE(deleted_at, now())"),
+                Expr::cust_with_values(
+                    "COALESCE(deleted_at, $1)",
+                    [sea_orm::Value::from(chrono::Utc::now())],
+                ),
             )
             .filter(deployment_containers::Column::Id.eq(container_row_id))
             .exec(self.db.as_ref())

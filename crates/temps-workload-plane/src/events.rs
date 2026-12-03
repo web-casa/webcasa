@@ -18,7 +18,7 @@ pub const MAX_EVENTS_PER_WORKLOAD: i64 = 100;
 pub const EVENT_RETENTION: Duration = Duration::days(7);
 
 fn stmt(sql: &str, values: Vec<Value>) -> Statement {
-    Statement::from_sql_and_values(DatabaseBackend::Postgres, sql, values)
+    Statement::from_sql_and_values(DatabaseBackend::Sqlite, sql, values)
 }
 
 /// Record an event for `workload_id`.

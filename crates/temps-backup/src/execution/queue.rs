@@ -43,33 +43,45 @@ pub(crate) async fn fail_live_backup(
     backup_id: i32,
     reason: &str,
 ) -> Result<bool, sea_orm::DbErr> {
-    let sql = r#"
-WITH updated_backup AS (
-    UPDATE backups
-       SET state         = 'failed',
-           error_message = $1,
-           finished_at   = COALESCE(finished_at, NOW())
-     WHERE id            = $2
-       AND state IN ('pending', 'running')
-     RETURNING id
-), updated_children AS (
-    UPDATE external_service_backups
-       SET state         = 'failed',
-           error_message = $1,
-           finished_at   = COALESCE(finished_at, NOW())
-     WHERE backup_id IN (SELECT id FROM updated_backup)
-       AND state IN ('pending', 'running')
-)
-SELECT id FROM updated_backup
-    "#;
-    let transitioned = db
-        .query_one(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
-            sql,
-            vec![SValue::from(reason.to_owned()), SValue::from(backup_id)],
+    use sea_orm::TransactionTrait;
+    let now = chrono::Utc::now();
+    let txn = db.begin().await?;
+    let updated = txn
+        .execute(Statement::from_sql_and_values(
+            DatabaseBackend::Sqlite,
+            "UPDATE backups \
+             SET state = 'failed', \
+                 error_message = $1, \
+                 finished_at = COALESCE(finished_at, $3) \
+             WHERE id = $2 \
+               AND state IN ('pending', 'running')",
+            vec![
+                SValue::from(reason.to_owned()),
+                SValue::from(backup_id),
+                SValue::from(now),
+            ],
         ))
         .await?;
-    Ok(transitioned.is_some())
+    let transitioned = updated.rows_affected() > 0;
+    if transitioned {
+        txn.execute(Statement::from_sql_and_values(
+            DatabaseBackend::Sqlite,
+            "UPDATE external_service_backups \
+             SET state = 'failed', \
+                 error_message = $1, \
+                 finished_at = COALESCE(finished_at, $3) \
+             WHERE backup_id = $2 \
+               AND state IN ('pending', 'running')",
+            vec![
+                SValue::from(reason.to_owned()),
+                SValue::from(backup_id),
+                SValue::from(now),
+            ],
+        ))
+        .await?;
+    }
+    txn.commit().await?;
+    Ok(transitioned)
 }
 
 /// Cancel one backup and its child rows. Idempotent: returns `0` if the backup
@@ -115,7 +127,7 @@ SELECT id FROM backups
     "#;
 
     let rows = BackupId::find_by_statement(Statement::from_sql_and_values(
-        DatabaseBackend::Postgres,
+        DatabaseBackend::Sqlite,
         select_sql,
         vec![SValue::from(schedule_run_id)],
     ))
@@ -140,28 +152,29 @@ pub async fn mark_schedule_run_finished_if_done(
     db: &DatabaseConnection,
     backup_id: i32,
 ) -> Result<(), BackupQueueError> {
+    let now = chrono::Utc::now();
     let sql = r#"
-UPDATE schedule_runs sr
-   SET finished_at = NOW()
- WHERE sr.id = (
+UPDATE schedule_runs
+   SET finished_at = $2
+ WHERE id = (
      SELECT b.schedule_run_id
        FROM backups b
       WHERE b.id = $1
         AND b.schedule_run_id IS NOT NULL
    )
-   AND sr.finished_at IS NULL
+   AND finished_at IS NULL
    AND NOT EXISTS (
        SELECT 1
          FROM backups b2
-        WHERE b2.schedule_run_id = sr.id
+        WHERE b2.schedule_run_id = schedule_runs.id
           AND b2.state IN ('pending', 'running')
    )
     "#;
 
     db.execute(Statement::from_sql_and_values(
-        DatabaseBackend::Postgres,
+        DatabaseBackend::Sqlite,
         sql,
-        vec![SValue::from(backup_id)],
+        vec![SValue::from(backup_id), SValue::from(now)],
     ))
     .await
     .map_err(|e| BackupQueueError::Database {

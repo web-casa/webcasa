@@ -217,32 +217,25 @@ enum DepartedEndpoint {
     Target,
 }
 
-/// SQLSTATE `check_violation`, raised by the route membership trigger.
-const CHECK_VIOLATION: &str = "23514";
-
 /// Recognises the membership trigger's rejection (`source project N is not a
 /// member of group G` / `target project ...`), as opposed to the table's own
 /// CHECK constraints, which share the SQLSTATE.
 fn departed_endpoint(err: &sea_orm::DbErr) -> Option<DepartedEndpoint> {
-    let (sea_orm::DbErr::Exec(sea_orm::RuntimeErr::SqlxError(sqlx_err))
-    | sea_orm::DbErr::Query(sea_orm::RuntimeErr::SqlxError(sqlx_err))) = err
-    else {
-        return None;
+    let message = match err {
+        sea_orm::DbErr::Exec(inner) | sea_orm::DbErr::Query(inner) => inner.to_string(),
+        sea_orm::DbErr::Custom(msg) => msg.clone(),
+        _ => return None,
     };
-    let db_err = sqlx_err.as_database_error()?;
-    if db_err.code().as_deref() != Some(CHECK_VIOLATION) {
-        return None;
-    }
-    classify_trigger_message(db_err.message())
+    classify_trigger_message(&message)
 }
 
 fn classify_trigger_message(message: &str) -> Option<DepartedEndpoint> {
     if !message.contains("is not a member of group") {
         return None;
     }
-    if message.starts_with("source project") {
+    if message.contains("source project") {
         Some(DepartedEndpoint::Source)
-    } else if message.starts_with("target project") {
+    } else if message.contains("target project") {
         Some(DepartedEndpoint::Target)
     } else {
         None
@@ -384,20 +377,20 @@ mod tests {
 
     async fn insert_service(conn: &impl ConnectionTrait, id: i32) {
         conn.execute(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
+            DatabaseBackend::Sqlite,
             r#"INSERT INTO projects (id, name, repo_name, repo_owner, directory, main_branch, preset,
                  created_at, updated_at, slug, is_deleted, is_public_repo, attack_mode,
                  enable_preview_environments, source_type)
-               VALUES ($1, $2, 'r', 'o', '.', 'main', 'nextjs', NOW(), NOW(), $2, FALSE, TRUE,
+               VALUES ($1, $2, 'r', 'o', '.', 'main', 'nextjs', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, $2, FALSE, TRUE,
                  FALSE, FALSE, 'git')"#,
             [id.into(), format!("svc-{id}").into()],
         ))
         .await
         .expect("insert project");
         conn.execute(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
+            DatabaseBackend::Sqlite,
             r#"INSERT INTO environments (name, slug, subdomain, host, upstreams, project_id, is_preview, created_at, updated_at)
-               VALUES ('production', 'production', $1, $1, '[]'::json, $2, FALSE, NOW(), NOW())"#,
+               VALUES ('production', 'production', $1, $1, '[]', $2, FALSE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"#,
             [format!("svc-{id}-production").into(), id.into()],
         ))
         .await

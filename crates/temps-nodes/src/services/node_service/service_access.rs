@@ -14,26 +14,27 @@ impl NodeService {
         node_id: i32,
     ) -> Result<(), NodeError> {
         for sql in [
-            "SELECT id FROM sandbox_access_runtime_records WHERE node_id=$1 ORDER BY id FOR UPDATE",
+            "SELECT id FROM sandbox_access_runtime_records WHERE node_id=$1 ORDER BY id",
             // Destroyed sandboxes can retain both open and closed incarnations.
             // Their authorizations cascade; the delete trigger emits retirement
             // tombstones and advances the authority before its keys are removed.
             "DELETE FROM sandbox_access_runtime_records WHERE node_id=$1",
             "DELETE FROM sandbox_access_authorities WHERE node_id=$1",
-            // The node is no longer managed: retries cannot reach its worker.
-            // Include tombstones left by earlier project deletion and invalidate
-            // in-flight claims. Retain target/history rather than re-home NULL
-            // node IDs to the control plane. This is not a worker revocation ACK;
-            // any already-issued policy remains bounded by its signed lease.
-            "UPDATE sandbox_access_delivery SET completed_at=now(),claim_id=NULL,claimed_until=NULL WHERE node_id=$1 AND completed_at IS NULL",
         ] {
             tx.execute(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
+                DatabaseBackend::Sqlite,
                 sql,
                 [node_id.into()],
             ))
             .await?;
         }
+        let now = chrono::Utc::now();
+        tx.execute(Statement::from_sql_and_values(
+            DatabaseBackend::Sqlite,
+            "UPDATE sandbox_access_delivery SET completed_at=$2,claim_id=NULL,claimed_until=NULL WHERE node_id=$1 AND completed_at IS NULL",
+            [node_id.into(), now.into()],
+        ))
+        .await?;
         Ok(())
     }
 }

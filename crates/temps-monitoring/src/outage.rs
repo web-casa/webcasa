@@ -251,7 +251,7 @@ impl OutageDetectionService {
             covered: bool,
         }
         let statement = Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
+            DatabaseBackend::Sqlite,
             r#"
             SELECT EXISTS (
                 SELECT 1
@@ -499,13 +499,8 @@ impl OutageDetectionService {
                 return Ok(());
             };
 
+            let _env_lock = temps_database::acquire_advisory_lock(environment_id as i64).await;
             let txn = self.db.begin().await?;
-            txn.execute(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
-                "SELECT pg_advisory_xact_lock($1)",
-                [sea_orm::Value::BigInt(Some(environment_id as i64))],
-            ))
-            .await?;
 
             if Self::is_deployment_paused_conn(&txn, event.environment_id).await {
                 txn.rollback().await?;
@@ -1016,30 +1011,22 @@ impl OutageDetectionService {
     /// Retire HTTP state after an environment adopts a portless worker. No
     /// recovery notification is sent: no HTTP request proved the service healthy.
     async fn retire_http_monitor(&self, monitor_id: i32) -> Result<(), OutageError> {
-        let txn = self.db.begin().await?;
         let monitor = status_monitors::Entity::find_by_id(monitor_id)
-            .one(&txn)
+            .one(self.db.as_ref())
             .await?
             .ok_or(OutageError::MonitorNotFound(monitor_id))?;
         let Some(environment_id) = monitor.environment_id else {
             return Ok(());
         };
-        txn.execute(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
-            "SELECT pg_advisory_xact_lock($1)",
-            [sea_orm::Value::BigInt(Some(i64::from(environment_id)))],
-        ))
-        .await?;
-        // The row lock serializes retirement with deployment promotion. Delayed
-        // retirement events must never reset a newer HTTP deployment's monitor.
+        let _env_lock = temps_database::acquire_advisory_lock(i64::from(environment_id)).await;
+        let txn = self.db.begin().await?;
         let environment = environments::Entity::find_by_id(environment_id)
-            .lock_exclusive()
             .one(&txn)
             .await?;
         let Some(deployment_id) = environment.and_then(|env| env.current_deployment_id) else {
             return Ok(());
         };
-        let applies = txn.query_one(Statement::from_sql_and_values(DatabaseBackend::Postgres, r#"
+        let applies = txn.query_one(Statement::from_sql_and_values(DatabaseBackend::Sqlite, r#"
 SELECT EXISTS (
   SELECT 1 FROM deployments d WHERE d.id = $1 AND d.static_dir_location IS NULL
     AND EXISTS (SELECT 1 FROM deployment_containers c WHERE c.deployment_id = d.id AND c.deleted_at IS NULL)
@@ -1049,19 +1036,20 @@ SELECT EXISTS (
         if !applies {
             return Ok(());
         }
-        txn.execute(Statement::from_sql_and_values(DatabaseBackend::Postgres, r#"
+        let now = Utc::now();
+        txn.execute(Statement::from_sql_and_values(DatabaseBackend::Sqlite, r#"
 INSERT INTO status_checks (monitor_id, status, checked_at, error_message)
-SELECT $1, 'unknown', now(), 'HTTP monitoring does not apply to a background worker'
+SELECT $1, 'unknown', $2, 'HTTP monitoring does not apply to a background worker'
 WHERE NOT EXISTS (
   SELECT 1 FROM (SELECT status, error_message FROM status_checks WHERE monitor_id = $1 ORDER BY checked_at DESC, id DESC LIMIT 1) latest
   WHERE status = 'unknown' AND error_message = 'HTTP monitoring does not apply to a background worker'
-)"#, [monitor_id.into()])).await?;
-        txn.execute(Statement::from_sql_and_values(DatabaseBackend::Postgres,
-            "UPDATE status_incidents SET status = 'resolved', resolved_at = now(), updated_at = now() WHERE monitor_id = $1 AND status != 'resolved'",
-            [monitor_id.into()])).await?;
-        txn.execute(Statement::from_sql_and_values(DatabaseBackend::Postgres,
-            "UPDATE alarms SET status = 'resolved', resolved_at = now(), updated_at = now() WHERE environment_id = $1 AND alarm_type = 'outage' AND status IN ('firing', 'acknowledged') AND metadata->>'monitor_id' = $2",
-            [sea_orm::Value::Int(Some(environment_id)), monitor_id.to_string().into()])).await?;
+)"#, [monitor_id.into(), now.into()])).await?;
+        txn.execute(Statement::from_sql_and_values(DatabaseBackend::Sqlite,
+            "UPDATE status_incidents SET status = 'resolved', resolved_at = $2, updated_at = $2 WHERE monitor_id = $1 AND status != 'resolved'",
+            [monitor_id.into(), now.into()])).await?;
+        txn.execute(Statement::from_sql_and_values(DatabaseBackend::Sqlite,
+            "UPDATE alarms SET status = 'resolved', resolved_at = $3, updated_at = $3 WHERE environment_id = $1 AND alarm_type = 'outage' AND status IN ('firing', 'acknowledged') AND CAST(json_extract(metadata, '$.monitor_id') AS TEXT) = $2",
+            [sea_orm::Value::Int(Some(environment_id)), monitor_id.to_string().into(), now.into()])).await?;
         txn.commit().await?;
         self.clear_monitor_state(monitor_id).await;
         debug!(

@@ -31,7 +31,7 @@
 pub mod shield_stats;
 pub mod timescaledb;
 
-pub use timescaledb::TimescaleDbProxyLogStore;
+pub use timescaledb::{DailyJsonlAccessLogWriter, TimescaleDbProxyLogStore};
 
 use std::sync::Arc;
 
@@ -215,6 +215,17 @@ pub trait ProxyLogStorage: Send + Sync {
 /// background batch-writer path call this so they share one backend selection.
 /// Construction does no blocking I/O.
 pub fn build_proxy_log_storage(db: Arc<DatabaseConnection>) -> Arc<dyn ProxyLogStorage> {
-    tracing::debug!("Proxy/request logs: TimescaleDB backend (default)");
+    tracing::debug!("Proxy/request logs: embedded Turso + daily JSONL backend");
     Arc::new(TimescaleDbProxyLogStore::new(db))
+}
+
+/// Build the proxy-log storage backend writing daily-rolling JSONL access logs
+/// under `<data_dir>/logs/proxy/`.
+pub fn build_proxy_log_storage_with_data_dir(
+    db: Arc<DatabaseConnection>,
+    data_dir: &std::path::Path,
+) -> Arc<dyn ProxyLogStorage> {
+    let log_dir = data_dir.join("logs").join("proxy");
+    tracing::debug!(log_dir = %log_dir.display(), "Proxy/request logs: embedded Turso + daily JSONL backend");
+    Arc::new(TimescaleDbProxyLogStore::with_log_dir(db, log_dir))
 }

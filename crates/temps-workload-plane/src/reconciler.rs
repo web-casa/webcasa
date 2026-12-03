@@ -357,7 +357,7 @@ impl WorkloadPlane {
                                 workloads::Column::Phase.is_not_in([PHASE_SUCCEEDED, PHASE_FAILED]),
                             ),
                     )
-                    .add(Expr::cust("cardinality(finalizers) > 0"))
+                    .add(Expr::cust("json_array_length(COALESCE(finalizers, '[]')) > 0"))
                     .add(
                         Condition::all()
                             .add(workloads::Column::DeletedAt.is_null())

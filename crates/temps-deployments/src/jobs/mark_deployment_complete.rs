@@ -1374,20 +1374,20 @@ impl MarkDeploymentCompleteJob {
             .execute(Statement::from_sql_and_values(
                 backend,
                 r#"
-UPDATE projects AS project
-SET preset_config = jsonb_set(project.preset_config, '{composeServices}', $1, true)
-WHERE project.id = $2
-  AND project.preset_config->>'preset' = 'docker-compose'
+UPDATE projects
+SET preset_config = json_set(preset_config, '$.composeServices', json($1))
+WHERE id = $2
+  AND json_extract(preset_config, '$.preset') = 'docker-compose'
   AND EXISTS (
       SELECT 1
       FROM environments AS environment
       WHERE environment.id = $3
-        AND environment.project_id = project.id
+        AND environment.project_id = projects.id
         AND environment.current_deployment_id = $4
   )
 "#,
                 [
-                    snapshot.into(),
+                    snapshot.to_string().into(),
                     project_id.into(),
                     environment_id.into(),
                     self.deployment_id.into(),
@@ -1453,8 +1453,6 @@ WHERE project.id = $2
                     "Requesting forced route reload as fallback (environment={}, deployment={})",
                     environment_id, deployment_id
                 );
-                // Send a NOTIFY directly via the DB connection to trigger the
-                // route listener, simulating the PG trigger that may have been missed.
                 let notify_payload = serde_json::json!({
                     "action": "ENVIRONMENT_UPDATE",
                     "environment_id": environment_id,
@@ -1462,23 +1460,7 @@ WHERE project.id = $2
                     "deployment_id": deployment_id,
                     "timestamp": chrono::Utc::now().to_rfc3339()
                 });
-                // Use a bound parameter for the payload to avoid any risk of SQL
-                // injection if a user-controlled field (e.g. project name, branch)
-                // is ever added to notify_payload upstream. The channel name is a
-                // hardcoded string literal and cannot be parameterised in libpq.
-                if let Err(e) = db
-                    .execute(sea_orm::Statement::from_sql_and_values(
-                        sea_orm::DatabaseBackend::Postgres,
-                        "SELECT pg_notify('project_route_change', $1)",
-                        [notify_payload.to_string().into()],
-                    ))
-                    .await
-                {
-                    warn!(
-                        "Failed to send fallback NOTIFY for environment {}: {}",
-                        environment_id, e
-                    );
-                }
+                temps_database::notify_channel("project_route_change", notify_payload.to_string());
             }
 
             let wait_until = deadline.min(next_reload_request);
@@ -1614,7 +1596,7 @@ WHERE project.id = $2
         // needed because the identifier cannot be parameterised in PostgreSQL.
         let load_singleton = |table: &'static str| async move {
             let row = Gen::find_by_statement(Statement::from_string(
-                sea_orm::DatabaseBackend::Postgres,
+                sea_orm::DatabaseBackend::Sqlite,
                 format!("SELECT current FROM {table} WHERE id = 1"),
             ))
             .one(db)

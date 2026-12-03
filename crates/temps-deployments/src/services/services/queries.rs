@@ -47,16 +47,17 @@ impl DeploymentService {
             .collect::<Vec<_>>()
             .join(", ");
         let statement = sea_orm::Statement::from_sql_and_values(
-            sea_orm::DatabaseBackend::Postgres,
+            sea_orm::DatabaseBackend::Sqlite,
             format!(
                 "WITH latest_attempts AS ( \
-                    SELECT DISTINCT ON (d.project_id) \
-                        d.project_id, d.state AS latest_attempt_status \
-                    FROM deployments d \
-                    WHERE d.project_id IN ({placeholders}) \
-                    ORDER BY d.project_id, d.created_at DESC, d.id DESC \
+                    SELECT project_id, latest_attempt_status FROM ( \
+                        SELECT d.project_id, d.state AS latest_attempt_status, \
+                            ROW_NUMBER() OVER (PARTITION BY d.project_id ORDER BY d.created_at DESC, d.id DESC) AS rn \
+                        FROM deployments d \
+                        WHERE d.project_id IN ({placeholders}) \
+                    ) ranked_attempts WHERE rn = 1 \
                  ), candidates AS ( \
-                    SELECT d.project_id, d.slug, d.screenshot_location, TRUE AS is_current, \
+                    SELECT d.project_id, d.slug, d.screenshot_location, 1 AS is_current, \
                         CASE WHEN e.slug = 'production' AND NOT e.is_preview THEN 0 ELSE 1 END AS priority, \
                         e.updated_at AS candidate_updated_at, d.created_at, d.id \
                     FROM environments e \
@@ -66,22 +67,23 @@ impl DeploymentService {
                     WHERE e.project_id IN ({placeholders}) \
                       AND e.deleted_at IS NULL \
                     UNION ALL \
-                    SELECT d.project_id, d.slug, d.screenshot_location, FALSE AS is_current, \
+                    SELECT d.project_id, d.slug, d.screenshot_location, 0 AS is_current, \
                         2 AS priority, d.created_at AS candidate_updated_at, d.created_at, d.id \
                     FROM deployments d \
                     WHERE d.project_id IN ({placeholders}) \
                       AND d.screenshot_location IS NOT NULL \
                  ), selected_media AS ( \
-                    SELECT DISTINCT ON (project_id) \
-                        project_id, slug, screenshot_location, is_current \
-                    FROM candidates \
-                    ORDER BY project_id, priority, candidate_updated_at DESC, created_at DESC, id DESC \
+                    SELECT project_id, slug, screenshot_location, is_current FROM ( \
+                        SELECT project_id, slug, screenshot_location, is_current, \
+                            ROW_NUMBER() OVER (PARTITION BY project_id ORDER BY priority, candidate_updated_at DESC, created_at DESC, id DESC) AS rn \
+                        FROM candidates \
+                    ) ranked_media WHERE rn = 1 \
                  ) \
                  SELECT latest_attempts.project_id, latest_attempts.latest_attempt_status, \
                     selected_media.slug, selected_media.screenshot_location, \
-                    COALESCE(selected_media.is_current, FALSE) AS is_current \
+                    COALESCE(selected_media.is_current, 0) AS is_current \
                  FROM latest_attempts \
-                 LEFT JOIN selected_media USING (project_id)"
+                 LEFT JOIN selected_media ON selected_media.project_id = latest_attempts.project_id"
             ),
             project_ids.iter().copied().map(Into::into),
         );

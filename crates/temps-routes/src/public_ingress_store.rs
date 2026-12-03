@@ -7,8 +7,7 @@
 
 use sea_orm::sea_query::{Expr, OnConflict};
 use sea_orm::{
-    ActiveValue::Set, ColumnTrait, ConnectionTrait, DatabaseConnection, DbErr, EntityTrait,
-    QueryFilter,
+    ActiveValue::Set, ColumnTrait, DatabaseConnection, DbErr, EntityTrait, QueryFilter,
 };
 use temps_core::tailnet::{ServeEntryReport, ServeOutcome, TailscaleReport};
 use temps_core::worker_ingress::ListenerReport;
@@ -133,9 +132,7 @@ impl<'a> PublicIngressStore<'a> {
 
     /// Ask the route table to send a fresh snapshot to every agent.
     pub async fn announce_change(&self) -> Result<(), DbErr> {
-        self.db
-            .execute_unprepared("SELECT pg_notify('route_table_changes', '')")
-            .await?;
+        temps_database::notify_channel("route_table_changes", "");
         Ok(())
     }
 

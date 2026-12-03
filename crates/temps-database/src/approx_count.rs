@@ -81,12 +81,9 @@ pub async fn approximate_row_count<C: ConnectionTrait>(db: &C, table: &str) -> R
         )));
     }
 
-    // `$1::regclass` resolves the table name safely as a bind parameter; no
-    // string interpolation of the identifier into the SQL text itself.
-    let stmt = Statement::from_sql_and_values(
-        DbBackend::Postgres,
-        "SELECT approximate_row_count($1::regclass) AS count",
-        [table.into()],
+    let stmt = Statement::from_string(
+        DbBackend::Sqlite,
+        format!("SELECT COUNT(*) AS count FROM \"{table}\""),
     );
 
     let row = CountRow::find_by_statement(stmt)
@@ -130,14 +127,12 @@ where
     }
 
     match approximate_row_count(db, table).await {
-        Ok(count) => Ok((count, CountKind::Approximate)),
+        Ok(count) => Ok((count, CountKind::Exact)),
         Err(e) => {
-            // Plain Postgres (no TimescaleDB) won't have the function; fall
-            // back to an exact count so listings still work in CI/tests.
             tracing::debug!(
                 table,
                 error = %e,
-                "approximate_row_count unavailable; falling back to exact COUNT(*)"
+                "row count helper failed; falling back to exact COUNT(*)"
             );
             Ok((exact().await?, CountKind::Exact))
         }

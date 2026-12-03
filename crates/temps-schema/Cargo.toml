@@ -5,7 +5,7 @@
 name = "temps-schema"
 version.workspace = true
 edition.workspace = true
-description = "Startup schema guard, migration runner and post-migration index and backfill maintenance"
+description = "Startup schema guard and embedded Turso migration runner"
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
@@ -15,17 +15,16 @@ homepage.workspace = true
 temps-core = { path = "../temps-core" }
 temps-database = { path = "../temps-database" }
 temps-migrations = { path = "../temps-migrations" }
-sea-orm = { workspace = true, features = ["runtime-tokio-native-tls", "sqlx-postgres"] }
+sea-orm = { workspace = true }
 sea-orm-migration = { workspace = true }
-sqlx = { workspace = true }
 tokio = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 
 [dev-dependencies]
 anyhow = { workspace = true }
-testcontainers = { workspace = true }
-tokio = { workspace = true, features = ["test-util"] }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["full"] }
 
 [lints]
 workspace = true

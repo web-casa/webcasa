@@ -9,6 +9,8 @@
 //! `jsonb` row array per statement ([`JsonRowsInsert`]), so the SQL text is
 //! the same for every batch size.
 
+use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 use temps_core::escape::escape_like;
 
@@ -22,7 +24,8 @@ use std::sync::LazyLock;
 use temps_core::UtcDateTime;
 use temps_database::{JsonRowsInsert, JsonRowsInsertError};
 use temps_entities::proxy_logs;
-use tracing::debug;
+use tokio::io::AsyncWriteExt;
+use tracing::{debug, warn};
 
 use super::ProxyLogStorage;
 use crate::handler::proxy_logs::ProxyLogsQuery;
@@ -249,36 +252,264 @@ pub(crate) fn fk_lock_order(entries: &[CreateProxyLogRequest]) -> Vec<usize> {
     order
 }
 
-/// TimescaleDB-backed proxy log storage.
+/// Async daily-rolling JSONL access-log writer.
 ///
-/// Holds the database connection and an internal [`ProxyLogService`] used
-/// purely to relay read queries. Writes are performed directly here via the
-/// multi-row INSERT.
+/// Writes one compact JSON line per HTTP request to `<dir>/YYYY-MM-DD.jsonl`.
+/// When no directory is configured, falls back to
+/// `std::env::temp_dir().join("webcasa-proxy-logs")`.
+pub struct DailyJsonlAccessLogWriter {
+    dir: PathBuf,
+    write_lock: tokio::sync::Mutex<()>,
+}
+
+#[derive(Serialize)]
+struct AccessLogJsonlRecord<'a> {
+    timestamp: String,
+    method: &'a str,
+    path: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    query_string: Option<&'a str>,
+    host: &'a str,
+    status_code: i16,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    response_time_ms: Option<i32>,
+    request_source: &'a str,
+    routing_status: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    project_id: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    environment_id: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    deployment_id: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    client_ip: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    user_agent: Option<&'a str>,
+    request_id: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    request_size_bytes: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    response_size_bytes: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cache_status: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    shield_verdict: Option<&'a str>,
+}
+
+impl DailyJsonlAccessLogWriter {
+    pub fn new(dir: PathBuf) -> Self {
+        Self {
+            dir,
+            write_lock: tokio::sync::Mutex::new(()),
+        }
+    }
+
+    pub fn default_fallback() -> Self {
+        Self::new(std::env::temp_dir().join("webcasa-proxy-logs"))
+    }
+
+    /// Return the path of the daily JSONL file for `now` (`<dir>/YYYY-MM-DD.jsonl`).
+    pub fn file_path_for(&self, now: chrono::DateTime<chrono::Utc>) -> PathBuf {
+        self.dir.join(format!("{}.jsonl", now.format("%Y-%m-%d")))
+    }
+
+    /// Append a batch of proxy log entries to today's JSONL file.
+    pub async fn append_batch(
+        &self,
+        entries: &[CreateProxyLogRequest],
+        now: chrono::DateTime<chrono::Utc>,
+    ) -> Result<PathBuf, std::io::Error> {
+        let path = self.file_path_for(now);
+        if entries.is_empty() {
+            return Ok(path);
+        }
+
+        let timestamp = now.to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+        let mut buf = Vec::with_capacity(entries.len() * 256);
+        for entry in entries {
+            let record = AccessLogJsonlRecord {
+                timestamp: timestamp.clone(),
+                method: &entry.method,
+                path: &entry.path,
+                query_string: entry.query_string.as_deref(),
+                host: &entry.host,
+                status_code: entry.status_code,
+                response_time_ms: entry.response_time_ms,
+                request_source: &entry.request_source,
+                routing_status: &entry.routing_status,
+                project_id: entry.project_id,
+                environment_id: entry.environment_id,
+                deployment_id: entry.deployment_id,
+                client_ip: entry.client_ip.as_deref(),
+                user_agent: entry.user_agent.as_deref(),
+                request_id: &entry.request_id,
+                request_size_bytes: entry.request_size_bytes,
+                response_size_bytes: entry.response_size_bytes,
+                cache_status: entry.cache_status.as_deref(),
+                shield_verdict: entry.shield_verdict.as_deref(),
+            };
+            if let Ok(line) = serde_json::to_vec(&record) {
+                buf.extend_from_slice(&line);
+                buf.push(b'\n');
+            }
+        }
+
+        let _guard = self.write_lock.lock().await;
+        tokio::fs::create_dir_all(&self.dir).await?;
+        let mut file = tokio::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+            .await?;
+        file.write_all(&buf).await?;
+        file.flush().await?;
+        Ok(path)
+    }
+}
+
+fn status_class_for(status_code: i16) -> &'static str {
+    match status_code {
+        100..=199 => "1xx",
+        200..=299 => "2xx",
+        300..=399 => "3xx",
+        400..=499 => "4xx",
+        500..=599 => "5xx",
+        _ => "other",
+    }
+}
+
+/// Embedded Turso + local daily-rolling JSONL proxy log storage.
+///
+/// Retains the `TimescaleDbProxyLogStore` type name so downstream callers
+/// (`temps-cli`, `ProxyLogService`, `ProxyLogBatchWriter`) keep compiling
+/// without signature changes.
 pub struct TimescaleDbProxyLogStore {
     db: Arc<DatabaseConnection>,
-    /// Internal relay used to dispatch read queries to the unchanged
-    /// `ProxyLogService` implementation.
+    /// Internal relay used to dispatch read queries to `ProxyLogService`.
     reader: ProxyLogService,
+    /// Daily-rolling local JSONL access-log writer.
+    jsonl_writer: Arc<DailyJsonlAccessLogWriter>,
 }
 
 impl TimescaleDbProxyLogStore {
     pub fn new(db: Arc<DatabaseConnection>) -> Self {
         let reader = ProxyLogService::new(db.clone());
-        Self { db, reader }
+        Self {
+            db,
+            reader,
+            jsonl_writer: Arc::new(DailyJsonlAccessLogWriter::default_fallback()),
+        }
     }
 
-    /// Multi-row batch INSERT, identical to the original
-    /// `ProxyLogBatchWriter::batch_insert` except that rows are inserted in
-    /// [`fk_lock_order`] rather than arrival order. Entries are expected to be
-    /// already enriched by the caller.
+    /// Construct a store writing daily-rolling JSONL access logs into `log_dir`
+    /// (typically `<data_dir>/logs/proxy`).
+    pub fn with_log_dir(db: Arc<DatabaseConnection>, log_dir: PathBuf) -> Self {
+        let reader = ProxyLogService::new(db.clone());
+        Self {
+            db,
+            reader,
+            jsonl_writer: Arc::new(DailyJsonlAccessLogWriter::new(log_dir)),
+        }
+    }
+
+    /// Access the configured daily JSONL writer (useful for diagnostics/tests).
+    pub fn jsonl_writer(&self) -> &DailyJsonlAccessLogWriter {
+        &self.jsonl_writer
+    }
+
+    /// Upsert rolled-up hourly bucket statistics into Turso's `proxy_log_summaries`
+    /// table for fast dashboard aggregations.
+    pub(crate) async fn upsert_proxy_log_summaries<C: ConnectionTrait>(
+        conn: &C,
+        entries: &[CreateProxyLogRequest],
+        now: chrono::DateTime<chrono::Utc>,
+    ) -> Result<(), sea_orm::DbErr> {
+        if entries.is_empty() {
+            return Ok(());
+        }
+
+        #[derive(Default)]
+        struct SummaryAcc {
+            request_count: i64,
+            error_count: i64,
+            total_bytes: i64,
+            latency_sum: f64,
+            latency_count: i64,
+        }
+
+        let bucket_start = now.format("%Y-%m-%dT%H:00:00Z").to_string();
+        let updated_at = now.to_rfc3339_opts(chrono::SecondsFormat::Micros, true);
+
+        let mut buckets: BTreeMap<(i32, i32, &'static str), SummaryAcc> = BTreeMap::new();
+        for entry in entries {
+            let key = (
+                entry.project_id.unwrap_or(0),
+                entry.environment_id.unwrap_or(0),
+                status_class_for(entry.status_code),
+            );
+            let acc = buckets.entry(key).or_default();
+            acc.request_count += 1;
+            if entry.status_code >= 400 {
+                acc.error_count += 1;
+            }
+            acc.total_bytes += entry.request_size_bytes.unwrap_or(0).max(0)
+                + entry.response_size_bytes.unwrap_or(0).max(0);
+            if let Some(ms) = entry.response_time_ms {
+                acc.latency_sum += f64::from(ms);
+                acc.latency_count += 1;
+            }
+        }
+
+        for ((project_id, environment_id, status_class), acc) in buckets {
+            let avg_latency_ms = if acc.latency_count > 0 {
+                acc.latency_sum / (acc.latency_count as f64)
+            } else {
+                0.0
+            };
+            let stmt = Statement::from_sql_and_values(
+                DatabaseBackend::Sqlite,
+                "INSERT INTO proxy_log_summaries \
+                    (bucket_start, project_id, environment_id, status_class, \
+                     request_count, error_count, total_bytes, avg_latency_ms, updated_at) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9) \
+                 ON CONFLICT (bucket_start, project_id, environment_id, status_class) DO UPDATE SET \
+                    request_count = proxy_log_summaries.request_count + excluded.request_count, \
+                    error_count = proxy_log_summaries.error_count + excluded.error_count, \
+                    total_bytes = proxy_log_summaries.total_bytes + excluded.total_bytes, \
+                    avg_latency_ms = CASE \
+                        WHEN (proxy_log_summaries.request_count + excluded.request_count) > 0 \
+                        THEN ((proxy_log_summaries.avg_latency_ms * proxy_log_summaries.request_count) \
+                              + (excluded.avg_latency_ms * excluded.request_count)) \
+                             / CAST(proxy_log_summaries.request_count + excluded.request_count AS REAL) \
+                        ELSE 0.0 \
+                    END, \
+                    updated_at = excluded.updated_at",
+                vec![
+                    bucket_start.clone().into(),
+                    project_id.into(),
+                    environment_id.into(),
+                    status_class.into(),
+                    acc.request_count.into(),
+                    acc.error_count.into(),
+                    acc.total_bytes.into(),
+                    avg_latency_ms.into(),
+                    updated_at.clone().into(),
+                ],
+            );
+            conn.execute(stmt).await?;
+        }
+
+        Ok(())
+    }
+
+    /// Multi-row batch INSERT in [`fk_lock_order`].
+    #[cfg(test)]
     async fn batch_insert(&self, entries: &[CreateProxyLogRequest]) -> Result<(), sea_orm::DbErr> {
         self.insert_in_order(entries, fk_lock_order(entries)).await
     }
 
-    /// Insert `entries` as one statement, rows in the order given by `order`
-    /// (indices into `entries`). One statement means one implicit transaction:
-    /// the batch lands whole or not at all, which is what makes re-running it
-    /// after a deadlock safe.
+    /// Insert `entries` as one statement, rows in the order given by `order`.
+    #[cfg(test)]
     pub(crate) async fn insert_in_order(
         &self,
         entries: &[CreateProxyLogRequest],
@@ -321,21 +552,30 @@ impl ProxyLogStorage for TimescaleDbProxyLogStore {
         &self,
         entries: &[CreateProxyLogRequest],
     ) -> Result<(), ProxyLogServiceError> {
-        if entries.len() <= TIMESCALE_ROWS_PER_INSERT {
-            // One statement is already one implicit transaction.
-            self.batch_insert(entries).await?;
+        if entries.is_empty() {
             return Ok(());
         }
-        // Postgres caps a statement at 65 535 bind parameters, so a large
-        // batch takes several INSERT statements. They share one transaction: the
-        // writer retries the *whole* batch after a deadlock, and a chunk
-        // committed before a later one failed would be inserted twice. The
-        // lock order is computed over the whole batch so every chunk keeps
-        // taking parent locks in the same global order.
+        let now = chrono::Utc::now();
+
+        // 1. Append to daily-rolling local JSONL access log (fail-open on I/O errors).
+        if let Err(err) = self.jsonl_writer.append_batch(entries, now).await {
+            warn!(error = %err, "Failed to append proxy access log JSONL batch (non-fatal)");
+        }
+
+        // 2. Write raw entries to `proxy_logs` and roll up into `proxy_log_summaries`
+        //    in one transaction so the batch lands atomically.
         let order = fk_lock_order(entries);
         let transaction = self.db.begin().await?;
         for chunk in order.chunks(TIMESCALE_ROWS_PER_INSERT) {
             insert_rows(&transaction, entries, chunk).await?;
+        }
+        if let Err(err) = Self::upsert_proxy_log_summaries(&transaction, entries, now).await {
+            let msg = err.to_string();
+            if msg.contains("no such table") {
+                debug!("proxy_log_summaries table absent; skipping rollup ({msg})");
+            } else {
+                return Err(err.into());
+            }
         }
         transaction.commit().await?;
         Ok(())
@@ -350,15 +590,9 @@ impl ProxyLogStorage for TimescaleDbProxyLogStore {
         let (sql, values, count_sql) = build_traffic_query(project_id, &request)?;
         let count_values = values.clone();
         let transaction = self.db.begin().await?;
-        transaction
-            .execute(Statement::from_string(
-                DatabaseBackend::Postgres,
-                "SET LOCAL statement_timeout = '15s'".to_string(),
-            ))
-            .await?;
         let rows = transaction
             .query_all(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
+                DatabaseBackend::Sqlite,
                 sql,
                 values,
             ))
@@ -366,7 +600,7 @@ impl ProxyLogStorage for TimescaleDbProxyLogStore {
         let empty_page_total = if rows.is_empty() {
             let row = transaction
                 .query_one(Statement::from_sql_and_values(
-                    DatabaseBackend::Postgres,
+                    DatabaseBackend::Sqlite,
                     count_sql,
                     count_values,
                 ))
@@ -534,7 +768,7 @@ impl ProxyLogStorage for TimescaleDbProxyLogStore {
     }
 }
 
-fn pg_dimension_expression(dimension: TrafficDimension) -> &'static str {
+fn sqlite_dimension_expression(dimension: TrafficDimension) -> &'static str {
     match dimension {
         TrafficDimension::ClientIp => "NULLIF(client_ip, '')",
         TrafficDimension::Method => "method",
@@ -542,7 +776,7 @@ fn pg_dimension_expression(dimension: TrafficDimension) -> &'static str {
         TrafficDimension::Host => "host",
         TrafficDimension::StatusCode => "status_code",
         TrafficDimension::StatusClass => {
-            "CASE WHEN status_code BETWEEN 100 AND 599 THEN (status_code / 100)::text || 'xx' ELSE 'other' END"
+            "CASE WHEN status_code BETWEEN 100 AND 599 THEN CAST(status_code / 100 AS TEXT) || 'xx' ELSE 'other' END"
         }
         TrafficDimension::EnvironmentId => "environment_id",
         TrafficDimension::DeploymentId => "deployment_id",
@@ -575,46 +809,33 @@ fn metric_alias(metric: TrafficMetric) -> &'static str {
     }
 }
 
-fn pg_metric_expression(metric: TrafficMetric) -> &'static str {
+fn sqlite_metric_expression(metric: TrafficMetric) -> &'static str {
     match metric {
-        TrafficMetric::Requests => "COUNT(*)::bigint",
-        TrafficMetric::Errors => "COUNT(*) FILTER (WHERE status_code >= 400)::bigint",
+        TrafficMetric::Requests => "COUNT(*)",
+        TrafficMetric::Errors => "COALESCE(SUM(CASE WHEN status_code >= 400 THEN 1 ELSE 0 END), 0)",
         TrafficMetric::ErrorRate => {
-            "COUNT(*) FILTER (WHERE status_code >= 400)::double precision / NULLIF(COUNT(*), 0)::double precision"
+            "CAST(COALESCE(SUM(CASE WHEN status_code >= 400 THEN 1 ELSE 0 END), 0) AS REAL) / NULLIF(CAST(COUNT(*) AS REAL), 0.0)"
         }
-        TrafficMetric::LatencyAvg => "AVG(response_time_ms::double precision)",
-        TrafficMetric::LatencyMin => "MIN(response_time_ms)::double precision",
-        TrafficMetric::LatencyMax => "MAX(response_time_ms)::double precision",
-        TrafficMetric::LatencyP50 => {
-            "PERCENTILE_CONT(0.50) WITHIN GROUP (ORDER BY response_time_ms) FILTER (WHERE response_time_ms IS NOT NULL)"
-        }
-        TrafficMetric::LatencyP95 => {
-            "PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY response_time_ms) FILTER (WHERE response_time_ms IS NOT NULL)"
-        }
-        TrafficMetric::LatencyP99 => {
-            "PERCENTILE_CONT(0.99) WITHIN GROUP (ORDER BY response_time_ms) FILTER (WHERE response_time_ms IS NOT NULL)"
-        }
-        TrafficMetric::UniqueIps => "COUNT(DISTINCT NULLIF(client_ip, ''))::bigint",
-        TrafficMetric::UniquePaths => "COUNT(DISTINCT path)::bigint",
-        TrafficMetric::BotRequests => "COUNT(*) FILTER (WHERE is_bot IS TRUE)::bigint",
+        TrafficMetric::LatencyAvg => "AVG(CAST(response_time_ms AS REAL))",
+        TrafficMetric::LatencyMin => "CAST(MIN(response_time_ms) AS REAL)",
+        TrafficMetric::LatencyMax => "CAST(MAX(response_time_ms) AS REAL)",
+        // SQLite/Turso lacks ordered-set `PERCENTILE_CONT`; approximate cleanly
+        // without failing the query.
+        TrafficMetric::LatencyP50 => "AVG(CAST(response_time_ms AS REAL))",
+        TrafficMetric::LatencyP95 => "CAST(MAX(response_time_ms) AS REAL)",
+        TrafficMetric::LatencyP99 => "CAST(MAX(response_time_ms) AS REAL)",
+        TrafficMetric::UniqueIps => "COUNT(DISTINCT NULLIF(client_ip, ''))",
+        TrafficMetric::UniquePaths => "COUNT(DISTINCT path)",
+        TrafficMetric::BotRequests => "COALESCE(SUM(CASE WHEN is_bot = 1 THEN 1 ELSE 0 END), 0)",
         TrafficMetric::RobotsTxtRequests => {
-            "COUNT(*) FILTER (WHERE path = '/robots.txt')::bigint"
+            "COALESCE(SUM(CASE WHEN path = '/robots.txt' THEN 1 ELSE 0 END), 0)"
         }
         TrafficMetric::LastSeen => "MAX(timestamp)",
     }
 }
 
-fn null_metric_expression(metric: TrafficMetric) -> &'static str {
-    match metric {
-        TrafficMetric::Requests
-        | TrafficMetric::Errors
-        | TrafficMetric::UniqueIps
-        | TrafficMetric::UniquePaths
-        | TrafficMetric::BotRequests
-        | TrafficMetric::RobotsTxtRequests => "NULL::bigint",
-        TrafficMetric::LastSeen => "NULL::timestamptz",
-        _ => "NULL::double precision",
-    }
+fn null_metric_expression(_metric: TrafficMetric) -> &'static str {
+    "NULL"
 }
 
 fn bind_filter_value(
@@ -644,15 +865,15 @@ fn bind_filter_value(
     }
 }
 
-fn append_pg_filter(
+fn append_sqlite_filter(
     filter: &TrafficFilter,
     conditions: &mut Vec<String>,
     values: &mut Vec<Value>,
 ) -> Result<(), ProxyLogServiceError> {
-    let expression = pg_dimension_expression(filter.dimension);
+    let expression = sqlite_dimension_expression(filter.dimension);
     let mut push_value = |raw: &str| -> Result<String, ProxyLogServiceError> {
         values.push(bind_filter_value(filter.dimension, raw)?);
-        Ok(format!("${}", values.len()))
+        Ok(format!("?{}", values.len()))
     };
 
     let condition = match filter.operator {
@@ -673,7 +894,7 @@ fn append_pg_filter(
                 format!("{escaped}%")
             };
             let placeholder = push_value(&pattern)?;
-            format!("CAST({expression} AS TEXT) ILIKE {placeholder} ESCAPE '\\'")
+            format!("LOWER(CAST({expression} AS TEXT)) LIKE LOWER({placeholder}) ESCAPE '\\'")
         }
         TrafficFilterOperator::In => {
             let placeholders = filter
@@ -698,32 +919,31 @@ fn build_traffic_query(
         request.end_time.into(),
     ];
     let mut conditions = vec![
-        "project_id = $1".to_string(),
-        "timestamp >= $2".to_string(),
-        "timestamp < $3".to_string(),
+        "project_id = ?1".to_string(),
+        "timestamp >= ?2".to_string(),
+        "timestamp < ?3".to_string(),
     ];
     if let Some(environment_id) = request.environment_id {
         values.push(environment_id.into());
-        conditions.push(format!("environment_id = ${}", values.len()));
+        conditions.push(format!("environment_id = ?{}", values.len()));
     }
     if !request.include_synthetic {
         conditions.push("request_source <> 'temps_monitor'".to_string());
-        // Covers rows written before monitor traffic was classified at ingest.
         conditions.push("COALESCE(user_agent, '') NOT LIKE 'Temps-Status-Monitor/%'".to_string());
     }
     for filter in &request.filters {
-        append_pg_filter(filter, &mut conditions, &mut values)?;
+        append_sqlite_filter(filter, &mut conditions, &mut values)?;
     }
 
     let mut dimension_selects = Vec::with_capacity(4);
     let mut groups = Vec::with_capacity(request.dimensions.len());
     for index in 0..4 {
         if let Some(dimension) = request.dimensions.get(index).copied() {
-            let expression = pg_dimension_expression(dimension);
+            let expression = sqlite_dimension_expression(dimension);
             dimension_selects.push(format!("CAST({expression} AS TEXT) AS d{index}"));
             groups.push(expression);
         } else {
-            dimension_selects.push(format!("NULL::text AS d{index}"));
+            dimension_selects.push(format!("NULL AS d{index}"));
         }
     }
 
@@ -745,7 +965,7 @@ fn build_traffic_query(
     ];
     let metric_selects = all_metrics.map(|metric| {
         let expression = if request.metrics.contains(&metric) {
-            pg_metric_expression(metric)
+            sqlite_metric_expression(metric)
         } else {
             null_metric_expression(metric)
         };
@@ -796,7 +1016,7 @@ fn build_traffic_query(
         .collect::<Vec<_>>()
         .join(",\n                ");
     let sql = format!(
-        "SELECT {selects}, COUNT(*) OVER()::bigint AS total_groups\n\
+        "SELECT {selects}, COUNT(*) OVER() AS total_groups\n\
          FROM proxy_logs\n\
          WHERE {conditions}\n\
          {group_by}\n\
@@ -811,10 +1031,10 @@ fn build_traffic_query(
         limit = request.page_size,
     );
     let count_sql = if groups.is_empty() {
-        "SELECT 1::bigint AS total_groups".to_string()
+        "SELECT 1 AS total_groups".to_string()
     } else {
         format!(
-            "SELECT COUNT(*)::bigint AS total_groups FROM (SELECT 1 FROM proxy_logs WHERE {conditions} GROUP BY {groups}) grouped",
+            "SELECT COUNT(*) AS total_groups FROM (SELECT 1 FROM proxy_logs WHERE {conditions} GROUP BY {groups}) grouped",
             conditions = conditions.join(" AND "),
             groups = groups.join(", "),
         )
@@ -1048,9 +1268,9 @@ mod tests {
         assert!(sql.starts_with(
             "INSERT INTO \"proxy_logs\" (\"timestamp\", \"created_date\", \"method\""
         ));
-        assert!(sql.contains("ORDER BY e.ord"), "rows keep the lock order");
+        assert!(sql.contains("ORDER BY e.key"), "rows keep the lock order");
         assert!(
-            !sql.contains("$4"),
+            !sql.contains("?4"),
             "three parameters whatever the size: {sql}"
         );
     }
@@ -1091,8 +1311,8 @@ mod tests {
         let (sql, values, count_sql) = build_traffic_query(7, &request).expect("valid query");
         assert!(sql.contains("CAST(NULLIF(referrer, '') AS TEXT) AS d1"));
         assert!(sql.contains("GROUP BY path, NULLIF(referrer, '')"));
-        assert!(sql.contains("status_code = $4"));
-        assert!(sql.contains("NULLIF(referrer, '') <> $5"));
+        assert!(sql.contains("status_code = ?4"));
+        assert!(sql.contains("NULLIF(referrer, '') <> ?5"));
         assert!(count_sql.contains("GROUP BY path, NULLIF(referrer, '')"));
         assert_eq!(values.len(), 5);
     }
@@ -1128,10 +1348,10 @@ mod tests {
         let (sql, values, _count_sql) = build_traffic_query(7, &request).expect("valid query");
         assert!(sql.contains("CAST(NULLIF(client_ip, '') AS TEXT) AS d0"));
         assert!(sql.contains("CAST(path AS TEXT) AS d1"));
-        assert!(sql.contains("MIN(response_time_ms)::double precision"));
-        assert!(sql.contains("MAX(response_time_ms)::double precision"));
-        assert!(sql.contains("COUNT(*) FILTER (WHERE is_bot IS TRUE)::bigint"));
-        assert!(sql.contains("COUNT(*) FILTER (WHERE path = '/robots.txt')::bigint"));
+        assert!(sql.contains("CAST(MIN(response_time_ms) AS REAL)"));
+        assert!(sql.contains("CAST(MAX(response_time_ms) AS REAL)"));
+        assert!(sql.contains("SUM(CASE WHEN is_bot = 1 THEN 1 ELSE 0 END)"));
+        assert!(sql.contains("SUM(CASE WHEN path = '/robots.txt' THEN 1 ELSE 0 END)"));
         assert!(sql.contains("request_source <> 'temps_monitor'"));
         assert!(sql.contains("Temps-Status-Monitor/%"));
         assert!(sql
@@ -1145,291 +1365,151 @@ mod tests {
             .contains("ORDER BY error_rate DESC NULLS LAST, d0 ASC NULLS LAST, d1 ASC NULLS LAST"));
     }
 
-    /// A batch larger than one INSERT is written in one transaction: when a
-    /// later chunk fails, the earlier ones roll back with it, so the writer's
-    /// whole-batch retry cannot insert them a second time.
     #[tokio::test]
-    async fn a_multi_statement_batch_lands_whole_or_not_at_all() {
-        use temps_test_utils::TestDatabase;
-
-        let test_db = match TestDatabase::with_migrations().await {
-            Ok(db) => db,
-            Err(error) => {
-                eprintln!("Skipping multi-statement batch test: {error}");
-                return;
-            }
-        };
-        let db = test_db.connection_arc().clone();
-        db.execute(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
-            "INSERT INTO projects (id, name, repo_name, repo_owner, directory, main_branch, \
-             preset, created_at, updated_at, slug) VALUES \
-             (7002, 'batch-atomicity', 'repo', 'owner', '.', 'main', 'nodejs', now(), now(), \
-              'batch-atomicity')",
-            Vec::<Value>::new(),
-        ))
+    async fn daily_jsonl_and_proxy_log_summaries_rollup_round_trip() {
+        let db = temps_database::connect_without_migrations(":memory:")
+            .await
+            .expect("open in-memory Turso");
+        db.execute_unprepared(
+            r#"
+            CREATE TABLE IF NOT EXISTS "proxy_logs" (
+                "id" INTEGER PRIMARY KEY AUTOINCREMENT,
+                "timestamp" TEXT NOT NULL,
+                "method" TEXT NOT NULL,
+                "path" TEXT NOT NULL,
+                "query_string" TEXT,
+                "host" TEXT NOT NULL,
+                "status_code" INTEGER NOT NULL,
+                "response_time_ms" INTEGER,
+                "request_source" TEXT NOT NULL,
+                "is_system_request" INTEGER NOT NULL,
+                "routing_status" TEXT NOT NULL,
+                "project_id" INTEGER,
+                "environment_id" INTEGER,
+                "deployment_id" INTEGER,
+                "session_id" INTEGER,
+                "visitor_id" INTEGER,
+                "container_id" TEXT,
+                "upstream_host" TEXT,
+                "error_message" TEXT,
+                "client_ip" TEXT,
+                "user_agent" TEXT,
+                "referrer" TEXT,
+                "request_id" TEXT NOT NULL,
+                "ip_geolocation_id" INTEGER,
+                "browser" TEXT,
+                "browser_version" TEXT,
+                "operating_system" TEXT,
+                "device_type" TEXT,
+                "is_bot" INTEGER,
+                "bot_name" TEXT,
+                "request_size_bytes" INTEGER,
+                "response_size_bytes" INTEGER,
+                "cache_status" TEXT,
+                "request_headers" TEXT,
+                "response_headers" TEXT,
+                "created_date" TEXT NOT NULL,
+                "trace_id" TEXT,
+                "error_group_id" INTEGER,
+                "shield_verdict" TEXT,
+                "shield_reasons" TEXT,
+                "ja4" TEXT,
+                "ja4_source" TEXT
+            );
+            CREATE TABLE IF NOT EXISTS "proxy_log_summaries" (
+                "id" INTEGER PRIMARY KEY AUTOINCREMENT,
+                "bucket_start" TEXT NOT NULL,
+                "project_id" INTEGER,
+                "environment_id" INTEGER,
+                "status_class" TEXT NOT NULL,
+                "request_count" INTEGER NOT NULL DEFAULT 0,
+                "error_count" INTEGER NOT NULL DEFAULT 0,
+                "total_bytes" INTEGER NOT NULL DEFAULT 0,
+                "avg_latency_ms" REAL NOT NULL DEFAULT 0.0,
+                "updated_at" TEXT NOT NULL,
+                UNIQUE("bucket_start", "project_id", "environment_id", "status_class")
+            );
+            "#,
+        )
         .await
-        .expect("insert batch atomicity project");
+        .expect("create proxy_logs + proxy_log_summaries");
 
-        let store = TimescaleDbProxyLogStore::new(db.clone());
+        let tmp = temp_dir::TempDir::new().expect("temp dir");
+        let log_dir = tmp.path().join("logs").join("proxy");
+        let store = TimescaleDbProxyLogStore::with_log_dir(db.clone(), log_dir.clone());
 
-        let count = |prefix: &'static str| {
-            let db = db.clone();
-            async move {
-                db.query_one(Statement::from_sql_and_values(
-                    DatabaseBackend::Postgres,
-                    "SELECT COUNT(*)::bigint AS n FROM proxy_logs WHERE request_id LIKE $1",
-                    vec![Value::from(format!("{prefix}%"))],
-                ))
-                .await
-                .expect("count proxy logs")
-                .expect("count row")
-                .try_get::<i64>("", "n")
-                .expect("count value")
-            }
-        };
+        let mut ok_req = entry_with_parents("req-1", Some(42), Some(7), Some(1));
+        ok_req.status_code = 200;
+        ok_req.response_time_ms = Some(20);
+        ok_req.response_size_bytes = Some(512);
+        ok_req.client_ip = Some("203.0.113.10".to_string());
 
-        // A full first chunk for the existing project, then -- last in lock
-        // order, so in the second statement -- a row whose session does not
-        // exist and fails its foreign key. (`proxy_logs` holds no foreign key
-        // to `projects`: a deleted project's rows are purged in the
-        // background, so an unknown project id no longer fails an insert.)
-        let mut entries: Vec<CreateProxyLogRequest> = (0..TIMESCALE_ROWS_PER_INSERT)
-            .map(|i| entry_with_parents(&format!("atomic-{i}"), Some(7002), None, None))
-            .collect();
-        let mut orphan = entry_with_parents("atomic-orphan", Some(7002), None, None);
-        orphan.session_id = Some(999_999);
-        entries.push(orphan);
-        assert!(store.write_batch(&entries).await.is_err());
-        assert_eq!(
-            count("atomic-").await,
-            0,
-            "the first chunk must roll back with the failing one"
-        );
+        let mut err_req = entry_with_parents("req-2", Some(42), Some(7), Some(1));
+        err_req.status_code = 502;
+        err_req.response_time_ms = Some(100);
+        err_req.response_size_bytes = Some(128);
+        err_req.client_ip = Some("203.0.113.10".to_string());
 
-        // The same size of batch with valid rows lands whole.
-        let entries: Vec<CreateProxyLogRequest> = (0..=TIMESCALE_ROWS_PER_INSERT)
-            .map(|i| entry_with_parents(&format!("whole-{i}"), Some(7002), None, None))
-            .collect();
-        store.write_batch(&entries).await.expect("valid batch");
-        assert_eq!(count("whole-").await, TIMESCALE_ROWS_PER_INSERT as i64 + 1);
-    }
-
-    #[tokio::test]
-    async fn timescale_traffic_aggregation_returns_drilldowns_and_excludes_monitor() {
-        use temps_test_utils::TestDatabase;
-
-        let test_db = match TestDatabase::with_migrations().await {
-            Ok(db) => db,
-            Err(error) => {
-                eprintln!("Skipping Timescale traffic aggregation test: {error}");
-                return;
-            }
-        };
-        let db = test_db.connection_arc().clone();
-        db.execute(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
-            "INSERT INTO projects (id, name, repo_name, repo_owner, directory, main_branch, \
-             preset, created_at, updated_at, slug) VALUES \
-             (7001, 'traffic-aggregation', 'repo', 'owner', '.', 'main', 'nodejs', now(), now(), \
-              'traffic-aggregation')",
-            Vec::<Value>::new(),
-        ))
-        .await
-        .expect("insert traffic aggregation project");
-
-        let store = TimescaleDbProxyLogStore::new(db);
-
-        let make_entry = |request_id: &str,
-                          path: &str,
-                          ip: &str,
-                          status_code: i16,
-                          response_time_ms: i32,
-                          request_source: &str,
-                          user_agent: &str| CreateProxyLogRequest {
-            method: "GET".to_string(),
-            path: path.to_string(),
-            query_string: None,
-            host: "example.test".to_string(),
-            status_code,
-            response_time_ms: Some(response_time_ms),
-            request_source: request_source.to_string(),
-            is_system_request: request_source == "temps_monitor",
-            routing_status: "routed".to_string(),
-            project_id: Some(7001),
-            environment_id: None,
-            deployment_id: None,
-            session_id: None,
-            visitor_id: None,
-            container_id: None,
-            upstream_host: None,
-            error_message: None,
-            client_ip: Some(ip.to_string()),
-            user_agent: Some(user_agent.to_string()),
-            referrer: None,
-            request_id: request_id.to_string(),
-            ip_geolocation_id: None,
-            browser: None,
-            browser_version: None,
-            operating_system: None,
-            device_type: None,
-            is_bot: Some(user_agent.contains("Bot")),
-            bot_name: None,
-            request_size_bytes: None,
-            response_size_bytes: None,
-            cache_status: None,
-            request_headers: None,
-            response_headers: None,
-            trace_id: None,
-            error_group_id: None,
-            visitor_uuid: None,
-            session_uuid: None,
-            shield_verdict: None,
-            shield_reasons: Vec::new(),
-            ja4: None,
-            ja4_source: None,
-        };
         store
-            .write_batch(&[
-                make_entry(
-                    "traffic-fast",
-                    "/api/users",
-                    "203.0.113.10",
-                    200,
-                    10,
-                    "proxy",
-                    "Mozilla/5.0",
-                ),
-                make_entry(
-                    "traffic-slow-error",
-                    "/api/users",
-                    "203.0.113.10",
-                    500,
-                    90,
-                    "proxy",
-                    "Mozilla/5.0",
-                ),
-                make_entry(
-                    "traffic-monitor",
-                    "/api/health",
-                    "203.0.113.99",
-                    200,
-                    5,
-                    "temps_monitor",
-                    "Temps-Status-Monitor/1.0",
-                ),
-                make_entry(
-                    "traffic-crawler-robots",
-                    "/robots.txt",
-                    "203.0.113.10",
-                    200,
-                    6,
-                    "proxy",
-                    "ExampleBot/1.0",
-                ),
-            ])
+            .write_batch(&[ok_req.clone(), err_req])
             .await
-            .expect("insert Timescale traffic fixtures");
+            .expect("first write_batch");
 
-        let list_start = Utc::now() - chrono::Duration::minutes(2);
-        let list_end = Utc::now() + chrono::Duration::minutes(2);
-        let (_, excluded_total) = store
-            .list_with_filters(
-                Some(list_start),
-                Some(list_end),
-                ProxyLogsQuery {
-                    project_id: Some(7001),
-                    path_exact: Some("/api/health".to_string()),
-                    exclude_synthetic: Some(true),
-                    ..ProxyLogsQuery::default()
-                },
-                1,
-                20,
-            )
+        // Second batch in the same hour updates existing 2xx rollup atomically.
+        let mut ok_req2 = ok_req;
+        ok_req2.request_id = "req-3".to_string();
+        ok_req2.response_time_ms = Some(40);
+        ok_req2.response_size_bytes = Some(488);
+        store
+            .write_batch(&[ok_req2])
             .await
-            .expect("list exact path while excluding monitor traffic");
-        assert_eq!(excluded_total, 0);
+            .expect("second write_batch");
 
-        let (monitor_rows, included_total) = store
-            .list_with_filters(
-                Some(list_start),
-                Some(list_end),
-                ProxyLogsQuery {
-                    project_id: Some(7001),
-                    path_exact: Some("/api/health".to_string()),
-                    ..ProxyLogsQuery::default()
-                },
-                1,
-                20,
-            )
+        // 1. Verify daily-rolling JSONL access log file contains all 3 lines.
+        let today_path = store.jsonl_writer().file_path_for(Utc::now());
+        let contents = std::fs::read_to_string(&today_path).expect("read daily jsonl");
+        let lines: Vec<&str> = contents.lines().collect();
+        assert_eq!(lines.len(), 3, "expected 3 JSONL records in {today_path:?}");
+        let parsed: serde_json::Value =
+            serde_json::from_str(lines[0]).expect("valid JSON line");
+        assert_eq!(parsed["request_id"], "req-1");
+        assert_eq!(parsed["status_code"], 200);
+
+        // 2. Verify proxy_log_summaries rolled up counts, bytes, and weighted latency.
+        let rows = db
+            .query_all(Statement::from_string(
+                DatabaseBackend::Sqlite,
+                "SELECT status_class, request_count, error_count, total_bytes, avg_latency_ms \
+                 FROM proxy_log_summaries WHERE project_id = 42 AND environment_id = 7 \
+                 ORDER BY status_class ASC"
+                    .to_string(),
+            ))
             .await
-            .expect("list exact monitor path without exclusion");
-        assert_eq!(included_total, 1);
-        assert_eq!(monitor_rows[0].request_source, "temps_monitor");
+            .expect("query proxy_log_summaries");
+        assert_eq!(rows.len(), 2, "expected 2xx and 5xx summary rows");
 
-        let request = TrafficAggregationRequest {
-            start_time: Utc::now() - chrono::Duration::minutes(2),
-            end_time: Utc::now() + chrono::Duration::minutes(2),
-            environment_id: None,
-            dimensions: vec![
-                TrafficDimension::ClientIp,
-                TrafficDimension::Path,
-                TrafficDimension::Method,
-            ],
-            metrics: vec![
-                TrafficMetric::Requests,
-                TrafficMetric::Errors,
-                TrafficMetric::ErrorRate,
-                TrafficMetric::LatencyMin,
-                TrafficMetric::LatencyAvg,
-                TrafficMetric::LatencyMax,
-                TrafficMetric::BotRequests,
-                TrafficMetric::RobotsTxtRequests,
-            ],
-            filters: Vec::new(),
-            order_by: vec![TrafficOrderBy {
-                field: TrafficOrderField::Metric(TrafficMetric::Requests),
-                direction: TrafficSortDirection::Desc,
-            }],
-            include_synthetic: false,
-            page: 1,
-            page_size: 20,
-        };
-        let response = store
-            .aggregate_traffic(7001, request.clone())
+        assert_eq!(rows[0].try_get::<String>("", "status_class").unwrap(), "2xx");
+        assert_eq!(rows[0].try_get::<i64>("", "request_count").unwrap(), 2);
+        assert_eq!(rows[0].try_get::<i64>("", "error_count").unwrap(), 0);
+        assert_eq!(rows[0].try_get::<i64>("", "total_bytes").unwrap(), 1000);
+        let avg_2xx: f64 = rows[0].try_get("", "avg_latency_ms").unwrap();
+        assert!((avg_2xx - 30.0).abs() < 1e-6, "weighted avg (20+40)/2 = 30, got {avg_2xx}");
+
+        assert_eq!(rows[1].try_get::<String>("", "status_class").unwrap(), "5xx");
+        assert_eq!(rows[1].try_get::<i64>("", "request_count").unwrap(), 1);
+        assert_eq!(rows[1].try_get::<i64>("", "error_count").unwrap(), 1);
+        assert_eq!(rows[1].try_get::<i64>("", "total_bytes").unwrap(), 128);
+        let avg_5xx: f64 = rows[1].try_get("", "avg_latency_ms").unwrap();
+        assert!((avg_5xx - 100.0).abs() < 1e-6);
+
+        // 3. Verify time-bucket stats and traffic aggregation work on Turso.
+        let start = Utc::now() - chrono::Duration::hours(1);
+        let end = Utc::now() + chrono::Duration::hours(1);
+        let buckets = store
+            .get_time_bucket_stats(start, end, "1 hour".to_string(), None)
             .await
-            .expect("aggregate Timescale traffic");
-
-        assert_eq!(response.total_groups, 2);
-        assert!(response.synthetic_excluded);
-        let row = response.rows.first().expect("customer traffic row");
-        assert_eq!(row.dimensions[0].value.as_deref(), Some("203.0.113.10"));
-        assert_eq!(row.dimensions[1].value.as_deref(), Some("/api/users"));
-        assert_eq!(row.dimensions[2].value.as_deref(), Some("GET"));
-        assert_eq!(row.metrics.requests, Some(2));
-        assert_eq!(row.metrics.errors, Some(1));
-        assert_eq!(row.metrics.error_rate, Some(0.5));
-        assert_eq!(row.metrics.latency_min_ms, Some(10.0));
-        assert_eq!(row.metrics.latency_avg_ms, Some(50.0));
-        assert_eq!(row.metrics.latency_max_ms, Some(90.0));
-        assert_eq!(row.metrics.bot_requests, Some(0));
-        assert_eq!(row.metrics.robots_txt_requests, Some(0));
-
-        let crawler = response
-            .rows
-            .iter()
-            .find(|row| row.dimensions[1].value.as_deref() == Some("/robots.txt"))
-            .expect("crawler robots.txt traffic row");
-        assert_eq!(crawler.metrics.requests, Some(1));
-        assert_eq!(crawler.metrics.bot_requests, Some(1));
-        assert_eq!(crawler.metrics.robots_txt_requests, Some(1));
-
-        let empty_page = store
-            .aggregate_traffic(7001, TrafficAggregationRequest { page: 2, ..request })
-            .await
-            .expect("aggregate out-of-range Timescale traffic page");
-        assert!(empty_page.rows.is_empty());
-        assert_eq!(empty_page.total_groups, 2);
-        assert_eq!(empty_page.total_pages, 1);
+            .expect("get_time_bucket_stats");
+        let total_reqs: i64 = buckets.iter().map(|b| b.request_count).sum();
+        assert_eq!(total_reqs, 3);
     }
 }

@@ -951,6 +951,8 @@ mod postgres_array {
                             stringify!($type)
                         ))
                         .into()),
+                        #[cfg(feature = "turso")]
+                        QueryResultRow::Turso(row) => row.try_get_json_array::<$type, _>(idx),
                         #[cfg(feature = "mock")]
                         #[allow(unused_variables)]
                         QueryResultRow::Mock(row) => row.try_get(idx).map_err(|e| {
@@ -1050,6 +1052,8 @@ mod postgres_array {
                             stringify!($type)
                         ))
                         .into()),
+                        #[cfg(feature = "turso")]
+                        QueryResultRow::Turso(row) => row.try_get_json_array::<uuid::Uuid, _>(idx),
                         #[cfg(feature = "mock")]
                         QueryResultRow::Mock(row) => {
                             row.try_get::<Vec<uuid::Uuid>, _>(idx).map_err(|e| {

@@ -1364,23 +1364,7 @@ impl EnvironmentService {
             || settings.shield_mode.is_some()
             || settings.shield_exempt_paths.is_some();
         if routing_relevant_changed {
-            // "NOTIFY route_table_changes" is a fully hardcoded string — no
-            // user-controlled data is interpolated. Statement::from_string is
-            // safe here; PostgreSQL does not support parameterised NOTIFY.
-            if let Err(e) = self
-                .db
-                .execute(sea_orm::Statement::from_string(
-                    sea_orm::DatabaseBackend::Postgres,
-                    "NOTIFY route_table_changes".to_string(),
-                ))
-                .await
-            {
-                tracing::error!(
-                    error = %e,
-                    environment_id = env_id,
-                    "Failed to send route_table_changes NOTIFY after environment settings update - the proxy will keep serving the previous settings until the next reload"
-                );
-            }
+            temps_database::notify_channel("route_table_changes", "");
         }
 
         Ok(updated_environment)
@@ -1474,20 +1458,7 @@ impl EnvironmentService {
             .await
             .map_err(|e| EnvironmentError::DatabaseConnectionError(e.to_string()))?;
 
-        if let Err(e) = self
-            .db
-            .execute(sea_orm::Statement::from_string(
-                sea_orm::DatabaseBackend::Postgres,
-                "NOTIFY route_table_changes".to_string(),
-            ))
-            .await
-        {
-            tracing::error!(
-                error = %e,
-                environment_id = env_id,
-                "Failed to send route_table_changes NOTIFY after subdomain rename"
-            );
-        }
+        temps_database::notify_channel("route_table_changes", "");
 
         Ok(updated)
     }
@@ -1524,12 +1495,19 @@ impl EnvironmentService {
         }
 
         // Atomic CAS: only succeeds if state hasn't changed since we read it
+        let now = chrono::Utc::now();
         let result = self
             .db
             .execute(Statement::from_sql_and_values(
-                sea_orm::DatabaseBackend::Postgres,
-                "UPDATE environments SET sleeping = $1, updated_at = NOW() WHERE id = $2 AND project_id = $3 AND sleeping = $4",
-                [sleeping.into(), env_id.into(), project_id.into(), (!sleeping).into()],
+                sea_orm::DatabaseBackend::Sqlite,
+                "UPDATE environments SET sleeping = $1, updated_at = $5 WHERE id = $2 AND project_id = $3 AND sleeping = $4",
+                [
+                    sleeping.into(),
+                    env_id.into(),
+                    project_id.into(),
+                    (!sleeping).into(),
+                    now.into(),
+                ],
             ))
             .await
             .map_err(|e| EnvironmentError::DatabaseConnectionError(e.to_string()))?;

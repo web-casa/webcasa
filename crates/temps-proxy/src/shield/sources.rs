@@ -206,8 +206,8 @@ impl ShieldSources {
         for feed in self.feeds {
             self.db
                 .execute(Statement::from_sql_and_values(
-                    DatabaseBackend::Postgres,
-                    "INSERT INTO shield_sources (name, enabled) VALUES ($1, $2) \
+                    DatabaseBackend::Sqlite,
+                    "INSERT INTO shield_sources (name, enabled) VALUES (?1, ?2) \
                      ON CONFLICT (name) DO NOTHING",
                     [feed.name.into(), feed.enabled_by_default.into()],
                 ))
@@ -275,13 +275,14 @@ impl ShieldSources {
         let body = list.encode()?;
         // `updated_at` moves only when the networks did: it is what tells
         // the compiler a new revision is needed.
+        let fetched_at = Utc::now();
         self.db
             .execute(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
-                "UPDATE shield_sources SET etags = $2, last_fetched_at = now(), \
-                 last_error = NULL, published_at = $3, entries = $4, sha256 = $5, list = $6, \
-                 updated_at = CASE WHEN $7 THEN clock_timestamp() ELSE updated_at END \
-                 WHERE name = $1",
+                DatabaseBackend::Sqlite,
+                "UPDATE shield_sources SET etags = ?2, last_fetched_at = ?8, \
+                 last_error = NULL, published_at = ?3, entries = ?4, sha256 = ?5, list = ?6, \
+                 updated_at = CASE WHEN ?7 THEN ?8 ELSE updated_at END \
+                 WHERE name = ?1",
                 [
                     feed.name.into(),
                     serde_json::Value::Object(etags).into(),
@@ -290,6 +291,7 @@ impl ShieldSources {
                     digest.into(),
                     body.into(),
                     changed.into(),
+                    fetched_at.into(),
                 ],
             ))
             .await?;
@@ -303,16 +305,19 @@ impl ShieldSources {
     /// Stamp the attempt if the source is enabled and due. The row update is
     /// atomic, so of several planes only one gets the row back.
     async fn claim(&self, feed: &Feed) -> Result<Option<Claim>, SourceError> {
+        let now = Utc::now();
+        let due_before = now
+            - chrono::Duration::from_std(FETCH_INTERVAL).unwrap_or(chrono::Duration::hours(6));
         let row = self
             .db
             .query_one(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
-                "UPDATE shield_sources SET last_attempt_at = now() \
-                 WHERE name = $1 AND enabled \
+                DatabaseBackend::Sqlite,
+                "UPDATE shield_sources SET last_attempt_at = ?2 \
+                 WHERE name = ?1 AND enabled = 1 \
                  AND (last_attempt_at IS NULL \
-                      OR last_attempt_at < now() - make_interval(secs => $2)) \
+                      OR last_attempt_at < ?3) \
                  RETURNING etags, sha256, list",
-                [feed.name.into(), (FETCH_INTERVAL.as_secs() as f64).into()],
+                [feed.name.into(), now.into(), due_before.into()],
             ))
             .await?;
         let Some(row) = row else {
@@ -403,26 +408,33 @@ impl ShieldSources {
             Some(_) | None => None,
         };
         let published_at = chrono::DateTime::from_timestamp(now, 0);
+        let fetched_at = Utc::now();
         self.db
             .execute(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
-                "UPDATE shield_sources SET last_fetched_at = now(), last_error = NULL, \
-                 list = COALESCE($2, list), \
-                 published_at = CASE WHEN $2 IS NULL THEN published_at ELSE $3 END \
-                 WHERE name = $1",
-                [feed.name.into(), redated.into(), published_at.into()],
+                DatabaseBackend::Sqlite,
+                "UPDATE shield_sources SET last_fetched_at = ?4, last_error = NULL, \
+                 list = COALESCE(?2, list), \
+                 published_at = CASE WHEN ?2 IS NULL THEN published_at ELSE ?3 END \
+                 WHERE name = ?1",
+                [
+                    feed.name.into(),
+                    redated.into(),
+                    published_at.into(),
+                    fetched_at.into(),
+                ],
             ))
             .await?;
         Ok(())
     }
 
     async fn forget_stored(&self, feed: &Feed) -> Result<(), DbErr> {
+        let now = Utc::now();
         self.db
             .execute(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
-                "UPDATE shield_sources SET etags = '{}'::jsonb, sha256 = NULL, list = NULL, \
-                 entries = 0, updated_at = clock_timestamp() WHERE name = $1",
-                [feed.name.into()],
+                DatabaseBackend::Sqlite,
+                "UPDATE shield_sources SET etags = '{}', sha256 = NULL, list = NULL, \
+                 entries = 0, updated_at = ?2 WHERE name = ?1",
+                [feed.name.into(), now.into()],
             ))
             .await?;
         Ok(())
@@ -431,8 +443,8 @@ impl ShieldSources {
     async fn record_error(&self, feed: &Feed, error: &SourceError) -> Result<(), DbErr> {
         self.db
             .execute(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
-                "UPDATE shield_sources SET last_error = $2 WHERE name = $1",
+                DatabaseBackend::Sqlite,
+                "UPDATE shield_sources SET last_error = ?2 WHERE name = ?1",
                 [feed.name.into(), error.to_string().into()],
             ))
             .await?;
@@ -460,20 +472,10 @@ impl ShieldSources {
         &self,
         include_observed: bool,
     ) -> Result<Option<i64>, SourceError> {
-        let txn = self.db.begin().await?;
-        let locked = txn
-            .query_one(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
-                "SELECT pg_try_advisory_xact_lock(hashtext($1)) AS acquired",
-                [COMPILE_LOCK.into()],
-            ))
-            .await?
-            .map(|row| row.try_get::<bool>("", "acquired"))
-            .transpose()?
-            .unwrap_or(false);
-        if !locked {
+        let Some(_lock_guard) = temps_database::try_acquire_named_lock(COMPILE_LOCK) else {
             return Ok(None);
-        }
+        };
+        let txn = self.db.begin().await?;
         // Read the sources and the newest snapshot in one statement each;
         // the snapshot records the newest source change it was built from,
         // so a change that commits while this runs is seen by the next pass.
@@ -527,9 +529,8 @@ impl ShieldSources {
 
         let revision: i64 = txn
             .query_one(Statement::from_string(
-                DatabaseBackend::Postgres,
-                "SELECT nextval(pg_get_serial_sequence('shield_snapshots', 'revision')) \
-                 AS revision",
+                DatabaseBackend::Sqlite,
+                "SELECT COALESCE(MAX(revision), 0) + 1 AS revision FROM shield_snapshots",
             ))
             .await?
             .map(|row| row.try_get::<i64>("", "revision"))
@@ -547,9 +548,9 @@ impl ShieldSources {
         let body = snapshot.encode()?;
         let sha256 = hex::encode(Sha256::digest(&body));
         txn.execute(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
+            DatabaseBackend::Sqlite,
             "INSERT INTO shield_snapshots (revision, sha256, body, sources_updated_at) \
-             VALUES ($1, $2, $3, $4)",
+             VALUES (?1, ?2, ?3, ?4)",
             [
                 revision.into(),
                 sha256.clone().into(),
@@ -559,9 +560,9 @@ impl ShieldSources {
         ))
         .await?;
         txn.execute(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
+            DatabaseBackend::Sqlite,
             "DELETE FROM shield_snapshots WHERE revision NOT IN \
-             (SELECT revision FROM shield_snapshots ORDER BY revision DESC LIMIT $1)",
+             (SELECT revision FROM shield_snapshots ORDER BY revision DESC LIMIT ?1)",
             [KEEP_SNAPSHOTS.into()],
         ))
         .await?;
@@ -635,25 +636,26 @@ async fn load_entries<C: ConnectionTrait>(
     conn: &C,
     include_observed: bool,
 ) -> Result<(Vec<OperatorEntry>, Vec<ObservedEntry>), DbErr> {
+    let now = Utc::now();
     let rows = conn
         .query_all(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
-            "SELECT project_id, network::text AS network, ja4, verdict, \
-             extract(epoch FROM expires_at)::bigint AS expires_at \
+            DatabaseBackend::Sqlite,
+            "SELECT project_id, network, ja4, verdict, expires_at \
              FROM shield_operator_entries \
-             WHERE expires_at IS NULL OR expires_at > now() ORDER BY id LIMIT $1",
-            [MAX_OPERATOR.into()],
+             WHERE expires_at IS NULL OR expires_at > ?1 ORDER BY id LIMIT ?2",
+            [now.into(), MAX_OPERATOR.into()],
         ))
         .await?;
     let operator = rows
         .iter()
         .map(|row| {
+            let expires_at: Option<chrono::DateTime<Utc>> = row.try_get("", "expires_at")?;
             Ok(OperatorEntry {
                 project_id: row.try_get("", "project_id")?,
                 network: row.try_get("", "network")?,
                 ja4: row.try_get("", "ja4")?,
                 verdict: row.try_get("", "verdict")?,
-                expires_at: row.try_get("", "expires_at")?,
+                expires_at: expires_at.map(|dt| dt.timestamp()),
             })
         })
         .collect::<Result<Vec<_>, DbErr>>()?;
@@ -662,21 +664,22 @@ async fn load_entries<C: ConnectionTrait>(
     }
     let rows = conn
         .query_all(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
-            "SELECT kind, subject, verdict, extract(epoch FROM expires_at)::bigint AS expires_at \
-             FROM shield_observed WHERE expires_at > now() AND status = 'approved' \
-             ORDER BY last_seen DESC LIMIT $1",
-            [MAX_OBSERVED.into()],
+            DatabaseBackend::Sqlite,
+            "SELECT kind, subject, verdict, expires_at \
+             FROM shield_observed WHERE expires_at > ?1 AND status = 'approved' \
+             ORDER BY last_seen DESC LIMIT ?2",
+            [now.into(), MAX_OBSERVED.into()],
         ))
         .await?;
     let observed = rows
         .iter()
         .map(|row| {
+            let expires_at: chrono::DateTime<Utc> = row.try_get("", "expires_at")?;
             Ok(ObservedEntry {
                 kind: row.try_get("", "kind")?,
                 subject: row.try_get("", "subject")?,
                 verdict: row.try_get("", "verdict")?,
-                expires_at: row.try_get("", "expires_at")?,
+                expires_at: expires_at.timestamp(),
             })
         })
         .collect::<Result<Vec<_>, DbErr>>()?;

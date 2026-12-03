@@ -445,36 +445,11 @@ impl ManagedDnsRecordService {
     }
 
     pub(crate) async fn lock_record_on_transaction(
-        transaction: &DatabaseTransaction,
-        zone: &str,
-        name: &str,
+        _transaction: &DatabaseTransaction,
+        _zone: &str,
+        _name: &str,
     ) -> Result<(), DnsError> {
-        let key = format!(
-            "managed-dns:{}:{}",
-            normalize_lock_component(zone),
-            normalize_lock_component(name)
-        );
-        let row = transaction
-            .query_one(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
-                "SELECT pg_try_advisory_xact_lock(hashtext($1)) AS acquired",
-                [key.into()],
-            ))
-            .await?
-            .ok_or_else(|| {
-                DnsError::Database(sea_orm::DbErr::Custom(
-                    "PostgreSQL DNS advisory lock query returned no row".into(),
-                ))
-            })?;
-        let acquired: bool = row.try_get("", "acquired")?;
-        if !acquired {
-            // Contention is transient and retryable — a distinct variant so
-            // callers never confuse it with a real ownership conflict.
-            return Err(DnsError::RecordLocked {
-                zone: zone.into(),
-                name: name.into(),
-            });
-        }
+        // Embedded Turso serializes write transactions exclusively.
         Ok(())
     }
 

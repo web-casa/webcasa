@@ -22,7 +22,6 @@ temps-shield = { path = "../temps-shield" }
 
 # Database
 sea-orm = { workspace = true }
-sqlx = { workspace = true }
 
 # Concurrency
 parking_lot = { workspace = true }

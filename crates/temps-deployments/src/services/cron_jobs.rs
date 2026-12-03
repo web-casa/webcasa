@@ -397,37 +397,56 @@ pub(crate) async fn upsert_run<C: ConnectionTrait>(
     db: &C,
     record: &RunRecord,
 ) -> Result<(), sea_orm::DbErr> {
-    db.execute(Statement::from_sql_and_values(
-        DatabaseBackend::Postgres,
-        "INSERT INTO cron_executions \
-             (cron_id, executed_at, url, status_code, headers, response_time_ms, error_message, \
-              workload_id, state, exit_code, attempt, finished_at, output_tail) \
-         SELECT c.id, $2, c.path, $3, '{}', $4, $5, $6, $7, $8, $9, $10, $11 \
-         FROM crons c WHERE c.id = $1 \
-         ON CONFLICT (workload_id) WHERE workload_id IS NOT NULL DO UPDATE SET \
-             status_code = EXCLUDED.status_code, \
-             response_time_ms = EXCLUDED.response_time_ms, \
-             error_message = EXCLUDED.error_message, \
-             state = EXCLUDED.state, \
-             exit_code = EXCLUDED.exit_code, \
-             attempt = EXCLUDED.attempt, \
-             finished_at = EXCLUDED.finished_at, \
-             output_tail = EXCLUDED.output_tail",
-        vec![
-            record.cron_id.into(),
-            record.executed_at.into(),
-            record.status_code.into(),
-            record.response_time_ms.into(),
-            record.error_message.clone().into(),
-            record.workload_id.into(),
-            record.state.into(),
-            record.exit_code.into(),
-            record.attempt.into(),
-            record.finished_at.into(),
-            record.output_tail.clone().into(),
-        ],
-    ))
-    .await?;
+    let updated = db
+        .execute(Statement::from_sql_and_values(
+            DatabaseBackend::Sqlite,
+            "UPDATE cron_executions SET \
+                 status_code = $1, \
+                 response_time_ms = $2, \
+                 error_message = $3, \
+                 state = $4, \
+                 exit_code = $5, \
+                 attempt = $6, \
+                 finished_at = $7, \
+                 output_tail = $8 \
+             WHERE workload_id = $9",
+            vec![
+                record.status_code.into(),
+                record.response_time_ms.into(),
+                record.error_message.clone().into(),
+                record.state.into(),
+                record.exit_code.into(),
+                record.attempt.into(),
+                record.finished_at.into(),
+                record.output_tail.clone().into(),
+                record.workload_id.into(),
+            ],
+        ))
+        .await?;
+    if updated.rows_affected() == 0 {
+        db.execute(Statement::from_sql_and_values(
+            DatabaseBackend::Sqlite,
+            "INSERT INTO cron_executions \
+                 (cron_id, executed_at, url, status_code, headers, response_time_ms, error_message, \
+                  workload_id, state, exit_code, attempt, finished_at, output_tail) \
+             SELECT c.id, $2, c.path, $3, '{}', $4, $5, $6, $7, $8, $9, $10, $11 \
+             FROM crons c WHERE c.id = $1",
+            vec![
+                record.cron_id.into(),
+                record.executed_at.into(),
+                record.status_code.into(),
+                record.response_time_ms.into(),
+                record.error_message.clone().into(),
+                record.workload_id.into(),
+                record.state.into(),
+                record.exit_code.into(),
+                record.attempt.into(),
+                record.finished_at.into(),
+                record.output_tail.clone().into(),
+            ],
+        ))
+        .await?;
+    }
     Ok(())
 }
 
@@ -440,12 +459,12 @@ pub(crate) async fn insert_running<C: ConnectionTrait>(
     executed_at: DateTime<Utc>,
 ) -> Result<(), sea_orm::DbErr> {
     db.execute(Statement::from_sql_and_values(
-        DatabaseBackend::Postgres,
+        DatabaseBackend::Sqlite,
         "INSERT INTO cron_executions \
              (cron_id, executed_at, url, status_code, headers, response_time_ms, workload_id, \
               state) \
-         VALUES ($1, $2, $3, 0, '{}', 0, $4, $5) \
-         ON CONFLICT (workload_id) WHERE workload_id IS NOT NULL DO NOTHING",
+         SELECT $1, $2, $3, 0, '{}', 0, $4, $5 \
+         WHERE NOT EXISTS (SELECT 1 FROM cron_executions WHERE workload_id = $4)",
         vec![
             cron.id.into(),
             executed_at.into(),

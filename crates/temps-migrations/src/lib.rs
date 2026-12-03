@@ -1,109 +1,180 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Database migrations for the Temps application
-//!
-//! This crate contains all database migration files that will be
-//! moved from src/migration/
+//! Embedded Turso database migrations for Web.Casa 2.0.
 
-#![cfg_attr(
-    test,
-    allow(
-        clippy::disallowed_methods,
-        reason = "tests read fixture configuration (database/service URLs) from the environment"
-    )
-)]
 pub use sea_orm_migration::prelude::*;
 
-mod general_vault_backfill;
-pub use general_vault_backfill::backfill_legacy_vault_links;
-mod vault_audit_backfill;
-pub use vault_audit_backfill::{backfill_vault_audit_attribution, VaultAuditBackfillSummary};
 mod migration;
-#[cfg(test)]
-mod migration_order;
-// Re-export for convenience
-// Re-export removed
-pub use migration::m20260805_000001_index_normalized_managed_domains::Migration as NormalizedManagedDomainIndexMigration;
-pub use migration::m20260806_000001_sandbox_workspace_lifecycle::Migration as SandboxWorkspaceLifecycleMigration;
-pub use migration::m20260916_000001_reconcile_otel_trace_summaries::Migration as ReconcileOtelTraceSummariesMigration;
-pub use migration::m20260916_000001_reconcile_otel_trace_summaries::{
-    trace_summary_rebuild_delta_sql, trace_summary_rebuild_initial_sql,
-};
-pub use migration::m20261107_000003_unique_custom_domain_hostname::Migration as UniqueCustomDomainHostnameMigration;
-pub use migration::m20261112_000001_seed_postgres_wal_archiving_alert_rules::Migration as SeedPostgresWalArchivingAlertRulesMigration;
-pub use migration::m20261113_000009_legacy_standalone_vault_coverage::Migration as LegacyStandaloneVaultCoverageMigration;
-pub use migration::m20261113_000010_legacy_vault_revocation_fence::Migration as LegacyVaultRevocationFenceMigration;
-pub use migration::m20261113_000011_vault_membership_fence::Migration as VaultMembershipFenceMigration;
-pub use migration::m20261120_000105_error_group_assignees::Migration as ErrorGroupAssigneesMigration;
-pub use migration::m20261124_000001_identical_builds::Migration as IdenticalBuildsMigration;
 pub use migration::Migrator;
 
-pub use migration::m20261022_000001_dns_name_claims::{
-    backfill_sql as dns_name_claims_backfill_sql, Migration as DnsNameClaimsMigration,
-};
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sea_orm::{ConnectionTrait, DbBackend, Statement};
+    use tempfile::TempDir;
 
-pub use migration::m20261022_000002_workloads::{
-    Migration as WorkloadsMigration, WORKLOAD_TABLES_SQL,
-};
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn baseline_migration_creates_all_tables_and_is_idempotent_on_turso() {
+        let dir = TempDir::new().expect("tempdir");
+        let url = temps_database::default_database_url(dir.path());
+        let db = temps_database::connect_pooled(&url)
+            .await
+            .expect("open embedded Turso");
 
-pub use migration::m20261022_000003_node_state_changes::{
-    Migration as NodeStateChangesMigration, NODE_STATE_DNS_SQL, NODE_STATE_TABLES_SQL,
-};
+        // First run: creates all 213 entity tables + 3 Web.Casa tables + seaql_migrations
+        Migrator::up(&db, None)
+            .await
+            .expect("baseline migration up succeeds");
 
-pub use migration::m20261023_000009_workload_instance_ports::{
-    Migration as WorkloadInstancePortsMigration, UP_SQL as WORKLOAD_INSTANCE_PORTS_SQL,
-};
+        let count_row = db
+            .query_one(Statement::from_string(
+                DbBackend::Sqlite,
+                "SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table'".to_string(),
+            ))
+            .await
+            .expect("query sqlite_master")
+            .expect("count row");
+        let table_count = count_row.try_get::<i64>("", "n").expect("table count");
+        assert!(
+            table_count >= 210,
+            "expected at least 210 tables in sqlite_master, got {table_count}"
+        );
 
-pub use migration::m20260921_000001_http_checks::Migration as HttpChecksMigration;
+        // Verify native Turso F32_BLOB vector table & lightweight tables exist
+        for required in [
+            "users",
+            "projects",
+            "environments",
+            "deployments",
+            "domains",
+            "external_services",
+            "proxy_log_summaries",
+            "container_metric_points",
+            "metric_points",
+            "ai_ops_memory",
+        ] {
+            let exists = db
+                .query_one(Statement::from_sql_and_values(
+                    DbBackend::Sqlite,
+                    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?1",
+                    [required.into()],
+                ))
+                .await
+                .expect("check table")
+                .is_some();
+            assert!(exists, "required table '{required}' missing after migration");
+        }
 
-pub use migration::m20260921_000002_env_check_history::Migration as EnvCheckHistoryMigration;
+        // Second run: must be completely idempotent
+        Migrator::up(&db, None)
+            .await
+            .expect("second migration up is idempotent");
 
-pub use migration::m20260921_000003_detection_retry::Migration as DetectionRetryMigration;
+        // Verify foreign keys were preserved on migrated tables (e.g. environments -> projects)
+        let fk_rows = db
+            .query_all(Statement::from_string(
+                DbBackend::Sqlite,
+                "PRAGMA foreign_key_list(environments)".to_string(),
+            ))
+            .await
+            .expect("PRAGMA foreign_key_list(environments)");
+        assert!(
+            !fk_rows.is_empty(),
+            "environments must retain foreign keys referencing projects"
+        );
 
-pub use migration::m20260921_000004_credential_catalog::Migration as CredentialCatalogMigration;
-pub use migration::m20260922_000001_stateless_control_plane_jobs::Migration as StatelessControlPlaneJobsMigration;
-pub use migration::m20261002_000001_secret_checks_and_history::Migration as SecretChecksAndHistoryMigration;
+        // Verify orphan insert fails under PRAGMA foreign_keys = ON
+        let orphan_env = db
+            .execute(Statement::from_string(
+                DbBackend::Sqlite,
+                "INSERT INTO environments (name, slug, subdomain, project_id, branch) \
+                 VALUES ('prod', 'prod', 'prod', 999999, 'main')"
+                    .to_string(),
+            ))
+            .await;
+        assert!(
+            orphan_env.is_err(),
+            "inserting environment with non-existent project_id must violate FK"
+        );
 
-pub use migration::m20261016_000002_ci_build_dispatch::Migration as CiBuildDispatchMigration;
+        // Insert a project + child environment, verify ON CONFLICT unique indexes
+        // (visitor(visitor_id, project_id)) and ON DELETE CASCADE on project delete.
+        db.execute(Statement::from_string(
+            DbBackend::Sqlite,
+            "INSERT INTO projects (name, slug, preset) VALUES ('demo', 'demo', 'dockerfile')"
+                .to_string(),
+        ))
+        .await
+        .expect("insert project");
+        let project_id: i32 = db
+            .query_one(Statement::from_string(
+                DbBackend::Sqlite,
+                "SELECT id FROM projects WHERE slug = 'demo'".to_string(),
+            ))
+            .await
+            .expect("select project")
+            .expect("row")
+            .try_get("", "id")
+            .expect("id");
 
-pub use migration::m20261017_000001_retain_ci_cancellation::Migration as RetainCiCancellationMigration;
+        db.execute(Statement::from_sql_and_values(
+            DbBackend::Sqlite,
+            "INSERT INTO environments (name, slug, subdomain, project_id, branch) \
+             VALUES ('prod', 'prod', 'demo-prod', ?1, 'main')",
+            [project_id.into()],
+        ))
+        .await
+        .expect("insert valid environment");
 
-pub use migration::m20261017_000002_runtime_health::Migration as RuntimeHealthMigration;
+        // Visitor ON CONFLICT (visitor_id, project_id) DO UPDATE must work via explicit UNIQUE index.
+        for ts in ["2026-12-04T00:00:00Z", "2026-12-04T01:00:00Z"] {
+            db.execute(Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                "INSERT INTO visitor (visitor_id, project_id, first_seen, last_seen) \
+                 VALUES ('vis-1', ?1, ?2, ?2) \
+                 ON CONFLICT (visitor_id, project_id) DO UPDATE SET last_seen = excluded.last_seen",
+                [project_id.into(), ts.into()],
+            ))
+            .await
+            .expect("visitor ON CONFLICT upsert must succeed");
+        }
+        let visitor_last_seen: String = db
+            .query_one(Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                "SELECT last_seen FROM visitor WHERE visitor_id = 'vis-1' AND project_id = ?1",
+                [project_id.into()],
+            ))
+            .await
+            .expect("select visitor")
+            .expect("visitor row")
+            .try_get("", "last_seen")
+            .expect("last_seen");
+        assert_eq!(visitor_last_seen, "2026-12-04T01:00:00Z");
 
-pub use migration::m20261019_000002_reconcile_error_group_counts::Migration as ReconcileErrorGroupCountsMigration;
+        // Deleting the project must cascade-delete its environment row.
+        db.execute(Statement::from_sql_and_values(
+            DbBackend::Sqlite,
+            "DELETE FROM projects WHERE id = ?1",
+            [project_id.into()],
+        ))
+        .await
+        .expect("delete project");
+        let env_count: i64 = db
+            .query_one(Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                "SELECT COUNT(*) AS n FROM environments WHERE project_id = ?1",
+                [project_id.into()],
+            ))
+            .await
+            .expect("count environments")
+            .expect("row")
+            .try_get("", "n")
+            .expect("n");
+        assert_eq!(env_count, 0, "deleting project must cascade to environments");
 
-pub use migration::m20261022_000007_network_policy::{
-    backfill_sql as network_policy_backfill_sql, Migration as NetworkPolicyMigration,
-};
-pub use migration::m20261022_000008_ingress_endpoints::Migration as IngressEndpointsMigration;
-pub use migration::m20261023_000010_workload_volumes::{
-    Migration as WorkloadVolumesMigration, VOLUME_TABLES_SQL,
-};
-pub use migration::m20261023_000030_environment_workload_isolation::Migration as EnvironmentWorkloadIsolationMigration;
-
-pub use migration::m20261022_000004_external_services_workload_mode::Migration as ExternalServicesWorkloadModeMigration;
-pub use migration::m20261022_000005_deployment_workload_mode::Migration as DeploymentWorkloadModeMigration;
-pub use migration::m20261024_000001_drop_sandbox_driver_mode::{
-    Migration as DropSandboxDriverModeMigration, DOWN_SQL as DROP_SANDBOX_DRIVER_MODE_DOWN_SQL,
-    UP_SQL as DROP_SANDBOX_DRIVER_MODE_UP_SQL,
-};
-
-/// Telemetry tables detached from the project delete cascade; the projects
-/// crate's purger must cover exactly these.
-pub use migration::m20261105_000001_project_data_purges::PURGED_TABLES as PROJECT_DATA_PURGED_TABLES;
-
-/// Parents the telemetry tables hold no foreign keys to once
-/// `temps_schema`'s post-migration step has dropped them.
-pub use migration::m20261105_000001_project_data_purges::DETACHED_PARENTS as PROJECT_DATA_DETACHED_PARENTS;
-
-/// Foreign key columns under `projects` without a leading index, and the name
-/// of the index built for each. Built concurrently after boot by
-/// `temps_schema::run_post_migration_indexes`, not inside the migration.
-pub use migration::m20261105_000001_project_data_purges::{
-    fk_index_name as project_fk_index_name, FK_INDEXES as PROJECT_FK_INDEXES,
-};
-
-pub use migration::m20261113_000002_general_access_vaults::{
-    GENERAL_VAULT_CONSUMER_INDEXES, GENERAL_VAULT_MIGRATION,
-};
+        temps_database::shutdown_database(&db)
+            .await
+            .expect("graceful shutdown truncates WAL");
+    }
+}

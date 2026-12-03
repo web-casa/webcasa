@@ -71,16 +71,31 @@ pub async fn referenced_images<C: ConnectionTrait>(
     if candidates.is_empty() {
         return Ok(HashSet::new());
     }
+    let mut values: Vec<sea_orm::Value> = candidates.iter().cloned().map(Into::into).collect();
+    let placeholders: Vec<String> = (1..=candidates.len()).map(|i| format!("${i}")).collect();
+    let sql = if let Some(project_id) = excluding_project {
+        values.push(project_id.into());
+        let project_param = values.len();
+        format!(
+            "SELECT DISTINCT d.image_name AS reference \
+             FROM deployments d \
+             WHERE d.image_name IN ({}) \
+               AND d.project_id <> ${project_param}",
+            placeholders.join(", ")
+        )
+    } else {
+        format!(
+            "SELECT DISTINCT d.image_name AS reference \
+             FROM deployments d \
+             WHERE d.image_name IN ({})",
+            placeholders.join(", ")
+        )
+    };
     let rows = db
         .query_all(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
-            r#"
-            SELECT DISTINCT d.image_name AS reference
-            FROM deployments d
-            WHERE d.image_name = ANY($1::text[])
-              AND ($2::int IS NULL OR d.project_id <> $2)
-            "#,
-            [candidates.to_vec().into(), excluding_project.into()],
+            DatabaseBackend::Sqlite,
+            sql,
+            values,
         ))
         .await?;
     rows.into_iter()

@@ -219,6 +219,9 @@ pub struct ProxyLogBatchWriter {
     /// Counters for batch-write retries and drops, sampled by
     /// `ProxyMetricsSampler`. Atomics only; updated from this task.
     metrics: Arc<ProxyMetrics>,
+    /// Optional shutdown signal that drains queued entries and exits cleanly
+    /// before the embedded Turso WAL is truncated on process exit.
+    shutdown_rx: Option<tokio::sync::watch::Receiver<bool>>,
 }
 
 impl ProxyLogBatchWriter {
@@ -259,6 +262,7 @@ impl ProxyLogBatchWriter {
             visitor_id_cache,
             session_id_cache,
             metrics: Arc::new(ProxyMetrics::default()),
+            shutdown_rx: None,
         };
         (log_handle, tracking_handle, writer)
     }
@@ -268,6 +272,13 @@ impl ProxyLogBatchWriter {
     /// existing sampler persists them as `proxy.log_*` series.
     pub fn with_metrics(mut self, metrics: Arc<ProxyMetrics>) -> Self {
         self.metrics = metrics;
+        self
+    }
+
+    /// Attach a shutdown watch receiver so the writer drains all buffered
+    /// entries and exits cleanly when shutdown is signalled.
+    pub fn with_shutdown(mut self, shutdown_rx: tokio::sync::watch::Receiver<bool>) -> Self {
+        self.shutdown_rx = Some(shutdown_rx);
         self
     }
 
@@ -341,6 +352,47 @@ impl ProxyLogBatchWriter {
                     if !tracking_batch.is_empty() || !proxy_log_batch.is_empty() {
                         self.flush_all(&mut tracking_batch, &mut proxy_log_batch).await;
                     }
+                }
+                // Graceful shutdown: drain both channels and flush before exiting
+                _ = async {
+                    match self.shutdown_rx.as_mut() {
+                        Some(rx) => {
+                            if !*rx.borrow() {
+                                let _ = rx.changed().await;
+                            }
+                        }
+                        None => std::future::pending::<()>().await,
+                    }
+                } => {
+                    loop {
+                        let mut drained_any = false;
+                        while tracking_batch.len() < MAX_TRACKING_BUFFERED {
+                            match self.tracking_receiver.try_recv() {
+                                Ok(e) => {
+                                    tracking_batch.push(e);
+                                    drained_any = true;
+                                }
+                                Err(_) => break,
+                            }
+                        }
+                        while proxy_log_batch.len() < MAX_BATCH_SIZE {
+                            match self.receiver.try_recv() {
+                                Ok(e) => {
+                                    proxy_log_batch.push(e);
+                                    drained_any = true;
+                                }
+                                Err(_) => break,
+                            }
+                        }
+                        if !tracking_batch.is_empty() || !proxy_log_batch.is_empty() {
+                            self.flush_all(&mut tracking_batch, &mut proxy_log_batch).await;
+                        }
+                        if !drained_any {
+                            break;
+                        }
+                    }
+                    info!("Proxy log batch writer drained and stopped on shutdown signal");
+                    return;
                 }
             }
         }
@@ -441,7 +493,7 @@ impl ProxyLogBatchWriter {
         ip_address_id: Option<i32>,
     ) -> Result<i32, sea_orm::DbErr> {
         let stmt = Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
+            DatabaseBackend::Sqlite,
             r#"INSERT INTO visitor (
                 visitor_id, project_id, environment_id,
                 first_seen, last_seen,
@@ -449,11 +501,11 @@ impl ProxyLogBatchWriter {
                 first_referrer, first_referrer_hostname, first_channel,
                 first_utm_source, first_utm_medium, first_utm_campaign
             ) VALUES (
-                $1, $2, $3, $4, $5, $6, $7, $8, $9, false,
-                $10, $11, $12, $13, $14, $15
+                ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 0,
+                ?10, ?11, ?12, ?13, ?14, ?15
             )
             ON CONFLICT (visitor_id, project_id) DO UPDATE SET
-                last_seen = EXCLUDED.last_seen
+                last_seen = excluded.last_seen
             RETURNING id"#,
             [
                 event.visitor_uuid.clone().into(),
@@ -488,17 +540,17 @@ impl ProxyLogBatchWriter {
         visitor_db_id: Option<i32>,
     ) -> Result<i32, sea_orm::DbErr> {
         let stmt = Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
+            DatabaseBackend::Sqlite,
             r#"INSERT INTO request_sessions (
                 session_id, started_at, last_accessed_at, visitor_id,
                 referrer, referrer_hostname,
                 utm_source, utm_medium, utm_campaign, utm_content, utm_term,
                 channel, data
             ) VALUES (
-                $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, '{}'
+                ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, '{}'
             )
             ON CONFLICT (session_id) DO UPDATE SET
-                last_accessed_at = EXCLUDED.last_accessed_at
+                last_accessed_at = excluded.last_accessed_at
             RETURNING id"#,
             [
                 event.session_uuid.clone().into(),

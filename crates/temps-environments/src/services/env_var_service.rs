@@ -457,14 +457,10 @@ impl EnvVarService {
         key: &str,
         requested_environment_ids: &[i32],
         excluded_var_id: Option<i32>,
-    ) -> Result<(), EnvVarError> {
+    ) -> Result<tokio::sync::OwnedMutexGuard<()>, EnvVarError> {
         // Namespaced so env vars and secrets of the same key do not contend.
-        txn.execute(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
-            "SELECT pg_advisory_xact_lock($1, hashtext($2))",
-            [project_id.into(), format!("env_var:{key}").into()],
-        ))
-        .await?;
+        let lock =
+            temps_database::acquire_named_lock(&format!("env_var:{project_id}:{key}")).await;
 
         let mut query = env_vars::Entity::find()
             .filter(env_vars::Column::ProjectId.eq(project_id))
@@ -490,7 +486,7 @@ impl EnvVarService {
                 key: key.to_string(),
             });
         }
-        Ok(())
+        Ok(lock)
     }
 
     pub async fn create_environment_variable(
@@ -522,7 +518,9 @@ impl EnvVarService {
                 Box::pin(async move {
                     let scoped_environments =
                         Self::environments_in_project(txn, project_id, &environment_ids).await?;
-                    Self::claim_key_scope(txn, project_id, &key, &environment_ids, None).await?;
+                    let _key_lock =
+                        Self::claim_key_scope(txn, project_id, &key, &environment_ids, None)
+                            .await?;
 
                     let new_var = env_vars::ActiveModel {
                         project_id: Set(project_id),
@@ -726,7 +724,7 @@ impl EnvVarService {
                     final_environment_ids.sort_unstable();
                     final_environment_ids.dedup();
                     if previous_key != key || previous_environment_ids != final_environment_ids {
-                        Self::claim_key_scope(
+                        let _key_lock = Self::claim_key_scope(
                             txn,
                             project_id,
                             &key,
@@ -926,8 +924,8 @@ impl EnvVarService {
             .await?;
         if env_var.is_some() {
             txn.execute(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
-                "SELECT id FROM http_checks WHERE env_var_id = $1 ORDER BY id FOR UPDATE",
+                DatabaseBackend::Sqlite,
+                "SELECT id FROM http_checks WHERE env_var_id = $1 ORDER BY id",
                 [var_id.into()],
             ))
             .await?;

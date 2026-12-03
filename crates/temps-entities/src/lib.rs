@@ -4,62 +4,29 @@
 pub mod acme_accounts;
 pub mod acme_orders;
 pub mod address_tailnet_principals;
-pub mod ai_agent_cli_settings;
-pub mod ai_application_git_bindings;
-pub mod ai_application_projects;
-pub mod ai_application_workspaces;
-pub mod ai_applications;
-pub mod ai_blueprint_versions;
-pub mod ai_blueprints;
-pub mod ai_chat_attachments;
-pub mod ai_chat_operations;
-pub mod ai_conversations;
-pub mod ai_gateway_config;
-pub mod ai_gateway_objects;
-pub mod ai_goals;
-pub mod ai_messages;
-pub mod ai_model_catalog_entries;
-pub mod ai_model_catalog_settings;
 pub mod ai_pending_actions;
 pub mod ai_provider_keys;
 pub mod ai_provider_models;
-pub mod ai_secret_slots;
-pub mod ai_thread_artifacts;
 pub mod ai_usage_logs;
-pub mod ai_user_preferences;
 pub mod alarms;
-pub mod analytics_goals;
 // Cookieless tracking (ADR 109 D3).
 pub mod analytics_identity_mode;
-pub mod analytics_identity_salts;
 pub mod analytics_ingest_keys;
-pub mod analytics_traffic_filters;
 pub mod audience;
 // Signed-in addresses (ADR 065 D8).
-pub mod autofix_incident_events;
-pub mod autofix_incidents;
-pub mod cross_project_trace_refs;
 pub mod gate_codes;
 pub mod gate_keys;
 pub mod gate_sessions;
 // Agent entities (renamed from autopilot)
 pub mod agent_run_logs;
 pub mod agent_runs;
-pub mod agent_secrets;
 pub mod identical_build_mode;
 pub mod identical_builds;
 pub mod image_ownership_identity;
 pub mod project_agents;
-pub mod project_autofix_settings;
-pub mod project_mcp_definitions;
-pub mod project_secrets;
-pub mod project_skill_definitions;
 // Legacy autopilot entities (kept for migration compatibility)
 pub mod api_keys;
 pub mod audit_logs;
-pub mod autopilot_configs;
-pub mod autopilot_run_logs;
-pub mod autopilot_runs;
 pub mod backup_alerts;
 pub mod backup_schedule_services;
 pub mod backup_schedules;
@@ -67,13 +34,7 @@ pub mod backups;
 pub mod challenge_sessions;
 pub mod cli_login_sessions;
 pub mod cloud_analytics_write_mode;
-pub mod cloud_backup_mirror_cursors;
-pub mod cloud_backup_mirror_states;
-pub mod cloud_telemetry_backfills;
-pub mod cloud_telemetry_bulk_job_projects;
-pub mod cloud_telemetry_bulk_jobs;
 pub mod cloud_telemetry_fidelity;
-pub mod cloud_telemetry_outbox;
 pub mod cloud_telemetry_write_mode;
 pub mod cloudflare_access_providers;
 pub mod cron_executions;
@@ -103,11 +64,7 @@ pub mod domain_delivery_previews;
 pub mod domains;
 pub mod durable_job_deliveries;
 pub mod durable_jobs;
-pub mod email_domain_projects;
 pub mod email_domains;
-pub mod email_events;
-pub mod email_idempotency_keys;
-pub mod email_links;
 pub mod email_providers;
 pub mod emails;
 pub mod env_var_environments;
@@ -120,8 +77,6 @@ pub mod external_service_backups;
 pub mod external_service_health_checks;
 pub mod external_service_tls;
 pub mod external_services;
-pub mod feature_flag_environments;
-pub mod feature_flags;
 pub mod funnel_steps;
 pub mod funnels;
 pub mod git_provider_connections;
@@ -129,8 +84,6 @@ pub mod git_providers;
 pub mod github_manifest_states;
 pub mod ingress_connector_nodes;
 pub mod ingress_connectors;
-pub mod ingress_hostname_choices;
-pub mod ingress_publications;
 pub mod internal_access_grants;
 pub mod internal_access_sandbox_grants;
 pub mod ip_access_control;
@@ -159,7 +112,6 @@ pub mod on_demand_cert_attempts;
 pub mod performance_metrics;
 pub mod postgres_major_upgrades;
 pub mod preset;
-pub mod project_analytics_settings;
 pub mod project_custom_domains;
 pub mod project_data_purges;
 pub mod project_delivery_settings;
@@ -170,8 +122,6 @@ pub mod project_services;
 pub mod project_telemetry_write_intervals;
 pub mod projects;
 pub mod proxy_logs;
-pub mod reachability_plans;
-pub mod reachability_runs;
 pub mod renewal_attempts;
 pub mod repositories;
 pub mod request_sessions;
@@ -197,7 +147,6 @@ pub mod source_type;
 pub mod stateless_control_plane;
 pub mod static_asset_cache;
 pub mod static_bundles;
-pub mod suppressed_recipients;
 pub mod surveys;
 pub mod tailnet_serve_entries;
 pub mod tailnet_serve_refs;
@@ -215,19 +164,15 @@ pub mod users;
 // Teams + project-scoped RBAC entities
 pub mod project_team_access;
 pub mod team_members;
-pub mod team_role;
 pub mod teams;
 
-pub use team_role::{TeamRole, TeamRoleParseError};
 
 // OpenTelemetry entities
 
 pub mod events;
 pub mod session_replay_events;
-pub mod session_replay_ingest_batches;
 pub mod session_replay_sessions;
 pub mod settings;
-pub mod telemetry_gap_windows;
 pub mod visitor;
 pub mod visitor_identity_source;
 
@@ -236,89 +181,55 @@ pub mod error_alert_fires;
 pub mod error_alert_rules;
 pub mod error_events;
 pub mod error_groups;
-pub mod error_inbound_filters;
-pub mod error_releases;
 pub mod project_dsns;
 pub mod project_group_env_vars;
 pub mod project_group_members;
 pub mod project_group_routes;
 pub mod project_groups;
-pub mod source_files;
-pub mod source_maps;
 
 // Status page entities
 pub mod status_checks;
 pub mod status_incident_updates;
 pub mod status_incidents;
-pub mod status_monitor_interval_changes;
 pub mod status_monitors;
 pub mod status_page_domains;
 pub mod status_page_maintenance_monitors;
 pub mod status_page_maintenances;
 pub mod status_page_monitors;
-pub mod status_page_notices;
-pub mod status_page_subscribers;
-pub mod status_page_webhook_deliveries;
-pub mod status_page_webhooks;
 pub mod status_pages;
 
 // Metrics alert rules
 pub mod monitoring_alert_rules;
 
 // Metric dashboards (saved per-project dashboard layouts)
-pub mod metric_dashboards;
 
 // Metric alert rules (first-class metric-centric alerting)
 pub mod metric_alert_rules;
 
 // OTel span attribute facets (pre-allocated slot columns for fast filtering)
-pub mod otel_span_facets;
 
 // Webhook entities
 pub mod webhook_deliveries;
 pub mod webhooks;
 
 // Revenue tracking entities
-pub mod revenue_customers_state;
-pub mod revenue_events;
-pub mod revenue_integrations;
-pub mod revenue_subscriptions_state;
 
 // Vulnerability scanner entities
 pub mod vulnerabilities;
 pub mod vulnerability_scans;
 
 // Log aggregator entities
-pub mod log_chunks;
-pub mod log_events;
-pub mod log_ingest_keys;
 pub mod log_saved_searches;
 
 // Standalone sandbox API (Vercel-compatible)
 pub mod sandbox_access_authorities;
-pub mod sandbox_access_authorizations;
 pub mod sandbox_access_delivery;
-pub mod sandbox_access_runtimes;
 pub mod sandbox_access_services;
-pub mod sandbox_events;
-pub mod sandbox_image_preparations;
-pub mod sandbox_service_assignments;
 pub mod sandbox_service_grants;
-pub mod sandbox_services;
-pub mod sandbox_snapshots;
 pub mod sandboxes;
 
 // Workflow memory
-pub mod workflow_blob_cleanup;
-pub mod workflow_child_cleanup_cursor;
-pub mod workflow_credentials;
-pub mod workflow_environment_settings;
 pub mod workflow_events;
-pub mod workflow_journal_cleanup;
-pub mod workflow_managed_runs;
-pub mod workflow_memory;
-pub mod workflow_prepared_child_inputs;
-pub mod workflow_project_keys;
 pub mod workflow_runs;
 pub mod workflow_steps;
 
@@ -341,15 +252,10 @@ pub mod workload_events;
 pub mod workload_instances;
 pub mod workloads;
 // ADR-055 Phase 8: ingress endpoints and access policies
-pub mod control_plane_node_settings;
 pub mod ingress_access_policies;
 pub mod ingress_endpoints;
 pub mod ingress_login_grants;
 pub mod ingress_mode;
-pub mod network_policy_profiles;
-pub mod network_policy_rules;
-pub mod network_policy_state;
-pub mod node_network_policy_modes;
 // ADR-055 Phase 5: deployment workload mode and node resource settings
 pub mod environment_workload_mode;
 pub mod node_resource_settings;
@@ -372,14 +278,9 @@ pub mod access_vault_links;
 pub mod access_vault_service_history;
 pub mod access_vaults;
 pub mod external_plugin_actors;
-pub mod plugin_chat_watches;
 pub mod plugin_service_reservations;
-pub mod plugin_watch_deliveries;
-pub mod plugin_watch_events;
+pub mod team_role;
+pub use team_role::{TeamRole, TeamRoleParseError};
 
-pub mod workflow_grants;
 
-pub mod workflow_deployment_drains;
 
-pub mod workflow_dev_requests;
-pub mod workflow_dev_sessions;

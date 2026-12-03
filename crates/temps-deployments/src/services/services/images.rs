@@ -140,68 +140,85 @@ impl DeploymentService {
         // Every image the project's successful builds recorded: the primary
         // tag and, for a multi-platform build, each platform's own tag with
         // its own ID when recorded. Newest first, one row per tag.
-        let rows = db
+        let build_rows = db
             .query_all(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
-                r#"
-                WITH builds AS (
-                    SELECT dj.id, dj.outputs
-                    FROM deployment_jobs dj
-                    JOIN deployments d ON d.id = dj.deployment_id
-                    WHERE d.project_id = $1
-                      AND dj.job_type = 'BuildImageJob'
-                      AND dj.status = $2
-                ),
-                built AS (
-                    SELECT b.id,
-                           b.outputs ->> 'image_tag' AS image_tag,
-                           NULLIF(b.outputs ->> 'image_id', '') AS image_id
-                    FROM builds b
-                    UNION ALL
-                    SELECT b.id, tag.value, NULLIF(platform_id.value, '')
-                    FROM builds b
-                    CROSS JOIN LATERAL json_each_text(
-                        CASE WHEN json_typeof(b.outputs -> 'image_tags_by_platform') = 'object'
-                             THEN b.outputs -> 'image_tags_by_platform' ELSE '{}'::json END
-                    ) AS tag
-                    LEFT JOIN LATERAL (
-                        SELECT ids.value
-                        FROM json_each_text(
-                            CASE WHEN json_typeof(b.outputs -> 'image_ids_by_platform') = 'object'
-                                 THEN b.outputs -> 'image_ids_by_platform' ELSE '{}'::json END
-                        ) AS ids
-                        WHERE ids.key = tag.key
-                    ) AS platform_id ON TRUE
-                )
-                SELECT image_tag, image_id FROM (
-                    SELECT DISTINCT ON (image_tag) image_tag, image_id, id
-                    FROM built
-                    WHERE NULLIF(image_tag, '') IS NOT NULL
-                      AND image_tag NOT LIKE '%/%'
-                    -- A local multi-platform build lists its primary tag
-                    -- again among the platforms, without an ID: keep the
-                    -- row that recorded one.
-                    ORDER BY image_tag, id DESC, (image_id IS NULL)
-                ) latest
-                ORDER BY id DESC
-                LIMIT $3
-                "#,
-                [
-                    project_id.into(),
-                    build_succeeded.into(),
-                    MAX_PROJECT_IMAGES.into(),
-                ],
+                DatabaseBackend::Sqlite,
+                "SELECT dj.id, dj.outputs \
+                 FROM deployment_jobs dj \
+                 JOIN deployments d ON d.id = dj.deployment_id \
+                 WHERE d.project_id = $1 \
+                   AND dj.job_type = 'BuildImageJob' \
+                   AND dj.status = $2 \
+                 ORDER BY dj.id DESC",
+                [project_id.into(), build_succeeded.into()],
             ))
             .await?;
-        let images = rows
+
+        // Latest entry per tag, preferring one that recorded an image_id when ids tie.
+        let mut by_tag: std::collections::HashMap<String, (i32, Option<String>)> =
+            std::collections::HashMap::new();
+        let mut insert_tag = |job_id: i32, tag: &str, image_id: Option<String>| {
+            let tag = tag.trim();
+            if tag.is_empty() || tag.contains('/') {
+                return;
+            }
+            let image_id = image_id.filter(|s| !s.is_empty());
+            match by_tag.get_mut(tag) {
+                Some((existing_id, existing_img)) => {
+                    if job_id > *existing_id
+                        || (job_id == *existing_id && existing_img.is_none() && image_id.is_some())
+                    {
+                        *existing_id = job_id;
+                        *existing_img = image_id;
+                    }
+                }
+                None => {
+                    by_tag.insert(tag.to_string(), (job_id, image_id));
+                }
+            }
+        };
+        for row in build_rows {
+            let job_id: i32 = row.try_get("", "id")?;
+            let outputs: Option<serde_json::Value> = row.try_get("", "outputs")?;
+            let Some(outputs) = outputs else { continue };
+            if let Some(tag) = outputs.get("image_tag").and_then(|v| v.as_str()) {
+                let image_id = outputs
+                    .get("image_id")
+                    .and_then(|v| v.as_str())
+                    .map(str::to_string);
+                insert_tag(job_id, tag, image_id);
+            }
+            if let Some(tags_map) = outputs
+                .get("image_tags_by_platform")
+                .and_then(|v| v.as_object())
+            {
+                let ids_map = outputs
+                    .get("image_ids_by_platform")
+                    .and_then(|v| v.as_object());
+                for (platform, tag_val) in tags_map {
+                    if let Some(tag) = tag_val.as_str() {
+                        let image_id = ids_map
+                            .and_then(|m| m.get(platform))
+                            .and_then(|v| v.as_str())
+                            .map(str::to_string);
+                        insert_tag(job_id, tag, image_id);
+                    }
+                }
+            }
+        }
+        let mut ranked: Vec<(i32, String, Option<String>)> = by_tag
             .into_iter()
-            .map(|row| {
-                Ok(ProjectImage {
-                    reference: row.try_get("", "image_tag")?,
-                    image_id: row.try_get("", "image_id")?,
-                })
+            .map(|(tag, (job_id, image_id))| (job_id, tag, image_id))
+            .collect();
+        ranked.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+        ranked.truncate(usize::try_from(MAX_PROJECT_IMAGES).unwrap_or(usize::MAX));
+        let images: Vec<ProjectImage> = ranked
+            .into_iter()
+            .map(|(_, reference, image_id)| ProjectImage {
+                reference,
+                image_id,
             })
-            .collect::<Result<Vec<_>, DbErr>>()?;
+            .collect();
         if images.is_empty() {
             return Ok(ProjectImagePlan {
                 project_id,
@@ -224,60 +241,83 @@ impl DeploymentService {
 
         // Runtimes that may hold the images: the nodes that built them and
         // the nodes that ran the project's containers, if they still exist.
-        // This host is always asked; it answers "absent" when it has none.
-        // Only reachable nodes are contacted: a down node would hold the
-        // delete response open until the removal deadline.
-        let node_rows = db
+        let mut holder_node_ids: std::collections::BTreeSet<i32> =
+            std::collections::BTreeSet::new();
+        let container_nodes = db
             .query_all(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
-                r#"
-                SELECT DISTINCT n.id AS node_id, n.status = ANY($2::text[]) AS reachable
-                FROM (
-                    SELECT dc.node_id
-                    FROM deployment_containers dc
-                    JOIN deployments d ON d.id = dc.deployment_id
-                    WHERE d.project_id = $1 AND dc.node_id IS NOT NULL
-                    UNION
-                    SELECT (dj.outputs ->> 'builder_node_id')::int
-                    FROM deployment_jobs dj
-                    JOIN deployments d ON d.id = dj.deployment_id
-                    WHERE d.project_id = $1
-                      AND dj.job_type = 'BuildImageJob'
-                      AND COALESCE(dj.outputs ->> 'builder_node_id', '') ~ '^[0-9]{1,9}$'
-                    UNION
-                    SELECT per_platform.value::int
-                    FROM deployment_jobs dj
-                    JOIN deployments d ON d.id = dj.deployment_id
-                    CROSS JOIN LATERAL json_each_text(
-                        CASE WHEN json_typeof(dj.outputs -> 'builder_node_ids_by_platform') = 'object'
-                             THEN dj.outputs -> 'builder_node_ids_by_platform'
-                             ELSE '{}'::json END
-                    ) AS per_platform
-                    WHERE d.project_id = $1
-                      AND dj.job_type = 'BuildImageJob'
-                      AND per_platform.value ~ '^[0-9]{1,9}$'
-                ) holders
-                JOIN nodes n ON n.id = holders.node_id
-                ORDER BY n.id
-                "#,
-                [
-                    project_id.into(),
-                    SWEPT_NODE_STATUSES
-                        .iter()
-                        .map(|status| status.to_string())
-                        .collect::<Vec<String>>()
-                        .into(),
-                ],
+                DatabaseBackend::Sqlite,
+                "SELECT DISTINCT dc.node_id \
+                 FROM deployment_containers dc \
+                 JOIN deployments d ON d.id = dc.deployment_id \
+                 WHERE d.project_id = $1 AND dc.node_id IS NOT NULL",
+                [project_id.into()],
             ))
             .await?;
+        for row in container_nodes {
+            if let Ok(nid) = row.try_get::<i32>("", "node_id") {
+                holder_node_ids.insert(nid);
+            }
+        }
+        let builder_rows = db
+            .query_all(Statement::from_sql_and_values(
+                DatabaseBackend::Sqlite,
+                "SELECT dj.outputs \
+                 FROM deployment_jobs dj \
+                 JOIN deployments d ON d.id = dj.deployment_id \
+                 WHERE d.project_id = $1 AND dj.job_type = 'BuildImageJob' AND dj.outputs IS NOT NULL",
+                [project_id.into()],
+            ))
+            .await?;
+        let parse_node_id = |val: &serde_json::Value| -> Option<i32> {
+            val.as_i64()
+                .and_then(|n| i32::try_from(n).ok())
+                .or_else(|| val.as_str().and_then(|s| s.parse::<i32>().ok()))
+                .filter(|&n| n >= 0)
+        };
+        for row in builder_rows {
+            let Some(outputs) = row.try_get::<Option<serde_json::Value>>("", "outputs")? else {
+                continue;
+            };
+            if let Some(nid) = outputs.get("builder_node_id").and_then(parse_node_id) {
+                holder_node_ids.insert(nid);
+            }
+            if let Some(map) = outputs
+                .get("builder_node_ids_by_platform")
+                .and_then(|v| v.as_object())
+            {
+                for v in map.values() {
+                    if let Some(nid) = parse_node_id(v) {
+                        holder_node_ids.insert(nid);
+                    }
+                }
+            }
+        }
         let mut nodes = vec![None];
         let mut offline_nodes = Vec::new();
-        for row in node_rows {
-            let node_id = row.try_get::<i32>("", "node_id")?;
-            if row.try_get::<bool>("", "reachable")? {
-                nodes.push(Some(node_id));
-            } else {
-                offline_nodes.push(node_id);
+        if !holder_node_ids.is_empty() {
+            let placeholders: Vec<String> = (1..=holder_node_ids.len())
+                .map(|i| format!("${i}"))
+                .collect();
+            let values: Vec<sea_orm::Value> =
+                holder_node_ids.into_iter().map(Into::into).collect();
+            let node_rows = db
+                .query_all(Statement::from_sql_and_values(
+                    DatabaseBackend::Sqlite,
+                    format!(
+                        "SELECT id AS node_id, status FROM nodes WHERE id IN ({}) ORDER BY id",
+                        placeholders.join(", ")
+                    ),
+                    values,
+                ))
+                .await?;
+            for row in node_rows {
+                let node_id = row.try_get::<i32>("", "node_id")?;
+                let status = row.try_get::<String>("", "status")?;
+                if SWEPT_NODE_STATUSES.contains(&status.as_str()) {
+                    nodes.push(Some(node_id));
+                } else {
+                    offline_nodes.push(node_id);
+                }
             }
         }
 
