@@ -255,7 +255,7 @@ openidconnect = { version = "4.0.1", default-features = false, features = ["reqw
 instant-acme = "0.8.5"
 rcgen = { version = "0.14.8", features = ["x509-parser"] }
 # RUSTSEC-2026-0285: reject TLS 1.3 handshake messages across key changes.
-rustls = { version = "0.23.46", default-features = false, features = [
+rustls = { version = "0.23.48", default-features = false, features = [
     "ring",
     "std",
     "tls12",
@@ -345,7 +345,7 @@ zstd = "0.14"
 # ============================================================================
 # CLI Framework
 # ============================================================================
-clap = { version = "4.4", features = ["derive", "env"] }
+clap = { version = "4.6.10", features = ["derive", "env"] }
 
 # ============================================================================
 # System & Utilities

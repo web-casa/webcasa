@@ -117,7 +117,7 @@
     "@hey-api/client-fetch": "^0.13.1",
     "@hey-api/openapi-ts": "0.99.0",
     "@playwright/test": "^1.65.1",
-    "@rsbuild/core": "^2.3.5",
+    "@rsbuild/core": "^2.3.8",
     "@rsbuild/plugin-react": "^2.1.1",
     "@tailwindcss/typography": "^0.5.20",
     "@testing-library/dom": "^10.4.2",
