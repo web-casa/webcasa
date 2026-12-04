@@ -1233,7 +1233,7 @@ mod tests {
         // A cancelled concurrent build leaves an invalid index behind, so ask
         // for a usable one rather than any relation of that name.
         let index_exists = || async {
-            db.query_one(Statement::from_string(
+            db.query_one_raw(Statement::from_string(
                 DatabaseBackend::Postgres,
                 "SELECT COALESCE((SELECT indisvalid FROM pg_index WHERE indexrelid = \
                  to_regclass('idx_audit_logs_permission_denied_retention')), false) AS present",
@@ -1304,7 +1304,7 @@ mod tests {
                 .await
                 .unwrap()
                 .unwrap();
-            let row = db.query_one(Statement::from_string(DatabaseBackend::Postgres,
+            let row = db.query_one_raw(Statement::from_string(DatabaseBackend::Postgres,
                 "SELECT EXISTS(SELECT 1 FROM access_vault_links WHERE id='link_legacy_vault_cli_retry') AS linked")).await.unwrap().unwrap();
             assert_eq!(row.try_get::<bool>("", "linked").unwrap(), !dry_run);
         }

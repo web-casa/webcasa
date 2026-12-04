@@ -251,7 +251,7 @@ pub async fn load_image_instance_id<C: ConnectionTrait>(
     db: &C,
 ) -> Result<Option<String>, ImageOwnershipError> {
     let row = db
-        .query_one(Statement::from_string(
+        .query_one_raw(Statement::from_string(
             DatabaseBackend::Sqlite,
             "SELECT instance_id FROM image_ownership_identity WHERE id = 1",
         ))
@@ -277,7 +277,7 @@ pub async fn ensure_image_instance_id<C: ConnectionTrait>(
     if let Some(id) = load_image_instance_id(db).await? {
         return Ok(id);
     }
-    db.execute(Statement::from_sql_and_values(
+    db.execute_raw(Statement::from_sql_and_values(
         DatabaseBackend::Sqlite,
         "INSERT INTO image_ownership_identity (id, instance_id) VALUES (1, $1) \
          ON CONFLICT (id) DO NOTHING",

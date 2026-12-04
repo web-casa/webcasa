@@ -28,7 +28,7 @@ mod tests {
             .expect("baseline migration up succeeds");
 
         let count_row = db
-            .query_one(Statement::from_string(
+            .query_one_raw(Statement::from_string(
                 DbBackend::Sqlite,
                 "SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table'".to_string(),
             ))
@@ -55,7 +55,7 @@ mod tests {
             "ai_ops_memory",
         ] {
             let exists = db
-                .query_one(Statement::from_sql_and_values(
+                .query_one_raw(Statement::from_sql_and_values(
                     DbBackend::Sqlite,
                     "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?1",
                     [required.into()],
@@ -73,7 +73,7 @@ mod tests {
 
         // Verify foreign keys were preserved on migrated tables (e.g. environments -> projects)
         let fk_rows = db
-            .query_all(Statement::from_string(
+            .query_all_raw(Statement::from_string(
                 DbBackend::Sqlite,
                 "PRAGMA foreign_key_list(environments)".to_string(),
             ))
@@ -86,7 +86,7 @@ mod tests {
 
         // Verify orphan insert fails under PRAGMA foreign_keys = ON
         let orphan_env = db
-            .execute(Statement::from_string(
+            .execute_raw(Statement::from_string(
                 DbBackend::Sqlite,
                 "INSERT INTO environments (name, slug, subdomain, project_id, branch) \
                  VALUES ('prod', 'prod', 'prod', 999999, 'main')"
@@ -100,7 +100,7 @@ mod tests {
 
         // Insert a project + child environment, verify ON CONFLICT unique indexes
         // (visitor(visitor_id, project_id)) and ON DELETE CASCADE on project delete.
-        db.execute(Statement::from_string(
+        db.execute_raw(Statement::from_string(
             DbBackend::Sqlite,
             "INSERT INTO projects (name, slug, preset) VALUES ('demo', 'demo', 'dockerfile')"
                 .to_string(),
@@ -108,7 +108,7 @@ mod tests {
         .await
         .expect("insert project");
         let project_id: i32 = db
-            .query_one(Statement::from_string(
+            .query_one_raw(Statement::from_string(
                 DbBackend::Sqlite,
                 "SELECT id FROM projects WHERE slug = 'demo'".to_string(),
             ))
@@ -118,7 +118,7 @@ mod tests {
             .try_get("", "id")
             .expect("id");
 
-        db.execute(Statement::from_sql_and_values(
+        db.execute_raw(Statement::from_sql_and_values(
             DbBackend::Sqlite,
             "INSERT INTO environments (name, slug, subdomain, project_id, branch) \
              VALUES ('prod', 'prod', 'demo-prod', ?1, 'main')",
@@ -129,7 +129,7 @@ mod tests {
 
         // Visitor ON CONFLICT (visitor_id, project_id) DO UPDATE must work via explicit UNIQUE index.
         for ts in ["2026-12-04T00:00:00Z", "2026-12-04T01:00:00Z"] {
-            db.execute(Statement::from_sql_and_values(
+            db.execute_raw(Statement::from_sql_and_values(
                 DbBackend::Sqlite,
                 "INSERT INTO visitor (visitor_id, project_id, first_seen, last_seen) \
                  VALUES ('vis-1', ?1, ?2, ?2) \
@@ -140,7 +140,7 @@ mod tests {
             .expect("visitor ON CONFLICT upsert must succeed");
         }
         let visitor_last_seen: String = db
-            .query_one(Statement::from_sql_and_values(
+            .query_one_raw(Statement::from_sql_and_values(
                 DbBackend::Sqlite,
                 "SELECT last_seen FROM visitor WHERE visitor_id = 'vis-1' AND project_id = ?1",
                 [project_id.into()],
@@ -155,7 +155,7 @@ mod tests {
         // Verify runtime_health_environments includes required_healthy & eligible_since,
         // dns_generation singleton exists, and identical_builds unique indexes enforce
         // ON CONFLICT (deployment_id, job_id) and single active leader per queue_key.
-        db.execute(Statement::from_sql_and_values(
+        db.execute_raw(Statement::from_sql_and_values(
             DbBackend::Sqlite,
             "INSERT INTO runtime_health_environments (environment_id, required_healthy, eligible_since) \
              VALUES (1, 2, '2026-12-04T00:00:00Z')",
@@ -165,7 +165,7 @@ mod tests {
         .expect("runtime_health_environments must have required_healthy and eligible_since");
 
         let dns_gen: i64 = db
-            .query_one(Statement::from_string(
+            .query_one_raw(Statement::from_string(
                 DbBackend::Sqlite,
                 "SELECT current FROM dns_generation WHERE id = 1".to_string(),
             ))
@@ -177,7 +177,7 @@ mod tests {
         assert_eq!(dns_gen, 0);
 
         let env_id: i32 = db
-            .query_one(Statement::from_sql_and_values(
+            .query_one_raw(Statement::from_sql_and_values(
                 DbBackend::Sqlite,
                 "SELECT id FROM environments WHERE project_id = ?1",
                 [project_id.into()],
@@ -188,7 +188,7 @@ mod tests {
             .try_get("", "id")
             .expect("env id");
 
-        db.execute(Statement::from_sql_and_values(
+        db.execute_raw(Statement::from_sql_and_values(
             DbBackend::Sqlite,
             "INSERT INTO deployments (project_id, environment_id, slug, state, metadata) \
              VALUES (?1, ?2, 'dep-1', 'pending', '{}'), (?1, ?2, 'dep-2', 'pending', '{}')",
@@ -197,7 +197,7 @@ mod tests {
         .await
         .expect("insert deployments");
         let dep_rows = db
-            .query_all(Statement::from_sql_and_values(
+            .query_all_raw(Statement::from_sql_and_values(
                 DbBackend::Sqlite,
                 "SELECT id FROM deployments WHERE project_id = ?1 ORDER BY id ASC",
                 [project_id.into()],
@@ -208,7 +208,7 @@ mod tests {
         let dep2: i32 = dep_rows[1].try_get("", "id").expect("dep2");
 
         for state in ["waiting", "building"] {
-            db.execute(Statement::from_sql_and_values(
+            db.execute_raw(Statement::from_sql_and_values(
                 DbBackend::Sqlite,
                 "INSERT INTO identical_builds (deployment_id, project_id, job_id, mode, queue_key, fingerprint, access_boundary, state) \
                  VALUES (?1, ?2, 'build-job', 'share', 'qk-1', 'fp-1', 'unrestricted', ?3) \
@@ -219,7 +219,7 @@ mod tests {
             .expect("identical_builds ON CONFLICT (deployment_id, job_id) must succeed");
         }
         let dup_leader = db
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 DbBackend::Sqlite,
                 "INSERT INTO identical_builds (deployment_id, project_id, job_id, mode, queue_key, fingerprint, access_boundary, state) \
                  VALUES (?1, ?2, 'build-job', 'share', 'qk-1', 'fp-1', 'unrestricted', 'building')",
@@ -232,7 +232,7 @@ mod tests {
         );
 
         // Deleting the project must cascade-delete its environment row.
-        db.execute(Statement::from_sql_and_values(
+        db.execute_raw(Statement::from_sql_and_values(
             DbBackend::Sqlite,
             "DELETE FROM projects WHERE id = ?1",
             [project_id.into()],
@@ -240,7 +240,7 @@ mod tests {
         .await
         .expect("delete project");
         let env_count: i64 = db
-            .query_one(Statement::from_sql_and_values(
+            .query_one_raw(Statement::from_sql_and_values(
                 DbBackend::Sqlite,
                 "SELECT COUNT(*) AS n FROM environments WHERE project_id = ?1",
                 [project_id.into()],
@@ -267,7 +267,7 @@ mod tests {
 
         // Pre-create a legacy runtime_health_environments table missing
         // required_healthy and eligible_since to simulate an existing v0.1 DB.
-        db.execute(Statement::from_string(
+        db.execute_raw(Statement::from_string(
             DbBackend::Sqlite,
             "CREATE TABLE runtime_health_environments (
                 environment_id INTEGER PRIMARY KEY,
@@ -293,7 +293,7 @@ mod tests {
             .await
             .expect("migrations must remain idempotent");
 
-        db.execute(Statement::from_sql_and_values(
+        db.execute_raw(Statement::from_sql_and_values(
             DbBackend::Sqlite,
             "INSERT INTO runtime_health_environments (environment_id, required_healthy, eligible_since) \
              VALUES (42, 1, '2026-12-04T00:00:00Z')",

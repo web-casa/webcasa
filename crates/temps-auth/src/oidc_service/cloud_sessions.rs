@@ -292,7 +292,7 @@ impl OidcService {
                 let subjects_json =
                     serde_json::to_string(subjects).unwrap_or_else(|_| "[]".to_string());
                 let rows = txn
-                    .query_all(Statement::from_sql_and_values(
+                    .query_all_raw(Statement::from_sql_and_values(
                         DatabaseBackend::Sqlite,
                         "SELECT DISTINCT s.user_id FROM sessions s
                          JOIN users u ON u.id = s.user_id
@@ -312,7 +312,7 @@ impl OidcService {
             }
             None => {
                 let rows = txn
-                    .query_all(Statement::from_sql_and_values(
+                    .query_all_raw(Statement::from_sql_and_values(
                         DatabaseBackend::Sqlite,
                         "SELECT DISTINCT user_id FROM sessions WHERE mfa_pending_origin = ?1",
                         vec![session_origin.clone().into()],
@@ -329,7 +329,7 @@ impl OidcService {
         }
         let users_json = serde_json::to_string(&users).unwrap_or_else(|_| "[]".to_string());
         let deleted = txn
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 "DELETE FROM sessions
                  WHERE mfa_pending_origin = ?1
@@ -350,7 +350,7 @@ impl OidcService {
         let now = Utc::now();
         let linked = self
             .db
-            .query_all(Statement::from_sql_and_values(
+            .query_all_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 "SELECT DISTINCT u.oidc_subject AS subject
                  FROM sessions s JOIN users u ON u.id = s.user_id
@@ -366,7 +366,7 @@ impl OidcService {
         // Their ingress login grants go with them, as in `end_cloud_sessions`.
         let txn = self.db.begin().await?;
         let orphaned_users: Vec<i32> = txn
-            .query_all(Statement::from_sql_and_values(
+            .query_all_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 "SELECT DISTINCT s.user_id FROM sessions s JOIN users u ON u.id = s.user_id
                  WHERE s.mfa_pending_origin = ?1
@@ -382,7 +382,7 @@ impl OidcService {
             let orphaned_json =
                 serde_json::to_string(&orphaned_users).unwrap_or_else(|_| "[]".to_string());
             orphaned = txn
-                .execute(Statement::from_sql_and_values(
+                .execute_raw(Statement::from_sql_and_values(
                     DatabaseBackend::Sqlite,
                     "DELETE FROM sessions
                      WHERE mfa_pending_origin = ?1

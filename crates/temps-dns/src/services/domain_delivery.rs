@@ -1632,7 +1632,7 @@ impl DomainDeliveryService {
         });
         if h.is_empty()
             || h.len() > 253
-            || !h.contains('.')
+            || !str::contains(&h, '.')
             || !valid_labels
             || h.starts_with("_temps-owned")
         {

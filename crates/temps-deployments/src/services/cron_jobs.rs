@@ -398,7 +398,7 @@ pub(crate) async fn upsert_run<C: ConnectionTrait>(
     record: &RunRecord,
 ) -> Result<(), sea_orm::DbErr> {
     let updated = db
-        .execute(Statement::from_sql_and_values(
+        .execute_raw(Statement::from_sql_and_values(
             DatabaseBackend::Sqlite,
             "UPDATE cron_executions SET \
                  status_code = $1, \
@@ -424,7 +424,7 @@ pub(crate) async fn upsert_run<C: ConnectionTrait>(
         ))
         .await?;
     if updated.rows_affected() == 0 {
-        db.execute(Statement::from_sql_and_values(
+        db.execute_raw(Statement::from_sql_and_values(
             DatabaseBackend::Sqlite,
             "INSERT INTO cron_executions \
                  (cron_id, executed_at, url, status_code, headers, response_time_ms, error_message, \
@@ -458,7 +458,7 @@ pub(crate) async fn insert_running<C: ConnectionTrait>(
     workload_id: i64,
     executed_at: DateTime<Utc>,
 ) -> Result<(), sea_orm::DbErr> {
-    db.execute(Statement::from_sql_and_values(
+    db.execute_raw(Statement::from_sql_and_values(
         DatabaseBackend::Sqlite,
         "INSERT INTO cron_executions \
              (cron_id, executed_at, url, status_code, headers, response_time_ms, workload_id, \

@@ -1744,7 +1744,7 @@ mod tests {
 
     /// Create a mock service provider for dry-run tests (no database needed)
     fn create_mock_service_provider() -> MockServiceProvider {
-        let db = Arc::new(sea_orm::DatabaseConnection::Disconnected);
+        let db = Arc::new(sea_orm::DatabaseConnection::default());
         MockServiceProvider { db }
     }
 
@@ -1755,7 +1755,7 @@ mod tests {
             Ok(test_db) => test_db.db.clone(),
             Err(_) => {
                 // Fallback to disconnected database for environments without Docker
-                std::sync::Arc::new(sea_orm::DatabaseConnection::Disconnected)
+                std::sync::Arc::new(sea_orm::DatabaseConnection::default())
             }
         }
     }

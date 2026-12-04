@@ -253,7 +253,7 @@ mod tests {
         // Disconnected DB: load_routes() will error, which is fine for the
         // tests below — they assert on subscriber wiring, not on route content.
         // The reload-failure path simply logs and publishes no confirmation.
-        let db = Arc::new(sea_orm::DatabaseConnection::Disconnected);
+        let db = Arc::new(sea_orm::DatabaseConnection::default());
         Arc::new(CachedPeerTable::new(db))
     }
 

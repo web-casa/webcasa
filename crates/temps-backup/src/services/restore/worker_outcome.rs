@@ -1777,7 +1777,7 @@ mod tests {
         let run = run_model(Some(5), "provision", Some("orders-copy"));
         assert!(
             ResumedWorkerRestore::of(
-                &DatabaseConnection::Disconnected,
+                &DatabaseConnection::default(),
                 &run,
                 Some(&service("mongodb", Some(2)))
             )
@@ -1796,7 +1796,7 @@ mod tests {
         // An orphan-location run whose resume token lost its S3 source.
         let run = run_model(None, "restore", None);
         let resumed = ResumedWorkerRestore::of(
-            &DatabaseConnection::Disconnected,
+            &DatabaseConnection::default(),
             &run,
             Some(&service("mongodb", Some(2))),
         )
@@ -1804,7 +1804,7 @@ mod tests {
         .expect("held, not reconciled as local");
         assert!(matches!(resumed.how, Resume::Unclassified { .. }));
         let hold = RecordedHold::releasing();
-        let db = Arc::new(DatabaseConnection::Disconnected);
+        let db = Arc::new(DatabaseConnection::default());
         let enc = Arc::new(temps_core::EncryptionService::new_from_password(
             "synthetic-restore-test-key",
         ));

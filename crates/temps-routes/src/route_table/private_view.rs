@@ -181,7 +181,7 @@ mod tests {
     }
 
     fn table() -> CachedPeerTable {
-        CachedPeerTable::new(Arc::new(sea_orm::DatabaseConnection::Disconnected))
+        CachedPeerTable::new(Arc::new(sea_orm::DatabaseConnection::default()))
     }
 
     #[test]

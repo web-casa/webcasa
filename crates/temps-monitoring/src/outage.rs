@@ -1026,7 +1026,7 @@ impl OutageDetectionService {
         let Some(deployment_id) = environment.and_then(|env| env.current_deployment_id) else {
             return Ok(());
         };
-        let applies = txn.query_one(Statement::from_sql_and_values(DatabaseBackend::Sqlite, r#"
+        let applies = txn.query_one_raw(Statement::from_sql_and_values(DatabaseBackend::Sqlite, r#"
 SELECT EXISTS (
   SELECT 1 FROM deployments d WHERE d.id = $1 AND d.static_dir_location IS NULL
     AND EXISTS (SELECT 1 FROM deployment_containers c WHERE c.deployment_id = d.id AND c.deleted_at IS NULL)
@@ -1037,17 +1037,17 @@ SELECT EXISTS (
             return Ok(());
         }
         let now = Utc::now();
-        txn.execute(Statement::from_sql_and_values(DatabaseBackend::Sqlite, r#"
+        txn.execute_raw(Statement::from_sql_and_values(DatabaseBackend::Sqlite, r#"
 INSERT INTO status_checks (monitor_id, status, checked_at, error_message)
 SELECT $1, 'unknown', $2, 'HTTP monitoring does not apply to a background worker'
 WHERE NOT EXISTS (
   SELECT 1 FROM (SELECT status, error_message FROM status_checks WHERE monitor_id = $1 ORDER BY checked_at DESC, id DESC LIMIT 1) latest
   WHERE status = 'unknown' AND error_message = 'HTTP monitoring does not apply to a background worker'
 )"#, [monitor_id.into(), now.into()])).await?;
-        txn.execute(Statement::from_sql_and_values(DatabaseBackend::Sqlite,
+        txn.execute_raw(Statement::from_sql_and_values(DatabaseBackend::Sqlite,
             "UPDATE status_incidents SET status = 'resolved', resolved_at = $2, updated_at = $2 WHERE monitor_id = $1 AND status != 'resolved'",
             [monitor_id.into(), now.into()])).await?;
-        txn.execute(Statement::from_sql_and_values(DatabaseBackend::Sqlite,
+        txn.execute_raw(Statement::from_sql_and_values(DatabaseBackend::Sqlite,
             "UPDATE alarms SET status = 'resolved', resolved_at = $3, updated_at = $3 WHERE environment_id = $1 AND alarm_type = 'outage' AND status IN ('firing', 'acknowledged') AND CAST(json_extract(metadata, '$.monitor_id') AS TEXT) = $2",
             [sea_orm::Value::Int(Some(environment_id)), monitor_id.to_string().into(), now.into()])).await?;
         txn.commit().await?;

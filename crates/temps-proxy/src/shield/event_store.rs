@@ -254,7 +254,7 @@ async fn write_postgres(
     let statement = insert
         .statement(Vec::new(), &rows)
         .map_err(|error| encode(error.to_string()))?;
-    db.execute(statement)
+    db.execute_raw(statement)
         .await
         .map(|_| ())
         .map_err(|source| ShieldEventStoreError::Postgres {

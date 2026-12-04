@@ -28,7 +28,7 @@ impl DeploymentService {
         let result = self
             .db
             .as_ref()
-            .execute(sea_orm::Statement::from_string(
+            .execute_raw(sea_orm::Statement::from_string(
                 sea_orm::DatabaseBackend::Sqlite,
                 sql,
             ))

@@ -1287,7 +1287,7 @@ async fn insert_returning_id(
     values: Vec<sea_orm::Value>,
 ) -> i32 {
     use sea_orm::ConnectionTrait;
-    db.query_one(sea_orm::Statement::from_sql_and_values(
+    db.query_one_raw(sea_orm::Statement::from_sql_and_values(
         DatabaseBackend::Postgres,
         sql,
         values,

@@ -237,7 +237,7 @@ pub enum Admission {
 /// other.
 pub async fn access_boundary<C: ConnectionTrait>(db: &C, project_id: i32) -> Result<String, DbErr> {
     let rows = db
-        .query_all(Statement::from_sql_and_values(
+        .query_all_raw(Statement::from_sql_and_values(
             DatabaseBackend::Sqlite,
             "SELECT DISTINCT team_id FROM project_team_access WHERE project_id = $1 ORDER BY team_id",
             [Value::from(project_id)],
@@ -313,7 +313,7 @@ impl Drop for WaitingGuard {
         runtime.spawn(async move {
             let now = chrono::Utc::now();
             let result = db
-                .execute(statement(
+                .execute_raw(statement(
                     "UPDATE identical_builds SET state = 'cancelled', \
                      detail = 'stopped waiting: the deployment was cancelled', \
                      finished_at = $2, updated_at = $2 \
@@ -392,7 +392,7 @@ impl BuildLease {
         // records its outcome: the image it built is valid.
         let now = chrono::Utc::now();
         self.db
-            .execute(statement(
+            .execute_raw(statement(
                 "UPDATE identical_builds SET state = $2, detail = $3, image = $4, \
                  finished_at = $5, updated_at = $5 \
                  WHERE id = $1 AND state IN ('building', 'abandoned')",
@@ -413,7 +413,7 @@ impl BuildLease {
         let prune_cutoff = now - chrono::Duration::days(PRUNE_AFTER_DAYS);
         if let Err(error) = self
             .db
-            .execute(statement(
+            .execute_raw(statement(
                 "DELETE FROM identical_builds WHERE queue_key = $1 \
                  AND state NOT IN ('waiting', 'building') \
                  AND updated_at < $2",
@@ -445,7 +445,7 @@ impl Drop for BuildLease {
         runtime.spawn(async move {
             let now = chrono::Utc::now();
             let result = db
-                .execute(statement(
+                .execute_raw(statement(
                     "UPDATE identical_builds SET state = 'cancelled', \
                      detail = 'the build stopped before it finished (the deployment was cancelled)', \
                      finished_at = $2, updated_at = $2 \
@@ -600,7 +600,7 @@ impl IdenticalBuildCoordinator {
         let now = chrono::Utc::now();
         let row = self
             .db
-            .query_one(statement(
+            .query_one_raw(statement(
                 "INSERT INTO identical_builds (deployment_id, project_id, job_id, mode, \
                     queue_key, fingerprint, access_boundary, state, repository, commit_sha) \
                  VALUES ($1, $2, $3, $4, $5, $6, $7, 'waiting', $8, $9) \
@@ -693,7 +693,7 @@ impl IdenticalBuildCoordinator {
         let placeholders: Vec<String> = (1..=nodes.len()).map(|i| format!("${i}")).collect();
         let rows = self
             .db
-            .query_all(statement(
+            .query_all_raw(statement(
                 &format!(
                     "SELECT id FROM nodes WHERE status = 'active' AND id IN ({})",
                     placeholders.join(", ")
@@ -748,7 +748,7 @@ impl IdenticalBuildCoordinator {
         }
         let rows = self
             .db
-            .query_all(statement(
+            .query_all_raw(statement(
                 "SELECT b.id, b.deployment_id, b.project_id, b.image, b.repository, b.commit_sha \
                  FROM identical_builds b \
                  JOIN projects source ON source.id = b.project_id \
@@ -834,7 +834,7 @@ impl IdenticalBuildCoordinator {
     ) -> Result<(), IdenticalBuildError> {
         let now = chrono::Utc::now();
         self.db
-            .execute(statement(
+            .execute_raw(statement(
                 "UPDATE identical_builds SET state = 'reused', source_build_id = $2, \
                  finished_at = $3, updated_at = $3 WHERE id = $1",
                 vec![build_id.into(), reused.build_id.into(), now.into()],
@@ -856,7 +856,7 @@ impl IdenticalBuildCoordinator {
         let now = chrono::Utc::now();
         let reaped = self
             .db
-            .query_all(statement(
+            .query_all_raw(statement(
                 "UPDATE identical_builds SET state = 'abandoned', \
                  detail = 'the build stopped reporting progress (its process stopped or restarted); another build took over', \
                  finished_at = $3, updated_at = $3 \
@@ -896,7 +896,7 @@ impl IdenticalBuildCoordinator {
         let now = chrono::Utc::now();
         let result = self
             .db
-            .execute(statement(
+            .execute_raw(statement(
                 "UPDATE identical_builds SET state = 'building', heartbeat_at = $4, \
                     updated_at = $4 \
                  WHERE id = $1 AND state = 'waiting' \
@@ -937,7 +937,7 @@ impl IdenticalBuildCoordinator {
                 tokio::time::sleep(interval).await;
                 let now = chrono::Utc::now();
                 match db
-                    .execute(statement(
+                    .execute_raw(statement(
                         "UPDATE identical_builds SET heartbeat_at = $2 \
                          WHERE id = $1 AND state = 'building'",
                         vec![build_id.into(), now.into()],
@@ -979,7 +979,7 @@ impl IdenticalBuildCoordinator {
     ) -> Result<Option<LeaderView>, IdenticalBuildError> {
         let row = self
             .db
-            .query_one(statement(
+            .query_one_raw(statement(
                 "SELECT id, deployment_id, project_id, mode, fingerprint, access_boundary \
                  FROM identical_builds WHERE queue_key = $1 AND state = 'building' LIMIT 1",
                 vec![queue_key.into()],
@@ -1027,7 +1027,7 @@ impl IdenticalBuildCoordinator {
     ) -> Result<u64, IdenticalBuildError> {
         let row = self
             .db
-            .query_one(statement(
+            .query_one_raw(statement(
                 "SELECT count(*) AS ahead FROM identical_builds \
                  WHERE queue_key = $1 AND state = 'waiting' AND id < $2 \
                    AND heartbeat_at > $3",
@@ -1058,7 +1058,7 @@ impl IdenticalBuildCoordinator {
     ) -> Result<(), IdenticalBuildError> {
         let row = self
             .db
-            .query_one(statement(
+            .query_one_raw(statement(
                 "SELECT state FROM identical_builds WHERE id = $1",
                 vec![leader.build_id.into()],
             ))
@@ -1086,7 +1086,7 @@ impl IdenticalBuildCoordinator {
     async fn touch(&self, build_id: i32, ticket: &BuildTicket) -> Result<(), IdenticalBuildError> {
         let now = chrono::Utc::now();
         self.db
-            .execute(statement(
+            .execute_raw(statement(
                 "UPDATE identical_builds SET heartbeat_at = $2 WHERE id = $1 AND state = 'waiting'",
                 vec![build_id.into(), now.into()],
             ))
@@ -1106,7 +1106,7 @@ impl IdenticalBuildCoordinator {
     ) -> Result<(), IdenticalBuildError> {
         let now = chrono::Utc::now();
         self.db
-            .execute(statement(
+            .execute_raw(statement(
                 "UPDATE identical_builds SET state = 'timed_out', detail = $2, \
                  finished_at = $3, updated_at = $3 WHERE id = $1 AND state = 'waiting'",
                 vec![

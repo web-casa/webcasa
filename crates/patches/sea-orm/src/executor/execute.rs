@@ -1,8 +1,10 @@
-/// Defines the result of executing an operation
+/// Result of a non-`SELECT` statement: an `INSERT`, `UPDATE`, `DELETE`, or
+/// DDL execution. Carries the row count
+/// ([`rows_affected`](Self::rows_affected)) and, where the backend supports
+/// it, the last auto-generated primary key
+/// ([`last_insert_id`](Self::last_insert_id)).
 #[derive(Debug)]
 pub struct ExecResult {
-    /// The type of result from the execution depending on the feature flag enabled
-    /// to choose a database backend
     pub(crate) result: ExecResultHolder,
 }
 
@@ -19,25 +21,30 @@ pub(crate) enum ExecResultHolder {
     /// Holds the result of executing an operation on a SQLite database
     #[cfg(feature = "sqlx-sqlite")]
     SqlxSqlite(sqlx::sqlite::SqliteQueryResult),
+    /// Holds the result of executing an operation on a SQLite database
+    #[cfg(feature = "rusqlite")]
+    Rusqlite(crate::driver::rusqlite::RusqliteExecResult),
+    /// Holds the result of executing an operation on an embedded Turso database
+    #[cfg(feature = "turso")]
+    Turso(crate::TursoExecResult),
     /// Holds the result of executing an operation on the Mock database
     #[cfg(feature = "mock")]
     Mock(crate::MockExecResult),
     /// Holds the result of executing an operation on the Proxy database
     #[cfg(feature = "proxy")]
     Proxy(crate::ProxyExecResult),
-    /// Holds the result of executing an operation on the Turso database
-    #[cfg(feature = "turso")]
-    Turso(crate::TursoExecResult),
 }
 
 // ExecResult //
 
 impl ExecResult {
-    /// Get the last id after `AUTOINCREMENT` is done on the primary key
+    /// The auto-increment primary key value assigned by the database on the
+    /// most recent `INSERT`.
     ///
     /// # Panics
     ///
-    /// Postgres does not support retrieving last insert id this way except through `RETURNING` clause
+    /// PostgreSQL does not expose `last_insert_id` directly — use
+    /// `exec_with_returning` / `exec_with_returning_keys` instead.
     pub fn last_insert_id(&self) -> u64 {
         match &self.result {
             #[cfg(feature = "sqlx-mysql")]
@@ -55,18 +62,27 @@ impl ExecResult {
                     last_insert_rowid as u64
                 }
             }
+            #[cfg(feature = "rusqlite")]
+            ExecResultHolder::Rusqlite(result) => {
+                let last_insert_rowid = result.last_insert_rowid;
+                if last_insert_rowid < 0 {
+                    unreachable!("negative last_insert_rowid")
+                } else {
+                    last_insert_rowid as u64
+                }
+            }
+            #[cfg(feature = "turso")]
+            ExecResultHolder::Turso(result) => result.last_insert_id,
             #[cfg(feature = "mock")]
             ExecResultHolder::Mock(result) => result.last_insert_id,
             #[cfg(feature = "proxy")]
             ExecResultHolder::Proxy(result) => result.last_insert_id,
-            #[cfg(feature = "turso")]
-            ExecResultHolder::Turso(result) => result.last_insert_id,
             #[allow(unreachable_patterns)]
             _ => unreachable!(),
         }
     }
 
-    /// Get the number of rows affected by the operation
+    /// Number of rows affected by the statement.
     pub fn rows_affected(&self) -> u64 {
         match &self.result {
             #[cfg(feature = "sqlx-mysql")]
@@ -75,12 +91,14 @@ impl ExecResult {
             ExecResultHolder::SqlxPostgres(result) => result.rows_affected(),
             #[cfg(feature = "sqlx-sqlite")]
             ExecResultHolder::SqlxSqlite(result) => result.rows_affected(),
+            #[cfg(feature = "rusqlite")]
+            ExecResultHolder::Rusqlite(result) => result.rows_affected,
+            #[cfg(feature = "turso")]
+            ExecResultHolder::Turso(result) => result.rows_affected,
             #[cfg(feature = "mock")]
             ExecResultHolder::Mock(result) => result.rows_affected,
             #[cfg(feature = "proxy")]
             ExecResultHolder::Proxy(result) => result.rows_affected,
-            #[cfg(feature = "turso")]
-            ExecResultHolder::Turso(result) => result.rows_affected,
             #[allow(unreachable_patterns)]
             _ => unreachable!(),
         }

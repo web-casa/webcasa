@@ -644,7 +644,7 @@ mod tests {
         target: temps_entities::environments::Model,
     ) -> temps_routes::CachedPeerTable {
         let table = temps_routes::CachedPeerTable::new(std::sync::Arc::new(
-            sea_orm::DatabaseConnection::Disconnected,
+            sea_orm::DatabaseConnection::default(),
         ));
         let mut source = walled_environment(None);
         source.id = 10;

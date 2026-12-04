@@ -373,13 +373,13 @@ mod tests {
         let db = connect_pooled(&url).await.expect("connect turso");
         assert!(raw_turso_database(&db).is_some());
 
-        db.execute(Statement::from_string(
+        db.execute_raw(Statement::from_string(
             DbBackend::Sqlite,
             "CREATE TABLE smoke (id INTEGER PRIMARY KEY, name TEXT NOT NULL)".to_string(),
         ))
         .await
         .expect("create table");
-        db.execute(Statement::from_sql_and_values(
+        db.execute_raw(Statement::from_sql_and_values(
             DbBackend::Sqlite,
             "INSERT INTO smoke (id, name) VALUES ($1, $2)",
             [1i64.into(), "webcasa".into()],
@@ -388,7 +388,7 @@ mod tests {
         .expect("insert with $1/$2 normalization");
 
         let row = db
-            .query_one(Statement::from_sql_and_values(
+            .query_one_raw(Statement::from_sql_and_values(
                 DbBackend::Sqlite,
                 "SELECT name FROM smoke WHERE id = $1",
                 [1i64.into()],
@@ -418,7 +418,7 @@ mod tests {
 
         // PRAGMA foreign_keys must be enabled on every operational connection.
         let fk_row = db
-            .query_one(Statement::from_string(
+            .query_one_raw(Statement::from_string(
                 DbBackend::Sqlite,
                 "PRAGMA foreign_keys".to_string(),
             ))
@@ -444,7 +444,7 @@ mod tests {
 
         // Orphan child insert must be rejected when foreign_keys = ON.
         let orphan_err = db
-            .execute(Statement::from_string(
+            .execute_raw(Statement::from_string(
                 DbBackend::Sqlite,
                 "INSERT INTO fk_child (id, parent_id, payload) VALUES (1, 999, 'bad')".to_string(),
             ))
@@ -457,7 +457,7 @@ mod tests {
         // Explicit begin/commit transactions must enforce FKs, never deadlock on
         // commit() -> maybe_auto_checkpoint(), and cascade deletes properly.
         let tx = db.begin().await.expect("begin tx");
-        tx.execute(Statement::from_string(
+        tx.execute_raw(Statement::from_string(
             DbBackend::Sqlite,
             "INSERT INTO fk_parent (id) VALUES (1)".to_string(),
         ))
@@ -465,7 +465,7 @@ mod tests {
         .expect("insert parent in tx");
         let large_payload = "x".repeat(4096);
         for i in 1..=10 {
-            tx.execute(Statement::from_sql_and_values(
+            tx.execute_raw(Statement::from_sql_and_values(
                 DbBackend::Sqlite,
                 "INSERT INTO fk_child (id, parent_id, payload) VALUES (?1, 1, ?2)",
                 [i.into(), large_payload.clone().into()],
@@ -478,14 +478,14 @@ mod tests {
             .expect("explicit tx commit succeeds without WalGate deadlock");
 
         // Deleting parent must cascade to children.
-        db.execute(Statement::from_string(
+        db.execute_raw(Statement::from_string(
             DbBackend::Sqlite,
             "DELETE FROM fk_parent WHERE id = 1".to_string(),
         ))
         .await
         .expect("delete parent");
         let remaining: i64 = db
-            .query_one(Statement::from_string(
+            .query_one_raw(Statement::from_string(
                 DbBackend::Sqlite,
                 "SELECT COUNT(*) AS n FROM fk_child".to_string(),
             ))
@@ -501,5 +501,127 @@ mod tests {
         if wal_path.exists() {
             assert_eq!(std::fs::metadata(&wal_path).expect("wal meta").len(), 0);
         }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn turso_supports_f32_blob_vector32_and_vector_distance_cos() {
+        use sea_orm::{ConnectionTrait, DbBackend, Statement};
+
+        let dir = TempDir::new().expect("tempdir");
+        let url = default_database_url(dir.path());
+        let db = connect_pooled(&url).await.expect("connect turso");
+
+        db.execute_unprepared(
+            "CREATE TABLE vec_probe (
+                id INTEGER PRIMARY KEY,
+                label TEXT NOT NULL,
+                embedding F32_BLOB(4)
+            )",
+        )
+        .await
+        .expect("create F32_BLOB table");
+
+        db.execute_raw(Statement::from_sql_and_values(
+            DbBackend::Sqlite,
+            "INSERT INTO vec_probe (id, label, embedding) VALUES (?1, ?2, vector32(?3))",
+            [1i64.into(), "exact".into(), "[1.0, 0.0, 0.0, 0.0]".into()],
+        ))
+        .await
+        .expect("insert exact vector");
+
+        db.execute_raw(Statement::from_sql_and_values(
+            DbBackend::Sqlite,
+            "INSERT INTO vec_probe (id, label, embedding) VALUES (?1, ?2, vector32(?3))",
+            [2i64.into(), "orthogonal".into(), "[0.0, 1.0, 0.0, 0.0]".into()],
+        ))
+        .await
+        .expect("insert orthogonal vector");
+
+        let rows = db
+            .query_all_raw(Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                "SELECT label, vector_distance_cos(embedding, vector32(?1)) AS dist \
+                 FROM vec_probe \
+                 ORDER BY dist ASC",
+                ["[1.0, 0.0, 0.0, 0.0]".into()],
+            ))
+            .await
+            .expect("query vector_distance_cos");
+
+        assert_eq!(rows.len(), 2);
+        let first_label: String = rows[0].try_get("", "label").expect("label 0");
+        let first_dist: f64 = rows[0].try_get("", "dist").expect("dist 0");
+        let second_label: String = rows[1].try_get("", "label").expect("label 1");
+        let second_dist: f64 = rows[1].try_get("", "dist").expect("dist 1");
+        assert_eq!(first_label, "exact");
+        assert!(first_dist.abs() < 1e-5, "expected ~0.0, got {first_dist}");
+        assert_eq!(second_label, "orthogonal");
+        assert!((second_dist - 1.0).abs() < 1e-5, "expected ~1.0, got {second_dist}");
+
+        shutdown_database(&db).await.expect("shutdown");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn dropped_nested_transaction_rolls_back_savepoint_and_outer_commit_persists() {
+        use sea_orm::{ConnectionTrait, DbBackend, Statement, TransactionTrait};
+
+        let dir = TempDir::new().expect("tempdir");
+        let url = default_database_url(dir.path());
+        let db = connect_pooled(&url).await.expect("connect turso");
+
+        db.execute_unprepared("CREATE TABLE tx_nest (id INTEGER PRIMARY KEY, val TEXT NOT NULL)")
+            .await
+            .expect("create table");
+
+        let outer = db.begin().await.expect("begin outer");
+        outer
+            .execute_raw(Statement::from_string(
+                DbBackend::Sqlite,
+                "INSERT INTO tx_nest (id, val) VALUES (1, 'outer')".to_string(),
+            ))
+            .await
+            .expect("insert outer");
+
+        {
+            let inner = outer.begin().await.expect("begin inner");
+            inner
+                .execute_raw(Statement::from_string(
+                    DbBackend::Sqlite,
+                    "INSERT INTO tx_nest (id, val) VALUES (2, 'dropped-inner')".to_string(),
+                ))
+                .await
+                .expect("insert inner");
+            // Drop `inner` without committing or rolling back.
+        }
+
+        // Outer commit must flush the dropped savepoint rollback AND commit the outer transaction.
+        outer.commit().await.expect("commit outer");
+
+        let rows = db
+            .query_all_raw(Statement::from_string(
+                DbBackend::Sqlite,
+                "SELECT id, val FROM tx_nest ORDER BY id".to_string(),
+            ))
+            .await
+            .expect("select after outer commit");
+        assert_eq!(rows.len(), 1, "only outer row must persist after inner drop");
+        assert_eq!(rows[0].try_get::<i64>("", "id").expect("id"), 1);
+        assert_eq!(rows[0].try_get::<String>("", "val").expect("val"), "outer");
+
+        // Verify non-integer float is rejected rather than silently truncated.
+        let float_row = db
+            .query_one_raw(Statement::from_string(
+                DbBackend::Sqlite,
+                "SELECT 1.9 AS v".to_string(),
+            ))
+            .await
+            .expect("select 1.9")
+            .expect("row");
+        assert!(
+            float_row.try_get::<i64>("", "v").is_err(),
+            "fractional REAL must not be silently truncated to i64"
+        );
+
+        shutdown_database(&db).await.expect("shutdown");
     }
 }

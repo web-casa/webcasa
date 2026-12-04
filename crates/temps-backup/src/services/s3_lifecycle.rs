@@ -257,7 +257,7 @@ impl S3LifecycleService {
             .retry(|| async {
                 let row = self
                     .db
-                    .query_one(sea_orm::Statement::from_sql_and_values(
+                    .query_one_raw(sea_orm::Statement::from_sql_and_values(
                         sea_orm::DatabaseBackend::Sqlite,
                         "UPDATE s3_sources SET lifecycle_reconcile_generation = lifecycle_reconcile_generation + 1 \
                          WHERE id = $1 RETURNING lifecycle_reconcile_generation",

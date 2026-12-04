@@ -559,7 +559,7 @@ impl CronMonitorService {
             temps_database::acquire_named_lock(&format!("cron_monitors:{project}")).await;
         let tx = self.db.begin().await?;
         // The service itself enforces ownership, including callers outside DSN ingress.
-        let owned=tx.query_one(sql("SELECT id FROM projects WHERE id=$1 AND is_deleted=FALSE AND deleted_at IS NULL AND ($2 IS NULL OR EXISTS(SELECT 1 FROM environments WHERE id=$2 AND project_id=$1 AND deleted_at IS NULL)) AND ($3 IS NULL OR EXISTS(SELECT 1 FROM deployments WHERE id=$3 AND project_id=$1 AND ($2 IS NULL OR environment_id=$2)))",vec![project.into(),environment.into(),deployment.into()])).await?;
+        let owned=tx.query_one_raw(sql("SELECT id FROM projects WHERE id=$1 AND is_deleted=FALSE AND deleted_at IS NULL AND ($2 IS NULL OR EXISTS(SELECT 1 FROM environments WHERE id=$2 AND project_id=$1 AND deleted_at IS NULL)) AND ($3 IS NULL OR EXISTS(SELECT 1 FROM deployments WHERE id=$3 AND project_id=$1 AND ($2 IS NULL OR environment_id=$2)))",vec![project.into(),environment.into(),deployment.into()])).await?;
         if owned.is_none() {
             return Err(CronMonitorError::Invalid { reason: "invalid project/environment/deployment ownership".into() });
         }
@@ -568,7 +568,7 @@ impl CronMonitorService {
             let mut monitor=CronMonitor::find_by_statement(sql("SELECT * FROM cron_monitors WHERE project_id=$1 AND environment_id IS $2 AND slug=$3", vec![project.into(),environment.into(),item.slug.clone().into()])).one(&tx).await?;
             if monitor.is_none() {
                 let count = tx
-                    .query_one(sql(
+                    .query_one_raw(sql(
                         "SELECT count(*) AS n FROM cron_monitors WHERE project_id=$1",
                         vec![project.into()],
                     ))
@@ -644,7 +644,7 @@ impl CronMonitorService {
                     && run.status == "in_progress"
                     && deadline.is_some_and(|at| at <= now)
                 {
-                    tx.execute(sql("UPDATE cron_monitor_runs SET status='timeout',finished_at=$2,deadline_at=NULL WHERE id=$1",vec![run.id.into(),now.into()])).await?;
+                    tx.execute_raw(sql("UPDATE cron_monitor_runs SET status='timeout',finished_at=$2,deadline_at=NULL WHERE id=$1",vec![run.id.into(),now.into()])).await?;
                     let configured =
                         config
                             .as_ref()
@@ -669,23 +669,23 @@ impl CronMonitorService {
             }
             if run.is_none() {
                 Self::reserve_run_slot(&tx, monitor.id).await?;
-                tx.execute(sql("INSERT INTO cron_monitor_runs(monitor_id,check_in_id,status,started_at,finished_at,deadline_at,duration,release,environment,deployment_id,trace_id,span_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)",vec![monitor.id.into(),item.id.clone().into(),item.status.clone().into(),now.into(),(if item.status=="in_progress" {None} else {Some(now)}).into(),(if item.status=="in_progress" {config.as_ref().map(|config|now+Duration::minutes(i64::from(config.max_runtime)))} else {None}).into(),item.duration.into(),item.release.clone().into(),item.environment.clone().into(),deployment.into(),item.trace_id.clone().into(),item.span_id.clone().into()])).await?;
+                tx.execute_raw(sql("INSERT INTO cron_monitor_runs(monitor_id,check_in_id,status,started_at,finished_at,deadline_at,duration,release,environment,deployment_id,trace_id,span_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)",vec![monitor.id.into(),item.id.clone().into(),item.status.clone().into(),now.into(),(if item.status=="in_progress" {None} else {Some(now)}).into(),(if item.status=="in_progress" {config.as_ref().map(|config|now+Duration::minutes(i64::from(config.max_runtime)))} else {None}).into(),item.duration.into(),item.release.clone().into(),item.environment.clone().into(),deployment.into(),item.trace_id.clone().into(),item.span_id.clone().into()])).await?;
             } else {
-                tx.execute(sql("UPDATE cron_monitor_runs SET status=$3,finished_at=$4,deadline_at=NULL,duration=$5,release=COALESCE($6,release),environment=COALESCE($7,environment),trace_id=COALESCE($8,trace_id),span_id=COALESCE($9,span_id) WHERE monitor_id=$1 AND check_in_id=$2",vec![monitor.id.into(),item.id.clone().into(),item.status.clone().into(),now.into(),item.duration.into(),item.release.clone().into(),item.environment.clone().into(),item.trace_id.clone().into(),item.span_id.clone().into()])).await?;
+                tx.execute_raw(sql("UPDATE cron_monitor_runs SET status=$3,finished_at=$4,deadline_at=NULL,duration=$5,release=COALESCE($6,release),environment=COALESCE($7,environment),trace_id=COALESCE($8,trace_id),span_id=COALESCE($9,span_id) WHERE monitor_id=$1 AND check_in_id=$2",vec![monitor.id.into(),item.id.clone().into(),item.status.clone().into(),now.into(),item.duration.into(),item.release.clone().into(),item.environment.clone().into(),item.trace_id.clone().into(),item.span_id.clone().into()])).await?;
             }
             if item.status != "in_progress" {
                 if let Some(config) = &config {
                     Self::record_result(&tx, monitor.id, item.status == "ok", config, 1).await?;
                 } else {
-                    tx.execute(sql("UPDATE cron_monitors SET consecutive_failures=CASE WHEN $2 THEN 0 ELSE MIN(consecutive_failures+1,1000000) END,consecutive_successes=CASE WHEN $2 THEN MIN(consecutive_successes+1,1000000) ELSE 0 END,status='unconfigured' WHERE id=$1 AND enabled",vec![monitor.id.into(),(item.status=="ok").into()])).await?;
+                    tx.execute_raw(sql("UPDATE cron_monitors SET consecutive_failures=CASE WHEN $2 THEN 0 ELSE MIN(consecutive_failures+1,1000000) END,consecutive_successes=CASE WHEN $2 THEN MIN(consecutive_successes+1,1000000) ELSE 0 END,status='unconfigured' WHERE id=$1 AND enabled",vec![monitor.id.into(),(item.status=="ok").into()])).await?;
                 }
             }
             if let Some(config) = &config {
                 // Paired completions do not shift the next expected start.
-                tx.execute(sql("UPDATE cron_monitors SET last_check_in_at=$2,next_expected_at=CASE WHEN $4 THEN $3 ELSE next_expected_at END WHERE id=$1",vec![monitor.id.into(),now.into(),config.next_after(now)?.into(),(run.is_none()||(!monitor.managed_config && item.config.is_some())).into()])).await?;
+                tx.execute_raw(sql("UPDATE cron_monitors SET last_check_in_at=$2,next_expected_at=CASE WHEN $4 THEN $3 ELSE next_expected_at END WHERE id=$1",vec![monitor.id.into(),now.into(),config.next_after(now)?.into(),(run.is_none()||(!monitor.managed_config && item.config.is_some())).into()])).await?;
                 Self::reschedule(&tx, monitor.id, config).await?;
             } else {
-                tx.execute(sql(
+                tx.execute_raw(sql(
                     "UPDATE cron_monitors SET last_check_in_at=$2 WHERE id=$1",
                     vec![monitor.id.into(), now.into()],
                 ))
@@ -710,7 +710,7 @@ impl CronMonitorService {
             reason: "configuration".into(),
         })?;
         monitor.next_expected_at = config.next_after(now)?;
-        tx.execute(sql("UPDATE cron_monitors SET config=$2,next_expected_at=$3,alarm_pending=alarm_pending OR status='unconfigured',status=CASE WHEN status='unconfigured' THEN CASE WHEN consecutive_failures >= $4 THEN 'failing' WHEN consecutive_successes >= $5 THEN 'ok' ELSE 'unknown' END ELSE status END WHERE id=$1",vec![monitor.id.into(),monitor.config.clone().into(),monitor.next_expected_at.into(),(config.failure_issue_threshold as i32).into(),(config.recovery_threshold as i32).into()])).await?;
+        tx.execute_raw(sql("UPDATE cron_monitors SET config=$2,next_expected_at=$3,alarm_pending=alarm_pending OR status='unconfigured',status=CASE WHEN status='unconfigured' THEN CASE WHEN consecutive_failures >= $4 THEN 'failing' WHEN consecutive_successes >= $5 THEN 'ok' ELSE 'unknown' END ELSE status END WHERE id=$1",vec![monitor.id.into(),monitor.config.clone().into(),monitor.next_expected_at.into(),(config.failure_issue_threshold as i32).into(),(config.recovery_threshold as i32).into()])).await?;
         Ok(())
     }
     async fn initialize_deadlines(
@@ -719,7 +719,7 @@ impl CronMonitorService {
         config: &MonitorConfig,
     ) -> Result<(), DbErr> {
         let rows = tx
-            .query_all(sql(
+            .query_all_raw(sql(
                 "SELECT id, started_at FROM cron_monitor_runs WHERE monitor_id=$1 AND status='in_progress' AND deadline_at IS NULL ORDER BY id LIMIT 100",
                 vec![monitor.into()],
             ))
@@ -729,7 +729,7 @@ impl CronMonitorService {
             let run_id: i64 = row.try_get("", "id")?;
             let started_at: DateTime<Utc> = row.try_get("", "started_at")?;
             let deadline = started_at + runtime;
-            tx.execute(sql(
+            tx.execute_raw(sql(
                 "UPDATE cron_monitor_runs SET deadline_at=$2 WHERE id=$1",
                 vec![run_id.into(), deadline.into()],
             ))
@@ -742,7 +742,7 @@ impl CronMonitorService {
         monitor: i32,
     ) -> Result<(), CronMonitorError> {
         let count = tx
-            .query_one(sql(
+            .query_one_raw(sql(
                 "SELECT count(*) AS n FROM cron_monitor_runs WHERE monitor_id=$1",
                 vec![monitor.into()],
             ))
@@ -750,7 +750,7 @@ impl CronMonitorService {
             .ok_or_else(|| DbErr::Custom("run count missing".into()))?
             .try_get::<i64>("", "n")?;
         if count >= 10000 {
-            let removed=tx.execute(sql("DELETE FROM cron_monitor_runs WHERE id IN (SELECT id FROM cron_monitor_runs WHERE monitor_id=$1 AND finished_at IS NOT NULL ORDER BY id LIMIT 100)",vec![monitor.into()])).await?.rows_affected();
+            let removed=tx.execute_raw(sql("DELETE FROM cron_monitor_runs WHERE id IN (SELECT id FROM cron_monitor_runs WHERE monitor_id=$1 AND finished_at IS NOT NULL ORDER BY id LIMIT 100)",vec![monitor.into()])).await?.rows_affected();
             if removed == 0 {
                 return Err(CronMonitorError::Limit);
             }
@@ -764,7 +764,7 @@ impl CronMonitorService {
         config: &MonitorConfig,
         count: i32,
     ) -> Result<(), DbErr> {
-        tx.execute(sql("UPDATE cron_monitors SET alarm_pending=true, consecutive_failures=CASE WHEN $2 THEN 0 ELSE MIN(consecutive_failures+$5,1000000) END, consecutive_successes=CASE WHEN $2 THEN MIN(consecutive_successes+1,1000000) ELSE 0 END,status=CASE WHEN $2 AND consecutive_successes+1 >= $4 THEN 'ok' WHEN NOT $2 AND consecutive_failures+$5 >= $3 THEN 'failing' ELSE status END WHERE id=$1 AND enabled",vec![id.into(),ok.into(),(config.failure_issue_threshold as i32).into(),(config.recovery_threshold as i32).into(),count.into()])).await?;
+        tx.execute_raw(sql("UPDATE cron_monitors SET alarm_pending=true, consecutive_failures=CASE WHEN $2 THEN 0 ELSE MIN(consecutive_failures+$5,1000000) END, consecutive_successes=CASE WHEN $2 THEN MIN(consecutive_successes+1,1000000) ELSE 0 END,status=CASE WHEN $2 AND consecutive_successes+1 >= $4 THEN 'ok' WHEN NOT $2 AND consecutive_failures+$5 >= $3 THEN 'failing' ELSE status END WHERE id=$1 AND enabled",vec![id.into(),ok.into(),(config.failure_issue_threshold as i32).into(),(config.recovery_threshold as i32).into(),count.into()])).await?;
         Ok(())
     }
     async fn reschedule(
@@ -773,7 +773,7 @@ impl CronMonitorService {
         config: &MonitorConfig,
     ) -> Result<(), DbErr> {
         let Some(row) = tx
-            .query_one(sql(
+            .query_one_raw(sql(
                 "SELECT next_expected_at FROM cron_monitors WHERE id=$1",
                 vec![id.into()],
             ))
@@ -784,7 +784,7 @@ impl CronMonitorService {
         let next_expected_at: DateTime<Utc> = row.try_get("", "next_expected_at")?;
         let expected_due = next_expected_at + Duration::minutes(i64::from(config.checkin_margin));
         let earliest_run: Option<DateTime<Utc>> = tx
-            .query_one(sql(
+            .query_one_raw(sql(
                 "SELECT min(COALESCE(deadline_at, started_at)) AS earliest FROM cron_monitor_runs WHERE monitor_id=$1 AND status='in_progress'",
                 vec![id.into()],
             ))
@@ -794,7 +794,7 @@ impl CronMonitorService {
             Some(earliest) => earliest.min(expected_due),
             None => expected_due,
         };
-        tx.execute(sql(
+        tx.execute_raw(sql(
             "UPDATE cron_monitors SET next_check_at=$2 WHERE id=$1",
             vec![id.into(), next_check_at.into()],
         ))
@@ -807,7 +807,7 @@ impl CronMonitorService {
         config: &MonitorConfig,
         now: DateTime<Utc>,
     ) -> Result<(), CronMonitorError> {
-        let timed_out=tx.execute(sql("UPDATE cron_monitor_runs SET status='timeout',finished_at=$2,deadline_at=NULL WHERE id IN (SELECT id FROM cron_monitor_runs WHERE monitor_id=$1 AND status='in_progress' AND deadline_at <= $2 ORDER BY deadline_at LIMIT 100)",vec![monitor.id.into(),now.into()])).await?.rows_affected();
+        let timed_out=tx.execute_raw(sql("UPDATE cron_monitor_runs SET status='timeout',finished_at=$2,deadline_at=NULL WHERE id IN (SELECT id FROM cron_monitor_runs WHERE monitor_id=$1 AND status='in_progress' AND deadline_at <= $2 ORDER BY deadline_at LIMIT 100)",vec![monitor.id.into(),now.into()])).await?.rows_affected();
         if timed_out > 0 {
             Self::record_result(tx, monitor.id, false, config, timed_out.min(1000000) as i32)
                 .await?;
@@ -815,9 +815,9 @@ impl CronMonitorService {
         if monitor.next_expected_at + Duration::minutes(i64::from(config.checkin_margin)) <= now {
             Self::reserve_run_slot(tx, monitor.id).await?;
             let missed_id = format!("missed:{}", monitor.next_expected_at.timestamp());
-            tx.execute(sql("INSERT INTO cron_monitor_runs(monitor_id,check_in_id,status,started_at,finished_at) VALUES($1,$2,'missed',$3,$4) ON CONFLICT DO NOTHING",vec![monitor.id.into(),missed_id.into(),monitor.next_expected_at.into(),now.into()])).await?;
+            tx.execute_raw(sql("INSERT INTO cron_monitor_runs(monitor_id,check_in_id,status,started_at,finished_at) VALUES($1,$2,'missed',$3,$4) ON CONFLICT DO NOTHING",vec![monitor.id.into(),missed_id.into(),monitor.next_expected_at.into(),now.into()])).await?;
             Self::record_result(tx, monitor.id, false, config, 1).await?;
-            tx.execute(sql(
+            tx.execute_raw(sql(
                 "UPDATE cron_monitors SET next_expected_at=$2 WHERE id=$1",
                 vec![monitor.id.into(), config.next_after(now)?.into()],
             ))
@@ -833,11 +833,11 @@ impl CronMonitorService {
         let tx = self.db.begin().await?;
         let due=CronMonitor::find_by_statement(sql("SELECT * FROM cron_monitors WHERE enabled AND next_check_at <= $1 ORDER BY next_check_at LIMIT 100",vec![now.into()])).all(&tx).await?;
         for monitor in &due {
-            let live=tx.query_one(sql("SELECT id FROM projects WHERE id=$1 AND is_deleted=FALSE AND deleted_at IS NULL AND ($2 IS NULL OR EXISTS(SELECT 1 FROM environments WHERE id=$2 AND project_id=$1 AND deleted_at IS NULL))",vec![monitor.project_id.into(),monitor.environment_id.into()])).await?;
+            let live=tx.query_one_raw(sql("SELECT id FROM projects WHERE id=$1 AND is_deleted=FALSE AND deleted_at IS NULL AND ($2 IS NULL OR EXISTS(SELECT 1 FROM environments WHERE id=$2 AND project_id=$1 AND deleted_at IS NULL))",vec![monitor.project_id.into(),monitor.environment_id.into()])).await?;
             if live.is_none() {
                 // Park deleted scopes out of the due index. A future valid
                 // check-in after restoration reschedules the monitor normally.
-                tx.execute(sql("UPDATE cron_monitors SET next_check_at='9999-12-31T00:00:00Z',alarm_pending=false WHERE id=$1",vec![monitor.id.into()])).await?;
+                tx.execute_raw(sql("UPDATE cron_monitors SET next_check_at='9999-12-31T00:00:00Z',alarm_pending=false WHERE id=$1",vec![monitor.id.into()])).await?;
                 continue;
             }
             let config: MonitorConfig =
@@ -853,7 +853,7 @@ impl CronMonitorService {
         tx.commit().await?;
         // Retention holds no monitor locks, so pruning another monitor's rows
         // cannot deadlock a multi-monitor check-in batch. At most 1000 per tick.
-        self.db.execute(sql("DELETE FROM cron_monitor_runs WHERE id IN (SELECT id FROM cron_monitor_runs WHERE finished_at < $1 ORDER BY finished_at LIMIT 1000)",vec![(now-Duration::days(30)).into()])).await?;
+        self.db.execute_raw(sql("DELETE FROM cron_monitor_runs WHERE id IN (SELECT id FROM cron_monitor_runs WHERE finished_at < $1 ORDER BY finished_at LIMIT 1000)",vec![(now-Duration::days(30)).into()])).await?;
         Ok(due.len())
 
         }.await.map_err(|error: CronMonitorError| error.with_context("detect_due", None, None))
@@ -896,7 +896,7 @@ impl CronMonitorService {
     pub async fn sync_alarms(&self, alarms: &crate::AlarmService) -> Result<(), CronMonitorError> {
         async {
         let tx = self.db.begin().await?;
-        let pending=tx.query_all(sql("SELECT m.*,a.id AS active_alarm_id FROM cron_monitors m LEFT JOIN alarms a ON a.id=m.alarm_id AND a.project_id=m.project_id AND a.alarm_type='cron_job_failed' AND a.status IN ('firing','acknowledged') AND CAST(json_extract(a.metadata, '$.cron_monitor_id') AS TEXT)=CAST(m.id AS TEXT) WHERE m.alarm_pending ORDER BY m.id LIMIT 100",vec![])).await?;
+        let pending=tx.query_all_raw(sql("SELECT m.*,a.id AS active_alarm_id FROM cron_monitors m LEFT JOIN alarms a ON a.id=m.alarm_id AND a.project_id=m.project_id AND a.alarm_type='cron_job_failed' AND a.status IN ('firing','acknowledged') AND CAST(json_extract(a.metadata, '$.cron_monitor_id') AS TEXT)=CAST(m.id AS TEXT) WHERE m.alarm_pending ORDER BY m.id LIMIT 100",vec![])).await?;
         for row in pending {
             let monitor = CronMonitor::from_query_result(&row, "")?;
             let project_id = monitor.project_id;
@@ -909,7 +909,7 @@ impl CronMonitorService {
                 if alarm_id.is_none() {
                     // Recover the link if the process stopped after AlarmService
                     // committed but before this transaction committed its pointer.
-                    alarm_id=tx.query_one(sql("SELECT id FROM alarms WHERE project_id=$1 AND alarm_type='cron_job_failed' AND status IN ('firing','acknowledged') AND CAST(json_extract(metadata, '$.cron_monitor_id') AS TEXT)=$2 ORDER BY id DESC LIMIT 1",vec![monitor.project_id.into(),monitor.id.to_string().into()])).await?.map(|r|r.try_get("","id")).transpose()?;
+                    alarm_id=tx.query_one_raw(sql("SELECT id FROM alarms WHERE project_id=$1 AND alarm_type='cron_job_failed' AND status IN ('firing','acknowledged') AND CAST(json_extract(metadata, '$.cron_monitor_id') AS TEXT)=$2 ORDER BY id DESC LIMIT 1",vec![monitor.project_id.into(),monitor.id.to_string().into()])).await?.map(|r|r.try_get("","id")).transpose()?;
                 }
                 if alarm_id.is_none() {
                     let recent = self.runs(monitor.project_id, monitor.id, 1, 0).await?;
@@ -929,7 +929,7 @@ impl CronMonitorService {
                 alarm_id = None;
             }
             let retry = monitor.enabled && monitor.status == "failing" && alarm_id.is_none();
-            tx.execute(sql(
+            tx.execute_raw(sql(
                 "UPDATE cron_monitors SET alarm_id=$2,alarm_pending=$3 WHERE id=$1",
                 vec![monitor.id.into(), alarm_id.into(), retry.into()],
             ))
@@ -1316,7 +1316,7 @@ mod tests {
         );
         let active = db
             .connection()
-            .query_one(sql(
+            .query_one_raw(sql(
                 "SELECT count(*) AS n FROM alarms WHERE project_id=$1 AND status='firing'",
                 vec![project.id.into()],
             ))
@@ -1336,7 +1336,7 @@ mod tests {
             .await
             .unwrap();
         db.connection()
-            .execute(sql(
+            .execute_raw(sql(
                 "UPDATE alarms SET fired_at=NOW()-INTERVAL '6 minutes' WHERE id=$1",
                 vec![old_alarm.into()],
             ))
@@ -1384,7 +1384,7 @@ mod tests {
         service.sync_alarms(&alarms).await.unwrap();
         let active = db
             .connection()
-            .query_one(sql(
+            .query_one_raw(sql(
                 "SELECT count(*) AS n FROM alarms WHERE project_id=$1 AND status='firing'",
                 vec![project.id.into()],
             ))
@@ -1439,7 +1439,7 @@ mod tests {
         service.sync_alarms(&alarms).await.unwrap();
         let active = db
             .connection()
-            .query_one(sql(
+            .query_one_raw(sql(
                 "SELECT count(*) AS n FROM alarms WHERE project_id=$1 AND status='firing'",
                 vec![project.id.into()],
             ))
@@ -1490,7 +1490,7 @@ mod tests {
         let before = service.runs(project.id, id, 100, 0).await.unwrap().len();
         // Admission fails on the second monitor; the earlier run/counter change
         // in this batch must roll back along with it.
-        db.connection().execute(sql("INSERT INTO cron_monitors(project_id,slug,config,status,next_expected_at,next_check_at,last_check_in_at) SELECT $1,'synthetic-cap-'||n,'null'::jsonb,'unconfigured','9999-12-31','9999-12-31',$2 FROM generate_series(1,97) n",vec![project.id.into(),now.into()])).await.unwrap();
+        db.connection().execute_raw(sql("INSERT INTO cron_monitors(project_id,slug,config,status,next_expected_at,next_check_at,last_check_in_at) SELECT $1,'synthetic-cap-'||n,'null'::jsonb,'unconfigured','9999-12-31','9999-12-31',$2 FROM generate_series(1,97) n",vec![project.id.into(),now.into()])).await.unwrap();
         let mut over_limit = item(&"5".repeat(32), "ok");
         over_limit.slug = "synthetic-over-limit".into();
         assert!(matches!(
@@ -1511,7 +1511,7 @@ mod tests {
             "batch rollback must remove earlier check-ins"
         );
         db.connection()
-            .execute(sql(
+            .execute_raw(sql(
                 "DELETE FROM cron_monitors WHERE project_id=$1 AND slug LIKE 'synthetic-cap-%'",
                 vec![project.id.into()],
             ))
@@ -1528,7 +1528,7 @@ mod tests {
             )
             .await
             .unwrap();
-        db.connection().execute(sql("INSERT INTO cron_monitor_runs(monitor_id,check_in_id,status,started_at,deadline_at) SELECT $1,lpad(to_hex(n),32,'0'),'in_progress',$2,$3 FROM generate_series(1,100) n",vec![id.into(),(now+Duration::minutes(8)).into(),(now+Duration::seconds(510)).into()])).await.unwrap();
+        db.connection().execute_raw(sql("INSERT INTO cron_monitor_runs(monitor_id,check_in_id,status,started_at,deadline_at) SELECT $1,lpad(to_hex(n),32,'0'),'in_progress',$2,$3 FROM generate_series(1,100) n",vec![id.into(),(now+Duration::minutes(8)).into(),(now+Duration::seconds(510)).into()])).await.unwrap();
         service
             .ingest_at(
                 project.id,
@@ -1566,7 +1566,7 @@ mod tests {
             .find(|m| m.slug == backlog.slug)
             .unwrap()
             .id;
-        db.connection().execute(sql("INSERT INTO cron_monitor_runs(monitor_id,check_in_id,status,started_at) SELECT $1,lpad(to_hex(n),32,'0'),'in_progress',$2 FROM generate_series(1,101) n",vec![backlog_id.into(),now.into()])).await.unwrap();
+        db.connection().execute_raw(sql("INSERT INTO cron_monitor_runs(monitor_id,check_in_id,status,started_at) SELECT $1,lpad(to_hex(n),32,'0'),'in_progress',$2 FROM generate_series(1,101) n",vec![backlog_id.into(),now.into()])).await.unwrap();
         backlog.id = "b".repeat(32);
         backlog.status = "in_progress".into();
         service

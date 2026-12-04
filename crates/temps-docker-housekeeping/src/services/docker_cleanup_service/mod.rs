@@ -1749,7 +1749,7 @@ impl DockerCleanupService {
         let built_rows = self
             .db
             .as_ref()
-            .query_all(Statement::from_sql_and_values(
+            .query_all_raw(Statement::from_sql_and_values(
                 sea_orm::DatabaseBackend::Sqlite,
                 "SELECT DISTINCT dj.deployment_id, CAST(json_extract(dj.outputs, '$.image_tag') AS TEXT) AS image_name \
                  FROM deployment_jobs dj \
@@ -1779,7 +1779,7 @@ impl DockerCleanupService {
         let pulled_rows = self
             .db
             .as_ref()
-            .query_all(Statement::from_sql_and_values(
+            .query_all_raw(Statement::from_sql_and_values(
                 sea_orm::DatabaseBackend::Sqlite,
                 "SELECT DISTINCT dj.deployment_id, CAST(json_extract(dj.outputs, '$.image_id') AS TEXT) AS raw_id \
                  FROM deployment_jobs dj \
@@ -1805,7 +1805,7 @@ impl DockerCleanupService {
         let live_local_rows = self
             .db
             .as_ref()
-            .query_all(Statement::from_string(
+            .query_all_raw(Statement::from_string(
                 sea_orm::DatabaseBackend::Sqlite,
                 "SELECT deployment_id, image_name FROM deployment_containers \
                  WHERE node_id IS NULL AND deleted_at IS NULL"
@@ -1825,7 +1825,7 @@ impl DockerCleanupService {
         let remote_rows = self
             .db
             .as_ref()
-            .query_all(Statement::from_string(
+            .query_all_raw(Statement::from_string(
                 sea_orm::DatabaseBackend::Sqlite,
                 "SELECT DISTINCT deployment_id FROM deployment_containers WHERE node_id IS NOT NULL"
                     .to_string(),
@@ -1840,7 +1840,7 @@ impl DockerCleanupService {
         let dep_rows = self
             .db
             .as_ref()
-            .query_all(Statement::from_string(
+            .query_all_raw(Statement::from_string(
                 sea_orm::DatabaseBackend::Sqlite,
                 format!(
                     "SELECT d.id, d.image_name, d.state, d.created_at, \
@@ -2099,7 +2099,7 @@ impl DockerCleanupService {
         let rows = self
             .db
             .as_ref()
-            .query_all(Statement::from_sql_and_values(
+            .query_all_raw(Statement::from_sql_and_values(
                 sea_orm::DatabaseBackend::Sqlite,
                 sql,
                 vec![i64::try_from(keep_recent).unwrap_or(i64::MAX).into()],
@@ -2133,7 +2133,7 @@ impl DockerCleanupService {
         let rows = self
             .db
             .as_ref()
-            .query_all(Statement::from_string(
+            .query_all_raw(Statement::from_string(
                 sea_orm::DatabaseBackend::Sqlite,
                 sql,
             ))
@@ -2172,7 +2172,7 @@ impl DockerCleanupService {
         let rows = self
             .db
             .as_ref()
-            .query_all(Statement::from_string(
+            .query_all_raw(Statement::from_string(
                 sea_orm::DatabaseBackend::Sqlite,
                 sql,
             ))
@@ -2223,7 +2223,7 @@ impl DockerCleanupService {
         let rows = self
             .db
             .as_ref()
-            .query_all(Statement::from_string(
+            .query_all_raw(Statement::from_string(
                 sea_orm::DatabaseBackend::Sqlite,
                 sql,
             ))
@@ -2315,7 +2315,7 @@ impl DockerCleanupService {
         let delete_result = self
             .db
             .as_ref()
-            .execute(sea_orm::Statement::from_sql_and_values(
+            .execute_raw(sea_orm::Statement::from_sql_and_values(
                 sea_orm::DatabaseBackend::Sqlite,
                 "DELETE FROM static_asset_cache WHERE created_at < $1",
                 [cutoff.into()],

@@ -331,7 +331,7 @@ async fn projects_with_control_plane_policies(
 ) -> Result<std::collections::HashMap<i32, &'static str>, sea_orm::DbErr> {
     use sea_orm::{ConnectionTrait, DatabaseBackend, Statement};
     let rows = db
-        .query_all(Statement::from_string(
+        .query_all_raw(Statement::from_string(
             DatabaseBackend::Postgres,
             "SELECT project_id, MIN(reason) AS reason FROM ( \
                SELECT project_id, 0 AS reason FROM project_ip_access_rules \
@@ -2305,7 +2305,7 @@ pub(crate) mod tests {
             use sea_orm::{ConnectionTrait, DatabaseBackend, Statement};
             test_db
                 .db
-                .execute(Statement::from_sql_and_values(
+                .execute_raw(Statement::from_sql_and_values(
                     DatabaseBackend::Postgres,
                     "UPDATE projects SET deployment_config = jsonb_set(\
                        COALESCE(deployment_config, '{}'::jsonb), '{security}', \
@@ -2359,7 +2359,7 @@ pub(crate) mod tests {
             use sea_orm::{ConnectionTrait, DatabaseBackend, Statement};
             test_db
                 .db
-                .execute(Statement::from_sql_and_values(
+                .execute_raw(Statement::from_sql_and_values(
                     DatabaseBackend::Postgres,
                     "UPDATE projects SET deployment_config = '{}'::jsonb WHERE id = $1",
                     [project_id.into()],
@@ -2367,7 +2367,7 @@ pub(crate) mod tests {
                 .await?;
             test_db
                 .db
-                .execute(Statement::from_sql_and_values(
+                .execute_raw(Statement::from_sql_and_values(
                     DatabaseBackend::Postgres,
                     "INSERT INTO project_ip_access_rules (project_id, mode, cidrs) \
                      VALUES ($1, 'disabled', '[]'::jsonb)",
@@ -2410,7 +2410,7 @@ pub(crate) mod tests {
             use sea_orm::{ConnectionTrait, DatabaseBackend, Statement};
             test_db
                 .db
-                .execute(Statement::from_sql_and_values(
+                .execute_raw(Statement::from_sql_and_values(
                     DatabaseBackend::Postgres,
                     "UPDATE project_ip_access_rules SET mode = 'allow', \
                      cidrs = '[{\"cidr\": \"100.64.0.0/10\"}]'::jsonb WHERE project_id = $1",
@@ -2433,7 +2433,7 @@ pub(crate) mod tests {
             let db = test_db.db.clone();
             async move {
                 use sea_orm::{ConnectionTrait, DatabaseBackend, Statement};
-                db.execute(Statement::from_sql_and_values(
+                db.execute_raw(Statement::from_sql_and_values(
                     DatabaseBackend::Postgres,
                     sql,
                     [project_id.into()],

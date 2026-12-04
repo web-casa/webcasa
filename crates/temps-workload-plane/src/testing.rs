@@ -160,7 +160,7 @@ pub(crate) async fn test_db() -> Option<TestDatabase> {
 pub(crate) async fn insert_workload_row(db: &TestDatabase, name: &str) -> i64 {
     let row = db
         .db
-        .query_one(sea_orm::Statement::from_sql_and_values(
+        .query_one_raw(sea_orm::Statement::from_sql_and_values(
             sea_orm::DatabaseBackend::Postgres,
             "INSERT INTO workloads (owner_kind, owner_id, name, spec) VALUES ('test', 1, $1, '{}') \
              RETURNING id",

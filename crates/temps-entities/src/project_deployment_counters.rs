@@ -98,7 +98,7 @@ where
 {
     let now = chrono::Utc::now();
     if let Some(row) = db
-        .query_one(Statement::from_sql_and_values(
+        .query_one_raw(Statement::from_sql_and_values(
             DatabaseBackend::Postgres,
             BUMP_SQL,
             [project_id.into(), now.into()],
@@ -111,7 +111,7 @@ where
     // Seed above both the project's existing deployment count and the highest
     // trailing numeric suffix (`-[0-9]{1,9}`), matching legacy behavior.
     let existing = db
-        .query_all(Statement::from_sql_and_values(
+        .query_all_raw(Statement::from_sql_and_values(
             DatabaseBackend::Postgres,
             "SELECT slug FROM deployments WHERE project_id = $1",
             [project_id.into()],
@@ -131,7 +131,7 @@ where
     let seed = count.max(max_suffix) + 1;
 
     if let Some(row) = db
-        .query_one(Statement::from_sql_and_values(
+        .query_one_raw(Statement::from_sql_and_values(
             DatabaseBackend::Postgres,
             SEED_UPSERT_SQL,
             [project_id.into(), seed.into(), now.into()],

@@ -164,7 +164,7 @@ async fn daily_jsonl_writer_and_turso_proxy_log_summaries_rollup() {
 
     // 2. Verify proxy_log_summaries rollup table in Turso.
     let rows = db
-        .query_all(Statement::from_string(
+        .query_all_raw(Statement::from_string(
             DatabaseBackend::Sqlite,
             "SELECT status_class, request_count, error_count, total_bytes, avg_latency_ms \
              FROM proxy_log_summaries \
@@ -305,7 +305,7 @@ async fn proxy_log_batch_writer_drains_on_shutdown_before_wal_checkpoint() {
     assert_eq!(content.lines().count(), 2);
 
     let summary_count: i64 = db
-        .query_one(Statement::from_string(
+        .query_one_raw(Statement::from_string(
             DatabaseBackend::Sqlite,
             "SELECT SUM(request_count) AS n FROM proxy_log_summaries".to_string(),
         ))

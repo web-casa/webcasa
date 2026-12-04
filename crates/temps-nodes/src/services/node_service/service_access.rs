@@ -21,7 +21,7 @@ impl NodeService {
             "DELETE FROM sandbox_access_runtime_records WHERE node_id=$1",
             "DELETE FROM sandbox_access_authorities WHERE node_id=$1",
         ] {
-            tx.execute(Statement::from_sql_and_values(
+            tx.execute_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 sql,
                 [node_id.into()],
@@ -29,7 +29,7 @@ impl NodeService {
             .await?;
         }
         let now = chrono::Utc::now();
-        tx.execute(Statement::from_sql_and_values(
+        tx.execute_raw(Statement::from_sql_and_values(
             DatabaseBackend::Sqlite,
             "UPDATE sandbox_access_delivery SET completed_at=$2,claim_id=NULL,claimed_until=NULL WHERE node_id=$1 AND completed_at IS NULL",
             [node_id.into(), now.into()],

@@ -1,11 +1,11 @@
-use crate::{error::*, ExecResult, ExecResultHolder, QueryResult, QueryResultRow, Statement};
+use crate::{ExecResult, ExecResultHolder, QueryResult, QueryResultRow, Statement, error::*};
 
 use sea_query::{Value, ValueType};
 use std::{collections::BTreeMap, fmt::Debug};
 
 /// Defines the [ProxyDatabaseTrait] to save the functions
 #[async_trait::async_trait]
-pub trait ProxyDatabaseTrait: Send + Sync + std::fmt::Debug {
+pub trait ProxyDatabaseTrait: Send + Sync + Debug {
     /// Execute a query in the [ProxyDatabase], and return the query results
     async fn query(&self, statement: Statement) -> Result<Vec<ProxyRow>, DbErr>;
 
@@ -194,14 +194,15 @@ impl ProxyRow {
 #[cfg(test)]
 mod tests {
     use crate::{
-        entity::*, tests_cfg::*, Database, DbBackend, DbErr, ProxyDatabaseTrait, ProxyExecResult,
-        ProxyRow, Statement,
+        Database, DbBackend, DbErr, ProxyDatabaseTrait, ProxyExecResult, ProxyRow, Statement,
+        entity::*, tests_cfg::*,
     };
-    use std::sync::{Arc, Mutex};
+    use std::sync::Arc;
 
     #[derive(Debug)]
     struct ProxyDb {}
 
+    #[async_trait::async_trait]
     impl ProxyDatabaseTrait for ProxyDb {
         async fn query(&self, statement: Statement) -> Result<Vec<ProxyRow>, DbErr> {
             println!("SQL query: {}", statement.sql);

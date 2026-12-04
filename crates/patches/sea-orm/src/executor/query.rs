@@ -1,9 +1,15 @@
 pub use crate::error::TryGetError;
 use crate::{
-    error::{type_err, DbErr},
     SelectGetableValue, SelectorRaw, Statement,
+    error::{DbErr, type_err},
 };
-use std::fmt;
+use std::{
+    collections::{BTreeMap, HashMap},
+    fmt::Debug,
+    hash::Hash,
+    marker::PhantomData,
+    sync::Arc,
+};
 
 #[cfg(any(feature = "mock", feature = "proxy"))]
 use crate::debug_print;
@@ -12,8 +18,15 @@ use crate::debug_print;
 use crate::driver::*;
 #[cfg(feature = "sqlx-dep")]
 use sqlx::Row;
+#[cfg(feature = "sqlx-postgres")]
+use sqlx::{TypeInfo, ValueRef};
 
-/// Defines the result of a query operation on a Model
+/// One row of a query result.
+///
+/// Returned by [`ConnectionTrait::query_one`](crate::ConnectionTrait::query_one)
+/// / [`query_all`](crate::ConnectionTrait::query_all). Read columns from it
+/// with [`QueryResult::try_get`] / [`try_get_by`](Self::try_get_by) or
+/// materialise into a struct via [`FromQueryResult`](crate::FromQueryResult).
 #[derive(Debug)]
 pub struct QueryResult {
     pub(crate) row: QueryResultRow,
@@ -27,20 +40,28 @@ pub(crate) enum QueryResultRow {
     SqlxPostgres(sqlx::postgres::PgRow),
     #[cfg(feature = "sqlx-sqlite")]
     SqlxSqlite(sqlx::sqlite::SqliteRow),
+    #[cfg(feature = "rusqlite")]
+    Rusqlite(crate::driver::rusqlite::RusqliteRow),
+    #[cfg(feature = "turso")]
+    Turso(crate::TursoRow),
     #[cfg(feature = "mock")]
     Mock(crate::MockRow),
     #[cfg(feature = "proxy")]
     Proxy(crate::ProxyRow),
-    #[cfg(feature = "turso")]
-    Turso(crate::TursoRow),
 }
 
-/// An interface to get a value from the query result
+/// Decode a single column value out of a [`QueryResult`].
+///
+/// Implemented for every primitive SeaORM understands (integers, strings,
+/// booleans, JSON, UUIDs, chrono / time types when their features are
+/// enabled, etc.). User code rarely names this trait directly; it's the
+/// foundation that [`FromQueryResult`](crate::FromQueryResult) builds on.
 pub trait TryGetable: Sized {
-    /// Get a value from the query result with an ColIdx
+    /// Decode the value at the column named or positioned by `index`.
     fn try_get_by<I: ColIdx>(res: &QueryResult, index: I) -> Result<Self, TryGetError>;
 
-    /// Get a value from the query result with prefixed column name
+    /// Decode the value at column `{pre}{col}` — `pre` is the prefix used
+    /// when nesting partial models or joining tables.
     fn try_get(res: &QueryResult, pre: &str, col: &str) -> Result<Self, TryGetError> {
         if pre.is_empty() {
             Self::try_get_by(res, col)
@@ -49,7 +70,7 @@ pub trait TryGetable: Sized {
         }
     }
 
-    /// Get a value from the query result based on the order in the select expressions
+    /// Decode the value at the given positional index in the SELECT list.
     fn try_get_by_index(res: &QueryResult, index: usize) -> Result<Self, TryGetError> {
         Self::try_get_by(res, index)
     }
@@ -75,6 +96,37 @@ impl From<DbErr> for TryGetError {
 // QueryResult //
 
 impl QueryResult {
+    #[doc(hidden)]
+    #[cfg(feature = "sqlx-postgres")]
+    pub fn try_get_from_sqlx_postgres<T, I>(&self, idx: I) -> Option<Result<T, TryGetError>>
+    where
+        T: sqlx::Type<sqlx::Postgres> + for<'r> sqlx::Decode<'r, sqlx::Postgres>,
+        I: ColIdx,
+    {
+        match &self.row {
+            QueryResultRow::SqlxPostgres(row) => {
+                let value = match row.try_get_raw(idx.as_sqlx_postgres_index()) {
+                    Ok(value) => value,
+                    Err(err) => return Some(Err(sqlx_error_to_query_err(err).into())),
+                };
+
+                if !value.is_null() {
+                    let ty = value.type_info();
+                    if !ty.is_null() && !T::compatible(&ty) {
+                        return None;
+                    }
+                }
+
+                Some(
+                    row.try_get::<Option<T>, _>(idx.as_sqlx_postgres_index())
+                        .map_err(|e| sqlx_error_to_query_err(e).into())
+                        .and_then(|opt| opt.ok_or_else(|| err_null_idx_col(idx))),
+                )
+            }
+            _ => None,
+        }
+    }
+
     /// Get a value from the query result with an ColIdx
     pub fn try_get_by<T, I>(&self, index: I) -> Result<T, DbErr>
     where
@@ -159,6 +211,10 @@ impl QueryResult {
             QueryResultRow::SqlxSqlite(row) => {
                 row.columns().iter().map(|c| c.name().to_string()).collect()
             }
+            #[cfg(feature = "rusqlite")]
+            QueryResultRow::Rusqlite(row) => row.columns().iter().map(|c| c.to_string()).collect(),
+            #[cfg(feature = "turso")]
+            QueryResultRow::Turso(row) => row.column_names(),
             #[cfg(feature = "mock")]
             QueryResultRow::Mock(row) => row
                 .clone()
@@ -171,8 +227,6 @@ impl QueryResult {
                 .into_column_value_tuples()
                 .map(|(c, _)| c.to_string())
                 .collect(),
-            #[cfg(feature = "turso")]
-            QueryResultRow::Turso(row) => row.column_names(),
             #[allow(unreachable_patterns)]
             _ => unreachable!(),
         }
@@ -230,8 +284,8 @@ impl QueryResult {
 }
 
 #[allow(unused_variables)]
-impl fmt::Debug for QueryResultRow {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+impl Debug for QueryResultRow {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         match self {
             #[cfg(feature = "sqlx-mysql")]
             Self::SqlxMySql(row) => write!(f, "{row:?}"),
@@ -239,12 +293,14 @@ impl fmt::Debug for QueryResultRow {
             Self::SqlxPostgres(_) => write!(f, "QueryResultRow::SqlxPostgres cannot be inspected"),
             #[cfg(feature = "sqlx-sqlite")]
             Self::SqlxSqlite(_) => write!(f, "QueryResultRow::SqlxSqlite cannot be inspected"),
+            #[cfg(feature = "rusqlite")]
+            Self::Rusqlite(row) => write!(f, "{row:?}"),
+            #[cfg(feature = "turso")]
+            Self::Turso(row) => write!(f, "{row:?}"),
             #[cfg(feature = "mock")]
             Self::Mock(row) => write!(f, "{row:?}"),
             #[cfg(feature = "proxy")]
             Self::Proxy(row) => write!(f, "{row:?}"),
-            #[cfg(feature = "turso")]
-            Self::Turso(row) => write!(f, "{row:?}"),
             #[allow(unreachable_patterns)]
             _ => unreachable!(),
         }
@@ -259,16 +315,22 @@ impl<T: TryGetable> TryGetable for Option<T> {
             Ok(v) => Ok(Some(v)),
             Err(TryGetError::Null(_)) => Ok(None),
             #[cfg(feature = "sqlx-dep")]
-            Err(TryGetError::DbErr(DbErr::Query(crate::RuntimeErr::SqlxError(
-                sqlx::Error::ColumnNotFound(_),
-            )))) => Ok(None),
+            Err(TryGetError::DbErr(DbErr::Query(crate::RuntimeErr::SqlxError(err)))) => {
+                use std::ops::Deref;
+                match err.deref() {
+                    sqlx::Error::ColumnNotFound(_) => Ok(None),
+                    _ => Err(TryGetError::DbErr(DbErr::Query(
+                        crate::RuntimeErr::SqlxError(err),
+                    ))),
+                }
+            }
             Err(e) => Err(e),
         }
     }
 }
 
 /// Column Index, used by [`TryGetable`]. Implemented for `&str` and `usize`
-pub trait ColIdx: std::fmt::Debug + Copy {
+pub trait ColIdx: Debug + Copy {
     #[cfg(feature = "sqlx-mysql")]
     /// Type surrogate
     type SqlxMySqlIndex: sqlx::ColumnIndex<sqlx::mysql::MySqlRow>;
@@ -384,6 +446,10 @@ macro_rules! try_getable_all {
                         .try_get::<Option<$type>, _>(idx.as_sqlx_sqlite_index())
                         .map_err(|e| sqlx_error_to_query_err(e).into())
                         .and_then(|opt| opt.ok_or_else(|| err_null_idx_col(idx))),
+                    #[cfg(feature = "rusqlite")]
+                    QueryResultRow::Rusqlite(row) => row
+                        .try_get::<Option<$type>, _>(idx)
+                        .and_then(|opt| opt.ok_or_else(|| err_null_idx_col(idx))),
                     #[cfg(feature = "turso")]
                     QueryResultRow::Turso(row) => row.try_get(idx),
                     #[cfg(feature = "mock")]
@@ -426,6 +492,10 @@ macro_rules! try_getable_unsigned {
                         .try_get::<Option<$type>, _>(idx.as_sqlx_sqlite_index())
                         .map_err(|e| sqlx_error_to_query_err(e).into())
                         .and_then(|opt| opt.ok_or_else(|| err_null_idx_col(idx))),
+                    #[cfg(feature = "rusqlite")]
+                    QueryResultRow::Rusqlite(row) => row
+                        .try_get::<Option<$type>, _>(idx)
+                        .and_then(|opt| opt.ok_or_else(|| err_null_idx_col(idx))),
                     #[cfg(feature = "turso")]
                     QueryResultRow::Turso(row) => row.try_get(idx),
                     #[cfg(feature = "mock")]
@@ -466,6 +536,12 @@ macro_rules! try_getable_mysql {
                     #[cfg(feature = "sqlx-sqlite")]
                     QueryResultRow::SqlxSqlite(_) => Err(type_err(format!(
                         "{} unsupported by sqlx-sqlite",
+                        stringify!($type)
+                    ))
+                    .into()),
+                    #[cfg(feature = "rusqlite")]
+                    QueryResultRow::Rusqlite(row) => Err(type_err(format!(
+                        "{} unsupported by rusqlite",
                         stringify!($type)
                     ))
                     .into()),
@@ -513,6 +589,12 @@ macro_rules! try_getable_postgres {
                         stringify!($type)
                     ))
                     .into()),
+                    #[cfg(feature = "rusqlite")]
+                    QueryResultRow::Rusqlite(row) => Err(type_err(format!(
+                        "{} unsupported by rusqlite",
+                        stringify!($type)
+                    ))
+                    .into()),
                     #[cfg(feature = "turso")]
                     QueryResultRow::Turso(row) => row
                         .try_get::<String, _>(idx)
@@ -556,13 +638,15 @@ macro_rules! try_getable_date_time {
                         .map_err(|e| sqlx_error_to_query_err(e).into())
                         .and_then(|opt| opt.ok_or_else(|| err_null_idx_col(idx))),
                     #[cfg(feature = "sqlx-sqlite")]
-                    QueryResultRow::SqlxSqlite(row) => {
-                        use chrono::{DateTime, Utc};
-                        row.try_get::<Option<DateTime<Utc>>, _>(idx.as_sqlx_sqlite_index())
-                            .map_err(|e| sqlx_error_to_query_err(e).into())
-                            .and_then(|opt| opt.ok_or_else(|| err_null_idx_col(idx)))
-                            .map(|v| v.into())
-                    }
+                    QueryResultRow::SqlxSqlite(row) => row
+                        .try_get::<Option<$type>, _>(idx.as_sqlx_sqlite_index())
+                        .map_err(|e| sqlx_error_to_query_err(e).into())
+                        .and_then(|opt| opt.ok_or_else(|| err_null_idx_col(idx))),
+                    #[cfg(feature = "rusqlite")]
+                    QueryResultRow::Rusqlite(row) => row
+                        .try_get::<Option<$type>, _>(idx)
+                        .and_then(|opt| opt.ok_or_else(|| err_null_idx_col(idx)))
+                        .map(|v| v.into()),
                     #[cfg(feature = "turso")]
                     QueryResultRow::Turso(row) => row.try_get(idx),
                     #[cfg(feature = "mock")]
@@ -656,7 +740,22 @@ impl TryGetable for Decimal {
                         DbErr::TryIntoErr {
                             from: "f64",
                             into: "Decimal",
-                            source: Box::new(e),
+                            source: Arc::new(e),
+                        }
+                        .into()
+                    }),
+                    None => Err(err_null_idx_col(idx)),
+                }
+            }
+            #[cfg(feature = "rusqlite")]
+            QueryResultRow::Rusqlite(row) => {
+                let val: Option<f64> = row.try_get(idx)?;
+                match val {
+                    Some(v) => Decimal::try_from(v).map_err(|e| {
+                        DbErr::TryIntoErr {
+                            from: "f64",
+                            into: "Decimal",
+                            source: Arc::new(e),
                         }
                         .into()
                     }),
@@ -711,7 +810,22 @@ impl TryGetable for BigDecimal {
                         DbErr::TryIntoErr {
                             from: "f64",
                             into: "BigDecimal",
-                            source: Box::new(e),
+                            source: Arc::new(e),
+                        }
+                        .into()
+                    }),
+                    None => Err(err_null_idx_col(idx)),
+                }
+            }
+            #[cfg(feature = "rusqlite")]
+            QueryResultRow::Rusqlite(row) => {
+                let val: Option<f64> = row.try_get(idx)?;
+                match val {
+                    Some(v) => BigDecimal::try_from(v).map_err(|e| {
+                        DbErr::TryIntoErr {
+                            from: "f64",
+                            into: "BigDecimal",
+                            source: Arc::new(e),
                         }
                         .into()
                     }),
@@ -761,7 +875,7 @@ macro_rules! try_getable_uuid {
                                         DbErr::TryIntoErr {
                                             from: "Vec<u8>",
                                             into: "String",
-                                            source: Box::new(e),
+                                            source: Arc::new(e),
                                         }
                                         .into()
                                     })
@@ -771,7 +885,7 @@ macro_rules! try_getable_uuid {
                                         DbErr::TryIntoErr {
                                             from: "String",
                                             into: "uuid::Uuid",
-                                            source: Box::new(e),
+                                            source: Arc::new(e),
                                         }
                                         .into()
                                     })
@@ -786,6 +900,10 @@ macro_rules! try_getable_uuid {
                     QueryResultRow::SqlxSqlite(row) => row
                         .try_get::<Option<uuid::Uuid>, _>(idx.as_sqlx_sqlite_index())
                         .map_err(|e| sqlx_error_to_query_err(e).into())
+                        .and_then(|opt| opt.ok_or_else(|| err_null_idx_col(idx))),
+                    #[cfg(feature = "rusqlite")]
+                    QueryResultRow::Rusqlite(row) => row
+                        .try_get::<Option<uuid::Uuid>, _>(idx)
                         .and_then(|opt| opt.ok_or_else(|| err_null_idx_col(idx))),
                     #[cfg(feature = "turso")]
                     QueryResultRow::Turso(row) => row.try_get::<uuid::Uuid, _>(idx),
@@ -845,15 +963,33 @@ impl TryGetable for u32 {
                 use sqlx::postgres::types::Oid;
                 // Since 0.6.0, SQLx has dropped direct mapping from PostgreSQL's OID to Rust's `u32`;
                 // Instead, `u32` was wrapped by a `sqlx::Oid`.
-                row.try_get::<Option<Oid>, _>(idx.as_sqlx_postgres_index())
-                    .map_err(|e| sqlx_error_to_query_err(e).into())
-                    .and_then(|opt| opt.ok_or_else(|| err_null_idx_col(idx)))
-                    .map(|oid| oid.0)
+                match row.try_get::<Option<Oid>, _>(idx.as_sqlx_postgres_index()) {
+                    Ok(opt) => opt.ok_or_else(|| err_null_idx_col(idx)).map(|oid| oid.0),
+                    Err(_) => row
+                        // Integers are always signed in PostgreSQL, so we try to get an `i32` and convert it to `u32`.
+                        .try_get::<i32, _>(idx.as_sqlx_postgres_index())
+                        .map_err(|e| sqlx_error_to_query_err(e).into())
+                        .map(|v| {
+                            v.try_into().map_err(|e| {
+                                DbErr::TryIntoErr {
+                                    from: "i32",
+                                    into: "u32",
+                                    source: Arc::new(e),
+                                }
+                                .into()
+                            })
+                        })
+                        .and_then(|r| r),
+                }
             }
             #[cfg(feature = "sqlx-sqlite")]
             QueryResultRow::SqlxSqlite(row) => row
                 .try_get::<Option<u32>, _>(idx.as_sqlx_sqlite_index())
                 .map_err(|e| sqlx_error_to_query_err(e).into())
+                .and_then(|opt| opt.ok_or_else(|| err_null_idx_col(idx))),
+            #[cfg(feature = "rusqlite")]
+            QueryResultRow::Rusqlite(row) => row
+                .try_get::<Option<u32>, _>(idx)
                 .and_then(|opt| opt.ok_or_else(|| err_null_idx_col(idx))),
             #[cfg(feature = "turso")]
             QueryResultRow::Turso(row) => row.try_get(idx),
@@ -889,7 +1025,7 @@ impl TryGetable for String {
                         DbErr::TryIntoErr {
                             from: "Vec<u8>",
                             into: "String",
-                            source: Box::new(e),
+                            source: Arc::new(e),
                         }
                         .into()
                     })
@@ -903,6 +1039,10 @@ impl TryGetable for String {
             QueryResultRow::SqlxSqlite(row) => row
                 .try_get::<Option<String>, _>(idx.as_sqlx_sqlite_index())
                 .map_err(|e| sqlx_error_to_query_err(e).into())
+                .and_then(|opt| opt.ok_or_else(|| err_null_idx_col(idx))),
+            #[cfg(feature = "rusqlite")]
+            QueryResultRow::Rusqlite(row) => row
+                .try_get::<Option<String>, _>(idx)
                 .and_then(|opt| opt.ok_or_else(|| err_null_idx_col(idx))),
             #[cfg(feature = "turso")]
             QueryResultRow::Turso(row) => row.try_get(idx),
@@ -952,6 +1092,12 @@ mod postgres_array {
                         #[cfg(feature = "sqlx-sqlite")]
                         QueryResultRow::SqlxSqlite(_) => Err(type_err(format!(
                             "{} unsupported by sqlx-sqlite",
+                            stringify!($type)
+                        ))
+                        .into()),
+                        #[cfg(feature = "rusqlite")]
+                        QueryResultRow::Rusqlite(_) => Err(type_err(format!(
+                            "{} unsupported by rusqlite",
                             stringify!($type)
                         ))
                         .into()),
@@ -1056,6 +1202,12 @@ mod postgres_array {
                             stringify!($type)
                         ))
                         .into()),
+                        #[cfg(feature = "rusqlite")]
+                        QueryResultRow::Rusqlite(_) => Err(type_err(format!(
+                            "{} unsupported by rusqlite",
+                            stringify!($type)
+                        ))
+                        .into()),
                         #[cfg(feature = "turso")]
                         QueryResultRow::Turso(row) => row.try_get_json_array::<uuid::Uuid, _>(idx),
                         #[cfg(feature = "mock")]
@@ -1120,6 +1272,10 @@ mod postgres_array {
                     stringify!($type)
                 ))
                 .into()),
+                #[cfg(feature = "rusqlite")]
+                QueryResultRow::Rusqlite(_) => {
+                    Err(type_err(format!("{} unsupported by rusqlite", stringify!($type))).into())
+                }
                 #[cfg(feature = "turso")]
                 QueryResultRow::Turso(row) => row.try_get_json_array::<u32, _>(idx),
                 #[cfg(feature = "mock")]
@@ -1159,10 +1315,10 @@ impl TryGetable for pgvector::Vector {
             QueryResultRow::SqlxSqlite(_) => {
                 Err(type_err("Vector unsupported by sqlx-sqlite").into())
             }
+            #[cfg(feature = "rusqlite")]
+            QueryResultRow::Rusqlite(_) => Err(type_err("Vector unsupported by rusqlite").into()),
             #[cfg(feature = "turso")]
-            QueryResultRow::Turso(_) => {
-                Err(type_err("Vector unsupported by turso").into())
-            }
+            QueryResultRow::Turso(_) => Err(type_err("Vector unsupported by turso").into()),
             #[cfg(feature = "mock")]
             QueryResultRow::Mock(row) => row.try_get::<pgvector::Vector, _>(idx).map_err(|e| {
                 debug_print!("{:#?}", e.to_string());
@@ -1181,12 +1337,17 @@ impl TryGetable for pgvector::Vector {
 
 // TryGetableMany //
 
-/// An interface to get a tuple value from the query result
+/// Decode multiple column values out of a [`QueryResult`] into a tuple.
+///
+/// The tuple impls let you write things like
+/// `Select::values::<(i32, String)>(...)` for queries with a small number of
+/// scalar outputs.
 pub trait TryGetableMany: Sized {
-    /// Get a tuple value from the query result with prefixed column name
+    /// Decode by column name. `pre` is the prefix used when nesting (e.g.
+    /// from a joined table); `cols` names each tuple position.
     fn try_get_many(res: &QueryResult, pre: &str, cols: &[String]) -> Result<Self, TryGetError>;
 
-    /// Get a tuple value from the query result based on the order in the select expressions
+    /// Decode positionally, in the order columns appear in the SELECT list.
     fn try_get_many_by_index(res: &QueryResult) -> Result<Self, TryGetError>;
 
     /// ```
@@ -1209,7 +1370,7 @@ pub trait TryGetableMany: Sized {
     /// #     ]])
     /// #     .into_connection();
     /// #
-    /// use sea_orm::{entity::*, query::*, tests_cfg::cake, DeriveIden, EnumIter, TryGetableMany};
+    /// use sea_orm::{DeriveIden, EnumIter, TryGetableMany, entity::*, query::*, tests_cfg::cake};
     ///
     /// #[derive(EnumIter, DeriveIden)]
     /// enum ResultCol {
@@ -1250,7 +1411,10 @@ pub trait TryGetableMany: Sized {
     where
         C: strum::IntoEnumIterator + sea_query::Iden,
     {
-        SelectorRaw::<SelectGetableValue<Self, C>>::with_columns(stmt)
+        SelectorRaw {
+            stmt,
+            selector: PhantomData,
+        }
     }
 }
 
@@ -1379,10 +1543,19 @@ where
                 .try_get::<Option<sqlx::types::Json<Self>>, _>(idx.as_sqlx_sqlite_index())
                 .map_err(|e| sqlx_error_to_query_err(e).into())
                 .and_then(|opt| opt.ok_or_else(|| err_null_idx_col(idx)).map(|json| json.0)),
+            #[cfg(feature = "rusqlite")]
+            QueryResultRow::Rusqlite(row) => row
+                .try_get::<Option<serde_json::Value>, _>(idx)?
+                .ok_or_else(|| err_null_idx_col(idx))
+                .and_then(|json| {
+                    serde_json::from_value(json).map_err(|e| crate::error::json_err(e).into())
+                }),
             #[cfg(feature = "turso")]
-            QueryResultRow::Turso(row) => row.try_get::<serde_json::Value, I>(idx).and_then(|json| {
-                serde_json::from_value(json).map_err(|e| crate::error::json_err(e).into())
-            }),
+            QueryResultRow::Turso(row) => {
+                row.try_get::<serde_json::Value, I>(idx).and_then(|json| {
+                    serde_json::from_value(json).map_err(|e| crate::error::json_err(e).into())
+                })
+            }
             #[cfg(feature = "mock")]
             QueryResultRow::Mock(row) => row
                 .try_get::<serde_json::Value, I>(idx)
@@ -1408,7 +1581,7 @@ where
         }
     }
 
-    /// Get a Vec<Self> from an Array of Json
+    /// Decode a JSON array into a `Vec<Self>`.
     fn from_json_vec(value: serde_json::Value) -> Result<Vec<Self>, TryGetError> {
         match value {
             serde_json::Value::Array(values) => {
@@ -1446,10 +1619,33 @@ where
 }
 
 // TryFromU64 //
-/// Try to convert a type to a u64
+/// Build a value of `Self` from a `u64` last-insert-id returned by the
+/// database after an auto-increment `INSERT`.
+///
+/// Auto-generated for primitive integer primary keys; failures (e.g. for
+/// non-integer or composite keys) yield [`DbErr::ConvertFromU64`](crate::DbErr::ConvertFromU64).
 pub trait TryFromU64: Sized {
-    /// The method to convert the type to a u64
+    /// Build `Self` from the raw `u64` returned by the driver.
     fn try_from_u64(n: u64) -> Result<Self, DbErr>;
+}
+
+#[cfg(feature = "with-json")]
+use serde::de::DeserializeOwned;
+
+#[cfg(feature = "with-json")]
+impl<K, V> TryGetableFromJson for HashMap<K, V>
+where
+    K: DeserializeOwned + Eq + Hash,
+    V: DeserializeOwned,
+{
+}
+
+#[cfg(feature = "with-json")]
+impl<K, V> TryGetableFromJson for BTreeMap<K, V>
+where
+    K: DeserializeOwned + Ord,
+    V: DeserializeOwned,
+{
 }
 
 macro_rules! try_from_u64_err {
@@ -1498,7 +1694,7 @@ macro_rules! try_from_u64_numeric {
                 n.try_into().map_err(|e| DbErr::TryIntoErr {
                     from: stringify!(u64),
                     into: stringify!($type),
-                    source: Box::new(e),
+                    source: Arc::new(e),
                 })
             }
         }
@@ -1570,18 +1766,6 @@ try_from_u64_err!(rust_decimal::Decimal);
 #[cfg(feature = "with-uuid")]
 try_from_u64_err!(uuid::Uuid);
 
-#[cfg(feature = "with-uuid")]
-try_from_u64_err!(uuid::fmt::Simple);
-
-#[cfg(feature = "with-uuid")]
-try_from_u64_err!(uuid::fmt::Hyphenated);
-
-#[cfg(feature = "with-uuid")]
-try_from_u64_err!(uuid::fmt::Urn);
-
-#[cfg(feature = "with-uuid")]
-try_from_u64_err!(uuid::fmt::Braced);
-
 #[cfg(feature = "with-ipnetwork")]
 try_from_u64_err!(ipnetwork::IpNetwork);
 
@@ -1591,9 +1775,12 @@ try_from_u64_err!(mac_address::MacAddress);
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::RuntimeErr;
+    use crate::{MockRow, RuntimeErr};
     use sea_query::Value;
-    use std::collections::BTreeMap;
+
+    use crate::{QueryResult, TryGetable};
+    use serde::{Deserialize, Serialize};
+    use std::collections::{BTreeMap, HashMap};
 
     #[test]
     fn from_try_get_error() {
@@ -1615,7 +1802,10 @@ mod tests {
     #[test]
     fn build_with_query() {
         use sea_orm::{DbBackend, Statement};
-        use sea_query::*;
+        use sea_query::{
+            ColumnRef, CommonTableExpression, Cycle, Expr, ExprTrait, JoinType, SelectStatement,
+            UnionType, WithClause,
+        };
 
         let base_query = SelectStatement::new()
             .column("id")
@@ -1650,7 +1840,7 @@ mod tests {
             .to_owned();
 
         let select = SelectStatement::new()
-            .column(ColumnRef::Asterisk)
+            .column(ColumnRef::Asterisk(None))
             .from("cte_traversal")
             .to_owned();
 
@@ -1658,7 +1848,7 @@ mod tests {
             .recursive(true)
             .cte(common_table_expression)
             .cycle(Cycle::new_from_expr_set_using(
-                SimpleExpr::Column(ColumnRef::Column("id".into_iden())),
+                Expr::column("id"),
                 "looped",
                 "traversal_path",
             ))
@@ -1670,7 +1860,7 @@ mod tests {
             DbBackend::MySql.build(&with_query),
             Statement::from_sql_and_values(
                 DbBackend::MySql,
-                r#"WITH RECURSIVE `cte_traversal` (`id`, `depth`, `next`, `value`) AS (SELECT `id`, ?, `next`, `value` FROM `table` UNION ALL (SELECT `id`, `depth` + ?, `next`, `value` FROM `table` INNER JOIN `cte_traversal` ON `cte_traversal`.`next` = `table`.`id`)) SELECT * FROM `cte_traversal`"#,
+                r"WITH RECURSIVE `cte_traversal` (`id`, `depth`, `next`, `value`) AS (SELECT `id`, ?, `next`, `value` FROM `table` UNION ALL (SELECT `id`, `depth` + ?, `next`, `value` FROM `table` INNER JOIN `cte_traversal` ON `cte_traversal`.`next` = `table`.`id`)) SELECT * FROM `cte_traversal`",
                 [1.into(), 1.into()]
             )
         );
@@ -1680,16 +1870,75 @@ mod tests {
     fn column_names_from_query_result() {
         let mut values = BTreeMap::new();
         values.insert("id".to_string(), Value::Int(Some(1)));
-        values.insert(
-            "name".to_string(),
-            Value::String(Some(Box::new("Abc".to_owned()))),
-        );
+        values.insert("name".to_string(), Value::String(Some("Abc".to_owned())));
         let query_result = QueryResult {
-            row: QueryResultRow::Mock(crate::MockRow { values }),
+            row: QueryResultRow::Mock(MockRow { values }),
         };
         assert_eq!(
             query_result.column_names(),
             vec!["id".to_owned(), "name".to_owned()]
+        );
+    }
+
+    #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+    struct Component {
+        base_price: i32,
+        component_type: String,
+    }
+
+    #[test]
+    fn json_deserialize_to_btreemap() {
+        let json_value = serde_json::json!({
+            "engine": {
+                "base_price": 100,
+                "component_type": "metal"
+            }
+        });
+
+        let values = BTreeMap::from([(
+            "components".to_string(),
+            Value::Json(Some(Box::new(json_value))),
+        )]);
+
+        let row = QueryResultRow::Mock(MockRow { values });
+
+        let result: BTreeMap<String, Component> =
+            TryGetable::try_get_by(&QueryResult { row }, "components").unwrap();
+
+        assert_eq!(
+            result.get("engine"),
+            Some(&Component {
+                base_price: 100,
+                component_type: "metal".to_owned(),
+            })
+        );
+    }
+
+    #[test]
+    fn json_deserialize_to_hashmap() {
+        let json_value = serde_json::json!({
+            "engine": {
+                "base_price": 100,
+                "component_type": "metal"
+            }
+        });
+
+        let values = BTreeMap::from([(
+            "components".to_string(),
+            Value::Json(Some(Box::new(json_value))),
+        )]);
+
+        let row = QueryResultRow::Mock(MockRow { values });
+
+        let result: HashMap<String, Component> =
+            TryGetable::try_get_by(&QueryResult { row }, "components").unwrap();
+
+        assert_eq!(
+            result.get("engine"),
+            Some(&Component {
+                base_price: 100,
+                component_type: "metal".to_owned(),
+            })
         );
     }
 }

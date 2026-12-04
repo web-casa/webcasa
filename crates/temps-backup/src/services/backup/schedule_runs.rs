@@ -561,7 +561,7 @@ UPDATE schedule_runs
         "#;
 
         self.db
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 sql,
                 vec![Value::from(schedule_id), Value::from(now)],

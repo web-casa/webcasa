@@ -121,7 +121,7 @@ impl BackupService {
         // so the on-disk main db is consistent.
         let _ = self
             .db
-            .execute(Statement::from_string(
+            .execute_raw(Statement::from_string(
                 DatabaseBackend::Sqlite,
                 "PRAGMA wal_checkpoint(FULL)".to_string(),
             ))
@@ -160,7 +160,7 @@ impl BackupService {
         // Optionally run integrity check (best-effort)
         let _ = self
             .db
-            .execute(Statement::from_string(
+            .execute_raw(Statement::from_string(
                 DatabaseBackend::Sqlite,
                 "PRAGMA integrity_check".to_string(),
             ))
@@ -1002,7 +1002,7 @@ async fn wait_for_catalog(
             {
                 use sea_orm::ConnectionTrait;
                 if db
-                    .query_one(Statement::from_string(
+                    .query_one_raw(Statement::from_string(
                         DatabaseBackend::Postgres,
                         "SELECT 1 WHERE NOT pg_is_in_recovery()",
                     ))

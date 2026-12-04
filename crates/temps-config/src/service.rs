@@ -858,7 +858,7 @@ impl InstallationMode {
 /// it is only a bootstrap request and must not change runtime behavior.
 pub async fn installation_mode(db: &DbConnection) -> Result<InstallationMode, ConfigServiceError> {
     let table = db
-        .query_one(Statement::from_string(
+        .query_one_raw(Statement::from_string(
             DatabaseBackend::Sqlite,
             "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'stateless_control_plane') AS present".to_string(),
         ))
@@ -880,7 +880,7 @@ pub async fn installation_mode(db: &DbConnection) -> Result<InstallationMode, Co
     }
 
     let identity = db
-        .query_one(Statement::from_string(
+        .query_one_raw(Statement::from_string(
             DatabaseBackend::Sqlite,
             "SELECT EXISTS (SELECT 1 FROM stateless_control_plane WHERE id = 1) AS present"
                 .to_string(),
@@ -934,7 +934,7 @@ pub async fn stateless_instance_id(
         return Ok(None);
     }
     let row = db
-        .query_one(Statement::from_string(
+        .query_one_raw(Statement::from_string(
             DatabaseBackend::Postgres,
             "SELECT instance_id FROM stateless_control_plane WHERE id = 1".to_string(),
         ))
@@ -969,7 +969,7 @@ pub async fn stateless_telemetry_anonymous_id(
         return Ok(None);
     }
     let row = db
-        .query_one(Statement::from_string(
+        .query_one_raw(Statement::from_string(
             DatabaseBackend::Postgres,
             "SELECT telemetry_anonymous_id FROM stateless_control_plane WHERE id = 1".to_string(),
         ))
@@ -3600,7 +3600,7 @@ WHERE proc_name IN ('policy_compression', 'policy_retention')
 
         if needs_write {
             transaction
-                .execute(sea_orm::Statement::from_sql_and_values(
+                .execute_raw(sea_orm::Statement::from_sql_and_values(
                     transaction.get_database_backend(),
                     "INSERT INTO cluster_certificate_history (ca_key) VALUES ($1)",
                     [hex::encode(<sha2::Sha256 as sha2::Digest>::digest(
@@ -3680,7 +3680,7 @@ WHERE proc_name IN ('policy_compression', 'policy_retention')
         }
 
         transaction
-            .execute(sea_orm::Statement::from_sql_and_values(
+            .execute_raw(sea_orm::Statement::from_sql_and_values(
                 transaction.get_database_backend(),
                 "INSERT INTO cluster_certificate_history (ca_key) VALUES ($1)",
                 [hex::encode(<sha2::Sha256 as sha2::Digest>::digest(
@@ -3952,7 +3952,7 @@ mod tests {
         );
         database
             .db
-            .execute(Statement::from_string(
+            .execute_raw(Statement::from_string(
                 DatabaseBackend::Postgres,
                 "CREATE TABLE stateless_control_plane (id INTEGER PRIMARY KEY, instance_id TEXT NOT NULL)".to_string(),
             ))
@@ -3964,7 +3964,7 @@ mod tests {
         );
         database
             .db
-            .execute(Statement::from_string(
+            .execute_raw(Statement::from_string(
                 DatabaseBackend::Postgres,
                 "INSERT INTO stateless_control_plane (id, instance_id) VALUES (1, 'durable-instance')".to_string(),
             ))
@@ -5990,11 +5990,11 @@ mod tests {
         BTreeMap::from([
             (
                 "hypertable_name".to_string(),
-                Value::String(Some(Box::new(hypertable_name.to_string()))),
+                Value::String(Some(hypertable_name.to_string())),
             ),
             (
                 "proc_name".to_string(),
-                Value::String(Some(Box::new(proc_name.to_string()))),
+                Value::String(Some(proc_name.to_string())),
             ),
             (
                 "interval_seconds".to_string(),

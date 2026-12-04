@@ -37,7 +37,7 @@ async fn http_check_migration_claims_and_cascade_work_on_postgres() {
     CredentialCatalogMigration.up(&schema).await.unwrap();
     SecretChecksAndHistoryMigration.up(&schema).await.unwrap();
     let detection_rows = db
-        .query_all(Statement::from_string(
+        .query_all_raw(Statement::from_string(
             DatabaseBackend::Postgres,
             "SELECT env_var_id FROM env_check_detection ORDER BY env_var_id",
         ))
@@ -49,7 +49,7 @@ async fn http_check_migration_claims_and_cascade_work_on_postgres() {
         2
     );
     let suppression = db
-        .query_one(Statement::from_string(
+        .query_one_raw(Statement::from_string(
             DatabaseBackend::Postgres,
             "SELECT automatic_provider FROM env_check_suppressions WHERE env_var_id=2",
         ))
@@ -95,7 +95,7 @@ async fn http_check_migration_claims_and_cascade_work_on_postgres() {
         .is_err());
     db.execute_unprepared(r#"UPDATE http_checks SET last_checked_at=NOW(),last_result='{"status":"error","findings":[{"code":"authentication_rejected","status":"error","message":"The endpoint rejected the credential."}],"checked_at":"2026-09-21T00:00:00Z"}'"#).await.unwrap();
     let history = db
-        .query_all(Statement::from_string(
+        .query_all_raw(Statement::from_string(
             DatabaseBackend::Postgres,
             "SELECT kind,details FROM env_var_history WHERE env_var_id=1",
         ))
@@ -119,7 +119,7 @@ async fn http_check_migration_claims_and_cascade_work_on_postgres() {
         .await
         .unwrap();
     let rows = db
-        .query_all(Statement::from_string(
+        .query_all_raw(Statement::from_string(
             DatabaseBackend::Postgres,
             "SELECT id FROM http_checks",
         ))
@@ -174,7 +174,7 @@ async fn automatic_checks_follow_variable_creation_rotation_and_issuer_changes()
     CredentialCatalogMigration.up(&schema).await.unwrap();
     SecretChecksAndHistoryMigration.up(&schema).await.unwrap();
     assert!(db
-        .query_all(Statement::from_string(
+        .query_all_raw(Statement::from_string(
             DatabaseBackend::Postgres,
             "SELECT env_var_id FROM env_check_detection"
         ))
@@ -198,7 +198,7 @@ async fn automatic_checks_follow_variable_creation_rotation_and_issuer_changes()
     let ciphertext = repaired_key
         .encrypt_string("ghp_abcdefghijklmnopqrstuvwxyz0123456789")
         .unwrap();
-    db.execute(Statement::from_sql_and_values(
+    db.execute_raw(Statement::from_sql_and_values(
         DatabaseBackend::Postgres,
         "UPDATE env_vars SET value=$1 WHERE id=0",
         [ciphertext.into()],
@@ -229,7 +229,7 @@ async fn automatic_checks_follow_variable_creation_rotation_and_issuer_changes()
         "sk-{}T3BlbkFJ{}",
         "abcdefghijklmnopqrst", "0123456789abcdefghij"
     );
-    db.execute(Statement::from_sql_and_values(
+    db.execute_raw(Statement::from_sql_and_values(
         DatabaseBackend::Postgres,
         "UPDATE env_vars SET key='OPENAI_API_KEY',value=$1 WHERE id=1",
         [synthetic_openai.into()],
@@ -269,7 +269,7 @@ async fn automatic_checks_follow_variable_creation_rotation_and_issuer_changes()
     // Assemble an intentionally synthetic token so source scanners cannot
     // mistake a token-shaped literal for a live credential.
     let synthetic_digitalocean = format!("dop_v1_{}", "0123456789abcdef".repeat(4));
-    db.execute(Statement::from_sql_and_values(
+    db.execute_raw(Statement::from_sql_and_values(
         DatabaseBackend::Postgres,
         "INSERT INTO env_vars(id,project_id,key,value) VALUES(3,1,'DIGITALOCEAN_TOKEN',$1)",
         [synthetic_digitalocean.into()],
@@ -293,7 +293,7 @@ async fn automatic_checks_follow_variable_creation_rotation_and_issuer_changes()
         .unwrap();
     service.delete(1, automatic.id).await.unwrap();
     let rotated_digitalocean = format!("dop_v1_{}", "fedcba9876543210".repeat(4));
-    db.execute(Statement::from_sql_and_values(
+    db.execute_raw(Statement::from_sql_and_values(
         DatabaseBackend::Postgres,
         "UPDATE env_vars SET include_in_preview=TRUE,value=$1 WHERE id=3",
         [rotated_digitalocean.into()],
@@ -314,7 +314,7 @@ async fn automatic_checks_follow_variable_creation_rotation_and_issuer_changes()
     );
     db.execute_unprepared("INSERT INTO http_checks(project_id,name,encrypted_spec) VALUES(1,'manual without variable','ciphertext')").await.unwrap();
     let manual_id = db
-        .query_one(Statement::from_string(
+        .query_one_raw(Statement::from_string(
             DatabaseBackend::Postgres,
             "SELECT id FROM http_checks WHERE name='manual without variable'",
         ))
@@ -345,7 +345,7 @@ async fn automatic_checks_follow_variable_creation_rotation_and_issuer_changes()
 }
 
 async fn query_strings(db: &sea_orm::DatabaseConnection, sql: &str, column: &str) -> Vec<String> {
-    db.query_all(Statement::from_string(DatabaseBackend::Postgres, sql))
+    db.query_all_raw(Statement::from_string(DatabaseBackend::Postgres, sql))
         .await
         .unwrap()
         .iter()
@@ -631,7 +631,7 @@ async fn automatic_checks_follow_secret_values_and_certificates() {
         (3, "CORRUPT", "invalid-ciphertext".to_owned()),
         (4, "LARGE_BUNDLE", encrypt(&"A".repeat(70_000))),
     ] {
-        db.execute(Statement::from_sql_and_values(
+        db.execute_raw(Statement::from_sql_and_values(
             DatabaseBackend::Postgres,
             "INSERT INTO secrets(id,key,value) VALUES($1,$2,$3)",
             [id.into(), key.into(), ciphertext.into()],
@@ -639,7 +639,7 @@ async fn automatic_checks_follow_secret_values_and_certificates() {
         .await
         .unwrap();
     }
-    db.execute(Statement::from_sql_and_values(
+    db.execute_raw(Statement::from_sql_and_values(
         DatabaseBackend::Postgres,
         "INSERT INTO env_vars(id,key,value) VALUES(1,'CA_BUNDLE',$1)",
         [certificate_expiring_in(200).into()],
@@ -733,7 +733,7 @@ async fn automatic_checks_follow_secret_values_and_certificates() {
     assert_eq!(detected[0].label, "Certificate 'rcgen self signed cert'");
 
     // Rotating a token into a certificate switches the automatic check's kind.
-    db.execute(Statement::from_sql_and_values(
+    db.execute_raw(Statement::from_sql_and_values(
         DatabaseBackend::Postgres,
         "UPDATE secrets SET value=$1 WHERE id=2",
         [encrypt(&certificate_expiring_in(60)).into()],
@@ -756,7 +756,7 @@ async fn automatic_checks_follow_secret_values_and_certificates() {
 
     // Deleting an automatic check is remembered across rotation.
     service.delete(1, certificate_check).await.unwrap();
-    db.execute(Statement::from_sql_and_values(
+    db.execute_raw(Statement::from_sql_and_values(
         DatabaseBackend::Postgres,
         "UPDATE secrets SET value=$1 WHERE id=1",
         [encrypt(&certificate_expiring_in(30)).into()],
@@ -860,14 +860,14 @@ async fn env_vars_and_secrets_get_the_same_checks_and_results() {
         ("DATABASE_PASSWORD", "correct-horse-battery-staple".into()),
     ];
     for (id, (key, value)) in (1..).zip(&values) {
-        db.execute(Statement::from_sql_and_values(
+        db.execute_raw(Statement::from_sql_and_values(
             DatabaseBackend::Postgres,
             "INSERT INTO env_vars(id,key,value) VALUES($1,$2,$3)",
             [id.into(), (*key).into(), value.clone().into()],
         ))
         .await
         .unwrap();
-        db.execute(Statement::from_sql_and_values(
+        db.execute_raw(Statement::from_sql_and_values(
             DatabaseBackend::Postgres,
             "INSERT INTO secrets(id,key,value) VALUES($1,$2,$3)",
             [
@@ -947,14 +947,14 @@ async fn env_vars_and_secrets_get_the_same_checks_and_results() {
 
     // Renewing the certificate resets both checks; neither keeps the old warning.
     let renewed = certificate_expiring_in(200);
-    db.execute(Statement::from_sql_and_values(
+    db.execute_raw(Statement::from_sql_and_values(
         DatabaseBackend::Postgres,
         "UPDATE env_vars SET value=$1 WHERE id=1",
         [renewed.clone().into()],
     ))
     .await
     .unwrap();
-    db.execute(Statement::from_sql_and_values(
+    db.execute_raw(Statement::from_sql_and_values(
         DatabaseBackend::Postgres,
         "UPDATE secrets SET value=$1 WHERE id=1",
         [encryption.encrypt_string(&renewed).unwrap().into()],

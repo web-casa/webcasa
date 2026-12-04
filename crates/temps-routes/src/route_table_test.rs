@@ -1341,7 +1341,7 @@ mod route_table_tests {
         // and clear for FOR EACH STATEMENT ones. `tgisinternal` filters out
         // constraint-implementation triggers.
         let rows = db
-            .query_all(Statement::from_string(
+            .query_all_raw(Statement::from_string(
                 sea_orm::DatabaseBackend::Postgres,
                 "SELECT tgname, (tgtype & 1) AS is_row_level \
                  FROM pg_trigger \

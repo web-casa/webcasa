@@ -562,7 +562,7 @@ mod public_ingress_tests {
     }
 
     fn resolver(ingress_listener: bool, ingress_host: Option<&str>) -> UpstreamResolverImpl {
-        let db = Arc::new(sea_orm::DatabaseConnection::Disconnected);
+        let db = Arc::new(sea_orm::DatabaseConnection::default());
         let route_table = Arc::new(CachedPeerTable::new(db.clone()));
         // Loaded, so an unmatched host falls through without the startup wait.
         // A project that leaves the flag off: Temps' paths stay the console's.
@@ -812,7 +812,7 @@ mod dns_sync_tests {
     use temps_routes::{BackendEntry, BackendType, RouteInfo};
 
     fn resolver(enabled: bool) -> UpstreamResolverImpl {
-        let db = Arc::new(sea_orm::DatabaseConnection::Disconnected);
+        let db = Arc::new(sea_orm::DatabaseConnection::default());
         UpstreamResolverImpl::new(
             Arc::new(ProxyConfig {
                 console_address: "127.0.0.1:18085".into(),
@@ -997,7 +997,7 @@ mod path_route_tests {
     #[test]
     fn context_resolver_matches_path_routes_in_memory() {
         let table = Arc::new(CachedPeerTable::new(Arc::new(
-            sea_orm::DatabaseConnection::Disconnected,
+            sea_orm::DatabaseConnection::default(),
         )));
         table.insert_route_for_test(
             "web.example.com",

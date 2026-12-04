@@ -92,7 +92,7 @@ pub async fn referenced_images<C: ConnectionTrait>(
         )
     };
     let rows = db
-        .query_all(Statement::from_sql_and_values(
+        .query_all_raw(Statement::from_sql_and_values(
             DatabaseBackend::Sqlite,
             sql,
             values,

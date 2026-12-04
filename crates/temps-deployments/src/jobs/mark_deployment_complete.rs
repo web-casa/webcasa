@@ -1371,7 +1371,7 @@ impl MarkDeploymentCompleteJob {
         let backend = self.db.as_ref().get_database_backend();
         self.db
             .as_ref()
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 backend,
                 r#"
 UPDATE projects
@@ -3370,7 +3370,7 @@ mod teardown_tests {
             if route_ack < 7 {
                 mock = mock.append_query_results([[BTreeMap::from([
                     ("id", Value::Int(Some(1))),
-                    ("name", Value::String(Some(Box::new("worker-a".into())))),
+                    ("name", Value::String(Some("worker-a".into()))),
                 ])]]);
             }
             let result = MarkDeploymentCompleteJob::wait_for_worker_apply(
@@ -4190,7 +4190,7 @@ mod teardown_tests {
 
         // Something else changes the metadata after this job read the row.
         use sea_orm::ConnectionTrait as _;
-        db.execute(sea_orm::Statement::from_sql_and_values(
+        db.execute_raw(sea_orm::Statement::from_sql_and_values(
             sea_orm::DatabaseBackend::Postgres,
             "UPDATE deployments SET metadata = (metadata::jsonb || \
                  jsonb_build_object('healthCheckPath', '/health'))::json WHERE id = $1",

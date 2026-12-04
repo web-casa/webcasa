@@ -12,6 +12,7 @@
 
 use std::sync::{Arc, OnceLock};
 
+use sea_orm::sea_query::ExprTrait;
 use sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ColumnTrait, DatabaseBackend, DatabaseConnection,
     EntityTrait, FromQueryResult, QueryFilter, Statement, Value,

@@ -20,7 +20,7 @@
 //! change rolls back with it instead of half-applying.
 
 use chrono::Utc;
-use sea_orm::sea_query::{Expr, Query};
+use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use sea_orm::{ColumnTrait, ConnectionTrait, DbErr, EntityTrait, QueryFilter};
 use temps_entities::{environments, ingress_login_grants, sandboxes, users};
 

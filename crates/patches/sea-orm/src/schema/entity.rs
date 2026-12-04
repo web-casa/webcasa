@@ -1,22 +1,26 @@
 use crate::{
-    ActiveEnum, ColumnTrait, ColumnType, DbBackend, EntityTrait, Iterable, PrimaryKeyArity,
-    PrimaryKeyToColumn, PrimaryKeyTrait, RelationTrait, Schema,
+    ActiveEnum, ColumnTrait, ColumnType, DbBackend, EntityTrait, IdenStatic, Iterable,
+    PrimaryKeyArity, PrimaryKeyToColumn, PrimaryKeyTrait, RelationTrait, Schema,
 };
 use sea_query::{
+    ColumnDef, DynIden, Iden, Index, IndexCreateStatement, SeaRc, TableCreateStatement, TableName,
+    TableRef,
     extension::postgres::{Type, TypeCreateStatement},
-    ColumnDef, Iden, Index, IndexCreateStatement, SeaRc, TableCreateStatement,
 };
+use std::collections::BTreeMap;
 
 impl Schema {
-    /// Creates Postgres enums from an ActiveEnum. See [TypeCreateStatement] for more details
-    pub fn create_enum_from_active_enum<A>(&self) -> TypeCreateStatement
+    /// Creates Postgres enums from an ActiveEnum. See [`TypeCreateStatement`] for more details.
+    /// Returns None if not Postgres.
+    pub fn create_enum_from_active_enum<A>(&self) -> Option<TypeCreateStatement>
     where
         A: ActiveEnum,
     {
         create_enum_from_active_enum::<A>(self.backend)
     }
 
-    /// Creates Postgres enums from an Entity. See [TypeCreateStatement] for more details
+    /// Creates Postgres enums from an Entity. See [`TypeCreateStatement`] for more details.
+    /// Returns empty vec if not Postgres.
     pub fn create_enum_from_entity<E>(&self, entity: E) -> Vec<TypeCreateStatement>
     where
         E: EntityTrait,
@@ -32,6 +36,18 @@ impl Schema {
         create_table_from_entity(entity, self.backend)
     }
 
+    #[doc(hidden)]
+    pub fn create_table_with_index_from_entity<E>(&self, entity: E) -> TableCreateStatement
+    where
+        E: EntityTrait,
+    {
+        let mut table = create_table_from_entity(entity, self.backend);
+        for mut index in create_index_from_entity(entity, self.backend) {
+            table.index(&mut index);
+        }
+        table
+    }
+
     /// Creates the indexes from an Entity, returning an empty Vec if there are none
     /// to create. See [IndexCreateStatement] for more details
     pub fn create_index_from_entity<E>(&self, entity: E) -> Vec<IndexCreateStatement>
@@ -44,40 +60,33 @@ impl Schema {
     /// Creates a column definition for example to update a table.
     ///
     /// ```
-    /// use crate::sea_orm::IdenStatic;
-    /// use sea_orm::{
-    ///     ActiveModelBehavior, ColumnDef, ColumnTrait, ColumnType, DbBackend, EntityName,
-    ///     EntityTrait, EnumIter, PrimaryKeyTrait, RelationDef, RelationTrait, Schema,
-    /// };
-    /// use sea_orm_macros::{DeriveEntityModel, DerivePrimaryKey};
-    /// use sea_query::{MysqlQueryBuilder, TableAlterStatement};
+    /// use sea_orm::sea_query::TableAlterStatement;
+    /// use sea_orm::{DbBackend, Schema, Statement};
     ///
-    /// #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
-    /// #[sea_orm(table_name = "posts")]
-    /// pub struct Model {
-    ///     #[sea_orm(primary_key)]
-    ///     pub id: u32,
-    ///     pub title: String,
-    /// }
+    /// mod post {
+    ///     use sea_orm::entity::prelude::*;
     ///
-    /// #[derive(Copy, Clone, Debug, EnumIter)]
-    /// pub enum Relation {}
-    ///
-    /// impl RelationTrait for Relation {
-    ///     fn def(&self) -> RelationDef {
-    ///         panic!("No RelationDef")
+    ///     #[sea_orm::model]
+    ///     #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    ///     #[sea_orm(table_name = "posts")]
+    ///     pub struct Model {
+    ///         #[sea_orm(primary_key)]
+    ///         pub id: u32,
+    ///         pub title: String,
     ///     }
+    ///
+    ///     impl ActiveModelBehavior for ActiveModel {}
     /// }
-    /// impl ActiveModelBehavior for ActiveModel {}
     ///
     /// let schema = Schema::new(DbBackend::MySql);
     ///
-    /// let mut alter_table = TableAlterStatement::new()
-    ///     .table(Entity)
-    ///     .add_column(&mut schema.get_column_def::<Entity>(Column::Title))
-    ///     .take();
+    /// let alter_table: Statement = DbBackend::MySql.build(
+    ///     TableAlterStatement::new()
+    ///         .table(post::Entity)
+    ///         .add_column(&mut schema.get_column_def::<post::Entity>(post::Column::Title)),
+    /// );
     /// assert_eq!(
-    ///     alter_table.to_string(MysqlQueryBuilder::default()),
+    ///     alter_table.to_string(),
     ///     "ALTER TABLE `posts` ADD COLUMN `title` varchar(255) NOT NULL"
     /// );
     /// ```
@@ -89,24 +98,24 @@ impl Schema {
     }
 }
 
-pub(crate) fn create_enum_from_active_enum<A>(backend: DbBackend) -> TypeCreateStatement
+pub(crate) fn create_enum_from_active_enum<A>(backend: DbBackend) -> Option<TypeCreateStatement>
 where
     A: ActiveEnum,
 {
     if matches!(backend, DbBackend::MySql | DbBackend::Sqlite) {
-        panic!("TypeCreateStatement is not supported in MySQL & SQLite");
+        return None;
     }
     let col_def = A::db_type();
     let col_type = col_def.get_column_type();
     create_enum_from_column_type(col_type)
 }
 
-pub(crate) fn create_enum_from_column_type(col_type: &ColumnType) -> TypeCreateStatement {
+pub(crate) fn create_enum_from_column_type(col_type: &ColumnType) -> Option<TypeCreateStatement> {
     let (name, values) = match col_type {
         ColumnType::Enum { name, variants } => (name.clone(), variants.clone()),
-        _ => panic!("Should be ColumnType::Enum"),
+        _ => return None,
     };
-    Type::create().as_enum(name).values(values).to_owned()
+    Some(Type::create().as_enum(name).values(values).to_owned())
 }
 
 #[allow(clippy::needless_borrow)]
@@ -124,33 +133,72 @@ where
         if !matches!(col_type, ColumnType::Enum { .. }) {
             continue;
         }
-        let stmt = create_enum_from_column_type(&col_type);
-        vec.push(stmt);
+        if let Some(stmt) = create_enum_from_column_type(&col_type) {
+            vec.push(stmt);
+        }
     }
     vec
 }
 
 pub(crate) fn create_index_from_entity<E>(
     entity: E,
-    _backend: DbBackend,
+    backend: DbBackend,
 ) -> Vec<IndexCreateStatement>
 where
     E: EntityTrait,
 {
-    let mut vec = Vec::new();
+    let mut indexes = Vec::new();
+    let mut unique_keys: BTreeMap<String, Vec<DynIden>> = Default::default();
+
     for column in E::Column::iter() {
         let column_def = column.def();
-        if !column_def.indexed {
-            continue;
+
+        if column_def.indexed && !column_def.unique {
+            let stmt = Index::create()
+                .name(format!("idx-{}-{}", entity.to_string(), column.to_string()))
+                .table(index_table_ref(entity.table_ref(), backend))
+                .col(column)
+                .take();
+            indexes.push(stmt);
         }
-        let stmt = Index::create()
-            .name(format!("idx-{}-{}", entity.to_string(), column.to_string()))
-            .table(entity)
-            .col(column)
-            .to_owned();
-        vec.push(stmt)
+
+        if let Some(key) = column_def.unique_key {
+            unique_keys.entry(key).or_default().push(SeaRc::new(column));
+        }
     }
-    vec
+
+    for (key, cols) in unique_keys {
+        let mut stmt = Index::create()
+            .name(format!("idx-{}-{}", entity.to_string(), key))
+            .table(index_table_ref(entity.table_ref(), backend))
+            .unique()
+            .take();
+        for col in cols {
+            stmt.col(col);
+        }
+        indexes.push(stmt);
+    }
+
+    indexes
+}
+
+/// Build the table reference used for a generated index.
+///
+/// PostgreSQL accepts a schema-qualified index target
+/// (`CREATE INDEX ... ON "schema"."table"`), so a `schema_name` qualifier is
+/// preserved. SeaQuery's MySQL and SQLite index builders accept only a bare
+/// table name and panic on a qualified one; their generated index is implicitly
+/// scoped to the table's database/schema anyway, so the qualifier is stripped.
+pub(crate) fn index_table_ref(table_ref: TableRef, backend: DbBackend) -> TableRef {
+    match backend {
+        DbBackend::Postgres => table_ref,
+        DbBackend::MySql | DbBackend::Sqlite => match table_ref {
+            TableRef::Table(TableName(Some(_), table), alias) => {
+                TableRef::Table(TableName(None, table), alias)
+            }
+            other => other,
+        },
+    }
 }
 
 pub(crate) fn create_table_from_entity<E>(entity: E, backend: DbBackend) -> TableCreateStatement
@@ -178,7 +226,7 @@ where
 
     for relation in E::Relation::iter() {
         let relation = relation.def();
-        if relation.is_owner {
+        if relation.is_owner || relation.skip_fk {
             continue;
         }
         stmt.foreign_key(&mut relation.into());
@@ -192,35 +240,15 @@ where
     E: EntityTrait,
 {
     let orm_column_def = column.def();
-    let is_single_pk = <<E::PrimaryKey as PrimaryKeyTrait>::ValueType as PrimaryKeyArity>::ARITY
-        == 1
-        && E::PrimaryKey::iter()
-            .any(|pk| column.to_string() == pk.into_column().to_string());
     let types = match &orm_column_def.col_type {
         ColumnType::Enum { name, variants } => match backend {
             DbBackend::MySql => {
                 let variants: Vec<String> = variants.iter().map(|v| v.to_string()).collect();
-                ColumnType::custom(format!("ENUM('{}')", variants.join("', '")).as_str())
+                ColumnType::custom(format!("ENUM('{}')", variants.join("', '")))
             }
-            DbBackend::Postgres => ColumnType::Custom(SeaRc::clone(name)),
-            DbBackend::Sqlite => ColumnType::Text,
+            DbBackend::Postgres => ColumnType::Custom(name.clone()),
+            DbBackend::Sqlite => orm_column_def.col_type,
         },
-        #[cfg(feature = "postgres-array")]
-        ColumnType::Array(_) if backend == DbBackend::Sqlite => ColumnType::Text,
-        #[cfg(feature = "postgres-vector")]
-        ColumnType::Vector(dim) if backend == DbBackend::Sqlite => {
-            ColumnType::custom(format!("F32_BLOB({})", dim.unwrap_or(1536)))
-        }
-        ColumnType::Cidr | ColumnType::Inet | ColumnType::MacAddr
-            if backend == DbBackend::Sqlite =>
-        {
-            ColumnType::Text
-        }
-        ColumnType::BigInteger | ColumnType::SmallInteger | ColumnType::TinyInteger
-            if backend == DbBackend::Sqlite && is_single_pk && E::PrimaryKey::auto_increment() =>
-        {
-            ColumnType::Integer
-        }
         _ => orm_column_def.col_type,
     };
     let mut column_def = ColumnDef::new_with_type(column, types);
@@ -233,11 +261,23 @@ where
     if let Some(default) = orm_column_def.default {
         column_def.default(default);
     }
-    if let Some(comment) = orm_column_def.comment {
+    if let Some(comment) = &orm_column_def.comment {
         column_def.comment(comment);
     }
+    if let Some(extra) = &orm_column_def.extra {
+        column_def.extra(extra);
+    }
+    match (&orm_column_def.renamed_from, &orm_column_def.comment) {
+        (Some(renamed_from), Some(comment)) => {
+            column_def.comment(format!("{comment}; renamed_from \"{renamed_from}\""));
+        }
+        (Some(renamed_from), None) => {
+            column_def.comment(format!("renamed_from \"{renamed_from}\""));
+        }
+        (None, _) => {}
+    }
     for primary_key in E::PrimaryKey::iter() {
-        if column.to_string() == primary_key.into_column().to_string() {
+        if column.as_str() == primary_key.into_column().as_str() {
             if E::PrimaryKey::auto_increment() {
                 column_def.auto_increment();
             }
@@ -251,8 +291,31 @@ where
 
 #[cfg(test)]
 mod tests {
-    use crate::{sea_query::*, tests_cfg::*, DbBackend, EntityName, Schema};
+    use crate::{DbBackend, EntityName, Schema, sea_query::*, tests_cfg::*};
     use pretty_assertions::assert_eq;
+
+    mod custom_schema_indexes {
+        use crate as sea_orm;
+        use crate::entity::prelude::*;
+
+        #[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel)]
+        #[sea_orm(schema_name = "sys", table_name = "app_user")]
+        pub struct Model {
+            #[sea_orm(primary_key)]
+            pub id: i32,
+            #[sea_orm(indexed)]
+            pub email: String,
+            #[sea_orm(unique_key = "tenant_name")]
+            pub tenant_id: i32,
+            #[sea_orm(unique_key = "tenant_name")]
+            pub name: String,
+        }
+
+        #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+        pub enum Relation {}
+
+        impl ActiveModelBehavior for ActiveModel {}
+    }
 
     #[test]
     fn test_create_table_from_entity_table_ref() {
@@ -284,7 +347,8 @@ mod tests {
             .col(
                 ColumnDef::new(cake_filling_price::Column::Price)
                     .decimal()
-                    .not_null(),
+                    .not_null()
+                    .extra("CHECK (price > 0)"),
             )
             .primary_key(
                 Index::create()
@@ -314,7 +378,7 @@ mod tests {
             assert_eq!(
                 builder.build(&schema.create_table_from_entity(indexes::Entity)),
                 builder.build(
-                    &get_indexes_stmt()
+                    &get_indexes_table_stmt()
                         .table(indexes::Entity.table_ref())
                         .to_owned()
                 )
@@ -323,23 +387,86 @@ mod tests {
             let stmts = schema.create_index_from_entity(indexes::Entity);
             assert_eq!(stmts.len(), 2);
 
+            let index_table = match builder {
+                DbBackend::Postgres => indexes::Entity.table_ref(),
+                DbBackend::MySql | DbBackend::Sqlite => indexes::Entity.into_table_ref(),
+            };
             let idx: IndexCreateStatement = Index::create()
                 .name("idx-indexes-index1_attr")
-                .table(indexes::Entity)
+                .table(index_table)
                 .col(indexes::Column::Index1Attr)
                 .to_owned();
             assert_eq!(builder.build(&stmts[0]), builder.build(&idx));
 
+            let index_table = match builder {
+                DbBackend::Postgres => indexes::Entity.table_ref(),
+                DbBackend::MySql | DbBackend::Sqlite => indexes::Entity.into_table_ref(),
+            };
             let idx: IndexCreateStatement = Index::create()
-                .name("idx-indexes-index2_attr")
-                .table(indexes::Entity)
-                .col(indexes::Column::Index2Attr)
-                .to_owned();
+                .name("idx-indexes-my_unique")
+                .table(index_table)
+                .col(indexes::Column::UniqueKeyA)
+                .col(indexes::Column::UniqueKeyB)
+                .unique()
+                .take();
             assert_eq!(builder.build(&stmts[1]), builder.build(&idx));
         }
     }
 
-    fn get_indexes_stmt() -> TableCreateStatement {
+    #[test]
+    fn test_create_index_from_entity_non_default_schema_table_ref() {
+        let builder = DbBackend::Postgres;
+        let schema = Schema::new(builder);
+        let stmts = schema.create_index_from_entity(custom_schema_indexes::Entity);
+        assert_eq!(stmts.len(), 2);
+
+        let idx: IndexCreateStatement = Index::create()
+            .name("idx-app_user-email")
+            .table(custom_schema_indexes::Entity.table_ref())
+            .col(custom_schema_indexes::Column::Email)
+            .to_owned();
+        assert_eq!(builder.build(&stmts[0]), builder.build(&idx));
+
+        let idx: IndexCreateStatement = Index::create()
+            .name("idx-app_user-tenant_name")
+            .table(custom_schema_indexes::Entity.table_ref())
+            .col(custom_schema_indexes::Column::TenantId)
+            .col(custom_schema_indexes::Column::Name)
+            .unique()
+            .take();
+        assert_eq!(builder.build(&stmts[1]), builder.build(&idx));
+
+        // The generated DDL targets the schema-qualified table.
+        assert!(builder.build(&stmts[0]).sql.contains(r#""sys"."app_user""#));
+    }
+
+    // Regression guard for the SeaQuery MySQL/SQLite index builders, which panic
+    // on a schema-qualified table reference. `create_index_from_entity` must
+    // strip the `schema_name` qualifier on those backends, so generation neither
+    // panics nor emits a qualified target. See `index_table_ref`.
+    #[test]
+    fn test_create_index_from_entity_non_default_schema_strips_schema_on_mysql_sqlite() {
+        for builder in [DbBackend::MySql, DbBackend::Sqlite] {
+            let schema = Schema::new(builder);
+            // Must not panic for a `schema_name` entity on MySQL/SQLite.
+            let stmts = schema.create_index_from_entity(custom_schema_indexes::Entity);
+            assert_eq!(stmts.len(), 2);
+
+            for stmt in &stmts {
+                let sql = builder.build(stmt).sql;
+                assert!(
+                    sql.contains("app_user"),
+                    "{builder:?} index should target the table: {sql}"
+                );
+                assert!(
+                    !sql.contains("sys"),
+                    "{builder:?} index should not be schema-qualified: {sql}"
+                );
+            }
+        }
+    }
+
+    fn get_indexes_table_stmt() -> TableCreateStatement {
         Table::create()
             .col(
                 ColumnDef::new(indexes::Column::IndexesId)
@@ -364,6 +491,16 @@ mod tests {
                     .integer()
                     .not_null()
                     .unique_key(),
+            )
+            .col(
+                ColumnDef::new(indexes::Column::UniqueKeyA)
+                    .string()
+                    .not_null(),
+            )
+            .col(
+                ColumnDef::new(indexes::Column::UniqueKeyB)
+                    .string()
+                    .not_null(),
             )
             .to_owned()
     }

@@ -79,14 +79,21 @@ fn build_entity_table_stmt<E: EntityTrait>(schema: &Schema, entity: E) -> TableC
         .get_foreign_key_create_stmts()
         .iter()
         .any(|fk| fk.get_foreign_key().get_on_delete().is_none());
+    let has_array_col = stmt
+        .get_columns()
+        .iter()
+        .any(|c| matches!(c.get_column_type(), Some(ColumnType::Array(_))));
 
-    if default_by_col.is_empty() && !needs_fk_default {
+    if default_by_col.is_empty() && !needs_fk_default && !has_array_col {
         return stmt;
     }
 
     let mut rebuilt = Table::create();
     rebuilt.table(entity.table_ref()).if_not_exists();
     for mut col_def in stmt.get_columns().iter().cloned() {
+        if matches!(col_def.get_column_type(), Some(ColumnType::Array(_))) {
+            col_def.text();
+        }
         let col_name = col_def.get_column_name();
         if let Some(default_expr) = default_by_col.get(&col_name) {
             col_def.default(default_expr.clone());
@@ -354,7 +361,7 @@ impl MigrationTrait for Migration {
         ];
         for (table, column, col_def) in extra_columns {
             let exists = db
-                .query_one(sea_orm::Statement::from_sql_and_values(
+                .query_one_raw(sea_orm::Statement::from_sql_and_values(
                     DbBackend::Sqlite,
                     format!("SELECT 1 AS ok FROM pragma_table_info('{table}') WHERE name = ?1"),
                     [(*column).into()],

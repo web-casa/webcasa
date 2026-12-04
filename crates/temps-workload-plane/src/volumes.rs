@@ -462,7 +462,7 @@ impl VolumeStore {
         )?;
         let now = Utc::now();
         self.db
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 "INSERT INTO workload_volume_attachments (volume_id, mount_path, read_only) \
                  VALUES ($1, $2, $3) \
@@ -507,7 +507,7 @@ impl VolumeStore {
     ) -> Result<i32, VolumeStoreError> {
         let now = Utc::now();
         self.db
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 "UPDATE workload_volumes SET node_id = $1, updated_at = $3 \
                  WHERE id = $2 AND node_id IS NULL AND deleted_at IS NULL",

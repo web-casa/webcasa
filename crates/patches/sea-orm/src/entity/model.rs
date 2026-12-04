@@ -1,25 +1,47 @@
 use crate::{
-    find_linked_recursive, ActiveModelBehavior, ActiveModelTrait, ConnectionTrait, DbErr,
-    DeleteResult, EntityTrait, IntoActiveModel, Linked, QueryFilter, QueryResult, Related, Select,
-    SelectModel, SelectorRaw, Statement, TryGetError,
+    ActiveModelBehavior, ActiveModelTrait, ColumnTrait, ConnectionTrait, DbErr, DeleteResult,
+    EntityTrait, IntoActiveModel, Iterable, Linked, PrimaryKeyArity, PrimaryKeyToColumn,
+    PrimaryKeyTrait, QueryFilter, QueryResult, Related, Select, SelectModel, SelectorRaw,
+    Statement, TryGetError, find_linked_recursive,
 };
-use async_trait::async_trait;
 pub use sea_query::Value;
+use sea_query::{ArrayType, ValueTuple};
 use std::fmt::Debug;
 
-/// The interface for Model, implemented by data structs
-#[async_trait]
+/// The interface implemented by every Model — an instance of an
+/// [`EntityTrait`], roughly an OOP "object" whose fields are the table's
+/// columns.
+///
+/// Implemented automatically by `#[derive(DeriveEntityModel)]` /
+/// `#[derive(DeriveModel)]`. Pairs with an [`ActiveModelTrait`] type for
+/// mutations.
+#[async_trait::async_trait]
 pub trait ModelTrait: Clone + Send + Debug {
-    #[allow(missing_docs)]
+    /// The [`EntityTrait`] this model belongs to.
     type Entity: EntityTrait;
 
-    /// Get the [Value] of a column from an Entity
+    /// Read the value of one column.
     fn get(&self, c: <Self::Entity as EntityTrait>::Column) -> Value;
 
-    /// Set the [Value] of a column in an Entity
-    fn set(&mut self, c: <Self::Entity as EntityTrait>::Column, v: Value);
+    /// Type of the value stored by a column, used by reflection helpers
+    /// such as Arrow conversion.
+    fn get_value_type(c: <Self::Entity as EntityTrait>::Column) -> ArrayType;
 
-    /// Find related Models
+    /// Write a value to one column. Panics if the value's type doesn't match
+    /// the column; prefer [`try_set`](Self::try_set) when the value comes
+    /// from untrusted input.
+    fn set(&mut self, c: <Self::Entity as EntityTrait>::Column, v: Value) {
+        self.try_set(c, v)
+            .unwrap_or_else(|e| panic!("Failed to set value for {:?}: {e:?}", c.as_column_ref()))
+    }
+
+    /// Write a value to one column, returning an error if the value's type
+    /// does not match the column.
+    fn try_set(&mut self, c: <Self::Entity as EntityTrait>::Column, v: Value) -> Result<(), DbErr>;
+
+    /// Build a [`Select`] for models related to `self` via the
+    /// `Self::Entity: Related<R>` relation. Use it together with `.one(db)` /
+    /// `.all(db)` to fetch the related rows.
     fn find_related<R>(&self, _: R) -> Select<R>
     where
         R: EntityTrait,
@@ -28,7 +50,8 @@ pub trait ModelTrait: Clone + Send + Debug {
         <Self::Entity as Related<R>>::find_related().belongs_to(self)
     }
 
-    /// Find linked Models
+    /// Build a [`Select`] that follows a multi-hop link out of `self`. The
+    /// hops are described by a [`Linked`] implementation.
     fn find_linked<L>(&self, l: L) -> Select<L::ToEntity>
     where
         L: Linked<FromEntity = Self::Entity>,
@@ -58,9 +81,50 @@ pub trait ModelTrait: Clone + Send + Debug {
     {
         self.into_active_model().delete(db).await
     }
+
+    /// Get the primary key value of the Model
+    fn get_primary_key_value(&self) -> ValueTuple {
+        let mut cols = <Self::Entity as EntityTrait>::PrimaryKey::iter();
+        macro_rules! next {
+            () => {
+                self.get(cols.next().expect("Already checked arity").into_column())
+            };
+        }
+        match <<<Self::Entity as EntityTrait>::PrimaryKey as PrimaryKeyTrait>::ValueType as PrimaryKeyArity>::ARITY {
+            1 => {
+                let s1 = next!();
+                ValueTuple::One(s1)
+            }
+            2 => {
+                let s1 = next!();
+                let s2 = next!();
+                ValueTuple::Two(s1, s2)
+            }
+            3 => {
+                let s1 = next!();
+                let s2 = next!();
+                let s3 = next!();
+                ValueTuple::Three(s1, s2, s3)
+            }
+            len => {
+                let mut vec = Vec::with_capacity(len);
+                for _ in 0..len {
+                    let s = next!();
+                    vec.push(s);
+                }
+                ValueTuple::Many(vec)
+            }
+        }
+    }
 }
 
-/// A Trait for implementing a [QueryResult]
+/// Construct a value from a [`QueryResult`] row.
+///
+/// Implemented for every Model via `#[derive(DeriveModel)]`, and can be
+/// derived on any custom struct with `#[derive(FromQueryResult)]` to read
+/// an arbitrary shape out of a `SELECT`. See
+/// [`find_by_statement`](Self::find_by_statement) for executing a raw SQL
+/// query that materialises into the type.
 pub trait FromQueryResult: Sized {
     /// Instantiate a Model from a [QueryResult]
     ///
@@ -111,7 +175,7 @@ pub trait FromQueryResult: Sized {
     /// #     ]])
     /// #     .into_connection();
     /// #
-    /// use sea_orm::{query::*, FromQueryResult};
+    /// use sea_orm::{FromQueryResult, query::*};
     ///
     /// #[derive(Debug, PartialEq, FromQueryResult)]
     /// struct SelectResult {
@@ -174,12 +238,18 @@ impl<T: FromQueryResult> FromQueryResult for Option<T> {
     }
 }
 
-/// A Trait for any type that can be converted into an Model
+/// Fallible conversion into a [`ModelTrait`] value.
+///
+/// Implemented for [`ActiveModelTrait`] so a partially-filled `ActiveModel`
+/// can be turned into a full `Model` once every column is `Set` or
+/// `Unchanged`; returns [`DbErr::AttrNotSet`](crate::DbErr::AttrNotSet)
+/// otherwise.
 pub trait TryIntoModel<M>
 where
     M: ModelTrait,
 {
-    /// Method to call to perform the conversion
+    /// Attempt the conversion, returning an error if a required column is
+    /// not set.
     fn try_into_model(self) -> Result<M, DbErr>;
 }
 
@@ -189,5 +259,99 @@ where
 {
     fn try_into_model(self) -> Result<M, DbErr> {
         Ok(self)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{
+        IntoActiveModel, Unchanged,
+        prelude::*,
+        tests_cfg::{cake, filling, fruit, post},
+    };
+
+    #[test]
+    fn test_model() {
+        fn filter_by_column(col: post::Column) -> Expr {
+            col.eq("attribute")
+        }
+
+        fn get_value_from(model: &post::Model, col: post::Column) {
+            let value: i32 = model.get(col).unwrap();
+            assert_eq!(value, 12);
+        }
+
+        let model = post::Model {
+            id: 12,
+            user_id: 14,
+            title: "hello".into(),
+        };
+
+        get_value_from(&model, post::COLUMN.id.0);
+        filter_by_column(post::COLUMN.title.0);
+
+        let filling = filling::Model {
+            id: 12,
+            name: "".into(),
+            vendor_id: None,
+            ignored_attr: 24,
+        };
+
+        let filling_am = filling::ActiveModel {
+            id: Unchanged(12),
+            name: Unchanged("".into()),
+            vendor_id: Unchanged(None),
+        };
+
+        assert_eq!(filling.into_active_model(), filling_am);
+
+        let filling_ex = filling::ActiveModelEx {
+            id: Unchanged(12),
+            name: Unchanged("".into()),
+            vendor_id: Unchanged(None),
+            ingredients: ActiveHasMany::NotSet,
+        };
+
+        assert_eq!(filling_am.into_ex(), filling_ex);
+
+        let cake_ex = cake::ModelEx {
+            id: 12,
+            name: "C".into(),
+            fruit: HasOne::loaded(Some(fruit::Model {
+                id: 13,
+                name: "F".into(),
+                cake_id: Some(12),
+            })),
+            fillings: HasMany::Loaded(vec![
+                filling::Model {
+                    id: 14,
+                    name: "FF".into(),
+                    vendor_id: None,
+                    ignored_attr: 1,
+                }
+                .into(),
+            ]),
+        };
+
+        let cake_am = cake::ActiveModelEx {
+            id: Unchanged(12),
+            name: Unchanged("C".into()),
+            fruit: ActiveHasOne::Set(Some(
+                fruit::ActiveModelEx {
+                    id: Unchanged(13),
+                    name: Unchanged("F".into()),
+                    cake_id: Unchanged(Some(12)),
+                }
+                .into(),
+            )),
+            fillings: ActiveHasMany::Append(vec![filling::ActiveModelEx {
+                id: Unchanged(14),
+                name: Unchanged("FF".into()),
+                vendor_id: Unchanged(None),
+                ingredients: ActiveHasMany::NotSet,
+            }]),
+        };
+
+        assert_eq!(cake_ex.into_active_model(), cake_am);
     }
 }

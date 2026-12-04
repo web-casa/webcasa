@@ -512,7 +512,7 @@ impl OnDemandManager {
             if let Some(ts) = timestamp {
                 if let Err(e) = self
                     .db
-                    .execute(Statement::from_sql_and_values(
+                    .execute_raw(Statement::from_sql_and_values(
                         sea_orm::DatabaseBackend::Sqlite,
                         "UPDATE environments SET last_activity_at = ?1 WHERE id = ?2 AND sleeping = 0",
                         [ts.into(), (*env_id).into()],
@@ -550,7 +550,7 @@ impl OnDemandManager {
         // Atomic CAS via UPDATE WHERE — only one proxy wins
         let result = self
             .db
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 sea_orm::DatabaseBackend::Sqlite,
                 "UPDATE environments SET sleeping = 1 WHERE id = ?1 AND sleeping = 0",
                 [environment_id.into()],
@@ -637,7 +637,7 @@ impl OnDemandManager {
             );
             let _ = self
                 .db
-                .execute(Statement::from_sql_and_values(
+                .execute_raw(Statement::from_sql_and_values(
                     sea_orm::DatabaseBackend::Sqlite,
                     "UPDATE environments SET sleeping = 0 WHERE id = ?1",
                     [environment_id.into()],
@@ -821,7 +821,7 @@ impl OnDemandManager {
         // Atomic CAS — only one proxy instance wins
         let result = self
             .db
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 sea_orm::DatabaseBackend::Sqlite,
                 "UPDATE environments SET sleeping = 0 WHERE id = ?1 AND sleeping = 1",
                 [environment_id.into()],
@@ -905,7 +905,7 @@ impl OnDemandManager {
             );
             let _ = self
                 .db
-                .execute(Statement::from_sql_and_values(
+                .execute_raw(Statement::from_sql_and_values(
                     sea_orm::DatabaseBackend::Sqlite,
                     "UPDATE environments SET sleeping = 1 WHERE id = ?1",
                     [environment_id.into()],
@@ -973,7 +973,7 @@ impl OnDemandManager {
             // Revert DB state
             let _ = self
                 .db
-                .execute(Statement::from_sql_and_values(
+                .execute_raw(Statement::from_sql_and_values(
                     sea_orm::DatabaseBackend::Sqlite,
                     "UPDATE environments SET sleeping = 1 WHERE id = ?1",
                     [environment_id.into()],
@@ -1009,7 +1009,7 @@ impl OnDemandManager {
                     }
                     let _ = self
                         .db
-                        .execute(Statement::from_sql_and_values(
+                        .execute_raw(Statement::from_sql_and_values(
                             sea_orm::DatabaseBackend::Postgres,
                             "UPDATE environments SET sleeping = true WHERE id = $1",
                             [environment_id.into()],
@@ -1050,7 +1050,7 @@ impl OnDemandManager {
         let now_ts = chrono::Utc::now();
         let _ = self
             .db
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 sea_orm::DatabaseBackend::Sqlite,
                 "UPDATE environments SET last_activity_at = ?1 WHERE id = ?2",
                 [now_ts.into(), environment_id.into()],

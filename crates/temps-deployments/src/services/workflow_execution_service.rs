@@ -12,6 +12,7 @@ use crate::workflow_executor::JobTracker;
 use crate::workflow_executor::WorkflowExecutor;
 use chrono::Timelike;
 use futures::StreamExt;
+use sea_orm::sea_query::ExprTrait;
 use sea_orm::{
     sea_query::Expr, ColumnTrait, Condition, EntityTrait, QueryFilter, QueryOrder, QuerySelect,
 };

@@ -6,6 +6,7 @@
 use crate::externalsvc::{ServiceConfig, ServiceType};
 use crate::services::*;
 use crate::types::EnvironmentVariableInfo;
+use sea_orm::sea_query::ExprTrait;
 use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
 use std::collections::HashMap;
 use temps_entities::{external_services, project_services, projects};
@@ -1118,7 +1119,7 @@ impl ExternalServiceManager {
         for (name, value) in parameters {
             if Self::is_sensitive_parameter(name) {
                 sensitive_parameters.push(name.clone());
-                if !value.is_null() {
+                if !serde_json::Value::is_null(value) {
                     *value = serde_json::Value::String("***".to_string());
                 }
             }

@@ -88,7 +88,7 @@ async fn boot_db() -> Option<Arc<DatabaseConnection>> {
 }
 
 async fn insert_node(db: &DatabaseConnection, name: &str, token_hash: &str) -> i32 {
-    db.execute(Statement::from_string(
+    db.execute_raw(Statement::from_string(
         sea_orm::DatabaseBackend::Postgres,
         format!(
             "INSERT INTO nodes (name, token_hash, address, private_address, role, status, \
@@ -100,7 +100,7 @@ async fn insert_node(db: &DatabaseConnection, name: &str, token_hash: &str) -> i
     .await
     .expect("insert node");
     let row = db
-        .query_one(Statement::from_string(
+        .query_one_raw(Statement::from_string(
             sea_orm::DatabaseBackend::Postgres,
             format!("SELECT id FROM nodes WHERE name = '{name}'"),
         ))
@@ -354,7 +354,7 @@ async fn gc_orphan_records_removes_records_for_missing_members() {
 
     // Insert a parent external_services row first — service_members.service_id
     // has a FK to it.
-    db.execute(sea_orm::Statement::from_string(
+    db.execute_raw(sea_orm::Statement::from_string(
         sea_orm::DatabaseBackend::Postgres,
         "INSERT INTO external_services \
          (name, service_type, status, topology, created_at, updated_at) \
@@ -364,7 +364,7 @@ async fn gc_orphan_records_removes_records_for_missing_members() {
     .await
     .expect("insert external_service");
     let svc_id: i32 = db
-        .query_one(sea_orm::Statement::from_string(
+        .query_one_raw(sea_orm::Statement::from_string(
             sea_orm::DatabaseBackend::Postgres,
             "SELECT id FROM external_services WHERE name = 'gc-test-svc'".to_string(),
         ))
@@ -374,7 +374,7 @@ async fn gc_orphan_records_removes_records_for_missing_members() {
         .try_get("", "id")
         .unwrap();
 
-    db.execute(sea_orm::Statement::from_string(
+    db.execute_raw(sea_orm::Statement::from_string(
         sea_orm::DatabaseBackend::Postgres,
         format!(
             "INSERT INTO service_members \
@@ -385,7 +385,7 @@ async fn gc_orphan_records_removes_records_for_missing_members() {
     .await
     .expect("insert member");
     let member_id_row = db
-        .query_one(sea_orm::Statement::from_string(
+        .query_one_raw(sea_orm::Statement::from_string(
             sea_orm::DatabaseBackend::Postgres,
             "SELECT id FROM service_members WHERE container_name = 'gc-test-member'".to_string(),
         ))
@@ -412,7 +412,7 @@ async fn gc_orphan_records_removes_records_for_missing_members() {
     assert_eq!(removed_first, 0, "no orphans before member is deleted");
 
     // Now delete the member out from under the record.
-    db.execute(sea_orm::Statement::from_string(
+    db.execute_raw(sea_orm::Statement::from_string(
         sea_orm::DatabaseBackend::Postgres,
         format!("DELETE FROM service_members WHERE id = {member_id}"),
     ))
@@ -466,7 +466,7 @@ async fn list_stale_resolvers_returns_lagging_nodes() {
     registry.ack_applied(fresh_id, g_now).await.unwrap();
 
     // Stale: insert state row and backdate last_sync_at to 5 minutes ago.
-    db.execute(sea_orm::Statement::from_string(
+    db.execute_raw(sea_orm::Statement::from_string(
         sea_orm::DatabaseBackend::Postgres,
         format!(
             "INSERT INTO node_dns_state (node_id, applied_generation, last_sync_at, health) \
@@ -498,7 +498,7 @@ async fn list_stale_resolvers_returns_lagging_nodes() {
 }
 
 async fn scalar_i64(db: &DatabaseConnection, sql: String) -> i64 {
-    db.query_one(Statement::from_string(
+    db.query_one_raw(Statement::from_string(
         sea_orm::DatabaseBackend::Postgres,
         sql,
     ))
@@ -510,7 +510,7 @@ async fn scalar_i64(db: &DatabaseConnection, sql: String) -> i64 {
 }
 
 async fn text(db: &DatabaseConnection, sql: String) -> Option<String> {
-    db.query_one(Statement::from_string(
+    db.query_one_raw(Statement::from_string(
         sea_orm::DatabaseBackend::Postgres,
         sql,
     ))

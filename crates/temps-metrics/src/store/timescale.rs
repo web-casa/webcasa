@@ -628,7 +628,7 @@ impl MetricsStore for TimescaleMetricsStore {
                 continue;
             };
             self.db
-                .execute(stmt)
+                .execute_raw(stmt)
                 .await
                 .map_err(MetricsError::DatabaseError)?;
         }
@@ -638,7 +638,7 @@ impl MetricsStore for TimescaleMetricsStore {
                 continue;
             };
             self.db
-                .execute(stmt)
+                .execute_raw(stmt)
                 .await
                 .map_err(MetricsError::DatabaseError)?;
         }
@@ -663,7 +663,7 @@ impl MetricsStore for TimescaleMetricsStore {
 
         let rows = self
             .db
-            .query_all(stmt)
+            .query_all_raw(stmt)
             .await
             .map_err(MetricsError::DatabaseError)?;
 
@@ -721,7 +721,7 @@ impl MetricsStore for TimescaleMetricsStore {
 
         if let Some(row) = self
             .db
-            .query_one(stmt)
+            .query_one_raw(stmt)
             .await
             .map_err(MetricsError::DatabaseError)?
         {
@@ -862,7 +862,7 @@ impl MetricsStore for TimescaleMetricsStore {
 
             let generic_rows = self
                 .db
-                .query_all(sqlite_statement(generic_sql, values))
+                .query_all_raw(sqlite_statement(generic_sql, values))
                 .await
                 .map_err(MetricsError::DatabaseError)?;
             for row in generic_rows {
@@ -938,7 +938,7 @@ impl MetricsStore for TimescaleMetricsStore {
 
         let rows = self
             .db
-            .query_all(sqlite_statement(sql, values))
+            .query_all_raw(sqlite_statement(sql, values))
             .await
             .map_err(MetricsError::DatabaseError)?;
 
@@ -990,7 +990,7 @@ impl MetricsStore for TimescaleMetricsStore {
 
         let row = self
             .db
-            .query_one(stmt)
+            .query_one_raw(stmt)
             .await
             .map_err(MetricsError::DatabaseError)?;
 
@@ -1014,7 +1014,7 @@ impl MetricsStore for TimescaleMetricsStore {
         let cutoff = format_ts(older_than);
         let container_res = self
             .db
-            .execute(sqlite_statement(
+            .execute_raw(sqlite_statement(
                 "DELETE FROM container_metric_points WHERE recorded_at < ?1",
                 vec![cutoff.clone().into()],
             ))
@@ -1023,7 +1023,7 @@ impl MetricsStore for TimescaleMetricsStore {
 
         let generic_res = self
             .db
-            .execute(sqlite_statement(
+            .execute_raw(sqlite_statement(
                 "DELETE FROM metric_points WHERE recorded_at < ?1",
                 vec![cutoff.into()],
             ))
@@ -1294,7 +1294,7 @@ mod tests {
         assert_eq!(pruned, 1, "exactly one 10-day-old row should be pruned");
 
         let remaining: i64 = db
-            .query_one(Statement::from_string(
+            .query_one_raw(Statement::from_string(
                 DatabaseBackend::Sqlite,
                 "SELECT COUNT(*) AS n FROM container_metric_points".to_string(),
             ))

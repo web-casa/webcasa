@@ -5038,7 +5038,7 @@ mod tests {
             ] {
                 let row = db
                     .db
-                    .query_one(sea_orm::Statement::from_sql_and_values(
+                    .query_one_raw(sea_orm::Statement::from_sql_and_values(
                         sea_orm::DatabaseBackend::Postgres,
                         "SELECT encode(sha256(convert_to($1, 'UTF8')), 'hex') AS digest",
                         [token.into()],
@@ -5110,7 +5110,7 @@ mod tests {
 
         /// Move the backoff deadline into the past, as waiting it out would.
         async fn expire_backoff(db: &Arc<DatabaseConnection>, user_id: i32) {
-            db.execute(sea_orm::Statement::from_sql_and_values(
+            db.execute_raw(sea_orm::Statement::from_sql_and_values(
                 sea_orm::DatabaseBackend::Postgres,
                 "UPDATE user_login_guards SET locked_until = now() - interval '1 minute' \
                  WHERE user_id = $1",

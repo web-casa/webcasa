@@ -248,7 +248,7 @@ impl GateService {
                 })?;
         let public = gate::encode_public_key(&key.verifying_key());
         self.db
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 sea_orm::DatabaseBackend::Postgres,
                 "INSERT INTO gate_keys (id, public_key, private_key_encrypted) VALUES (1, $1, $2) \
                  ON CONFLICT (id) DO NOTHING",
@@ -784,7 +784,7 @@ pub async fn revoked_sessions<C: ConnectionTrait>(
     db: &C,
 ) -> Result<HashMap<String, Vec<String>>, DbErr> {
     let rows = db
-        .query_all(Statement::from_string(
+        .query_all_raw(Statement::from_string(
             sea_orm::DatabaseBackend::Sqlite,
             REVOKED_SESSIONS_SQL,
         ))

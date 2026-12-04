@@ -376,7 +376,7 @@ mod tests {
     }
 
     async fn insert_service(conn: &impl ConnectionTrait, id: i32) {
-        conn.execute(Statement::from_sql_and_values(
+        conn.execute_raw(Statement::from_sql_and_values(
             DatabaseBackend::Sqlite,
             r#"INSERT INTO projects (id, name, repo_name, repo_owner, directory, main_branch, preset,
                  created_at, updated_at, slug, is_deleted, is_public_repo, attack_mode,
@@ -387,7 +387,7 @@ mod tests {
         ))
         .await
         .expect("insert project");
-        conn.execute(Statement::from_sql_and_values(
+        conn.execute_raw(Statement::from_sql_and_values(
             DatabaseBackend::Sqlite,
             r#"INSERT INTO environments (name, slug, subdomain, host, upstreams, project_id, is_preview, created_at, updated_at)
                VALUES ('production', 'production', $1, $1, '[]', $2, FALSE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"#,

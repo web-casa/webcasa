@@ -14,6 +14,7 @@ use std::sync::Arc;
 
 use arc_swap::ArcSwapOption;
 use chrono::Utc;
+use sea_orm::sea_query::ExprTrait;
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseBackend, DatabaseConnection, DbErr,
     EntityTrait, PaginatorTrait, QueryFilter, QueryOrder, QuerySelect, Set, Statement,
@@ -1248,7 +1249,7 @@ impl ShieldConsoleService {
         &self,
         query: ShieldProposalsQuery,
     ) -> Result<ShieldProposalPage, ShieldConsoleError> {
-        let page = query.page.unwrap_or(1).max(1);
+        let page = std::cmp::max(query.page.unwrap_or(1), 1);
         let page_size = query
             .page_size
             .unwrap_or(DEFAULT_PROPOSALS_PAGE_SIZE)
@@ -1283,7 +1284,7 @@ impl ShieldConsoleService {
         let offset = (page - 1).saturating_mul(page_size);
         let txn = self.db.begin().await?;
         let total: i64 = txn
-            .query_one(Statement::from_sql_and_values(
+            .query_one_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 format!("SELECT COUNT(*) AS total FROM shield_observed WHERE {matches}"),
                 values.clone(),
@@ -1368,7 +1369,7 @@ impl ShieldConsoleService {
         let (network, ja4) = subject.columns();
         let row = self
             .db
-            .query_one(Statement::from_sql_and_values(
+            .query_one_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 format!(
                     "SELECT \
@@ -1744,7 +1745,7 @@ mod tests {
     }
 
     async fn exec(db: &DatabaseConnection, sql: &str, values: Vec<Value>) {
-        db.execute(Statement::from_sql_and_values(
+        db.execute_raw(Statement::from_sql_and_values(
             DatabaseBackend::Postgres,
             sql,
             values,

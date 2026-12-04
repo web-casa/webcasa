@@ -876,7 +876,7 @@ impl ProxyLogService {
                 bucket_interval
             ))
         })?;
-        let span_secs = (end_time - start_time).num_seconds().max(1);
+        let span_secs = std::cmp::max((end_time - start_time).num_seconds(), 1);
         let buckets = temps_core::time_window::bucket_count(span_secs, step_secs);
         let max = temps_core::time_window::MAX_SERIES_POINTS;
         if buckets > max {
@@ -908,7 +908,7 @@ impl ProxyLogService {
             "year" | "years" => 31_536_000,
             _ => return None,
         };
-        Some(n.saturating_mul(unit_secs).max(1))
+        Some(std::cmp::max(n.saturating_mul(unit_secs), 1))
     }
 
     pub async fn list_with_filters(
@@ -1172,7 +1172,7 @@ impl ProxyLogService {
 
     /// SQLite `strftime` bucketing expression for an ISO-8601 UTC timestamp column.
     fn sqlite_bucket_expr(column: &str, step_secs: i64) -> String {
-        let step = step_secs.max(1);
+        let step = std::cmp::max(step_secs, 1);
         match step {
             60 => format!("strftime('%Y-%m-%dT%H:%M:00Z', {column})"),
             3_600 => format!("strftime('%Y-%m-%dT%H:00:00Z', {column})"),
@@ -1271,7 +1271,7 @@ impl ProxyLogService {
 
         let stmt =
             sea_orm::Statement::from_sql_and_values(sea_orm::DatabaseBackend::Sqlite, &sql, values);
-        let results = self.db.query_all(stmt).await?;
+        let results = self.db.query_all_raw(stmt).await?;
 
         // If `proxy_logs` has no rows for this window and filters can be served
         // from `proxy_log_summaries` (hourly rollup), serve directly from it.
@@ -1385,7 +1385,7 @@ impl ProxyLogService {
 
         let stmt =
             sea_orm::Statement::from_sql_and_values(sea_orm::DatabaseBackend::Sqlite, &sql, values);
-        let results = self.db.query_all(stmt).await?;
+        let results = self.db.query_all_raw(stmt).await?;
         let stats = Self::rows_to_time_bucket_stats(&results, start_time);
         Ok(Self::gapfill_time_bucket_stats(
             stats,
@@ -1403,7 +1403,7 @@ impl ProxyLogService {
         end_time: UtcDateTime,
         step_secs: i64,
     ) -> Vec<TimeBucketStats> {
-        let step = step_secs.max(1);
+        let step = std::cmp::max(step_secs, 1);
         let mut by_epoch: BTreeMap<i64, TimeBucketStats> = BTreeMap::new();
         for item in stats {
             if let Ok(dt) = DateTime::parse_from_rfc3339(&item.bucket) {
@@ -1508,7 +1508,7 @@ impl ProxyLogService {
 
         let stmt =
             sea_orm::Statement::from_sql_and_values(sea_orm::DatabaseBackend::Sqlite, &sql, values);
-        let rows = self.db.query_all(stmt).await?;
+        let rows = self.db.query_all_raw(stmt).await?;
 
         let mut latencies_by_epoch: HashMap<i64, Vec<f64>> = HashMap::new();
         for row in rows {
@@ -1603,7 +1603,7 @@ impl ProxyLogService {
 
         let stmt =
             sea_orm::Statement::from_sql_and_values(sea_orm::DatabaseBackend::Sqlite, &sql, values);
-        let mut results = self.db.query_all(stmt).await?;
+        let mut results = self.db.query_all_raw(stmt).await?;
 
         // Fallback to `proxy_log_summaries` when `proxy_logs` is empty and no bot filter is set.
         if results.is_empty() && is_bot.is_none() && self.stats_cagg_exists().await {
@@ -1640,7 +1640,7 @@ impl ProxyLogService {
                 &summary_sql,
                 summary_values,
             );
-            results = self.db.query_all(summary_stmt).await?;
+            results = self.db.query_all_raw(summary_stmt).await?;
         }
 
         let mut summaries: std::collections::HashMap<i32, ProjectHealthSummary> =
@@ -1925,7 +1925,7 @@ impl ProxyLogService {
              WHERE type = 'table' AND name = 'proxy_log_summaries'"
                 .to_string(),
         );
-        match self.db.query_one(stmt).await {
+        match self.db.query_one_raw(stmt).await {
             Ok(Some(_)) => true,
             Ok(None) => false,
             Err(e) => {
@@ -2072,7 +2072,7 @@ impl ProxyLogService {
             &sql,
             values,
         );
-        let results = self.db.query_all(stmt).await?;
+        let results = self.db.query_all_raw(stmt).await?;
 
         let agent_index: std::collections::HashMap<
             &'static str,
@@ -2183,7 +2183,7 @@ impl ProxyLogService {
             &sql,
             values,
         );
-        let results = self.db.query_all(stmt).await?;
+        let results = self.db.query_all_raw(stmt).await?;
 
         let rows = results
             .into_iter()
@@ -2258,7 +2258,7 @@ impl ProxyLogService {
             &sql,
             values,
         );
-        let results = self.db.query_all(stmt).await?;
+        let results = self.db.query_all_raw(stmt).await?;
 
         let rows = results
             .into_iter()
@@ -2352,7 +2352,7 @@ impl ProxyLogService {
             &sql,
             values,
         );
-        let results = self.db.query_all(stmt).await?;
+        let results = self.db.query_all_raw(stmt).await?;
 
         let agent_index: std::collections::HashMap<
             &'static str,
@@ -2364,7 +2364,7 @@ impl ProxyLogService {
 
         // Build the continuous bucket spine in Rust.
         let mut all_buckets: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
-        let step = step_secs.max(1);
+        let step = std::cmp::max(step_secs, 1);
         let mut slot = start_time.timestamp().div_euclid(step) * step;
         let end_ts = end_time.timestamp();
         while slot <= end_ts {
@@ -2498,7 +2498,7 @@ impl ProxyLogService {
             &sql,
             values,
         );
-        let results = self.db.query_all(stmt).await?;
+        let results = self.db.query_all_raw(stmt).await?;
 
         let rows = results
             .into_iter()
@@ -3470,7 +3470,7 @@ mod tests {
                  VALUES ($1, $2, 'repo', 'owner', '.', 'main', 'nodejs', now(), now(), $2)",
                 vec![id.into(), name.into()],
             );
-            db.execute(stmt).await.expect("insert project row");
+            db.execute_raw(stmt).await.expect("insert project row");
         }
 
         async fn insert_log(
@@ -3509,7 +3509,7 @@ mod tests {
                     ts.date_naive().into(),
                 ],
             );
-            db.execute(stmt).await.expect("insert proxy_logs row");
+            db.execute_raw(stmt).await.expect("insert proxy_logs row");
         }
 
         // All rows a few minutes in the past: inside the window, and served
@@ -3656,7 +3656,7 @@ mod tests {
              VALUES (1, 'ai-status-p1', 'repo', 'owner', '.', 'main', 'nodejs', now(), now(), 'ai-status-p1')",
             vec![],
         );
-        db.execute(stmt).await.expect("insert project row");
+        db.execute_raw(stmt).await.expect("insert project row");
 
         async fn insert_ai_log(db: &DatabaseConnection, status: i16, request_id: &str) {
             let stmt = sea_orm::Statement::from_sql_and_values(
@@ -3671,7 +3671,7 @@ mod tests {
                            now()::date)"#,
                 vec![status.into(), request_id.into()],
             );
-            db.execute(stmt).await.expect("insert proxy_logs row");
+            db.execute_raw(stmt).await.expect("insert proxy_logs row");
         }
 
         insert_ai_log(&db, 101, "ai-status-101").await;

@@ -310,7 +310,7 @@ WHERE id IN (SELECT id FROM expired)
             ],
         );
         self.db
-            .execute(statement)
+            .execute_raw(statement)
             .await
             .map(|result| result.rows_affected())
             .map_err(|source| AuditMaintenanceError::PrunePermissionDenied {
@@ -659,7 +659,7 @@ mod tests {
             ResourceReadPlan::Attributed,
         );
         statement.sql = format!("EXPLAIN (ANALYZE, FORMAT JSON) {}", statement.sql);
-        let row = db.query_one(statement).await.unwrap().unwrap();
+        let row = db.query_one_raw(statement).await.unwrap().unwrap();
         let plan: serde_json::Value = row.try_get("", "QUERY PLAN").unwrap();
         fn examined(node: &serde_json::Value) -> f64 {
             let own = if node["Relation Name"] == "audit_logs" {
@@ -724,7 +724,7 @@ mod tests {
             ResourceReadPlan::Attributed,
         );
         statement.sql = format!("EXPLAIN (ANALYZE, FORMAT JSON) {}", statement.sql);
-        let row = db.query_one(statement).await.unwrap().unwrap();
+        let row = db.query_one_raw(statement).await.unwrap().unwrap();
         let plan: serde_json::Value = row.try_get("", "QUERY PLAN").unwrap();
         fn examined(node: &serde_json::Value) -> f64 {
             let own = if node["Relation Name"] == "audit_logs" {
@@ -826,7 +826,7 @@ INSERT INTO sandbox_service_grants(id,project_id,service_id,sandbox_id,service_v
     ) -> serde_json::Value {
         let mut statement = resource_ids_statement("vault_a", filter, plan);
         statement.sql = format!("EXPLAIN (ANALYZE, FORMAT JSON) {}", statement.sql);
-        let row = db.query_one(statement).await.unwrap().unwrap();
+        let row = db.query_one_raw(statement).await.unwrap().unwrap();
         let plan: serde_json::Value = row.try_get("", "QUERY PLAN").unwrap();
         plan[0]["Plan"].clone()
     }

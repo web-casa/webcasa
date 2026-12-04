@@ -2,6 +2,10 @@
 mod mock;
 #[cfg(feature = "proxy")]
 mod proxy;
+#[cfg(feature = "rusqlite")]
+pub(crate) mod rusqlite;
+#[cfg(any(feature = "sqlx-sqlite", feature = "rusqlite"))]
+mod sqlite;
 #[cfg(feature = "sqlx-dep")]
 mod sqlx_common;
 #[cfg(feature = "sqlx-mysql")]
@@ -11,7 +15,7 @@ pub(crate) mod sqlx_postgres;
 #[cfg(feature = "sqlx-sqlite")]
 pub(crate) mod sqlx_sqlite;
 #[cfg(feature = "turso")]
-pub(crate) mod turso;
+pub mod turso;
 
 #[cfg(feature = "mock")]
 pub use mock::*;

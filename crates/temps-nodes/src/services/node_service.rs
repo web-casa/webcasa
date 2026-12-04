@@ -4,7 +4,8 @@
 //! Node management service — CRUD operations for the `nodes` table.
 
 use sea_orm::{
-    sea_query::Expr, ActiveModelTrait, ActiveValue::Set, ColumnTrait, Condition, ConnectionTrait,
+    sea_query::{Expr, ExprTrait},
+    ActiveModelTrait, ActiveValue::Set, ColumnTrait, Condition, ConnectionTrait,
     DatabaseConnection, EntityTrait, JoinType, PaginatorTrait, QueryFilter, QueryOrder,
     QuerySelect, RelationTrait, TransactionTrait,
 };
@@ -2252,7 +2253,7 @@ impl NodeService {
         // between the check and the write.
         let saved = self
             .db
-            .query_one(sea_orm::Statement::from_sql_and_values(
+            .query_one_raw(sea_orm::Statement::from_sql_and_values(
                 sea_orm::DatabaseBackend::Sqlite,
                 "UPDATE nodes SET build_limits = json_set($2, '$._version', COALESCE(CAST(json_extract(build_limits, '$._version') AS INTEGER), 0) + 1) \
                  WHERE id = $1 AND role = 'worker' \
@@ -5616,7 +5617,7 @@ mod tests {
             "DELETE FROM service_endpoints WHERE owner_kind = 'deployment' AND owner_id = 7",
         ] {
             publish
-                .execute(sea_orm::Statement::from_string(
+                .execute_raw(sea_orm::Statement::from_string(
                     DatabaseBackend::Postgres,
                     sql.to_string(),
                 ))
@@ -5643,7 +5644,7 @@ mod tests {
         );
         tokio::time::timeout(
             std::time::Duration::from_secs(10),
-            publish.execute(sea_orm::Statement::from_string(
+            publish.execute_raw(sea_orm::Statement::from_string(
                 DatabaseBackend::Postgres,
                 insert,
             )),

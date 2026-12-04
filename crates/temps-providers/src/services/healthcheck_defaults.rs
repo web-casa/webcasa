@@ -513,7 +513,7 @@ mod tests {
         let gave_up = tokio::time::timeout(Duration::from_secs(10), async {
             loop {
                 notifier
-                    .execute(sea_orm::Statement::from_sql_and_values(
+                    .execute_raw(sea_orm::Statement::from_sql_and_values(
                         sea_orm::DatabaseBackend::Postgres,
                         "SELECT pg_notify($1, $2)",
                         [HEALTHCHECK_CHANNEL.into(), service_id.to_string().into()],

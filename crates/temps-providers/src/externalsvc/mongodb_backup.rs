@@ -748,7 +748,7 @@ pub async fn mongodb_restore_on_node(
     let source_row = super::worker_data::s3_source_row(&destination(&s3));
     let backup = backup_row(&location);
     let target = service_row(service_id, &name);
-    let pool = sea_orm::DatabaseConnection::Disconnected;
+    let pool = sea_orm::DatabaseConnection::default();
     info!(
         service_id,
         container = %container,

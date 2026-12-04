@@ -87,7 +87,7 @@ impl DeploymentService {
             ),
             project_ids.iter().copied().map(Into::into),
         );
-        let rows = self.db.query_all(statement).await.map_err(|error| {
+        let rows = self.db.query_all_raw(statement).await.map_err(|error| {
             DeploymentError::DatabaseError {
                 reason: format!(
                     "Failed to query latest deployment media for project IDs {project_ids:?}: {error}"

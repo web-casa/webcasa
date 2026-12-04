@@ -223,7 +223,7 @@ pub async fn reject_local_mode_for_managed_database(
         return Ok(());
     }
     let table = db
-        .query_one(Statement::from_string(
+        .query_one_raw(Statement::from_string(
             DatabaseBackend::Postgres,
             "SELECT to_regclass('stateless_control_plane') IS NOT NULL AS present".to_owned(),
         ))
@@ -244,7 +244,7 @@ pub async fn reject_local_mode_for_managed_database(
         return Ok(());
     }
     let row = db
-        .query_one(Statement::from_string(
+        .query_one_raw(Statement::from_string(
             DatabaseBackend::Postgres,
             "SELECT id FROM stateless_control_plane WHERE id = 1".to_owned(),
         ))
@@ -283,13 +283,13 @@ pub async fn preflight_identity(
         detail: format!("cannot inspect installation before migration: {error}"),
     };
     let tables = db
-        .query_one(query(
+        .query_one_raw(query(
             "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'stateless_control_plane') AS bound, \
              EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'users') AS initialized",
         ))
         .await.map_err(state_error)?.ok_or_else(|| StatelessStartupError::State { detail: "database did not return schema inspection".into() })?;
     if tables.try_get::<bool>("", "bound").map_err(state_error)? {
-        if let Some(row) = db.query_one(query("SELECT instance_id, management_url, storage_identity, secret_verifier FROM stateless_control_plane WHERE id = 1")).await.map_err(state_error)? {
+        if let Some(row) = db.query_one_raw(query("SELECT instance_id, management_url, storage_identity, secret_verifier FROM stateless_control_plane WHERE id = 1")).await.map_err(state_error)? {
             let Some((instance_id, storage_identity)) = identity else {
                 return Err(StatelessStartupError::Configuration { detail: "this database requires TEMPS_STATELESS=true and its original injected configuration".into() });
             };
@@ -383,7 +383,7 @@ pub async fn verify_identity(
         })?;
     }
     let expected = hex::encode(Sha256::digest(config.auth_secret.as_bytes()));
-    let row = db.query_one(Statement::from_string(DatabaseBackend::Postgres,
+    let row = db.query_one_raw(Statement::from_string(DatabaseBackend::Postgres,
         "SELECT instance_id, management_url, storage_identity, secret_verifier FROM stateless_control_plane WHERE id = 1".to_string()))
         .await.map_err(|error| StatelessStartupError::State { detail: format!("cannot read persisted identity: {error}") })?;
     if let Some(row) = row {
@@ -414,7 +414,7 @@ pub async fn verify_identity(
                 .map_err(|_| StatelessStartupError::State {
                     detail: "cannot encrypt installation secret verifier".into(),
                 })?;
-        db.execute(Statement::from_sql_and_values(DatabaseBackend::Postgres,
+        db.execute_raw(Statement::from_sql_and_values(DatabaseBackend::Postgres,
             "INSERT INTO stateless_control_plane (id, instance_id, management_url, storage_identity, secret_verifier) VALUES (1, $1, $2, $3, $4)",
             [instance_id.into(), url.clone().into(), storage_identity.into(), verifier.into()]))
             .await.map_err(|error| StatelessStartupError::State { detail: format!("cannot persist installation identity: {error}") })?;

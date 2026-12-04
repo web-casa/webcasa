@@ -1732,7 +1732,7 @@ pub(crate) mod tests {
     }
 
     async fn set_following(conn: &impl ConnectionTrait, project_id: i32, follows: bool) {
-        conn.execute(Statement::from_sql_and_values(
+        conn.execute_raw(Statement::from_sql_and_values(
             DatabaseBackend::Postgres,
             "UPDATE project_group_members SET inherits_repository = $1 WHERE project_id = $2",
             [follows.into(), project_id.into()],
@@ -1986,7 +1986,7 @@ pub(crate) mod tests {
 
         // B moves the group to another branch and has not committed.
         let b = conn.begin().await.unwrap();
-        b.execute(Statement::from_sql_and_values(
+        b.execute_raw(Statement::from_sql_and_values(
             DatabaseBackend::Postgres,
             "UPDATE project_groups SET main_branch = 'release' WHERE id = $1",
             [group.id.into()],
@@ -2063,7 +2063,7 @@ pub(crate) mod tests {
         ProjectGroupService::lock_projects(&b, &[9451])
             .await
             .unwrap();
-        b.execute(Statement::from_sql_and_values(
+        b.execute_raw(Statement::from_sql_and_values(
             DatabaseBackend::Postgres,
             "UPDATE project_group_members SET group_id = $1 WHERE project_id = 9451",
             [elsewhere.into()],
@@ -2149,7 +2149,7 @@ pub(crate) mod tests {
         // Holds up every write to `projects` (not the row locks the change
         // takes) so A stops inside its member write, after saving the group.
         let hold = conn.begin().await.unwrap();
-        hold.execute(Statement::from_string(
+        hold.execute_raw(Statement::from_string(
             DatabaseBackend::Postgres,
             "LOCK TABLE projects IN SHARE MODE",
         ))
@@ -2308,7 +2308,7 @@ pub(crate) mod tests {
 
         // Stalls every member write, so both changes keep their permit.
         let hold = conn.begin().await.unwrap();
-        hold.execute(Statement::from_string(
+        hold.execute_raw(Statement::from_string(
             DatabaseBackend::Postgres,
             "LOCK TABLE projects IN SHARE MODE",
         ))

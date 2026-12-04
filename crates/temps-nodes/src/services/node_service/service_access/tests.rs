@@ -38,13 +38,13 @@ SELECT id,desired_version,'reconcile' FROM sandbox_access_runtime_records;
         "UPDATE sandbox_access_runtime_records SET node_id=$1 WHERE sandbox_id=9901",
         "UPDATE sandbox_access_delivery SET node_id=$1,claim_id='00000000-0000-4000-8000-000000000201',claimed_until=now()+interval '25 seconds' WHERE runtime_id='00000000-0000-4000-8000-000000000101'",
     ] {
-        db.execute(Statement::from_sql_and_values(DatabaseBackend::Postgres,sql,[node.id.into()])).await.unwrap();
+        db.execute_raw(Statement::from_sql_and_values(DatabaseBackend::Postgres,sql,[node.id.into()])).await.unwrap();
     }
     node.id
 }
 
 async fn count(db: &DatabaseConnection, sql: &str) -> i64 {
-    db.query_one(Statement::from_string(DatabaseBackend::Postgres, sql))
+    db.query_one_raw(Statement::from_string(DatabaseBackend::Postgres, sql))
         .await
         .unwrap()
         .unwrap()
@@ -177,7 +177,7 @@ async fn node_removal_preserves_another_workers_live_access() {
         "UPDATE sandbox_access_runtime_records SET node_id=$1 WHERE sandbox_id=9902",
         "UPDATE sandbox_access_delivery SET node_id=$1 WHERE runtime_id='00000000-0000-4000-8000-000000000102'",
     ] {
-        db.execute(Statement::from_sql_and_values(DatabaseBackend::Postgres, sql, [other.id.into()])).await.unwrap();
+        db.execute_raw(Statement::from_sql_and_values(DatabaseBackend::Postgres, sql, [other.id.into()])).await.unwrap();
     }
     db.execute_unprepared("UPDATE sandboxes SET status='destroyed' WHERE id=9901")
         .await

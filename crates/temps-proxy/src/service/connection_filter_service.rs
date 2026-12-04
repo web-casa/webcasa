@@ -59,7 +59,7 @@ impl BlocklistSource for DbBlocklistSource {
         let sql = "SELECT ip_address FROM ip_access_control WHERE action = 'block'";
         let rows = self
             .db
-            .query_all(Statement::from_string(
+            .query_all_raw(Statement::from_string(
                 sea_orm::DatabaseBackend::Sqlite,
                 sql.to_string(),
             ))

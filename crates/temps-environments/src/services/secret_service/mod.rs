@@ -927,7 +927,7 @@ impl SecretService {
                 secret_id,
                 project_id,
             })?;
-        txn.execute(Statement::from_sql_and_values(
+        txn.execute_raw(Statement::from_sql_and_values(
             DatabaseBackend::Sqlite,
             "SELECT id FROM http_checks WHERE secret_id = $1 ORDER BY id",
             [secret_id.into()],

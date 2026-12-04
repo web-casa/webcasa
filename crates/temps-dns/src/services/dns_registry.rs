@@ -403,7 +403,7 @@ impl DnsRegistry {
         // The publish holds every name it writes, so whatever this owner was
         // refused before is over, and names it stopped publishing are free.
         let names_json = serde_json::to_string(&names).unwrap_or_else(|_| "[]".to_string());
-        txn.execute(Statement::from_sql_and_values(
+        txn.execute_raw(Statement::from_sql_and_values(
             sea_orm::DatabaseBackend::Postgres,
             "DELETE FROM dns_name_claims WHERE owner_kind = $1 AND owner_id = $2 \
              AND fqdn NOT IN (SELECT value FROM json_each($3))",
@@ -426,7 +426,7 @@ impl DnsRegistry {
             .exec(&txn)
             .await?;
         let leftovers = txn
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 sea_orm::DatabaseBackend::Postgres,
                 "DELETE FROM service_endpoints \
                  WHERE lower(rtrim(fqdn, '.')) IN (SELECT value FROM json_each($1)) \
@@ -512,7 +512,7 @@ impl DnsRegistry {
         let result = self
             .db
             .as_ref()
-            .query_one(Statement::from_sql_and_values(
+            .query_one_raw(Statement::from_sql_and_values(
                 sea_orm::DatabaseBackend::Postgres,
                 "INSERT INTO dns_name_conflicts \
                      (fqdn, owner_kind, owner_id, holder_kind, holder_id, first_seen_at, last_seen_at) \
@@ -698,7 +698,7 @@ impl DnsRegistry {
         // is INT — the planner uses the PK index either way, but NOT EXISTS
         // lets it short-circuit on the first match.
         let tier2 = txn
-            .execute(Statement::from_string(
+            .execute_raw(Statement::from_string(
                 sea_orm::DatabaseBackend::Postgres,
                 "DELETE FROM service_endpoints \
                  WHERE owner_kind = 'service_member' \
@@ -711,7 +711,7 @@ impl DnsRegistry {
 
         // Tier 3: orphan service_role records (owner_id is external_services.id).
         let tier3 = txn
-            .execute(Statement::from_string(
+            .execute_raw(Statement::from_string(
                 sea_orm::DatabaseBackend::Postgres,
                 "DELETE FROM service_endpoints \
                  WHERE owner_kind = 'service_role' \
@@ -725,7 +725,7 @@ impl DnsRegistry {
         // Environment records (ADR-055 §10) and subdomain aliases (ADR-105
         // D7) whose environment was deleted.
         let environments = txn
-            .execute(Statement::from_string(
+            .execute_raw(Statement::from_string(
                 sea_orm::DatabaseBackend::Postgres,
                 "DELETE FROM service_endpoints \
                  WHERE owner_kind IN ('environment', 'environment_subdomain') \
@@ -745,7 +745,7 @@ impl DnsRegistry {
             ("dns_name_conflicts", "holder_kind", "holder_id"),
         ] {
             let (table, kind, id) = table_owner;
-            txn.execute(Statement::from_string(
+            txn.execute_raw(Statement::from_string(
                 sea_orm::DatabaseBackend::Postgres,
                 format!(
                     "DELETE FROM {table} t WHERE \
@@ -790,7 +790,7 @@ impl DnsRegistry {
         let rows = self
             .db
             .as_ref()
-            .query_all(Statement::from_sql_and_values(
+            .query_all_raw(Statement::from_sql_and_values(
                 sea_orm::DatabaseBackend::Postgres,
                 "SELECT node_id, applied_generation \
                  FROM node_dns_state \
@@ -849,7 +849,7 @@ impl DnsRegistry {
         // Most heartbeats change nothing: find out before taking the lock.
         let drifted = self
             .db
-            .query_one(Statement::from_sql_and_values(
+            .query_one_raw(Statement::from_sql_and_values(
                 sea_orm::DatabaseBackend::Postgres,
                 format!(
                     "SELECT count(*) AS moved FROM service_members sm \
@@ -876,7 +876,7 @@ impl DnsRegistry {
         let generation = next_generation(&txn).await?;
         let now = chrono::Utc::now();
         let moved_rows = txn
-            .query_all(Statement::from_sql_and_values(
+            .query_all_raw(Statement::from_sql_and_values(
                 sea_orm::DatabaseBackend::Postgres,
                 format!(
                     "SELECT sm.id AS id, sm.compute_ip AS old_ip, o.ip AS new_ip \
@@ -897,7 +897,7 @@ impl DnsRegistry {
             let new_ip: String = row.try_get("", "new_ip")?;
 
             let m_res = txn
-                .execute(Statement::from_sql_and_values(
+                .execute_raw(Statement::from_sql_and_values(
                     sea_orm::DatabaseBackend::Postgres,
                     "UPDATE service_members SET compute_ip = $1, updated_at = $2 WHERE id = $3",
                     [new_ip.clone().into(), now.into(), member_id.into()],
@@ -906,7 +906,7 @@ impl DnsRegistry {
             members += i64::try_from(m_res.rows_affected()).unwrap_or(0);
 
             let r_res = txn
-                .execute(Statement::from_sql_and_values(
+                .execute_raw(Statement::from_sql_and_values(
                     sea_orm::DatabaseBackend::Postgres,
                     "UPDATE service_endpoints \
                      SET target_ip = $1, generation = $2, updated_at = $3 \
@@ -1098,7 +1098,7 @@ impl StaleResolver {
 async fn next_generation(txn: &DatabaseTransaction) -> Result<i64, DnsRegistryError> {
     let now = chrono::Utc::now();
     let row = txn
-        .query_one(Statement::from_sql_and_values(
+        .query_one_raw(Statement::from_sql_and_values(
             sea_orm::DatabaseBackend::Postgres,
             "UPDATE dns_generation SET current = current + 1, updated_at = $1 \
              WHERE id = 1 RETURNING current",
@@ -1127,7 +1127,7 @@ async fn next_generation(txn: &DatabaseTransaction) -> Result<i64, DnsRegistryEr
 /// Used by writers that only bump the generation when something actually
 /// changed; [`next_generation`] takes the same lock and bumps unconditionally.
 async fn lock_generation(txn: &DatabaseTransaction) -> Result<(), DnsRegistryError> {
-    txn.query_one(Statement::from_string(
+    txn.query_one_raw(Statement::from_string(
         sea_orm::DatabaseBackend::Postgres,
         "SELECT current FROM dns_generation WHERE id = 1".to_string(),
     ))
@@ -1140,7 +1140,7 @@ async fn lock_generation(txn: &DatabaseTransaction) -> Result<(), DnsRegistryErr
 
 async fn current_generation<C: ConnectionTrait>(db: &C) -> Result<i64, DnsRegistryError> {
     let row = db
-        .query_one(Statement::from_string(
+        .query_one_raw(Statement::from_string(
             sea_orm::DatabaseBackend::Postgres,
             "SELECT current FROM dns_generation WHERE id = 1".to_string(),
         ))
@@ -1830,7 +1830,7 @@ mod tests {
         // What the old binary writes: same name, its own owner, same IP and
         // a second node's IP.
         for ip in ["172.20.0.1", "172.20.1.1"] {
-            db.execute(Statement::from_sql_and_values(
+            db.execute_raw(Statement::from_sql_and_values(
                 sea_orm::DatabaseBackend::Postgres,
                 "INSERT INTO service_endpoints (fqdn, record_type, target_ip, target_port, ttl, \
                  owner_kind, owner_id, generation) VALUES ($1, 'A', $2, 80, 10, 'deployment', 77, 1) \

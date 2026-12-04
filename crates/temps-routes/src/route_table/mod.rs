@@ -1485,7 +1485,7 @@ async fn claim_and_commit(
     let txn = db.begin().await.map_err(claim_error)?;
     let _ = timeout_ms;
     let row = txn
-        .query_one(sea_orm::Statement::from_sql_and_values(
+        .query_one_raw(sea_orm::Statement::from_sql_and_values(
             sea_orm::DatabaseBackend::Sqlite,
             "UPDATE route_generation SET current = MAX(current, ?1, \
              (SELECT COALESCE(MAX(applied_generation), 0) FROM node_route_state)) + 1, \
@@ -3260,7 +3260,7 @@ mod tests {
     #[test]
     fn route_and_ownership_indexes_publish_as_one_generation() {
         let table = Arc::new(CachedPeerTable::new(Arc::new(
-            sea_orm::DatabaseConnection::Disconnected,
+            sea_orm::DatabaseConnection::default(),
         )));
         let writer = Arc::clone(&table);
         let handle = std::thread::spawn(move || {
@@ -3423,7 +3423,7 @@ mod tests {
             routes: HashMap<String, RouteInfo>,
             path_routes: HashMap<i32, Arc<[PathRoute]>>,
         ) -> CachedPeerTable {
-            let table = CachedPeerTable::new(Arc::new(sea_orm::DatabaseConnection::Disconnected));
+            let table = CachedPeerTable::new(Arc::new(sea_orm::DatabaseConnection::default()));
             let mut snapshot = RouteTableSnapshot::default();
             snapshot.legacy.exact = routes;
             snapshot.path_routes = path_routes;
@@ -4482,7 +4482,7 @@ mod tests {
 
     #[test]
     fn test_route_table_listener_new_has_no_task() {
-        let db = Arc::new(sea_orm::DatabaseConnection::Disconnected);
+        let db = Arc::new(sea_orm::DatabaseConnection::default());
         let peer_table = Arc::new(CachedPeerTable::new(db));
         let listener = RouteTableListener::new(
             peer_table,
@@ -4496,7 +4496,7 @@ mod tests {
 
     #[test]
     fn test_route_table_listener_shutdown_without_start_is_safe() {
-        let db = Arc::new(sea_orm::DatabaseConnection::Disconnected);
+        let db = Arc::new(sea_orm::DatabaseConnection::default());
         let peer_table = Arc::new(CachedPeerTable::new(db));
         let listener = RouteTableListener::new(
             peer_table,
@@ -4513,7 +4513,7 @@ mod tests {
 
     #[test]
     fn test_route_table_listener_drop_without_start_is_safe() {
-        let db = Arc::new(sea_orm::DatabaseConnection::Disconnected);
+        let db = Arc::new(sea_orm::DatabaseConnection::default());
         let peer_table = Arc::new(CachedPeerTable::new(db));
         let listener = RouteTableListener::new(
             peer_table,
@@ -5254,7 +5254,7 @@ mod tests {
 
     #[test]
     fn test_has_loaded_is_false_before_first_load() {
-        let db = Arc::new(sea_orm::DatabaseConnection::Disconnected);
+        let db = Arc::new(sea_orm::DatabaseConnection::default());
         let table = CachedPeerTable::new(db);
         assert!(
             !table.has_loaded(),
@@ -5264,7 +5264,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_wait_until_loaded_times_out_when_never_loaded() {
-        let db = Arc::new(sea_orm::DatabaseConnection::Disconnected);
+        let db = Arc::new(sea_orm::DatabaseConnection::default());
         let table = CachedPeerTable::new(db);
         // Never loaded → must return false within the (short) timeout.
         let loaded = table
@@ -5275,7 +5275,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_wait_until_loaded_returns_immediately_when_already_loaded() {
-        let db = Arc::new(sea_orm::DatabaseConnection::Disconnected);
+        let db = Arc::new(sea_orm::DatabaseConnection::default());
         let table = CachedPeerTable::new(db);
         // Simulate a completed load by bumping the generation directly.
         table
@@ -5290,7 +5290,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_wait_until_loaded_wakes_on_generation_bump() {
-        let db = Arc::new(sea_orm::DatabaseConnection::Disconnected);
+        let db = Arc::new(sea_orm::DatabaseConnection::default());
         let table = Arc::new(CachedPeerTable::new(db));
         let waiter = table.clone();
         let handle = tokio::spawn(async move {
@@ -6036,7 +6036,7 @@ mod route_generation_tests {
     }
 
     async fn persisted(db: &DatabaseConnection) -> Option<i64> {
-        db.query_one(Statement::from_string(
+        db.query_one_raw(Statement::from_string(
             sea_orm::DatabaseBackend::Postgres,
             "SELECT current FROM route_generation WHERE id = 1".to_string(),
         ))
@@ -6046,7 +6046,7 @@ mod route_generation_tests {
     }
 
     async fn execute(db: &DatabaseConnection, sql: &str) {
-        db.execute(Statement::from_string(
+        db.execute_raw(Statement::from_string(
             sea_orm::DatabaseBackend::Postgres,
             sql.to_string(),
         ))
@@ -6111,7 +6111,7 @@ mod route_generation_tests {
 
     #[test]
     fn route_generation_role_defaults_to_authoritative_and_can_be_made_local() {
-        let table = CachedPeerTable::new(Arc::new(DatabaseConnection::Disconnected));
+        let table = CachedPeerTable::new(Arc::new(DatabaseConnection::default()));
         assert_eq!(
             table.route_generation_role(),
             RouteGenerationRole::Authoritative
@@ -6337,7 +6337,7 @@ mod route_generation_tests {
         // Another session holds the row, so every claim waits on its lock.
         let blocker = db.begin().await.expect("blocking transaction");
         blocker
-            .execute(Statement::from_string(
+            .execute_raw(Statement::from_string(
                 sea_orm::DatabaseBackend::Postgres,
                 "SELECT current FROM route_generation WHERE id = 1 FOR UPDATE".to_string(),
             ))

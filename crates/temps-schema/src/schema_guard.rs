@@ -103,7 +103,7 @@ fn newer_schema_message(binary_version: &str, unknown: &[String]) -> String {
 
 async fn ledger_exists(db: &DbConnection) -> Result<bool, SchemaGuardError> {
     let row = db
-        .query_one(Statement::from_string(
+        .query_one_raw(Statement::from_string(
             DbBackend::Sqlite,
             "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'seaql_migrations'"
                 .to_string(),
@@ -118,7 +118,7 @@ async fn ledger_exists(db: &DbConnection) -> Result<bool, SchemaGuardError> {
 
 async fn read_applied_migrations(db: &DbConnection) -> Result<Vec<String>, SchemaGuardError> {
     let rows = db
-        .query_all(Statement::from_string(
+        .query_all_raw(Statement::from_string(
             DbBackend::Sqlite,
             "SELECT version FROM seaql_migrations ORDER BY version".to_string(),
         ))

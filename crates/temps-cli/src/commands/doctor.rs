@@ -704,7 +704,7 @@ impl DoctorCommand {
 
         // Embedded Turso / SQLite engine version
         match db
-            .query_one(Statement::from_string(
+            .query_one_raw(Statement::from_string(
                 DatabaseBackend::Sqlite,
                 "SELECT sqlite_version() AS version".to_string(),
             ))
@@ -789,7 +789,7 @@ impl DoctorCommand {
             DatabaseState::Connected(db) => {
                 use sea_orm::TryGetable;
                 match db
-                    .query_one(Statement::from_string(
+                    .query_one_raw(Statement::from_string(
                         DatabaseBackend::Postgres,
                         "SELECT COUNT(*) AS count FROM users WHERE deleted_at IS NULL AND id <> 0"
                             .to_string(),
@@ -817,7 +817,7 @@ impl DoctorCommand {
     ) {
         // Query settings row
         match db
-            .query_one(Statement::from_string(
+            .query_one_raw(Statement::from_string(
                 DatabaseBackend::Postgres,
                 "SELECT data FROM settings WHERE id = 1".to_string(),
             ))
@@ -1049,7 +1049,7 @@ impl DoctorCommand {
               AS missing_service_endpoints \
             FROM network_config nc WHERE nc.id = 1";
         let row = match db
-            .query_one(Statement::from_string(
+            .query_one_raw(Statement::from_string(
                 DatabaseBackend::Postgres,
                 query.to_string(),
             ))
@@ -1120,7 +1120,7 @@ impl DoctorCommand {
         // The cluster's overlay name (ADR 059); `temps0` before the column
         // existed.
         let overlay_name = db
-            .query_one(Statement::from_string(
+            .query_one_raw(Statement::from_string(
                 DatabaseBackend::Postgres,
                 "SELECT docker_network_name FROM network_config WHERE id = 1".to_string(),
             ))
@@ -1179,7 +1179,7 @@ impl DoctorCommand {
         let query = "SELECT fqdn, owner_kind, owner_id, holder_kind, holder_id \
             FROM dns_name_conflicts ORDER BY first_seen_at, id LIMIT 21";
         let rows = match db
-            .query_all(Statement::from_string(
+            .query_all_raw(Statement::from_string(
                 DatabaseBackend::Postgres,
                 query.to_string(),
             ))
@@ -1220,7 +1220,7 @@ impl DoctorCommand {
         report: &mut DiagnosticReport,
     ) {
         match db
-            .query_all(Statement::from_string(
+            .query_all_raw(Statement::from_string(
                 DatabaseBackend::Postgres,
                 "SELECT provider_type, is_default FROM git_providers WHERE is_active = true"
                     .to_string(),
@@ -1800,7 +1800,7 @@ async fn read_geo_settings(
     use sea_orm::TryGetable;
 
     let Some(row) = db
-        .query_one(Statement::from_string(
+        .query_one_raw(Statement::from_string(
             DatabaseBackend::Postgres,
             "SELECT data FROM settings WHERE id = 1".to_string(),
         ))

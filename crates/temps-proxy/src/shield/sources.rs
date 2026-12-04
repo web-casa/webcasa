@@ -205,7 +205,7 @@ impl ShieldSources {
     async fn ensure_sources(&self) -> Result<(), DbErr> {
         for feed in self.feeds {
             self.db
-                .execute(Statement::from_sql_and_values(
+                .execute_raw(Statement::from_sql_and_values(
                     DatabaseBackend::Sqlite,
                     "INSERT INTO shield_sources (name, enabled) VALUES (?1, ?2) \
                      ON CONFLICT (name) DO NOTHING",
@@ -277,7 +277,7 @@ impl ShieldSources {
         // the compiler a new revision is needed.
         let fetched_at = Utc::now();
         self.db
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 "UPDATE shield_sources SET etags = ?2, last_fetched_at = ?8, \
                  last_error = NULL, published_at = ?3, entries = ?4, sha256 = ?5, list = ?6, \
@@ -310,7 +310,7 @@ impl ShieldSources {
             - chrono::Duration::from_std(FETCH_INTERVAL).unwrap_or(chrono::Duration::hours(6));
         let row = self
             .db
-            .query_one(Statement::from_sql_and_values(
+            .query_one_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 "UPDATE shield_sources SET last_attempt_at = ?2 \
                  WHERE name = ?1 AND enabled = 1 \
@@ -410,7 +410,7 @@ impl ShieldSources {
         let published_at = chrono::DateTime::from_timestamp(now, 0);
         let fetched_at = Utc::now();
         self.db
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 "UPDATE shield_sources SET last_fetched_at = ?4, last_error = NULL, \
                  list = COALESCE(?2, list), \
@@ -430,7 +430,7 @@ impl ShieldSources {
     async fn forget_stored(&self, feed: &Feed) -> Result<(), DbErr> {
         let now = Utc::now();
         self.db
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 "UPDATE shield_sources SET etags = '{}', sha256 = NULL, list = NULL, \
                  entries = 0, updated_at = ?2 WHERE name = ?1",
@@ -442,7 +442,7 @@ impl ShieldSources {
 
     async fn record_error(&self, feed: &Feed, error: &SourceError) -> Result<(), DbErr> {
         self.db
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 "UPDATE shield_sources SET last_error = ?2 WHERE name = ?1",
                 [feed.name.into(), error.to_string().into()],
@@ -528,7 +528,7 @@ impl ShieldSources {
         lists.sort_by(|a, b| a.source.cmp(&b.source));
 
         let revision: i64 = txn
-            .query_one(Statement::from_string(
+            .query_one_raw(Statement::from_string(
                 DatabaseBackend::Sqlite,
                 "SELECT COALESCE(MAX(revision), 0) + 1 AS revision FROM shield_snapshots",
             ))
@@ -547,7 +547,7 @@ impl ShieldSources {
         };
         let body = snapshot.encode()?;
         let sha256 = hex::encode(Sha256::digest(&body));
-        txn.execute(Statement::from_sql_and_values(
+        txn.execute_raw(Statement::from_sql_and_values(
             DatabaseBackend::Sqlite,
             "INSERT INTO shield_snapshots (revision, sha256, body, sources_updated_at) \
              VALUES (?1, ?2, ?3, ?4)",
@@ -559,7 +559,7 @@ impl ShieldSources {
             ],
         ))
         .await?;
-        txn.execute(Statement::from_sql_and_values(
+        txn.execute_raw(Statement::from_sql_and_values(
             DatabaseBackend::Sqlite,
             "DELETE FROM shield_snapshots WHERE revision NOT IN \
              (SELECT revision FROM shield_snapshots ORDER BY revision DESC LIMIT ?1)",
@@ -638,7 +638,7 @@ async fn load_entries<C: ConnectionTrait>(
 ) -> Result<(Vec<OperatorEntry>, Vec<ObservedEntry>), DbErr> {
     let now = Utc::now();
     let rows = conn
-        .query_all(Statement::from_sql_and_values(
+        .query_all_raw(Statement::from_sql_and_values(
             DatabaseBackend::Sqlite,
             "SELECT project_id, network, ja4, verdict, expires_at \
              FROM shield_operator_entries \
@@ -663,7 +663,7 @@ async fn load_entries<C: ConnectionTrait>(
         return Ok((operator, Vec::new()));
     }
     let rows = conn
-        .query_all(Statement::from_sql_and_values(
+        .query_all_raw(Statement::from_sql_and_values(
             DatabaseBackend::Sqlite,
             "SELECT kind, subject, verdict, expires_at \
              FROM shield_observed WHERE expires_at > ?1 AND status = 'approved' \
@@ -1157,7 +1157,7 @@ mod tests {
         assert_eq!(verdict.action, Action::Block);
         assert_eq!(verdict.reason_strings(), ["good (198.18.0.0/15)"]);
         let error: Option<String> = db
-            .query_one(Statement::from_string(
+            .query_one_raw(Statement::from_string(
                 DatabaseBackend::Postgres,
                 "SELECT last_error FROM shield_sources WHERE name = 'broken'",
             ))
@@ -1255,7 +1255,7 @@ mod tests {
             sources.compile().await.unwrap();
         }
         let kept: i64 = db
-            .query_one(Statement::from_string(
+            .query_one_raw(Statement::from_string(
                 DatabaseBackend::Postgres,
                 "SELECT count(*) AS kept FROM shield_snapshots",
             ))
@@ -1269,7 +1269,7 @@ mod tests {
     }
 
     async fn sources_revision(db: &DatabaseConnection) -> Option<i64> {
-        db.query_one(Statement::from_string(
+        db.query_one_raw(Statement::from_string(
             DatabaseBackend::Postgres,
             "SELECT max(revision) AS revision FROM shield_snapshots",
         ))

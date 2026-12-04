@@ -208,7 +208,7 @@ impl GitProviderManager {
         let expires_at = now + chrono::Duration::seconds(REFRESH_LEASE_SECS);
         let result = self
             .db
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Postgres,
                 "UPDATE git_provider_connections
                  SET token_refresh_lease_id = $1,
@@ -232,7 +232,7 @@ impl GitProviderManager {
     async fn release_refresh_lease(&self, connection_id: i32, lease_id: uuid::Uuid) {
         let result = self
             .db
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Postgres,
                 "UPDATE git_provider_connections
                  SET token_refresh_lease_id = NULL, token_refresh_lease_expires_at = NULL

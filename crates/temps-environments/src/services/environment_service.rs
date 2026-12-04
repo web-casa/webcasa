@@ -1498,7 +1498,7 @@ impl EnvironmentService {
         let now = chrono::Utc::now();
         let result = self
             .db
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 sea_orm::DatabaseBackend::Sqlite,
                 "UPDATE environments SET sleeping = $1, updated_at = $5 WHERE id = $2 AND project_id = $3 AND sleeping = $4",
                 [
@@ -4111,7 +4111,7 @@ mod tests {
         };
         let db = test_db.connection_arc();
         let node_id: i32 = db
-            .query_one(Statement::from_string(
+            .query_one_raw(Statement::from_string(
                 sea_orm::DatabaseBackend::Postgres,
                 "INSERT INTO nodes (name, token_hash, address, private_address, role, status, \
                  labels, capacity, created_at, updated_at) VALUES ('worker-race', 'hash', \
@@ -4192,7 +4192,7 @@ mod tests {
         );
 
         removal
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 sea_orm::DatabaseBackend::Postgres,
                 "DELETE FROM nodes WHERE id = $1",
                 [node_id.into()],

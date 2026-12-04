@@ -178,7 +178,7 @@ impl ProjectDataPurger {
         project_id: i32,
         project_name: &str,
     ) -> Result<(), DbErr> {
-        conn.execute(Statement::from_sql_and_values(
+        conn.execute_raw(Statement::from_sql_and_values(
             DatabaseBackend::Sqlite,
             "INSERT INTO project_data_purges (project_id, project_name) VALUES ($1, $2) \
              ON CONFLICT (project_id) DO NOTHING",
@@ -283,7 +283,7 @@ impl ProjectDataPurger {
         let lease_until = now + chrono::Duration::seconds(self.config.lease.as_secs() as i64);
         let row = self
             .db
-            .query_one(Statement::from_sql_and_values(
+            .query_one_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 "UPDATE project_data_purges \
                  SET lease_until = $1, passes = passes + 1 \
@@ -319,7 +319,7 @@ impl ProjectDataPurger {
     async fn project_exists(&self, project_id: i32) -> Result<bool, ProjectDataPurgeError> {
         let row = self
             .db
-            .query_one(Statement::from_sql_and_values(
+            .query_one_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 "SELECT EXISTS (SELECT 1 FROM projects WHERE id = $1) AS exists",
                 [project_id.into()],
@@ -370,7 +370,7 @@ impl ProjectDataPurger {
 
         let exists = self
             .db
-            .query_one(Statement::from_sql_and_values(
+            .query_one_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = $1) AS exists",
                 [table.into()],
@@ -446,7 +446,7 @@ impl ProjectDataPurger {
             .await
             .map_err(purge_error("begin a transaction"))?;
         let removed = txn
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 sql,
                 [project_id.into()],
@@ -456,7 +456,7 @@ impl ProjectDataPurger {
             .rows_affected();
         let lease_until =
             chrono::Utc::now() + chrono::Duration::seconds(self.config.lease.as_secs() as i64);
-        txn.execute(Statement::from_sql_and_values(
+        txn.execute_raw(Statement::from_sql_and_values(
             DatabaseBackend::Sqlite,
             "UPDATE project_data_purges \
              SET lease_until = $2, rows_deleted = rows_deleted + $3 \
@@ -500,7 +500,7 @@ impl ProjectDataPurger {
             now.max(claim.requested_at + settle)
         };
         self.db
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 "UPDATE project_data_purges \
                  SET next_attempt_at = $2, lease_until = NULL, \
@@ -531,7 +531,7 @@ impl ProjectDataPurger {
     ) -> Result<(), ProjectDataPurgeError> {
         let now = chrono::Utc::now();
         self.db
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 "UPDATE project_data_purges \
                  SET completed_at = $2, lease_until = NULL, consecutive_failures = 0, \
@@ -562,7 +562,7 @@ impl ProjectDataPurger {
         }
         let failures = self
             .db
-            .query_one(Statement::from_sql_and_values(
+            .query_one_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 "SELECT consecutive_failures FROM project_data_purges WHERE project_id = $1",
                 [project_id.into()],
@@ -579,7 +579,7 @@ impl ProjectDataPurger {
             chrono::Utc::now() + chrono::Duration::milliseconds((delay_secs * 1000.0) as i64);
         // Backoff doubles per consecutive failure: base, 2×base, ... capped.
         self.db
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 "UPDATE project_data_purges \
                  SET consecutive_failures = consecutive_failures + 1, \
@@ -639,7 +639,7 @@ mod tests {
     }
 
     async fn count(db: &DatabaseConnection, sql: &str) -> i64 {
-        db.query_one(Statement::from_string(DatabaseBackend::Postgres, sql))
+        db.query_one_raw(Statement::from_string(DatabaseBackend::Postgres, sql))
             .await
             .unwrap_or_else(|e| panic!("{sql}: {e}"))
             .and_then(|row| row.try_get::<i64>("", "n").ok())
@@ -896,7 +896,7 @@ mod tests {
 
         assert_eq!(outcome, PassOutcome::Failed);
         let row = db
-            .query_one(Statement::from_string(
+            .query_one_raw(Statement::from_string(
                 DatabaseBackend::Postgres,
                 "SELECT consecutive_failures, last_error, completed_at IS NULL AS pending, \
                      next_attempt_at > now() + interval '30 seconds' AS backed_off \

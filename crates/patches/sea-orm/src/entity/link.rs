@@ -1,25 +1,31 @@
-use crate::{
-    join_tbl_on_condition, unpack_table_ref, EntityTrait, QuerySelect, RelationDef, Select,
-};
+use crate::{EntityTrait, QuerySelect, RelationDef, Select, join_tbl_on_condition};
 use sea_query::{
-    Alias, CommonTableExpression, Condition, IntoIden, IntoTableRef, JoinType, SeaRc, UnionType,
+    Alias, CommonTableExpression, Condition, ConditionType, IntoIden, IntoTableRef, JoinType,
+    UnionType,
 };
 
-/// Same as [RelationDef]
+/// One hop in a multi-hop [`Linked`] chain. Alias for [`RelationDef`].
 pub type LinkDef = RelationDef;
 
-/// A Trait for links between Entities
+/// A multi-hop traversal between two entities: a chain of [`LinkDef`] hops
+/// from `FromEntity` to `ToEntity`.
+///
+/// Use this when a single [`Related`](crate::Related) edge can't express
+/// the path (for example, "user → post → comment → author"). Implement
+/// [`link`](Self::link) to return the ordered list of hops; SeaORM joins
+/// them when [`ModelTrait::find_linked`](crate::ModelTrait::find_linked) is
+/// called.
 pub trait Linked {
-    #[allow(missing_docs)]
+    /// Entity at the start of the chain.
     type FromEntity: EntityTrait;
 
-    #[allow(missing_docs)]
+    /// Entity reached at the end of the chain.
     type ToEntity: EntityTrait;
 
-    /// Link for an Entity
+    /// Ordered chain of hops from `FromEntity` to `ToEntity`.
     fn link(&self) -> Vec<LinkDef>;
 
-    /// Find all the Entities that are linked to the Entity
+    /// Build a [`Select<ToEntity>`] that follows the chain.
     fn find_linked(&self) -> Select<Self::ToEntity> {
         find_linked(self.link().into_iter().rev(), JoinType::InnerJoin)
     }
@@ -32,22 +38,26 @@ where
 {
     let mut select = Select::new();
     for (i, mut rel) in links.enumerate() {
-        let from_tbl = Alias::new(format!("r{i}")).into_iden();
+        let from_tbl = format!("r{i}").into_iden();
         let to_tbl = if i > 0 {
-            Alias::new(format!("r{}", i - 1)).into_iden()
+            format!("r{}", i - 1).into_iden()
         } else {
-            unpack_table_ref(&rel.to_tbl)
+            rel.to_tbl.sea_orm_table().clone()
         };
         let table_ref = rel.from_tbl;
 
-        let mut condition = Condition::all().add(join_tbl_on_condition(
-            SeaRc::clone(&from_tbl),
-            SeaRc::clone(&to_tbl),
+        let mut condition = match rel.condition_type {
+            ConditionType::All => Condition::all(),
+            ConditionType::Any => Condition::any(),
+        };
+        condition = condition.add(join_tbl_on_condition(
+            from_tbl.clone(),
+            to_tbl.clone(),
             rel.from_col,
             rel.to_col,
         ));
         if let Some(f) = rel.on_condition.take() {
-            condition = condition.add(f(SeaRc::clone(&from_tbl), SeaRc::clone(&to_tbl)));
+            condition = condition.add(f(from_tbl.clone(), to_tbl.clone()));
         }
 
         select.query().join_as(join, table_ref, from_tbl, condition);

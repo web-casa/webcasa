@@ -1158,7 +1158,7 @@ async fn mesh_links_keep_byte_order_under_a_locale_collation() {
     let db = fx.db.clone();
     // The database really sorts these two the other way round.
     let locale_says: bool = db
-        .query_one(sea_orm::Statement::from_string(
+        .query_one_raw(sea_orm::Statement::from_string(
             sea_orm::DatabaseBackend::Postgres,
             "SELECT 'ODg' < 'cHB' AS lt".to_string(),
         ))

@@ -371,7 +371,7 @@ mod on_demand_http_tests {
 
     #[test]
     fn active_or_reserved_host_suppresses_sleeping_wildcard_lookup() {
-        let table = CachedPeerTable::new(Arc::new(sea_orm::DatabaseConnection::Disconnected));
+        let table = CachedPeerTable::new(Arc::new(sea_orm::DatabaseConnection::default()));
         table.insert_route_for_test("api.apps.example.com", test_route());
         table.insert_tls_route_for_test("tcp.apps.example.com", test_route());
         table.reserve_hostname_for_test("console.apps.example.com");

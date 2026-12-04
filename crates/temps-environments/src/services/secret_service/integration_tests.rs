@@ -94,7 +94,7 @@ async fn hold_key_scope_lock(
         .begin()
         .await
         .expect("lock transaction should begin");
-    txn.execute(Statement::from_sql_and_values(
+    txn.execute_raw(Statement::from_sql_and_values(
         DatabaseBackend::Postgres,
         "SELECT pg_advisory_xact_lock($1, hashtext($2))",
         [project_id.into(), key.to_string().into()],
@@ -107,7 +107,7 @@ async fn hold_key_scope_lock(
 async fn wait_for_key_scope_waiter(test_db: &TestDatabase, project_id: i32, key: &str) {
     tokio::time::timeout(Duration::from_secs(5), async {
             loop {
-                let row = test_db.connection().query_one(Statement::from_sql_and_values(
+                let row = test_db.connection().query_one_raw(Statement::from_sql_and_values(
                     DatabaseBackend::Postgres,
                     "SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND classid = $1::oid AND objid = hashtext($2)::oid AND NOT granted) AS waiting",
                     [project_id.into(), key.to_string().into()],
@@ -121,7 +121,7 @@ async fn wait_for_key_scope_waiter(test_db: &TestDatabase, project_id: i32, key:
 }
 
 async fn soft_delete_environment(db: Arc<temps_database::DbConnection>, environment_id: i32) {
-    db.execute(Statement::from_sql_and_values(
+    db.execute_raw(Statement::from_sql_and_values(
         DatabaseBackend::Postgres,
         "UPDATE environments SET deleted_at = NOW() WHERE id = $1",
         [environment_id.into()],
@@ -487,7 +487,7 @@ async fn deletion_committing_first_makes_create_reject_environment() {
         .await
         .expect("deletion transaction should begin");
     deletion
-        .execute(Statement::from_sql_and_values(
+        .execute_raw(Statement::from_sql_and_values(
             DatabaseBackend::Postgres,
             "UPDATE environments SET deleted_at = NOW() WHERE id = $1",
             [environment.id.into()],
@@ -537,7 +537,7 @@ async fn deletion_committing_first_makes_update_reject_environment() {
         .await
         .expect("deletion transaction should begin");
     deletion
-        .execute(Statement::from_sql_and_values(
+        .execute_raw(Statement::from_sql_and_values(
             DatabaseBackend::Postgres,
             "UPDATE environments SET deleted_at = NOW() WHERE id = $1",
             [target.id.into()],
@@ -583,7 +583,7 @@ async fn secret_writes_and_running_checks_never_deadlock() {
         .expect("secret fixture should insert");
         test_db
                 .connection()
-                .execute(Statement::from_sql_and_values(
+                .execute_raw(Statement::from_sql_and_values(
                     DatabaseBackend::Postgres,
                     "INSERT INTO http_checks(project_id,secret_id,kind,name,encrypted_spec) VALUES($1,$2,'local','Credential expiry','ciphertext')",
                     [project.id.into(), secret.id.into()],
@@ -597,7 +597,7 @@ async fn secret_writes_and_running_checks_never_deadlock() {
             .await
             .expect("check transaction should begin");
         check
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Postgres,
                 "SELECT id FROM http_checks WHERE secret_id = $1 FOR UPDATE",
                 [secret.id.into()],
@@ -626,7 +626,7 @@ async fn secret_writes_and_running_checks_never_deadlock() {
         tokio::time::sleep(std::time::Duration::from_millis(300)).await;
         // Recording the result inserts secret history, which key-share locks the secret.
         check
-                .execute(Statement::from_sql_and_values(
+                .execute_raw(Statement::from_sql_and_values(
                     DatabaseBackend::Postgres,
                     r#"UPDATE http_checks SET last_checked_at=NOW(),last_result='{"status":"healthy","findings":[],"checked_at":"2026-10-03T00:00:00Z"}' WHERE secret_id = $1"#,
                     [secret.id.into()],

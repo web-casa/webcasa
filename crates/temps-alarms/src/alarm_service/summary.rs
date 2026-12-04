@@ -123,7 +123,7 @@ impl AlarmService {
         );
         let rows = self
             .db
-            .query_all(Statement::from_sql_and_values(
+            .query_all_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 sql,
                 values,
@@ -182,9 +182,9 @@ mod tests {
         counts: [i64; 4],
     ) -> BTreeMap<&'static str, Value> {
         maplit::btreemap! {
-            "status" => Value::String(Some(Box::new(status.to_string()))),
-            "severity" => Value::String(Some(Box::new(severity.to_string()))),
-            "alarm_type" => Value::String(Some(Box::new(alarm_type.to_string()))),
+            "status" => Value::String(Some(status.to_string())),
+            "severity" => Value::String(Some(severity.to_string())),
+            "alarm_type" => Value::String(Some(alarm_type.to_string())),
             "cnt" => Value::BigInt(Some(counts[0])),
             "last_24h" => Value::BigInt(Some(counts[1])),
             "from_1d_to_7d" => Value::BigInt(Some(counts[2])),

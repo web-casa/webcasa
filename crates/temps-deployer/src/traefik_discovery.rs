@@ -1204,7 +1204,7 @@ impl TraefikDiscoveryService {
         values.extend(hosts.iter().map(|h| h.clone().into()));
 
         self.db
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 sea_orm::DatabaseBackend::Postgres,
                 &sql,
                 values,

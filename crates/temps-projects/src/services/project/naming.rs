@@ -4,6 +4,7 @@
 //! Project display-name validation, slug generation and renames.
 
 use super::*;
+use sea_orm::sea_query::ExprTrait;
 
 /// Normalize and validate a project display name.
 ///
@@ -183,7 +184,8 @@ impl ProjectService {
         name: &str,
         exclude: Option<i32>,
     ) -> Result<tokio::sync::OwnedMutexGuard<()>, ProjectError> {
-        use sea_orm::sea_query::{Expr, Func};
+        use sea_orm::sea_query::ExprTrait;
+use sea_orm::sea_query::{Expr, Func};
         let lock = temps_database::acquire_named_lock(&format!(
             "temps-project-name:{}",
             name.to_lowercase()
@@ -326,6 +328,7 @@ impl ProjectService {
 #[cfg(test)]
 mod tests {
     use super::*;
+use sea_orm::sea_query::ExprTrait;
 
     #[test]
     fn planned_slug_base_matches_creation_truncation() {

@@ -485,7 +485,7 @@ mod tests {
 
         // A managed service that holds the alias's name takes it: the name
         // is no longer this environment's route.
-        c.execute(Statement::from_string(
+        c.execute_raw(Statement::from_string(
             DatabaseBackend::Postgres,
             "INSERT INTO dns_name_claims (fqdn, owner_kind, owner_id) \
              VALUES ('orders-production.temps.local', 'service_role', 3)",

@@ -2150,9 +2150,9 @@ mod tests {
     #[tokio::test]
     async fn summary_with_since_returns_age_buckets() {
         let row = maplit::btreemap! {
-            "status" => sea_orm::Value::String(Some(Box::new("firing".to_string()))),
-            "severity" => sea_orm::Value::String(Some(Box::new("critical".to_string()))),
-            "alarm_type" => sea_orm::Value::String(Some(Box::new("container_crash".to_string()))),
+            "status" => sea_orm::Value::String(Some("firing".to_string())),
+            "severity" => sea_orm::Value::String(Some("critical".to_string())),
+            "alarm_type" => sea_orm::Value::String(Some("container_crash".to_string())),
             "cnt" => sea_orm::Value::BigInt(Some(2)),
             "last_24h" => sea_orm::Value::BigInt(Some(2)),
             "from_1d_to_7d" => sea_orm::Value::BigInt(Some(0)),

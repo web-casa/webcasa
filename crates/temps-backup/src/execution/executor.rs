@@ -362,7 +362,7 @@ impl BackupExecutor {
         let now = chrono::Utc::now();
         let txn = self.inner.db.begin().await?;
         let backups = txn
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 "UPDATE backups \
                  SET state = 'failed', \
@@ -374,7 +374,7 @@ impl BackupExecutor {
             .await?
             .rows_affected();
         let children = txn
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 "UPDATE external_service_backups \
                  SET state = 'failed', \
@@ -546,7 +546,7 @@ impl BackupExecutor {
         let now = chrono::Utc::now();
         let txn = self.inner.db.begin().await?;
         let updated = txn
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 "UPDATE backups \
                  SET state = 'running', \
@@ -556,7 +556,7 @@ impl BackupExecutor {
             ))
             .await?;
         if updated.rows_affected() > 0 {
-            txn.execute(Statement::from_sql_and_values(
+            txn.execute_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 "UPDATE external_service_backups \
                  SET state = 'running', \
@@ -678,7 +678,7 @@ impl BackupExecutor {
         let now = chrono::Utc::now();
         let txn = self.inner.db.begin().await?;
         let updated = txn
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 "UPDATE backups \
                  SET state = 'completed', \
@@ -698,7 +698,7 @@ impl BackupExecutor {
             .await?;
         let transitioned = updated.rows_affected() > 0;
         if transitioned {
-            txn.execute(Statement::from_sql_and_values(
+            txn.execute_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 "UPDATE external_service_backups \
                  SET state = 'completed', \

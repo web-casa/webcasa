@@ -5812,7 +5812,7 @@ mod tests {
 
     fn disconnected_authorizer() -> temps_auth::DefaultSensitiveActionAuthorizer {
         temps_auth::DefaultSensitiveActionAuthorizer::new(Arc::new(
-            sea_orm::DatabaseConnection::Disconnected,
+            sea_orm::DatabaseConnection::default(),
         ))
     }
 

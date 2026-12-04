@@ -5,6 +5,7 @@
 //! delete providers, and build the cached provider service for one.
 
 use super::*;
+use sea_orm::sea_query::ExprTrait;
 
 impl GitProviderManager {
     /// Get provider service by ID
@@ -931,6 +932,7 @@ impl GitProviderManager {
 #[cfg(test)]
 mod tests {
     use super::*;
+use sea_orm::sea_query::ExprTrait;
     use crate::services::git_provider_manager::test_support::*;
     use temps_test_utils::TestDatabase;
 
@@ -1334,7 +1336,8 @@ mod tests {
     /// under a row lock, so it waits for the rotation and keeps the new token.
     #[tokio::test]
     async fn a_credential_update_without_a_token_waits_for_a_concurrent_rotation() {
-        use sea_orm::{QuerySelect, TransactionTrait};
+        use sea_orm::sea_query::ExprTrait;
+use sea_orm::{QuerySelect, TransactionTrait};
 
         let test_db = TestDatabase::with_migrations().await.unwrap();
         let db = test_db.connection_arc();

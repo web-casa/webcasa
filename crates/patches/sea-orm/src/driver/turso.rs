@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
 #![allow(missing_docs)]
 
 use std::collections::HashMap;
@@ -12,9 +15,9 @@ use tokio::sync::{Mutex, OwnedMutexGuard, OwnedRwLockReadGuard, RwLock};
 use tracing::instrument;
 
 use crate::{
-    error::*, AccessMode, ColIdx, DatabaseConnection, DatabaseTransaction, DbBackend, DbErr,
-    ExecResult, ExecResultHolder, InnerConnection, IsolationLevel, QueryResult, QueryResultRow,
-    Statement, TransactionError, TryGetError,
+    error::*, AccessMode, ColIdx, DatabaseConnection, DatabaseConnectionType, DatabaseTransaction,
+    DbBackend, DbErr, ExecResult, ExecResultHolder, InnerConnection, IsolationLevel, QueryResult,
+    QueryResultRow, Statement, TransactionError, TryGetError,
 };
 
 /// Default WAL size threshold (32 MiB) before triggering an automatic `TRUNCATE` checkpoint.
@@ -204,8 +207,21 @@ macro_rules! impl_turso_int {
                     match val {
                         turso::Value::Integer(i) => <$t>::try_from(*i)
                             .map_err(|e| format!("Integer {i} out of range for {}: {e}", stringify!($t))),
-                        turso::Value::Real(f) => <$t>::try_from(*f as i64)
-                            .map_err(|e| format!("Real {f} out of range for {}: {e}", stringify!($t))),
+                        turso::Value::Real(f) => {
+                            if !f.is_finite()
+                                || f.fract() != 0.0
+                                || *f < (i64::MIN as f64)
+                                || *f >= 9_223_372_036_854_775_808.0
+                            {
+                                return Err(format!(
+                                    "Real {f} cannot be losslessly decoded as {}",
+                                    stringify!($t)
+                                ));
+                            }
+                            <$t>::try_from(*f as i64).map_err(|e| {
+                                format!("Real {f} out of range for {}: {e}", stringify!($t))
+                            })
+                        }
                         other => Err(format!("Cannot decode {} from {other:?}", stringify!($t))),
                     }
                 }
@@ -450,6 +466,20 @@ impl TursoFromValue for time::OffsetDateTime {
 #[cfg(feature = "with-time")]
 impl TursoFromValue for time::PrimitiveDateTime {
     fn from_turso_value(val: &turso::Value) -> Result<Self, String> {
+        if let turso::Value::Text(s) = val {
+            for pattern in [
+                "[year]-[month]-[day] [hour]:[minute]:[second].[subsecond]",
+                "[year]-[month]-[day] [hour]:[minute]:[second]",
+                "[year]-[month]-[day]T[hour]:[minute]:[second].[subsecond]",
+                "[year]-[month]-[day]T[hour]:[minute]:[second]",
+            ] {
+                if let Ok(fmt) = time::format_description::parse_borrowed::<2>(pattern) {
+                    if let Ok(dt) = time::PrimitiveDateTime::parse(s, &fmt) {
+                        return Ok(dt);
+                    }
+                }
+            }
+        }
         let odt = time::OffsetDateTime::from_turso_value(val)?;
         Ok(time::PrimitiveDateTime::new(odt.date(), odt.time()))
     }
@@ -474,9 +504,17 @@ impl TursoFromValue for time::Time {
     fn from_turso_value(val: &turso::Value) -> Result<Self, String> {
         match val {
             turso::Value::Text(s) => {
-                let fmt = time::format_description::parse_borrowed::<2>("[hour]:[minute]:[second]")
-                    .map_err(|e| e.to_string())?;
-                time::Time::parse(s, &fmt).map_err(|e| format!("Cannot parse Time '{s}': {e}"))
+                for pattern in [
+                    "[hour]:[minute]:[second].[subsecond]",
+                    "[hour]:[minute]:[second]",
+                ] {
+                    if let Ok(fmt) = time::format_description::parse_borrowed::<2>(pattern) {
+                        if let Ok(t) = time::Time::parse(s, &fmt) {
+                            return Ok(t);
+                        }
+                    }
+                }
+                Err(format!("Cannot parse Time '{s}'"))
             }
             other => Err(format!("Cannot decode time::Time from {other:?}")),
         }
@@ -497,9 +535,9 @@ pub(crate) fn sea_value_to_turso(val: &SeaValue) -> turso::Value {
         SeaValue::BigUnsigned(opt) => opt.map(|v| turso::Value::Integer(v as i64)).unwrap_or(turso::Value::Null),
         SeaValue::Float(opt) => opt.map(|v| turso::Value::Real(v as f64)).unwrap_or(turso::Value::Null),
         SeaValue::Double(opt) => opt.map(turso::Value::Real).unwrap_or(turso::Value::Null),
-        SeaValue::String(opt) => opt.as_ref().map(|s| turso::Value::Text((**s).clone())).unwrap_or(turso::Value::Null),
+        SeaValue::String(opt) => opt.as_ref().map(|s| turso::Value::Text(s.clone())).unwrap_or(turso::Value::Null),
         SeaValue::Char(opt) => opt.map(|c| turso::Value::Text(c.to_string())).unwrap_or(turso::Value::Null),
-        SeaValue::Bytes(opt) => opt.as_ref().map(|b| turso::Value::Blob((**b).clone())).unwrap_or(turso::Value::Null),
+        SeaValue::Bytes(opt) => opt.as_ref().map(|b| turso::Value::Blob(b.clone())).unwrap_or(turso::Value::Null),
         #[cfg(feature = "with-json")]
         SeaValue::Json(opt) => opt.as_ref().map(|j| turso::Value::Text(j.to_string())).unwrap_or(turso::Value::Null),
         #[cfg(feature = "with-chrono")]
@@ -536,20 +574,22 @@ pub(crate) fn sea_value_to_turso(val: &SeaValue) -> turso::Value {
         SeaValue::Decimal(opt) => opt.as_ref().map(|d| turso::Value::Text(d.to_string())).unwrap_or(turso::Value::Null),
         #[cfg(feature = "with-bigdecimal")]
         SeaValue::BigDecimal(opt) => opt.as_ref().map(|d| turso::Value::Text(d.to_string())).unwrap_or(turso::Value::Null),
+        #[cfg(feature = "with-ipnetwork")]
+        SeaValue::IpNetwork(opt) => opt
+            .as_ref()
+            .map(|ip| turso::Value::Text(ip.to_string()))
+            .unwrap_or(turso::Value::Null),
+        #[cfg(feature = "with-mac_address")]
+        SeaValue::MacAddress(opt) => opt
+            .as_ref()
+            .map(|mac| turso::Value::Text(mac.to_string()))
+            .unwrap_or(turso::Value::Null),
         #[cfg(feature = "postgres-array")]
         SeaValue::Array(_, opt) => opt
             .as_ref()
             .map(|items| {
-                let json_items: Vec<serde_json::Value> = items
-                    .iter()
-                    .map(|item| match sea_value_to_turso(item) {
-                        turso::Value::Null => serde_json::Value::Null,
-                        turso::Value::Integer(i) => serde_json::Value::from(i),
-                        turso::Value::Real(f) => serde_json::Value::from(f),
-                        turso::Value::Text(s) => serde_json::Value::String(s),
-                        turso::Value::Blob(b) => serde_json::Value::from(b),
-                    })
-                    .collect();
+                let json_items: Vec<serde_json::Value> =
+                    items.iter().map(sea_value_to_json).collect();
                 turso::Value::Text(
                     serde_json::to_string(&json_items).unwrap_or_else(|_| "[]".to_string()),
                 )
@@ -557,6 +597,25 @@ pub(crate) fn sea_value_to_turso(val: &SeaValue) -> turso::Value {
             .unwrap_or(turso::Value::Null),
         #[allow(unreachable_patterns)]
         _ => turso::Value::Null,
+    }
+}
+
+#[cfg(feature = "postgres-array")]
+fn sea_value_to_json(val: &SeaValue) -> serde_json::Value {
+    match val {
+        SeaValue::Bool(opt) => opt.map(serde_json::Value::Bool).unwrap_or(serde_json::Value::Null),
+        #[cfg(feature = "with-json")]
+        SeaValue::Json(opt) => opt
+            .as_ref()
+            .map(|j| (**j).clone())
+            .unwrap_or(serde_json::Value::Null),
+        other => match sea_value_to_turso(other) {
+            turso::Value::Null => serde_json::Value::Null,
+            turso::Value::Integer(i) => serde_json::Value::from(i),
+            turso::Value::Real(f) => serde_json::Value::from(f),
+            turso::Value::Text(s) => serde_json::Value::String(s),
+            turso::Value::Blob(b) => serde_json::Value::from(b),
+        },
     }
 }
 
@@ -778,6 +837,7 @@ pub struct TursoTxConnection {
     conn: turso::Connection,
     pool: TursoPoolConnection,
     depth: usize,
+    pending_savepoint_rollbacks: usize,
     needs_rollback: bool,
     write_guard: Option<OwnedMutexGuard<()>>,
     wal_read_guard: Option<OwnedRwLockReadGuard<()>>,
@@ -787,6 +847,7 @@ impl std::fmt::Debug for TursoTxConnection {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("TursoTxConnection")
             .field("depth", &self.depth)
+            .field("pending_savepoint_rollbacks", &self.pending_savepoint_rollbacks)
             .field("needs_rollback", &self.needs_rollback)
             .finish()
     }
@@ -811,7 +872,27 @@ impl Drop for TursoTxConnection {
 }
 
 impl TursoTxConnection {
+    /// Roll back and release any nested savepoints whose `DatabaseTransaction` handles were dropped
+    /// without an explicit `commit()` or `rollback()`, before continuing on an enclosing handle.
+    async fn flush_pending_savepoints(&mut self) -> Result<(), DbErr> {
+        while self.pending_savepoint_rollbacks > 0 && self.depth > 1 {
+            let target_depth = self.depth - 1;
+            let rollback_sql = format!("ROLLBACK TO SAVEPOINT sea_orm_sp_{target_depth}");
+            offload_turso(async { self.conn.execute(&rollback_sql, ()).await })
+                .await
+                .map_err(turso_query_err)?;
+            let release_sql = format!("RELEASE SAVEPOINT sea_orm_sp_{target_depth}");
+            offload_turso(async { self.conn.execute(&release_sql, ()).await })
+                .await
+                .map_err(turso_query_err)?;
+            self.depth = target_depth;
+            self.pending_savepoint_rollbacks -= 1;
+        }
+        Ok(())
+    }
+
     pub(crate) async fn begin_nested(&mut self) -> Result<(), DbErr> {
+        self.flush_pending_savepoints().await?;
         let sp = format!("SAVEPOINT sea_orm_sp_{}", self.depth);
         offload_turso(async { self.conn.execute(&sp, ()).await })
             .await
@@ -821,15 +902,17 @@ impl TursoTxConnection {
     }
 
     pub(crate) async fn commit(&mut self) -> Result<(), DbErr> {
+        self.flush_pending_savepoints().await?;
         if self.depth == 0 {
             return Ok(());
         }
         if self.depth > 1 {
-            self.depth -= 1;
-            let sql = format!("RELEASE SAVEPOINT sea_orm_sp_{}", self.depth);
+            let target_depth = self.depth - 1;
+            let sql = format!("RELEASE SAVEPOINT sea_orm_sp_{target_depth}");
             offload_turso(async { self.conn.execute(&sql, ()).await })
                 .await
                 .map_err(turso_query_err)?;
+            self.depth = target_depth;
             return Ok(());
         }
         offload_turso(async { self.conn.execute("COMMIT", ()).await })
@@ -845,17 +928,21 @@ impl TursoTxConnection {
     }
 
     pub(crate) async fn rollback(&mut self) -> Result<(), DbErr> {
+        self.flush_pending_savepoints().await?;
         if self.depth == 0 {
             return Ok(());
         }
         if self.depth > 1 {
-            self.depth -= 1;
-            let sql = format!("ROLLBACK TO SAVEPOINT sea_orm_sp_{}", self.depth);
+            let target_depth = self.depth - 1;
+            let sql = format!("ROLLBACK TO SAVEPOINT sea_orm_sp_{target_depth}");
             offload_turso(async { self.conn.execute(&sql, ()).await })
                 .await
                 .map_err(turso_query_err)?;
-            let release = format!("RELEASE SAVEPOINT sea_orm_sp_{}", self.depth);
-            let _ = offload_turso(async { self.conn.execute(&release, ()).await }).await;
+            let release = format!("RELEASE SAVEPOINT sea_orm_sp_{target_depth}");
+            offload_turso(async { self.conn.execute(&release, ()).await })
+                .await
+                .map_err(turso_query_err)?;
+            self.depth = target_depth;
             return Ok(());
         }
         offload_turso(async { self.conn.execute("ROLLBACK", ()).await })
@@ -869,29 +956,36 @@ impl TursoTxConnection {
     }
 
     pub(crate) fn start_rollback(&mut self) {
-        if self.depth > 0 {
+        if self.depth > self.pending_savepoint_rollbacks + 1 {
+            // An inner nested transaction handle was dropped without commit/rollback.
+            self.pending_savepoint_rollbacks += 1;
+        } else if self.depth > 0 {
             self.needs_rollback = true;
         }
     }
 
     pub(crate) async fn execute(&mut self, stmt: Statement) -> Result<ExecResult, DbErr> {
+        self.flush_pending_savepoints().await?;
         run_execute_on_conn(&self.conn, &stmt)
             .await
             .map(Into::into)
     }
 
     pub(crate) async fn execute_unprepared(&mut self, sql: &str) -> Result<ExecResult, DbErr> {
+        self.flush_pending_savepoints().await?;
         run_execute_unprepared_on_conn(&self.conn, sql)
             .await
             .map(Into::into)
     }
 
     pub(crate) async fn query_one(&mut self, stmt: Statement) -> Result<Option<QueryResult>, DbErr> {
+        self.flush_pending_savepoints().await?;
         let rows = run_query_on_conn(&self.conn, &stmt).await?;
         Ok(rows.into_iter().next().map(Into::into))
     }
 
     pub(crate) async fn query_all(&mut self, stmt: Statement) -> Result<Vec<QueryResult>, DbErr> {
+        self.flush_pending_savepoints().await?;
         let rows = run_query_on_conn(&self.conn, &stmt).await?;
         Ok(rows.into_iter().map(Into::into).collect())
     }
@@ -1006,7 +1100,7 @@ impl TursoConnector {
             }),
         };
 
-        Ok(DatabaseConnection::TursoPoolConnection(pool))
+        Ok(DatabaseConnectionType::TursoPoolConnection(pool).into())
     }
 
     pub async fn connect(opt: crate::ConnectOptions) -> Result<DatabaseConnection, DbErr> {
@@ -1190,6 +1284,7 @@ impl TursoPoolConnection {
             conn,
             pool: self.clone(),
             depth: 1,
+            pending_savepoint_rollbacks: 0,
             needs_rollback: true,
             write_guard: Some(write_guard),
             wal_read_guard: Some(wal_read_guard),

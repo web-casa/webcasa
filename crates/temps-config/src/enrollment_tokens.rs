@@ -142,7 +142,7 @@ impl EnrollmentTokenService {
                AND expires_at > $2 AND used_count < max_uses",
             [token_hash.clone().into(), now.into()],
         );
-        let res = self.db.execute(stmt).await?;
+        let res = self.db.execute_raw(stmt).await?;
         if res.rows_affected() == 0 {
             // Lost a race or just exhausted between the read and the update.
             return Err(EnrollmentError::Exhausted);
@@ -196,7 +196,7 @@ impl EnrollmentTokenService {
              WHERE id = $1 AND used_count > 0",
             [id.into(), now.into()],
         );
-        self.db.execute(stmt).await?;
+        self.db.execute_raw(stmt).await?;
         Ok(())
     }
 

@@ -1388,7 +1388,7 @@ async fn cleanup_preserves_ambiguous_compose_network_with_executor_initialized(
     let nonce = uuid::Uuid::new_v4();
     let project_sequence = 1_000_000_000_i64
         + i64::from(u32::from_be_bytes(nonce.as_bytes()[..4].try_into().unwrap()) % 900_000_000);
-    db.query_one(Statement::from_sql_and_values(
+    db.query_one_raw(Statement::from_sql_and_values(
         DatabaseBackend::Postgres,
         "SELECT setval(pg_get_serial_sequence('projects', 'id'), $1)",
         [project_sequence.into()],

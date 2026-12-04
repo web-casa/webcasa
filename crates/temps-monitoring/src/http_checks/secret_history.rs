@@ -120,8 +120,8 @@ impl HttpChecksService {
                 Some(Err(_)) => {
                     // A corrupt secret must not block detection for the others. History
                     // records the first failure only, not every five-minute retry.
-                    tx.execute(Statement::from_sql_and_values(DatabaseBackend::Sqlite,"INSERT INTO secret_history(project_id,secret_id,kind) SELECT $1,$2,'detection_unavailable' WHERE NOT EXISTS(SELECT 1 FROM secret_check_detection WHERE secret_id=$2 AND retry_after IS NOT NULL)",[project_id.into(),secret.id.into()])).await.map_err(|e|db_error(project_id,"record unavailable secret detection",e))?;
-                    tx.execute(Statement::from_sql_and_values(DatabaseBackend::Sqlite,"INSERT INTO secret_check_detection(secret_id,retry_after) VALUES($1,$2) ON CONFLICT(secret_id) DO UPDATE SET retry_after=EXCLUDED.retry_after",[secret.id.into(),retry_after.into()])).await.map_err(|e|db_error(project_id,"record unavailable secret detection marker",e))?;
+                    tx.execute_raw(Statement::from_sql_and_values(DatabaseBackend::Sqlite,"INSERT INTO secret_history(project_id,secret_id,kind) SELECT $1,$2,'detection_unavailable' WHERE NOT EXISTS(SELECT 1 FROM secret_check_detection WHERE secret_id=$2 AND retry_after IS NOT NULL)",[project_id.into(),secret.id.into()])).await.map_err(|e|db_error(project_id,"record unavailable secret detection",e))?;
+                    tx.execute_raw(Statement::from_sql_and_values(DatabaseBackend::Sqlite,"INSERT INTO secret_check_detection(secret_id,retry_after) VALUES($1,$2) ON CONFLICT(secret_id) DO UPDATE SET retry_after=EXCLUDED.retry_after",[secret.id.into(),retry_after.into()])).await.map_err(|e|db_error(project_id,"record unavailable secret detection marker",e))?;
                     tracing::warn!(
                         project_id,
                         secret_id = secret.id,
@@ -131,10 +131,10 @@ impl HttpChecksService {
                 }
                 None => {
                     // Too large to hold an inspectable credential: drop a stale automatic check.
-                    tx.execute(Statement::from_sql_and_values(DatabaseBackend::Sqlite,"DELETE FROM http_checks WHERE secret_id=$1 AND automatic_provider IS NOT NULL",[secret.id.into()])).await.map_err(|e|db_error(project_id,"remove automatic check for oversized secret",e))?;
+                    tx.execute_raw(Statement::from_sql_and_values(DatabaseBackend::Sqlite,"DELETE FROM http_checks WHERE secret_id=$1 AND automatic_provider IS NOT NULL",[secret.id.into()])).await.map_err(|e|db_error(project_id,"remove automatic check for oversized secret",e))?;
                 }
             }
-            tx.execute(Statement::from_sql_and_values(DatabaseBackend::Sqlite,"INSERT INTO secret_check_detection(secret_id) VALUES($1) ON CONFLICT(secret_id) DO UPDATE SET retry_after=NULL",[secret.id.into()])).await.map_err(|e|db_error(project_id,"record automatic secret detection",e))?;
+            tx.execute_raw(Statement::from_sql_and_values(DatabaseBackend::Sqlite,"INSERT INTO secret_check_detection(secret_id) VALUES($1) ON CONFLICT(secret_id) DO UPDATE SET retry_after=NULL",[secret.id.into()])).await.map_err(|e|db_error(project_id,"record automatic secret detection",e))?;
         }
         tx.commit()
             .await

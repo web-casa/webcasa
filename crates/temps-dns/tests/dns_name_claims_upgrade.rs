@@ -110,7 +110,7 @@ async fn seed_row(
     owner_id: i64,
     age_secs: i64,
 ) {
-    db.execute(Statement::from_sql_and_values(
+    db.execute_raw(Statement::from_sql_and_values(
         DatabaseBackend::Postgres,
         "INSERT INTO service_endpoints (fqdn, record_type, target_ip, target_port, ttl, owner_kind, \
          owner_id, generation, created_at, updated_at) \

@@ -198,7 +198,7 @@ impl JsonRowsInsert {
             reason: error.to_string(),
         })?;
         let mut values = shared;
-        values.push(Value::String(Some(Box::new(json))));
+        values.push(Value::String(Some(json)));
         Ok(Statement::from_sql_and_values(
             DatabaseBackend::Sqlite,
             &self.sql,
@@ -550,12 +550,12 @@ mod tests {
             serde_json::json!({"name": "first", "code": null, "flag": null, "ratio": 0.0}),
             serde_json::json!({"name": "second", "big": -1, "flag": false, "doc": "text", "ratio": 1.25, "seen": at.to_rfc3339()}),
         ];
-        db.execute(insert.statement(vec![Value::from(at)], &rows).unwrap())
+        db.execute_raw(insert.statement(vec![Value::from(at)], &rows).unwrap())
             .await
             .expect("insert rows");
 
         let found = db
-            .query_all(Statement::from_string(
+            .query_all_raw(Statement::from_string(
                 DatabaseBackend::Sqlite,
                 "SELECT at, name, code, big, flag, doc, ratio, seen \
                  FROM json_rows_insert_probe ORDER BY id",
@@ -591,7 +591,7 @@ mod tests {
         );
 
         // The suffix applies: a second insert of a present name is skipped.
-        db.execute(
+        db.execute_raw(
             insert
                 .statement(
                     vec![Value::from(at)],
@@ -602,7 +602,7 @@ mod tests {
         .await
         .expect("conflicting insert is skipped");
         let count = db
-            .query_one(Statement::from_string(
+            .query_one_raw(Statement::from_string(
                 DatabaseBackend::Sqlite,
                 "SELECT COUNT(*) AS n FROM json_rows_insert_probe",
             ))
@@ -641,7 +641,7 @@ mod tests {
         for (value, expected) in cases {
             assert_eq!(value_to_json(&value).unwrap(), expected, "{value:?}");
         }
-        assert!(value_to_json(&Value::Bytes(Some(Box::new(vec![0xff])))).is_err());
+        assert!(value_to_json(&Value::Bytes(Some(vec![0xff]))).is_err());
         assert_eq!(value_to_json(&Value::from(-0.0f64)).unwrap(), "-0");
         assert_eq!(
             value_to_json(&Value::Json(None)).unwrap(),
@@ -666,7 +666,7 @@ mod tests {
             )
             .unwrap();
         let payload = match statement.values.unwrap().0.pop() {
-            Some(Value::String(Some(json))) => *json,
+            Some(Value::String(Some(json))) => json,
             other => panic!("expected the JSON payload, got {other:?}"),
         };
         assert_eq!(payload, r#"[{"a":1,"b":"x"},{"a":null,"b":"-0"}]"#);

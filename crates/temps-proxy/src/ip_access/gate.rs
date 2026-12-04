@@ -1220,7 +1220,7 @@ mod tests {
         let exec = |sql: String| {
             let db = db.clone();
             async move {
-                db.execute(Statement::from_string(DatabaseBackend::Postgres, sql))
+                db.execute_raw(Statement::from_string(DatabaseBackend::Postgres, sql))
                     .await
             }
         };

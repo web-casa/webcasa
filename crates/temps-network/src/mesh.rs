@@ -1006,7 +1006,7 @@ mod db {
             ca_cert_pem.as_bytes(),
         ));
         for (_, ip) in addresses {
-            txn.execute(Statement::from_sql_and_values(
+            txn.execute_raw(Statement::from_sql_and_values(
                 txn.get_database_backend(),
                 "INSERT INTO cluster_certificate_addresses (ca_key, address) VALUES ($1, $2) ON CONFLICT DO NOTHING",
                 [ca_key.clone().into(), ip.to_string().into()],
@@ -1064,7 +1064,7 @@ mod db {
     ) -> Result<bool, MeshError> {
         use sea_orm::Statement;
         Ok(db
-            .query_one(Statement::from_sql_and_values(
+            .query_one_raw(Statement::from_sql_and_values(
                 db.get_database_backend(),
                 "SELECT ca_key FROM cluster_certificate_history WHERE ca_key = $1",
                 [ca_key.into()],

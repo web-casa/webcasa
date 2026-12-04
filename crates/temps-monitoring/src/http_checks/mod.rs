@@ -799,7 +799,7 @@ impl HttpChecksService {
             .await
             .map_err(|e| db_error(project_id, "begin delete", e))?;
         let target = tx
-            .query_one(Statement::from_sql_and_values(
+            .query_one_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 "SELECT id, env_var_id, secret_id, automatic_provider FROM http_checks WHERE project_id = $1 AND id = $2",
                 [project_id.into(), id.into()],
@@ -819,7 +819,7 @@ impl HttpChecksService {
             .try_get("", "automatic_provider")
             .map_err(|e| db_error(project_id, "delete", e))?;
         if let (Some(env_var_id), Some(provider)) = (env_var_id, automatic_provider.as_ref()) {
-            tx.execute(Statement::from_sql_and_values(
+            tx.execute_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 "INSERT INTO env_check_suppressions(env_var_id, automatic_provider) VALUES($1, $2) ON CONFLICT (env_var_id, automatic_provider) DO NOTHING",
                 [env_var_id.into(), provider.clone().into()],
@@ -828,7 +828,7 @@ impl HttpChecksService {
             .map_err(|e| db_error(project_id, "delete", e))?;
         }
         if let (Some(secret_id), Some(provider)) = (secret_id, automatic_provider.as_ref()) {
-            tx.execute(Statement::from_sql_and_values(
+            tx.execute_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 "INSERT INTO secret_check_suppressions(secret_id, automatic_provider) VALUES($1, $2) ON CONFLICT (secret_id, automatic_provider) DO NOTHING",
                 [secret_id.into(), provider.clone().into()],
@@ -837,7 +837,7 @@ impl HttpChecksService {
             .map_err(|e| db_error(project_id, "delete", e))?;
         }
         let deleted = tx
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 "DELETE FROM http_checks WHERE project_id = $1 AND id = $2",
                 [project_id.into(), id.into()],

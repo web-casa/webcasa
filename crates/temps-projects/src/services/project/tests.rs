@@ -1449,7 +1449,7 @@ async fn a_service_that_runs_a_plugin_is_marked_as_one() {
         panic!("four projects were inserted");
     };
 
-    db.execute(Statement::from_sql_and_values(
+    db.execute_raw(Statement::from_sql_and_values(
         DatabaseBackend::Postgres,
         "INSERT INTO plugin_service_reservations (project_id) VALUES ($1)",
         [set_aside.into()],
@@ -1462,7 +1462,7 @@ async fn a_service_that_runs_a_plugin_is_marked_as_one() {
         ("notes-again", running, true),
         ("gone", removed, false),
     ] {
-        db.execute(Statement::from_sql_and_values(
+        db.execute_raw(Statement::from_sql_and_values(
             DatabaseBackend::Postgres,
             "INSERT INTO external_plugin_actors \
              (id, plugin_name, binary_sha256, source_identity, active, isolation, project_id) \
@@ -4979,7 +4979,7 @@ async fn external_hosting_activation_rolls_back_domains_and_source_on_failure() 
         .update_environment_subdomain(project.id, staging.id, "fail-managed-staging".into())
         .await
         .unwrap();
-    db.execute(Statement::from_string(sea_orm::DatabaseBackend::Postgres,
+    db.execute_raw(Statement::from_string(sea_orm::DatabaseBackend::Postgres,
         "ALTER TABLE environment_domains ADD CONSTRAINT fail_managed_domain CHECK (domain <> 'fail-managed-staging')".to_owned()))
         .await.unwrap();
     let error = service
@@ -7808,7 +7808,7 @@ async fn assert_row_released(test_db: &TestDatabase, probe: &'static str, id: i3
     let _ = tokio::time::timeout(std::time::Duration::from_secs(10), async {
         while test_db
             .db
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 sea_orm::DatabaseBackend::Postgres,
                 probe,
                 [id.into()],
@@ -7841,7 +7841,7 @@ fn row_lockable_while_blocked(
                 .await
                 .map_err(|error| format!("lock probe connection: {error}"))?;
             let locked = connection
-                .execute(Statement::from_sql_and_values(
+                .execute_raw(Statement::from_sql_and_values(
                     sea_orm::DatabaseBackend::Postgres,
                     probe,
                     [id.into()],
@@ -7882,7 +7882,7 @@ async fn deletion_refuses_projects_and_environments_with_delivery_bindings() {
     .insert(db.as_ref())
     .await
     .expect("insert project");
-    db.execute(Statement::from_sql_and_values(
+    db.execute_raw(Statement::from_sql_and_values(
         sea_orm::DatabaseBackend::Postgres,
         "INSERT INTO environments (name, slug, subdomain, host, upstreams, created_at, updated_at, project_id) VALUES ('staging', 'staging', 'staging', 'staging.example.test', '[]', now(), now(), $1)",
         [project.id.into()],
@@ -8837,7 +8837,7 @@ async fn insert_project_to_delete(db: &sea_orm::DatabaseConnection, slug: &str) 
 }
 
 async fn purge_rows(db: &sea_orm::DatabaseConnection, project_id: i32) -> i64 {
-    db.query_one(Statement::from_sql_and_values(
+    db.query_one_raw(Statement::from_sql_and_values(
         sea_orm::DatabaseBackend::Postgres,
         "SELECT count(*) AS count FROM project_data_purges WHERE project_id = $1",
         [project_id.into()],

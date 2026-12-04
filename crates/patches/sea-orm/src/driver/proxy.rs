@@ -1,6 +1,6 @@
 use crate::{
-    debug_print, error::*, DatabaseConnection, DbBackend, ExecResult, ProxyDatabaseTrait,
-    QueryResult, Statement,
+    DatabaseConnection, DatabaseConnectionType, DbBackend, ExecResult, ProxyDatabaseTrait,
+    QueryResult, Statement, debug_print, error::*,
 };
 use std::{fmt::Debug, sync::Arc};
 use tracing::instrument;
@@ -31,9 +31,12 @@ impl ProxyDatabaseConnector {
         db_type: DbBackend,
         func: Arc<Box<dyn ProxyDatabaseTrait>>,
     ) -> Result<DatabaseConnection, DbErr> {
-        Ok(DatabaseConnection::ProxyDatabaseConnection(Arc::new(
-            ProxyDatabaseConnection::new(db_type, func),
-        )))
+        Ok(
+            DatabaseConnectionType::ProxyDatabaseConnection(Arc::new(
+                ProxyDatabaseConnection::new(db_type, func),
+            ))
+            .into(),
+        )
     }
 }
 
@@ -52,14 +55,14 @@ impl ProxyDatabaseConnection {
     }
 
     /// Execute the SQL statement in the [ProxyDatabase]
-    #[instrument(level = "trace")]
+    #[instrument(level = "trace", skip(statement))]
     pub async fn execute(&self, statement: Statement) -> Result<ExecResult, DbErr> {
         debug_print!("{}", statement);
         Ok(self.proxy.execute(statement).await?.into())
     }
 
     /// Return one [QueryResult] if the query was successful
-    #[instrument(level = "trace")]
+    #[instrument(level = "trace", skip(statement))]
     pub async fn query_one(&self, statement: Statement) -> Result<Option<QueryResult>, DbErr> {
         debug_print!("{}", statement);
         let result = self.proxy.query(statement).await?;
@@ -74,7 +77,7 @@ impl ProxyDatabaseConnection {
     }
 
     /// Return all [QueryResult]s if the query was successful
-    #[instrument(level = "trace")]
+    #[instrument(level = "trace", skip(statement))]
     pub async fn query_all(&self, statement: Statement) -> Result<Vec<QueryResult>, DbErr> {
         debug_print!("{}", statement);
         let result = self.proxy.query(statement).await?;
@@ -117,6 +120,7 @@ impl ProxyDatabaseConnection {
     }
 }
 
+#[cfg(feature = "stream")]
 impl
     From<(
         Arc<crate::ProxyDatabaseConnection>,
@@ -146,6 +150,8 @@ impl crate::DatabaseTransaction {
             Arc::new(Mutex::new(crate::InnerConnection::Proxy(inner))),
             backend,
             metric_callback,
+            true,
+            None,
             None,
             None,
         )

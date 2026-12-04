@@ -20,7 +20,7 @@ async fn has_column(
     column: &str,
 ) -> Result<bool, DbErr> {
     let rows = db
-        .query_all(Statement::from_string(
+        .query_all_raw(Statement::from_string(
             DatabaseBackend::Sqlite,
             format!("PRAGMA table_info({table})"),
         ))

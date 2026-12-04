@@ -104,7 +104,7 @@ impl CronMonitorService {
         project: i32,
         environment: Option<i32>,
     ) -> Result<(), CronMonitorError> {
-        if db.query_one(sql("SELECT id FROM projects WHERE id=$1 AND NOT is_deleted AND deleted_at IS NULL AND ($2 IS NULL OR EXISTS(SELECT 1 FROM environments WHERE id=$2 AND project_id=$1 AND deleted_at IS NULL))",vec![project.into(),environment.into()])).await?.is_none() {
+        if db.query_one_raw(sql("SELECT id FROM projects WHERE id=$1 AND NOT is_deleted AND deleted_at IS NULL AND ($2 IS NULL OR EXISTS(SELECT 1 FROM environments WHERE id=$2 AND project_id=$1 AND deleted_at IS NULL))",vec![project.into(),environment.into()])).await?.is_none() {
             return Err(CronMonitorError::ScopeNotFound {project_id:project, environment_id:environment});
         }
         Ok(())
@@ -170,7 +170,7 @@ impl CronMonitorService {
             Self::management_scope(self.db.as_ref(), project, None).await?;
             let total = self
                 .db
-                .query_one(sql(
+                .query_one_raw(sql(
                     "SELECT count(*) AS n FROM cron_monitors WHERE project_id=$1",
                     vec![project.into()],
                 ))
@@ -208,7 +208,7 @@ impl CronMonitorService {
             self.get_monitor(project, id).await?;
             let total = self
                 .db
-                .query_one(sql(
+                .query_one_raw(sql(
                     "SELECT count(*) AS n FROM cron_monitor_runs WHERE monitor_id=$1",
                     vec![id.into()],
                 ))
@@ -247,9 +247,9 @@ impl CronMonitorService {
         }
         let (_guard, tx) = self.management_lock(project).await?;
         Self::management_scope(&tx, project, input.environment_id).await?;
-        if tx.query_one(sql("SELECT id FROM cron_monitors WHERE project_id=$1 AND environment_id IS $2 AND slug=$3",vec![project.into(),input.environment_id.into(),input.slug.clone().into()])).await?.is_some() {return Err(CronMonitorError::Conflict { slug: input.slug, project_id: project, environment_id: input.environment_id });}
+        if tx.query_one_raw(sql("SELECT id FROM cron_monitors WHERE project_id=$1 AND environment_id IS $2 AND slug=$3",vec![project.into(),input.environment_id.into(),input.slug.clone().into()])).await?.is_some() {return Err(CronMonitorError::Conflict { slug: input.slug, project_id: project, environment_id: input.environment_id });}
         let n = tx
-            .query_one(sql(
+            .query_one_raw(sql(
                 "SELECT count(*) AS n FROM cron_monitors WHERE project_id=$1",
                 vec![project.into()],
             ))
@@ -318,20 +318,20 @@ impl CronMonitorService {
         };
         let json = serde_json::to_value(&config)
             .map_err(|_| CronMonitorError::Invalid { reason: "configuration could not be encoded".into() })?;
-        tx.execute(sql("UPDATE cron_monitors SET enabled=$2,config=$3,managed_config=managed_config OR $4,next_expected_at=$5,status=CASE WHEN $6 THEN 'unknown' ELSE status END,consecutive_failures=CASE WHEN $6 THEN 0 ELSE consecutive_failures END,consecutive_successes=CASE WHEN $6 THEN 0 ELSE consecutive_successes END,alarm_pending=alarm_pending OR $6 OR NOT $2 WHERE id=$1",vec![id.into(),enabled.into(),json.into(),changed_config.into(),next.into(),reset.into()])).await?;
+        tx.execute_raw(sql("UPDATE cron_monitors SET enabled=$2,config=$3,managed_config=managed_config OR $4,next_expected_at=$5,status=CASE WHEN $6 THEN 'unknown' ELSE status END,consecutive_failures=CASE WHEN $6 THEN 0 ELSE consecutive_failures END,consecutive_successes=CASE WHEN $6 THEN 0 ELSE consecutive_successes END,alarm_pending=alarm_pending OR $6 OR NOT $2 WHERE id=$1",vec![id.into(),enabled.into(),json.into(),changed_config.into(),next.into(),reset.into()])).await?;
         if reset {
             if let Some(config) = &config {
                 let runtime = Duration::minutes(i64::from(config.max_runtime));
                 if !old_enabled && enabled {
                     let deadline = now + runtime;
-                    tx.execute(sql(
+                    tx.execute_raw(sql(
                         "UPDATE cron_monitor_runs SET deadline_at=$2 WHERE monitor_id=$1 AND status='in_progress'",
                         vec![id.into(), deadline.into()],
                     ))
                     .await?;
                 } else {
                     let rows = tx
-                        .query_all(sql(
+                        .query_all_raw(sql(
                             "SELECT id, started_at FROM cron_monitor_runs WHERE monitor_id=$1 AND status='in_progress'",
                             vec![id.into()],
                         ))
@@ -339,7 +339,7 @@ impl CronMonitorService {
                     for row in rows {
                         let run_id: i64 = row.try_get("", "id")?;
                         let started_at: DateTime<Utc> = row.try_get("", "started_at")?;
-                        tx.execute(sql(
+                        tx.execute_raw(sql(
                             "UPDATE cron_monitor_runs SET deadline_at=$2 WHERE id=$1",
                             vec![run_id.into(), (started_at + runtime).into()],
                         ))
@@ -369,7 +369,7 @@ impl CronMonitorService {
             if let Some(alarm) = monitor.alarm_id {
                 alarms.resolve_alarm(alarm, Some(project)).await?;
             }
-            tx.execute(sql(
+            tx.execute_raw(sql(
                 "DELETE FROM cron_monitors WHERE id=$1",
                 vec![id.into()],
             ))

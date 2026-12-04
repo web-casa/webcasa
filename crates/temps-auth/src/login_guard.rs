@@ -183,7 +183,7 @@ pub async fn reserve_attempt<C: ConnectionTrait>(
          VALUES (?1, 0, NULL, ?2) ON CONFLICT (user_id) DO NOTHING",
         [user_id.into(), now.into()],
     );
-    conn.execute(ensure)
+    conn.execute_raw(ensure)
         .await
         .map_err(|source| LoginGuardError::Database {
             operation: "open a throttle record for",
@@ -224,7 +224,7 @@ pub async fn reserve_attempt<C: ConnectionTrait>(
         None
     };
 
-    conn.execute(Statement::from_sql_and_values(
+    conn.execute_raw(Statement::from_sql_and_values(
         DatabaseBackend::Sqlite,
         "UPDATE user_login_guards \
          SET failed_attempts = ?1, locked_until = ?2, updated_at = ?3 \
@@ -268,7 +268,7 @@ pub async fn record_success<C: ConnectionTrait>(
          WHERE user_id = ?2 AND (failed_attempts <> 0 OR locked_until IS NOT NULL)",
         [now.into(), user_id.into()],
     );
-    conn.execute(statement)
+    conn.execute_raw(statement)
         .await
         .map(|_| ())
         .map_err(|source| LoginGuardError::Database {

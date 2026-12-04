@@ -965,7 +965,7 @@ ALTER ROLE temps_reader WITH LOGIN PASSWORD 'SCRAM-reader';
         };
         let db = test_db.connection();
         let restoring = || async {
-            db.query_one(Statement::from_string(
+            db.query_one_raw(Statement::from_string(
                 DatabaseBackend::Postgres,
                 "SELECT EXISTS (SELECT 1 FROM pg_db_role_setting s \
                  JOIN pg_database d ON d.oid = s.setdatabase \

@@ -3131,7 +3131,7 @@ mod tests {
         // no longer routed, the environment's two-label name still is.
         test_db
             .db
-            .execute(sea_orm::Statement::from_string(
+            .execute_raw(sea_orm::Statement::from_string(
                 sea_orm::DatabaseBackend::Postgres,
                 "INSERT INTO dns_name_claims (fqdn, owner_kind, owner_id) \
                  VALUES ('shop-production.temps.local', 'service_role', 3)",

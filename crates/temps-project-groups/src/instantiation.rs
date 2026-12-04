@@ -860,7 +860,7 @@ impl Ledger {
         let claim_token = uuid::Uuid::new_v4().to_string();
         let row = self
             .db
-            .query_one(sea_orm::Statement::from_sql_and_values(
+            .query_one_raw(sea_orm::Statement::from_sql_and_values(
                 sea_orm::DatabaseBackend::Sqlite,
                 "UPDATE template_instantiations \
                  SET status = 'running', \
@@ -3976,7 +3976,7 @@ routes:
 
     async fn insert_production_environment(db: &DatabaseConnection, project_id: i32) {
         use sea_orm::{ConnectionTrait, DatabaseBackend, Statement};
-        db.execute(Statement::from_sql_and_values(
+        db.execute_raw(Statement::from_sql_and_values(
             DatabaseBackend::Postgres,
             "INSERT INTO environments (name, slug, subdomain, host, upstreams, created_at, \
              updated_at, project_id, is_preview, protected, sleeping) \

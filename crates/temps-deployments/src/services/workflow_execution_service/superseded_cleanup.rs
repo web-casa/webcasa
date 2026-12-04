@@ -210,7 +210,7 @@ impl WorkflowExecutionService {
             status_placeholders.join(", "),
         );
         let statement = Statement::from_sql_and_values(DatabaseBackend::Sqlite, sql, values);
-        let rows = self.db.query_all(statement).await?;
+        let rows = self.db.query_all_raw(statement).await?;
         rows.iter()
             .map(|row| EnvironmentToClean::from_query_result(row, ""))
             .collect()

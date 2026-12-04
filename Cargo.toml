@@ -159,7 +159,7 @@ uuid = { version = "1.10.0", features = ["v4", "v5", "fast-rng", "macro-diagnost
 # Database - ORM & Migrations
 # ============================================================================
 turso = { version = "0.9.0-pre.8", default-features = false, features = ["simd"] }
-sea-orm = { version = "1.1.20", features = [
+sea-orm = { version = "2.0.4", features = [
     "turso",
     "postgres-array",
     "sqlite-use-returning-for-3_35",
@@ -172,7 +172,7 @@ sea-orm = { version = "1.1.20", features = [
     "debug-print",
     "mock"
 ] }
-sea-orm-migration = { version = "1.1", default-features = false, features = [
+sea-orm-migration = { version = "2.0.4", default-features = false, features = [
     "runtime-tokio-rustls"
 ] }
 # Used ONLY by user-managed database providers (temps-providers-postgres, temps-providers-mariadb)

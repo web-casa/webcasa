@@ -41,7 +41,7 @@ async fn worker_dns_sync_works_without_console_and_preserves_node_auth() {
         ("dns-worker-b", "fixture-token-b"),
     ] {
         let hash = hex::encode(Sha256::digest(token.as_bytes()));
-        let row = db.query_one(Statement::from_sql_and_values(
+        let row = db.query_one_raw(Statement::from_sql_and_values(
             DatabaseBackend::Postgres,
             "INSERT INTO nodes (name, token_hash, address, private_address, role, status, labels, capacity) VALUES ($1,$2,'127.0.0.1','10.0.0.1','worker','active','{}','{}') RETURNING id",
             [name.into(), hash.into()],
@@ -101,7 +101,7 @@ async fn worker_dns_sync_works_without_console_and_preserves_node_auth() {
     // Heartbeat liveness is not credential revocation. With the console down,
     // a worker cannot reactivate itself through the heartbeat endpoint, but
     // its valid node token must still permit independent DNS synchronization.
-    db.execute(Statement::from_sql_and_values(
+    db.execute_raw(Statement::from_sql_and_values(
         DatabaseBackend::Postgres,
         "UPDATE nodes SET status='offline' WHERE id=$1",
         [node_ids[0].into()],

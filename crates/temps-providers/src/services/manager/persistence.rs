@@ -309,7 +309,7 @@ impl ExternalServiceManager {
         // A clone's active run owns its canonical container before its
         // service row is registered. An alias import must not adopt it in
         // that interval. Join its template in one bounded ownership query.
-        let restore = txn.query_one(sea_orm::Statement::from_sql_and_values(
+        let restore = txn.query_one_raw(sea_orm::Statement::from_sql_and_values(
             sea_orm::DatabaseBackend::Postgres,
             "SELECT r.id FROM restore_runs r JOIN external_services s ON s.id = r.source_service_id WHERE r.status IN ('pending', 'running') AND r.target_service_name IS NOT NULL AND ((CASE s.service_type WHEN 'postgres' THEN 'postgres-' WHEN 'redis' THEN 'redis-' WHEN 'kv' THEN 'redis-' WHEN 'mariadb' THEN 'mariadb-' WHEN 'mongodb' THEN 'temps-mongodb-' WHEN 'rustfs' THEN 'rustfs-' WHEN 'blob' THEN 'rustfs-' WHEN 's3' THEN 'rustfs-' WHEN 'minio' THEN 'minio-' ELSE NULL END || r.target_service_name) = $1 OR (s.service_type = 's3' AND 'minio-' || r.target_service_name = $1)) LIMIT 1",
             [container_name.into()],

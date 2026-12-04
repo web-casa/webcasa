@@ -526,7 +526,7 @@ impl ProxyLogBatchWriter {
             ],
         );
 
-        let row = self.db.query_one(stmt).await?.ok_or_else(|| {
+        let row = self.db.query_one_raw(stmt).await?.ok_or_else(|| {
             sea_orm::DbErr::RecordNotFound("visitor upsert returned no row".into())
         })?;
         row.try_get::<i32>("", "id")
@@ -568,7 +568,7 @@ impl ProxyLogBatchWriter {
             ],
         );
 
-        let row = self.db.query_one(stmt).await?.ok_or_else(|| {
+        let row = self.db.query_one_raw(stmt).await?.ok_or_else(|| {
             sea_orm::DbErr::RecordNotFound("session upsert returned no row".into())
         })?;
         row.try_get::<i32>("", "id")
@@ -1754,7 +1754,7 @@ mod tests {
             txn: &sea_orm::DatabaseTransaction,
             session_id: i32,
         ) -> Result<(), sea_orm::DbErr> {
-            txn.execute(Statement::from_sql_and_values(
+            txn.execute_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Postgres,
                 "SELECT id FROM request_sessions WHERE id = $1 FOR UPDATE",
                 [session_id.into()],
@@ -1925,7 +1925,7 @@ mod tests {
             let locker_db = f.pool("5s").await;
             let editing = locker_db.begin().await.expect("begin environment edit");
             editing
-                .execute(Statement::from_sql_and_values(
+                .execute_raw(Statement::from_sql_and_values(
                     DatabaseBackend::Postgres,
                     "SELECT id FROM environments WHERE id = $1 FOR UPDATE",
                     [f.environment_id.into()],

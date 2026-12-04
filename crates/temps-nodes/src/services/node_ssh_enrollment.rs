@@ -739,7 +739,7 @@ async fn fail_stale(db: &impl ConnectionTrait) -> Result<u64, DbErr> {
     let now = chrono::Utc::now();
     let cutoff = now - chrono::Duration::seconds(STALE_AFTER.as_secs() as i64);
     let result = db
-        .execute(Statement::from_sql_and_values(
+        .execute_raw(Statement::from_sql_and_values(
             DbBackend::Sqlite,
             "UPDATE node_ssh_enrollments SET status = 'failed', error = $1, \
              finished_at = $2, updated_at = $2 \
@@ -754,7 +754,7 @@ async fn fail_stale(db: &impl ConnectionTrait) -> Result<u64, DbErr> {
 async fn count_running(db: &impl ConnectionTrait) -> Result<u64, DbErr> {
     let cutoff = chrono::Utc::now() - chrono::Duration::seconds(STALE_AFTER.as_secs() as i64);
     let row = db
-        .query_one(Statement::from_sql_and_values(
+        .query_one_raw(Statement::from_sql_and_values(
             DbBackend::Sqlite,
             "SELECT COUNT(*) AS running FROM node_ssh_enrollments \
              WHERE status = 'running' AND heartbeat_at >= $1",
@@ -895,7 +895,7 @@ fn dropped_note(dropped: u64) -> String {
 
 async fn write_step(db: &DatabaseConnection, id: i32, step: &str) -> Result<(), DbErr> {
     let now = chrono::Utc::now();
-    db.execute(Statement::from_sql_and_values(
+    db.execute_raw(Statement::from_sql_and_values(
         DbBackend::Sqlite,
         "UPDATE node_ssh_enrollments SET step = $2, updated_at = $3, heartbeat_at = $3 \
          WHERE id = $1",
@@ -907,7 +907,7 @@ async fn write_step(db: &DatabaseConnection, id: i32, step: &str) -> Result<(), 
 
 async fn append_log(db: &DatabaseConnection, id: i32, lines: &str) -> Result<(), DbErr> {
     let now = chrono::Utc::now();
-    db.execute(Statement::from_sql_and_values(
+    db.execute_raw(Statement::from_sql_and_values(
         DbBackend::Sqlite,
         "UPDATE node_ssh_enrollments SET \
          log = CASE WHEN length(log || $2) > $3 THEN substr(log || $2, -$3) ELSE log || $2 END, \
@@ -921,7 +921,7 @@ async fn append_log(db: &DatabaseConnection, id: i32, lines: &str) -> Result<(),
 /// Tell other processes this enrollment is still running.
 async fn touch(db: &DatabaseConnection, id: i32) -> Result<(), DbErr> {
     let now = chrono::Utc::now();
-    db.execute(Statement::from_sql_and_values(
+    db.execute_raw(Statement::from_sql_and_values(
         DbBackend::Sqlite,
         "UPDATE node_ssh_enrollments SET heartbeat_at = $2 \
          WHERE id = $1 AND status = 'running'",
@@ -963,7 +963,7 @@ async fn finish(
         "failed"
     };
     let now = chrono::Utc::now();
-    db.execute(Statement::from_sql_and_values(
+    db.execute_raw(Statement::from_sql_and_values(
         DbBackend::Sqlite,
         "UPDATE node_ssh_enrollments SET status = $2, error = $3, agent_mode = $4, \
          node_id = COALESCE($5, node_id), step = CASE WHEN $2 = 'succeeded' THEN 'done' \
@@ -1419,7 +1419,7 @@ mod tests {
         let sql = |sql: &'static str, values: Vec<Value>| {
             let db = db.clone();
             async move {
-                db.execute(Statement::from_sql_and_values(
+                db.execute_raw(Statement::from_sql_and_values(
                     DbBackend::Postgres,
                     sql,
                     values,
@@ -1547,7 +1547,7 @@ mod tests {
         let node = |name: &'static str| {
             let db = db.clone();
             async move {
-                db.query_one(Statement::from_sql_and_values(
+                db.query_one_raw(Statement::from_sql_and_values(
                     DbBackend::Postgres,
                     "INSERT INTO nodes (name, token_hash, address, private_address) \
                      VALUES ($1, $2, 'https://10.201.0.9:3100', '10.201.0.9') RETURNING id",
@@ -1609,7 +1609,7 @@ mod tests {
         let age = |id: i32| {
             let db = db.clone();
             async move {
-                db.execute(Statement::from_sql_and_values(
+                db.execute_raw(Statement::from_sql_and_values(
                     DbBackend::Postgres,
                     "UPDATE node_ssh_enrollments \
                      SET heartbeat_at = NOW() - make_interval(secs => $2) WHERE id = $1",
@@ -1672,7 +1672,7 @@ mod tests {
 
         // A recovery that stopped after failing the row (or after revoking
         // the token) is finished by the next one, which changes nothing else.
-        db.execute(Statement::from_sql_and_values(
+        db.execute_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "UPDATE node_ssh_enrollments SET status = 'failed' WHERE id = $1",
             [running.0.into()],

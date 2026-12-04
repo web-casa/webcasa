@@ -154,7 +154,7 @@ impl WorkloadPlane {
     async fn stream_window(&self) -> Result<Window, PlaneError> {
         let row = match self
             .db
-            .query_one(Statement::from_string(
+            .query_one_raw(Statement::from_string(
                 DatabaseBackend::Sqlite,
                 "SELECT CAST(COALESCE((SELECT MAX(xid) + 1 FROM node_state_changes), 1) AS TEXT) AS watermark, \
                         CAST(COALESCE((SELECT MAX(xid) + 1 FROM node_state_changes), 1) AS TEXT) AS xmax, \
@@ -205,7 +205,7 @@ impl WorkloadPlane {
     async fn retention_horizon(&self, node_id: i32) -> Result<u64, PlaneError> {
         let row = match self
             .db
-            .query_one(Statement::from_string(
+            .query_one_raw(Statement::from_string(
                 DatabaseBackend::Sqlite,
                 "SELECT CAST(COALESCE((SELECT horizon FROM node_state_retention WHERE id = 1), \
                  0) AS TEXT) AS horizon"
@@ -256,7 +256,7 @@ impl WorkloadPlane {
         }
         let rows = self
             .db
-            .query_all(Statement::from_sql_and_values(
+            .query_all_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 "SELECT object_kind, object_id, CAST(xid AS TEXT) AS xid FROM ( \
                      SELECT object_kind, object_id, xid FROM node_state_changes \
@@ -505,7 +505,7 @@ impl WorkloadPlane {
         );
         let rows = self
             .db
-            .query_all(statement)
+            .query_all_raw(statement)
             .await
             .map_err(PlaneError::db("reading DNS name claims", "*"))?;
         let id_filter: Option<BTreeSet<i64>> = ids.map(|v| v.into_iter().collect());
@@ -582,7 +582,7 @@ impl WorkloadPlane {
             })?;
             let result = self
                 .db
-                .execute(Statement::from_sql_and_values(
+                .execute_raw(Statement::from_sql_and_values(
                     DatabaseBackend::Sqlite,
                     "INSERT INTO node_state_acks (node_id, object_kind, acked_xid, updated_at) \
                      VALUES ($1, $2, $3, $4) \
@@ -631,7 +631,7 @@ impl WorkloadPlane {
             let values: Vec<sea_orm::Value> = active_nodes.iter().copied().map(Into::into).collect();
             let res = self
                 .db
-                .query_one(Statement::from_sql_and_values(
+                .query_one_raw(Statement::from_sql_and_values(
                     DatabaseBackend::Sqlite,
                     format!(
                         "SELECT CAST(min(acked_xid) AS TEXT) AS cursor FROM node_state_acks \
@@ -664,7 +664,7 @@ impl WorkloadPlane {
                 .await
                 .map_err(PlaneError::db("starting a stream marker sweep", "*"))?;
             let doomed_rows = match txn
-                .query_all(Statement::from_sql_and_values(
+                .query_all_raw(Statement::from_sql_and_values(
                     DatabaseBackend::Sqlite,
                     "SELECT id, CAST(xid AS TEXT) AS xid FROM node_state_changes \
                      WHERE xid < $1 OR created_at < $2 \
@@ -702,7 +702,7 @@ impl WorkloadPlane {
                     .map(|i| format!("${i}"))
                     .collect();
                 let values: Vec<sea_orm::Value> = doomed_ids.into_iter().map(Into::into).collect();
-                txn.execute(Statement::from_sql_and_values(
+                txn.execute_raw(Statement::from_sql_and_values(
                     DatabaseBackend::Sqlite,
                     format!(
                         "DELETE FROM node_state_changes WHERE id IN ({})",
@@ -716,7 +716,7 @@ impl WorkloadPlane {
             deleted += count;
             let top_plus_one = top.map(|t| t.saturating_add(1)).unwrap_or(0);
             let horizon = min_ack.max(top_plus_one);
-            txn.execute(Statement::from_sql_and_values(
+            txn.execute_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 "UPDATE node_state_retention \
                  SET horizon = MAX(horizon, $1), swept_at = $2 \
@@ -753,7 +753,7 @@ impl WorkloadPlane {
         let now = Utc::now();
         let row = self
             .db
-            .query_one(Statement::from_sql_and_values(
+            .query_one_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 "SELECT min(created_at) AS oldest \
                  FROM node_state_changes WHERE xid >= $1",
@@ -832,7 +832,7 @@ mod tests {
     async fn seed<C: ConnectionTrait>(conn: &C, node_id: Option<i32>, name: &str) -> (i64, i64) {
         let spec = serde_json::to_value(job_spec("registry.example.test/app:1")).expect("spec");
         let workload = conn
-            .query_one(Statement::from_sql_and_values(
+            .query_one_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Postgres,
                 "INSERT INTO workloads (owner_kind, owner_id, name, spec) \
                  VALUES ('cron', 7, $1, $2) RETURNING id",
@@ -849,7 +849,7 @@ mod tests {
             "name": format!("t-cron-{workload}-a1"),
         });
         let instance = conn
-            .query_one(Statement::from_sql_and_values(
+            .query_one_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Postgres,
                 "INSERT INTO workload_instances (workload_id, revision, node_id, driver, handle) \
                  VALUES ($1, 1, $2, 'fake', $3) RETURNING id",
@@ -864,7 +864,7 @@ mod tests {
     }
 
     async fn exec<C: ConnectionTrait>(conn: &C, sql: &str, values: Vec<sea_orm::Value>) {
-        conn.execute(Statement::from_sql_and_values(
+        conn.execute_raw(Statement::from_sql_and_values(
             DatabaseBackend::Postgres,
             sql,
             values,
@@ -874,7 +874,7 @@ mod tests {
     }
 
     async fn count<C: ConnectionTrait>(conn: &C, sql: &str, values: Vec<sea_orm::Value>) -> i64 {
-        conn.query_one(Statement::from_sql_and_values(
+        conn.query_one_raw(Statement::from_sql_and_values(
             DatabaseBackend::Postgres,
             sql,
             values,
@@ -1150,7 +1150,7 @@ mod tests {
         let (_, kept) = seed(db.db.as_ref(), Some(15), "newer").await;
         let kept_xid: u64 = db
             .db
-            .query_one(Statement::from_sql_and_values(
+            .query_one_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Postgres,
                 "SELECT max(xid)::text AS xid FROM node_state_changes \
                  WHERE object_kind = 'instance' AND object_id = $1",
@@ -1221,7 +1221,7 @@ mod tests {
         .await;
         let id = db
             .db
-            .query_one(Statement::from_string(
+            .query_one_raw(Statement::from_string(
                 DatabaseBackend::Postgres,
                 "SELECT hashtextextended('app.example.test', 0) AS id".to_string(),
             ))
@@ -1258,7 +1258,7 @@ mod tests {
         let spec = serde_json::to_value(spec).expect("spec");
         let workload = db
             .db
-            .query_one(Statement::from_sql_and_values(
+            .query_one_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Postgres,
                 "INSERT INTO workloads (owner_kind, owner_id, name, spec) \
                  VALUES ('cron', 7, 'secretive', $1) RETURNING id",
@@ -1302,7 +1302,7 @@ mod tests {
         plane.ack_node_state(5, &ack("100")).await.expect("acked");
         let stored = db
             .db
-            .query_one(Statement::from_string(
+            .query_one_raw(Statement::from_string(
                 DatabaseBackend::Postgres,
                 "SELECT acked_xid::text AS c FROM node_state_acks \
                  WHERE node_id = 5 AND object_kind = 'instance'"

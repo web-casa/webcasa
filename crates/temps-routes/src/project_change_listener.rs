@@ -468,7 +468,7 @@ mod tests {
 
     #[tokio::test]
     async fn handle_change_with_unparsable_payload_does_not_reload() {
-        let db = Arc::new(sea_orm::DatabaseConnection::Disconnected);
+        let db = Arc::new(sea_orm::DatabaseConnection::default());
         let peer_table = CachedPeerTable::new(db);
         let health = ListenerHealth::default();
         let queue: Arc<dyn temps_core::JobQueue> =
@@ -487,7 +487,7 @@ mod tests {
 
     #[test]
     fn test_project_change_listener_new_has_no_task() {
-        let db = Arc::new(sea_orm::DatabaseConnection::Disconnected);
+        let db = Arc::new(sea_orm::DatabaseConnection::default());
         let peer_table = Arc::new(CachedPeerTable::new(db));
         let listener = ProjectChangeListener::new(
             "postgresql://fake:fake@localhost/fake".to_string(),
@@ -501,7 +501,7 @@ mod tests {
 
     #[test]
     fn test_project_change_listener_shutdown_without_start_is_safe() {
-        let db = Arc::new(sea_orm::DatabaseConnection::Disconnected);
+        let db = Arc::new(sea_orm::DatabaseConnection::default());
         let peer_table = Arc::new(CachedPeerTable::new(db));
         let listener = ProjectChangeListener::new(
             "postgresql://fake:fake@localhost/fake".to_string(),
@@ -518,7 +518,7 @@ mod tests {
 
     #[test]
     fn test_project_change_listener_drop_without_start_is_safe() {
-        let db = Arc::new(sea_orm::DatabaseConnection::Disconnected);
+        let db = Arc::new(sea_orm::DatabaseConnection::default());
         let peer_table = Arc::new(CachedPeerTable::new(db));
         let listener = ProjectChangeListener::new(
             "postgresql://fake:fake@localhost/fake".to_string(),

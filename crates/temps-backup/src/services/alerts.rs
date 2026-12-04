@@ -97,7 +97,7 @@ RETURNING id
 "#;
 
     let open_overdue_rows = db
-        .query_all(Statement::from_sql_and_values(
+        .query_all_raw(Statement::from_sql_and_values(
             DatabaseBackend::Sqlite,
             sql_open_overdue,
             vec![now.into(), one_hour_ago.into(), six_hours_ago.into()],
@@ -136,7 +136,7 @@ RETURNING id
 "#;
 
     let open_stalled_rows = db
-        .query_all(Statement::from_sql_and_values(
+        .query_all_raw(Statement::from_sql_and_values(
             DatabaseBackend::Sqlite,
             sql_open_stalled,
             vec![now.into(), one_hour_ago.into()],
@@ -173,7 +173,7 @@ RETURNING id
 "#;
 
     let resolve_overdue_rows = db
-        .query_all(Statement::from_sql_and_values(
+        .query_all_raw(Statement::from_sql_and_values(
             DatabaseBackend::Sqlite,
             sql_resolve_overdue,
             vec![now.into(), one_hour_ago.into()],
@@ -206,7 +206,7 @@ RETURNING id
 "#;
 
     let resolve_stalled_rows = db
-        .query_all(Statement::from_sql_and_values(
+        .query_all_raw(Statement::from_sql_and_values(
             DatabaseBackend::Sqlite,
             sql_resolve_stalled,
             vec![now.into()],

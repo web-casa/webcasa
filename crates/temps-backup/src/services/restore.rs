@@ -4178,7 +4178,7 @@ async fn persist_terminal_state(
     let mut delay = retry.base_delay;
     let mut attempt = 1;
     loop {
-        match db.query_one(statement.clone()).await {
+        match db.query_one_raw(statement.clone()).await {
             Ok(None) => return Ok(TerminalDisposition::AlreadySettled),
             Ok(Some(row)) => {
                 let status: String = row.try_get("", "status")?;

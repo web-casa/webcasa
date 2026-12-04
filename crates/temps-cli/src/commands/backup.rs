@@ -873,7 +873,7 @@ impl BackupCommand {
                     error
                 )
             })?;
-        db.query_one(Statement::from_string(
+        db.query_one_raw(Statement::from_string(
             DatabaseBackend::Postgres,
             "SELECT 1".to_string(),
         ))
@@ -882,7 +882,7 @@ impl BackupCommand {
             anyhow::anyhow!("Target control-plane database is not reachable: {}", error)
         })?;
         let timescale = db
-            .query_one(Statement::from_string(
+            .query_one_raw(Statement::from_string(
                 DatabaseBackend::Postgres,
                 "SELECT extversion FROM pg_extension WHERE extname = 'timescaledb'".to_string(),
             ))
@@ -1326,7 +1326,7 @@ impl BackupCommand {
                 )
             })?;
         let major: i32 = db
-            .query_one(Statement::from_string(
+            .query_one_raw(Statement::from_string(
                 DatabaseBackend::Postgres,
                 "SELECT current_setting('server_version_num')::int / 10000 AS major".to_string(),
             ))

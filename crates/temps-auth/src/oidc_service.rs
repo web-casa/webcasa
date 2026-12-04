@@ -564,7 +564,7 @@ impl OidcService {
         // Parameterised via $1 — no injection surface even though
         // the input is an i32.
         let result = conn
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Postgres,
                 "DELETE FROM sessions WHERE user_id IN \
                  (SELECT id FROM users WHERE oidc_provider_id = $1 AND deleted_at IS NULL) \
@@ -726,7 +726,7 @@ impl OidcService {
             return Ok(());
         }
 
-        txn.execute(Statement::from_sql_and_values(
+        txn.execute_raw(Statement::from_sql_and_values(
             DatabaseBackend::Postgres,
             // The column holds the token's digest, never the token (see
             // `auth_service::stored_session_token`).

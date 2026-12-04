@@ -939,7 +939,7 @@ async fn linked_environment_resolving_to<C: ConnectionTrait>(
     database: &str,
 ) -> Result<Option<String>, sea_orm::DbErr> {
     let row = db
-        .query_one(sea_orm::Statement::from_sql_and_values(
+        .query_one_raw(sea_orm::Statement::from_sql_and_values(
             sea_orm::DatabaseBackend::Postgres,
             "SELECT p.slug AS project_slug, e.slug AS environment_slug \
              FROM project_services ps \

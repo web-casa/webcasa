@@ -162,7 +162,7 @@ pub async fn import_host_credentials(
     Ok(())
 }
 async fn eligible_owner<C: ConnectionTrait>(db: &C) -> Result<Option<i32>, HostImportError> {
-    let row = db.query_one(Statement::from_string(DbBackend::Postgres,
+    let row = db.query_one_raw(Statement::from_string(DbBackend::Postgres,
         "SELECT u.id FROM users u WHERE u.id <> 0 AND u.deleted_at IS NULL AND (SELECT COUNT(*) FROM users WHERE id <> 0) = 1 AND EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = u.id AND r.name = 'admin')".to_owned())).await.map_err(|e| database("find eligible owner", e))?;
     row.map(|row| {
         row.try_get("", "id")
@@ -175,7 +175,7 @@ async fn already_imported<C: ConnectionTrait>(
     provider: Provider,
 ) -> Result<bool, HostImportError> {
     Ok(db
-        .query_one(Statement::from_sql_and_values(
+        .query_one_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT provider FROM host_git_imports WHERE provider = $1",
             [provider.name().into()],
@@ -277,7 +277,7 @@ async fn persist_import(
     base: String,
     api: String,
 ) -> Result<Option<i32>, HostImportError> {
-    let existing = txn.query_one(Statement::from_sql_and_values(DbBackend::Postgres,
+    let existing = txn.query_one_raw(Statement::from_sql_and_values(DbBackend::Postgres,
         "SELECT c.id FROM git_provider_connections c JOIN git_providers p ON p.id = c.provider_id WHERE c.user_id = $1 AND c.account_name = $2 AND p.provider_type = $3 AND p.base_url = $4",
         vec![owner.into(), username.clone().into(), provider.name().into(), base.clone().into()])).await.map_err(|e| database("find existing connection", e))?;
     let mut connection_id = None;
@@ -320,7 +320,7 @@ async fn persist_import(
         .map_err(|e| database("insert connection", e))?;
         connection_id = Some(connection.id);
     }
-    txn.execute(Statement::from_sql_and_values(
+    txn.execute_raw(Statement::from_sql_and_values(
         DbBackend::Postgres,
         "INSERT INTO host_git_imports (provider, user_id) VALUES ($1, $2)",
         vec![provider.name().into(), owner.into()],

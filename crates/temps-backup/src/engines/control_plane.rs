@@ -847,7 +847,7 @@ mod tests {
         // Every foreign key from a kept table into an excluded table is a
         // dump that cannot be restored; there must be none left.
         let rows = db
-            .query_all(Statement::from_string(
+            .query_all_raw(Statement::from_string(
                 sea_orm::DatabaseBackend::Postgres,
                 "SELECT c.conname, child.relname AS child, parent.relname AS parent \
                  FROM pg_constraint c \

@@ -340,7 +340,7 @@ async fn deleted_projects<C: ConnectionTrait>(
 ) -> Result<Vec<DeletedProject>, OrphanSweepError> {
     let read_error = |source| OrphanSweepError::DeletedProjects { source };
     let rows = db
-        .query_all(Statement::from_sql_and_values(
+        .query_all_raw(Statement::from_sql_and_values(
             DatabaseBackend::Sqlite,
             "SELECT project_id, deleted_at FROM deleted_project_images \
              ORDER BY checked_at IS NOT NULL, checked_at ASC, project_id LIMIT $1",
@@ -373,7 +373,7 @@ async fn existing_project_ids<C: ConnectionTrait>(
     let values: Vec<sea_orm::Value> = project_ids.iter().copied().map(Into::into).collect();
     let placeholders: Vec<String> = (1..=values.len()).map(|i| format!("${i}")).collect();
     let rows = db
-        .query_all(Statement::from_sql_and_values(
+        .query_all_raw(Statement::from_sql_and_values(
             DatabaseBackend::Sqlite,
             format!("SELECT id FROM projects WHERE id IN ({})", placeholders.join(", ")),
             values,
@@ -398,7 +398,7 @@ async fn settle_records<C: ConnectionTrait>(
     let now = chrono::Utc::now();
     for record in retire {
         if let Err(error) = db
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 "DELETE FROM deleted_project_images WHERE project_id = $1 AND deleted_at = $2",
                 [record.project_id.into(), record.deleted_at.into()],
@@ -415,7 +415,7 @@ async fn settle_records<C: ConnectionTrait>(
     }
     for record in touch {
         if let Err(error) = db
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 "UPDATE deleted_project_images SET checked_at = $1 WHERE project_id = $2 AND deleted_at = $3",
                 [now.into(), record.project_id.into(), record.deleted_at.into()],

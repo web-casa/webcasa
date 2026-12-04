@@ -2188,7 +2188,7 @@ mod tests {
         assert_eq!(running.total, 2);
         assert_eq!(running.running_count, 2);
         // Resuming a reviewed run moves it back into the running feed.
-        db.execute(Statement::from_sql_and_values(
+        db.execute_raw(Statement::from_sql_and_values(
             DatabaseBackend::Postgres,
             "UPDATE agent_runs SET status = 'fixing' WHERE project_id = $1 AND status = 'analyzed'",
             vec![project.id.into()],

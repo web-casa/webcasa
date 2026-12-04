@@ -234,8 +234,8 @@ mod tests {
         let encryption =
             Arc::new(EncryptionService::new("12345678901234567890123456789012").unwrap());
         let encrypted = encryption.encrypt_string(&config.to_string()).unwrap();
-        let service_id:i32=conn.query_one(Statement::from_sql_and_values(DbBackend::Postgres,"INSERT INTO external_services(name,service_type,status,config,created_at,updated_at) VALUES('journal-transport','postgres','running',$1,now(),now()) RETURNING id",vec![encrypted.into()])).await.unwrap().unwrap().try_get("","id").unwrap();
-        let project_id:i32=conn.query_one(Statement::from_string(DbBackend::Postgres,"INSERT INTO projects(name,repo_name,repo_owner,directory,main_branch,preset,slug,created_at,updated_at) VALUES('Journal transport','','','.','main','dockerfile','journal-transport',now(),now()) RETURNING id".to_string())).await.unwrap().unwrap().try_get("","id").unwrap();
+        let service_id:i32=conn.query_one_raw(Statement::from_sql_and_values(DbBackend::Postgres,"INSERT INTO external_services(name,service_type,status,config,created_at,updated_at) VALUES('journal-transport','postgres','running',$1,now(),now()) RETURNING id",vec![encrypted.into()])).await.unwrap().unwrap().try_get("","id").unwrap();
+        let project_id:i32=conn.query_one_raw(Statement::from_string(DbBackend::Postgres,"INSERT INTO projects(name,repo_name,repo_owner,directory,main_branch,preset,slug,created_at,updated_at) VALUES('Journal transport','','','.','main','dockerfile','journal-transport',now(),now()) RETURNING id".to_string())).await.unwrap().unwrap().try_get("","id").unwrap();
         let manager = Arc::new(ExternalServiceManager::new_with_handle(
             conn.clone(),
             encryption,
@@ -253,7 +253,7 @@ mod tests {
             .unwrap_err()
             .to_string()
             .contains("not linked"));
-        conn.execute(Statement::from_sql_and_values(
+        conn.execute_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "INSERT INTO project_services(project_id,service_id,created_at,updated_at) VALUES($1,$2,now(),now())",
             vec![project_id.into(), service_id.into()],
@@ -328,7 +328,7 @@ mod tests {
             .put_first(scope, "1:1:1:completed", None, &"x".repeat(MAX_RECORD + 1))
             .await
             .is_err());
-        conn.execute(Statement::from_sql_and_values(
+        conn.execute_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "DELETE FROM project_services WHERE project_id=$1 AND service_id=$2",
             vec![project_id.into(), service_id.into()],

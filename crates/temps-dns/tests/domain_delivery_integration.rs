@@ -279,14 +279,14 @@ fn foreign_record(content: DnsRecordContent) -> DnsRecord {
 }
 
 async fn insert_project(db: &DatabaseConnection, slug: &str) -> i32 {
-    db.execute(Statement::from_sql_and_values(
+    db.execute_raw(Statement::from_sql_and_values(
         DatabaseBackend::Postgres,
         "INSERT INTO projects (name, repo_name, repo_owner, directory, main_branch, preset, created_at, updated_at, slug) VALUES ($1, 'repo', 'owner', '.', 'main', 'nodejs', now(), now(), $1) RETURNING id",
         [slug.into()],
     ))
     .await
     .expect("insert project");
-    db.query_one(Statement::from_sql_and_values(
+    db.query_one_raw(Statement::from_sql_and_values(
         DatabaseBackend::Postgres,
         "SELECT id FROM projects WHERE slug = $1",
         [slug.into()],
@@ -299,14 +299,14 @@ async fn insert_project(db: &DatabaseConnection, slug: &str) -> i32 {
 }
 
 async fn insert_environment(db: &DatabaseConnection, project_id: i32, slug: &str) -> i32 {
-    db.execute(Statement::from_sql_and_values(
+    db.execute_raw(Statement::from_sql_and_values(
         DatabaseBackend::Postgres,
         "INSERT INTO environments (name, slug, subdomain, host, upstreams, created_at, updated_at, project_id) VALUES ($1, $1, $1, $2, '[]', now(), now(), $3)",
         [slug.into(), format!("{slug}.example.test").into(), project_id.into()],
     ))
     .await
     .expect("insert environment");
-    db.query_one(Statement::from_sql_and_values(
+    db.query_one_raw(Statement::from_sql_and_values(
         DatabaseBackend::Postgres,
         "SELECT id FROM environments WHERE project_id = $1 AND slug = $2",
         [project_id.into(), slug.into()],
@@ -319,14 +319,14 @@ async fn insert_environment(db: &DatabaseConnection, project_id: i32, slug: &str
 }
 
 async fn insert_user(db: &DatabaseConnection, email: &str) -> i32 {
-    db.execute(Statement::from_sql_and_values(
+    db.execute_raw(Statement::from_sql_and_values(
         DatabaseBackend::Postgres,
         "INSERT INTO users (name, email, created_at, updated_at) VALUES ('Delivery Tester', $1, now(), now())",
         [email.into()],
     ))
     .await
     .expect("insert user");
-    db.query_one(Statement::from_sql_and_values(
+    db.query_one_raw(Statement::from_sql_and_values(
         DatabaseBackend::Postgres,
         "SELECT id FROM users WHERE email = $1",
         [email.into()],
@@ -339,7 +339,7 @@ async fn insert_user(db: &DatabaseConnection, email: &str) -> i32 {
 }
 
 async fn insert_managed_provider(db: &DatabaseConnection, zone: &str) -> i32 {
-    db.execute(Statement::from_sql_and_values(
+    db.execute_raw(Statement::from_sql_and_values(
         DatabaseBackend::Postgres,
         "INSERT INTO dns_providers (name, provider_type, credentials, is_active, created_at, updated_at) VALUES ($1, 'manual', '{}', true, now(), now())",
         [format!("provider-{zone}").into()],
@@ -347,7 +347,7 @@ async fn insert_managed_provider(db: &DatabaseConnection, zone: &str) -> i32 {
     .await
     .expect("insert DNS provider");
     let provider_id: i32 = db
-        .query_one(Statement::from_sql_and_values(
+        .query_one_raw(Statement::from_sql_and_values(
             DatabaseBackend::Postgres,
             "SELECT id FROM dns_providers WHERE name = $1",
             [format!("provider-{zone}").into()],
@@ -357,7 +357,7 @@ async fn insert_managed_provider(db: &DatabaseConnection, zone: &str) -> i32 {
         .expect("provider row")
         .try_get("", "id")
         .expect("provider id");
-    db.execute(Statement::from_sql_and_values(
+    db.execute_raw(Statement::from_sql_and_values(
         DatabaseBackend::Postgres,
         "INSERT INTO dns_managed_domains (provider_id, domain, auto_manage, proxied_by_default, verified, generated_hostname_mode, sync_generated_records, created_at, updated_at) VALUES ($1, $2, true, false, true, 'standard', false, now(), now())",
         [provider_id.into(), zone.into()],
@@ -504,7 +504,7 @@ async fn insert_custom_domain(
     environment_id: i32,
     hostname: &str,
 ) -> i32 {
-    db.query_one(Statement::from_sql_and_values(
+    db.query_one_raw(Statement::from_sql_and_values(
         DatabaseBackend::Postgres,
         "INSERT INTO project_custom_domains (project_id, environment_id, domain, status, created_at, updated_at) VALUES ($1, $2, $3, 'pending', now(), now()) RETURNING id",
         [project_id.into(), environment_id.into(), hostname.into()],
@@ -528,7 +528,7 @@ fn preview_request(environment_id: i32, provider_id: i32) -> PreviewDomainDelive
 }
 
 async fn scalar_i64(db: &DatabaseConnection, sql: &str) -> i64 {
-    db.query_one(Statement::from_string(DatabaseBackend::Postgres, sql))
+    db.query_one_raw(Statement::from_string(DatabaseBackend::Postgres, sql))
         .await
         .expect("count query")
         .expect("count row")
@@ -551,7 +551,7 @@ async fn test_domain_delivery_migration_fresh_schema_enforces_constraints() {
         "domain_delivery_previews",
     ] {
         let row = db
-            .query_one(Statement::from_sql_and_values(
+            .query_one_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Postgres,
                 "SELECT to_regclass($1)::text AS table_name",
                 [table.into()],
@@ -575,7 +575,7 @@ async fn test_domain_delivery_migration_fresh_schema_enforces_constraints() {
         "idx_domain_delivery_previews_expires_at",
     ] {
         let row = db
-            .query_one(Statement::from_sql_and_values(
+            .query_one_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Postgres,
                 "SELECT to_regclass($1)::text AS index_name",
                 [index.into()],
@@ -987,7 +987,7 @@ async fn test_apply_direct_delivery_persists_route_binding_and_provider_write() 
     );
 
     assert!(
-        db.execute(Statement::from_sql_and_values(
+        db.execute_raw(Statement::from_sql_and_values(
             DatabaseBackend::Postgres,
             "DELETE FROM environments WHERE id = $1",
             [environment_id.into()],
@@ -997,7 +997,7 @@ async fn test_apply_direct_delivery_persists_route_binding_and_provider_write() 
         "the binding FK must block deleting its environment before DNS cleanup"
     );
     assert!(
-        db.execute(Statement::from_sql_and_values(
+        db.execute_raw(Statement::from_sql_and_values(
             DatabaseBackend::Postgres,
             "DELETE FROM projects WHERE id = $1",
             [project_id.into()],
@@ -1023,14 +1023,14 @@ async fn test_apply_direct_delivery_persists_route_binding_and_provider_write() 
         fake.state.lock().await.record.is_none(),
         "delivery cleanup must remove the provider record"
     );
-    db.execute(Statement::from_sql_and_values(
+    db.execute_raw(Statement::from_sql_and_values(
         DatabaseBackend::Postgres,
         "DELETE FROM environments WHERE id = $1",
         [environment_id.into()],
     ))
     .await
     .expect("environment deletion is allowed after delivery cleanup");
-    db.execute(Statement::from_sql_and_values(
+    db.execute_raw(Statement::from_sql_and_values(
         DatabaseBackend::Postgres,
         "DELETE FROM projects WHERE id = $1",
         [project_id.into()],
@@ -1189,7 +1189,7 @@ async fn test_delete_binding_refuses_same_hostname_apply_provider_mutation() {
     };
     entered.await;
     let binding_id: i32 = db
-        .query_one(Statement::from_string(
+        .query_one_raw(Statement::from_string(
             DatabaseBackend::Postgres,
             "SELECT id FROM domain_delivery_bindings WHERE hostname = 'app.example.test'"
                 .to_string(),
@@ -1345,7 +1345,7 @@ async fn test_apply_takes_provider_record_lock_before_rechecking_live_state() {
         .await
         .expect("begin lock holder");
     holder
-        .execute(Statement::from_string(
+        .execute_raw(Statement::from_string(
             DatabaseBackend::Postgres,
             "SELECT pg_advisory_xact_lock(hashtext('managed-dns:example.test:app'))".to_string(),
         ))
@@ -1921,7 +1921,7 @@ async fn test_managed_cleanup_reaches_the_bindings_provider_after_zone_is_unveri
         .encrypt_string("{}")
         .expect("encrypt provider credentials");
     let provider_id: i32 = db
-        .query_one(Statement::from_sql_and_values(
+        .query_one_raw(Statement::from_sql_and_values(
             DatabaseBackend::Postgres,
             "INSERT INTO dns_providers (name, provider_type, credentials, is_active, created_at, updated_at) VALUES ('cleanup-provider', 'manual', $1, true, now(), now()) RETURNING id",
             [credentials.into()],
@@ -1931,7 +1931,7 @@ async fn test_managed_cleanup_reaches_the_bindings_provider_after_zone_is_unveri
         .expect("provider row")
         .try_get("", "id")
         .expect("provider id");
-    db.execute(Statement::from_sql_and_values(
+    db.execute_raw(Statement::from_sql_and_values(
         DatabaseBackend::Postgres,
         "INSERT INTO dns_managed_domains (provider_id, domain, auto_manage, proxied_by_default, verified, generated_hostname_mode, sync_generated_records, created_at, updated_at) VALUES ($1, 'example.test', false, false, false, 'standard', false, now(), now())",
         [provider_id.into()],
@@ -2089,7 +2089,7 @@ async fn test_binding_reservation_waits_for_a_zone_change_holding_the_zone_row()
         .await
         .expect("begin zone change");
     let holder_pid: i32 = holder
-        .query_one(Statement::from_string(
+        .query_one_raw(Statement::from_string(
             DatabaseBackend::Postgres,
             "SELECT pg_backend_pid() AS pid".to_string(),
         ))
@@ -2099,7 +2099,7 @@ async fn test_binding_reservation_waits_for_a_zone_change_holding_the_zone_row()
         .try_get("", "pid")
         .expect("pid value");
     holder
-        .execute(Statement::from_string(
+        .execute_raw(Statement::from_string(
             DatabaseBackend::Postgres,
             format!(
                 "SELECT id FROM dns_managed_domains WHERE provider_id = {provider_id} FOR UPDATE"
@@ -2121,7 +2121,7 @@ async fn test_binding_reservation_waits_for_a_zone_change_holding_the_zone_row()
     let deadline = std::time::Instant::now() + Duration::from_secs(20);
     loop {
         let blocked: i64 = db
-            .query_one(Statement::from_sql_and_values(
+            .query_one_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Postgres,
                 "SELECT count(*) AS count FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))",
                 [holder_pid.into()],
@@ -2145,7 +2145,7 @@ async fn test_binding_reservation_waits_for_a_zone_change_holding_the_zone_row()
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     holder
-        .execute(Statement::from_string(
+        .execute_raw(Statement::from_string(
             DatabaseBackend::Postgres,
             format!("UPDATE dns_managed_domains SET auto_manage = false WHERE provider_id = {provider_id}"),
         ))
@@ -2267,7 +2267,7 @@ async fn apply_behind_concurrent_change(
         .await
         .expect("begin the concurrent change");
     let holder_pid: i32 = holder
-        .query_one(Statement::from_string(
+        .query_one_raw(Statement::from_string(
             DatabaseBackend::Postgres,
             "SELECT pg_backend_pid() AS pid".to_string(),
         ))
@@ -2277,7 +2277,7 @@ async fn apply_behind_concurrent_change(
         .try_get("", "pid")
         .expect("pid value");
     holder
-        .execute(Statement::from_string(DatabaseBackend::Postgres, lock_sql))
+        .execute_raw(Statement::from_string(DatabaseBackend::Postgres, lock_sql))
         .await
         .expect("lock the row");
 
@@ -2293,7 +2293,7 @@ async fn apply_behind_concurrent_change(
     let deadline = std::time::Instant::now() + Duration::from_secs(20);
     loop {
         let blocked: i64 = db
-            .query_one(Statement::from_sql_and_values(
+            .query_one_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Postgres,
                 "SELECT count(*) AS count FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))",
                 [holder_pid.into()],
@@ -2317,7 +2317,7 @@ async fn apply_behind_concurrent_change(
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     holder
-        .execute(Statement::from_string(
+        .execute_raw(Statement::from_string(
             DatabaseBackend::Postgres,
             change_sql,
         ))

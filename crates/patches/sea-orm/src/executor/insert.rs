@@ -1,14 +1,19 @@
+use super::ReturningSelector;
 use crate::{
-    error::*, ActiveModelTrait, ColumnTrait, ConnectionTrait, DbBackend, EntityTrait, Insert,
-    IntoActiveModel, Iterable, PrimaryKeyToColumn, PrimaryKeyTrait, SelectModel, SelectorRaw,
-    TryFromU64, TryInsert,
+    ActiveModelTrait, ColumnTrait, ConnectionTrait, DbBackend, EntityTrait, Insert, InsertMany,
+    IntoActiveModel, Iterable, PrimaryKeyToColumn, PrimaryKeyTrait, SelectModel, TryFromU64,
+    TryInsert, error::*,
 };
-use sea_query::{FromValueTuple, Iden, InsertStatement, Query, ValueTuple};
-use std::{future::Future, marker::PhantomData};
+use sea_query::{FromValueTuple, Iden, InsertStatement, Query, ReturningClause, ValueTuple};
+use std::marker::PhantomData;
 
 type PrimaryKey<A> = <<A as ActiveModelTrait>::Entity as EntityTrait>::PrimaryKey;
 
-/// Defines a structure to perform INSERT operations in an ActiveModel
+/// Lower-level executor that runs a raw `sea_query` [`InsertStatement`].
+/// Most code shouldn't need it directly — prefer
+/// [`EntityTrait::insert`](crate::EntityTrait::insert) /
+/// [`insert_many`](crate::EntityTrait::insert_many), which return
+/// strongly-typed builders.
 #[derive(Debug)]
 pub struct Inserter<A>
 where
@@ -19,25 +24,73 @@ where
     model: PhantomData<A>,
 }
 
-/// The result of an INSERT operation on an ActiveModel
+/// Result of inserting a single ActiveModel: the primary key the database
+/// assigned (or the one already on the ActiveModel if it had been `Set`).
 #[derive(Debug)]
+#[non_exhaustive]
 pub struct InsertResult<A>
 where
     A: ActiveModelTrait,
 {
-    /// The id performed when AUTOINCREMENT was performed on the PrimaryKey
+    /// Primary key of the inserted row.
     pub last_insert_id: <PrimaryKey<A> as PrimaryKeyTrait>::ValueType,
 }
 
-/// The types of results for an INSERT operation
+/// Result of inserting many ActiveModels: the primary key of the last row
+/// inserted, or `None` if the iterator was empty.
+#[derive(Debug)]
+#[non_exhaustive]
+pub struct InsertManyResult<A>
+where
+    A: ActiveModelTrait,
+{
+    /// Primary key of the last inserted row, if any.
+    pub last_insert_id: Option<<PrimaryKey<A> as PrimaryKeyTrait>::ValueType>,
+}
+
+/// The result of executing a [`crate::TryInsert`].
+///
+/// This enum represents no‑op inserts (e.g. conflict `DO NOTHING`) without treating
+/// them as errors.
 #[derive(Debug)]
 pub enum TryInsertResult<T> {
-    /// The INSERT statement did not have any value to insert
+    /// There was nothing to insert, so no SQL was executed.
+    ///
+    /// This typically happens when creating a [`crate::TryInsert`] from an empty iterator or None.
     Empty,
-    /// The INSERT operation did not insert any valid value
+    /// The statement was executed, but SeaORM could not get the inserted row / insert id.
+    ///
+    /// This is commonly caused by `ON CONFLICT ... DO NOTHING` (Postgres / SQLite) or the MySQL
+    /// polyfill (`ON DUPLICATE KEY UPDATE pk = pk`).
+    ///
+    /// Note that this variant maps from `DbErr::RecordNotInserted`, so it can also represent other
+    /// situations where the backend/driver reports no inserted row (e.g. an empty `RETURNING`
+    /// result set or a "no-op" update in MySQL where `last_insert_id` is reported as `0`). In rare
+    /// cases, this can be a false negative where a row was inserted but the backend did not report
+    /// it.
     Conflicted,
     /// Successfully inserted
     Inserted(T),
+}
+
+impl<A> TryInsertResult<InsertResult<A>>
+where
+    A: ActiveModelTrait,
+{
+    /// Extract the last inserted id.
+    ///
+    /// - [`TryInsertResult::Empty`] => `Ok(None)`
+    /// - [`TryInsertResult::Inserted`] => `Ok(Some(last_insert_id))`
+    /// - [`TryInsertResult::Conflicted`] => `Err(DbErr::RecordNotInserted)`
+    pub fn last_insert_id(
+        self,
+    ) -> Result<Option<<PrimaryKey<A> as PrimaryKeyTrait>::ValueType>, DbErr> {
+        match self {
+            Self::Empty => Ok(None),
+            Self::Inserted(v) => Ok(Some(v.last_insert_id)),
+            Self::Conflicted => Err(DbErr::RecordNotInserted),
+        }
+    }
 }
 
 impl<A> TryInsert<A>
@@ -45,13 +98,11 @@ where
     A: ActiveModelTrait,
 {
     /// Execute an insert operation
-    #[allow(unused_mut)]
-    pub async fn exec<'a, C>(self, db: &'a C) -> Result<TryInsertResult<InsertResult<A>>, DbErr>
+    pub async fn exec<C>(self, db: &C) -> Result<TryInsertResult<InsertResult<A>>, DbErr>
     where
         C: ConnectionTrait,
-        A: 'a,
     {
-        if self.insert_struct.columns.is_empty() {
+        if self.empty {
             return Ok(TryInsertResult::Empty);
         }
         let res = self.insert_struct.exec(db).await;
@@ -64,16 +115,11 @@ where
 
     /// Execute an insert operation without returning (don't use `RETURNING` syntax)
     /// Number of rows affected is returned
-    pub async fn exec_without_returning<'a, C>(
-        self,
-        db: &'a C,
-    ) -> Result<TryInsertResult<u64>, DbErr>
+    pub async fn exec_without_returning<C>(self, db: &C) -> Result<TryInsertResult<u64>, DbErr>
     where
-        <A::Entity as EntityTrait>::Model: IntoActiveModel<A>,
         C: ConnectionTrait,
-        A: 'a,
     {
-        if self.insert_struct.columns.is_empty() {
+        if self.empty {
             return Ok(TryInsertResult::Empty);
         }
         let res = self.insert_struct.exec_without_returning(db).await;
@@ -85,16 +131,15 @@ where
     }
 
     /// Execute an insert operation and return the inserted model (use `RETURNING` syntax if supported)
-    pub async fn exec_with_returning<'a, C>(
+    pub async fn exec_with_returning<C>(
         self,
-        db: &'a C,
+        db: &C,
     ) -> Result<TryInsertResult<<A::Entity as EntityTrait>::Model>, DbErr>
     where
         <A::Entity as EntityTrait>::Model: IntoActiveModel<A>,
         C: ConnectionTrait,
-        A: 'a,
     {
-        if self.insert_struct.columns.is_empty() {
+        if self.empty {
             return Ok(TryInsertResult::Empty);
         }
         let res = self.insert_struct.exec_with_returning(db).await;
@@ -106,20 +151,15 @@ where
     }
 
     /// Execute an insert operation and return primary keys of inserted models
-    ///
-    /// # Panics
-    ///
-    /// Panics if the database backend does not support `INSERT RETURNING`.
-    pub async fn exec_with_returning_keys<'a, C>(
+    pub async fn exec_with_returning_keys<C>(
         self,
-        db: &'a C,
+        db: &C,
     ) -> Result<TryInsertResult<Vec<<PrimaryKey<A> as PrimaryKeyTrait>::ValueType>>, DbErr>
     where
         <A::Entity as EntityTrait>::Model: IntoActiveModel<A>,
         C: ConnectionTrait,
-        A: 'a,
     {
-        if self.insert_struct.columns.is_empty() {
+        if self.empty {
             return Ok(TryInsertResult::Empty);
         }
 
@@ -132,20 +172,15 @@ where
     }
 
     /// Execute an insert operation and return all inserted models
-    ///
-    /// # Panics
-    ///
-    /// Panics if the database backend does not support `INSERT RETURNING`.
-    pub async fn exec_with_returning_many<'a, C>(
+    pub async fn exec_with_returning_many<C>(
         self,
-        db: &'a C,
+        db: &C,
     ) -> Result<TryInsertResult<Vec<<A::Entity as EntityTrait>::Model>>, DbErr>
     where
         <A::Entity as EntityTrait>::Model: IntoActiveModel<A>,
         C: ConnectionTrait,
-        A: 'a,
     {
-        if self.insert_struct.columns.is_empty() {
+        if self.empty {
             return Ok(TryInsertResult::Empty);
         }
 
@@ -163,8 +198,7 @@ where
     A: ActiveModelTrait,
 {
     /// Execute an insert operation
-    #[allow(unused_mut)]
-    pub fn exec<'a, C>(self, db: &'a C) -> impl Future<Output = Result<InsertResult<A>, DbErr>> + 'a
+    pub async fn exec<'a, C>(self, db: &'a C) -> Result<InsertResult<A>, DbErr>
     where
         C: ConnectionTrait,
         A: 'a,
@@ -172,79 +206,158 @@ where
         // so that self is dropped before entering await
         let mut query = self.query;
         if db.support_returning() {
-            let db_backend = db.get_database_backend();
-            let returning =
-                Query::returning().exprs(<A::Entity as EntityTrait>::PrimaryKey::iter().map(|c| {
-                    c.into_column()
-                        .select_as(c.into_column().into_returning_expr(db_backend))
-                }));
-            query.returning(returning);
+            query.returning(returning_pk::<A>(db.get_database_backend()));
         }
-        Inserter::<A>::new(self.primary_key, query).exec(db)
+        Inserter::<A>::new(self.primary_key, query).exec(db).await
     }
 
     /// Execute an insert operation without returning (don't use `RETURNING` syntax)
     /// Number of rows affected is returned
-    pub fn exec_without_returning<'a, C>(
-        self,
-        db: &'a C,
-    ) -> impl Future<Output = Result<u64, DbErr>> + 'a
+    pub async fn exec_without_returning<'a, C>(self, db: &'a C) -> Result<u64, DbErr>
     where
-        <A::Entity as EntityTrait>::Model: IntoActiveModel<A>,
         C: ConnectionTrait,
         A: 'a,
     {
-        Inserter::<A>::new(self.primary_key, self.query).exec_without_returning(db)
+        Inserter::<A>::new(self.primary_key, self.query)
+            .exec_without_returning(db)
+            .await
     }
 
-    /// Execute an insert operation and return the inserted model (use `RETURNING` syntax if supported)
+    /// Execute an insert operation and return the inserted model (uses
+    /// `RETURNING` if the backend supports it).
     ///
-    /// + To get back all inserted models, use [`exec_with_returning_many`].
-    /// + To get back all inserted primary keys, use [`exec_with_returning_keys`].
-    pub fn exec_with_returning<'a, C>(
+    /// + To get back all inserted models, use [`InsertMany::exec_with_returning_many`].
+    /// + To get back all inserted primary keys, use [`InsertMany::exec_with_returning_keys`].
+    pub async fn exec_with_returning<'a, C>(
         self,
         db: &'a C,
-    ) -> impl Future<Output = Result<<A::Entity as EntityTrait>::Model, DbErr>> + 'a
+    ) -> Result<<A::Entity as EntityTrait>::Model, DbErr>
     where
         <A::Entity as EntityTrait>::Model: IntoActiveModel<A>,
         C: ConnectionTrait,
         A: 'a,
     {
-        Inserter::<A>::new(self.primary_key, self.query).exec_with_returning(db)
+        Inserter::<A>::new(self.primary_key, self.query)
+            .exec_with_returning(db)
+            .await
     }
 
     /// Execute an insert operation and return primary keys of inserted models
-    ///
-    /// # Panics
-    ///
-    /// Panics if the database backend does not support `INSERT RETURNING`.
-    pub fn exec_with_returning_keys<'a, C>(
+    pub async fn exec_with_returning_keys<'a, C>(
         self,
         db: &'a C,
-    ) -> impl Future<Output = Result<Vec<<PrimaryKey<A> as PrimaryKeyTrait>::ValueType>, DbErr>> + 'a
+    ) -> Result<Vec<<PrimaryKey<A> as PrimaryKeyTrait>::ValueType>, DbErr>
     where
         <A::Entity as EntityTrait>::Model: IntoActiveModel<A>,
         C: ConnectionTrait,
         A: 'a,
     {
-        Inserter::<A>::new(self.primary_key, self.query).exec_with_returning_keys(db)
+        Inserter::<A>::new(self.primary_key, self.query)
+            .exec_with_returning_keys(db)
+            .await
     }
 
     /// Execute an insert operation and return all inserted models
-    ///
-    /// # Panics
-    ///
-    /// Panics if the database backend does not support `INSERT RETURNING`.
-    pub fn exec_with_returning_many<'a, C>(
+    pub async fn exec_with_returning_many<'a, C>(
         self,
         db: &'a C,
-    ) -> impl Future<Output = Result<Vec<<A::Entity as EntityTrait>::Model>, DbErr>> + 'a
+    ) -> Result<Vec<<A::Entity as EntityTrait>::Model>, DbErr>
     where
         <A::Entity as EntityTrait>::Model: IntoActiveModel<A>,
         C: ConnectionTrait,
         A: 'a,
     {
-        Inserter::<A>::new(self.primary_key, self.query).exec_with_returning_many(db)
+        Inserter::<A>::new(self.primary_key, self.query)
+            .exec_with_returning_many(db)
+            .await
+    }
+}
+
+impl<A> InsertMany<A>
+where
+    A: ActiveModelTrait,
+{
+    /// Execute an insert operation
+    pub async fn exec<C>(self, db: &C) -> Result<InsertManyResult<A>, DbErr>
+    where
+        C: ConnectionTrait,
+    {
+        if self.empty {
+            return Ok(InsertManyResult {
+                last_insert_id: None,
+            });
+        }
+        let res = self.into_one().exec(db).await;
+        match res {
+            Ok(r) => Ok(InsertManyResult {
+                last_insert_id: Some(r.last_insert_id),
+            }),
+            Err(err) => Err(err),
+        }
+    }
+
+    /// Execute an insert operation without returning (don't use `RETURNING` syntax)
+    /// Number of rows affected is returned
+    pub async fn exec_without_returning<C>(self, db: &C) -> Result<u64, DbErr>
+    where
+        C: ConnectionTrait,
+    {
+        if self.empty {
+            return Ok(0);
+        }
+        self.into_one().exec_without_returning(db).await
+    }
+
+    /// Execute an insert operation and return all inserted models
+    pub async fn exec_with_returning<C>(
+        self,
+        db: &C,
+    ) -> Result<Vec<<A::Entity as EntityTrait>::Model>, DbErr>
+    where
+        <A::Entity as EntityTrait>::Model: IntoActiveModel<A>,
+        C: ConnectionTrait,
+    {
+        if self.empty {
+            return Ok(Vec::new());
+        }
+
+        self.into_one().exec_with_returning_many(db).await
+    }
+
+    /// Alias to [`InsertMany::exec_with_returning`].
+    #[deprecated(
+        since = "2.0.0",
+        note = "Please use [`InsertMany::exec_with_returning`]"
+    )]
+    pub async fn exec_with_returning_many<C>(
+        self,
+        db: &C,
+    ) -> Result<Vec<<A::Entity as EntityTrait>::Model>, DbErr>
+    where
+        <A::Entity as EntityTrait>::Model: IntoActiveModel<A>,
+        C: ConnectionTrait,
+    {
+        if self.empty {
+            return Ok(Vec::new());
+        }
+
+        self.into_one().exec_with_returning_many(db).await
+    }
+
+    /// Execute an insert operation and return primary keys of inserted models
+    pub async fn exec_with_returning_keys<C>(
+        self,
+        db: &C,
+    ) -> Result<Vec<<PrimaryKey<A> as PrimaryKeyTrait>::ValueType>, DbErr>
+    where
+        <A::Entity as EntityTrait>::Model: IntoActiveModel<A>,
+        C: ConnectionTrait,
+    {
+        if self.empty {
+            return Ok(Vec::new());
+        }
+
+        self.into_one().exec_with_returning_keys(db).await
     }
 }
 
@@ -262,71 +375,60 @@ where
     }
 
     /// Execute an insert operation, returning the last inserted id
-    pub fn exec<'a, C>(self, db: &'a C) -> impl Future<Output = Result<InsertResult<A>, DbErr>> + 'a
+    pub async fn exec<'a, C>(self, db: &'a C) -> Result<InsertResult<A>, DbErr>
     where
         C: ConnectionTrait,
         A: 'a,
     {
-        exec_insert(self.primary_key, self.query, db)
+        exec_insert(self.primary_key, self.query, db).await
     }
 
     /// Execute an insert operation
-    pub fn exec_without_returning<'a, C>(
-        self,
-        db: &'a C,
-    ) -> impl Future<Output = Result<u64, DbErr>> + 'a
+    pub async fn exec_without_returning<'a, C>(self, db: &'a C) -> Result<u64, DbErr>
     where
         C: ConnectionTrait,
         A: 'a,
     {
-        exec_insert_without_returning(self.query, db)
+        exec_insert_without_returning(self.query, db).await
     }
 
     /// Execute an insert operation and return the inserted model (use `RETURNING` syntax if supported)
-    pub fn exec_with_returning<'a, C>(
+    pub async fn exec_with_returning<'a, C>(
         self,
         db: &'a C,
-    ) -> impl Future<Output = Result<<A::Entity as EntityTrait>::Model, DbErr>> + 'a
+    ) -> Result<<A::Entity as EntityTrait>::Model, DbErr>
     where
         <A::Entity as EntityTrait>::Model: IntoActiveModel<A>,
         C: ConnectionTrait,
         A: 'a,
     {
-        exec_insert_with_returning::<A, _>(self.primary_key, self.query, db)
+        exec_insert_with_returning::<A, _>(self.primary_key, self.query, db).await
     }
 
     /// Execute an insert operation and return primary keys of inserted models
-    ///
-    /// # Panics
-    ///
-    /// Panics if the database backend does not support `INSERT RETURNING`.
-    pub fn exec_with_returning_keys<'a, C>(
+    pub async fn exec_with_returning_keys<'a, C>(
         self,
         db: &'a C,
-    ) -> impl Future<Output = Result<Vec<<PrimaryKey<A> as PrimaryKeyTrait>::ValueType>, DbErr>> + 'a
+    ) -> Result<Vec<<PrimaryKey<A> as PrimaryKeyTrait>::ValueType>, DbErr>
     where
         <A::Entity as EntityTrait>::Model: IntoActiveModel<A>,
         C: ConnectionTrait,
         A: 'a,
     {
-        exec_insert_with_returning_keys::<A, _>(self.query, db)
+        exec_insert_with_returning_keys::<A, _>(self.query, db).await
     }
 
     /// Execute an insert operation and return all inserted models
-    ///
-    /// # Panics
-    ///
-    /// Panics if the database backend does not support `INSERT RETURNING`.
-    pub fn exec_with_returning_many<'a, C>(
+    pub async fn exec_with_returning_many<'a, C>(
         self,
         db: &'a C,
-    ) -> impl Future<Output = Result<Vec<<A::Entity as EntityTrait>::Model>, DbErr>> + 'a
+    ) -> Result<Vec<<A::Entity as EntityTrait>::Model>, DbErr>
     where
         <A::Entity as EntityTrait>::Model: IntoActiveModel<A>,
         C: ConnectionTrait,
         A: 'a,
     {
-        exec_insert_with_returning_many::<A, _>(self.query, db)
+        exec_insert_with_returning_many::<A, _>(self.query, db).await
     }
 }
 
@@ -342,18 +444,10 @@ where
     type ValueTypeOf<A> = <PrimaryKey<A> as PrimaryKeyTrait>::ValueType;
 
     let db_backend = db.get_database_backend();
-    let statement = db_backend.build(&statement);
 
     let last_insert_id = match (primary_key, db.support_returning()) {
-        (Some(value_tuple), _) => {
-            let res = db.execute(statement).await?;
-            if res.rows_affected() == 0 {
-                return Err(DbErr::RecordNotInserted);
-            }
-            FromValueTuple::from_value_tuple(value_tuple)
-        }
-        (None, true) => {
-            let mut rows = db.query_all(statement).await?;
+        (_, true) => {
+            let mut rows = db.query_all(&statement).await?;
             let row = match rows.pop() {
                 Some(row) => row,
                 None => return Err(DbErr::RecordNotInserted),
@@ -364,8 +458,15 @@ where
             row.try_get_many("", cols.as_ref())
                 .map_err(|_| DbErr::UnpackInsertId)?
         }
+        (Some(value_tuple), false) => {
+            let res = db.execute(&statement).await?;
+            if res.rows_affected() == 0 {
+                return Err(DbErr::RecordNotInserted);
+            }
+            FromValueTuple::from_value_tuple(value_tuple)
+        }
         (None, false) => {
-            let res = db.execute(statement).await?;
+            let res = db.execute(&statement).await?;
             if res.rows_affected() == 0 {
                 return Err(DbErr::RecordNotInserted);
             }
@@ -392,9 +493,7 @@ async fn exec_insert_without_returning<C>(
 where
     C: ConnectionTrait,
 {
-    let db_backend = db.get_database_backend();
-    let insert_statement = db_backend.build(&insert_statement);
-    let exec_result = db.execute(insert_statement).await?;
+    let exec_result = db.execute(&insert_statement).await?;
     Ok(exec_result.rows_affected())
 }
 
@@ -416,8 +515,7 @@ where
                     .map(|c| c.select_as(c.into_returning_expr(db_backend))),
             );
             insert_statement.returning(returning);
-            let insert_statement = db_backend.build(&insert_statement);
-            SelectorRaw::<SelectModel<<A::Entity as EntityTrait>::Model>>::from_statement(
+            ReturningSelector::<SelectModel<<A::Entity as EntityTrait>::Model>, _>::from_query(
                 insert_statement,
             )
             .one(db)
@@ -450,14 +548,8 @@ where
     let db_backend = db.get_database_backend();
     match db.support_returning() {
         true => {
-            let returning =
-                Query::returning().exprs(<A::Entity as EntityTrait>::PrimaryKey::iter().map(|c| {
-                    c.into_column()
-                        .select_as(c.into_column().into_returning_expr(db_backend))
-                }));
-            insert_statement.returning(returning);
-            let statement = db_backend.build(&insert_statement);
-            let rows = db.query_all(statement).await?;
+            insert_statement.returning(returning_pk::<A>(db_backend));
+            let rows = db.query_all(&insert_statement).await?;
             let cols = PrimaryKey::<A>::iter()
                 .map(|col| col.to_string())
                 .collect::<Vec<_>>();
@@ -470,7 +562,10 @@ where
             }
             Ok(keys)
         }
-        false => unimplemented!("Database backend doesn't support RETURNING"),
+        false => Err(DbErr::BackendNotSupported {
+            db: db_backend.as_str(),
+            ctx: "INSERT RETURNING",
+        }),
     }
 }
 
@@ -491,13 +586,25 @@ where
                     .map(|c| c.select_as(c.into_returning_expr(db_backend))),
             );
             insert_statement.returning(returning);
-            let insert_statement = db_backend.build(&insert_statement);
-            SelectorRaw::<SelectModel<<A::Entity as EntityTrait>::Model>>::from_statement(
+            ReturningSelector::<SelectModel<<A::Entity as EntityTrait>::Model>, _>::from_query(
                 insert_statement,
             )
             .all(db)
             .await
         }
-        false => unimplemented!("Database backend doesn't support RETURNING"),
+        false => Err(DbErr::BackendNotSupported {
+            db: db_backend.as_str(),
+            ctx: "INSERT RETURNING",
+        }),
     }
+}
+
+fn returning_pk<A>(db_backend: DbBackend) -> ReturningClause
+where
+    A: ActiveModelTrait,
+{
+    Query::returning().exprs(<A::Entity as EntityTrait>::PrimaryKey::iter().map(|c| {
+        c.into_column()
+            .select_as(c.into_column().into_returning_expr(db_backend))
+    }))
 }

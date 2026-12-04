@@ -420,7 +420,7 @@ async fn candidates(db: &DatabaseConnection, lookups: &[Lookup]) -> Result<Vec<C
             lookup.before.map(|(_, id)| id).into(),
         ];
         let rows = db
-            .query_all(Statement::from_sql_and_values(
+            .query_all_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 &sql,
                 values,

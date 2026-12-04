@@ -145,7 +145,7 @@ pub async fn seed_default_rules(
         );
 
         transaction
-            .execute(sea_orm::Statement::from_string(
+            .execute_raw(sea_orm::Statement::from_string(
                 sea_orm::DatabaseBackend::Sqlite,
                 sql,
             ))
@@ -191,7 +191,7 @@ pub async fn seed_default_container_rules(
             for_duration = seed.for_duration_secs,
         );
 
-        db.execute(sea_orm::Statement::from_string(
+        db.execute_raw(sea_orm::Statement::from_string(
             sea_orm::DatabaseBackend::Sqlite,
             sql,
         ))
@@ -302,7 +302,7 @@ pub async fn seed_node_rules<C: sea_orm::ConnectionTrait>(
     let Some(statement) = seed_node_rules_statement(node_id, seeds) else {
         return Ok(());
     };
-    db.execute(statement)
+    db.execute_raw(statement)
         .await
         .map_err(MetricsError::DatabaseError)?;
 

@@ -241,7 +241,7 @@ impl AlertEvaluator {
         use sea_orm::{ConnectionTrait, Statement};
         let rows = self
             .db
-            .query_all(Statement::from_string(
+            .query_all_raw(Statement::from_string(
                 sea_orm::DatabaseBackend::Sqlite,
                 "SELECT id FROM nodes WHERE id <> 0",
             ))
@@ -267,7 +267,7 @@ impl AlertEvaluator {
             let placeholders: Vec<String> = (1..=seeds.len()).map(|i| format!("${i}")).collect();
             let rows = self
                 .db
-                .query_all(Statement::from_sql_and_values(
+                .query_all_raw(Statement::from_sql_and_values(
                     sea_orm::DatabaseBackend::Sqlite,
                     format!(
                         "SELECT DISTINCT node_id FROM monitoring_alert_rules \
@@ -295,7 +295,7 @@ impl AlertEvaluator {
         // No FK can do this: node 0 has no row, so `node_id` has none.
         let removed = self
             .db
-            .execute(Statement::from_string(
+            .execute_raw(Statement::from_string(
                 sea_orm::DatabaseBackend::Sqlite,
                 "DELETE FROM monitoring_alert_rules \
                  WHERE node_id IS NOT NULL AND node_id <> 0 \

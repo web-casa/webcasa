@@ -38,7 +38,7 @@ impl HttpChecksService {
             column,
             suppressions,
         } = subject;
-        tx.execute(Statement::from_sql_and_values(
+        tx.execute_raw(Statement::from_sql_and_values(
             DatabaseBackend::Sqlite,
             format!("DELETE FROM http_checks WHERE {column}=$1 AND automatic_provider IS NOT NULL AND EXISTS(SELECT 1 FROM http_checks manual WHERE manual.{column}=$1 AND manual.automatic_provider IS NULL)"),
             [id.into()],
@@ -48,7 +48,7 @@ impl HttpChecksService {
         let candidates = self.detector.detect(key, value);
         let Some(check) = temps_credential_checks::automatic_check(&candidates, value) else {
             // A renamed/replaced credential must never keep being sent to its former issuer.
-            tx.execute(Statement::from_sql_and_values(
+            tx.execute_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 format!(
                     "DELETE FROM http_checks WHERE {column}=$1 AND automatic_provider IS NOT NULL"
@@ -70,7 +70,7 @@ impl HttpChecksService {
             .map_err(|_| HttpChecksError::Encryption { project_id })?;
         let now = Utc::now();
         let has_manual = tx
-            .query_one(Statement::from_sql_and_values(
+            .query_one_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 format!(
                     "SELECT 1 AS ok FROM http_checks WHERE {column}=$1 AND automatic_provider IS NULL LIMIT 1"
@@ -84,7 +84,7 @@ impl HttpChecksService {
             return Ok(());
         }
         let suppressed = tx
-            .query_one(Statement::from_sql_and_values(
+            .query_one_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 format!(
                     "SELECT 1 AS ok FROM {suppressions} WHERE {column}=$1 AND automatic_provider IN ($2,'*') LIMIT 1"
@@ -98,7 +98,7 @@ impl HttpChecksService {
             return Ok(());
         }
         let existing = tx
-            .query_one(Statement::from_sql_and_values(
+            .query_one_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 format!(
                     "SELECT id, automatic_provider FROM http_checks WHERE {column}=$1 AND automatic_provider IS NOT NULL LIMIT 1"
@@ -115,7 +115,7 @@ impl HttpChecksService {
                 .try_get("", "automatic_provider")
                 .map_err(|e| db_error(project_id, "read automatic check provider", e))?;
             if existing_provider.as_deref() != Some(check.provider()) {
-                tx.execute(Statement::from_sql_and_values(
+                tx.execute_raw(Statement::from_sql_and_values(
                     DatabaseBackend::Sqlite,
                     "UPDATE http_checks SET automatic_provider=$1,kind=$2,encrypted_spec=$3,name=$4,last_result=NULL,last_checked_at=NULL,lease_token=NULL,lease_until=NULL,next_check_at=$5 WHERE id=$6",
                     [
@@ -131,7 +131,7 @@ impl HttpChecksService {
                 .map_err(|e| db_error(project_id, "update automatic check", e))?;
             }
         } else {
-            tx.execute(Statement::from_sql_and_values(
+            tx.execute_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 format!(
                     "INSERT INTO http_checks(project_id,{column},kind,name,encrypted_spec,automatic_provider) VALUES($1,$2,$3,$4,$5,$6)"

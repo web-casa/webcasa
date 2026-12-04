@@ -1343,7 +1343,7 @@ mod plugin_setup_runtime_tests {
         let setup_db = db.clone();
         block_on_refresh_runtime(async move {
             setup_db
-                .query_one(Statement::from_string(
+                .query_one_raw(Statement::from_string(
                     DatabaseBackend::Sqlite,
                     "SELECT 1 AS ok".to_string(),
                 ))
@@ -1353,7 +1353,7 @@ mod plugin_setup_runtime_tests {
         .unwrap();
 
         other_runtime
-            .block_on(db.query_one(Statement::from_string(
+            .block_on(db.query_one_raw(Statement::from_string(
                 DatabaseBackend::Sqlite,
                 "SELECT 1 AS ok".to_string(),
             )))
@@ -1782,7 +1782,7 @@ mod sni_cert_policy_tests {
     use super::*;
 
     fn table() -> CachedPeerTable {
-        CachedPeerTable::new(Arc::new(sea_orm::DatabaseConnection::Disconnected))
+        CachedPeerTable::new(Arc::new(sea_orm::DatabaseConnection::default()))
     }
 
     #[test]

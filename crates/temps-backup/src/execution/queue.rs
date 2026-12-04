@@ -47,7 +47,7 @@ pub(crate) async fn fail_live_backup(
     let now = chrono::Utc::now();
     let txn = db.begin().await?;
     let updated = txn
-        .execute(Statement::from_sql_and_values(
+        .execute_raw(Statement::from_sql_and_values(
             DatabaseBackend::Sqlite,
             "UPDATE backups \
              SET state = 'failed', \
@@ -64,7 +64,7 @@ pub(crate) async fn fail_live_backup(
         .await?;
     let transitioned = updated.rows_affected() > 0;
     if transitioned {
-        txn.execute(Statement::from_sql_and_values(
+        txn.execute_raw(Statement::from_sql_and_values(
             DatabaseBackend::Sqlite,
             "UPDATE external_service_backups \
              SET state = 'failed', \
@@ -171,7 +171,7 @@ UPDATE schedule_runs
    )
     "#;
 
-    db.execute(Statement::from_sql_and_values(
+    db.execute_raw(Statement::from_sql_and_values(
         DatabaseBackend::Sqlite,
         sql,
         vec![SValue::from(backup_id), SValue::from(now)],

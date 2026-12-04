@@ -4,6 +4,7 @@
 //! Project reads: lookups, search, pagination, statistics and row mapping.
 
 use super::*;
+use sea_orm::sea_query::ExprTrait;
 use temps_core::escape::escape_like;
 
 async fn has_ready_deployment(
@@ -93,7 +94,8 @@ const IS_PLUGIN_ALIAS: &str = "is_plugin";
 /// been deployed yet. Two `IN` subqueries rather than joins, so no project is
 /// ever returned twice.
 fn is_plugin_expr() -> sea_orm::sea_query::SimpleExpr {
-    use sea_orm::sea_query::{Expr, Query};
+    use sea_orm::sea_query::ExprTrait;
+use sea_orm::sea_query::{Expr, Query};
     use temps_entities::{external_plugin_actors, plugin_service_reservations};
 
     let set_aside = Query::select()

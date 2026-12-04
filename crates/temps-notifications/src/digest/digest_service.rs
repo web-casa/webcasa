@@ -250,7 +250,7 @@ impl DigestService {
 
         let avg_seconds: f64 = self
             .db
-            .query_one(stmt)
+            .query_one_raw(stmt)
             .await
             .map_err(NotificationError::database(
                 "query the digest session duration",
@@ -291,7 +291,7 @@ impl DigestService {
 
         if let Some(row) = self
             .db
-            .query_one(stmt)
+            .query_one_raw(stmt)
             .await
             .map_err(NotificationError::database("query the digest bounce rate"))?
         {
@@ -332,7 +332,7 @@ impl DigestService {
 
         let rows = self
             .db
-            .query_all(stmt)
+            .query_all_raw(stmt)
             .await
             .map_err(NotificationError::database("query the digest top pages"))?;
         Ok(rows
@@ -378,7 +378,7 @@ impl DigestService {
 
         let rows = self
             .db
-            .query_all(stmt)
+            .query_all_raw(stmt)
             .await
             .map_err(NotificationError::database("query the digest geography"))?;
         Ok(rows
@@ -427,7 +427,7 @@ impl DigestService {
 
         let rows = self
             .db
-            .query_all(stmt)
+            .query_all_raw(stmt)
             .await
             .map_err(NotificationError::database(
                 "query the digest visitor trend",
@@ -568,7 +568,7 @@ impl DigestService {
             );
             match self
                 .db
-                .query_one(stmt)
+                .query_one_raw(stmt)
                 .await
                 .map_err(NotificationError::database(
                     "query the digest error trend change",
@@ -645,7 +645,7 @@ impl DigestService {
 
         let rows = self
             .db
-            .query_all(stmt)
+            .query_all_raw(stmt)
             .await
             .map_err(NotificationError::database(
                 "query the most common digest errors",
@@ -689,7 +689,7 @@ impl DigestService {
 
         let rows = self
             .db
-            .query_all(stmt)
+            .query_all_raw(stmt)
             .await
             .map_err(NotificationError::database("query the digest error trend"))?;
         Ok(rows
@@ -850,7 +850,7 @@ impl DigestService {
         // `funnel_id` only names the funnel in errors; the current model
         // identifies funnel membership purely by event name.
 
-        if let Some(row) = self.db.query_one(stmt).await.map_err(|source| {
+        if let Some(row) = self.db.query_one_raw(stmt).await.map_err(|source| {
             NotificationError::DigestFunnelQuery {
                 funnel_id,
                 metric: "entries and completions",

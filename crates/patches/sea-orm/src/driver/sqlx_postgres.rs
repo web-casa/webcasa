@@ -4,20 +4,23 @@ use sea_query::Values;
 use std::{fmt::Write, future::Future, pin::Pin, sync::Arc};
 
 use sqlx::{
+    Connection, Executor, PgPool, Postgres,
     pool::PoolConnection,
     postgres::{PgConnectOptions, PgQueryResult, PgRow},
-    Connection, Executor, PgPool, Postgres,
 };
 
-use sea_query_binder::SqlxValues;
+use sea_query_sqlx::SqlxValues;
 use tracing::instrument;
 
 use crate::{
-    debug_print, error::*, executor::*, AccessMode, ConnectOptions, DatabaseConnection,
-    DatabaseTransaction, DbBackend, IsolationLevel, QueryStream, Statement, TransactionError,
+    AccessMode, ConnectOptions, DatabaseConnection, DatabaseConnectionType, DatabaseTransaction,
+    IsolationLevel, Statement, TransactionError, debug_print, error::*, executor::*,
 };
 
 use super::sqlx_common::*;
+
+#[cfg(feature = "stream")]
+use crate::QueryStream;
 
 /// Defines the [sqlx::postgres] connector
 #[derive(Debug)]
@@ -28,6 +31,7 @@ pub struct SqlxPostgresConnector;
 pub struct SqlxPostgresPoolConnection {
     pub(crate) pool: PgPool,
     metric_callback: Option<crate::metric::Callback>,
+    pub(crate) record_stmt_in_spans: bool,
 }
 
 impl std::fmt::Debug for SqlxPostgresPoolConnection {
@@ -41,13 +45,14 @@ impl From<PgPool> for SqlxPostgresPoolConnection {
         SqlxPostgresPoolConnection {
             pool,
             metric_callback: None,
+            record_stmt_in_spans: true,
         }
     }
 }
 
 impl From<PgPool> for DatabaseConnection {
     fn from(pool: PgPool) -> Self {
-        DatabaseConnection::SqlxPostgresPoolConnection(pool.into())
+        DatabaseConnectionType::SqlxPostgresPoolConnection(pool.into()).into()
     }
 }
 
@@ -60,6 +65,7 @@ impl SqlxPostgresConnector {
     /// Add configuration options for the PostgreSQL database
     #[instrument(level = "trace")]
     pub async fn connect(options: ConnectOptions) -> Result<DatabaseConnection, DbErr> {
+        let record_stmt_in_spans = options.get_record_stmt_in_spans();
         let mut sqlx_opts = options
             .url
             .parse::<PgConnectOptions>()
@@ -77,6 +83,14 @@ impl SqlxPostgresConnector {
             }
         }
 
+        if let Some(application_name) = &options.application_name {
+            sqlx_opts = sqlx_opts.application_name(application_name);
+        }
+
+        if let Some(timeout) = options.statement_timeout {
+            sqlx_opts = sqlx_opts.options([("statement_timeout", timeout.as_millis().to_string())]);
+        }
+
         if let Some(f) = &options.pg_opts_fn {
             sqlx_opts = f(sqlx_opts);
         }
@@ -84,32 +98,46 @@ impl SqlxPostgresConnector {
         let set_search_path_sql = options.schema_search_path.as_ref().map(|schema| {
             let mut string = "SET search_path = ".to_owned();
             if schema.starts_with('"') {
-                write!(&mut string, "{schema}").unwrap();
+                write!(&mut string, "{schema}").expect("Infallible");
             } else {
                 for (i, schema) in schema.split(',').enumerate() {
                     if i > 0 {
-                        write!(&mut string, ",").unwrap();
+                        write!(&mut string, ",").expect("Infallible");
                     }
                     if schema.starts_with('"') {
-                        write!(&mut string, "{schema}").unwrap();
+                        write!(&mut string, "{schema}").expect("Infallible");
                     } else {
-                        write!(&mut string, "\"{schema}\"").unwrap();
+                        write!(&mut string, "\"{schema}\"").expect("Infallible");
                     }
                 }
             }
             string
         });
+
         let lazy = options.connect_lazy;
+        let after_connect = options.after_connect.clone();
+        let pg_pool_opts_fn = options.pg_pool_opts_fn.clone();
+        let pg_before_acquire = options.pg_before_acquire_fn.clone();
+        let ping_after_idle = options.test_before_acquire_if_idle_for;
         let mut pool_options = options.sqlx_pool_options();
+        pool_options = crate::ConnectOptions::apply_before_acquire::<sqlx::Postgres>(
+            pool_options,
+            ping_after_idle,
+            pg_before_acquire,
+        );
+
         if let Some(sql) = set_search_path_sql {
             pool_options = pool_options.after_connect(move |conn, _| {
                 let sql = sql.clone();
                 Box::pin(async move {
-                    sqlx::Executor::execute(conn, sql.as_str())
+                    sqlx::Executor::execute(conn, sqlx::AssertSqlSafe(sql))
                         .await
                         .map(|_| ())
                 })
             });
+        }
+        if let Some(f) = &pg_pool_opts_fn {
+            pool_options = f(pool_options);
         }
         let pool = if lazy {
             pool_options.connect_lazy_with(sqlx_opts)
@@ -119,28 +147,38 @@ impl SqlxPostgresConnector {
                 .await
                 .map_err(sqlx_error_to_conn_err)?
         };
-        Ok(DatabaseConnection::SqlxPostgresPoolConnection(
-            SqlxPostgresPoolConnection {
+
+        let conn: DatabaseConnection =
+            DatabaseConnectionType::SqlxPostgresPoolConnection(SqlxPostgresPoolConnection {
                 pool,
                 metric_callback: None,
-            },
-        ))
+                record_stmt_in_spans,
+            })
+            .into();
+
+        if let Some(cb) = after_connect {
+            cb(conn.clone()).await?;
+        }
+
+        Ok(conn)
     }
 }
 
 impl SqlxPostgresConnector {
     /// Instantiate a sqlx pool connection to a [DatabaseConnection]
     pub fn from_sqlx_postgres_pool(pool: PgPool) -> DatabaseConnection {
-        DatabaseConnection::SqlxPostgresPoolConnection(SqlxPostgresPoolConnection {
+        DatabaseConnectionType::SqlxPostgresPoolConnection(SqlxPostgresPoolConnection {
             pool,
             metric_callback: None,
+            record_stmt_in_spans: true,
         })
+        .into()
     }
 }
 
 impl SqlxPostgresPoolConnection {
     /// Execute a [Statement] on a PostgreSQL backend
-    #[instrument(level = "trace")]
+    #[instrument(level = "trace", skip(stmt))]
     pub async fn execute(&self, stmt: Statement) -> Result<ExecResult, DbErr> {
         debug_print!("{}", stmt);
 
@@ -155,19 +193,19 @@ impl SqlxPostgresPoolConnection {
     }
 
     /// Execute an unprepared SQL statement on a PostgreSQL backend
-    #[instrument(level = "trace")]
+    #[instrument(level = "trace", skip(sql))]
     pub async fn execute_unprepared(&self, sql: &str) -> Result<ExecResult, DbErr> {
         debug_print!("{}", sql);
 
         let conn = &mut self.pool.acquire().await.map_err(sqlx_conn_acquire_err)?;
-        match conn.execute(sql).await {
+        match conn.execute(sqlx::AssertSqlSafe(sql.to_owned())).await {
             Ok(res) => Ok(res.into()),
             Err(err) => Err(sqlx_error_to_exec_err(err)),
         }
     }
 
     /// Get one result from a SQL query. Returns [Option::None] if no match was found
-    #[instrument(level = "trace")]
+    #[instrument(level = "trace", skip(stmt))]
     pub async fn query_one(&self, stmt: Statement) -> Result<Option<QueryResult>, DbErr> {
         debug_print!("{}", stmt);
 
@@ -185,7 +223,7 @@ impl SqlxPostgresPoolConnection {
     }
 
     /// Get the results of a query returning them as a Vec<[QueryResult]>
-    #[instrument(level = "trace")]
+    #[instrument(level = "trace", skip(stmt))]
     pub async fn query_all(&self, stmt: Statement) -> Result<Vec<QueryResult>, DbErr> {
         debug_print!("{}", stmt);
 
@@ -200,7 +238,8 @@ impl SqlxPostgresPoolConnection {
     }
 
     /// Stream the results of executing a SQL query
-    #[instrument(level = "trace")]
+    #[instrument(level = "trace", skip(stmt))]
+    #[cfg(feature = "stream")]
     pub async fn stream(&self, stmt: Statement) -> Result<QueryStream, DbErr> {
         debug_print!("{}", stmt);
 
@@ -223,6 +262,7 @@ impl SqlxPostgresPoolConnection {
         DatabaseTransaction::new_postgres(
             conn,
             self.metric_callback.clone(),
+            self.record_stmt_in_spans,
             isolation_level,
             access_mode,
         )
@@ -249,6 +289,7 @@ impl SqlxPostgresPoolConnection {
         let transaction = DatabaseTransaction::new_postgres(
             conn,
             self.metric_callback.clone(),
+            self.record_stmt_in_spans,
             isolation_level,
             access_mode,
         )
@@ -307,7 +348,7 @@ pub(crate) fn sqlx_query(stmt: &Statement) -> sqlx::query::Query<'_, Postgres, S
         .values
         .as_ref()
         .map_or(Values(Vec::new()), |values| values.clone());
-    sqlx::query_with(&stmt.sql, SqlxValues(values))
+    sqlx::query_with(sqlx::AssertSqlSafe(stmt.sql.as_str()), SqlxValues(values))
 }
 
 pub(crate) async fn set_transaction_config(
@@ -315,27 +356,27 @@ pub(crate) async fn set_transaction_config(
     isolation_level: Option<IsolationLevel>,
     access_mode: Option<AccessMode>,
 ) -> Result<(), DbErr> {
+    let mut settings = Vec::new();
+
     if let Some(isolation_level) = isolation_level {
-        let stmt = Statement {
-            sql: format!("SET TRANSACTION ISOLATION LEVEL {isolation_level}"),
-            values: None,
-            db_backend: DbBackend::Postgres,
-        };
-        let query = sqlx_query(&stmt);
-        conn.execute(query).await.map_err(sqlx_error_to_exec_err)?;
+        settings.push(format!("ISOLATION LEVEL {isolation_level}"));
     }
+
     if let Some(access_mode) = access_mode {
-        let stmt = Statement {
-            sql: format!("SET TRANSACTION {access_mode}"),
-            values: None,
-            db_backend: DbBackend::Postgres,
-        };
-        let query = sqlx_query(&stmt);
-        conn.execute(query).await.map_err(sqlx_error_to_exec_err)?;
+        settings.push(access_mode.to_string());
+    }
+
+    if !settings.is_empty() {
+        let sql = format!("SET TRANSACTION {}", settings.join(" "));
+        sqlx::query(sqlx::AssertSqlSafe(sql))
+            .execute(&mut **conn)
+            .await
+            .map_err(sqlx_error_to_exec_err)?;
     }
     Ok(())
 }
 
+#[cfg(feature = "stream")]
 impl
     From<(
         PoolConnection<sqlx::Postgres>,
@@ -362,6 +403,7 @@ impl crate::DatabaseTransaction {
     pub(crate) async fn new_postgres(
         inner: PoolConnection<sqlx::Postgres>,
         metric_callback: Option<crate::metric::Callback>,
+        record_stmt_in_spans: bool,
         isolation_level: Option<IsolationLevel>,
         access_mode: Option<AccessMode>,
     ) -> Result<crate::DatabaseTransaction, DbErr> {
@@ -369,8 +411,10 @@ impl crate::DatabaseTransaction {
             Arc::new(Mutex::new(crate::InnerConnection::Postgres(inner))),
             crate::DbBackend::Postgres,
             metric_callback,
+            record_stmt_in_spans,
             isolation_level,
             access_mode,
+            None,
         )
         .await
     }
@@ -511,8 +555,7 @@ pub(crate) fn from_sqlx_postgres_row_to_proxy_row(row: &sqlx::postgres::PgRow) -
 
                         "VARCHAR" | "CHAR" | "TEXT" | "NAME" => Value::String(
                             row.try_get::<Option<String>, _>(c.ordinal())
-                                .expect("Failed to get string")
-                                .map(Box::new),
+                                .expect("Failed to get string"),
                         ),
                         #[cfg(feature = "postgres-array")]
                         "VARCHAR[]" | "CHAR[]" | "TEXT[]" | "NAME[]" => Value::Array(
@@ -522,7 +565,7 @@ pub(crate) fn from_sqlx_postgres_row_to_proxy_row(row: &sqlx::postgres::PgRow) -
                                 .map(|vals| {
                                     Box::new(
                                         vals.into_iter()
-                                            .map(|val| Value::String(Some(Box::new(val))))
+                                            .map(|val| Value::String(Some(val)))
                                             .collect(),
                                     )
                                 }),
@@ -530,8 +573,7 @@ pub(crate) fn from_sqlx_postgres_row_to_proxy_row(row: &sqlx::postgres::PgRow) -
 
                         "BYTEA" => Value::Bytes(
                             row.try_get::<Option<Vec<u8>>, _>(c.ordinal())
-                                .expect("Failed to get bytes")
-                                .map(Box::new),
+                                .expect("Failed to get bytes"),
                         ),
                         #[cfg(feature = "postgres-array")]
                         "BYTEA[]" => Value::Array(
@@ -541,7 +583,7 @@ pub(crate) fn from_sqlx_postgres_row_to_proxy_row(row: &sqlx::postgres::PgRow) -
                                 .map(|vals| {
                                     Box::new(
                                         vals.into_iter()
-                                            .map(|val| Value::Bytes(Some(Box::new(val))))
+                                            .map(|val| Value::Bytes(Some(val)))
                                             .collect(),
                                     )
                                 }),
@@ -550,18 +592,15 @@ pub(crate) fn from_sqlx_postgres_row_to_proxy_row(row: &sqlx::postgres::PgRow) -
                         #[cfg(feature = "with-bigdecimal")]
                         "NUMERIC" => Value::BigDecimal(
                             row.try_get::<Option<bigdecimal::BigDecimal>, _>(c.ordinal())
-                                .expect("Failed to get numeric")
-                                .map(Box::new),
+                                .expect("Failed to get numeric"),
                         ),
                         #[cfg(all(
                             feature = "with-rust_decimal",
                             not(feature = "with-bigdecimal")
                         ))]
-                        "NUMERIC" => Value::Decimal(
-                            row.try_get::<Option<rust_decimal::Decimal>, _>(c.ordinal())
-                                .expect("Failed to get numeric")
-                                .map(Box::new),
-                        ),
+                        "NUMERIC" => {
+                            Value::Decimal(row.try_get(c.ordinal()).expect("Failed to get numeric"))
+                        }
 
                         #[cfg(all(feature = "with-bigdecimal", feature = "postgres-array"))]
                         "NUMERIC[]" => Value::Array(
@@ -571,7 +610,7 @@ pub(crate) fn from_sqlx_postgres_row_to_proxy_row(row: &sqlx::postgres::PgRow) -
                                 .map(|vals| {
                                     Box::new(
                                         vals.into_iter()
-                                            .map(|val| Value::BigDecimal(Some(Box::new(val))))
+                                            .map(|val| Value::BigDecimal(Some(val)))
                                             .collect(),
                                     )
                                 }),
@@ -588,7 +627,7 @@ pub(crate) fn from_sqlx_postgres_row_to_proxy_row(row: &sqlx::postgres::PgRow) -
                                 .map(|vals| {
                                     Box::new(
                                         vals.into_iter()
-                                            .map(|val| Value::Decimal(Some(Box::new(val))))
+                                            .map(|val| Value::Decimal(Some(val)))
                                             .collect(),
                                     )
                                 }),
@@ -637,8 +676,7 @@ pub(crate) fn from_sqlx_postgres_row_to_proxy_row(row: &sqlx::postgres::PgRow) -
                         #[cfg(feature = "with-ipnetwork")]
                         "INET" | "CIDR" => Value::IpNetwork(
                             row.try_get::<Option<ipnetwork::IpNetwork>, _>(c.ordinal())
-                                .expect("Failed to get ip address")
-                                .map(Box::new),
+                                .expect("Failed to get ip address"),
                         ),
                         #[cfg(feature = "with-ipnetwork")]
                         "INET[]" | "CIDR[]" => Value::Array(
@@ -648,7 +686,7 @@ pub(crate) fn from_sqlx_postgres_row_to_proxy_row(row: &sqlx::postgres::PgRow) -
                                 .map(|vals| {
                                     Box::new(
                                         vals.into_iter()
-                                            .map(|val| Value::IpNetwork(Some(Box::new(val))))
+                                            .map(|val| Value::IpNetwork(Some(val)))
                                             .collect(),
                                     )
                                 }),
@@ -657,8 +695,7 @@ pub(crate) fn from_sqlx_postgres_row_to_proxy_row(row: &sqlx::postgres::PgRow) -
                         #[cfg(feature = "with-mac_address")]
                         "MACADDR" | "MACADDR8" => Value::MacAddress(
                             row.try_get::<Option<mac_address::MacAddress>, _>(c.ordinal())
-                                .expect("Failed to get mac address")
-                                .map(Box::new),
+                                .expect("Failed to get mac address"),
                         ),
                         #[cfg(all(feature = "with-mac_address", feature = "postgres-array"))]
                         "MACADDR[]" | "MACADDR8[]" => Value::Array(
@@ -668,7 +705,7 @@ pub(crate) fn from_sqlx_postgres_row_to_proxy_row(row: &sqlx::postgres::PgRow) -
                                 .map(|vals| {
                                     Box::new(
                                         vals.into_iter()
-                                            .map(|val| Value::MacAddress(Some(Box::new(val))))
+                                            .map(|val| Value::MacAddress(Some(val)))
                                             .collect(),
                                     )
                                 }),
@@ -677,14 +714,12 @@ pub(crate) fn from_sqlx_postgres_row_to_proxy_row(row: &sqlx::postgres::PgRow) -
                         #[cfg(feature = "with-chrono")]
                         "TIMESTAMP" => Value::ChronoDateTime(
                             row.try_get::<Option<chrono::NaiveDateTime>, _>(c.ordinal())
-                                .expect("Failed to get timestamp")
-                                .map(Box::new),
+                                .expect("Failed to get timestamp"),
                         ),
                         #[cfg(all(feature = "with-time", not(feature = "with-chrono")))]
                         "TIMESTAMP" => Value::TimeDateTime(
                             row.try_get::<Option<time::PrimitiveDateTime>, _>(c.ordinal())
-                                .expect("Failed to get timestamp")
-                                .map(Box::new),
+                                .expect("Failed to get timestamp"),
                         ),
 
                         #[cfg(all(feature = "with-chrono", feature = "postgres-array"))]
@@ -695,7 +730,7 @@ pub(crate) fn from_sqlx_postgres_row_to_proxy_row(row: &sqlx::postgres::PgRow) -
                                 .map(|vals| {
                                     Box::new(
                                         vals.into_iter()
-                                            .map(|val| Value::ChronoDateTime(Some(Box::new(val))))
+                                            .map(|val| Value::ChronoDateTime(Some(val)))
                                             .collect(),
                                     )
                                 }),
@@ -712,7 +747,7 @@ pub(crate) fn from_sqlx_postgres_row_to_proxy_row(row: &sqlx::postgres::PgRow) -
                                 .map(|vals| {
                                     Box::new(
                                         vals.into_iter()
-                                            .map(|val| Value::TimeDateTime(Some(Box::new(val))))
+                                            .map(|val| Value::TimeDateTime(Some(val)))
                                             .collect(),
                                     )
                                 }),
@@ -721,14 +756,12 @@ pub(crate) fn from_sqlx_postgres_row_to_proxy_row(row: &sqlx::postgres::PgRow) -
                         #[cfg(feature = "with-chrono")]
                         "DATE" => Value::ChronoDate(
                             row.try_get::<Option<chrono::NaiveDate>, _>(c.ordinal())
-                                .expect("Failed to get date")
-                                .map(Box::new),
+                                .expect("Failed to get date"),
                         ),
                         #[cfg(all(feature = "with-time", not(feature = "with-chrono")))]
                         "DATE" => Value::TimeDate(
                             row.try_get::<Option<time::Date>, _>(c.ordinal())
-                                .expect("Failed to get date")
-                                .map(Box::new),
+                                .expect("Failed to get date"),
                         ),
 
                         #[cfg(all(feature = "with-chrono", feature = "postgres-array"))]
@@ -739,7 +772,7 @@ pub(crate) fn from_sqlx_postgres_row_to_proxy_row(row: &sqlx::postgres::PgRow) -
                                 .map(|vals| {
                                     Box::new(
                                         vals.into_iter()
-                                            .map(|val| Value::ChronoDate(Some(Box::new(val))))
+                                            .map(|val| Value::ChronoDate(Some(val)))
                                             .collect(),
                                     )
                                 }),
@@ -756,7 +789,7 @@ pub(crate) fn from_sqlx_postgres_row_to_proxy_row(row: &sqlx::postgres::PgRow) -
                                 .map(|vals| {
                                     Box::new(
                                         vals.into_iter()
-                                            .map(|val| Value::TimeDate(Some(Box::new(val))))
+                                            .map(|val| Value::TimeDate(Some(val)))
                                             .collect(),
                                     )
                                 }),
@@ -765,14 +798,12 @@ pub(crate) fn from_sqlx_postgres_row_to_proxy_row(row: &sqlx::postgres::PgRow) -
                         #[cfg(feature = "with-chrono")]
                         "TIME" => Value::ChronoTime(
                             row.try_get::<Option<chrono::NaiveTime>, _>(c.ordinal())
-                                .expect("Failed to get time")
-                                .map(Box::new),
+                                .expect("Failed to get time"),
                         ),
                         #[cfg(all(feature = "with-time", not(feature = "with-chrono")))]
                         "TIME" => Value::TimeTime(
                             row.try_get::<Option<time::Time>, _>(c.ordinal())
-                                .expect("Failed to get time")
-                                .map(Box::new),
+                                .expect("Failed to get time"),
                         ),
 
                         #[cfg(all(feature = "with-chrono", feature = "postgres-array"))]
@@ -783,7 +814,7 @@ pub(crate) fn from_sqlx_postgres_row_to_proxy_row(row: &sqlx::postgres::PgRow) -
                                 .map(|vals| {
                                     Box::new(
                                         vals.into_iter()
-                                            .map(|val| Value::ChronoTime(Some(Box::new(val))))
+                                            .map(|val| Value::ChronoTime(Some(val)))
                                             .collect(),
                                     )
                                 }),
@@ -800,7 +831,7 @@ pub(crate) fn from_sqlx_postgres_row_to_proxy_row(row: &sqlx::postgres::PgRow) -
                                 .map(|vals| {
                                     Box::new(
                                         vals.into_iter()
-                                            .map(|val| Value::TimeTime(Some(Box::new(val))))
+                                            .map(|val| Value::TimeTime(Some(val)))
                                             .collect(),
                                     )
                                 }),
@@ -809,14 +840,12 @@ pub(crate) fn from_sqlx_postgres_row_to_proxy_row(row: &sqlx::postgres::PgRow) -
                         #[cfg(feature = "with-chrono")]
                         "TIMESTAMPTZ" => Value::ChronoDateTimeUtc(
                             row.try_get::<Option<chrono::DateTime<chrono::Utc>>, _>(c.ordinal())
-                                .expect("Failed to get timestamptz")
-                                .map(Box::new),
+                                .expect("Failed to get timestamptz"),
                         ),
                         #[cfg(all(feature = "with-time", not(feature = "with-chrono")))]
                         "TIMESTAMPTZ" => Value::TimeDateTimeWithTimeZone(
                             row.try_get::<Option<time::OffsetDateTime>, _>(c.ordinal())
-                                .expect("Failed to get timestamptz")
-                                .map(Box::new),
+                                .expect("Failed to get timestamptz"),
                         ),
 
                         #[cfg(all(feature = "with-chrono", feature = "postgres-array"))]
@@ -829,7 +858,7 @@ pub(crate) fn from_sqlx_postgres_row_to_proxy_row(row: &sqlx::postgres::PgRow) -
                             .map(|vals| {
                                 Box::new(
                                     vals.into_iter()
-                                        .map(|val| Value::ChronoDateTimeUtc(Some(Box::new(val))))
+                                        .map(|val| Value::ChronoDateTimeUtc(Some(val)))
                                         .collect(),
                                 )
                             }),
@@ -846,9 +875,7 @@ pub(crate) fn from_sqlx_postgres_row_to_proxy_row(row: &sqlx::postgres::PgRow) -
                                 .map(|vals| {
                                     Box::new(
                                         vals.into_iter()
-                                            .map(|val| {
-                                                Value::TimeDateTimeWithTimeZone(Some(Box::new(val)))
-                                            })
+                                            .map(|val| Value::TimeDateTimeWithTimeZone(Some(val)))
                                             .collect(),
                                     )
                                 }),
@@ -857,15 +884,12 @@ pub(crate) fn from_sqlx_postgres_row_to_proxy_row(row: &sqlx::postgres::PgRow) -
                         #[cfg(feature = "with-chrono")]
                         "TIMETZ" => Value::ChronoTime(
                             row.try_get::<Option<chrono::NaiveTime>, _>(c.ordinal())
-                                .expect("Failed to get timetz")
-                                .map(Box::new),
+                                .expect("Failed to get timetz"),
                         ),
                         #[cfg(all(feature = "with-time", not(feature = "with-chrono")))]
-                        "TIMETZ" => Value::TimeTime(
-                            row.try_get::<Option<time::Time>, _>(c.ordinal())
-                                .expect("Failed to get timetz")
-                                .map(Box::new),
-                        ),
+                        "TIMETZ" => {
+                            Value::TimeTime(row.try_get(c.ordinal()).expect("Failed to get timetz"))
+                        }
 
                         #[cfg(all(feature = "with-chrono", feature = "postgres-array"))]
                         "TIMETZ[]" => Value::Array(
@@ -875,7 +899,7 @@ pub(crate) fn from_sqlx_postgres_row_to_proxy_row(row: &sqlx::postgres::PgRow) -
                                 .map(|vals| {
                                     Box::new(
                                         vals.into_iter()
-                                            .map(|val| Value::ChronoTime(Some(Box::new(val))))
+                                            .map(|val| Value::ChronoTime(Some(val)))
                                             .collect(),
                                     )
                                 }),
@@ -892,7 +916,7 @@ pub(crate) fn from_sqlx_postgres_row_to_proxy_row(row: &sqlx::postgres::PgRow) -
                                 .map(|vals| {
                                     Box::new(
                                         vals.into_iter()
-                                            .map(|val| Value::TimeTime(Some(Box::new(val))))
+                                            .map(|val| Value::TimeTime(Some(val)))
                                             .collect(),
                                     )
                                 }),
@@ -901,8 +925,7 @@ pub(crate) fn from_sqlx_postgres_row_to_proxy_row(row: &sqlx::postgres::PgRow) -
                         #[cfg(feature = "with-uuid")]
                         "UUID" => Value::Uuid(
                             row.try_get::<Option<uuid::Uuid>, _>(c.ordinal())
-                                .expect("Failed to get uuid")
-                                .map(Box::new),
+                                .expect("Failed to get uuid"),
                         ),
 
                         #[cfg(all(feature = "with-uuid", feature = "postgres-array"))]
@@ -913,7 +936,7 @@ pub(crate) fn from_sqlx_postgres_row_to_proxy_row(row: &sqlx::postgres::PgRow) -
                                 .map(|vals| {
                                     Box::new(
                                         vals.into_iter()
-                                            .map(|val| Value::Uuid(Some(Box::new(val))))
+                                            .map(|val| Value::Uuid(Some(val)))
                                             .collect(),
                                     )
                                 }),

@@ -1,70 +1,191 @@
 use crate::{ColumnTrait, EntityTrait, IdenStatic};
 use sea_query::{Alias, DynIden, Iden, IntoIden, SeaRc};
-use std::fmt;
+use std::{borrow::Cow, fmt::Write};
 
-/// List of column identifier
-#[derive(Debug, Clone)]
+/// A one-or-many column identifier — the abstraction SeaORM uses to refer
+/// to either a single column or a composite (e.g. a composite primary key
+/// or foreign key).
+///
+/// Specialized variants exist for the common arities (1/2/3 columns) to
+/// avoid heap allocation; longer composites fall back to [`Identity::Many`].
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Identity {
-    /// Column identifier consists of 1 column
+    /// A single column.
     Unary(DynIden),
-    /// Column identifier consists of 2 columns
+    /// Two columns (composite).
     Binary(DynIden, DynIden),
-    /// Column identifier consists of 3 columns
+    /// Three columns (composite).
     Ternary(DynIden, DynIden, DynIden),
-    /// Column identifier consists of more than 3 columns
+    /// Four or more columns (composite).
     Many(Vec<DynIden>),
+}
+
+impl Identity {
+    /// Number of columns in this identifier.
+    pub fn arity(&self) -> usize {
+        match self {
+            Self::Unary(_) => 1,
+            Self::Binary(_, _) => 2,
+            Self::Ternary(_, _, _) => 3,
+            Self::Many(vec) => vec.len(),
+        }
+    }
+
+    /// Iterate over each column iden in order.
+    pub fn iter(&self) -> BorrowedIdentityIter<'_> {
+        BorrowedIdentityIter {
+            identity: self,
+            index: 0,
+        }
+    }
+
+    /// `true` if `col` is one of the columns making up this identifier.
+    pub fn contains(&self, col: &DynIden) -> bool {
+        self.iter().any(|c| c == col)
+    }
+
+    /// `true` if every column of `other` also appears in `self`.
+    pub fn fully_contains(&self, other: &Identity) -> bool {
+        for col in other.iter() {
+            if !self.contains(col) {
+                return false;
+            }
+        }
+        true
+    }
 }
 
 impl IntoIterator for Identity {
     type Item = DynIden;
-    type IntoIter = std::vec::IntoIter<Self::Item>;
+    type IntoIter = OwnedIdentityIter;
 
     fn into_iter(self) -> Self::IntoIter {
-        match self {
-            Identity::Unary(ident1) => vec![ident1].into_iter(),
-            Identity::Binary(ident1, ident2) => vec![ident1, ident2].into_iter(),
-            Identity::Ternary(ident1, ident2, ident3) => vec![ident1, ident2, ident3].into_iter(),
-            Identity::Many(vec) => vec.into_iter(),
+        OwnedIdentityIter {
+            identity: self,
+            index: 0,
         }
     }
 }
 
 impl Iden for Identity {
-    fn unquoted(&self, s: &mut dyn fmt::Write) {
+    fn quoted(&self) -> Cow<'static, str> {
         match self {
-            Identity::Unary(iden) => {
-                write!(s, "{}", iden.to_string()).unwrap();
-            }
-            Identity::Binary(iden1, iden2) => {
-                write!(s, "{}", iden1.to_string()).unwrap();
-                write!(s, "{}", iden2.to_string()).unwrap();
-            }
-            Identity::Ternary(iden1, iden2, iden3) => {
-                write!(s, "{}", iden1.to_string()).unwrap();
-                write!(s, "{}", iden2.to_string()).unwrap();
-                write!(s, "{}", iden3.to_string()).unwrap();
-            }
+            Identity::Unary(iden) => iden.inner(),
+            Identity::Binary(iden1, iden2) => Cow::Owned(format!("{iden1}{iden2}")),
+            Identity::Ternary(iden1, iden2, iden3) => Cow::Owned(format!("{iden1}{iden2}{iden3}")),
             Identity::Many(vec) => {
+                let mut s = String::new();
                 for iden in vec.iter() {
-                    write!(s, "{}", iden.to_string()).unwrap();
+                    write!(&mut s, "{iden}").expect("Infallible");
                 }
+                Cow::Owned(s)
             }
         }
     }
+
+    fn to_string(&self) -> String {
+        match self.quoted() {
+            Cow::Borrowed(s) => s.to_owned(),
+            Cow::Owned(s) => s,
+        }
+    }
+
+    fn unquoted(&self) -> &str {
+        panic!("Should not call this")
+    }
 }
 
-/// Performs a conversion into an [Identity]
+/// Borrowing iterator over the columns of an [`Identity`].
+#[derive(Debug)]
+pub struct BorrowedIdentityIter<'a> {
+    identity: &'a Identity,
+    index: usize,
+}
+
+/// Owning iterator over the columns of an [`Identity`]
+/// (returned by `IntoIterator for Identity`).
+#[derive(Debug)]
+pub struct OwnedIdentityIter {
+    identity: Identity,
+    index: usize,
+}
+
+impl<'a> Iterator for BorrowedIdentityIter<'a> {
+    type Item = &'a DynIden;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let result = match self.identity {
+            Identity::Unary(iden1) => {
+                if self.index == 0 {
+                    Some(iden1)
+                } else {
+                    None
+                }
+            }
+            Identity::Binary(iden1, iden2) => match self.index {
+                0 => Some(iden1),
+                1 => Some(iden2),
+                _ => None,
+            },
+            Identity::Ternary(iden1, iden2, iden3) => match self.index {
+                0 => Some(iden1),
+                1 => Some(iden2),
+                2 => Some(iden3),
+                _ => None,
+            },
+            Identity::Many(vec) => vec.get(self.index),
+        };
+        self.index += 1;
+        result
+    }
+}
+
+impl Iterator for OwnedIdentityIter {
+    type Item = DynIden;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let result = match &self.identity {
+            Identity::Unary(iden1) => {
+                if self.index == 0 {
+                    Some(iden1.clone())
+                } else {
+                    None
+                }
+            }
+            Identity::Binary(iden1, iden2) => match self.index {
+                0 => Some(iden1.clone()),
+                1 => Some(iden2.clone()),
+                _ => None,
+            },
+            Identity::Ternary(iden1, iden2, iden3) => match self.index {
+                0 => Some(iden1.clone()),
+                1 => Some(iden2.clone()),
+                2 => Some(iden3.clone()),
+                _ => None,
+            },
+            Identity::Many(vec) => vec.get(self.index).cloned(),
+        };
+        self.index += 1;
+        result
+    }
+}
+
+/// Conversion into an [`Identity`]. Implemented for `&str`/`String`, a single
+/// column iden, and tuples of column idens (for composites up to 12 columns).
 pub trait IntoIdentity {
-    /// Method to perform the conversion
+    /// Build the [`Identity`].
     fn into_identity(self) -> Identity;
 }
 
-/// Check the [Identity] of an Entity
+/// Conversion into an [`Identity`] whose columns are guaranteed to belong to
+/// entity `E`. Used by [`RelationBuilder::from`](crate::RelationBuilder::from) /
+/// [`to`](crate::RelationBuilder::to) so the type system enforces that
+/// relation columns reference the right table.
 pub trait IdentityOf<E>
 where
     E: EntityTrait,
 {
-    /// Method to call to perform this check
+    /// Build the [`Identity`].
     fn identity_of(self) -> Identity;
 }
 
@@ -185,4 +306,30 @@ mod impl_identity_of {
     impl_identity_of!(C, C, C, C, C, C, C, C, C, C);
     impl_identity_of!(C, C, C, C, C, C, C, C, C, C, C);
     impl_identity_of!(C, C, C, C, C, C, C, C, C, C, C, C);
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    #[test]
+    fn test_identity_contains() {
+        let abc = Identity::Ternary("a".into(), "b".into(), "c".into());
+        let a = Identity::Unary("a".into());
+        let ab = Identity::Binary("a".into(), "b".into());
+        let bc = Identity::Binary("b".into(), "c".into());
+        let d = Identity::Unary("d".into());
+        let bcd = Identity::Ternary("b".into(), "c".into(), "d".into());
+
+        assert!(abc.contains(&"a".into()));
+        assert!(abc.contains(&"b".into()));
+        assert!(abc.contains(&"c".into()));
+        assert!(!abc.contains(&"d".into()));
+
+        assert!(abc.fully_contains(&a));
+        assert!(abc.fully_contains(&ab));
+        assert!(abc.fully_contains(&bc));
+        assert!(!abc.fully_contains(&d));
+        assert!(!abc.fully_contains(&bcd));
+    }
 }

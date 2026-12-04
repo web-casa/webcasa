@@ -1446,7 +1446,7 @@ fn service_name_lock_is_free(database_url: &str, name: &str) -> Result<bool, Str
                 .await
                 .map_err(|e| format!("probe connection failed: {e}"))?;
             let row = conn
-                .query_one(sea_orm::Statement::from_sql_and_values(
+                .query_one_raw(sea_orm::Statement::from_sql_and_values(
                     sea_orm::DatabaseBackend::Postgres,
                     "SELECT pg_try_advisory_lock(hashtextextended('external-service-name:' || $1, 0)) AS free",
                     [name.into()],

@@ -1,8 +1,10 @@
-use crate::{error::*, FromQueryResult, QueryResult};
+use crate::{FromQueryResult, QueryResult, error::*};
 use serde_json::Map;
 pub use serde_json::Value as JsonValue;
 
 impl FromQueryResult for JsonValue {
+    /// # Warnings
+    /// If the database does not provide a data type for a value, that value may be lost.
     #[allow(unused_variables, unused_mut)]
     fn from_query_result(res: &QueryResult, pre: &str) -> Result<Self, DbErr> {
         let mut map = Map::new();
@@ -19,7 +21,7 @@ impl FromQueryResult for JsonValue {
             #[cfg(feature = "sqlx-mysql")]
             crate::QueryResultRow::SqlxMySql(row) => {
                 use serde_json::json;
-                use sqlx::{Column, MySql, Row, Type};
+                use sqlx::{Column, MySql, Row, Type, TypeInfo};
                 for column in row.columns() {
                     let col = if !column.name().starts_with(pre) {
                         continue;
@@ -52,6 +54,14 @@ impl FromQueryResult for JsonValue {
                     match_mysql_type!(u64);
                     match_mysql_type!(f32);
                     match_mysql_type!(f64);
+                    #[cfg(feature = "with-json")]
+                    // MariaDB reports JSON columns as text-compatible BLOBs.
+                    if col_type.name().eq_ignore_ascii_case("JSON")
+                        || (col_type.name().eq_ignore_ascii_case("BLOB")
+                            && <String as Type<MySql>>::compatible(col_type))
+                    {
+                        try_get_type!(serde_json::Value, col);
+                    }
                     match_mysql_type!(String);
                     #[cfg(feature = "with-chrono")]
                     match_mysql_type!(chrono::NaiveDate);
@@ -72,8 +82,6 @@ impl FromQueryResult for JsonValue {
                     #[cfg(feature = "with-rust_decimal")]
                     match_mysql_type!(rust_decimal::Decimal);
                     match_mysql_compatible_type!(String);
-                    #[cfg(feature = "with-json")]
-                    try_get_type!(serde_json::Value, col);
                     #[cfg(feature = "with-uuid")]
                     try_get_type!(uuid::Uuid, col);
                     try_get_type!(Vec<u8>, col);
@@ -83,7 +91,7 @@ impl FromQueryResult for JsonValue {
             #[cfg(feature = "sqlx-postgres")]
             crate::QueryResultRow::SqlxPostgres(row) => {
                 use serde_json::json;
-                use sqlx::{postgres::types::Oid, Column, Postgres, Row, Type};
+                use sqlx::{Column, Postgres, Row, Type, postgres::types::Oid};
 
                 for column in row.columns() {
                     let col = if !column.name().starts_with(pre) {
@@ -215,27 +223,27 @@ impl FromQueryResult for JsonValue {
                 }
                 Ok(JsonValue::Object(map))
             }
-            #[cfg(feature = "mock")]
-            crate::QueryResultRow::Mock(row) => {
-                for (column, value) in row.clone().into_column_value_tuples() {
-                    let col = if !column.starts_with(pre) {
+            #[cfg(feature = "rusqlite")]
+            crate::QueryResultRow::Rusqlite(row) => {
+                use crate::driver::rusqlite::RusqliteOwnedValue;
+                use serde_json::json;
+
+                for (i, column) in row.columns.iter().enumerate() {
+                    let column = if !column.starts_with(pre) {
                         continue;
                     } else {
                         column.replacen(pre, "", 1)
                     };
-                    map.insert(col, sea_query::sea_value_to_json_value(&value));
-                }
-                Ok(JsonValue::Object(map))
-            }
-            #[cfg(feature = "proxy")]
-            crate::QueryResultRow::Proxy(row) => {
-                for (column, value) in row.clone().into_column_value_tuples() {
-                    let col = if !column.starts_with(pre) {
-                        continue;
-                    } else {
-                        column.replacen(pre, "", 1)
-                    };
-                    map.insert(col, sea_query::sea_value_to_json_value(&value));
+                    map.insert(
+                        column,
+                        match &row.values[i] {
+                            RusqliteOwnedValue::Integer(v) => json!(v),
+                            RusqliteOwnedValue::Real(v) => json!(v),
+                            RusqliteOwnedValue::Text(v) => json!(v),
+                            RusqliteOwnedValue::Blob(v) => json!(v),
+                            RusqliteOwnedValue::Null => json!(null),
+                        },
+                    );
                 }
                 Ok(JsonValue::Object(map))
             }
@@ -262,6 +270,30 @@ impl FromQueryResult for JsonValue {
                 }
                 Ok(JsonValue::Object(map))
             }
+            #[cfg(feature = "mock")]
+            crate::QueryResultRow::Mock(row) => {
+                for (column, value) in row.clone().into_column_value_tuples() {
+                    let col = if !column.starts_with(pre) {
+                        continue;
+                    } else {
+                        column.replacen(pre, "", 1)
+                    };
+                    map.insert(col, sea_query::sea_value_to_json_value(&value));
+                }
+                Ok(JsonValue::Object(map))
+            }
+            #[cfg(feature = "proxy")]
+            crate::QueryResultRow::Proxy(row) => {
+                for (column, value) in row.clone().into_column_value_tuples() {
+                    let col = if !column.starts_with(pre) {
+                        continue;
+                    } else {
+                        column.replacen(pre, "", 1)
+                    };
+                    map.insert(col, sea_query::sea_value_to_json_value(&value));
+                }
+                Ok(JsonValue::Object(map))
+            }
             #[allow(unreachable_patterns)]
             _ => unreachable!(),
         }
@@ -272,7 +304,7 @@ impl FromQueryResult for JsonValue {
 #[cfg(feature = "mock")]
 mod tests {
     use crate::tests_cfg::cake;
-    use crate::{entity::*, DbBackend, DbErr, MockDatabase};
+    use crate::{DbBackend, DbErr, MockDatabase, entity::*};
     use sea_query::Value;
 
     #[smol_potat::test]

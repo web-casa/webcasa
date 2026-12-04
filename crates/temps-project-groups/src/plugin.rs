@@ -30,7 +30,7 @@ async fn purge_stale_instantiation_secrets(
     let now = chrono::Utc::now();
     let cutoff = now - chrono::Duration::seconds(retention.as_secs() as i64);
     match db
-        .execute(sea_orm::Statement::from_sql_and_values(
+        .execute_raw(sea_orm::Statement::from_sql_and_values(
             sea_orm::DatabaseBackend::Sqlite,
             "UPDATE template_instantiations \
              SET secrets = NULL, updated_at = $1 \

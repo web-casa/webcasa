@@ -1125,7 +1125,7 @@ async fn real_database_service() -> Option<(temps_test_utils::TestDatabase, Back
 /// The backend pid serving `txn`.
 async fn backend_pid(txn: &sea_orm::DatabaseTransaction) -> i32 {
     use sea_orm::{ConnectionTrait, Statement};
-    txn.query_one(Statement::from_string(
+    txn.query_one_raw(Statement::from_string(
         DatabaseBackend::Postgres,
         "SELECT pg_backend_pid() AS pid",
     ))
@@ -1144,7 +1144,7 @@ async fn wait_until_blocked_by(db: &sea_orm::DatabaseConnection, blocker: i32) {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
     loop {
         let blocked = db
-            .query_one(Statement::from_sql_and_values(
+            .query_one_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Postgres,
                 "SELECT count(*)::int AS blocked FROM pg_stat_activity \
                  WHERE $1 = ANY(pg_blocking_pids(pid))",
@@ -1442,7 +1442,7 @@ async fn set_default_on_a_source_deleted_meanwhile_keeps_the_current_default() {
     let delete = test_db.db.begin().await.expect("delete transaction");
     let delete_pid = backend_pid(&delete).await;
     delete
-        .execute(Statement::from_string(
+        .execute_raw(Statement::from_string(
             DatabaseBackend::Postgres,
             "SELECT pg_advisory_xact_lock(hashtext('temps.s3_sources.default'))",
         ))

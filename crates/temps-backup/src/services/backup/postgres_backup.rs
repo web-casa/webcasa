@@ -348,7 +348,7 @@ impl BackupService {
 
         let version_result = self
             .db
-            .query_one(Statement::from_string(
+            .query_one_raw(Statement::from_string(
                 DatabaseBackend::Postgres,
                 "SELECT version()".to_string(),
             ))

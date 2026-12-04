@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use chrono::Utc;
-use sea_orm::sea_query::{Condition, Expr, LockType, Query};
+use sea_orm::sea_query::{Condition, Expr, ExprTrait, LockType, Query};
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, EntityTrait,
     PaginatorTrait, QueryFilter, QueryOrder, QuerySelect, Set, SqlErr, TransactionTrait,
@@ -190,7 +190,7 @@ impl ProjectGroupService {
 
     /// Resolves 1-indexed pagination with the platform defaults.
     pub fn page_params(page: Option<u64>, page_size: Option<u64>) -> (u64, u64) {
-        let page = page.unwrap_or(1).max(1);
+        let page = std::cmp::max(page.unwrap_or(1), 1);
         let size = page_size
             .unwrap_or(DEFAULT_PAGE_SIZE)
             .clamp(1, MAX_PAGE_SIZE);
@@ -869,7 +869,7 @@ impl ProjectGroupService {
         // computed in the same statement as the insert so two concurrent
         // placements cannot both read the same maximum.
         let rows = conn
-            .query_all(sea_orm::Statement::from_sql_and_values(
+            .query_all_raw(sea_orm::Statement::from_sql_and_values(
                 sea_orm::DatabaseBackend::Sqlite,
                 "INSERT INTO project_group_members \
                      (project_id, group_id, position, inherits_repository, added_at) \
@@ -2841,7 +2841,7 @@ mod tests {
             use sea_orm::TransactionTrait;
             let probe = self.db.begin().await.unwrap();
             let taken = probe
-                .query_one(Statement::from_sql_and_values(
+                .query_one_raw(Statement::from_sql_and_values(
                     DatabaseBackend::Postgres,
                     "SELECT id FROM project_groups WHERE id = $1 FOR UPDATE NOWAIT",
                     [group_id.into()],

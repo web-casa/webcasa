@@ -923,7 +923,7 @@ impl EnvVarService {
             .one(txn)
             .await?;
         if env_var.is_some() {
-            txn.execute(Statement::from_sql_and_values(
+            txn.execute_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 "SELECT id FROM http_checks WHERE env_var_id = $1 ORDER BY id",
                 [var_id.into()],
@@ -2492,7 +2492,7 @@ mod integration_tests {
     async fn soft_delete_environment(test_db: &TestDatabase, environment_id: i32) {
         test_db
             .connection()
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Postgres,
                 "UPDATE environments SET deleted_at = NOW() WHERE id = $1",
                 [environment_id.into()],
@@ -2706,7 +2706,7 @@ mod integration_tests {
                 .expect("env var fixture should insert");
             test_db
                 .connection()
-                .execute(Statement::from_sql_and_values(
+                .execute_raw(Statement::from_sql_and_values(
                     DatabaseBackend::Postgres,
                     "INSERT INTO http_checks(project_id,env_var_id,kind,name,encrypted_spec) VALUES($1,$2,'local','Credential expiry','ciphertext')",
                     [project.id.into(), variable.id.into()],
@@ -2720,7 +2720,7 @@ mod integration_tests {
                 .await
                 .expect("check transaction should begin");
             check
-                .execute(Statement::from_sql_and_values(
+                .execute_raw(Statement::from_sql_and_values(
                     DatabaseBackend::Postgres,
                     "SELECT id FROM http_checks WHERE env_var_id = $1 FOR UPDATE",
                     [variable.id.into()],
@@ -2753,7 +2753,7 @@ mod integration_tests {
             tokio::time::sleep(std::time::Duration::from_millis(300)).await;
             // Recording the result inserts env var history, which key-share locks the variable.
             check
-                .execute(Statement::from_sql_and_values(
+                .execute_raw(Statement::from_sql_and_values(
                     DatabaseBackend::Postgres,
                     r#"UPDATE http_checks SET last_checked_at=NOW(),last_result='{"status":"healthy","findings":[],"checked_at":"2026-10-03T00:00:00Z"}' WHERE env_var_id = $1"#,
                     [variable.id.into()],

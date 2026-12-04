@@ -75,9 +75,15 @@ def comment_prefix(path: Path) -> str | None:
 
 
 def is_source_file(path: Path) -> bool:
-    # Pinned third-party data retains its upstream MIT license and attribution.
-    # Never relabel it as first-party Temps source.
-    if path.resolve() == repository_root() / "crates/temps-credential-checks/catalog/gitleaks.toml":
+    # Pinned third-party data and vendored upstream crates retain their upstream
+    # license and attribution. Never relabel them as first-party Temps source.
+    resolved = path.resolve()
+    root = repository_root()
+    if resolved == root / "crates/temps-credential-checks/catalog/gitleaks.toml":
+        return False
+    vendored_sea_orm = root / "crates/patches/sea-orm"
+    first_party_turso_driver = vendored_sea_orm / "src/driver/turso.rs"
+    if resolved != first_party_turso_driver and resolved.is_relative_to(vendored_sea_orm):
         return False
     return comment_prefix(path) is not None
 

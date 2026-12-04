@@ -562,7 +562,7 @@ mod tests {
         env_slug: &str,
         preview: bool,
     ) -> environments::Model {
-        conn.execute(Statement::from_sql_and_values(
+        conn.execute_raw(Statement::from_sql_and_values(
             DatabaseBackend::Postgres,
             r#"INSERT INTO projects (id, name, repo_name, repo_owner, directory, main_branch, preset,
                  created_at, updated_at, slug, is_deleted, is_public_repo, attack_mode,
@@ -573,7 +573,7 @@ mod tests {
         ))
         .await
         .expect("insert project");
-        conn.execute(Statement::from_sql_and_values(
+        conn.execute_raw(Statement::from_sql_and_values(
             DatabaseBackend::Postgres,
             r#"INSERT INTO environments (name, slug, subdomain, host, upstreams, project_id, is_preview, created_at, updated_at)
                VALUES ($1, $1, $2, $2, '[]'::json, $3, $4, NOW(), NOW())"#,

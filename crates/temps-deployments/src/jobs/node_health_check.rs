@@ -15,6 +15,7 @@
 //! until the node has been silent for `settings.multi_node
 //! .node_failover_after_secs` (default 300s) and runs once per outage.
 
+use sea_orm::sea_query::ExprTrait;
 use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter};
 use std::collections::{HashMap, HashSet};
 
@@ -688,9 +689,10 @@ fn offline_next_step(failover_after_secs: Option<u64>) -> String {
 /// The failover grace period can never be shorter than the offline threshold:
 /// a node has to be offline before it can be failed over.
 fn effective_failover_after_secs(configured: u64) -> i64 {
-    i64::try_from(configured)
-        .unwrap_or(i64::MAX)
-        .max(HEARTBEAT_STALE_THRESHOLD_SECS)
+    std::cmp::max(
+        i64::try_from(configured).unwrap_or(i64::MAX),
+        HEARTBEAT_STALE_THRESHOLD_SECS,
+    )
 }
 
 /// Fail over offline nodes that have outlasted the grace period.

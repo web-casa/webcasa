@@ -496,7 +496,7 @@ impl TimescaleDbProxyLogStore {
                     updated_at.clone().into(),
                 ],
             );
-            conn.execute(stmt).await?;
+            conn.execute_raw(stmt).await?;
         }
 
         Ok(())
@@ -540,7 +540,7 @@ async fn insert_rows<C: ConnectionTrait>(
     let statement = insert
         .statement(vec![now.into(), now.date_naive().into()], &rows)
         .map_err(|error| sea_orm::DbErr::Custom(error.to_string()))?;
-    conn.execute(statement).await?;
+    conn.execute_raw(statement).await?;
 
     debug!("Batch inserted {} proxy log entries", order.len());
     Ok(())
@@ -591,7 +591,7 @@ impl ProxyLogStorage for TimescaleDbProxyLogStore {
         let count_values = values.clone();
         let transaction = self.db.begin().await?;
         let rows = transaction
-            .query_all(Statement::from_sql_and_values(
+            .query_all_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 sql,
                 values,
@@ -599,7 +599,7 @@ impl ProxyLogStorage for TimescaleDbProxyLogStore {
             .await?;
         let empty_page_total = if rows.is_empty() {
             let row = transaction
-                .query_one(Statement::from_sql_and_values(
+                .query_one_raw(Statement::from_sql_and_values(
                     DatabaseBackend::Sqlite,
                     count_sql,
                     count_values,
@@ -1477,7 +1477,7 @@ mod tests {
 
         // 2. Verify proxy_log_summaries rolled up counts, bytes, and weighted latency.
         let rows = db
-            .query_all(Statement::from_string(
+            .query_all_raw(Statement::from_string(
                 DatabaseBackend::Sqlite,
                 "SELECT status_class, request_count, error_count, total_bytes, avg_latency_ms \
                  FROM proxy_log_summaries WHERE project_id = 42 AND environment_id = 7 \

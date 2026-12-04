@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use sea_orm::sea_query::Expr;
+use sea_orm::sea_query::{Expr, ExprTrait};
 use sea_orm::{
     ColumnTrait, ConnectionTrait, DatabaseBackend, DatabaseConnection, EntityTrait, PaginatorTrait,
     QueryFilter, QueryOrder, QuerySelect, Statement,
@@ -1055,7 +1055,7 @@ impl WorkloadPlane {
         }
 
         let inserted = db
-            .query_one(Statement::from_sql_and_values(
+            .query_one_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 "INSERT INTO workloads (owner_kind, owner_id, name, spec, finalizers) \
                  SELECT $1, $2, $3, $4, $5 \
@@ -1688,7 +1688,7 @@ mod tests {
     async fn concurrent_placements_cannot_both_take_the_last_slot() {
         let plane = Arc::new(
             WorkloadPlane::new(
-                Arc::new(DatabaseConnection::Disconnected),
+                Arc::new(DatabaseConnection::default()),
                 NodeDriver(None),
                 Arc::new(crate::NoEnvSource),
                 Arc::new(crate::testing::RecordingAudit::default()),

@@ -1,17 +1,22 @@
 use crate::{
-    debug_print, error::*, DatabaseConnection, DbBackend, ExecResult, MockDatabase, QueryResult,
-    Statement, Transaction,
+    DatabaseConnection, DatabaseConnectionType, DbBackend, ExecResult, MockDatabase, QueryResult,
+    Statement, Transaction, debug_print, error::*,
 };
 use futures_util::Stream;
 use std::{
     fmt::Debug,
     pin::Pin,
     sync::{
-        atomic::{AtomicUsize, Ordering},
         Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
     },
 };
 use tracing::instrument;
+
+#[cfg(not(feature = "sync"))]
+type PinBoxStream = Pin<Box<dyn Stream<Item = Result<QueryResult, DbErr>> + Send>>;
+#[cfg(feature = "sync")]
+type PinBoxStream = Box<dyn Iterator<Item = Result<QueryResult, DbErr>>>;
 
 /// Defines a database driver for the [MockDatabase]
 #[derive(Debug)]
@@ -68,6 +73,10 @@ impl MockDatabaseConnector {
         if DbBackend::Sqlite.is_prefix_of(string) {
             return true;
         }
+        #[cfg(feature = "rusqlite")]
+        if DbBackend::Sqlite.is_prefix_of(string) {
+            return true;
+        }
         false
     }
 
@@ -77,9 +86,10 @@ impl MockDatabaseConnector {
     pub async fn connect(string: &str) -> Result<DatabaseConnection, DbErr> {
         macro_rules! connect_mock_db {
             ( $syntax: expr ) => {
-                Ok(DatabaseConnection::MockDatabaseConnection(Arc::new(
+                Ok(DatabaseConnectionType::MockDatabaseConnection(Arc::new(
                     MockDatabaseConnection::new(MockDatabase::new($syntax)),
-                )))
+                ))
+                .into())
             };
         }
 
@@ -93,6 +103,10 @@ impl MockDatabaseConnector {
         }
         #[cfg(feature = "sqlx-sqlite")]
         if crate::SqlxSqliteConnector::accepts(string) {
+            return connect_mock_db!(DbBackend::Sqlite);
+        }
+        #[cfg(feature = "rusqlite")]
+        if crate::driver::rusqlite::RusqliteConnector::accepts(string) {
             return connect_mock_db!(DbBackend::Sqlite);
         }
         connect_mock_db!(DbBackend::Postgres)
@@ -130,7 +144,7 @@ impl MockDatabaseConnection {
     }
 
     /// Execute the SQL statement in the [MockDatabase]
-    #[instrument(level = "trace")]
+    #[instrument(level = "trace", skip(statement))]
     pub fn execute(&self, statement: Statement) -> Result<ExecResult, DbErr> {
         debug_print!("{}", statement);
         let counter = self.execute_counter.fetch_add(1, Ordering::SeqCst);
@@ -141,7 +155,7 @@ impl MockDatabaseConnection {
     }
 
     /// Return one [QueryResult] if the query was successful
-    #[instrument(level = "trace")]
+    #[instrument(level = "trace", skip(statement))]
     pub fn query_one(&self, statement: Statement) -> Result<Option<QueryResult>, DbErr> {
         debug_print!("{}", statement);
         let counter = self.query_counter.fetch_add(1, Ordering::SeqCst);
@@ -154,7 +168,7 @@ impl MockDatabaseConnection {
     }
 
     /// Return all [QueryResult]s if the query was successful
-    #[instrument(level = "trace")]
+    #[instrument(level = "trace", skip(statement))]
     pub fn query_all(&self, statement: Statement) -> Result<Vec<QueryResult>, DbErr> {
         debug_print!("{}", statement);
         let counter = self.query_counter.fetch_add(1, Ordering::SeqCst);
@@ -165,14 +179,21 @@ impl MockDatabaseConnection {
     }
 
     /// Return [QueryResult]s  from a multi-query operation
-    #[instrument(level = "trace")]
-    pub fn fetch(
-        &self,
-        statement: &Statement,
-    ) -> Pin<Box<dyn Stream<Item = Result<QueryResult, DbErr>> + Send>> {
-        match self.query_all(statement.clone()) {
-            Ok(v) => Box::pin(futures_util::stream::iter(v.into_iter().map(Ok))),
-            Err(e) => Box::pin(futures_util::stream::iter(Some(Err(e)).into_iter())),
+    #[instrument(level = "trace", skip(statement))]
+    pub fn fetch(&self, statement: &Statement) -> PinBoxStream {
+        #[cfg(not(feature = "sync"))]
+        {
+            match self.query_all(statement.clone()) {
+                Ok(v) => Box::pin(futures_util::stream::iter(v.into_iter().map(Ok))),
+                Err(e) => Box::pin(futures_util::stream::iter(Some(Err(e)).into_iter())),
+            }
+        }
+        #[cfg(feature = "sync")]
+        {
+            match self.query_all(statement.clone()) {
+                Ok(v) => Box::new(v.into_iter().map(Ok)),
+                Err(e) => Box::new(Some(Err(e)).into_iter()),
+            }
         }
     }
 
@@ -221,6 +242,7 @@ impl MockDatabaseConnection {
     }
 }
 
+#[cfg(feature = "stream")]
 impl
     From<(
         Arc<crate::MockDatabaseConnection>,
@@ -250,6 +272,8 @@ impl crate::DatabaseTransaction {
             Arc::new(Mutex::new(crate::InnerConnection::Mock(inner))),
             backend,
             metric_callback,
+            true,
+            None,
             None,
             None,
         )

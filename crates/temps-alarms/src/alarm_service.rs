@@ -681,7 +681,7 @@ impl AlarmService {
             return Ok(None);
         }
         let now = Utc::now();
-        let row=self.db.query_one(Statement::from_sql_and_values(DatabaseBackend::Sqlite,
+        let row=self.db.query_one_raw(Statement::from_sql_and_values(DatabaseBackend::Sqlite,
             "INSERT INTO alarms(project_id,environment_id,deployment_id,container_id,alarm_type,severity,status,title,message,metadata,fired_at) SELECT r.project_id,r.environment_id,r.deployment_id,a.container_record_id,$1,$2,'firing',$3,$4,$5,$11 FROM runtime_health_assignments a JOIN runtime_health_revisions r ON r.id=a.revision_id JOIN environments e ON e.id=r.environment_id JOIN deployments d ON d.id=r.deployment_id JOIN deployment_containers c ON c.id=a.container_record_id JOIN projects p ON p.id=r.project_id JOIN runtime_health_alarm_outbox o ON o.assignment_id=a.id AND o.id=$7 LEFT JOIN runtime_health_environments h ON h.environment_id=e.id WHERE a.id=$6 AND a.retired_at IS NULL AND o.delivered_at IS NULL AND e.current_deployment_id=r.deployment_id AND d.state IN ('completed','deployed') AND c.deleted_at IS NULL AND c.node_id IS a.node_id AND NOT p.is_deleted AND NOT e.sleeping AND COALESCE(h.enabled,TRUE) AND NOT COALESCE(h.paused,FALSE) AND (($1='runtime_probe_failed' AND a.alarm_state='unhealthy' AND o.event_type='fire_probe') OR ($1='runtime_monitoring_lost' AND a.monitoring_lost AND o.event_type='fire_lost')) AND EXISTS(SELECT 1 FROM runtime_health_coordinator WHERE owner=$8 AND term=$9 AND expires_at>$11) AND NOT EXISTS(SELECT 1 FROM alarms existing WHERE existing.alarm_type=$1 AND existing.status IN ('firing','acknowledged') AND CAST(json_extract(existing.metadata, '$.runtime_health_assignment') AS TEXT)=$10) ON CONFLICT DO NOTHING RETURNING id",
             vec![request.alarm_type.as_str().into(),request.severity.as_str().into(),request.title.clone().into(),request.message.clone().into(),request.metadata.clone().into(),assignment_id.into(),event_id.into(),coordinator.into(),term.into(),assignment_id.to_string().into(),now.into()])).await?;
         let Some(row) = row else {
@@ -872,7 +872,7 @@ impl AlarmService {
             id_list = id_list,
         );
 
-        txn.execute(Statement::from_string(
+        txn.execute_raw(Statement::from_string(
             DatabaseBackend::Sqlite,
             update_sql,
         ))
@@ -1113,7 +1113,7 @@ impl AlarmService {
         };
         let closed = self
             .db
-            .query_all(Statement::from_string(
+            .query_all_raw(Statement::from_string(
                 DatabaseBackend::Sqlite,
                 update_sql,
             ))

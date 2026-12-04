@@ -268,7 +268,7 @@ impl IpAccessControlService {
 
         let check_result = self
             .db
-            .query_one(Statement::from_sql_and_values(
+            .query_one_raw(Statement::from_sql_and_values(
                 sea_orm::DatabaseBackend::Sqlite,
                 check_sql,
                 vec![request.ip_address.clone().into()],
@@ -292,7 +292,7 @@ impl IpAccessControlService {
 
         let result = self
             .db
-            .query_one(Statement::from_sql_and_values(
+            .query_one_raw(Statement::from_sql_and_values(
                 sea_orm::DatabaseBackend::Sqlite,
                 sql,
                 vec![
@@ -354,7 +354,7 @@ impl IpAccessControlService {
 
         let rows = self
             .db
-            .query_all(Statement::from_sql_and_values(
+            .query_all_raw(Statement::from_sql_and_values(
                 sea_orm::DatabaseBackend::Sqlite,
                 &sql,
                 values,
@@ -388,7 +388,7 @@ impl IpAccessControlService {
 
         let result = self
             .db
-            .query_one(Statement::from_sql_and_values(
+            .query_one_raw(Statement::from_sql_and_values(
                 sea_orm::DatabaseBackend::Sqlite,
                 sql,
                 vec![id.into()],
@@ -548,7 +548,7 @@ impl IpAccessControlService {
 
         let result = self
             .db
-            .query_one(Statement::from_sql_and_values(
+            .query_one_raw(Statement::from_sql_and_values(
                 sea_orm::DatabaseBackend::Sqlite,
                 &sql,
                 values,
@@ -586,7 +586,7 @@ impl IpAccessControlService {
 
         let row = self
             .db
-            .query_one(Statement::from_sql_and_values(
+            .query_one_raw(Statement::from_sql_and_values(
                 sea_orm::DatabaseBackend::Sqlite,
                 "DELETE FROM ip_access_control WHERE id = ?1 RETURNING id, ip_address, \
                  action, reason, created_by, created_at, updated_at",

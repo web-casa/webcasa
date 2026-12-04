@@ -541,7 +541,7 @@ impl DnsObservabilityService {
         let cutoff = Utc::now() - chrono::Duration::hours(super::DNS_QUERY_LOG_RETENTION_HOURS);
         let aged = self
             .db
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Postgres,
                 "DELETE FROM dns_query_log WHERE observed_at < $1",
                 [Value::from(cutoff)],
@@ -551,7 +551,7 @@ impl DnsObservabilityService {
             .rows_affected();
         let capped = self
             .db
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Postgres,
                 "DELETE FROM dns_query_log WHERE id < \
                  (SELECT id FROM dns_query_log ORDER BY id DESC OFFSET $1 LIMIT 1)",
@@ -574,7 +574,7 @@ impl DnsObservabilityService {
         internal_proxy: Option<serde_json::Value>,
     ) -> Result<(), DnsObservabilityError> {
         self.db
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Postgres,
                 "UPDATE dns_resolver_reports SET internal_proxy = $1 WHERE node_id = $2",
                 [

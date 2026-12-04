@@ -692,7 +692,7 @@ impl PgStatStatementsService {
         C: ConnectionTrait,
     {
         let function_row = db
-            .query_one(Statement::from_string(
+            .query_one_raw(Statement::from_string(
                 DatabaseBackend::Postgres,
                 RESET_FUNCTION_LOOKUP_SQL.to_owned(),
             ))
@@ -731,7 +731,7 @@ impl PgStatStatementsService {
 
         let reset_sql = Self::build_reset_sql(&schema_name, argument_count, service_id)?;
 
-        db.execute(Statement::from_string(DatabaseBackend::Postgres, reset_sql))
+        db.execute_raw(Statement::from_string(DatabaseBackend::Postgres, reset_sql))
             .await
             .map_err(|db_error| {
                 error!(
@@ -969,7 +969,7 @@ mod tests {
         let mut row = BTreeMap::new();
         row.insert(
             "schema_name".to_owned(),
-            Value::String(Some(Box::new(schema_name.to_owned()))),
+            Value::String(Some(schema_name.to_owned())),
         );
         row.insert(
             "argument_count".to_owned(),

@@ -6,6 +6,7 @@
 
 use super::token_refresh::BlockedConnection;
 use super::*;
+use sea_orm::sea_query::ExprTrait;
 use sea_orm::sea_query::Expr;
 
 impl GitProviderManager {

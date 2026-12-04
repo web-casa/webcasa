@@ -329,7 +329,7 @@ impl BackupService {
 
         let result = self
             .db
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 &sql,
                 params,
@@ -896,7 +896,7 @@ impl BackupService {
                 // the whole transaction) instead of saturating on overflow.
                 let clamped_days = i64::from(days).min(MAX_RETENTION_DAYS_FOR_SQL_ARITHMETIC);
                 let backup_rows = txn
-                    .query_all(Statement::from_sql_and_values(
+                    .query_all_raw(Statement::from_sql_and_values(
                         DatabaseBackend::Sqlite,
                         "SELECT id, started_at FROM backups WHERE schedule_id = $1",
                         vec![Value::from(id)],
@@ -909,7 +909,7 @@ impl BackupService {
                         row.try_get("", "started_at")?;
                     let expires_at = started_at + chrono::Duration::days(clamped_days);
                     let res = txn
-                        .execute(Statement::from_sql_and_values(
+                        .execute_raw(Statement::from_sql_and_values(
                             DatabaseBackend::Sqlite,
                             "UPDATE backups SET expires_at = $1 WHERE id = $2",
                             vec![Value::from(expires_at), Value::from(backup_id)],

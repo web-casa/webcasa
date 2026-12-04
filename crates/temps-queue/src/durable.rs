@@ -36,7 +36,7 @@ impl DurableBroadcastQueue {
         // A stateless control plane has one active owner. Claims left by its
         // predecessor are therefore safe to release exactly once at startup;
         // no time-based lease can duplicate a still-running workflow.
-        db.execute(Statement::from_string(
+        db.execute_raw(Statement::from_string(
             DbBackend::Postgres,
             "UPDATE durable_job_deliveries SET claimed_at = NULL \
              WHERE completed_at IS NULL AND claimed_at IS NOT NULL",
@@ -84,7 +84,7 @@ struct DurableReceiver {
 impl DurableReceiver {
     async fn fail_claim(&self, job_id: Uuid, details: String) -> Result<(), QueueError> {
         self.db
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 DbBackend::Postgres,
                 "UPDATE durable_job_deliveries SET \
                    claimed_at = CASE WHEN attempts >= $3 THEN claimed_at ELSE NULL END, \
@@ -119,7 +119,7 @@ impl DurableReceiver {
                 details: format!("begin claim for {}: {error}", self.consumer),
             })?;
         let candidate = txn
-            .query_one(Statement::from_sql_and_values(
+            .query_one_raw(Statement::from_sql_and_values(
                 DbBackend::Postgres,
                 "SELECT d.job_id AS job_id, j.payload AS payload_json \
                  FROM durable_job_deliveries d \
@@ -146,7 +146,7 @@ impl DurableReceiver {
             QueueError::InvalidData(format!("durable job payload for {job_id}: {error}"))
         })?;
         let updated = txn
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 DbBackend::Postgres,
                 "UPDATE durable_job_deliveries \
                  SET claimed_at = CURRENT_TIMESTAMP, attempts = attempts + 1 \
@@ -237,7 +237,7 @@ impl JobQueue for DurableBroadcastQueue {
                 })?;
             // Embedded Turso serializes write transactions exclusively; no PG advisory lock needed.
             transaction
-                .execute(Statement::from_sql_and_values(
+                .execute_raw(Statement::from_sql_and_values(
                     DbBackend::Sqlite,
                     "DELETE FROM durable_jobs WHERE id IN (SELECT j.id FROM durable_jobs j \
                  WHERE NOT EXISTS (SELECT 1 FROM durable_job_deliveries d \
@@ -251,7 +251,7 @@ impl JobQueue for DurableBroadcastQueue {
                     details: format!("prune retained terminal commands: {error}"),
                 })?;
             let pending_row = transaction
-                .query_one(Statement::from_string(
+                .query_one_raw(Statement::from_string(
                     DbBackend::Postgres,
                     "SELECT COUNT(*) AS pending FROM durable_jobs j WHERE EXISTS (\
                      SELECT 1 FROM durable_job_deliveries d WHERE d.job_id = j.id AND d.completed_at IS NULL)".to_string(),
@@ -284,7 +284,7 @@ impl JobQueue for DurableBroadcastQueue {
                 QueueError::InvalidData(format!("serialize durable job {job_id}: {error}"))
             })?;
             transaction
-                .execute(Statement::from_sql_and_values(
+                .execute_raw(Statement::from_sql_and_values(
                     DbBackend::Postgres,
                     "INSERT INTO durable_jobs (id, job_type, payload) VALUES ($1, $2, $3)",
                     [job_id.into(), job.to_string().into(), payload.into()],
@@ -296,7 +296,7 @@ impl JobQueue for DurableBroadcastQueue {
                 })?;
             for consumer in consumers {
                 transaction
-                    .execute(Statement::from_sql_and_values(
+                    .execute_raw(Statement::from_sql_and_values(
                         DbBackend::Postgres,
                         "INSERT INTO durable_job_deliveries (job_id, consumer) VALUES ($1, $2)",
                         [job_id.into(), (*consumer).into()],
@@ -348,7 +348,7 @@ impl JobQueue for DurableBroadcastQueue {
                 details: format!("begin acknowledgement for {}: {error}", receipt.job_id),
             })?;
         transaction
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 DbBackend::Postgres,
                 "UPDATE durable_job_deliveries SET completed_at = CURRENT_TIMESTAMP, last_error = NULL \
              WHERE job_id = $1 AND consumer = $2 AND completed_at IS NULL",
@@ -362,7 +362,7 @@ impl JobQueue for DurableBroadcastQueue {
                     receipt.job_id, receipt.consumer
                 ),
             })?;
-        transaction.execute(Statement::from_sql_and_values(
+        transaction.execute_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "DELETE FROM durable_jobs WHERE id = $1 AND NOT EXISTS (\
              SELECT 1 FROM durable_job_deliveries d WHERE d.job_id = durable_jobs.id AND d.completed_at IS NULL)",
@@ -383,7 +383,7 @@ impl JobQueue for DurableBroadcastQueue {
 
     async fn fail(&self, receipt: JobReceipt, details: String) -> Result<(), QueueError> {
         self.db
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 DbBackend::Postgres,
                 "UPDATE durable_job_deliveries SET \
                    claimed_at = CASE WHEN attempts >= $3 THEN claimed_at ELSE NULL END, \
@@ -418,7 +418,7 @@ mod tests {
     async fn create_durable_tables(database: &temps_test_utils::TestDatabase) {
         database
             .db
-            .execute(Statement::from_string(
+            .execute_raw(Statement::from_string(
                 DbBackend::Postgres,
                 "CREATE TABLE durable_jobs (id UUID PRIMARY KEY, job_type TEXT NOT NULL, payload JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now())"
                     .to_string(),
@@ -427,7 +427,7 @@ mod tests {
             .expect("create durable jobs table");
         database
             .db
-            .execute(Statement::from_string(
+            .execute_raw(Statement::from_string(
                 DbBackend::Postgres,
                 "CREATE TABLE durable_job_deliveries (job_id UUID NOT NULL REFERENCES durable_jobs(id) ON DELETE CASCADE, consumer TEXT NOT NULL, claimed_at TIMESTAMPTZ, completed_at TIMESTAMPTZ, attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT, PRIMARY KEY(job_id, consumer))"
                     .to_string(),
@@ -498,7 +498,7 @@ mod tests {
 
         let remaining = database
             .db
-            .query_one(Statement::from_string(
+            .query_one_raw(Statement::from_string(
                 DbBackend::Postgres,
                 "SELECT COUNT(*)::BIGINT AS count FROM durable_jobs".to_string(),
             ))
@@ -553,7 +553,7 @@ mod tests {
 
         let row = database
             .db
-            .query_one(Statement::from_sql_and_values(
+            .query_one_raw(Statement::from_sql_and_values(
                 DbBackend::Postgres,
                 "SELECT attempts, completed_at IS NOT NULL AS terminal, last_error \
                  FROM durable_job_deliveries WHERE job_id = $1 AND consumer = $2",
@@ -610,7 +610,7 @@ mod tests {
             .expect("terminal history must not reject new work");
         let count = database
             .db
-            .query_one(Statement::from_string(
+            .query_one_raw(Statement::from_string(
                 DbBackend::Postgres,
                 "SELECT COUNT(*)::BIGINT AS count FROM durable_jobs",
             ))
@@ -644,7 +644,7 @@ mod tests {
         let malformed_id = Uuid::new_v4();
         database
             .db
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 DbBackend::Postgres,
                 "INSERT INTO durable_jobs (id, job_type, payload) VALUES ($1, 'malformed-test', $2)",
                 [
@@ -656,7 +656,7 @@ mod tests {
             .expect("insert malformed job");
         database
             .db
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 DbBackend::Postgres,
                 "INSERT INTO durable_job_deliveries (job_id, consumer) VALUES ($1, $2)",
                 [malformed_id.into(), DEPLOYMENT_CONSUMER.into()],
@@ -688,7 +688,7 @@ mod tests {
 
         let row = database
             .db
-            .query_one(Statement::from_sql_and_values(
+            .query_one_raw(Statement::from_sql_and_values(
                 DbBackend::Postgres,
                 "SELECT attempts, completed_at IS NOT NULL AS terminal FROM durable_job_deliveries WHERE job_id = $1 AND consumer = $2",
                 [malformed_id.into(), DEPLOYMENT_CONSUMER.into()],

@@ -119,7 +119,7 @@ impl IdenticalBuildSettingsService {
         let cutoff = chrono::Utc::now() - chrono::Duration::days(30);
         let rows = self
             .db
-            .query_all(Statement::from_sql_and_values(
+            .query_all_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 "SELECT state, count(*) AS builds FROM identical_builds \
                  WHERE project_id = $1 AND created_at > $2 \

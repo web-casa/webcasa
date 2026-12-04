@@ -4,21 +4,24 @@ use sea_query::Values;
 use std::{future::Future, pin::Pin, sync::Arc};
 
 use sqlx::{
+    Connection, Executor, Sqlite, SqlitePool,
     pool::PoolConnection,
     sqlite::{SqliteConnectOptions, SqliteQueryResult, SqliteRow},
-    Connection, Executor, Sqlite, SqlitePool,
 };
 
-use sea_query_binder::SqlxValues;
+use sea_query_sqlx::SqlxValues;
 use tracing::{instrument, warn};
 
 use crate::{
-    debug_print, error::*, executor::*, sqlx_error_to_exec_err, AccessMode, ConnectOptions,
-    DatabaseConnection, DatabaseTransaction, IsolationLevel, QueryStream, Statement,
-    TransactionError,
+    AccessMode, ConnectOptions, DatabaseConnection, DatabaseConnectionType, DatabaseTransaction,
+    IsolationLevel, SqliteTransactionMode, Statement, TransactionError, debug_print, error::*,
+    executor::*, sqlx_error_to_exec_err,
 };
 
 use super::sqlx_common::*;
+
+#[cfg(feature = "stream")]
+use crate::QueryStream;
 
 /// Defines the [sqlx::sqlite] connector
 #[derive(Debug)]
@@ -29,6 +32,7 @@ pub struct SqlxSqliteConnector;
 pub struct SqlxSqlitePoolConnection {
     pub(crate) pool: SqlitePool,
     metric_callback: Option<crate::metric::Callback>,
+    pub(crate) record_stmt_in_spans: bool,
 }
 
 impl std::fmt::Debug for SqlxSqlitePoolConnection {
@@ -42,13 +46,14 @@ impl From<SqlitePool> for SqlxSqlitePoolConnection {
         SqlxSqlitePoolConnection {
             pool,
             metric_callback: None,
+            record_stmt_in_spans: true,
         }
     }
 }
 
 impl From<SqlitePool> for DatabaseConnection {
     fn from(pool: SqlitePool) -> Self {
-        DatabaseConnection::SqlxSqlitePoolConnection(pool.into())
+        DatabaseConnectionType::SqlxSqlitePoolConnection(pool.into()).into()
     }
 }
 
@@ -62,6 +67,7 @@ impl SqlxSqliteConnector {
     #[instrument(level = "trace")]
     pub async fn connect(options: ConnectOptions) -> Result<DatabaseConnection, DbErr> {
         let mut options = options;
+        let record_stmt_in_spans = options.get_record_stmt_in_spans();
         let mut sqlx_opts = options
             .url
             .parse::<SqliteConnectOptions>()
@@ -90,11 +96,26 @@ impl SqlxSqliteConnector {
             sqlx_opts = f(sqlx_opts);
         }
 
-        let pool = if options.connect_lazy {
-            options.sqlx_pool_options().connect_lazy_with(sqlx_opts)
+        let after_conn = options.after_connect.clone();
+        let connect_lazy = options.connect_lazy;
+        let sqlite_pool_opts_fn = options.sqlite_pool_opts_fn.clone();
+        let sqlite_before_acquire = options.sqlite_before_acquire_fn.clone();
+        let ping_after_idle = options.test_before_acquire_if_idle_for;
+        let mut pool_options = options.sqlx_pool_options();
+        pool_options = crate::ConnectOptions::apply_before_acquire::<sqlx::Sqlite>(
+            pool_options,
+            ping_after_idle,
+            sqlite_before_acquire,
+        );
+
+        if let Some(f) = &sqlite_pool_opts_fn {
+            pool_options = f(pool_options);
+        }
+
+        let pool = if connect_lazy {
+            pool_options.connect_lazy_with(sqlx_opts)
         } else {
-            options
-                .sqlx_pool_options()
+            pool_options
                 .connect_with(sqlx_opts)
                 .await
                 .map_err(sqlx_error_to_conn_err)?
@@ -103,31 +124,41 @@ impl SqlxSqliteConnector {
         let pool = SqlxSqlitePoolConnection {
             pool,
             metric_callback: None,
+            record_stmt_in_spans,
         };
 
         #[cfg(feature = "sqlite-use-returning-for-3_35")]
         {
             let version = get_version(&pool).await?;
-            ensure_returning_version(&version)?;
+            super::sqlite::ensure_returning_version(&version)?;
         }
 
-        Ok(DatabaseConnection::SqlxSqlitePoolConnection(pool))
+        let conn: DatabaseConnection =
+            DatabaseConnectionType::SqlxSqlitePoolConnection(pool).into();
+
+        if let Some(cb) = after_conn {
+            cb(conn.clone()).await?;
+        }
+
+        Ok(conn)
     }
 }
 
 impl SqlxSqliteConnector {
     /// Instantiate a sqlx pool connection to a [DatabaseConnection]
     pub fn from_sqlx_sqlite_pool(pool: SqlitePool) -> DatabaseConnection {
-        DatabaseConnection::SqlxSqlitePoolConnection(SqlxSqlitePoolConnection {
+        DatabaseConnectionType::SqlxSqlitePoolConnection(SqlxSqlitePoolConnection {
             pool,
             metric_callback: None,
+            record_stmt_in_spans: true,
         })
+        .into()
     }
 }
 
 impl SqlxSqlitePoolConnection {
     /// Execute a [Statement] on a SQLite backend
-    #[instrument(level = "trace")]
+    #[instrument(level = "trace", skip(stmt))]
     pub async fn execute(&self, stmt: Statement) -> Result<ExecResult, DbErr> {
         debug_print!("{}", stmt);
 
@@ -142,19 +173,19 @@ impl SqlxSqlitePoolConnection {
     }
 
     /// Execute an unprepared SQL statement on a SQLite backend
-    #[instrument(level = "trace")]
+    #[instrument(level = "trace", skip(sql))]
     pub async fn execute_unprepared(&self, sql: &str) -> Result<ExecResult, DbErr> {
         debug_print!("{}", sql);
 
         let conn = &mut self.pool.acquire().await.map_err(sqlx_conn_acquire_err)?;
-        match conn.execute(sql).await {
+        match conn.execute(sqlx::AssertSqlSafe(sql.to_owned())).await {
             Ok(res) => Ok(res.into()),
             Err(err) => Err(sqlx_error_to_exec_err(err)),
         }
     }
 
     /// Get one result from a SQL query. Returns [Option::None] if no match was found
-    #[instrument(level = "trace")]
+    #[instrument(level = "trace", skip(stmt))]
     pub async fn query_one(&self, stmt: Statement) -> Result<Option<QueryResult>, DbErr> {
         debug_print!("{}", stmt);
 
@@ -172,7 +203,7 @@ impl SqlxSqlitePoolConnection {
     }
 
     /// Get the results of a query returning them as a Vec<[QueryResult]>
-    #[instrument(level = "trace")]
+    #[instrument(level = "trace", skip(stmt))]
     pub async fn query_all(&self, stmt: Statement) -> Result<Vec<QueryResult>, DbErr> {
         debug_print!("{}", stmt);
 
@@ -187,7 +218,8 @@ impl SqlxSqlitePoolConnection {
     }
 
     /// Stream the results of executing a SQL query
-    #[instrument(level = "trace")]
+    #[instrument(level = "trace", skip(stmt))]
+    #[cfg(feature = "stream")]
     pub async fn stream(&self, stmt: Statement) -> Result<QueryStream, DbErr> {
         debug_print!("{}", stmt);
 
@@ -205,18 +237,21 @@ impl SqlxSqlitePoolConnection {
         &self,
         isolation_level: Option<IsolationLevel>,
         access_mode: Option<AccessMode>,
+        sqlite_transaction_mode: Option<SqliteTransactionMode>,
     ) -> Result<DatabaseTransaction, DbErr> {
         let conn = self.pool.acquire().await.map_err(sqlx_conn_acquire_err)?;
         DatabaseTransaction::new_sqlite(
             conn,
             self.metric_callback.clone(),
+            self.record_stmt_in_spans,
             isolation_level,
             access_mode,
+            sqlite_transaction_mode,
         )
         .await
     }
 
-    /// Create a MySQL transaction
+    /// Create a SQLite transaction
     #[instrument(level = "trace", skip(callback))]
     pub async fn transaction<F, T, E>(
         &self,
@@ -236,8 +271,10 @@ impl SqlxSqlitePoolConnection {
         let transaction = DatabaseTransaction::new_sqlite(
             conn,
             self.metric_callback.clone(),
+            self.record_stmt_in_spans,
             isolation_level,
             access_mode,
+            None,
         )
         .await
         .map_err(|e| TransactionError::Connection(e))?;
@@ -294,7 +331,7 @@ pub(crate) fn sqlx_query(stmt: &Statement) -> sqlx::query::Query<'_, Sqlite, Sql
         .values
         .as_ref()
         .map_or(Values(Vec::new()), |values| values.clone());
-    sqlx::query_with(&stmt.sql, SqlxValues(values))
+    sqlx::query_with(sqlx::AssertSqlSafe(stmt.sql.as_str()), SqlxValues(values))
 }
 
 pub(crate) async fn set_transaction_config(
@@ -328,36 +365,7 @@ async fn get_version(conn: &SqlxSqlitePoolConnection) -> Result<String, DbErr> {
         .try_get_by(0)
 }
 
-#[cfg(feature = "sqlite-use-returning-for-3_35")]
-fn ensure_returning_version(version: &str) -> Result<(), DbErr> {
-    let mut parts = version.trim().split('.').map(|part| {
-        part.parse::<u32>().map_err(|_| {
-            DbErr::Conn(RuntimeErr::Internal(
-                "Error parsing SQLite version".to_string(),
-            ))
-        })
-    });
-
-    let mut extract_next = || {
-        parts.next().transpose().and_then(|part| {
-            part.ok_or_else(|| {
-                DbErr::Conn(RuntimeErr::Internal("SQLite version too short".to_string()))
-            })
-        })
-    };
-
-    let major = extract_next()?;
-    let minor = extract_next()?;
-
-    if major > 3 || (major == 3 && minor >= 35) {
-        Ok(())
-    } else {
-        Err(DbErr::Conn(RuntimeErr::Internal(
-            "SQLite version does not support returning".to_string(),
-        )))
-    }
-}
-
+#[cfg(feature = "stream")]
 impl
     From<(
         PoolConnection<sqlx::Sqlite>,
@@ -380,15 +388,19 @@ impl crate::DatabaseTransaction {
     pub(crate) async fn new_sqlite(
         inner: PoolConnection<sqlx::Sqlite>,
         metric_callback: Option<crate::metric::Callback>,
+        record_stmt_in_spans: bool,
         isolation_level: Option<IsolationLevel>,
         access_mode: Option<AccessMode>,
+        sqlite_transaction_mode: Option<SqliteTransactionMode>,
     ) -> Result<crate::DatabaseTransaction, DbErr> {
         Self::begin(
             Arc::new(Mutex::new(crate::InnerConnection::Sqlite(inner))),
             crate::DbBackend::Sqlite,
             metric_callback,
+            record_stmt_in_spans,
             isolation_level,
             access_mode,
+            sqlite_transaction_mode,
         )
         .await
     }
@@ -498,35 +510,5 @@ pub(crate) fn from_sqlx_sqlite_row_to_proxy_row(row: &sqlx::sqlite::SqliteRow) -
                 )
             })
             .collect(),
-    }
-}
-
-#[cfg(all(test, feature = "sqlite-use-returning-for-3_35"))]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_ensure_returning_version() {
-        assert!(ensure_returning_version("").is_err());
-        assert!(ensure_returning_version(".").is_err());
-        assert!(ensure_returning_version(".a").is_err());
-        assert!(ensure_returning_version(".4.9").is_err());
-        assert!(ensure_returning_version("a").is_err());
-        assert!(ensure_returning_version("1.").is_err());
-        assert!(ensure_returning_version("1.a").is_err());
-
-        assert!(ensure_returning_version("1.1").is_err());
-        assert!(ensure_returning_version("1.0.").is_err());
-        assert!(ensure_returning_version("1.0.0").is_err());
-        assert!(ensure_returning_version("2.0.0").is_err());
-        assert!(ensure_returning_version("3.34.0").is_err());
-        assert!(ensure_returning_version("3.34.999").is_err());
-
-        // valid version
-        assert!(ensure_returning_version("3.35.0").is_ok());
-        assert!(ensure_returning_version("3.35.1").is_ok());
-        assert!(ensure_returning_version("3.36.0").is_ok());
-        assert!(ensure_returning_version("4.0.0").is_ok());
-        assert!(ensure_returning_version("99.0.0").is_ok());
     }
 }

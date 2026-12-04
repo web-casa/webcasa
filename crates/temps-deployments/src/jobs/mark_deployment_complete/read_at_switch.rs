@@ -55,7 +55,7 @@ impl MarkDeploymentCompleteJob {
         let backend = self.db.as_ref().get_database_backend();
         self.db
             .as_ref()
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 backend,
                 r#"
 UPDATE deployments

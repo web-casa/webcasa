@@ -829,7 +829,7 @@ async fn remove_quietly(path: &Path) {
 
 async fn read_server_version_num(db: &DatabaseConnection) -> Result<i32, PreMigrationBackupError> {
     let row = db
-        .query_one(Statement::from_string(
+        .query_one_raw(Statement::from_string(
             sea_orm::DatabaseBackend::Postgres,
             "SELECT current_setting('server_version_num')::int AS version_num".to_owned(),
         ))

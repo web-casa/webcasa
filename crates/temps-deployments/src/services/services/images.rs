@@ -141,7 +141,7 @@ impl DeploymentService {
         // tag and, for a multi-platform build, each platform's own tag with
         // its own ID when recorded. Newest first, one row per tag.
         let build_rows = db
-            .query_all(Statement::from_sql_and_values(
+            .query_all_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 "SELECT dj.id, dj.outputs \
                  FROM deployment_jobs dj \
@@ -244,7 +244,7 @@ impl DeploymentService {
         let mut holder_node_ids: std::collections::BTreeSet<i32> =
             std::collections::BTreeSet::new();
         let container_nodes = db
-            .query_all(Statement::from_sql_and_values(
+            .query_all_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 "SELECT DISTINCT dc.node_id \
                  FROM deployment_containers dc \
@@ -259,7 +259,7 @@ impl DeploymentService {
             }
         }
         let builder_rows = db
-            .query_all(Statement::from_sql_and_values(
+            .query_all_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 "SELECT dj.outputs \
                  FROM deployment_jobs dj \
@@ -301,7 +301,7 @@ impl DeploymentService {
             let values: Vec<sea_orm::Value> =
                 holder_node_ids.into_iter().map(Into::into).collect();
             let node_rows = db
-                .query_all(Statement::from_sql_and_values(
+                .query_all_raw(Statement::from_sql_and_values(
                     DatabaseBackend::Sqlite,
                     format!(
                         "SELECT id AS node_id, status FROM nodes WHERE id IN ({}) ORDER BY id",

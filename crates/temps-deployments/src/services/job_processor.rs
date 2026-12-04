@@ -1131,7 +1131,7 @@ impl JobProcessorService {
             ))
         })?;
         let job_rows = txn
-            .query_all(Statement::from_sql_and_values(
+            .query_all_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 "UPDATE deployment_jobs \
                  SET status = $2, \
@@ -1171,7 +1171,7 @@ impl JobProcessorService {
                 })
                 .collect();
             let result = txn
-                .execute(Statement::from_sql_and_values(
+                .execute_raw(Statement::from_sql_and_values(
                     DatabaseBackend::Sqlite,
                     format!(
                         "UPDATE deployments \

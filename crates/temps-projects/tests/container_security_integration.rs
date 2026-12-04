@@ -19,7 +19,7 @@ const MIGRATION: &str = "m20261122_000001_add_allowed_capabilities_to_projects";
 
 async fn column_exists(db: &DatabaseConnection) -> Result<bool, sea_orm::DbErr> {
     Ok(db
-        .query_one(Statement::from_string(
+        .query_one_raw(Statement::from_string(
             db.get_database_backend(),
             "SELECT 1 FROM information_schema.columns WHERE table_name = 'projects' \
          AND column_name = 'allowed_capabilities' AND table_schema = current_schema()",

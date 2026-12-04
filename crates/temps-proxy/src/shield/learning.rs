@@ -573,7 +573,7 @@ impl ShieldLearning {
         let txn = self.db.begin().await?;
         let mut pruned = Pruned {
             observed: txn
-                .execute(Statement::from_sql_and_values(
+                .execute_raw(Statement::from_sql_and_values(
                     DatabaseBackend::Sqlite,
                     "DELETE FROM shield_observed WHERE expires_at <= ?1",
                     [now.into()],
@@ -583,7 +583,7 @@ impl ShieldLearning {
             // The compiler keeps the same number; this catches revisions
             // left by a compile that failed between its insert and delete.
             snapshots: txn
-                .execute(Statement::from_sql_and_values(
+                .execute_raw(Statement::from_sql_and_values(
                     DatabaseBackend::Sqlite,
                     "DELETE FROM shield_snapshots WHERE revision NOT IN \
                      (SELECT revision FROM shield_snapshots ORDER BY revision DESC LIMIT ?1)",
@@ -595,7 +595,7 @@ impl ShieldLearning {
         };
         // Phase 1 retired the table; it stays until a migration drops it.
         let sessions = txn
-            .query_one(Statement::from_string(
+            .query_one_raw(Statement::from_string(
                 DatabaseBackend::Sqlite,
                 "SELECT 1 AS present FROM sqlite_master \
                  WHERE type = 'table' AND name = 'challenge_sessions'",
@@ -604,7 +604,7 @@ impl ShieldLearning {
             .is_some();
         if sessions {
             pruned.challenge_sessions = txn
-                .execute(Statement::from_sql_and_values(
+                .execute_raw(Statement::from_sql_and_values(
                     DatabaseBackend::Sqlite,
                     "DELETE FROM challenge_sessions WHERE expires_at <= ?1",
                     [now.into()],
@@ -621,7 +621,7 @@ impl ShieldLearning {
         for _ in 0..MAX_PRUNE_BATCHES {
             let txn = self.db.begin().await?;
             let deleted = txn
-                .execute(Statement::from_sql_and_values(
+                .execute_raw(Statement::from_sql_and_values(
                     DatabaseBackend::Sqlite,
                     "DELETE FROM shield_events WHERE id IN (SELECT id FROM shield_events \
                      WHERE timestamp < ?1 LIMIT ?2)",
@@ -665,7 +665,7 @@ async fn stored_rows(
     let now = Utc::now();
     let window_start = dt_from_millis(window_start_ms);
     let rows = txn
-        .query_all(Statement::from_sql_and_values(
+        .query_all_raw(Statement::from_sql_and_values(
             DatabaseBackend::Sqlite,
             "SELECT kind, subject, verdict, last_seen, expires_at \
              FROM shield_observed \
@@ -710,7 +710,7 @@ async fn upsert(txn: &DatabaseTransaction, promotions: &[&Promotion]) -> Result<
         let last_seen = dt_from_millis(p.last_seen_ms);
         let expires_at = dt_from_millis(p.expires_at_ms);
         let hits = i64::try_from(p.hits).unwrap_or(i64::MAX);
-        txn.execute(Statement::from_sql_and_values(
+        txn.execute_raw(Statement::from_sql_and_values(
             DatabaseBackend::Sqlite,
             "INSERT INTO shield_observed \
                  (kind, subject, verdict, reason, first_seen, last_seen, hits, expires_at) \
@@ -781,7 +781,7 @@ mod postgres {
         let since_map: HashMap<&str, i64> = since.iter().map(|(s, at)| (s.as_str(), *at)).collect();
         let start_dt = dt_from_millis(window.start_ms);
         let rows = txn
-            .query_all(Statement::from_sql_and_values(
+            .query_all_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 "SELECT ip, kind, signature, timestamp \
                  FROM shield_events \
@@ -895,7 +895,7 @@ mod postgres {
         let since_map: HashMap<&str, i64> = since.iter().map(|(s, at)| (s.as_str(), *at)).collect();
         let start_dt = dt_from_millis(window.start_ms);
         let rows = txn
-            .query_all(Statement::from_sql_and_values(
+            .query_all_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 "SELECT ja4, ip, kind, user_agent, signature, timestamp \
                  FROM shield_events \
@@ -1378,7 +1378,7 @@ mod tests {
 
     async fn insert_postgres(db: &DatabaseConnection, events: &[Event]) {
         for e in events {
-            db.execute(Statement::from_sql_and_values(
+            db.execute_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Postgres,
                 "INSERT INTO shield_events (timestamp, project_id, environment_id, request_id, \
                      kind, ip, ja4, verdict, mode, reasons, signature, host, path, user_agent) \
@@ -1426,7 +1426,7 @@ mod tests {
         db: &DatabaseConnection,
         subject: &str,
     ) -> Option<(String, String, i64, i64)> {
-        db.query_one(Statement::from_sql_and_values(
+        db.query_one_raw(Statement::from_sql_and_values(
             DatabaseBackend::Postgres,
             "SELECT verdict, reason, hits, \
                  floor(extract(epoch FROM expires_at - now()))::bigint AS expires_in \
@@ -1448,7 +1448,7 @@ mod tests {
     /// Decides `subject`'s proposal the way the console does.
     async fn decide(db: &Arc<DatabaseConnection>, subject: &str, status: ShieldProposalStatus) {
         let id: i64 = db
-            .query_one(Statement::from_sql_and_values(
+            .query_one_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Postgres,
                 "SELECT id FROM shield_observed WHERE subject = $1",
                 [subject.into()],
@@ -1469,7 +1469,7 @@ mod tests {
     }
 
     async fn observed_status(db: &DatabaseConnection, subject: &str) -> String {
-        db.query_one(Statement::from_sql_and_values(
+        db.query_one_raw(Statement::from_sql_and_values(
             DatabaseBackend::Postgres,
             "SELECT status FROM shield_observed WHERE subject = $1",
             [subject.into()],
@@ -1576,7 +1576,7 @@ mod tests {
 
         // Approved through the console, every ingress acts on them.
         let pending: Vec<String> = db
-            .query_all(Statement::from_string(
+            .query_all_raw(Statement::from_string(
                 DatabaseBackend::Postgres,
                 "SELECT subject FROM shield_observed WHERE status = 'pending'",
             ))
@@ -1662,7 +1662,7 @@ mod tests {
         assert_eq!(observed_row(&db, "45.33.40.8").await, None);
         assert!(observed_row(&db, "45.33.40.7").await.is_some());
         let left: i64 = db
-            .query_one(Statement::from_string(
+            .query_one_raw(Statement::from_string(
                 DatabaseBackend::Postgres,
                 "SELECT count(*) AS left FROM shield_events",
             ))
@@ -1705,7 +1705,7 @@ mod tests {
         insert_postgres(&db, &[exploit(5, "45.33.40.50", None)]).await;
         assert_eq!(learning.promote().await?.unwrap().written, 1);
         let row = db
-            .query_one(Statement::from_string(
+            .query_one_raw(Statement::from_string(
                 DatabaseBackend::Postgres,
                 "SELECT status, verdict, decided_at IS NULL AS undecided, \
                      decided_by IS NULL AS no_decider, expires_at > now() AS live \

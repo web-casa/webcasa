@@ -31,7 +31,7 @@ pub async fn record<C: ConnectionTrait>(
     now: DateTime<Utc>,
 ) -> Result<(), PlaneError> {
     let updated = db
-        .execute(stmt(
+        .execute_raw(stmt(
             "UPDATE workload_events SET count = count + 1, last_seen_at = $4, \
                  instance_id = COALESCE($5, instance_id) \
              WHERE id = (SELECT id FROM workload_events \
@@ -50,7 +50,7 @@ pub async fn record<C: ConnectionTrait>(
     if updated.rows_affected() > 0 {
         return Ok(());
     }
-    db.execute(stmt(
+    db.execute_raw(stmt(
         "INSERT INTO workload_events \
              (workload_id, instance_id, reason, message, count, first_seen_at, last_seen_at) \
          VALUES ($1, $2, $3, $4, 1, $5, $5)",
@@ -64,7 +64,7 @@ pub async fn record<C: ConnectionTrait>(
     ))
     .await
     .map_err(PlaneError::db("recording an event", workload_id))?;
-    db.execute(stmt(
+    db.execute_raw(stmt(
         "DELETE FROM workload_events WHERE id IN ( \
              SELECT id FROM workload_events WHERE workload_id = $1 \
              ORDER BY last_seen_at DESC, id DESC OFFSET $2)",
@@ -79,7 +79,7 @@ pub async fn record<C: ConnectionTrait>(
 /// many were removed.
 pub async fn prune<C: ConnectionTrait>(db: &C, now: DateTime<Utc>) -> Result<u64, PlaneError> {
     let result = db
-        .execute(stmt(
+        .execute_raw(stmt(
             "DELETE FROM workload_events WHERE last_seen_at < $1",
             vec![(now - EVENT_RETENTION).into()],
         ))
