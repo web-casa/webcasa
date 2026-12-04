@@ -14,10 +14,11 @@ import { toast } from 'sonner'
 import {
   adminDrainStatusQueryKey,
   adminGetNodeQueryKey,
-  getSandboxPlacementQueryKey,
 } from '@/api/client/@tanstack/react-query.gen'
-import { evictNodeSandboxes } from '@/api/client/sdk.gen'
-import type { NodeSandboxesResponse } from '@/api/client'
+import type {
+  NodeEvictionResponse,
+  NodeSandboxesResponse,
+} from './node-eviction'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
   AlertDialog,
@@ -116,15 +117,13 @@ export function NodeSandboxesPanel({
   const evict = useMutation({
     // The generated mutation throws only the Problem body, which carries no
     // HTTP status; keep it so a 409 and a 503 can be told apart.
-    mutationFn: async (variables: { path: { node: string } }) => {
-      const { data, error, response } = await evictNodeSandboxes({
-        ...variables,
-        throwOnError: false,
-      })
-      if (error !== undefined || data === undefined) {
-        throw withHttpStatus(error, response?.status)
-      }
-      return data
+    mutationFn: async (
+      _variables: { path: { node: string } }
+    ): Promise<NodeEvictionResponse> => {
+      throw withHttpStatus(
+        { detail: 'Sandboxes are not enabled in this build.' },
+        501
+      )
     },
     onSuccess: (data) => {
       const result = evictionReportFromResponse(data)
@@ -184,9 +183,6 @@ export function NodeSandboxesPanel({
       const path = { path: { node_id: nodeId } }
       void queryClient.invalidateQueries({
         queryKey: [{ _id: 'listNodeSandboxes' }],
-      })
-      void queryClient.invalidateQueries({
-        queryKey: getSandboxPlacementQueryKey(),
       })
       void queryClient.invalidateQueries({
         queryKey: adminDrainStatusQueryKey(path),

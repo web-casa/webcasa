@@ -5,18 +5,364 @@
 // audience (ADR 064 D3), and the small decisions the Make it reachable
 // page makes from a plan and a run (D4, ADR 069).
 
-import type {
-  AddressReachability,
-  Decision,
-  EnvironmentReachability,
-  JournalEntry,
-  PlanOption,
-  ReachabilityPlan,
-  RunState,
-  RunView,
-  SetupField,
-  TailnetPrincipal,
-} from '@/api/client'
+export type Audience =
+  | 'public'
+  | 'private'
+  | 'signed_in'
+  | 'tailnet_users'
+  | 'unsupported'
+export type GateKind = 'temps' | 'cloudflare_access' | 'unsupported'
+export type ReachState = 'reachable' | 'not_reachable' | 'checking' | 'unknown'
+export type RunState =
+  | 'running'
+  | 'succeeded'
+  | 'waiting'
+  | 'failed'
+  | 'interrupted'
+  | 'recovering'
+  | 'conflict'
+  | 'undoing'
+  | 'undo_paused'
+  | 'undone'
+export type Decision = 'keep' | 'overwrite'
+export type AddressSource =
+  | 'generated'
+  | 'environment_domain'
+  | 'custom_domain'
+  | 'tunnel_host'
+export type AddressKind =
+  | 'custom_domain'
+  | 'tunnel_host'
+  | 'generated'
+  | 'private'
+export type ActionKind =
+  | 'make_reachable'
+  | 'deploy'
+  | 'set_dns_record'
+  | 'open_ingress'
+  | 'open_worker'
+  | 'wait'
+  | 'run_command'
+  | 'serve_privately'
+export type FindingKind =
+  | 'plain_http_served'
+  | 'plain_http_not_chosen'
+  | 'plain_http_allowed'
+export type FindingLevel = 'info' | 'warning'
+export type JournalState = 'pending' | 'done' | 'absent' | 'conflict'
+export type PrincipalKind = 'login' | 'tag'
+export type EdgeRulePurpose = 'https_redirect' | 'standard_ports'
+export type HttpPolicy = 'https_only' | 'allow_http' | 'allow_all'
+export type RunStepStatus = 'pending' | 'running' | 'done' | 'failed' | 'skipped'
+export type PlanOptionKind =
+  | 'existing_tunnel'
+  | 'direct_managed_dns'
+  | 'new_tunnel'
+  | 'new_tunnel_with_token'
+  | 'direct_manual_dns'
+  | 'private_worker'
+  | 'tailscale_serve'
+  | 'tailscale_service'
+  | 'tailscale_service_with_credential'
+  | 'tunnel_environment_hosts'
+export type StepKind =
+  | 'check_token'
+  | 'save_dns_provider'
+  | 'manage_domain'
+  | 'create_tunnel'
+  | 'wait_for_tunnel'
+  | 'attach_domain'
+  | 'route_hostname'
+  | 'set_dns_record'
+  | 'show_dns_record'
+  | 'issue_certificate'
+  | 'wait_for_publication'
+  | 'check_reachability'
+  | 'set_audience'
+  | 'access_app'
+  | 'configure_tailscale_serve'
+  | 'save_tailscale_credential'
+  | 'define_tailscale_service'
+  | 'wait_for_service_approval'
+  | 'publish_environment_hosts'
+  | 'redirect_to_https'
+  | 'standard_ports_only'
+  | 'set_http_policy'
+
+export interface FieldChoice {
+  label: string
+  value: string
+  detail?: string | null
+}
+
+export type FieldKind =
+  | { type: 'text' }
+  | { type: 'secret' }
+  | { provider_type?: string | null; type: 'dns_provider' }
+  | { allow_subdomain?: boolean; provider_field: string; type: 'managed_domain' }
+  | { type: 'teams' }
+  | { type: 'users' }
+  | { choices: FieldChoice[]; type: 'choice' }
+  | { type: 'text_list' }
+
+export interface SetupField {
+  help?: string | null
+  key: string
+  kind: FieldKind
+  label: string
+  placeholder?: string | null
+  required: boolean
+}
+
+export interface TailnetPrincipal {
+  kind: PrincipalKind
+  value: string
+}
+
+export interface ReachAction {
+  command?: string | null
+  href?: string | null
+  kind: ActionKind
+  label: string
+}
+
+export interface ReachFinding {
+  action?: ReachAction | null
+  kind: FindingKind
+  level: FindingLevel
+  message: string
+}
+
+export interface AddressReachability {
+  action?: ReachAction | null
+  address: string
+  audience: Audience
+  custom_domain_id?: number | null
+  findings?: ReachFinding[]
+  network?: string | null
+  reason: string
+  source: AddressSource
+  state: ReachState
+  way_in?: string | null
+}
+
+export interface PrimaryAddress {
+  address: string
+  kind: AddressKind
+  way_in?: string | null
+}
+
+export interface PlanBlocked {
+  action?: ReachAction | null
+  reason: string
+}
+
+export interface WayInChoice {
+  kind: PlanOptionKind
+  recommended: boolean
+  title: string
+  way_in: string
+}
+
+export interface AudienceChoice {
+  audience: Audience
+  available: boolean
+  blocked?: PlanBlocked | null
+  gate?: GateKind | null
+  not_offered: PlanBlocked[]
+  suggested_address?: string | null
+  ways_in: WayInChoice[]
+}
+
+export interface PlanStep {
+  kind: StepKind
+  label: string
+}
+
+export interface PlanOption {
+  actions: number
+  confirmation?: string | null
+  description: string
+  fields: SetupField[]
+  kind: PlanOptionKind
+  recommended: boolean
+  required_permissions: string[]
+  steps: PlanStep[]
+  title: string
+  warnings: string[]
+  way_in: string
+}
+
+export interface ReachabilityPlan {
+  address?: string | null
+  address_error?: string | null
+  audience: Audience
+  blocked?: PlanBlocked | null
+  expires_at?: string | null
+  fingerprint?: string | null
+  gate?: GateKind | null
+  options: PlanOption[]
+  plan_id?: string | null
+  principals?: TailnetPrincipal[]
+}
+
+export interface EnvironmentReachability {
+  addresses: AddressReachability[]
+  deployed: boolean
+  environment_id: number
+  environment_name: string
+  plan?: ReachabilityPlan | null
+  primary_address?: PrimaryAddress | null
+  project_id: number
+  running_on: string[]
+  state: ReachState
+  summary: string
+}
+
+export type PreviousChoice =
+  | { mode: 'automatic' }
+  | { mode: 'off' }
+  | { connector_id: number; mode: 'tunnel' }
+
+export interface DnsRecordState {
+  content: string
+  label?: string
+  managed?: boolean
+  modified_on?: string | null
+  provider_id: number
+  record_id?: string | null
+  record_type: string
+  run_id?: number | null
+}
+
+export interface AddressAudience {
+  audience: Audience
+  gate?: GateKind | null
+  gate_access?: unknown
+  gate_allow?: unknown
+  network_range?: string | null
+  principals?: TailnetPrincipal[]
+  private_listener?: string | null
+  private_node_id?: number | null
+  private_service?: string | null
+  private_via?: string | null
+}
+
+export interface ServiceDefinition {
+  addrs?: string[]
+  comment?: string
+  name: string
+  ports?: string[]
+  tags?: string[]
+}
+
+export type Intent =
+  | { name: string; type: 'dns_provider' }
+  | { domain: string; provider_id: number; type: 'managed_domain' }
+  | { domain: string; provider_id: number; type: 'auto_manage_enabled' }
+  | { name: string; type: 'connector' }
+  | { domain: string; environment_id: number; type: 'custom_domain' }
+  | {
+      connector_id: number
+      hostname: string
+      previous: PreviousChoice
+      type: 'hostname_choice'
+    }
+  | { hostname: string; label: string; record_type: string; type: 'dns_record' }
+  | {
+      after: string
+      before: DnsRecordState
+      hostname: string
+      label: string
+      record_type: string
+      type: 'dns_change'
+    }
+  | {
+      after: AddressAudience
+      before: AddressAudience
+      hostname: string
+      type: 'address_audience'
+    }
+  | { domain: string; type: 'certificate' }
+  | { hostname: string; name: string; provider_id: number; type: 'access_app' }
+  | {
+      address_id: string
+      hostname: string
+      node_id: number
+      node_name: string
+      service?: string | null
+      type: 'tailscale_serve'
+    }
+  | { name: string; type: 'tailscale_credential' }
+  | { marker: string; name: string; tailnet: string; type: 'tailscale_service' }
+  | { connector_id: number; name: string; type: 'environment_hosts' }
+  | {
+      connector_id?: number | null
+      hostname: string
+      purpose: EdgeRulePurpose
+      type: 'edge_rule'
+    }
+  | {
+      after: HttpPolicy
+      before?: HttpPolicy | null
+      hostname: string
+      type: 'http_policy'
+    }
+
+export type RunResource = Record<string, unknown> & { type: string }
+
+export interface JournalEntry {
+  at: string
+  conflict?: string | null
+  decision?: Decision | null
+  deleting?: boolean
+  failed_lookups?: number
+  first_miss_at?: string | null
+  intent: Intent
+  key: string
+  next_lookup_at?: string | null
+  pending_since?: string | null
+  resource?: RunResource | null
+  shown_service?: ServiceDefinition | null
+  state: JournalState
+  tunnel_id?: string | null
+  undo_decision?: Decision | null
+  unwritten?: boolean
+}
+
+export interface RunStep {
+  detail?: string | null
+  kind: StepKind
+  label: string
+  status: RunStepStatus
+}
+
+export interface UndoResult {
+  error?: string | null
+  label: string
+  ok: boolean
+  resource: RunResource
+}
+
+export interface RunView {
+  address?: string | null
+  audience: Audience
+  created: RunResource[]
+  created_at: string
+  environment_id?: number | null
+  error?: string | null
+  finished_at?: string | null
+  id: number
+  journal: JournalEntry[]
+  live_url?: string | null
+  option: string
+  plan_id?: string | null
+  project_id?: number | null
+  state: RunState
+  steps: RunStep[]
+  undo: UndoResult[]
+  updated_at: string
+}
 
 export type ReachabilityHeadline =
   | { kind: 'public'; address: string; url: string }

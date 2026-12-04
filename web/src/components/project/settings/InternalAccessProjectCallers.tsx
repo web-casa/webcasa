@@ -10,16 +10,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Folder } from 'lucide-react'
 import { useState } from 'react'
 import { ConfirmDeleteDialog } from '@/components/ui/confirm-delete-dialog'
-import {
-  createInternalAccessGrant,
-  deleteInternalAccessGrant,
-} from '@/api/client'
+import { client } from '@/api/client/client.gen'
 import { getProjectsOptions } from '@/api/client/@tanstack/react-query.gen'
-import type {
-  CreateInternalAccessGrantRequest,
-  InternalAccessGrantResponse,
-  ProjectResponse,
-} from '@/api/client/types.gen'
+import type { ProjectResponse } from '@/api/client/types.gen'
 import { ServiceIcon } from '@/components/project/ServiceIcon'
 import { useDebounce } from '@/hooks/useDebounce'
 import {
@@ -35,6 +28,8 @@ import {
   callerState,
   limitedProjectGrant,
   oneClickProjectGrant,
+  type CreateInternalAccessGrantRequest,
+  type InternalAccessGrantResponse,
 } from './internal-access'
 import { removalFeedback, useAllowGrant } from './internal-access-hooks'
 import {
@@ -156,9 +151,11 @@ function ProjectCallerRow({
   )
   const allowMutation = useAllowGrant({
     allow: async (body: CreateInternalAccessGrantRequest) =>
-      createInternalAccessGrant({
+      client.post<InternalAccessGrantResponse, unknown, true>({
+        url: '/projects/{project_id}/internal-access',
         path: { project_id: projectId },
         body,
+        headers: { 'Content-Type': 'application/json' },
         throwOnError: true,
       }),
     onChanged,
@@ -168,7 +165,8 @@ function ProjectCallerRow({
   const removeMutation = useMutation({
     mutationFn: async () => {
       for (const grant of state.removable) {
-        await deleteInternalAccessGrant({
+        await client.delete<unknown, unknown, true>({
+          url: '/projects/{project_id}/internal-access/{grant_id}',
           path: { project_id: projectId, grant_id: grant.id },
           throwOnError: true,
         })

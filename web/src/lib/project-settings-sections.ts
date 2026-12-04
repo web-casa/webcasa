@@ -92,20 +92,15 @@ export function requestedSettingsSection(
  * real pages and are not listed here.
  */
 export const LEGACY_PROJECT_ROUTES = {
-  flags: settingsSectionPath('delivery', 'feature-flags'),
   git: settingsSectionPath('delivery', 'repository'),
   'settings/git': settingsSectionPath('delivery', 'repository'),
   build: settingsSectionPath('delivery', 'build'),
   'settings/build': settingsSectionPath('delivery', 'build'),
   // The production-readiness checklist is no longer part of settings.
   setup: 'project',
-  agents: settingsSectionPath('automation', 'agents'),
-  autofixer: settingsSectionPath('automation', 'crash-autofix'),
-  // Cron jobs call your app over HTTP; they live under Monitoring.
+  // Cron jobs call your app over HTTP; they live under Schedule.
   'settings/cron-jobs': 'cron-jobs',
   'settings/webhooks': settingsSectionPath('integrations', 'webhooks'),
-  'settings/skills': 'settings/integrations',
-  'settings/mcp-servers': 'settings/integrations',
   'settings/secrets': settingsSectionPath('variables', 'secrets'),
   'settings/domains': 'domains',
   'settings/environment-variables': 'environment-variables',

@@ -4,7 +4,6 @@
 import {
   addManagedDomain,
   applyHostnameMode,
-  createIngressConnector,
   deleteDnsProvider as deleteProvider,
   getDnsProvider as getProvider,
   listManagedDomains,
@@ -60,11 +59,8 @@ import { HostnameConflictList } from '@/components/domains/HostnameConflictList'
 import {
   NO_ZONE_TUNNEL,
   ZoneTunnelChoice,
-  tunnelKindFor,
-  tunnelNameFor,
   type ZoneTunnel,
 } from '@/components/domains/ZoneTunnelChoice'
-import { problemDetail } from '@/lib/api-problem'
 import {
   conflictDecisionsRequest,
   conflictKey,
@@ -393,23 +389,7 @@ export default function DnsProviderDetail() {
         },
       })
       requireDeliveryData(response)
-      // ADR 058 D10: the tunnel for the zone, created right after it. The
-      // zone stays added if this fails; the message says where to retry.
-      const kind = provider ? tunnelKindFor(provider.provider_type) : undefined
-      if (zoneTunnel.mode !== 'tunnel' || !kind) return { tunnelError: null }
-      const tunnel = await createIngressConnector({
-        body: {
-          name: tunnelNameFor(data.domain),
-          provider: kind,
-          values: { dns_provider_id: providerId, domain: data.domain },
-          node_ids: zoneTunnel.nodeIds,
-        },
-      })
-      return {
-        tunnelError: tunnel.error
-          ? problemDetail(tunnel.error, 'The provider refused the tunnel.')
-          : null,
-      }
+      return { tunnelError: null as string | null }
     },
     onSuccess: ({ tunnelError }) => {
       if (tunnelError) {

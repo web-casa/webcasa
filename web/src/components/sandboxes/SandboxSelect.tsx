@@ -6,8 +6,7 @@
  * out: nothing can be granted to, or asked as, one of them.
  */
 import { useQuery } from '@tanstack/react-query'
-import { listSandboxesOptions } from '@/api/client/@tanstack/react-query.gen'
-import type { SandboxInner } from '@/api/client/types.gen'
+import type { SandboxInner } from './helpers'
 import {
   Select,
   SelectContent,
@@ -50,9 +49,11 @@ export function SandboxSelect({
   disabled?: boolean
   className?: string
 }) {
-  const sandboxes = useQuery(
-    listSandboxesOptions({ query: { page: 1, page_size: 100 } })
-  )
+  const sandboxes = useQuery<{ sandboxes: SandboxInner[] }>({
+    queryKey: ['sandboxes', { page: 1, page_size: 100 }],
+    queryFn: async () => ({ sandboxes: [] }),
+    enabled: false,
+  })
   const options = pickableSandboxes(sandboxes.data?.sandboxes ?? [])
   const empty = sandboxes.isSuccess && options.length === 0
   return (

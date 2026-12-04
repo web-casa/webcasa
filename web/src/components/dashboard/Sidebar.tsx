@@ -33,15 +33,12 @@ import {
 
 import { useAuth } from '@/contexts/AuthContext'
 import { useGettingStarted } from '@/hooks/useGettingStarted'
-import { usePluginsContext } from '@/contexts/PluginsContext'
-import { resolvePluginIcon } from '@/lib/pluginIcons'
 import { SIDEBAR_HELP_LINKS } from '@/lib/support'
 import {
   SETTINGS_OVERVIEW_URL,
   isSettingsSidebarRoute,
   setupMenuEntry,
 } from './primary-navigation'
-import { AskEntry } from '@/components/navigation/AskEntry'
 import { EntityTree } from '@/components/navigation/EntityTree'
 import { cn } from '@/lib/utils'
 import { type LucideIcon } from 'lucide-react'
@@ -170,7 +167,6 @@ function NavCommandTrigger() {
 
 export default function AppSidebar() {
   const { isMinimal, isMobile, setOpenMobile } = useSidebar()
-  const { platformNavEntries } = usePluginsContext()
   const location = useLocation()
 
   // The phone sidebar is a sheet over the page. Only a few links close it
@@ -181,16 +177,7 @@ export default function AppSidebar() {
   }, [location.pathname, setOpenMobile])
   const { logoBadge, logoText, logoIcon } = useConsoleExtensions()
 
-  // Convert plugin nav entries to sidebar item format
-  const pluginItems = useMemo(
-    () =>
-      platformNavEntries.map((entry) => ({
-        title: entry.label,
-        url: entry.path,
-        icon: resolvePluginIcon(entry.icon),
-      })),
-    [platformNavEntries]
-  )
+  const pluginItems: { title: string; url: string; icon: LucideIcon }[] = []
 
   // One menu everywhere: the tree of what the user owns, which opens to the
   // project, service, database, domain or server shown. Only Settings swaps
@@ -238,7 +225,7 @@ export default function AppSidebar() {
               {!compact && (
                 <div className="grid flex-1 text-left text-sm leading-tight">
                   <span className="flex items-center gap-1.5 truncate font-semibold">
-                    {logoText ?? 'Temps'}
+                    {logoText ?? 'Web.Casa'}
                     {logoBadge}
                   </span>
                   <span className="truncate text-xs">
@@ -252,7 +239,6 @@ export default function AppSidebar() {
       </SidebarHeader>
       <SidebarContent>
         <NavCommandTrigger />
-        <AskEntry />
         {showDefault ? (
           <DefaultNav pluginItems={pluginItems} />
         ) : (

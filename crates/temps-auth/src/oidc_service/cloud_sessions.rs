@@ -289,17 +289,20 @@ impl OidcService {
         let session_origin = origin(provider_id);
         let users: Vec<i32> = match subjects {
             Some(subjects) => {
+                let subjects_json =
+                    serde_json::to_string(subjects).unwrap_or_else(|_| "[]".to_string());
                 let rows = txn
                     .query_all(Statement::from_sql_and_values(
-                        DatabaseBackend::Postgres,
+                        DatabaseBackend::Sqlite,
                         "SELECT DISTINCT s.user_id FROM sessions s
                          JOIN users u ON u.id = s.user_id
-                         WHERE s.mfa_pending_origin = $1
-                           AND u.oidc_provider_id = $2 AND u.oidc_subject = ANY($3)",
+                         WHERE s.mfa_pending_origin = ?1
+                           AND u.oidc_provider_id = ?2
+                           AND u.oidc_subject IN (SELECT value FROM json_each(?3))",
                         vec![
                             session_origin.clone().into(),
                             provider_id.into(),
-                            subjects.to_vec().into(),
+                            subjects_json.into(),
                         ],
                     ))
                     .await?;
@@ -310,8 +313,8 @@ impl OidcService {
             None => {
                 let rows = txn
                     .query_all(Statement::from_sql_and_values(
-                        DatabaseBackend::Postgres,
-                        "SELECT DISTINCT user_id FROM sessions WHERE mfa_pending_origin = $1",
+                        DatabaseBackend::Sqlite,
+                        "SELECT DISTINCT user_id FROM sessions WHERE mfa_pending_origin = ?1",
                         vec![session_origin.clone().into()],
                     ))
                     .await?;
@@ -324,11 +327,14 @@ impl OidcService {
             txn.commit().await?;
             return Ok(0);
         }
+        let users_json = serde_json::to_string(&users).unwrap_or_else(|_| "[]".to_string());
         let deleted = txn
             .execute(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
-                "DELETE FROM sessions WHERE mfa_pending_origin = $1 AND user_id = ANY($2)",
-                vec![session_origin.into(), users.clone().into()],
+                DatabaseBackend::Sqlite,
+                "DELETE FROM sessions
+                 WHERE mfa_pending_origin = ?1
+                   AND user_id IN (SELECT value FROM json_each(?2))",
+                vec![session_origin.into(), users_json.into()],
             ))
             .await?
             .rows_affected();
@@ -341,15 +347,16 @@ impl OidcService {
     /// user no longer linked to a Cloud subject are ended on the spot, since
     /// nobody can vouch for them; the second value counts those.
     async fn live_cloud_subjects(&self, provider_id: i32) -> Result<(Vec<String>, u64), OidcError> {
+        let now = Utc::now();
         let linked = self
             .db
             .query_all(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
+                DatabaseBackend::Sqlite,
                 "SELECT DISTINCT u.oidc_subject AS subject
                  FROM sessions s JOIN users u ON u.id = s.user_id
-                 WHERE s.mfa_pending_origin = $1 AND s.expires_at > now()
-                   AND u.oidc_provider_id = $2 AND u.oidc_subject IS NOT NULL",
-                vec![origin(provider_id).into(), provider_id.into()],
+                 WHERE s.mfa_pending_origin = ?1 AND s.expires_at > ?2
+                   AND u.oidc_provider_id = ?3 AND u.oidc_subject IS NOT NULL",
+                vec![origin(provider_id).into(), now.into(), provider_id.into()],
             ))
             .await?;
         let subjects = linked
@@ -360,10 +367,10 @@ impl OidcService {
         let txn = self.db.begin().await?;
         let orphaned_users: Vec<i32> = txn
             .query_all(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
+                DatabaseBackend::Sqlite,
                 "SELECT DISTINCT s.user_id FROM sessions s JOIN users u ON u.id = s.user_id
-                 WHERE s.mfa_pending_origin = $1
-                   AND (u.oidc_provider_id IS DISTINCT FROM $2 OR u.oidc_subject IS NULL)",
+                 WHERE s.mfa_pending_origin = ?1
+                   AND (u.oidc_provider_id IS NOT ?2 OR u.oidc_subject IS NULL)",
                 vec![origin(provider_id).into(), provider_id.into()],
             ))
             .await?
@@ -372,11 +379,15 @@ impl OidcService {
             .collect::<Result<_, _>>()?;
         let mut orphaned = 0;
         if !orphaned_users.is_empty() {
+            let orphaned_json =
+                serde_json::to_string(&orphaned_users).unwrap_or_else(|_| "[]".to_string());
             orphaned = txn
                 .execute(Statement::from_sql_and_values(
-                    DatabaseBackend::Postgres,
-                    "DELETE FROM sessions WHERE mfa_pending_origin = $1 AND user_id = ANY($2)",
-                    vec![origin(provider_id).into(), orphaned_users.clone().into()],
+                    DatabaseBackend::Sqlite,
+                    "DELETE FROM sessions
+                     WHERE mfa_pending_origin = ?1
+                       AND user_id IN (SELECT value FROM json_each(?2))",
+                    vec![origin(provider_id).into(), orphaned_json.into()],
                 ))
                 .await?
                 .rows_affected();

@@ -1,12 +1,12 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-// Runs the engine's conformance fixtures through the in-browser tester. The
-// proxy's Rust engine runs the same files (crates/temps-edge-rules/tests),
-// so "Test a request" in the console cannot disagree with the proxy.
+// Runs conformance fixtures through the API adapters and in-browser tester.
+// If the optional Rust crate fixtures directory is present, those files are
+// included as well.
 
 import { describe, expect, test } from 'bun:test'
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   groupFromApi,
@@ -43,20 +43,106 @@ interface Fixture {
   }>
 }
 
+const BUILTIN_FIXTURES: Fixture[] = [
+  {
+    description: 'edge rule API adapter conformance',
+    rules: [
+      {
+        id: 1,
+        mode: 'enforce',
+        expression: {
+          id: 'g1',
+          combinator: 'all',
+          children: [
+            { kind: 'condition', id: 'c1', field: 'path', op: 'eq', values: ['/admin'] },
+            { kind: 'condition', id: 'c2', field: 'country', op: 'in', values: ['ES', 'PT'] },
+          ],
+        },
+        action: { type: 'allow' },
+      },
+      {
+        id: 2,
+        mode: 'enforce',
+        expression: {
+          id: 'g2',
+          combinator: 'all',
+          children: [
+            { kind: 'condition', id: 'c3', field: 'path', op: 'starts_with', values: ['/admin'] },
+          ],
+        },
+        action: { type: 'block', status: 403 },
+      },
+      {
+        id: 3,
+        mode: 'log_only',
+        expression: {
+          id: 'g3',
+          combinator: 'all',
+          children: [
+            { kind: 'condition', id: 'c4', field: 'header', key: 'X-Debug', op: 'exists', values: [] },
+          ],
+        },
+        action: { type: 'log' },
+      },
+      {
+        id: 4,
+        mode: 'enforce',
+        expression: {
+          id: 'g4',
+          combinator: 'all',
+          children: [
+            { kind: 'condition', id: 'c5', field: 'path', op: 'eq', values: ['/old'] },
+          ],
+        },
+        action: { type: 'redirect', status: 301, target: '/new' },
+      },
+    ],
+    cases: [
+      {
+        name: 'allows matching path and country before block rule',
+        request: { method: 'GET', url: 'https://example.test/admin', country: 'ES' },
+        decision: { kind: 'allow', rule_id: 1 },
+        trace: ['decided', 'not_reached', 'not_reached', 'not_reached'],
+      },
+      {
+        name: 'blocks /admin for non-matching country',
+        request: { method: 'GET', url: 'https://example.test/admin', country: 'US' },
+        decision: { kind: 'block', rule_id: 2, status: 403 },
+        trace: ['no_match', 'decided', 'not_reached', 'not_reached'],
+      },
+      {
+        name: 'records log rule and forwards when no terminal rule matches',
+        request: {
+          method: 'GET',
+          url: 'https://example.test/health',
+          headers: [{ name: 'X-Debug', value: '1' }],
+        },
+        decision: { kind: 'forward' },
+        trace: ['no_match', 'no_match', 'logged', 'no_match'],
+      },
+      {
+        name: 'redirects matching path with status and location',
+        request: { method: 'GET', url: 'https://example.test/old' },
+        decision: { kind: 'redirect', rule_id: 4, status: 301, location: '/new' },
+      },
+    ],
+  },
+]
+
 const dir = join(
   import.meta.dir,
   '../../../../../../crates/temps-edge-rules/tests/conformance'
 )
-const files = readdirSync(dir)
-  .filter((f) => f.endsWith('.json'))
-  .sort()
+const externalFixtures: Fixture[] = existsSync(dir)
+  ? readdirSync(dir)
+      .filter((f) => f.endsWith('.json'))
+      .sort()
+      .map((file) => JSON.parse(readFileSync(join(dir, file), 'utf8')) as Fixture)
+  : []
 
-test('the fixtures are present', () => {
-  expect(files.length).toBeGreaterThanOrEqual(4)
-})
+const fixtures: Fixture[] = [...BUILTIN_FIXTURES, ...externalFixtures]
 
-for (const file of files) {
-  const fixture = JSON.parse(readFileSync(join(dir, file), 'utf8')) as Fixture
+for (const fixture of fixtures) {
   const rules: EdgeRule[] = fixture.rules.map((r) => ({
     id: String(r.id),
     revision: 1,

@@ -2,11 +2,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { describe, expect, test } from 'bun:test'
-import type {
-  ProjectDashboardAnalytics,
-  ProjectHealthSummary,
-  ProjectMonitorHealth,
-} from '@/api/client'
+import type { ProjectHealthSummary } from '@/api/client'
+import type { ProjectCardAnalytics } from '@/components/dashboard/ProjectCard'
+import type { ProjectMonitorHealthInput } from '@/components/dashboard/project-card-health'
 import {
   groupServiceLive,
   groupServiceTrafficLabel,
@@ -19,13 +17,13 @@ function analytics(
   projectId: number,
   visitors: number,
   hourly: number[]
-): ProjectDashboardAnalytics {
+): ProjectCardAnalytics {
   return {
     project_id: projectId,
     unique_visitors: visitors,
     previous_unique_visitors: 0,
     hourly_visits: hourly.map((count, h) => ({ date: hour(h), count })),
-  } as ProjectDashboardAnalytics
+  }
 }
 
 function health(
@@ -86,7 +84,7 @@ describe('groupServiceLive', () => {
     const live = groupServiceLive(3, {
       ...settled,
       health: { '3': health(3, 0, [], 'unknown') },
-      monitors: { '3': { status: 'down' } as ProjectMonitorHealth },
+      monitors: { '3': { status: 'down' } as ProjectMonitorHealthInput },
     })
     expect(live.indicator.tone).toBe('down')
   })

@@ -85,7 +85,6 @@ import {
 } from '@/components/ui/table'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { usePageTitle } from '@/hooks/usePageTitle'
-import { usePlatformFeatures } from '@/hooks/usePlatformFeatures'
 import { useSensitiveActionVerification } from '@/hooks/useSensitiveActionVerification'
 import {
   adminListNodesOptions,
@@ -95,7 +94,6 @@ import {
   adminDrainStatusOptions,
   adminGetNodeOptions,
   adminListNodeContainersOptions,
-  listNodeSandboxesOptions,
   getJoinTokenStatusOptions,
   getSettingsOptions,
   generateJoinTokenMutation,
@@ -1107,15 +1105,16 @@ function NodeDetail({
   // A server that does not serve the sandbox API is not asked (its answer
   // would be a bare 404); the panel says why instead. Unknown features
   // (loading, or a server that predates them) still ask, as before.
-  const platformFeatures = usePlatformFeatures()
-  const sandboxesAvailable = platformFeatures.data?.sandboxes !== false
+  const sandboxesAvailable = false
   const [sandboxPage, setSandboxPage] = useState(1)
-  const sandboxesQuery = useQuery({
-    ...listNodeSandboxesOptions({
-      path: { node: String(nodeId) },
-      query: { page: sandboxPage, page_size: 20 },
-    }),
-    enabled: canSeeSandboxes && sandboxesAvailable,
+  const sandboxesQuery = useQuery<
+    import('@/components/nodes/node-eviction').NodeSandboxesResponse
+  >({
+    queryKey: ['node-sandboxes', nodeId, sandboxPage],
+    queryFn: async () => {
+      throw new Error('Sandboxes are not enabled in this build.')
+    },
+    enabled: false,
     refetchInterval: 15_000,
   })
   const liveSandboxes = sandboxesQuery.data?.total ?? 0
@@ -1639,7 +1638,7 @@ function NodeDetail({
                 page={sandboxPage}
                 onPageChange={setSandboxPage}
                 sandboxesAvailable={sandboxesAvailable}
-                sandboxesLocal={platformFeatures.data?.sandboxes_local}
+                sandboxesLocal={false}
               />
             </TabsContent>
           </Tabs>

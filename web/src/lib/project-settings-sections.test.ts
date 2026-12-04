@@ -63,13 +63,7 @@ describe('legacyProjectRouteTarget', () => {
     }
   })
 
-  test('retired AI sections open their former page without a section', () => {
-    expect(legacyProjectRouteTarget('settings/skills', '')).toBe(
-      'settings/integrations'
-    )
-    expect(legacyProjectRouteTarget('settings/mcp-servers', '')).toBe(
-      'settings/integrations'
-    )
+  test('retired AI section query params are ignored', () => {
     for (const retired of ['skills', 'mcp-servers']) {
       expect(
         requestedSettingsSection('automation', `?section=${retired}`)
@@ -81,8 +75,8 @@ describe('legacyProjectRouteTarget', () => {
   })
 
   test('standalone pages map to their canonical page and section', () => {
-    expect(legacyProjectRouteTarget('flags', '')).toBe(
-      'settings/delivery?section=feature-flags'
+    expect(legacyProjectRouteTarget('git', '')).toBe(
+      'settings/delivery?section=repository'
     )
     expect(legacyProjectRouteTarget('settings/cron-jobs', '')).toBe('cron-jobs')
     expect(legacyProjectRouteTarget('setup', '')).toBe('project')
@@ -108,8 +102,8 @@ describe('legacyProjectRouteTarget', () => {
     expect(
       legacyProjectRouteTarget('settings/environment-variables', '?q=DATABASE')
     ).toBe('environment-variables?q=DATABASE')
-    expect(legacyProjectRouteTarget('agents', '?tab=runs')).toBe(
-      'settings/automation?section=agents&tab=runs'
+    expect(legacyProjectRouteTarget('settings/webhooks', '?tab=runs')).toBe(
+      'settings/integrations?section=webhooks&tab=runs'
     )
   })
 })

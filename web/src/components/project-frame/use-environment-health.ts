@@ -9,7 +9,6 @@ import {
   listContainersOptions,
 } from '@/api/client/@tanstack/react-query.gen'
 import { portlessWorkerHealth } from '@/components/containers/container-workload'
-import { useProjectsMonitorHealth } from '@/hooks/useProjectsMonitorHealth'
 import {
   environmentLiveStatus,
   type EnvironmentLiveStatus,
@@ -82,15 +81,6 @@ export function useEnvironmentHealth({
     retry: false,
   })
 
-  // Scope observations to the selected environment, including previews.
-  const monitors = useProjectsMonitorHealth(
-    active ? [project.id] : [],
-    environmentId
-  )
-  const monitorHealth = active
-    ? monitors.data?.projects?.[String(project.id)]
-    : undefined
-
   const unhealthyContainers = useMemo(
     () =>
       containerHealthIssues(containers.data?.containers, { sleeping }).length,
@@ -123,9 +113,6 @@ export function useEnvironmentHealth({
         ? environmentLiveStatus(environment, {
             latestDeployment,
             unhealthyContainers,
-            monitorStatus: monitorHealth?.status,
-            runtimeStatus: monitorHealth?.runtime_status,
-            runtimeReason: monitorHealth?.runtime_reason,
           })
         : undefined,
     latestDeploymentId: latestDeployment?.id,

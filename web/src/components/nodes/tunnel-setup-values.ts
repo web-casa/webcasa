@@ -5,7 +5,21 @@
 // optional label becomes the tunnel's domain and, one level deep, its
 // hostname suffix.
 
-import type { ProviderInfo } from '@/api/client/types.gen'
+import type { SetupField } from '@/lib/reachability'
+
+export type DnsHandling = 'automatic' | 'manual' | 'provider_hostname'
+
+export interface ProviderInfo {
+  dns: DnsHandling
+  docs_url?: string | null
+  fields: SetupField[]
+  kind: string
+  name: string
+  needs_public_ip: boolean
+  requirements: string[]
+  summary: string
+  works_behind_cgnat: boolean
+}
 
 /**
  * How a label picked with a zone names apps: `app-lab.example.com`, one

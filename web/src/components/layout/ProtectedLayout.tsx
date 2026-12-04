@@ -70,11 +70,11 @@ function categorizeError(error: unknown): CategorizedError {
       icon: WifiOff,
       title: 'Cannot reach the server',
       summary:
-        'Your browser could not connect to the Temps API. The server may be offline or unreachable from your network.',
+        'Your browser could not connect to the Web.Casa API. The server may be offline or unreachable from your network.',
       statusLabel: 'Network error',
       troubleshooting: [
         'Check your internet connection and VPN, if any.',
-        'Verify the Temps service is running: `systemctl status temps` or `docker ps`.',
+        'Verify the Web.Casa service is running: `systemctl status temps` or `docker ps`.',
         'If self-hosting, confirm `TEMPS_ADDRESS` is bound to the correct interface.',
         'Inspect browser devtools → Network tab for the failing request details.',
       ],
@@ -127,9 +127,9 @@ function categorizeError(error: unknown): CategorizedError {
     statusLabel: `${status5xx} ${status5xx === 503 ? 'Service Unavailable' : 'Internal Server Error'}`,
     troubleshooting: [
       'Retry in a few seconds — many 5xx errors resolve on their own.',
-      'Check server logs: `journalctl -u temps -f` or the Temps log output.',
-      'Confirm database connectivity (`TEMPS_DATABASE_URL`) and migrations are up to date.',
-      'Open the status page or contact support if the issue persists.',
+      'Check server logs: `journalctl -u temps -f` or the Web.Casa log output.',
+      'Confirm the embedded Turso database file under your data directory is writable.',
+      'Inspect server logs if the issue persists.',
     ],
   }
 }

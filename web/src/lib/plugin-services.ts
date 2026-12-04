@@ -1,59 +1,101 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { getPluginServices } from '@/api/client/sdk.gen'
-import type {
-  AccessDifference,
-  PluginServicesResponse,
-  PluginTier,
-  ServicePluginResponse,
-} from '@/api/client/types.gen'
 import type { StatusTone } from '@temps-sdk/ds'
-import { pluginPermissionLabels } from './plugin-grants'
+import {
+  pluginPermissionLabels,
+  type pluginPermissionValues,
+} from './plugin-grants'
 
-/** The most plugins the server answers in one page. */
-const SERVICES_PAGE_SIZE = 100
+export type PluginTier = 'community' | 'verified'
+export type PluginCapability = 'api_read' | 'api_write'
+export type PluginHostPermission = (typeof pluginPermissionValues)[number]
+export type ServicePluginState =
+  | 'running'
+  | 'asleep'
+  | 'update_waiting'
+  | 'disabled'
+  | 'unavailable'
 
-/**
- * Every plugin that runs as a service, read a page at a time.
- *
- * The settings page shows each plugin next to the service it runs as, so it
- * needs them all; the server answers at most a page per request.
- */
-export async function everyPluginService(): Promise<PluginServicesResponse> {
-  const read = async (page: number) =>
-    (
-      await getPluginServices({
-        query: { page, page_size: SERVICES_PAGE_SIZE },
-        throwOnError: true,
-      })
-    ).data
-  const first = await read(1)
-  // By name: a plugin added or removed between two pages moves the ones
-  // after it, and none is listed twice for that.
-  const plugins = new Map(first.plugins.map((plugin) => [plugin.name, plugin]))
-  // Read until what the first page counted has been served, or a page
-  // comes back empty. Every page serves at least one plugin, so a list that
-  // keeps changing under the reader cannot keep it reading: the total is
-  // not read again.
-  let served = first.plugins.length
-  for (let page = 2; served < first.total; page++) {
-    const next = await read(page)
-    if (next.plugins.length === 0) break
-    served += next.plugins.length
-    for (const plugin of next.plugins) plugins.set(plugin.name, plugin)
-  }
-  return { ...first, plugins: [...plugins.values()], total: plugins.size }
+export interface PluginResourceLimitsResponse {
+  cpu_limit_microcores?: number | null
+  memory_limit_mb?: number | null
 }
 
-/**
- * The plugin `name` among the plugins that run as services, asked for by
- * name so it is found wherever it sorts in the list.
- */
-export async function pluginServiceNamed(
+export interface AccessDifference {
+  added_capabilities: PluginCapability[]
+  added_events: string[]
+  added_permissions: PluginHostPermission[]
+  added_public_paths: string[]
+  asks_for_more: boolean
+  removed_permissions: PluginHostPermission[]
+  version_from?: string | null
+  version_to: string
+}
+
+export interface PendingPluginUpdateResponse {
+  deployment_id?: number | null
+  difference: AccessDifference
+  review: string
+}
+
+export interface RetiredPluginResponse {
   name: string
+  reason: string
+}
+
+export interface ServicePluginResponse {
+  deployment_id?: number | null
+  detail?: string | null
+  disabled_at?: string | null
+  disabled_by?: number | null
+  environment_id?: number | null
+  environment_name?: string | null
+  image?: string | null
+  image_id?: string | null
+  name: string
+  own_storage: string[]
+  pending_update?: PendingPluginUpdateResponse | null
+  pinned_deployment_id?: number | null
+  project_id?: number | null
+  resource_limits?: PluginResourceLimitsResponse | null
+  service_name?: string | null
+  service_slug?: string | null
+  state: ServicePluginState
+  stops_when_idle: boolean
+  tier: PluginTier
+}
+
+export interface PluginServicesResponse {
+  configured: boolean
+  page: number
+  page_size: number
+  plugins: ServicePluginResponse[]
+  reason?: string | null
+  retired: RetiredPluginResponse[]
+  setup_path?: string | null
+  total: number
+}
+
+const EMPTY_PLUGIN_SERVICES: PluginServicesResponse = {
+  configured: false,
+  page: 1,
+  page_size: 20,
+  plugins: [],
+  reason: 'External plugins are not enabled in this build.',
+  retired: [],
+  setup_path: null,
+  total: 0,
+}
+
+export async function everyPluginService(): Promise<PluginServicesResponse> {
+  return EMPTY_PLUGIN_SERVICES
+}
+
+export async function pluginServiceNamed(
+  _name: string
 ): Promise<PluginServicesResponse> {
-  return (await getPluginServices({ query: { name }, throwOnError: true })).data
+  return EMPTY_PLUGIN_SERVICES
 }
 
 /** What the console says about a plugin that runs as a Temps service. */

@@ -60,9 +60,6 @@ function renderTabs(route: string, sourceType = 'git') {
 const titles = (nav: HTMLElement) =>
   [...nav.querySelectorAll('a')].map((a) => a.textContent)
 
-const open = (trigger: HTMLElement) =>
-  fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false })
-
 test("a service's page has one row of tabs: the pages of the view shown", () => {
   const view = renderTabs('environments')
   // The views themselves are in the sidebar, not a strip above this one.
@@ -74,121 +71,63 @@ test("a service's page has one row of tabs: the pages of the view shown", () => 
   )
 })
 
-test('the Overview holds what says whether the service is healthy, and what it owns', async () => {
-  const view = renderTabs('metrics/dashboards')
+test('the Overview holds Schedule, Domains and Databases as its tabs', () => {
+  const view = renderTabs('cron-jobs')
   expect(view.getAllByRole('navigation')).toHaveLength(1)
   const pages = view.getByRole('navigation', { name: 'Overview pages' })
   expect(
     [...pages.querySelectorAll('[data-tab]')].map((tab) => tab.textContent)
-  ).toEqual([
-    'Overview',
-    'Activity',
-    'MetricsDashboards',
-    'Uptime',
-    'Alerts',
-    'Domains',
-    'Databases',
-  ])
-  // A held section of several pages opens a menu, marked on any of them.
-  const metrics = view.getByRole('button', { name: /^Metrics/ })
-  expect(metrics.getAttribute('aria-current')).toBe('true')
-  // The quick tour points at it here.
-  expect(metrics.getAttribute('data-tour')).toBe('metrics')
-  open(metrics)
-  const menu = await view.findByRole('menu')
-  expect(
-    [...menu.querySelectorAll('a')].map((a) => [
-      a.textContent,
-      a.getAttribute('href'),
-    ])
-  ).toEqual([
-    ['Metrics', '/projects/synthetic-api/metrics/explore'],
-    ['Dashboards', '/projects/synthetic-api/metrics/dashboards'],
-  ])
-  expect(menu.querySelector('[aria-current="page"]')?.textContent).toBe(
-    'Dashboards'
-  )
+  ).toEqual(['Overview', 'Schedule', 'Domains', 'Databases'])
+  const schedule = view.getByRole('link', { name: 'Schedule' })
+  expect(schedule.getAttribute('aria-current')).toBe('page')
+  expect(schedule.getAttribute('data-tour')).toBe('uptime')
+  expect(schedule.getAttribute('href')).toBe('/projects/synthetic-api/cron-jobs')
   cleanup()
-  // One of a single page is a plain tab.
   const domains = renderTabs('domains')
   const link = domains.getByRole('link', { name: 'Domains' })
   expect(link.getAttribute('aria-current')).toBe('page')
   expect(link.getAttribute('href')).toBe('/projects/synthetic-api/domains')
 })
 
-test('Logs holds the traces, as what happened', () => {
-  const view = renderTabs('ai-gateway')
+test('Logs holds Application and Requests tabs', () => {
+  const view = renderTabs('request-logs')
   const pages = view.getByRole('navigation', { name: 'Logs pages' })
   expect(
     [...pages.querySelectorAll('[data-tab]')].map((tab) => tab.textContent)
-  ).toEqual(['Application', 'Requests', 'OpenTelemetry', 'TracesAI traces'])
-  expect(
-    view.getByRole('button', { name: /^Traces/ }).getAttribute('data-tour')
-  ).toBe('traces')
+  ).toEqual(['Application', 'Requests'])
+  expect(pages.querySelector('[aria-current="page"]')?.textContent).toBe(
+    'Requests'
+  )
 })
 
-test('security, automation and the service settings are the pages of Settings', () => {
-  const view = renderTabs('settings/edge-rules')
+test('security, webhooks and the service settings are the pages of Settings', () => {
+  const view = renderTabs('settings/security')
   expect(view.getAllByRole('navigation')).toHaveLength(1)
   const pages = view.getByRole('navigation', { name: 'Settings pages' })
   expect(titles(pages)).toEqual([
     'General',
-    'Data ingest',
     'Protection',
-    'Edge rules',
     'Access',
-    'Scans',
-    'Automation',
     'Integrations',
   ])
   expect(pages.querySelector('[aria-current="page"]')?.textContent).toBe(
-    'Edge rules'
+    'Protection'
   )
 })
 
-test('a rule opened for editing keeps the Edge rules page current', () => {
-  const view = renderTabs('settings/edge-rules/new')
+test('a webhook detail keeps the Integrations page current', () => {
+  const view = renderTabs('settings/webhooks/5')
   const pages = view.getByRole('navigation', { name: 'Settings pages' })
   expect(pages.querySelector('[aria-current="page"]')?.textContent).toBe(
-    'Edge rules'
+    'Integrations'
   )
 })
 
-test('a page that holds several is a tab that opens a menu, not a second row', async () => {
-  const view = renderTabs('errors/inbound-filters')
-  expect(view.getAllByRole('navigation')).toHaveLength(1)
-  const pages = view.getByRole('navigation', { name: 'Errors pages' })
-  expect(titles(pages)).toEqual(['Issues', 'Feedback', 'Releases'])
-  // The tab is marked on any of its pages, and says which one is shown.
-  const settings = view.getByRole('button', { name: /^Settings/ })
-  expect(settings.getAttribute('aria-current')).toBe('true')
-  expect(settings.textContent).toBe('SettingsInbound filters')
-
-  open(settings)
-  const menu = await view.findByRole('menu')
-  expect(
-    [...menu.querySelectorAll('a')].map((a) => [
-      a.textContent,
-      a.getAttribute('href'),
-    ])
-  ).toEqual([
-    ['Source maps', '/projects/synthetic-api/errors/source-maps'],
-    ['Inbound filters', '/projects/synthetic-api/errors/inbound-filters'],
-    ['Attachments', '/projects/synthetic-api/errors/attachments'],
-    ['Ownership', '/projects/synthetic-api/errors/ownership'],
-    ['SDK health', '/projects/synthetic-api/client-outcomes'],
-    ['Setup', '/projects/synthetic-api/errors/setup'],
-  ])
-  expect(menu.querySelector('[aria-current="page"]')?.textContent).toBe(
-    'Inbound filters'
-  )
-})
-
-test('a tab that opens a menu is not marked while another tab is shown', () => {
-  const view = renderTabs('errors')
-  const settings = view.getByRole('button', { name: /^Settings/ })
-  expect(settings.getAttribute('aria-current')).toBeNull()
-  expect(settings.textContent).toBe('Settings')
+test('only the active tab carries aria-current', () => {
+  const view = renderTabs('settings/general')
+  const pages = view.getByRole('navigation', { name: 'Settings pages' })
+  const current = [...pages.querySelectorAll('[aria-current]')]
+  expect(current.map((el) => el.textContent)).toEqual(['General'])
 })
 
 test('a link keeps the environment chosen in the bar', () => {

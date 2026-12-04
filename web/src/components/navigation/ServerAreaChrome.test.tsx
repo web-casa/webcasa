@@ -38,25 +38,29 @@ const current = (nav: HTMLElement) =>
   nav.querySelector('[aria-current]')?.textContent
 
 describe('the Projects page carries what is seen across every project', () => {
-  const VIEWS = ['Projects', 'Logs', 'Errors', 'Traces', 'Analytics', 'Alerts']
+  const VIEWS = ['Projects', 'Alerts']
 
   test('its views are its tabs, on the list and on each view', () => {
-    for (const [path, current] of [
-      ['/projects', 'Projects'],
-      ['/logs', 'Logs'],
-      ['/errors', 'Errors'],
-      ['/traces', 'Traces'],
-    ]) {
-      const view = renderAt(path)
-      const nav = view.getByRole('navigation', { name: 'Projects views' })
-      expect(titles(nav)).toEqual(VIEWS)
-      expect(nav.querySelector('[aria-current="page"]')?.textContent).toBe(
-        current
-      )
-      // One row, whatever the view.
-      expect(view.getAllByRole('navigation')).toHaveLength(1)
-      cleanup()
-    }
+    const projectsView = renderAt('/projects')
+    const projectsNav = projectsView.getByRole('navigation', {
+      name: 'Projects views',
+    })
+    expect(titles(projectsNav)).toEqual(VIEWS)
+    expect(
+      projectsNav.querySelector('[aria-current="page"]')?.textContent
+    ).toBe('Projects')
+    expect(projectsView.getAllByRole('navigation')).toHaveLength(1)
+    cleanup()
+
+    const alertsView = renderAt('/monitoring/alarms')
+    const alertsNav = alertsView.getByRole('navigation', {
+      name: 'Projects views',
+    })
+    expect(titles(alertsNav)).toEqual(['Projects', 'AlertsAlarms'])
+    expect(alertsNav.querySelector('[aria-current]')?.textContent).toBe(
+      'AlertsAlarms'
+    )
+    expect(alertsView.getAllByRole('navigation')).toHaveLength(1)
   })
 
   test('a view with several pages is a tab that opens a menu, not a second row', async () => {
@@ -85,11 +89,6 @@ describe('the Projects page carries what is seen across every project', () => {
     expect(
       current(view.getByRole('navigation', { name: 'Projects views' }))
     ).toBe('AlertsChannels')
-    cleanup()
-    const revenue = renderAt('/revenue')
-    expect(
-      current(revenue.getByRole('navigation', { name: 'Projects views' }))
-    ).toBe('AnalyticsRevenue')
   })
 
   test('a form or a project below it stands alone, without the strip', () => {
@@ -186,15 +185,17 @@ describe('the Server page carries every record of the server', () => {
 
 describe('an area of Settings with several pages', () => {
   test('has them as its tabs, with the page shown selected', () => {
-    const view = renderAt('/ai-gateway/usage')
-    const nav = view.getByRole('navigation', { name: 'Providers pages' })
-    expect(titles(nav)).toEqual([
-      'Providers',
-      'Usage',
-      'Models',
-      'Limits',
-      'Activity',
-    ])
-    expect(current(nav)).toBe('Usage')
+    const proxy = renderAt('/proxy-logs')
+    const proxyNav = proxy.getByRole('navigation', { name: 'Proxy pages' })
+    expect(titles(proxyNav)).toEqual(['Traffic', 'Requests'])
+    expect(current(proxyNav)).toBe('Requests')
+    cleanup()
+
+    const connect = renderAt('/settings/mcp-server')
+    const connectNav = connect.getByRole('navigation', {
+      name: 'Connect pages',
+    })
+    expect(titles(connectNav)).toEqual(['Agent', 'MCP server'])
+    expect(current(connectNav)).toBe('MCP server')
   })
 })

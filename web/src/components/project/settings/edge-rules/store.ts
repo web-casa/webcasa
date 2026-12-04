@@ -5,13 +5,7 @@
 // Components only use these hooks; `api.ts` converts the API's rule format
 // to the editor's. A saved rule is live on every proxy within seconds.
 
-import {
-  createEdgeRule,
-  deleteEdgeRule,
-  listEdgeRules,
-  reorderEdgeRules,
-  updateEdgeRule,
-} from '@/api/client'
+import { client } from '@/api/client/client.gen'
 import {
   queryOptions,
   useMutation,
@@ -19,6 +13,10 @@ import {
 } from '@tanstack/react-query'
 import { draftToApi, ruleFromApi, type ApiRule } from './api'
 import type { EdgeRule, EdgeRuleDraft } from './types'
+
+interface EdgeRuleListResponse {
+  rules: ApiRule[]
+}
 
 /** The generated client types `expression`/`action` loosely; `api.ts` owns
  * their shape. */
@@ -34,7 +32,8 @@ const ruleId = (projectId: number, id: string): number => {
 
 const repository = {
   list: async (projectId: number): Promise<EdgeRule[]> => {
-    const { data } = await listEdgeRules({
+    const { data } = await client.get<EdgeRuleListResponse, unknown, true>({
+      url: '/projects/{project_id}/edge-rules',
       path: { project_id: projectId },
       throwOnError: true,
     })
@@ -42,9 +41,11 @@ const repository = {
   },
 
   create: async (projectId: number, draft: EdgeRuleDraft) => {
-    const { data } = await createEdgeRule({
+    const { data } = await client.post<ApiRule, unknown, true>({
+      url: '/projects/{project_id}/edge-rules',
       path: { project_id: projectId },
       body: draftToApi(draft) as never,
+      headers: { 'Content-Type': 'application/json' },
       throwOnError: true,
     })
     return fromApi(data)
@@ -81,16 +82,19 @@ const repository = {
       if (patch.expression !== undefined) body.expression = full.expression
       if (patch.action !== undefined) body.action = full.action
     }
-    const { data } = await updateEdgeRule({
+    const { data } = await client.patch<ApiRule, unknown, true>({
+      url: '/projects/{project_id}/edge-rules/{rule_id}',
       path: { project_id: projectId, rule_id: ruleId(projectId, id) },
       body: body as never,
+      headers: { 'Content-Type': 'application/json' },
       throwOnError: true,
     })
     return fromApi(data)
   },
 
   remove: async (projectId: number, id: string) => {
-    await deleteEdgeRule({
+    await client.delete<unknown, unknown, true>({
+      url: '/projects/{project_id}/edge-rules/{rule_id}',
       path: { project_id: projectId, rule_id: ruleId(projectId, id) },
       throwOnError: true,
     })
@@ -110,9 +114,11 @@ const repository = {
     }
     ids.splice(from, 1)
     ids.splice(Math.max(0, Math.min(toIndex, ids.length)), 0, id)
-    const { data } = await reorderEdgeRules({
+    const { data } = await client.put<EdgeRuleListResponse, unknown, true>({
+      url: '/projects/{project_id}/edge-rules/order',
       path: { project_id: projectId },
       body: { rule_ids: ids.map((r) => ruleId(projectId, r)) },
+      headers: { 'Content-Type': 'application/json' },
       throwOnError: true,
     })
     return data.rules.map(fromApi)

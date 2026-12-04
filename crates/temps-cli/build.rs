@@ -343,7 +343,7 @@ fn ensure_placeholder_dist(dist_dir: &std::path::Path) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Temps - Development Build</title>
+    <title>Web.Casa - Development Build</title>
     <style>
         body {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -374,7 +374,7 @@ fn ensure_placeholder_dist(dist_dir: &std::path::Path) {
 </head>
 <body>
     <div class="container">
-        <h1>⚡ Temps Development Build</h1>
+        <h1>⚡ Web.Casa Development Build</h1>
         <p>Web UI not built (debug mode)</p>
         <p>To build the web UI, run:</p>
         <p><code>FORCE_WEB_BUILD=1 cargo build</code></p>

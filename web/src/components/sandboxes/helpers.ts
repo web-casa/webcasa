@@ -1,13 +1,64 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import type {
-  SandboxEgressPolicy,
-  SandboxInner,
-  SandboxPreviewAccess,
-  SandboxResponse,
-  JobSummaryResponse,
-} from '@/api/client/types.gen'
+export type EgressMode = 'internet' | 'restricted'
+export type SandboxPreviewAccess = 'temps_login' | 'password' | 'public'
+
+export interface SandboxEgressPolicy {
+  mode?: EgressMode
+  rules?: unknown[]
+}
+
+export interface SandboxRoute {
+  port: number
+  subdomain: string
+  url: string
+}
+
+export interface SandboxInner {
+  agent_run_id?: number | null
+  allow_docker: boolean
+  backend?: string | null
+  createdAt: number
+  cwd: string
+  disk_size_mb?: number | null
+  egress_policy: SandboxEgressPolicy
+  egress_recording: boolean
+  id: string
+  image?: string | null
+  lifecycle: string
+  memory: number
+  name: string
+  node_id?: number | null
+  node_name: string
+  preview_access: SandboxPreviewAccess
+  preview_allowed_cidrs: string[]
+  preview_password_hint?: string | null
+  preview_url_template: string
+  project_id?: number | null
+  region: string
+  requestedAt: number
+  runtime: string
+  source_repo_url?: string | null
+  status: string
+  timeout: number
+  updatedAt: number
+  vcpus: number
+}
+
+export interface SandboxResponse {
+  routes: SandboxRoute[]
+  sandbox: SandboxInner
+}
+
+export interface JobSummaryResponse {
+  cmd: string
+  exit_code?: number | null
+  id: string
+  reason?: string | null
+  started_at: string
+  status: string
+}
 
 export type SandboxView = {
   id: string

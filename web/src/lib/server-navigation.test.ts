@@ -4,7 +4,6 @@
 import { describe, expect, test } from 'bun:test'
 import {
   ALERTS_URL,
-  ASSISTANT_AREA,
   SERVER_AREAS,
   SERVER_ENTITIES,
   SERVER_HOME,
@@ -44,13 +43,7 @@ describe('the server-wide pages', () => {
   })
 
   test('data is not an entry: it is a tab of the Projects page', () => {
-    expect(SERVER_VIEWS.map((item) => item.title)).toEqual([
-      'Logs',
-      'Errors',
-      'Traces',
-      'Analytics',
-      'Alerts',
-    ])
+    expect(SERVER_VIEWS.map((item) => item.title)).toEqual(['Alerts'])
     for (const view of SERVER_VIEWS) {
       expect(isProjectsView(view)).toBe(true)
       expect(SERVER_ENTITIES).not.toContain(view)
@@ -67,21 +60,12 @@ describe('the server-wide pages', () => {
         group.areas.map((item) => item.title),
       ])
     ).toEqual([
-      ['Platform', ['Git', 'Email', 'Status pages', 'Workflows', 'Proxy']],
-      ['AI', ['Providers', 'Connect', 'Sandboxes', 'Vault']],
+      ['Platform', ['Git', 'Proxy']],
+      ['AI', ['Connect']],
     ])
-    for (const path of [
-      '/git-providers/add',
-      '/email/providers/new',
-      '/status-pages/3',
-      '/proxy-logs',
-      '/ai-gateway/usage',
-      '/settings/mcp-server',
-      '/workspaces/4',
-      '/access-services',
-    ])
+    for (const path of ['/git-providers/add', '/proxy-logs', '/settings/mcp-server'])
       expect(isSettingsArea(path)).toBe(true)
-    for (const path of ['/projects', '/logs', '/storage', '/chat', '/account'])
+    for (const path of ['/projects', '/storage', '/account'])
       expect(isSettingsArea(path)).toBe(false)
   })
 
@@ -96,7 +80,6 @@ describe('the server-wide pages', () => {
   })
 
   test('gives every page one home: no URL or name is listed twice', () => {
-    // An area's landing page is also one of its tabs; count it once.
     const distinct = SERVER_AREAS.flatMap((item) => [
       ...new Set(urlsOf(item.id)),
     ])
@@ -115,69 +98,9 @@ describe('the server-wide pages', () => {
     }
   })
 
-  test('keeps the pages the removed tools page used to list', () => {
-    const reachable = new Set(SERVER_AREAS.flatMap((item) => urlsOf(item.id)))
-    for (const url of [
-      '/logs',
-      '/errors',
-      '/traces',
-      '/analytics',
-      '/revenue',
-      '/status-pages',
-      '/storage',
-      '/backups',
-      '/domains',
-      '/certificates',
-      '/dns-providers',
-      '/delivery-profiles',
-      '/proxy',
-      '/proxy-logs',
-      '/email',
-      '/workflows',
-      '/git-providers',
-      '/settings/nodes',
-      '/monitoring/server',
-      '/sandboxes',
-      '/vault',
-      '/chat',
-      '/ai-gateway',
-      '/setup/ai',
-      '/settings/mcp-server',
-      '/settings/notifications',
-    ])
-      expect(reachable.has(url)).toBe(true)
-  })
-
-  test('the assistant is no branch or settings page: Ask stands above the tree', () => {
-    expect(SETTINGS_AREA_GROUPS.flatMap((group) => group.areas)).not.toContain(
-      ASSISTANT_AREA
-    )
-    expect(SERVER_ENTITIES).not.toContain(ASSISTANT_AREA)
-    expect(area('assistant')).toMatchObject({
-      url: '/chat',
-      featureKey: 'ai-chat',
-    })
-    expect(area('providers')).toMatchObject({
-      url: '/ai-gateway',
-      featureKey: 'ai-gateway',
-    })
-    expect(area('connect').url).toBe('/setup/ai')
-    expect(area('sandboxes').url).toBe('/sandboxes')
-    const revenue = area('analytics').tabs?.find(
-      (tab) => tab.url === '/revenue'
-    )
-    expect(revenue?.featureKey).toBe('revenue-tracking')
-    // Retired pages stay retired.
-    for (const url of ['/ai-workflows', '/skills', '/mcp-servers'])
-      expect(SERVER_AREAS.some((item) => urlsOf(item.id).includes(url))).toBe(
-        false
-      )
-  })
-
   test('every branch of the tree says what to add while it is empty', () => {
     for (const item of [SERVER_HOME, ...SERVER_ENTITIES]) {
       expect(item.add?.href.startsWith('/')).toBe(true)
-      // A button label: a verb and a short noun.
       expect(item.add?.label.split(' ').length).toBeLessThanOrEqual(3)
     }
   })
@@ -209,7 +132,6 @@ describe('resolveServerLocation', () => {
       'alerts'
     )
     expect(resolveServerLocation('/settings/nodes/4').area?.id).toBe('servers')
-    expect(resolveServerLocation('/ai-gateway/usage').tab?.title).toBe('Usage')
     expect(resolveServerLocation('/settings/mcp-server').area?.id).toBe(
       'connect'
     )
@@ -220,6 +142,5 @@ describe('resolveServerLocation', () => {
     expect(resolveServerLocation('/settings/users')).toEqual({})
     expect(resolveServerLocation('/account')).toEqual({})
     expect(areaOwnsPath(area('alerts'), '/monitoring/server')).toBe(false)
-    expect(areaOwnsPath(area('email'), '/email/providers/new')).toBe(true)
   })
 })

@@ -1,14 +1,12 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import type {
-  ProjectDashboardAnalytics,
-  ProjectHealthSummary,
-  ProjectMonitorHealth,
-} from '@/api/client'
+import type { ProjectHealthSummary } from '@/api/client'
+import type { ProjectCardAnalytics } from '@/components/dashboard/ProjectCard'
 import {
   projectHealthIndicator,
   type ProjectHealthIndicator,
+  type ProjectMonitorHealthInput,
 } from '@/components/dashboard/project-card-health'
 import {
   projectCardTraffic,
@@ -29,9 +27,9 @@ export interface GroupServiceLive {
 
 /** The dashboard's batched reads, keyed by service id as the API returns them. */
 export interface GroupServiceLiveSources {
-  analytics?: Record<string, ProjectDashboardAnalytics>
+  analytics?: Record<string, ProjectCardAnalytics>
   health?: Record<string, ProjectHealthSummary>
-  monitors?: Record<string, ProjectMonitorHealth>
+  monitors?: Record<string, ProjectMonitorHealthInput>
   healthLoading: boolean
   healthError: boolean
 }

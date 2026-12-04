@@ -5,17 +5,18 @@
 // audience and gate are chosen given what the backend says is possible,
 // and which run to point the user back to.
 
-import type {
-  AddressReachability,
-  AudienceChoice,
-  PlanBlocked,
-  PlanOption,
-  PlanOptionKind,
-  ReachState,
-  RunState,
-  RunView,
-} from '@/api/client'
-import { isActiveRun, type SignInGate } from '@/lib/reachability'
+import {
+  isActiveRun,
+  type AddressReachability,
+  type AudienceChoice,
+  type PlanBlocked,
+  type PlanOption,
+  type PlanOptionKind,
+  type ReachState,
+  type RunState,
+  type RunView,
+  type SignInGate,
+} from '@/lib/reachability'
 
 /** The audiences a user can ask for (ADR 064 D5, ADR 065 D6, D7). */
 export type PageAudience = 'public' | 'signed_in' | 'private' | 'tailnet_users'

@@ -54,13 +54,13 @@
 //! and the one that reaches the threshold refuses the rest of the burst. The
 //! statement completes before any Argon2 work begins.
 
-use chrono::{DateTime, Utc};
-use sea_orm::{ConnectionTrait, DbErr, FromQueryResult, Statement};
+use chrono::{DateTime, Duration, Utc};
+use sea_orm::{ConnectionTrait, DatabaseBackend, DbErr, FromQueryResult, Statement};
 use thiserror::Error;
 
 /// Consecutive rejected password attempts after which an account is
 /// throttled. Generous enough that a person fixing a typo never meets it.
-pub(crate) const LOCKOUT_THRESHOLD: i32 = 10;
+pub const LOCKOUT_THRESHOLD: i32 = 10;
 
 /// First backoff window, in seconds; doubles with every further rejection
 /// once the threshold is reached.
@@ -83,7 +83,7 @@ const MAX_RECORDED_ATTEMPTS: i32 = 1_000_000;
 /// that exists and 401 for one that does not. `login` turns every one of
 /// these into the same refusal instead.
 #[derive(Debug, Error)]
-pub(crate) enum LoginGuardError {
+pub enum LoginGuardError {
     #[error("Failed to {operation} the login throttle for user {user_id}: {source}")]
     Database {
         operation: &'static str,
@@ -105,12 +105,12 @@ const NO_SUCH_USER: i32 = -1;
 /// is no row to reserve against — so this reads instead, keeping the work an
 /// unknown address costs in the same shape as a real one. The result is
 /// always `None`; only the lookup matters.
-pub(crate) async fn probe_missing_account<C: ConnectionTrait>(
+pub async fn probe_missing_account<C: ConnectionTrait>(
     conn: &C,
 ) -> Result<(), LoginGuardError> {
     let statement = Statement::from_sql_and_values(
-        sea_orm::DatabaseBackend::Postgres,
-        "SELECT locked_until FROM user_login_guards WHERE user_id = $1",
+        DatabaseBackend::Sqlite,
+        "SELECT locked_until FROM user_login_guards WHERE user_id = ?1",
         [NO_SUCH_USER.into()],
     );
     ProbedGuard::find_by_statement(statement)
@@ -132,7 +132,7 @@ struct ProbedGuard {
 
 /// What the guard decided about one password attempt.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Admission {
+pub enum Admission {
     /// The attempt is counted and may be evaluated.
     Admitted { attempts: i32 },
     /// The account is in its backoff window, so the password is not
@@ -142,12 +142,8 @@ pub(crate) enum Admission {
 }
 
 #[derive(Debug, FromQueryResult)]
-struct AdmittedAttempt {
+struct GuardRow {
     failed_attempts: i32,
-}
-
-#[derive(Debug, FromQueryResult)]
-struct Deadline {
     locked_until: Option<DateTime<Utc>>,
 }
 
@@ -173,16 +169,19 @@ struct Deadline {
 ///
 /// A refused attempt is never counted and never rewrites the deadline, so a
 /// flood of them cannot push somebody else's lockout further out.
-pub(crate) async fn reserve_attempt<C: ConnectionTrait>(
+pub async fn reserve_attempt<C: ConnectionTrait>(
     conn: &C,
     user_id: i32,
 ) -> Result<Admission, LoginGuardError> {
-    // The gate below can only admit an existing row, so make sure there is
-    // one. Idempotent, and it leaves an existing row untouched.
+    // Serialize per-user check-and-increment in-process for embedded Turso.
+    let _guard = temps_database::acquire_named_lock(&format!("login-guard:{user_id}")).await;
+    let now = Utc::now();
+
     let ensure = Statement::from_sql_and_values(
-        sea_orm::DatabaseBackend::Postgres,
-        "INSERT INTO user_login_guards (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING",
-        [user_id.into()],
+        DatabaseBackend::Sqlite,
+        "INSERT INTO user_login_guards (user_id, failed_attempts, locked_until, updated_at) \
+         VALUES (?1, 0, NULL, ?2) ON CONFLICT (user_id) DO NOTHING",
+        [user_id.into(), now.into()],
     );
     conn.execute(ensure)
         .await
@@ -192,71 +191,60 @@ pub(crate) async fn reserve_attempt<C: ConnectionTrait>(
             source,
         })?;
 
-    // `power(2, ...)` is capped so neither the exponent nor the interval can
-    // run away after a long guessing run. An expired window matches too, so
-    // the account comes back on its own; the count carries over, which is
-    // what makes the next window longer until a success clears it.
-    let gate = format!(
-        "UPDATE user_login_guards SET \
-             failed_attempts = LEAST(failed_attempts + 1, {max_attempts}), \
-             locked_until = CASE \
-                 WHEN failed_attempts + 1 >= {threshold} \
-                 THEN now() + make_interval(secs => LEAST( \
-                     {max_seconds}::double precision, \
-                     {base_seconds}::double precision * power(2, LEAST( \
-                         failed_attempts + 1 - {threshold}, \
-                         {max_doublings} \
-                     )) \
-                 )) \
-                 ELSE NULL \
-             END, \
-             updated_at = now() \
-         WHERE user_id = $1 AND (locked_until IS NULL OR locked_until <= now()) \
-         RETURNING failed_attempts",
-        max_attempts = MAX_RECORDED_ATTEMPTS,
-        threshold = LOCKOUT_THRESHOLD,
-        max_seconds = LOCKOUT_MAX_SECONDS,
-        base_seconds = LOCKOUT_BASE_SECONDS,
-        max_doublings = LOCKOUT_MAX_DOUBLINGS,
-    );
-    let admitted = AdmittedAttempt::find_by_statement(Statement::from_sql_and_values(
-        sea_orm::DatabaseBackend::Postgres,
-        &gate,
+    let row = GuardRow::find_by_statement(Statement::from_sql_and_values(
+        DatabaseBackend::Sqlite,
+        "SELECT failed_attempts, locked_until FROM user_login_guards WHERE user_id = ?1",
         [user_id.into()],
     ))
     .one(conn)
+    .await
+    .map_err(|source| LoginGuardError::Database {
+        operation: "read the throttle state of",
+        user_id,
+        source,
+    })?;
+
+    if let Some(ref current) = row {
+        if let Some(until) = current.locked_until {
+            if until > now {
+                return Ok(Admission::Throttled { until });
+            }
+        }
+    }
+
+    let current_attempts = row.map(|r| r.failed_attempts).unwrap_or(0);
+    let next_attempts = (current_attempts + 1).min(MAX_RECORDED_ATTEMPTS);
+    let next_locked_until = if next_attempts >= LOCKOUT_THRESHOLD {
+        let exponent = (next_attempts - LOCKOUT_THRESHOLD).min(LOCKOUT_MAX_DOUBLINGS) as u32;
+        let backoff_secs = LOCKOUT_BASE_SECONDS
+            .saturating_mul(1i64.checked_shl(exponent).unwrap_or(i64::MAX))
+            .min(LOCKOUT_MAX_SECONDS);
+        Some(now + Duration::seconds(backoff_secs))
+    } else {
+        None
+    };
+
+    conn.execute(Statement::from_sql_and_values(
+        DatabaseBackend::Sqlite,
+        "UPDATE user_login_guards \
+         SET failed_attempts = ?1, locked_until = ?2, updated_at = ?3 \
+         WHERE user_id = ?4",
+        [
+            next_attempts.into(),
+            next_locked_until.into(),
+            now.into(),
+            user_id.into(),
+        ],
+    ))
     .await
     .map_err(|source| LoginGuardError::Database {
         operation: "reserve a password attempt against",
         user_id,
         source,
     })?;
-    if let Some(admitted) = admitted {
-        return Ok(Admission::Admitted {
-            attempts: admitted.failed_attempts,
-        });
-    }
 
-    // No row matched, so the account is inside its window. Read the deadline
-    // only to report it; nothing is written on this path.
-    let deadline = Deadline::find_by_statement(Statement::from_sql_and_values(
-        sea_orm::DatabaseBackend::Postgres,
-        "SELECT locked_until FROM user_login_guards WHERE user_id = $1",
-        [user_id.into()],
-    ))
-    .one(conn)
-    .await
-    .map_err(|source| LoginGuardError::Database {
-        operation: "read the throttle deadline of",
-        user_id,
-        source,
-    })?
-    .and_then(|row| row.locked_until);
-    // A window that expired between the two statements refuses this one
-    // attempt rather than admitting an uncounted one: failing closed costs a
-    // single retry, the other way costs a free guess.
-    Ok(Admission::Throttled {
-        until: deadline.unwrap_or_else(Utc::now),
+    Ok(Admission::Admitted {
+        attempts: next_attempts,
     })
 }
 
@@ -265,16 +253,20 @@ pub(crate) async fn reserve_attempt<C: ConnectionTrait>(
 /// This also releases the reservation [`reserve_attempt`] made for the
 /// accepted attempt, which is why an ordinary login writes here rather than
 /// leaving a count of one behind.
-pub(crate) async fn record_success<C: ConnectionTrait>(
+pub async fn record_success<C: ConnectionTrait>(
     conn: &C,
     user_id: i32,
 ) -> Result<(), LoginGuardError> {
+    // Acquire the same per-user lock as `reserve_attempt` so a concurrent
+    // reservation cannot overwrite a successful login's reset with a stale count.
+    let _guard = temps_database::acquire_named_lock(&format!("login-guard:{user_id}")).await;
+    let now = Utc::now();
     let statement = Statement::from_sql_and_values(
-        sea_orm::DatabaseBackend::Postgres,
+        DatabaseBackend::Sqlite,
         "UPDATE user_login_guards \
-         SET failed_attempts = 0, locked_until = NULL, updated_at = now() \
-         WHERE user_id = $1 AND (failed_attempts <> 0 OR locked_until IS NOT NULL)",
-        [user_id.into()],
+         SET failed_attempts = 0, locked_until = NULL, updated_at = ?1 \
+         WHERE user_id = ?2 AND (failed_attempts <> 0 OR locked_until IS NOT NULL)",
+        [now.into(), user_id.into()],
     );
     conn.execute(statement)
         .await
@@ -284,6 +276,57 @@ pub(crate) async fn record_success<C: ConnectionTrait>(
             user_id,
             source,
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn turso_login_guard_throttles_at_threshold_and_resets_on_success() {
+        let db = temps_database::connect_without_migrations(":memory:")
+            .await
+            .expect("open in-memory Turso");
+        db.execute_unprepared(
+            r#"CREATE TABLE user_login_guards (
+                user_id INTEGER PRIMARY KEY,
+                failed_attempts INTEGER NOT NULL DEFAULT 0,
+                locked_until TEXT,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )"#,
+        )
+        .await
+        .expect("create user_login_guards");
+
+        probe_missing_account(db.as_ref())
+            .await
+            .expect("probe_missing_account succeeds");
+
+        for expected in 1..=LOCKOUT_THRESHOLD {
+            let admission = reserve_attempt(db.as_ref(), 42)
+                .await
+                .expect("reserve_attempt");
+            assert_eq!(admission, Admission::Admitted { attempts: expected });
+        }
+
+        // Next attempt must be throttled until lockout expires.
+        let throttled = reserve_attempt(db.as_ref(), 42)
+            .await
+            .expect("throttled attempt");
+        assert!(
+            matches!(throttled, Admission::Throttled { .. }),
+            "expected Throttled after {LOCKOUT_THRESHOLD} attempts, got {throttled:?}"
+        );
+
+        // Recording success clears the failure count and unlocks the user.
+        record_success(db.as_ref(), 42)
+            .await
+            .expect("record_success");
+        let after_reset = reserve_attempt(db.as_ref(), 42)
+            .await
+            .expect("reserve after reset");
+        assert_eq!(after_reset, Admission::Admitted { attempts: 1 });
+    }
 }
 
 /// The policy these constants express, checked at compile time so it cannot

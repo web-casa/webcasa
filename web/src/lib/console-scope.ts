@@ -232,22 +232,6 @@ export const SERVER_WIDE_LISTS = {
     title: 'Every backup on this server',
     url: '/backups',
   },
-  logs: { label: 'All logs', title: 'Logs of every service', url: '/logs' },
-  errors: {
-    label: 'All errors',
-    title: 'Errors of every service',
-    url: '/errors',
-  },
-  traces: {
-    label: 'All traces',
-    title: 'Traces of every service',
-    url: '/traces',
-  },
-  analytics: {
-    label: 'All services',
-    title: 'Analytics of every service',
-    url: '/analytics',
-  },
 } as const
 
 export type ServerWideList =

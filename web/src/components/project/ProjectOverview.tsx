@@ -1,41 +1,21 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import type {
-  ApiRouteEntry,
-  DeploymentResponse,
-  ErrorGroupResponse,
-  EventTimeline,
-  ProjectResponse,
-} from '@/api/client'
+import type { DeploymentResponse, ProjectResponse } from '@/api/client'
 import {
   containerMetricsGetHistoryOptions,
   containerMetricsGetHistoryQueryKey,
-  getApiRoutesOptions,
-  getApiRoutesQueryKey,
-  getApiTimeseriesOptions,
-  getApiTimeseriesQueryKey,
   getEnvironmentsOptions,
-  getErrorDashboardStatsOptions,
-  getErrorDashboardStatsQueryKey,
-  getHourlyVisitsOptions,
-  getHourlyVisitsQueryKey,
+  getEnvironmentsQueryKey,
   getLastDeploymentQueryKey,
   getProjectDeploymentsQueryKey,
-  getUniqueCountsOptions,
-  getUniqueCountsQueryKey,
-  hasAnalyticsEventsOptions,
-  hasAnalyticsEventsQueryKey,
   listContainerHistoryOptions,
   listContainerHistoryQueryKey,
-  listErrorGroupsOptions,
-  listErrorGroupsQueryKey,
-  queryTraceSummariesOptions,
-  queryTraceSummariesQueryKey,
+  listCustomDomainsForProjectOptions,
+  listCustomDomainsForProjectQueryKey,
 } from '@/api/client/@tanstack/react-query.gen'
 import { PageHeader } from '@/components/layout/PageContainer'
 import { ThresholdLineChart } from '@/components/charts/threshold-line-chart'
-import { VisitorSparkline } from '@/components/dashboard/VisitorSparkline'
 import { LastDeployment } from '@/components/deployments/LastDeployment'
 import { RecentDeployments } from '@/components/deployments/RecentDeployments'
 import { ProjectFailureBanner } from '@/components/project/ProjectFailureBanner'
@@ -44,20 +24,21 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { RefreshButton } from '@/components/ui/refresh-button'
-import { queryKeyPrefix, sameWindow } from '@/lib/refresh'
+import { queryKeyPrefix } from '@/lib/refresh'
 import { Skeleton } from '@/components/ui/skeleton'
-import { TimeAgo } from '@/components/utils/TimeAgo'
-import { cn } from '@/lib/utils'
-import { buildProjectAnalyticsCountRequest } from '@/lib/project-analytics-summary'
 import { useQueries, useQuery } from '@tanstack/react-query'
-import { format, subDays } from 'date-fns'
-import { ArrowRight, Sparkles } from 'lucide-react'
-import { useMemo, useReducer } from 'react'
+import { format } from 'date-fns'
+import {
+  ArrowRight,
+  ExternalLink,
+  Globe,
+  Layers,
+  Rocket,
+} from 'lucide-react'
+import { useMemo } from 'react'
 import { Link } from 'react-router'
 import { formatAxisNumber } from '@/lib/chart-axis-ticks'
-import { PROJECT_TOUR_EVENT } from './ProjectTour'
-import { errorRatePoints, errorRateTone } from './error-rate-chart'
-import { useWindowQuery } from '@/hooks/useWindowQuery'
+import { useProjectDeploy } from './project-deploy-context'
 
 interface ProjectOverviewProps {
   project: ProjectResponse
@@ -66,356 +47,229 @@ interface ProjectOverviewProps {
   environmentId?: number
 }
 
+function toExternalHref(url: string): string {
+  return /^https?:\/\//i.test(url) ? url : `https://${url}`
+}
+
 export function ProjectOverview({
   project,
   lastDeployment,
   environmentId,
 }: ProjectOverviewProps) {
-  // The last 24 hours, moved to now by Refresh.
-  const [windowMoves, moveWindow] = useReducer((n: number) => n + 1, 0)
-  const { startDate, endDate } = useMemo(() => {
-    void windowMoves
-    return {
-      startDate: subDays(new Date(), 1),
-      endDate: new Date(),
-    }
-  }, [windowMoves])
+  const deploy = useProjectDeploy()
+  const external =
+    project.hosting === 'external' || project.source_type === 'external'
 
-  const analyticsCapabilityQuery = useQuery({
-    ...hasAnalyticsEventsOptions({ path: { project_id: project.id } }),
+  const environmentsQuery = useQuery({
+    ...getEnvironmentsOptions({ path: { project_id: project.id } }),
     enabled: !!project.id,
   })
-  const analyticsEnabled = analyticsCapabilityQuery.data?.has_events === true
-  const analyticsWindow = {
-    start_date: startDate.toISOString(),
-    end_date: endDate.toISOString(),
-  }
-
-  const visitorsOptions = getUniqueCountsOptions({
-    ...buildProjectAnalyticsCountRequest(
-      project.id,
-      analyticsWindow,
-      'visitors'
-    ),
-  })
-  const visitorsQuery = useWindowQuery({
-    ...visitorsOptions,
-    enabled: analyticsEnabled,
-  })
-
-  const pageViewsQuery = useWindowQuery({
-    ...getUniqueCountsOptions({
-      ...buildProjectAnalyticsCountRequest(
-        project.id,
-        analyticsWindow,
-        'page_views'
-      ),
-    }),
-    enabled: analyticsEnabled,
-  })
-
-  const returningVisitorsOptions = getUniqueCountsOptions({
-    ...buildProjectAnalyticsCountRequest(
-      project.id,
-      analyticsWindow,
-      'returning_visitors'
-    ),
-  })
-  const returningVisitorsQuery = useWindowQuery({
-    ...returningVisitorsOptions,
-    enabled: analyticsEnabled,
-  })
-
-  const hourlyVisitorsQuery = useWindowQuery({
-    ...getHourlyVisitsOptions({
-      path: { project_id: project.id },
-      query: { ...analyticsWindow, aggregation_level: 'visitors' },
-    }),
-    enabled: analyticsEnabled,
-  })
-
-  const {
-    data: errorStats,
-    isPending: isLoadingErrors,
-    isError: hasErrorStatsError,
-  } = useWindowQuery({
-    ...getErrorDashboardStatsOptions({
-      query: {
-        start_time: startDate.toISOString(),
-        end_time: endDate.toISOString(),
-        compare_to_previous: true,
-      },
-      path: { project_id: project.id },
-    }),
+  const domainsQuery = useQuery({
+    ...listCustomDomainsForProjectOptions({ path: { project_id: project.id } }),
     enabled: !!project.id,
   })
 
-  const apiTrafficQuery = useWindowQuery({
-    ...getApiTimeseriesOptions({
-      path: { project_id: project.id },
-      query: {
-        start_date: startDate.toISOString(),
-        end_date: endDate.toISOString(),
-      },
-    }),
-    enabled: !!project.id,
-  })
-
-  const apiRoutesQuery = useWindowQuery({
-    ...getApiRoutesOptions({
-      path: { project_id: project.id },
-      query: {
-        start_date: startDate.toISOString(),
-        end_date: endDate.toISOString(),
-        limit: 5,
-        offset: 0,
-      },
-    }),
-    enabled: !!project.id,
-  })
-
-  const recentErrorsQuery = useWindowQuery({
-    ...listErrorGroupsOptions({
-      path: { project_id: project.id },
-      query: {
-        page: 1,
-        page_size: 5,
-        start_date: startDate.toISOString(),
-        end_date: endDate.toISOString(),
-        sort_by: 'last_seen',
-        sort_order: 'desc',
-      },
-    }),
-    enabled: !!project.id,
-  })
-
-  const tracesQuery = useWindowQuery({
-    ...queryTraceSummariesOptions({
-      query: {
-        project_id: project.id,
-        start_time: startDate.toISOString(),
-        end_time: endDate.toISOString(),
-        include_total: true,
-        limit: 1,
-        offset: 0,
-      },
-    }),
-    enabled: !!project.id,
-  })
-
-  const apiTraffic = apiTrafficQuery.data
-  const traceCount = tracesQuery.data?.total ?? 0
-  const applicationErrors = errorStats?.total_errors ?? 0
-  const errorGroups = errorStats?.error_groups ?? 0
-  const trafficHealthData = useMemo(
-    () =>
-      (apiTraffic?.points ?? []).map((point) => ({
-        time: format(new Date(point.timestamp), 'HH:mm'),
-        p95: point.p95_latency_ms,
-        p99: point.p99_latency_ms,
-        errorRate: point.error_rate * 100,
-      })),
-    [apiTraffic?.points]
-  )
-  const latencySampleCount = trafficHealthData.filter(
-    (point) => Number.isFinite(point.p95) && Number.isFinite(point.p99)
-  ).length
-  const hasLatencyTrend =
-    trafficHealthData.length >= 4 &&
-    latencySampleCount / trafficHealthData.length >= 0.5
-  const topRoutes = apiRoutesQuery.data?.routes ?? []
-  const recentErrors = recentErrorsQuery.data?.data ?? []
-  const visitors = visitorsQuery.data?.count ?? 0
-  const returningVisitors = returningVisitorsQuery.data?.count ?? 0
-  // A share of one window's visitors, never the new window's returning
-  // visitors over the previous window's visitors while they load.
-  const returningVisitorRate = !sameWindow(
-    [visitorsOptions.queryKey, visitorsQuery],
-    [returningVisitorsOptions.queryKey, returningVisitorsQuery]
-  )
-    ? undefined
-    : visitors > 0
-      ? (returningVisitors / visitors) * 100
-      : 0
+  const environments = environmentsQuery.data ?? []
+  const domains = domainsQuery.data?.domains ?? []
 
   return (
     <>
       <PageHeader
         title="Overview"
         actions={
-          <RefreshButton
-            // Every query the cards show; only those on screen refetch.
-            queryKeys={[
-              queryKeyPrefix(getProjectDeploymentsQueryKey),
-              // The latest-deployment card's data comes from the project page.
-              getLastDeploymentQueryKey({ path: { id: project.id } }),
-              queryKeyPrefix(hasAnalyticsEventsQueryKey),
-              queryKeyPrefix(getUniqueCountsQueryKey),
-              queryKeyPrefix(getHourlyVisitsQueryKey),
-              queryKeyPrefix(getErrorDashboardStatsQueryKey),
-              queryKeyPrefix(getApiTimeseriesQueryKey),
-              queryKeyPrefix(getApiRoutesQueryKey),
-              queryKeyPrefix(listErrorGroupsQueryKey),
-              queryKeyPrefix(queryTraceSummariesQueryKey),
-              queryKeyPrefix(listContainerHistoryQueryKey),
-              queryKeyPrefix(containerMetricsGetHistoryQueryKey),
-            ]}
-            onRefresh={moveWindow}
-          />
+          <div className="flex items-center gap-2">
+            <RefreshButton
+              queryKeys={[
+                queryKeyPrefix(getProjectDeploymentsQueryKey),
+                getLastDeploymentQueryKey({ path: { id: project.id } }),
+                getEnvironmentsQueryKey({ path: { project_id: project.id } }),
+                listCustomDomainsForProjectQueryKey({
+                  path: { project_id: project.id },
+                }),
+                queryKeyPrefix(listContainerHistoryQueryKey),
+                queryKeyPrefix(containerMetricsGetHistoryQueryKey),
+              ]}
+            />
+            {!external && deploy && (
+              <Button
+                size="sm"
+                onClick={() => deploy.openDeploy({ environmentId })}
+              >
+                <Rocket className="size-4 shrink-0" />
+                Deploy
+              </Button>
+            )}
+          </div>
         }
       />
       <ProjectFailureBanner project={project} lastDeployment={lastDeployment} />
       <ClusterDnsStaleBanner projectId={project.id} />
-      <div className="@container/overview">
+
+      <div className="@container/overview space-y-4">
         <div className="grid grid-cols-1 gap-4 @5xl/overview:grid-cols-5">
           <Card className="@5xl/overview:col-span-3">
             <CardHeader className="flex flex-row items-start justify-between gap-4 pb-2">
               <div className="min-w-0">
                 <h2 className="truncate text-base font-semibold">
-                  Traffic health
+                  Environments
                 </h2>
                 <p className="text-base text-pretty text-muted-foreground sm:text-sm">
-                  {formatNumber(apiTraffic?.total_requests)} requests and{' '}
-                  {formatNumber(traceCount)} traces in the last 24 hours.
+                  Active environments and live URLs for this service.
                 </p>
               </div>
               <Button variant="ghost" size="sm" asChild>
-                <Link to={`/projects/${project.slug}/analytics/api-traffic`}>
-                  Explore
+                <Link to={`/projects/${project.slug}/environments`}>
+                  Manage
                   <ArrowRight className="size-4 shrink-0" />
                 </Link>
               </Button>
             </CardHeader>
             <CardContent>
-              {apiTrafficQuery.isPending ? (
-                <Skeleton className="h-52 w-full" />
-              ) : apiTrafficQuery.isError ? (
-                <SignalError message="API traffic is temporarily unavailable." />
-              ) : (
-                <div className="grid gap-5 @3xl/overview:grid-cols-2">
-                  <div className="min-w-0">
-                    <div className="flex items-baseline justify-between gap-3">
-                      <h3 className="truncate text-sm font-medium">
-                        Tail latency
-                      </h3>
-                      <p className="text-sm text-muted-foreground">p95 / p99</p>
-                    </div>
-                    {hasLatencyTrend ? (
-                      <ThresholdLineChart
-                        data={trafficHealthData}
-                        xKey="time"
-                        series={[
-                          { dataKey: 'p95', label: 'p95', tone: 'neutral' },
-                          { dataKey: 'p99', label: 'p99', tone: 'warn' },
-                        ]}
-                        height={190}
-                        yTickFormatter={(value, ctx) =>
-                          `${formatAxisNumber(value, ctx.decimals)}ms`
-                        }
-                        tooltipValueFormatter={(value) =>
-                          `${Math.round(value)}ms`
-                        }
-                        emptyMessage={
-                          <CompactEmpty label="No latency samples" />
-                        }
-                      />
-                    ) : (
-                      <SparseTrendState
-                        samples={latencySampleCount}
-                        label="latency"
-                      />
-                    )}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex items-baseline justify-between gap-3">
-                      <h3 className="truncate text-sm font-medium">
-                        HTTP error rate
-                      </h3>
-                      <p
-                        className={cn(
-                          'text-sm font-medium tabular-nums',
-                          (apiTraffic?.overall_error_rate ?? 0) > 0.05
-                            ? 'text-amber-700 dark:text-amber-400'
-                            : 'text-muted-foreground'
-                        )}
-                      >
-                        {(apiTraffic?.total_requests ?? 0) > 0
-                          ? `${formatPercent(apiTraffic?.overall_error_rate)} overall`
-                          : 'No requests'}
-                      </p>
-                    </div>
-                    <ThresholdLineChart
-                      data={errorRatePoints(
-                        trafficHealthData,
-                        apiTraffic?.total_requests
-                      )}
-                      xKey="time"
-                      series={{
-                        dataKey: 'errorRate',
-                        label: 'Error rate',
-                        tone: errorRateTone(apiTraffic?.overall_error_rate),
-                      }}
-                      height={190}
-                      yTickFormatter={(value, ctx) =>
-                        `${formatAxisNumber(value, ctx.decimals)}%`
-                      }
-                      tooltipValueFormatter={(value) => `${value.toFixed(1)}%`}
-                      emptyMessage={
-                        <CompactEmpty label="No requests in this window" />
-                      }
-                    />
-                  </div>
+              {environmentsQuery.isPending ? (
+                <div className="space-y-2">
+                  <Skeleton className="h-12 w-full" />
+                  <Skeleton className="h-12 w-full" />
                 </div>
+              ) : environmentsQuery.isError ? (
+                <SignalError message="Environments are temporarily unavailable." />
+              ) : environments.length === 0 ? (
+                <CompactEmpty label="No environments configured yet." />
+              ) : (
+                <ul className="divide-y divide-border/60">
+                  {environments.map((env) => {
+                    const liveUrl = env.main_url?.trim()
+                    return (
+                      <li
+                        key={env.id}
+                        className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <Layers className="size-4 shrink-0 text-muted-foreground" />
+                            <Link
+                              to={`/projects/${project.slug}/environments?env=${encodeURIComponent(env.slug)}`}
+                              className="truncate font-medium hover:underline"
+                            >
+                              {env.name}
+                            </Link>
+                            {env.is_preview && (
+                              <Badge variant="outline">Preview</Badge>
+                            )}
+                            {env.sleeping ? (
+                              <Badge variant="secondary">Sleeping</Badge>
+                            ) : env.current_deployment_id ? (
+                              <Badge variant="default">Live</Badge>
+                            ) : (
+                              <Badge variant="outline">Not deployed</Badge>
+                            )}
+                          </div>
+                          {env.branch && (
+                            <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                              Branch: <span className="font-mono">{env.branch}</span>
+                            </p>
+                          )}
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2">
+                          {liveUrl && (
+                            <Button variant="outline" size="sm" asChild>
+                              <a
+                                href={toExternalHref(liveUrl)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                              >
+                                <ExternalLink className="size-3.5 shrink-0" />
+                                Visit
+                              </a>
+                            </Button>
+                          )}
+                          {!external && deploy && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() =>
+                                deploy.openDeploy({ environmentId: env.id })
+                              }
+                            >
+                              <Rocket className="size-3.5 shrink-0" />
+                              Deploy
+                            </Button>
+                          )}
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ul>
               )}
             </CardContent>
           </Card>
 
-          <VisitorAnalyticsCard
-            projectSlug={project.slug}
-            capabilityPending={analyticsCapabilityQuery.isPending}
-            capabilityError={analyticsCapabilityQuery.isError}
-            enabled={analyticsEnabled}
-            visitors={visitors}
-            pageViews={pageViewsQuery.data?.count ?? 0}
-            returningVisitors={returningVisitors}
-            returningRate={returningVisitorRate}
-            hourlyVisitors={hourlyVisitorsQuery.data ?? []}
-            loading={
-              visitorsQuery.isPending ||
-              pageViewsQuery.isPending ||
-              returningVisitorsQuery.isPending ||
-              hourlyVisitorsQuery.isPending
-            }
-            error={
-              visitorsQuery.isError ||
-              pageViewsQuery.isError ||
-              returningVisitorsQuery.isError ||
-              hourlyVisitorsQuery.isError
-            }
-          />
+          <Card className="@5xl/overview:col-span-2">
+            <CardHeader className="flex flex-row items-start justify-between gap-4 pb-2">
+              <div className="min-w-0">
+                <h2 className="truncate text-base font-semibold">Domains</h2>
+                <p className="text-base text-pretty text-muted-foreground sm:text-sm">
+                  Custom domains routed to this service.
+                </p>
+              </div>
+              <Button variant="ghost" size="sm" asChild>
+                <Link to={`/projects/${project.slug}/domains`}>
+                  Configure
+                  <ArrowRight className="size-4 shrink-0" />
+                </Link>
+              </Button>
+            </CardHeader>
+            <CardContent>
+              {domainsQuery.isPending ? (
+                <div className="space-y-2">
+                  <Skeleton className="h-10 w-full" />
+                  <Skeleton className="h-10 w-full" />
+                </div>
+              ) : domainsQuery.isError ? (
+                <SignalError message="Domains are temporarily unavailable." />
+              ) : domains.length === 0 ? (
+                <div className="flex flex-col items-start gap-3 rounded-md border border-dashed p-4">
+                  <p className="text-sm text-muted-foreground">
+                    No custom domains added yet.
+                  </p>
+                  <Button variant="outline" size="sm" asChild>
+                    <Link to={`/projects/${project.slug}/domains`}>
+                      Add domain
+                    </Link>
+                  </Button>
+                </div>
+              ) : (
+                <ul className="divide-y divide-border/60">
+                  {domains.slice(0, 6).map((domain) => (
+                    <li
+                      key={domain.id}
+                      className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
+                    >
+                      <div className="flex min-w-0 items-center gap-2">
+                        <Globe className="size-4 shrink-0 text-muted-foreground" />
+                        <a
+                          href={toExternalHref(domain.domain)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="truncate font-mono text-sm hover:underline"
+                        >
+                          {domain.domain}
+                        </a>
+                      </div>
+                      <Badge variant="outline" className="shrink-0">
+                        {domain.status}
+                      </Badge>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
         </div>
 
-        <div className="mt-4 grid grid-cols-1 gap-4 @5xl/overview:grid-cols-5">
+        <div className="grid grid-cols-1 gap-4 @5xl/overview:grid-cols-5">
           <EnvironmentHealthCard
             project={project}
             environmentId={environmentId}
-          />
-        </div>
-
-        <div className="mt-4 grid grid-cols-1 gap-4 @5xl/overview:grid-cols-5">
-          <TopRoutesCard
-            projectSlug={project.slug}
-            routes={topRoutes}
-            loading={apiRoutesQuery.isPending}
-            error={apiRoutesQuery.isError}
-          />
-          <RecentErrorsCard
-            projectSlug={project.slug}
-            errors={recentErrors}
-            totalErrors={applicationErrors}
-            errorGroups={errorGroups}
-            loading={recentErrorsQuery.isPending || isLoadingErrors}
-            error={recentErrorsQuery.isError || hasErrorStatsError}
           />
         </div>
       </div>
@@ -432,146 +286,7 @@ export function ProjectOverview({
       <div className="mt-6 sm:mt-8">
         <RecentDeployments project={project} />
       </div>
-
-      <div className="mt-4 flex justify-center sm:mt-6">
-        <button
-          type="button"
-          onClick={() => window.dispatchEvent(new Event(PROJECT_TOUR_EVENT))}
-          className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
-        >
-          <Sparkles className="size-4 shrink-0" />
-          Take a tour of your service
-        </button>
-      </div>
     </>
-  )
-}
-
-export function VisitorAnalyticsCard({
-  projectSlug,
-  capabilityPending,
-  capabilityError,
-  enabled,
-  visitors,
-  pageViews,
-  returningVisitors,
-  returningRate,
-  hourlyVisitors,
-  loading,
-  error,
-}: {
-  projectSlug: string
-  capabilityPending: boolean
-  capabilityError: boolean
-  enabled: boolean
-  visitors: number
-  pageViews: number
-  returningVisitors: number
-  /** Undefined while the two counts are of different windows. */
-  returningRate: number | undefined
-  hourlyVisitors: EventTimeline[]
-  loading: boolean
-  error: boolean
-}) {
-  return (
-    <Card className="@5xl/overview:col-span-2">
-      <CardHeader className="flex flex-row items-start justify-between gap-4 pb-2">
-        <div className="min-w-0">
-          <h2 className="truncate text-base font-semibold">
-            Visitor analytics
-          </h2>
-          <p className="text-base text-pretty text-muted-foreground sm:text-sm">
-            Browser activity from the last 24 hours.
-          </p>
-        </div>
-        {enabled && (
-          <Button variant="ghost" size="sm" asChild>
-            <Link to={`/projects/${projectSlug}/analytics`}>
-              Explore
-              <ArrowRight className="size-4 shrink-0" />
-            </Link>
-          </Button>
-        )}
-      </CardHeader>
-      <CardContent>
-        {capabilityPending ? (
-          <Skeleton className="h-52 w-full" />
-        ) : capabilityError ? (
-          <SignalError message="Visitor analytics is temporarily unavailable." />
-        ) : !enabled ? (
-          <div className="flex h-52 flex-col items-start justify-center gap-3 rounded-md border border-dashed p-5">
-            <div>
-              <p className="font-medium">Add browser analytics</p>
-              <p className="mt-1 text-base text-pretty text-muted-foreground sm:text-sm">
-                Track visitors, page views, and returning activity from this
-                service.
-              </p>
-            </div>
-            <Button variant="outline" size="sm" asChild>
-              <Link to={`/projects/${projectSlug}/analytics/setup`}>
-                Set up analytics
-              </Link>
-            </Button>
-          </div>
-        ) : loading ? (
-          <Skeleton className="h-52 w-full" />
-        ) : error ? (
-          <SignalError message="Visitor analytics is temporarily unavailable." />
-        ) : visitors === 0 && pageViews === 0 ? (
-          // Set up (events arrived at some point), just quiet right now: a
-          // flat chart and four zeros would say less than this does.
-          <div className="flex flex-col gap-2 rounded-md border border-dashed p-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="min-w-0">
-              <p className="font-medium">No visitors in the last 24 hours</p>
-              <p className="mt-1 text-base text-pretty text-muted-foreground sm:text-sm">
-                Analytics has received events before. If you expected visitors
-                by now, check that the snippet is still installed.
-              </p>
-            </div>
-            <Button
-              variant="outline"
-              size="sm"
-              className="shrink-0 self-start sm:self-auto"
-              asChild
-            >
-              <Link to={`/projects/${projectSlug}/analytics/setup`}>
-                Check setup
-              </Link>
-            </Button>
-          </div>
-        ) : (
-          <div className="flex flex-col gap-4">
-            <VisitorSparkline
-              data={hourlyVisitors.map((point) => ({
-                hour: point.date,
-                count: point.count,
-              }))}
-              height={82}
-              className="w-full"
-            />
-            <dl className="grid grid-cols-2 gap-x-5 gap-y-3">
-              <AnalyticsValue label="Visitors" value={formatNumber(visitors)} />
-              <AnalyticsValue
-                label="Page views"
-                value={formatNumber(pageViews)}
-              />
-              <AnalyticsValue
-                label="Returning visitors"
-                value={formatNumber(returningVisitors)}
-              />
-              <AnalyticsValue
-                label="Returning rate"
-                value={
-                  returningRate === undefined
-                    ? '—'
-                    : `${returningRate.toFixed(0)}%`
-                }
-              />
-            </dl>
-          </div>
-        )}
-      </CardContent>
-    </Card>
   )
 }
 
@@ -586,8 +301,6 @@ function EnvironmentHealthCard({
     ...getEnvironmentsOptions({ path: { project_id: project.id } }),
     enabled: !!project.id,
   })
-  // Same "first environment" convention environment-navigation.ts uses when
-  // no environment is explicitly selected in the URL.
   const environment =
     (environmentId !== undefined
       ? environmentsQuery.data?.find((env) => env.id === environmentId)
@@ -756,233 +469,6 @@ function EnvironmentHealthCard({
   )
 }
 
-function AnalyticsValue({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <dt className="truncate text-sm font-medium">{label}</dt>
-      <dd className="mt-0.5 text-lg text-muted-foreground tabular-nums">
-        {value}
-      </dd>
-    </div>
-  )
-}
-
-function TopRoutesCard({
-  projectSlug,
-  routes,
-  loading,
-  error,
-}: {
-  projectSlug: string
-  routes: ApiRouteEntry[]
-  loading: boolean
-  error: boolean
-}) {
-  return (
-    <Card className="@5xl/overview:col-span-3">
-      <CardHeader className="flex flex-row items-start justify-between gap-4 pb-2">
-        <div className="min-w-0">
-          <h2 className="truncate text-base font-semibold">
-            Most invoked paths
-          </h2>
-          <p className="text-base text-pretty text-muted-foreground sm:text-sm">
-            Top five routes by request volume in the last 24 hours.
-          </p>
-        </div>
-        <Button variant="ghost" size="sm" asChild>
-          <Link to={`/projects/${projectSlug}/analytics/api-traffic`}>
-            All paths
-            <ArrowRight className="size-4 shrink-0" />
-          </Link>
-        </Button>
-      </CardHeader>
-      <CardContent className="p-0">
-        {loading ? (
-          <div className="space-y-3 px-5 pb-5">
-            {Array.from({ length: 5 }).map((_, index) => (
-              <Skeleton key={index} className="h-10 w-full" />
-            ))}
-          </div>
-        ) : error ? (
-          <div className="px-5 pb-5">
-            <SignalError message="Route traffic is temporarily unavailable." />
-          </div>
-        ) : routes.length === 0 ? (
-          <CompactListEmpty
-            title="No paths recorded"
-            detail="Routes appear here as soon as the service receives traffic."
-          />
-        ) : (
-          <div>
-            <div className="hidden grid-cols-[minmax(0,1fr)_5rem_5rem_5rem] gap-3 border-b border-border/60 px-5 py-2 text-sm font-medium text-muted-foreground sm:grid">
-              <p>Path</p>
-              <p className="text-right">Requests</p>
-              <p className="text-right">Latency</p>
-              <p className="text-right">Errors</p>
-            </div>
-            <div className="divide-y divide-border/60">
-              {routes.map((route) => (
-                <Link
-                  key={`${route.method}:${route.path}`}
-                  to={`/projects/${projectSlug}/analytics/api-traffic`}
-                  className="grid min-w-0 gap-2 px-5 py-3 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:grid-cols-[minmax(0,1fr)_5rem_5rem_5rem] sm:items-center sm:gap-3"
-                >
-                  <div className="flex min-w-0 items-center gap-2">
-                    <Badge variant="outline" className="shrink-0">
-                      {route.method}
-                    </Badge>
-                    <p
-                      className="truncate font-mono text-sm"
-                      title={route.path}
-                    >
-                      {route.path}
-                    </p>
-                  </div>
-                  <div className="grid grid-cols-3 gap-3 sm:contents">
-                    <RouteMetric
-                      mobileLabel="Requests"
-                      value={formatNumber(route.request_count)}
-                    />
-                    <RouteMetric
-                      mobileLabel="Latency"
-                      value={formatMilliseconds(route.avg_latency_ms)}
-                    />
-                    <RouteMetric
-                      mobileLabel="Errors"
-                      value={formatPercent(route.error_rate)}
-                      warning={route.error_rate > 0.05}
-                    />
-                  </div>
-                </Link>
-              ))}
-            </div>
-          </div>
-        )}
-      </CardContent>
-    </Card>
-  )
-}
-
-function RouteMetric({
-  mobileLabel,
-  value,
-  warning = false,
-}: {
-  mobileLabel: string
-  value: string
-  warning?: boolean
-}) {
-  return (
-    <div className="min-w-0 text-right">
-      <p className="truncate text-sm text-muted-foreground sm:hidden">
-        {mobileLabel}
-      </p>
-      <p
-        className={cn(
-          'truncate text-sm font-medium tabular-nums',
-          warning && 'text-amber-700 dark:text-amber-400'
-        )}
-      >
-        {value}
-      </p>
-    </div>
-  )
-}
-
-function RecentErrorsCard({
-  projectSlug,
-  errors,
-  totalErrors,
-  errorGroups,
-  loading,
-  error,
-}: {
-  projectSlug: string
-  errors: ErrorGroupResponse[]
-  totalErrors: number
-  errorGroups: number
-  loading: boolean
-  error: boolean
-}) {
-  return (
-    <Card className="@5xl/overview:col-span-2">
-      <CardHeader className="flex flex-row items-start justify-between gap-4 pb-2">
-        <div className="min-w-0">
-          <h2 className="truncate text-base font-semibold">Latest errors</h2>
-          <p className="text-base text-pretty text-muted-foreground sm:text-sm">
-            {formatNumber(totalErrors)} events across{' '}
-            {formatNumber(errorGroups)}
-            {' error groups.'}
-          </p>
-        </div>
-        <Button variant="ghost" size="sm" asChild>
-          <Link to={`/projects/${projectSlug}/errors`}>
-            All errors
-            <ArrowRight className="size-4 shrink-0" />
-          </Link>
-        </Button>
-      </CardHeader>
-      <CardContent className="p-0">
-        {loading ? (
-          <div className="space-y-3 px-5 pb-5">
-            {Array.from({ length: 5 }).map((_, index) => (
-              <Skeleton key={index} className="h-10 w-full" />
-            ))}
-          </div>
-        ) : error ? (
-          <div className="px-5 pb-5">
-            <SignalError message="Error tracking is temporarily unavailable." />
-          </div>
-        ) : errors.length === 0 ? (
-          <CompactListEmpty
-            title="No recent errors"
-            detail="Caught application errors will appear here with their latest occurrence."
-          />
-        ) : (
-          <div className="divide-y divide-border/60">
-            {errors.map((item) => (
-              <Link
-                key={item.id}
-                to={`/projects/${projectSlug}/errors/${item.id}`}
-                className="flex min-w-0 items-start justify-between gap-3 px-5 py-3 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-              >
-                <div className="min-w-0">
-                  <p className="truncate font-medium" title={item.title}>
-                    {item.title}
-                  </p>
-                  <p className="mt-0.5 truncate text-sm text-muted-foreground">
-                    {item.error_type} · {formatNumber(item.total_count)} events
-                  </p>
-                </div>
-                <p className="shrink-0 text-sm text-muted-foreground">
-                  <TimeAgo date={item.last_seen} />
-                </p>
-              </Link>
-            ))}
-          </div>
-        )}
-      </CardContent>
-    </Card>
-  )
-}
-
-function CompactListEmpty({
-  title,
-  detail,
-}: {
-  title: string
-  detail: string
-}) {
-  return (
-    <div className="flex min-h-44 flex-col items-center justify-center gap-1 px-5 pb-5 text-center">
-      <p className="font-medium">{title}</p>
-      <p className="max-w-sm text-base text-pretty text-muted-foreground sm:text-sm">
-        {detail}
-      </p>
-    </div>
-  )
-}
-
 function CompactEmpty({ label }: { label: string }) {
   return <p className="text-sm text-muted-foreground">{label}</p>
 }
@@ -1008,15 +494,12 @@ function SparseTrendState({
 
 function SignalError({ message }: { message: string }) {
   return (
-    <div className="flex h-56 items-center justify-center rounded-md border border-dashed px-5 text-center">
+    <div className="flex h-36 items-center justify-center rounded-md border border-dashed px-5 text-center">
       <p className="text-base text-muted-foreground sm:text-sm">{message}</p>
     </div>
   )
 }
 
-/** Sums same-timestamp points across containers into one aggregate series.
- *  A bucket no container reported a sample in stays `null` (a gap), rather
- *  than reading as 0 or vanishing from the axis. */
 function sumMetricSeries(
   seriesList: { time: string; value?: number | null }[][]
 ): { time: string; value: number | null }[] {
@@ -1035,26 +518,10 @@ function sumMetricSeries(
     .sort((a, b) => new Date(a.time).getTime() - new Date(b.time).getTime())
 }
 
-/** `@hey-api/client-fetch` throws the parsed RFC 7807 Problem body
- *  ({ detail, title, status }) on a failed request. */
 function metricsErrorDetail(err: unknown): string {
   if (err == null) return ''
   if (typeof err === 'string') return err
   if (err instanceof Error) return err.message
   const problem = err as { detail?: string; title?: string }
   return problem.detail ?? problem.title ?? ''
-}
-
-function formatNumber(value: number | null | undefined): string {
-  return (value ?? 0).toLocaleString()
-}
-
-function formatPercent(value: number | null | undefined): string {
-  return `${((value ?? 0) * 100).toFixed(1)}%`
-}
-
-function formatMilliseconds(value: number | null | undefined): string {
-  if (value == null) return '—'
-  if (value < 1) return '<1ms'
-  return `${Math.round(value).toLocaleString()}ms`
 }

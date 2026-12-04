@@ -33,11 +33,10 @@ describe('locateInTree', () => {
   test('the data of every service belongs to Projects, not to a branch of its own', () => {
     for (const path of [
       '/projects',
-      '/logs',
-      '/errors',
-      '/traces',
-      '/analytics',
       '/monitoring/alarms',
+      '/monitoring/rules',
+      '/monitoring/alerts',
+      '/settings/notifications',
     ])
       expect(locateInTree(path).branch).toBe('projects')
   })

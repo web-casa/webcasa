@@ -8,7 +8,7 @@ import type {
   JournalEntry,
   RunView,
   SetupField,
-} from '@/api/client'
+} from './reachability'
 import {
   addressAccessLabel,
   applyValues,

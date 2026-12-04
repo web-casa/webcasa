@@ -249,14 +249,7 @@ test('the native scrollIntoView, which moves the shell, is never used', () => {
  * it cannot move the app shell. Anything else under the shell goes through
  * `scrollElementIntoView`.
  */
-const NATIVE_SCROLL_INTO_VIEW_ALLOWED: Record<string, string> = {
-  // `block: 'nearest'` on one ~32px option inside the suggestion list's own
-  // `max-h-60` scroller: the browser stops as soon as the option is visible,
-  // and the page's scroll container lies inside the shell's box, so the shell
-  // never has to move.
-  'components/observability/LogQueryInput.tsx':
-    'nearest, on a small option in its own listbox',
-}
+const NATIVE_SCROLL_INTO_VIEW_ALLOWED: Record<string, string> = {}
 
 /** Every production source file under `web/src`. */
 function sourceFiles(dir: string): string[] {

@@ -3,19 +3,14 @@
 
 import {
   Blocks,
-  Boxes,
   CodeXml,
   Container,
-  Flag,
   GitBranch,
   KeyRound,
-  LockKeyhole,
   Plug,
   Rocket,
   Settings2,
-  Vault,
   Webhook,
-  Workflow,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { PageHeader, SettingsSurface } from '@temps-sdk/ds'
@@ -27,11 +22,9 @@ import {
   type CombinedSettingsPage,
   type SettingsSectionId,
 } from '@/lib/project-settings-sections'
-import { AutomationSettings } from './AutomationSettings'
 import { GeneralSettings } from './GeneralSettings'
 import { GitSettings } from './GitSettings'
 import { BuildDeploySettings } from './BuildDeploySettings'
-import { SecretsSettings } from './SecretsSettings'
 import { DeploymentTokensSettings } from './DeploymentTokensSettings'
 import { WebhooksSettings } from './WebhooksSettings'
 import {
@@ -39,11 +32,6 @@ import {
   HostDockerAccessOnboarding,
   useHostDockerAccess,
 } from '@/components/project/HostDockerAccessAlert'
-import { ProjectFeatureFlags } from '@/components/project/flags/ProjectFeatureFlags'
-import { ProjectVaultAccess } from '@/components/service-access/ProjectVaultAccess'
-import { Link } from 'react-router'
-import { usePluginsContext } from '@/contexts/PluginsContext'
-import { useConsoleExtensions } from '@temps-sdk/console-kit'
 
 export type { CombinedSettingsPage }
 const titles: Record<CombinedSettingsPage, string> = {
@@ -195,13 +183,6 @@ export function CombinedProjectSettings({
             />
           ),
         },
-        {
-          id: 'feature-flags',
-          title: 'Feature flags',
-          description: 'Turn features on and off without a deploy.',
-          icon: Flag,
-          content: <ProjectFeatureFlags project={project} />,
-        },
       ]
       if (hostDockerAccess.placement === 'advanced') {
         sections.push({
@@ -215,17 +196,6 @@ export function CombinedProjectSettings({
       }
       break
     case 'variables':
-      sections = [
-        {
-          id: 'secrets',
-          title: 'Secrets',
-          icon: LockKeyhole,
-          content: <SecretsSettings project={project} />,
-          headless: true,
-          ownsPageHeader: true,
-        },
-      ]
-      break
     case 'deployment-tokens':
       sections = [
         {
@@ -239,40 +209,14 @@ export function CombinedProjectSettings({
       ]
       break
     case 'automation':
-      sections = [
-        {
-          id: 'automations',
-          title: 'Automation',
-          icon: Workflow,
-          content: <AutomationSettings project={project} />,
-          headless: true,
-        },
-      ]
-      break
     case 'integrations':
       sections = [
         {
           id: 'webhooks',
           title: 'Webhooks',
-          description: 'Send deployment and error events to other systems.',
+          description: 'Send deployment events to other systems.',
           icon: Webhook,
           content: <WebhooksSettings project={project} />,
-        },
-        {
-          id: 'vaults',
-          title: 'Vaults',
-          description:
-            'Shared services that sandboxes and AI chats in this service can request access to.',
-          icon: Vault,
-          content: <ProjectVaultAccess projectId={project.id} />,
-          fullWidth: true,
-        },
-        {
-          id: 'extensions',
-          title: 'Extensions',
-          description: 'Pages added by installed plugins.',
-          icon: Boxes,
-          content: <ProjectExtensionLinks project={project} />,
         },
       ]
       break
@@ -361,39 +305,5 @@ export function SettingsBlock({
         <SettingsSurface>{children}</SettingsSurface>
       </div>
     </section>
-  )
-}
-
-function ProjectExtensionLinks({ project }: { project: ProjectResponse }) {
-  const { projectNavEntries } = usePluginsContext()
-  const { projectToolLinks } = useConsoleExtensions()
-  const links = [
-    ...projectNavEntries.map((entry) => ({
-      title: entry.label,
-      href: entry.path.startsWith('/')
-        ? entry.path
-        : `/projects/${project.slug}/${entry.path}`,
-    })),
-    ...(projectToolLinks ?? []).map((entry) => ({
-      title: entry.title,
-      href: entry.href(project),
-    })),
-  ]
-  return links.length ? (
-    <div className="space-y-2">
-      {links.map((link) => (
-        <Link
-          key={link.href}
-          to={link.href}
-          className="block rounded-md border px-3 py-2 text-sm hover:bg-muted"
-        >
-          {link.title}
-        </Link>
-      ))}
-    </div>
-  ) : (
-    <p className="text-sm text-muted-foreground">
-      Installed service extensions will appear here.
-    </p>
   )
 }

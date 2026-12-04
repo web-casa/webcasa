@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { describe, expect, test } from 'bun:test'
-import type { AudienceChoice, RunView } from '@/api/client'
+import type { AudienceChoice, RunView } from './reachability'
 import {
   isEnvironmentSettled,
   addressesLeftAlone,

@@ -1,26 +1,23 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import { client } from '@/api/client/client.gen'
 import {
-  createPlanMutation,
-  discoverWorkloadsMutation,
-  executeImportMutation,
   getRepositoryBranchesOptions,
   getRepositoryPresetLiveOptions,
-  listSourcesOptions,
 } from '@/api/client/@tanstack/react-query.gen'
-import type {
-  ImportSource,
-  ImportSourceInfo,
-  WorkloadDescriptor,
-  CreatePlanResponse,
-  RepositoryResponse,
-} from '@/api/client/types.gen'
+import type { RepositoryResponse } from '@/api/client/types.gen'
 import { LeftOut, StartChoice } from '@/components/imports/ImportPlanScope'
 import { ImportResult } from '@/components/imports/ImportResult'
 import {
   canImportAsChosen,
   importOutcome,
+  type CreatePlanResponse,
+  type DiscoverWorkloadsResponse,
+  type ExecuteImportResponse,
+  type ImportSource,
+  type ImportSourceInfo,
+  type WorkloadDescriptor,
 } from '@/components/imports/import-outcome'
 import { SourceLogo } from '@/components/imports/SourceLogo'
 import { BranchSelector } from '@/components/deployments/BranchSelector'
@@ -221,8 +218,18 @@ export function ImportWizard({
   const [showExtendedFilters, setShowExtendedFilters] = useState(false)
 
   // Fetch available sources
-  const { data: sources, isLoading: sourcesLoading } = useQuery({
-    ...listSourcesOptions({}),
+  const { data: sources, isLoading: sourcesLoading } = useQuery<
+    ImportSourceInfo[]
+  >({
+    queryKey: [{ _id: 'listImportSources' }],
+    queryFn: async ({ signal }) => {
+      const { data } = await client.get<ImportSourceInfo[], unknown, true>({
+        url: '/imports/sources',
+        signal,
+        throwOnError: true,
+      })
+      return data
+    },
   })
 
   // Fetch repository presets when repository and branch are selected
@@ -340,7 +347,29 @@ export function ImportWizard({
 
   // Discover workloads mutation
   const discoverMutation = useMutation({
-    ...discoverWorkloadsMutation(),
+    mutationFn: async (input: {
+      body: {
+        source: ImportSource
+        credentials?: {
+          base_url: string | null
+          token: string | null
+          team_id: null
+          extra: Record<string, string>
+        }
+      }
+    }) => {
+      const { data } = await client.post<
+        DiscoverWorkloadsResponse,
+        unknown,
+        true
+      >({
+        url: '/imports/discover',
+        body: input.body,
+        headers: { 'Content-Type': 'application/json' },
+        throwOnError: true,
+      })
+      return data
+    },
     meta: {
       errorTitle: 'Failed to discover workloads',
     },
@@ -403,7 +432,27 @@ export function ImportWizard({
 
   // Create plan mutation
   const createPlanMut = useMutation({
-    ...createPlanMutation(),
+    mutationFn: async (input: {
+      body: {
+        source: ImportSource
+        workload_id: string
+        repository_id: number | null
+        credentials?: {
+          base_url: string | null
+          token: string | null
+          team_id: null
+          extra: Record<string, string>
+        }
+      }
+    }) => {
+      const { data } = await client.post<CreatePlanResponse, unknown, true>({
+        url: '/imports/plan',
+        body: input.body,
+        headers: { 'Content-Type': 'application/json' },
+        throwOnError: true,
+      })
+      return data
+    },
     meta: {
       errorTitle: 'Failed to create import plan',
     },
@@ -438,7 +487,25 @@ export function ImportWizard({
 
   // Execute import mutation - synchronous execution
   const executeImportMut = useMutation({
-    ...executeImportMutation(),
+    mutationFn: async (input: {
+      body: {
+        session_id: string
+        preset: string
+        directory: string
+        main_branch: string
+        project_name: string
+        dry_run: boolean
+        start: boolean
+      }
+    }) => {
+      const { data } = await client.post<ExecuteImportResponse, unknown, true>({
+        url: '/imports/execute',
+        body: input.body,
+        headers: { 'Content-Type': 'application/json' },
+        throwOnError: true,
+      })
+      return data
+    },
     meta: {
       errorTitle: 'Failed to execute import',
     },

@@ -8,22 +8,27 @@
 import {
   addManagedDomain,
   adminListNodes,
-  createIngressConnector,
   deleteDnsProvider,
-  deleteIngressConnector,
-  getIngressConnector,
-  listIngressConnectors,
   removeManagedDomain,
   updateManagedDomain,
   verifyManagedDomain,
 } from '@/api/client/sdk.gen'
 import type {
-  ConnectorView,
-  CreateConnectorRequest,
   IngressMode,
   ManagedDomainResponse,
   NodeInfoResponse,
 } from '@/api/client/types.gen'
+import type { ConnectorView } from '@/lib/tunnel-domains'
+
+export interface CreateConnectorRequest {
+  auto_publish?: boolean | null
+  host_suffix?: string | null
+  name: string
+  node_ids: number[]
+  provider: string
+  secrets?: Record<string, string>
+  values?: Record<string, unknown>
+}
 import {
   deliveryError,
   requireDeliveryData,
@@ -356,19 +361,15 @@ export const sdkIngressSetupApi: IngressSetupApi = {
     noContent(
       removeManagedDomain({ path: { provider_id: providerId, domain } })
     ),
-  createConnector: async (request) =>
-    requireDeliveryData(await createIngressConnector({ body: request })),
-  findConnectorByName: async (name) => {
-    // Newest first, so a connector this run just saved is on the first page.
-    const list = requireDeliveryData(
-      await listIngressConnectors({ query: { page: 1, page_size: 100 } })
-    )
-    return list.connectors.find((c) => c.name === name)
+  createConnector: async () => {
+    throw new Error('Tunnel ingress is not enabled in this build.')
   },
-  getConnector: async (id) =>
-    requireDeliveryData(await getIngressConnector({ path: { id } })),
+  findConnectorByName: async () => undefined,
+  getConnector: async () => {
+    throw new Error('Tunnel ingress is not enabled in this build.')
+  },
   listNodes: async () => requireDeliveryData(await adminListNodes()).nodes,
-  deleteConnector: (id) => noContent(deleteIngressConnector({ path: { id } })),
+  deleteConnector: async () => {},
   deleteDnsProvider: (id) => noContent(deleteDnsProvider({ path: { id } })),
   sleep: (ms, signal) =>
     new Promise((resolve) => {

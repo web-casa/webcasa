@@ -88,16 +88,12 @@ test("the project's views are the one row of tabs of its page", () => {
 
 test('a view no service uses yet is offered under Add, not as a tab', async () => {
   mockApi({
-    'GET /otel/has-traces/4': () => jsonResponse({ has_traces: false }),
-    'GET /projects/4/has-events': () => jsonResponse({ has_events: true }),
     'GET /projects/4/custom-domains': () => jsonResponse({ domains: [] }),
     'GET /projects/4/services': () => jsonResponse([{ id: 1 }]),
   })
   const view = renderAt('logs')
   const nav = view.getByRole('navigation', { name: VIEWS })
-  await waitFor(() => expect(titles(nav)).not.toContain('Traces'))
-  expect(titles(nav)).not.toContain('Domains')
-  expect(titles(nav)).toContain('Analytics')
+  await waitFor(() => expect(titles(nav)).not.toContain('Domains'))
   expect(titles(nav)).toContain('Databases')
 
   fireEvent.pointerDown(view.getByRole('button', { name: 'Add' }), {
@@ -107,8 +103,8 @@ test('a view no service uses yet is offered under Add, not as a tab', async () =
   const menu = await view.findByRole('menu')
   expect(
     [...menu.querySelectorAll('a')].map((a) => a.getAttribute('href'))
-  ).toEqual(['/p/storefront/traces', '/p/storefront/domains'])
-  expect(menu.textContent).toContain('No service sends traces yet.')
+  ).toEqual(['/p/storefront/domains'])
+  expect(menu.textContent).toContain('No custom domain yet.')
 })
 
 test('a view none of its services can have is not offered at all', () => {

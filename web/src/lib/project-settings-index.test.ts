@@ -39,11 +39,7 @@ function combinedPage(page: string): CombinedSettingsPage | undefined {
     : undefined
 }
 
-const ALL_SETTINGS = [
-  ...PROJECT_SETTINGS_INDEX,
-  ...PLATFORM_SETTINGS_INDEX,
-  pluginAiToolSetting('reports'),
-]
+const ALL_SETTINGS = [...PROJECT_SETTINGS_INDEX, ...PLATFORM_SETTINGS_INDEX]
 
 describe('settings indexes', () => {
   test('trusted proxies can be found by operator vocabulary and deep-linked', () => {

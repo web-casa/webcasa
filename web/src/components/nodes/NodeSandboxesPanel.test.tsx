@@ -10,12 +10,9 @@ import {
   QueryClientProvider,
   type UseQueryResult,
 } from '@tanstack/react-query'
-import type {
-  NodeSandboxesResponse,
-  PlacementNode,
-  SandboxInner,
-  UserResponse,
-} from '@/api/client'
+import type { UserResponse } from '@/api/client'
+import type { SandboxInner } from '@/components/sandboxes/helpers'
+import type { NodeSandboxesResponse, PlacementNode } from './node-eviction'
 import { AuthContext } from '@/contexts/AuthContext-shared'
 import { EvictionReportAlert, NodeSandboxesPanel } from './NodeSandboxesPanel'
 import {

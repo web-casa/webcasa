@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { afterEach, expect, test } from 'bun:test'
-import { cleanup, fireEvent, render, waitFor } from '@testing-library/react'
+import { cleanup, render, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { SidebarProvider } from '@/components/ui/sidebar'
@@ -18,14 +18,11 @@ afterEach(() => {
   window.localStorage.clear()
 })
 
-/** What the service holds: page views, and its custom domains. */
+/** What the service holds: its custom domains. */
 function mockUse(use: {
-  analytics?: boolean
   domains?: { domain: string; status: string }[]
 }) {
   return mockApi({
-    'GET /projects/7/has-events': () =>
-      jsonResponse({ has_events: use.analytics ?? false }),
     'GET /projects/7/custom-domains': () =>
       jsonResponse({
         domains: (use.domains ?? []).map((domain, id) => ({ id, ...domain })),
@@ -65,15 +62,13 @@ const titles = (list: HTMLElement) =>
   [...list.querySelectorAll('a[data-view]')].map((a) => a.textContent)
 
 test("a service's views are the everyday rows under it, Settings last", () => {
-  mockUse({ analytics: true })
+  mockUse({})
   const { list } = renderRows('deployments')
   expect(titles(list)).toEqual([
     'Overview',
     'Deployments',
     'Logs',
-    'Errors',
     'Variables',
-    'Analytics',
     'Settings',
   ])
   expect(list.querySelector('[aria-current="page"]')?.textContent).toBe(
@@ -84,10 +79,11 @@ test("a service's views are the everyday rows under it, Settings last", () => {
 test('a page of a view held by another marks the view holding it', () => {
   mockApi({})
   for (const [route, row] of [
-    ['metrics/dashboards', 'Overview'],
-    ['monitors', 'Overview'],
+    ['cron-jobs', 'Overview'],
     ['domains', 'Overview'],
-    ['traces', 'Logs'],
+    ['storage', 'Overview'],
+    ['settings/security', 'Settings'],
+    ['settings/integrations', 'Settings'],
   ]) {
     const { list } = renderRows(route)
     const current = list.querySelector('[aria-current]')
@@ -99,48 +95,32 @@ test('a page of a view held by another marks the view holding it', () => {
 
 test('a page below a view keeps the view marked, as the place it is in', () => {
   mockApi({})
-  const { list } = renderRows('errors/42')
-  const errors = list.querySelector('[aria-current]')
-  expect(errors?.textContent).toBe('Errors')
-  expect(errors?.getAttribute('aria-current')).toBe('true')
+  const { list } = renderRows('deployments/42')
+  const deployments = list.querySelector('[aria-current]')
+  expect(deployments?.textContent).toBe('Deployments')
+  expect(deployments?.getAttribute('aria-current')).toBe('true')
 })
 
-test('Analytics is a row once the service receives page views; until then it is under Add', async () => {
-  mockUse({ analytics: false })
-  const { view, list, navigated } = renderRows('deployments')
-  await waitFor(() => expect(titles(list)).not.toContain('Analytics'))
-  fireEvent.pointerDown(view.getByRole('button', { name: 'Add a view' }), {
-    button: 0,
-    ctrlKey: false,
-  })
-  const menu = await view.findByRole('menu')
-  const links = [...menu.querySelectorAll('a')]
-  expect(links.map((a) => a.getAttribute('href'))).toEqual([
-    '/projects/synthetic-api/analytics',
-  ])
-  // It says what is missing.
-  expect(menu.textContent).toContain('No page view received yet.')
-  // Choosing it closes a phone's drawer like any other row.
-  fireEvent.click(links[0])
-  expect(navigated).toEqual(['navigated'])
+test('an external service shows its views and Add hosting', () => {
+  mockApi({})
+  const { list } = renderRows('hosting', 'external')
+  expect(titles(list)).toEqual(['Overview', 'Settings', 'Add hosting'])
+  expect(list.querySelector('[aria-current="page"]')?.textContent).toBe(
+    'Add hosting'
+  )
 })
 
-test('nothing is hidden on a guess: unanswered, every view is a row', () => {
+test('every built-in view is a row with no hidden Add menu', () => {
   mockApi({})
   const { view, list } = renderRows('deployments')
-  expect(titles(list)).toContain('Analytics')
+  expect(titles(list)).toEqual([
+    'Overview',
+    'Deployments',
+    'Logs',
+    'Variables',
+    'Settings',
+  ])
   expect(view.queryByRole('button', { name: 'Add a view' })).toBeNull()
-})
-
-test('the view shown keeps its row even when it holds nothing', async () => {
-  const api = mockUse({ analytics: false })
-  const { list } = renderRows('analytics')
-  await waitFor(() =>
-    expect(api.called('GET', '/projects/7/has-events')).toBe(true)
-  )
-  expect(list.querySelector('[aria-current="page"]')?.textContent).toBe(
-    'Analytics'
-  )
 })
 
 test('a service with custom domains has one Domains row, last, saying how many are in trouble', async () => {
@@ -196,16 +176,16 @@ test('a service with no custom domain has no Domains row, and its page marks the
   expect(list.querySelector('[aria-current]')?.textContent).toBe('Overview')
 })
 
-test('the quick tour points at the views, so each is a row while it runs', async () => {
-  const api = mockUse({ analytics: false })
+test('the quick tour points at the views, so each carries its tour marker', () => {
+  mockUse({})
   setProjectTourActive(true)
   const { list } = renderRows('project')
-  // Still a row once its answer says it holds nothing.
-  await waitFor(() =>
-    expect(api.called('GET', '/projects/7/has-events')).toBe(true)
+  expect(list.querySelector('[data-tour="deployments"]')?.textContent).toBe(
+    'Deployments'
   )
-  expect(list.querySelector('[data-tour="analytics"]')?.textContent).toBe(
-    'Analytics'
+  expect(list.querySelector('[data-tour="logs"]')?.textContent).toBe('Logs')
+  expect(list.querySelector('[data-tour="general"]')?.textContent).toBe(
+    'Settings'
   )
 })
 

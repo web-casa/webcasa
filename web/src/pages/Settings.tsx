@@ -32,7 +32,6 @@ import {
 import { client } from '@/api/client/client.gen'
 import {
   getControlPlaneReachQueryKey,
-  getPreviewDomainStatusQueryKey,
   getPublicIngressStatusQueryKey,
 } from '@/api/client/@tanstack/react-query.gen'
 import { PreviewDomainStatus } from '@/components/settings/PreviewDomainStatus'
@@ -230,7 +229,6 @@ export function Settings() {
         [
           getControlPlaneReachQueryKey(),
           getPublicIngressStatusQueryKey(),
-          getPreviewDomainStatusQueryKey(),
         ].map((queryKey) => queryClient.invalidateQueries({ queryKey }))
       )
       toast.success('Settings saved successfully')

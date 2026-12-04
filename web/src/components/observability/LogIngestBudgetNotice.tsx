@@ -3,11 +3,11 @@
 
 import { Callout } from '@temps-sdk/ds'
 import { Link } from 'react-router'
-import type {
-  LogIngestBudgetStatus,
-  ThrottledLogSource,
-} from '@/api/client/types.gen'
-import { useLogIngestBudget } from '@/hooks/useGlobalLogs'
+import {
+  useLogIngestBudget,
+  type LogIngestBudgetStatus,
+  type ThrottledLogSource,
+} from '@/hooks/useGlobalLogs'
 
 /** How many throttled containers are itemized; the title counts them all. */
 const LISTED = 5

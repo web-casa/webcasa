@@ -73,15 +73,10 @@ describe('settings sidebar swap', () => {
   test('swaps for what is set up once, at URLs outside /settings', () => {
     for (const path of [
       '/git-providers',
-      '/email/providers/new',
-      '/status-pages/3',
-      '/workflows',
+      '/proxy',
       '/proxy-logs',
-      '/ai-gateway/usage',
       '/setup/ai',
       '/settings/mcp-server',
-      '/sandboxes',
-      '/vault',
     ])
       expect(isSettingsSidebarRoute(path)).toBe(true)
   })

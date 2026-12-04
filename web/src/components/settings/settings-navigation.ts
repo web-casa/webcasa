@@ -2,12 +2,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import {
-  Activity,
   ArrowUpCircle,
   BarChart3,
   Boxes,
   Clock,
-  Cloud,
   Gauge,
   Globe,
   Hammer,
@@ -16,9 +14,6 @@ import {
   Key,
   KeyRound,
   LockKeyhole,
-  Network,
-  Puzzle,
-  RadioTower,
   ScrollText,
   Server,
   Settings2,
@@ -32,10 +27,7 @@ import type { ComponentType, ReactNode } from 'react'
 import { createElement, Fragment } from 'react'
 import type { ConsoleSettingsNavItem } from '@temps-sdk/console-kit'
 import { SETTINGS_AREA_GROUPS, areaOwnsPath } from '@/lib/server-navigation'
-import {
-  AUDIT_LOGS_URL,
-  PLUGINS_MANAGEMENT_URL,
-} from '@/components/dashboard/primary-navigation'
+import { AUDIT_LOGS_URL } from '@/components/dashboard/primary-navigation'
 
 /**
  * Anything renderable as `<Icon className=... />`. Built-in entries use
@@ -162,13 +154,6 @@ export const settingsNavigationGroups: SettingsNavigationGroup[] = [
         keywords: ['learning', 'attackers', 'approve', 'block', 'review'],
       },
       {
-        title: 'Network policy',
-        url: '/settings/network-policy',
-        icon: Network,
-        description: 'What services may reach, and what may reach them.',
-        keywords: ['egress', 'ingress', 'firewall', 'rules', 'isolation'],
-      },
-      {
         title: 'Rate limiting',
         url: '/settings/rate-limiting',
         icon: Gauge,
@@ -269,7 +254,7 @@ export const settingsNavigationGroups: SettingsNavigationGroup[] = [
         title: 'Metrics collection',
         url: '/settings/metrics-monitoring',
         icon: BarChart3,
-        description: 'How metrics are sampled, compressed and kept.',
+        description: 'How metrics are sampled and retained in embedded Turso.',
         keywords: ['metrics monitoring', 'retention', 'sampling'],
       },
       {
@@ -277,39 +262,6 @@ export const settingsNavigationGroups: SettingsNavigationGroup[] = [
         url: '/settings/disk-monitoring',
         icon: HardDrive,
         description: 'Warn before a disk fills up.',
-      },
-      {
-        title: 'OTel pipeline',
-        url: '/settings/otel-pipeline',
-        icon: Activity,
-        description: 'State of trace, metric and log ingest.',
-        keywords: ['opentelemetry', 'ingest', 'traces'],
-      },
-      {
-        title: 'Usage reporting',
-        url: '/settings/telemetry',
-        icon: RadioTower,
-        description: 'The anonymous usage data this server sends.',
-        keywords: [
-          'telemetry',
-          'privacy',
-          'anonymous',
-          'usage data',
-          'opt out',
-        ],
-      },
-      {
-        title: 'Temps Cloud',
-        url: '/settings/cloud',
-        icon: Cloud,
-        description: 'What this server mirrors to Temps Cloud.',
-      },
-      {
-        title: 'Extensions',
-        url: PLUGINS_MANAGEMENT_URL,
-        icon: Puzzle,
-        description: 'Installed plugins and what each adds.',
-        keywords: ['plugins', 'install', 'add-ons'],
       },
     ],
   },

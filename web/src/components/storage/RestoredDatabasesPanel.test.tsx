@@ -4,11 +4,76 @@
 import { describe, expect, it } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router'
-import { report } from '@/lib/restored-databases.fixture'
+import type { RestoredDatabasesReport } from '@/api/client/types.gen'
 import {
   RestoredDatabasesError,
   RestoredDatabasesView,
 } from './RestoredDatabasesPanel'
+
+const report: RestoredDatabasesReport = {
+  restore_run_id: 42,
+  restored_at: '2026-10-12T12:00:00Z',
+  truncated: false,
+  databases: [
+    {
+      name: 'postgres',
+      kind: 'system',
+      usable_by_link: false,
+      used_by: [],
+      used_by_other_projects: false,
+    },
+    {
+      name: 'service_default',
+      kind: 'service',
+      usable_by_link: true,
+      used_by: [],
+      used_by_other_projects: false,
+    },
+    {
+      name: 'shop_prod',
+      kind: 'unused',
+      usable_by_link: true,
+      used_by: [],
+      used_by_other_projects: false,
+    },
+    {
+      name: 'billing_prod',
+      kind: 'linked',
+      usable_by_link: true,
+      used_by: [
+        {
+          project_id: 2,
+          project_name: 'Billing',
+          environment_name: 'production',
+        },
+      ],
+      used_by_other_projects: false,
+    },
+  ],
+  roles: [{ name: 'postgres', superuser: true }],
+  missing: [
+    {
+      project_id: 1,
+      project_name: 'Shop',
+      project_slug: 'shop',
+      database_provisioning_mode: 'project_environment',
+      environment_name: 'production',
+      environment_names: ['production', 'staging'],
+      expected_database: 'shop_production',
+      suggested_database: 'shop_prod',
+    },
+    {
+      project_id: 1,
+      project_name: 'Shop',
+      project_slug: 'shop',
+      database_provisioning_mode: 'project_environment',
+      environment_name: 'staging',
+      environment_names: ['production', 'staging'],
+      expected_database: 'shop_staging',
+      suggested_database: 'shop_prod',
+    },
+  ],
+}
 
 const render = (props: Partial<Parameters<typeof RestoredDatabasesView>[0]>) =>
   renderToStaticMarkup(

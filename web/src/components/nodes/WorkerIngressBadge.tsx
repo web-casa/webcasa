@@ -5,7 +5,6 @@
 
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
-import { listIngressProvidersOptions } from '@/api/client/@tanstack/react-query.gen'
 import type { NodeInfoResponse } from '@/api/client/types.gen'
 import { Badge } from '@/components/ui/badge'
 import { ingressSetupUrl } from '@/components/nodes/ingress-setup'
@@ -22,16 +21,12 @@ export function WorkerIngressBadge({
 }) {
   // Shared with the ingress card's queries, so no extra request per row.
   const connectorsQuery = useQuery(allTunnelsOptions())
-  const providersQuery = useQuery(listIngressProvidersOptions())
   if (node.role === 'control-plane' || !connectorsQuery.data) return null
   const way = workerIngressWay(node, connectorsQuery.data)
   if (way.kind === 'tunnel') {
-    const names = way.providers.map(
-      (kind) => providersQuery.data?.find((p) => p.kind === kind)?.name ?? kind
-    )
     return (
       <Badge variant="outline" className="text-xs">
-        {names.join(', ')} tunnel
+        {way.providers.join(', ')} tunnel
       </Badge>
     )
   }

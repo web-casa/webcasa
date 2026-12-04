@@ -12,9 +12,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ServiceLogo } from '@/components/ui/service-logo'
-import { useDashboardAnalytics } from '@/hooks/useDashboardAnalytics'
 import { useDashboardHealth } from '@/hooks/useDashboardHealth'
-import { useProjectsMonitorHealth } from '@/hooks/useProjectsMonitorHealth'
 import { useLatestDeploymentMedia } from '@/hooks/useLatestDeploymentMedia'
 import { getErrorMessage } from '@/utils/errorHandling'
 import { GroupRoutesSummary } from './GroupRoutesSummary'
@@ -67,9 +65,7 @@ export function GroupServicesPanel({
     }),
     []
   )
-  const analytics = useDashboardAnalytics(memberIds, startDate, endDate)
   const health = useDashboardHealth(memberIds, startDate, endDate)
-  const monitorHealth = useProjectsMonitorHealth(memberIds)
   const media = useLatestDeploymentMedia(memberIds)
   const environments = useServiceEnvironments(memberIds)
   const links = new Map(
@@ -151,15 +147,9 @@ export function GroupServicesPanel({
                   <ProjectCard
                     project={project}
                     layout="dense"
-                    analytics={analytics.data?.projects?.[String(project.id)]}
-                    analyticsLoading={analytics.isLoading}
-                    analyticsError={analytics.isError}
                     health={health.data?.projects?.[String(project.id)]}
                     healthLoading={health.isLoading}
                     healthError={health.isError}
-                    monitorHealth={
-                      monitorHealth.data?.projects?.[String(project.id)]
-                    }
                     latestDeploymentMedia={
                       media.data?.projects?.[String(project.id)]
                     }

@@ -2,13 +2,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import {
-  getCertificateMethodsOptions,
   createCustomDomainMutation,
   createDomainMutation,
   getEnvironmentsOptions,
   getProjectsOptions,
-  setIngressHostnameChoiceMutation,
-  updateIngressConnectorMutation,
 } from '@/api/client/@tanstack/react-query.gen'
 import { CloudflareTokenChecklist } from '@/components/domains/CloudflareTokenGuide'
 import { ingressSetupUrl } from '@/components/nodes/ingress-setup'
@@ -104,13 +101,7 @@ export function AddDomain() {
     ...allTunnelsOptions(),
     retry: false,
   })
-  // HTTP-01 needs something answering on port 80 (ADR 064 D4).
-  const certificateMethods = useQuery({
-    ...getCertificateMethodsOptions(),
-    retry: false,
-    staleTime: 60_000,
-  })
-  const http01Available = certificateMethods.data?.http01_available
+  const http01Available: boolean | undefined = undefined
   const [attachProject, setAttachProject] = useState<string>('')
   const [attachEnvironment, setAttachEnvironment] = useState<string>('')
   const projectsQuery = useQuery({
@@ -123,8 +114,6 @@ export function AddDomain() {
     }),
     enabled: !!attachProject,
   })
-  const chooseTunnel = useMutation(setIngressHostnameChoiceMutation())
-  const publishAll = useMutation(updateIngressConnectorMutation())
   const attach = useMutation(createCustomDomainMutation())
 
   const createDomain = useMutation({
@@ -182,25 +171,13 @@ export function AddDomain() {
     const domain = data.domain.trim().toLowerCase()
     const connector = connectorsQuery.data?.find((c) => c.id === connectorId)
     try {
-      if (domain.startsWith('*.')) {
-        // Every name under it is what "publish everything" already means.
-        if (connector && !connector.auto_publish) {
-          await publishAll.mutateAsync({
-            path: { id: connectorId },
-            body: { auto_publish: true },
-          })
-        }
-      } else {
-        await chooseTunnel.mutateAsync({
-          path: { hostname: domain },
-          body: { mode: 'tunnel', connector_id: connectorId },
+      if (!domain.startsWith('*.') && attachProject && attachEnvironment) {
+        await attach.mutateAsync({
+          path: { project_id: Number(attachProject) },
+          body: { domain, environment_id: Number(attachEnvironment) },
         })
-        if (attachProject && attachEnvironment) {
-          await attach.mutateAsync({
-            path: { project_id: Number(attachProject) },
-            body: { domain, environment_id: Number(attachEnvironment) },
-          })
-        }
+      } else {
+        throw new Error('Tunnel ingress is not enabled in this build.')
       }
     } catch (error) {
       toast.error(`Could not add ${domain}`, {
@@ -231,31 +208,16 @@ export function AddDomain() {
   }
 
   const watchedValues = useWatch({ control: form.control })
-  // Judged for this domain: whether a DNS provider can write its DNS-01
-  // record, and why HTTP-01 does not fit when it does not.
-  const typedDomain = watchedValues.domain?.trim() ?? ''
-  const domainMethods = useQuery({
-    ...getCertificateMethodsOptions({ query: { domain: typedDomain } }),
-    enabled: step !== 'domain' && typedDomain.length > 0,
-    retry: false,
-    staleTime: 60_000,
-  })
-  // The provider that writes the DNS-01 record, once known; both steps agree.
-  const dnsProvider = domainMethods.data?.dns01_provider.configured
-    ? (domainMethods.data.dns_provider ?? null)
-    : null
-  const dnsLookup: 'loading' | 'failed' | 'ready' = domainMethods.isError
-    ? 'failed'
-    : domainMethods.isSuccess
-      ? 'ready'
-      : 'loading'
+  const dnsProvider: { id: number; name: string; provider_type: string } | null =
+    null
+  const dnsLookup: 'loading' | 'failed' | 'ready' = 'ready'
   const dns01Writer = (
     <Dns01Writer
       lookup={dnsLookup}
       provider={dnsProvider}
-      setupPath={domainMethods.data?.dns01_provider.setup_path ?? null}
-      retrying={domainMethods.isFetching}
-      onRetry={() => domainMethods.refetch()}
+      setupPath="/dns-providers"
+      retrying={false}
+      onRetry={() => {}}
     />
   )
   const covering = tunnelsCovering(
@@ -269,11 +231,7 @@ export function AddDomain() {
   const tooDeep = tunnel
     ? levelsBelow(watchedValues.domain ?? '', tunnel) > 1
     : false
-  const submitting =
-    createDomain.isPending ||
-    chooseTunnel.isPending ||
-    publishAll.isPending ||
-    attach.isPending
+  const submitting = createDomain.isPending || attach.isPending
 
   const handleEnterSubmit = useEnterSubmit(() => {
     if (step === 'confirm') {
@@ -533,8 +491,7 @@ export function AddDomain() {
                                 </Card>
                                 {choices.http01Note && (
                                   <p className="text-sm text-muted-foreground">
-                                    {domainMethods.data?.http01.reason ??
-                                      choices.http01Note}
+                                    {choices.http01Note}
                                   </p>
                                 )}
                                 {covering.length === 0 &&

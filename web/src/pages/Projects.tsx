@@ -3,9 +3,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
-import { useDashboardAnalytics } from '@/hooks/useDashboardAnalytics'
 import { useDashboardHealth } from '@/hooks/useDashboardHealth'
-import { useProjectsMonitorHealth } from '@/hooks/useProjectsMonitorHealth'
 import { useLatestDeploymentMedia } from '@/hooks/useLatestDeploymentMedia'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { FirstProjectOnboarding } from '@/components/dashboard/FirstProjectOnboarding'
@@ -286,20 +284,6 @@ export function Projects() {
     [listItems]
   )
 
-  const projectIds = useMemo(
-    () => [
-      ...standaloneProjects.map((project) => project.id),
-      ...shownGroupMembers.map((service) => service.id),
-    ],
-    [standaloneProjects, shownGroupMembers]
-  )
-
-  const dashboardAnalytics = useDashboardAnalytics(
-    projectIds,
-    startDate,
-    endDate
-  )
-
   // External (telemetry-only) projects have no deployments to report on.
   const hostedProjectIds = useMemo(
     () => [
@@ -317,16 +301,11 @@ export function Projects() {
     startDate,
     endDate
   )
-  // Uptime monitors answer for services that simply had no visitors, which
-  // traffic-derived health cannot. See project-card-health.ts.
-  const monitorHealth = useProjectsMonitorHealth(projectIds)
   const latestDeploymentMedia = useLatestDeploymentMedia(hostedProjectIds)
 
   const groupLive = useMemo(() => {
     const sources = {
-      analytics: dashboardAnalytics.data?.projects,
       health: dashboardHealth.data?.projects,
-      monitors: monitorHealth.data?.projects,
       healthLoading: dashboardHealth.isLoading,
       healthError: dashboardHealth.isError,
     }
@@ -338,11 +317,9 @@ export function Projects() {
     )
   }, [
     shownGroupMembers,
-    dashboardAnalytics.data?.projects,
     dashboardHealth.data?.projects,
     dashboardHealth.isLoading,
     dashboardHealth.isError,
-    monitorHealth.data?.projects,
   ])
 
   const renderProjectCard = (project: ProjectResponse) => (
@@ -350,13 +327,9 @@ export function Projects() {
       key={project.id}
       project={project}
       layout="compact"
-      analytics={dashboardAnalytics.data?.projects?.[String(project.id)]}
-      analyticsLoading={dashboardAnalytics.isLoading}
-      analyticsError={dashboardAnalytics.isError}
       healthLoading={dashboardHealth.isLoading}
       healthError={dashboardHealth.isError}
       health={dashboardHealth.data?.projects?.[String(project.id)]}
-      monitorHealth={monitorHealth.data?.projects?.[String(project.id)]}
       latestDeploymentMedia={
         latestDeploymentMedia.data?.projects?.[String(project.id)]
       }

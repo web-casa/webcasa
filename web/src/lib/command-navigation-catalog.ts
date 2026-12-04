@@ -5,7 +5,6 @@ import { Settings2 } from 'lucide-react'
 import { AUDIT_LOGS_URL } from '@/components/dashboard/primary-navigation'
 import { PLATFORM_SETTINGS_INDEX } from '@/lib/project-settings-index'
 import {
-  ASSISTANT_AREA,
   SERVER_ENTITIES,
   SERVER_HOME,
   SERVER_VIEWS,
@@ -64,7 +63,6 @@ export const serverNavigationItems: IndexedNavigationItem[] = [
   ...SETTINGS_AREA_GROUPS.flatMap((group) =>
     group.areas.flatMap((area) => areaItems(area, `settings ${group.label}`))
   ),
-  ...areaItems(ASSISTANT_AREA),
 ]
 
 export function indexSettingsNavigationGroups(

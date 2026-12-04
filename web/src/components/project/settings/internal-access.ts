@@ -7,13 +7,31 @@
  * test tool, kept apart so they are tested without rendering.
  */
 import { z } from 'zod'
-import type {
-  CreateInternalAccessGrantRequest,
-  CreateInternalAccessSandboxGrantRequest,
-  DnsInternalAccess,
-  InternalAccessGrantResponse,
-  InternalAccessSandboxGrantResponse,
-} from '@/api/client/types.gen'
+import type { DnsInternalAccess } from '@/api/client/types.gen'
+
+export interface InternalAccessGrantResponse {
+  id: number
+  caller_project_id: number
+  caller_project_name: string
+  caller_environment_id?: number | null
+  caller_environment_name?: string | null
+  target_environment_id?: number | null
+  target_environment_name?: string | null
+  description?: string | null
+  created_at?: string
+}
+
+export interface InternalAccessGrantListResponse {
+  items: InternalAccessGrantResponse[]
+  total: number
+}
+
+export interface CreateInternalAccessGrantRequest {
+  caller_project_id: number
+  caller_environment_id?: number | null
+  target_environment_id?: number | null
+  description?: string | null
+}
 
 /** Mirrors `MAX_DESCRIPTION_LENGTH` in the network-policy service. */
 export const MAX_GRANT_DESCRIPTION_LENGTH = 200
@@ -157,15 +175,6 @@ export function oneClickProjectGrant(
       }
 }
 
-export function oneClickSandboxGrant(
-  sandboxId: string,
-  environmentId?: number
-): CreateInternalAccessSandboxGrantRequest {
-  return environmentId === undefined
-    ? { sandbox_id: sandboxId }
-    : { sandbox_id: sandboxId, target_environment_id: environmentId }
-}
-
 /** The "Limit…" form: the narrower scope and a reason. */
 export const grantLimitsSchema = z.object({
   /** `null`: every environment of the calling project. */
@@ -202,38 +211,6 @@ export function limitedProjectGrant(
     target_environment_id: limits.targetEnvironmentId,
     description: trimmedReason(limits.description),
   }
-}
-
-export function limitedSandboxGrant(
-  sandboxId: string,
-  limits: GrantLimits
-): CreateInternalAccessSandboxGrantRequest {
-  return {
-    sandbox_id: sandboxId,
-    target_environment_id: limits.targetEnvironmentId,
-    description: trimmedReason(limits.description),
-  }
-}
-
-/**
- * The user's sandboxes as the list shows them: live ones whose name or id
- * contains `search`, running ones first, otherwise newest first as listed.
- */
-export function sandboxesForAllowList<
-  S extends { id: string; name: string; status: string },
->(sandboxes: S[], search: string): S[] {
-  const needle = search.trim().toLowerCase()
-  const live = sandboxes.filter(
-    (sandbox) =>
-      sandbox.status !== 'destroyed' &&
-      (needle === '' ||
-        sandbox.name.toLowerCase().includes(needle) ||
-        sandbox.id.toLowerCase().includes(needle))
-  )
-  return [
-    ...live.filter((sandbox) => sandbox.status === 'running'),
-    ...live.filter((sandbox) => sandbox.status !== 'running'),
-  ]
 }
 
 /** Rows `page` (1-indexed) shows. */
@@ -298,20 +275,6 @@ export function internalAccessDiagnostic(
         setupPath: access.setup_path,
       }
   }
-}
-
-// ── Sandbox callers (ADR 105) ───────────────────────────────────────────────
-
-/**
- * "Sandbox agent scratchpad · sbx_… (stopped)": the name its owner gave it,
- * and the id a refused call names.
- */
-export function sandboxCallerLabel(
-  grant: InternalAccessSandboxGrantResponse
-): string {
-  const state =
-    grant.sandbox_status === 'running' ? '' : ` (${grant.sandbox_status})`
-  return `Sandbox ${namedSandbox(grant.sandbox_name, grant.sandbox_id)}${state}`
 }
 
 /** "agent scratchpad · sbx_…", or just the id when it has no other name. */

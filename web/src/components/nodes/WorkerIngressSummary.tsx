@@ -8,12 +8,11 @@ import { useQuery } from '@tanstack/react-query'
 import { CheckCircle2, ExternalLink, XCircle } from 'lucide-react'
 import type { ReactNode } from 'react'
 import {
-  listIngressHostnamesOptions,
-  listIngressProvidersOptions,
-} from '@/api/client/@tanstack/react-query.gen'
-import { allTunnelsOptions } from '@/lib/tunnel-domains'
+  allTunnelsOptions,
+  type ConnectorView,
+  type HostnameView,
+} from '@/lib/tunnel-domains'
 import type {
-  ConnectorView,
   NodeInfoResponse,
   PublicIngressSettings,
 } from '@/api/client/types.gen'
@@ -56,15 +55,8 @@ function TunnelRow({
   nodeId: number
   providerName: string
 }) {
-  const hostnamesQuery = useQuery({
-    ...listIngressHostnamesOptions(),
-    refetchInterval: 15_000,
-    retry: false,
-  })
   const replica = connector.nodes.find((n) => n.node_id === nodeId)
-  const hosts = (hostnamesQuery.data ?? []).filter(
-    (h) => h.connector_id === connector.id
-  )
+  const hosts: HostnameView[] = []
   const live = hosts.filter((h) => h.state === 'published')
   const failing = hosts.filter((h) => h.state === 'error').length
   const others = connector.nodes.length - 1
@@ -145,12 +137,10 @@ export function WorkerIngressSummary({
     ...allTunnelsOptions(),
     refetchInterval: 10_000,
   })
-  const providersQuery = useQuery(listIngressProvidersOptions())
   const here = (connectorsQuery.data ?? []).filter((c) =>
     c.nodes.some((n) => n.node_id === node.id)
   )
-  const providerName = (kind: string) =>
-    providersQuery.data?.find((p) => p.kind === kind)?.name ?? kind
+  const providerName = (kind: string) => kind
   const state = workerIngressStatus(node)
   const workerOff = settings.mode === 'off'
   const listen =

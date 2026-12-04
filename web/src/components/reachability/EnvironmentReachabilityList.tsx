@@ -10,17 +10,18 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import type {
-  AddressReachability,
   CustomDomainResponse,
   EnvironmentResponse,
-  ReachAction,
-  ReachState,
 } from '@/api/client'
+import { getEnvironmentsOptions } from '@/api/client/@tanstack/react-query.gen'
 import {
-  getEnvironmentReachabilityOptions,
-  getEnvironmentsOptions,
-  listReachabilityRunsOptions,
-} from '@/api/client/@tanstack/react-query.gen'
+  addressAccessLabel,
+  type AddressReachability,
+  type EnvironmentReachability,
+  type ReachAction,
+  type ReachState,
+  type RunView,
+} from '@/lib/reachability'
 import {
   AddressLink,
   CustomDomainNotes,
@@ -33,7 +34,6 @@ import { Button } from '@/components/ui/button'
 import { CopyButton } from '@/components/ui/copy-button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { problemDetail } from '@/lib/api-problem'
-import { addressAccessLabel } from '@/lib/reachability'
 import {
   isEnvironmentSettled,
   isUnfinishedRun,
@@ -163,18 +163,18 @@ function EnvironmentAddresses({
   domainMenu?: DomainMenu
 }) {
   const href = reachabilityPath(projectSlug, environment.id)
-  const runs = useQuery({
-    ...listReachabilityRunsOptions({
-      path: { project_id: projectId, environment_id: environment.id },
-    }),
+  const runs = useQuery<RunView[]>({
+    queryKey: ['reachability-runs', projectId, environment.id],
+    queryFn: async () => [],
+    enabled: false,
     staleTime: 30_000,
     retry: false,
   })
   const newestRun = runs.data?.[0]
-  const reachability = useQuery({
-    ...getEnvironmentReachabilityOptions({
-      path: { project_id: projectId, environment_id: environment.id },
-    }),
+  const reachability = useQuery<EnvironmentReachability | undefined>({
+    queryKey: ['environment-reachability', projectId, environment.id],
+    queryFn: async () => undefined,
+    enabled: false,
     staleTime: 30_000,
     retry: false,
   })

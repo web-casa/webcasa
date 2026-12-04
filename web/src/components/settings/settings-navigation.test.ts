@@ -34,7 +34,8 @@ describe('settingsNavigationGroups', () => {
     expect(group('Audit log')).toBe('Access')
     expect(group('Sign-in')).toBe('Access')
     expect(group('Limits')).toBe('Instance')
-    expect(group('Extensions')).toBe('Data')
+    expect(group('Metrics collection')).toBe('Data')
+    expect(group('Disk monitoring')).toBe('Data')
   })
 
   it('does not list the server areas that keep a /settings URL', () => {

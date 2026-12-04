@@ -14,7 +14,7 @@ import type { ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
 import {
   adminListNodesOptions,
-  getProjectsMonitorHealthOptions,
+  getProjectsHealthOptions,
   getProjectBySlugOptions,
   getProjectsOptions,
 } from '@/api/client/@tanstack/react-query.gen'
@@ -355,7 +355,7 @@ export function EntityTree() {
     )
     .slice(0, HEALTH_IDS)
   const health = useQuery({
-    ...getProjectsMonitorHealthOptions({
+    ...getProjectsHealthOptions({
       query: { project_ids: healthIds.join(',') },
     }),
     ...TREE_QUERY,
@@ -366,7 +366,9 @@ export function EntityTree() {
   })
   const stateOf = (service: ServiceNode) => {
     const reported = health.data?.projects[String(service.id)]
-    return serviceState(reported?.status, reported?.runtime_status)
+    const normalizedStatus =
+      reported?.status === 'healthy' ? 'operational' : reported?.status
+    return serviceState(normalizedStatus)
   }
   const nodeState = (node: ProjectNode) =>
     node.kind === 'project'

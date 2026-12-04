@@ -6,11 +6,8 @@
 // are paginated and sorted by the server; tunnel names are few, so they are
 // fetched whole, filtered here and merged into the first page.
 
-import type {
-  ConnectorView,
-  DomainResponse,
-  HostnameView,
-} from '@/api/client/types.gen'
+import type { DomainResponse } from '@/api/client/types.gen'
+import type { ConnectorView, HostnameView } from '@/lib/tunnel-domains'
 import type { DomainSort } from './domain-sort'
 
 export type DomainRow =

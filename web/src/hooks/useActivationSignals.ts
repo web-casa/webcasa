@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { useQuery } from '@tanstack/react-query'
-import type { PreviewDomainStatusResponse } from '@/api/client'
 import {
   listConnectionsOptions,
   listDomainsOptions,
@@ -13,9 +12,7 @@ import {
   listBackupSchedulesOptions,
   listDnsProvidersOptions,
   listUsersOptions,
-  getAiProviderStatusOptions,
   getAiHarnessStatusOptions,
-  getPreviewDomainStatusOptions,
   getControlPlaneReachOptions,
 } from '@/api/client/@tanstack/react-query.gen'
 import { useSettings } from './useSettings'
@@ -148,14 +145,6 @@ export function useActivationSignals(): ActivationSignals {
     enabled: isAdmin,
   })
 
-  // Platform settings, so instance administrators only, like the reads above.
-  const { data: previewStatus, isLoading: previewStatusLoading } = useQuery({
-    ...getPreviewDomainStatusOptions(),
-    retry: false,
-    enabled: isAdmin,
-    staleTime: 60_000,
-  })
-
   // Whether deployed apps can call Temps. Readable by anyone who reads
   // deployments; shares its cache entry with the app-wide banner.
   const {
@@ -168,12 +157,6 @@ export function useActivationSignals(): ActivationSignals {
     staleTime: 60_000,
     meta: { routeFailure: ROUTE_FAILURE_IGNORE },
   })
-
-  const { data: aiProviderStatus, isLoading: aiProviderStatusLoading } =
-    useQuery({
-      ...getAiProviderStatusOptions(),
-      retry: false,
-    })
 
   const { data: aiHarnessStatus, isLoading: aiHarnessStatusLoading } = useQuery(
     {
@@ -222,13 +205,11 @@ export function useActivationSignals(): ActivationSignals {
     !servicesLoading &&
     !backupSchedulesLoading &&
     !dnsProvidersLoading &&
-    !previewStatusLoading &&
     !controlPlaneReachLoading &&
     !usersLoading &&
-    !aiProviderStatusLoading &&
     !aiHarnessStatusLoading
 
-  const aiProviderConfigured = aiProviderStatus?.configured === true
+  const aiProviderConfigured = false
   const aiHarnessConfigured = harnessStatusOf(aiHarnessStatus) === 'connected'
 
   const gitConnected =
@@ -238,11 +219,7 @@ export function useActivationSignals(): ActivationSignals {
     domainsData?.domains?.some((d) => d.is_wildcard && d.status === 'active') ??
     false
 
-  const appsReachable = appsReachableSignal(
-    isAdmin,
-    previewStatus,
-    wildcardDomainReady
-  )
+  const appsReachable = wildcardDomainReady
 
   const appsReachTemps =
     !!controlPlaneReach && !addressNeedsSetting(controlPlaneReach)
@@ -321,11 +298,14 @@ export function useActivationSignals(): ActivationSignals {
  * the preview domain status keeps the wildcard-domain signal, the closest
  * thing they can see.
  */
+export interface PreviewDomainStatusSummary {
+  status: string
+  tunnel_environment_hosts?: string | null
+}
+
 export function appsReachableSignal(
   isAdmin: boolean,
-  previewStatus:
-    | Pick<PreviewDomainStatusResponse, 'status' | 'tunnel_environment_hosts'>
-    | undefined,
+  previewStatus: PreviewDomainStatusSummary | undefined,
   wildcardDomainReady: boolean
 ): boolean {
   if (!isAdmin) return wildcardDomainReady

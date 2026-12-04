@@ -19,40 +19,25 @@
 
 import {
   Activity,
-  AlertOctagon,
-  BarChart3,
   BellRing,
-  Box,
-  BrainCircuit,
-  CircleDollarSign,
+  Bot,
   Cloud,
   Cpu,
   Database,
   DatabaseBackup,
   Folder,
   FolderGit2,
-  Gauge,
-  GitFork,
   Globe,
-  History,
-  LayoutGrid,
   ListChecks,
-  Mail,
-  MessageSquare,
   Network,
   Plug,
-  Radio,
-  ScrollText,
   Send,
   Server,
   ShieldCheck,
   SlidersHorizontal,
-  Bot,
   ToggleRight,
   Truck,
-  Vault,
   Waypoints,
-  Workflow,
   type LucideIcon,
 } from 'lucide-react'
 import type { PageWidth } from '@temps-sdk/ds'
@@ -113,55 +98,10 @@ export const SERVER_HOME: ServerNavArea = {
   add: { label: 'Create service', href: '/projects/new' },
 }
 
-/** Read whatever else is set up, so always tabs. */
-const SERVER_EVERYDAY: ServerNavArea[] = [
-  {
-    id: 'logs',
-    title: 'Logs',
-    icon: ScrollText,
-    url: '/logs',
-    description: 'Search application and database logs of every service.',
-  },
-  {
-    id: 'errors',
-    title: 'Errors',
-    icon: AlertOctagon,
-    url: '/errors',
-    description: 'Review application issues across services.',
-    keywords: ['issues', 'exceptions', 'crashes'],
-  },
-]
-
 /**
  * What is seen across every project: the tabs of the Projects page.
  */
 export const SERVER_VIEWS: ServerNavArea[] = [
-  ...SERVER_EVERYDAY,
-  {
-    id: 'traces',
-    title: 'Traces',
-    icon: GitFork,
-    url: '/traces',
-    description: 'Follow a request across services.',
-    keywords: ['spans', 'opentelemetry', 'latency'],
-  },
-  {
-    id: 'analytics',
-    title: 'Analytics',
-    icon: BarChart3,
-    url: '/analytics',
-    description: 'Compare traffic and revenue across services.',
-    keywords: ['visitors', 'traffic', 'mrr', 'stripe', 'payments'],
-    tabs: [
-      { title: 'Analytics', icon: BarChart3, url: '/analytics' },
-      {
-        title: 'Revenue',
-        icon: CircleDollarSign,
-        url: '/revenue',
-        featureKey: 'revenue-tracking',
-      },
-    ],
-  },
   {
     id: 'alerts',
     title: 'Alerts',
@@ -226,8 +166,8 @@ export const SERVER_ENTITIES: ServerNavArea[] = [
     title: 'Databases',
     icon: Database,
     url: '/storage',
-    description: 'Managed databases, caches and object storage.',
-    keywords: ['postgres', 'mysql', 'redis', 'storage', 's3', 'restore'],
+    description: 'Managed databases (Postgres, MariaDB, MongoDB, Redis) and backups.',
+    keywords: ['postgres', 'mariadb', 'mongodb', 'redis', 'storage', 'restore'],
     add: { label: 'Add database', href: '/storage/create' },
     tabs: [
       { title: 'Databases', icon: Database, url: '/storage' },
@@ -279,31 +219,6 @@ export const SETTINGS_AREA_GROUPS: { label: string; areas: ServerNavArea[] }[] =
           keywords: ['github', 'gitlab', 'providers', 'source', 'repository'],
         },
         {
-          id: 'email',
-          title: 'Email',
-          icon: Mail,
-          url: '/email',
-          description: 'Send transactional email from your services.',
-          keywords: ['smtp', 'transactional'],
-        },
-        {
-          id: 'status-pages',
-          title: 'Status pages',
-          icon: Radio,
-          url: '/status-pages',
-          description: 'Public uptime pages for your services.',
-          keywords: ['uptime', 'incidents', 'status', 'public', 'outage'],
-          featureKey: 'status-pages',
-        },
-        {
-          id: 'workflows',
-          title: 'Workflows',
-          icon: Workflow,
-          url: '/workflows',
-          description: 'Durable background work your services start.',
-          keywords: ['durable', 'runs', 'jobs'],
-        },
-        {
           id: 'proxy',
           title: 'Proxy',
           icon: Activity,
@@ -321,28 +236,11 @@ export const SETTINGS_AREA_GROUPS: { label: string; areas: ServerNavArea[] }[] =
       label: 'AI',
       areas: [
         {
-          id: 'providers',
-          title: 'Providers',
-          icon: BrainCircuit,
-          url: '/ai-gateway',
-          description: 'Model providers, their usage, limits and activity.',
-          keywords: ['models', 'usage', 'limits', 'gateway', 'openai'],
-          featureKey: 'ai-gateway',
-          prefixes: ['/agent-sandbox'],
-          tabs: [
-            { title: 'Providers', icon: BrainCircuit, url: '/ai-gateway' },
-            { title: 'Usage', icon: BarChart3, url: '/ai-gateway/usage' },
-            { title: 'Models', icon: LayoutGrid, url: '/ai-gateway/models' },
-            { title: 'Limits', icon: Gauge, url: '/ai-gateway/limits' },
-            { title: 'Activity', icon: History, url: '/ai-gateway/activity' },
-          ],
-        },
-        {
           id: 'connect',
           title: 'Connect',
           icon: Plug,
           url: '/setup/ai',
-          description: 'Let your own coding agent operate this server.',
+          description: 'Let your own coding agent operate this server via MCP.',
           keywords: [
             'mcp',
             'model context protocol',
@@ -364,43 +262,9 @@ export const SETTINGS_AREA_GROUPS: { label: string; areas: ServerNavArea[] }[] =
             },
           ],
         },
-        {
-          id: 'sandboxes',
-          title: 'Sandboxes',
-          icon: Box,
-          url: '/sandboxes',
-          description: 'Isolated environments for agents and development.',
-          keywords: ['development', 'runtime', 'workspace', 'shell'],
-          featureKey: 'sandboxes-preview-environments',
-          prefixes: ['/workspaces'],
-        },
-        {
-          id: 'vault',
-          title: 'Vault',
-          icon: Vault,
-          url: '/vault',
-          description:
-            'Credentials agents and sandboxes may use, and for how long.',
-          keywords: ['secrets', 'access', 'bundles', 'sessions'],
-          prefixes: ['/access-services'],
-        },
       ],
     },
   ]
-
-/**
- * The assistant is not a branch of the tree: "Ask", above it on every
- * page, opens the last chat or a new one.
- */
-export const ASSISTANT_AREA: ServerNavArea = {
-  id: 'assistant',
-  title: 'Assistant',
-  icon: MessageSquare,
-  url: '/chat',
-  description: 'Ask about your platform and change it in a chat.',
-  keywords: ['ai', 'chat', 'ask', 'help'],
-  featureKey: 'ai-chat',
-}
 
 export const SETTINGS_AREAS: ServerNavArea[] = SETTINGS_AREA_GROUPS.flatMap(
   (group) => group.areas
@@ -411,7 +275,6 @@ export const SERVER_AREAS: ServerNavArea[] = [
   ...SERVER_VIEWS,
   ...SERVER_ENTITIES,
   ...SETTINGS_AREAS,
-  ASSISTANT_AREA,
 ]
 
 function isPathOrChild(pathname: string, base: string): boolean {

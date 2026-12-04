@@ -22,17 +22,12 @@ describe("a service's views", () => {
       'Overview',
       'Deployments',
       'Logs',
-      'Errors',
       'Variables',
-      'Traces',
-      'Metrics',
-      'Uptime',
-      'Analytics',
-      'Alerts',
+      'Schedule',
       'Domains',
       'Databases',
       'Security',
-      'Automation',
+      'Webhooks',
       'Settings',
     ])
     // The former parents are not pages: their sub-paths are the overview's.
@@ -43,13 +38,12 @@ describe("a service's views", () => {
   test('names each concept once', () => {
     const titles = PROJECT_NAV_SECTIONS.map((section) => section.title)
     expect(new Set(titles).size).toBe(titles.length)
-    // "Telemetry" used to name both the OTLP logs and the ingest settings.
     const tabs = PROJECT_NAV_SECTIONS.flatMap((section) =>
       section.tabs.flatMap((tab) => [tab, ...(tab.views ?? [])])
     ).map((tab) => tab.title)
-    expect(tabs).not.toContain('Telemetry')
-    expect(tabs).toContain('OpenTelemetry')
-    expect(tabs).toContain('Data ingest')
+    expect(tabs).toContain('Application')
+    expect(tabs).toContain('Requests')
+    expect(tabs).toContain('Protection')
   })
 
   test('gives every page one home', () => {
@@ -66,20 +60,8 @@ describe("a service's views", () => {
       PROJECT_NAV_SECTIONS.find((section) => section.id === id)?.tabs.map(
         (tab) => tab.title
       )
-    expect(tabsOf('errors')).toEqual([
-      'Issues',
-      'Feedback',
-      'Releases',
-      'Settings',
-    ])
-    expect(tabsOf('analytics')).toEqual([
-      'Overview',
-      'Visitors',
-      'Pages',
-      'Funnels',
-      'Revenue',
-      'Settings',
-    ])
+    expect(tabsOf('logs')).toEqual(['Application', 'Requests'])
+    expect(tabsOf('access')).toEqual(['Protection', 'Access'])
     expect(tabsOf('deployments')).toEqual([
       'Deployments',
       'Environments',
@@ -106,21 +88,18 @@ describe('resolveProjectLocation', () => {
   })
 
   test('prefers the longest prefix across sections', () => {
-    const errorAlert = resolveProjectLocation('errors/alert-rules/new')
-    expect(errorAlert.section.id).toBe('alerts')
-    expect(errorAlert.tab.title).toBe('Error alerts')
-    expect(resolveProjectLocation('metrics/dashboards/3').tab.title).toBe(
-      'Dashboards'
+    const security = resolveProjectLocation('settings/security')
+    expect(security.section.id).toBe('access')
+    expect(security.tab.title).toBe('Protection')
+    const tokens = resolveProjectLocation('settings/deployment-tokens')
+    expect(tokens.section.id).toBe('variables')
+    expect(tokens.tab.title).toBe('Deploy tokens')
+    expect(resolveProjectLocation('settings/general').section.id).toBe(
+      'general'
     )
-    expect(resolveProjectLocation('metrics').tab.title).toBe('Metrics')
-    const metricAlert = resolveProjectLocation('metrics/alerts/new')
-    expect(metricAlert.section.id).toBe('alerts')
-    expect(metricAlert.tab.title).toBe('Metric alerts')
-    expect(resolveProjectLocation('monitors/3').section.id).toBe('uptime')
-    const feedback = resolveProjectLocation('errors/feedback/12')
-    expect(feedback.section.id).toBe('errors')
-    expect(feedback.tab.title).toBe('Feedback')
-    expect(resolveProjectLocation('errors/42').tab.title).toBe('Issues')
+    expect(resolveProjectLocation('settings/cron-jobs/1/2').section.id).toBe(
+      'uptime'
+    )
   })
 
   test('keeps detail pages inside their tab', () => {
@@ -130,7 +109,9 @@ describe('resolveProjectLocation', () => {
     expect(
       resolveProjectLocation('environment-variables/3/checks').section.id
     ).toBe('variables')
-    expect(resolveProjectLocation('security/scans/1').tab.title).toBe('Scans')
+    expect(resolveProjectLocation('settings/webhooks/5').tab.title).toBe(
+      'Integrations'
+    )
   })
 
   test('folds the old build, git and delivery settings into Deployments › Build', () => {
@@ -148,21 +129,11 @@ describe('resolveProjectLocation', () => {
     )
   })
 
-  test('a page behind a tab resolves to the tab and its view', () => {
-    const maps = resolveProjectLocation('errors/source-maps')
-    expect(maps.section.id).toBe('errors')
-    expect(maps.tab.title).toBe('Settings')
-    expect(maps.view?.title).toBe('Source maps')
-    const replay = resolveProjectLocation('analytics/replays/abc')
-    expect(replay.tab.title).toBe('Visitors')
-    expect(replay.view?.title).toBe('Sessions')
-    expect(resolveProjectLocation('speed').tab.title).toBe('Pages')
-    // A tab that is one page has no view.
-    expect(resolveProjectLocation('errors').view).toBeUndefined()
-  })
-
-  test('the former Activity page keeps its place', () => {
-    expect(resolveProjectLocation('activity').tab.title).toBe('Activity')
+  test('a single-page tab resolves without a sub-view', () => {
+    const logs = resolveProjectLocation('request-logs')
+    expect(logs.section.id).toBe('logs')
+    expect(logs.tab.title).toBe('Requests')
+    expect(logs.view).toBeUndefined()
   })
 
   test('the environment bar follows the page, not only its section', () => {
@@ -171,8 +142,7 @@ describe('resolveProjectLocation', () => {
     expect(scopeOf('deployments')).toBe('all')
     expect(scopeOf('environments')).toBe('single')
     expect(scopeOf('build-deploy')).toBe('single')
-    expect(scopeOf('errors/alert-rules')).toBe('all')
-    expect(scopeOf('metrics/alerts')).toBe('single')
+    expect(scopeOf('runtime')).toBe('single')
     expect(scopeOf('domains')).toBe('project')
   })
 
@@ -204,16 +174,11 @@ describe('projectNavSectionsFor', () => {
   test('a monitoring-only project keeps only the pages it registers', () => {
     const menu = titles('external')
     expect(menu).toContain('Overview: Overview')
-    expect(menu).toContain('Settings: General, Data ingest')
+    expect(menu).toContain('Settings: General')
     // Hosting sections disappear entirely, not as empty headings.
     expect(menu.some((entry) => entry.startsWith('Deployments'))).toBe(false)
     expect(menu.some((entry) => entry.startsWith('Variables'))).toBe(false)
-    // A section keeps the tabs a monitoring project has.
-    const uptime = menu.find((entry) => entry.startsWith('Uptime'))
-    expect(uptime).toContain('Monitors')
-    expect(uptime).toContain('Check-ins')
-    // An external project runs no jobs of its own; it only reports check-ins.
-    expect(uptime).not.toContain('Cron jobs')
+    expect(menu.some((entry) => entry.startsWith('Schedule'))).toBe(false)
   })
 
   test('a monitoring-only project has no domains or databases of its own', () => {
@@ -222,24 +187,14 @@ describe('projectNavSectionsFor', () => {
     )
     expect(ids).not.toContain('domains')
     expect(ids).not.toContain('databases')
-    expect(ids).toContain('traces')
-    expect(ids).toContain('general')
+    expect(ids).toEqual(['overview', 'general'])
   })
 
-  test('a tab left with one page is that page, with no second row', () => {
+  test('projectLocationFor narrows an external project to its registered pages', () => {
     const external = { source_type: 'external' }
-    const analytics = projectNavSectionsFor(external).find(
-      (section) => section.id === 'analytics'
-    )
-    const pages = analytics?.tabs.find((tab) => tab.title === 'Pages')
-    // `speed` is registered; `analytics/*` too, so Pages keeps its views.
-    expect(pages?.views?.map((view) => view.title)).toContain('Web performance')
-    const location = projectLocationFor(external, 'monitors')
-    expect(location.section.tabs.map((tab) => tab.title)).toEqual([
-      'Monitors',
-      'Check-ins',
-    ])
-    expect(location.tab.title).toBe('Monitors')
+    const location = projectLocationFor(external, 'settings/general')
+    expect(location.section.tabs.map((tab) => tab.title)).toEqual(['General'])
+    expect(location.tab.title).toBe('General')
   })
 
   test("a monitoring-only project's integrations page highlights Overview", () => {
@@ -250,14 +205,12 @@ describe('projectNavSectionsFor', () => {
 describe('projectEntityViewsFor', () => {
   const hosted = projectEntityViewsFor({ source_type: 'git' })
 
-  test('the views of a service: the everyday seven, Settings last', () => {
+  test('the views of a service: the everyday five, Settings last', () => {
     expect(hosted.map((view) => view.title)).toEqual([
       'Overview',
       'Deployments',
       'Logs',
-      'Errors',
       'Variables',
-      'Analytics',
       'Settings',
     ])
   })
@@ -266,9 +219,7 @@ describe('projectEntityViewsFor', () => {
     const of = (id: string) => hosted.find((view) => view.id === id)
     expect(of('overview')?.sections.map((section) => section.id)).toEqual([
       'overview',
-      'metrics',
       'uptime',
-      'alerts',
       'domains',
       'databases',
     ])
@@ -279,18 +230,13 @@ describe('projectEntityViewsFor', () => {
       ])
     ).toEqual([
       ['Overview', undefined],
-      ['Activity', undefined],
-      ['Metrics', ['Metrics', 'Dashboards']],
-      ['Uptime', ['Monitors', 'Cron jobs', 'Check-ins', 'Workflows']],
-      ['Alerts', ['Error alerts', 'Metric alerts']],
+      ['Schedule', undefined],
       ['Domains', undefined],
-      ['Databases', ['Databases', 'Key-value', 'Blob']],
+      ['Databases', undefined],
     ])
     expect(of('logs')?.tabs.map((tab) => tab.title)).toEqual([
       'Application',
       'Requests',
-      'OpenTelemetry',
-      'Traces',
     ])
   })
 
@@ -298,15 +244,7 @@ describe('projectEntityViewsFor', () => {
     const overview = hosted[0]
     expect(
       overview.tabs.map((tab) => heldSectionOf(overview, tab) ?? null)
-    ).toEqual([
-      null,
-      null,
-      'metrics',
-      'uptime',
-      'alerts',
-      'domains',
-      'databases',
-    ])
+    ).toEqual([null, 'uptime', 'domains', 'databases'])
   })
 
   test('Settings holds what is configured once, its own pages first', () => {
@@ -319,12 +257,8 @@ describe('projectEntityViewsFor', () => {
     ])
     expect(settings.tabs.map((tab) => tab.title)).toEqual([
       'General',
-      'Data ingest',
       'Protection',
-      'Edge rules',
       'Access',
-      'Scans',
-      'Automation',
       'Integrations',
     ])
   })
@@ -342,10 +276,7 @@ describe('projectEntityViewsFor', () => {
     const views = projectEntityViewsFor({ source_type: 'external' })
     const settings = views[views.length - 1]
     expect(settings.title).toBe('Settings')
-    expect(settings.tabs.map((tab) => tab.title)).toEqual([
-      'General',
-      'Data ingest',
-    ])
+    expect(settings.tabs.map((tab) => tab.title)).toEqual(['General'])
     expect(views.map((view) => view.title)).not.toContain('Deployments')
   })
 })
@@ -355,25 +286,23 @@ describe('projectTabNamesPage', () => {
     projectTabNamesPage(route, resolveProjectLocation(route))
 
   test("a tab's own page is named by the tab strip", () => {
-    expect(names('metrics/explore')).toBe(true)
-    expect(names('metrics')).toBe(true)
-    expect(names('errors')).toBe(true)
-    expect(names('analytics/visitors')).toBe(true)
-    // A view's own page is named by the second row.
-    expect(names('errors/source-maps')).toBe(true)
-    expect(names('analytics/replays')).toBe(true)
+    expect(names('deployments')).toBe(true)
+    expect(names('environments')).toBe(true)
+    expect(names('runtime')).toBe(true)
+    expect(names('request-logs')).toBe(true)
+    expect(names('settings/security')).toBe(true)
   })
 
   test('a record below a tab keeps its own title', () => {
-    expect(names('errors/42')).toBe(false)
-    expect(names('metrics/dashboards/3')).toBe(false)
-    expect(names('security/scans/1')).toBe(false)
-    expect(names('analytics/replays/abc')).toBe(false)
+    expect(names('deployments/42')).toBe(false)
+    expect(names('settings/webhooks/5')).toBe(false)
+    expect(names('environment-variables/3/checks')).toBe(false)
   })
 
   test("a view with one page is named by the service's tabs", () => {
     expect(names('domains')).toBe(true)
-    expect(names('traces')).toBe(true)
+    expect(names('storage')).toBe(true)
+    expect(names('cron-jobs')).toBe(true)
   })
 
   test('the Overview names the service, whatever its tab says', () => {
@@ -389,30 +318,25 @@ describe('projectEntityViewOf', () => {
 
   test('a page belongs to the view whose section holds it', () => {
     expect(viewOf('environments')?.title).toBe('Deployments')
-    expect(viewOf('errors/42')?.title).toBe('Errors')
-    expect(viewOf('metrics/dashboards/3')?.title).toBe('Overview')
-    expect(viewOf('errors/alert-rules')?.title).toBe('Overview')
     expect(viewOf('cron-jobs')?.title).toBe('Overview')
-    expect(viewOf('traces/abc')?.title).toBe('Logs')
-    expect(viewOf('traces', 'external')?.title).toBe('Logs')
+    expect(viewOf('domains')?.title).toBe('Overview')
+    expect(viewOf('storage')?.title).toBe('Overview')
+    expect(viewOf('request-logs')?.title).toBe('Logs')
+    expect(viewOf('settings/general', 'external')?.title).toBe('Settings')
   })
 
-  test('security, automation and the service settings are one Settings view', () => {
+  test('security, webhooks and the service settings are one Settings view', () => {
     for (const route of [
       'settings/general',
       'settings/security',
-      'settings/automation',
-      'security',
+      'settings/access',
+      'settings/integrations',
     ])
       expect(viewOf(route)?.id).toBe('general')
     expect(viewOf('settings/security')?.tabs.map((tab) => tab.title)).toEqual([
       'General',
-      'Data ingest',
       'Protection',
-      'Edge rules',
       'Access',
-      'Scans',
-      'Automation',
       'Integrations',
     ])
   })

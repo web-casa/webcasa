@@ -7,8 +7,8 @@
  * links once to the server-wide list for admins who need everything.
  */
 
-import { lazy, useEffect, type ReactNode } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import type { ReactNode } from 'react'
+import { Link } from 'react-router'
 import {
   Database,
   DatabaseBackup,
@@ -36,18 +36,12 @@ import {
 import { ServiceIcon } from '@/components/project/ServiceIcon'
 import { TimeAgo } from '@/components/utils/TimeAgo'
 import { DeploymentStatusBadge } from '@/components/deployment/DeploymentStatusBadge'
-import {
-  ServiceScopeProvider,
-  scopedServiceId,
-  type ServiceScope,
-} from '@/contexts/ServiceScopeContext'
 import { useGroupPageChrome } from './useGroupPageChrome'
 import { SERVER_WIDE_LISTS, type ServerWideList } from '@/lib/console-scope'
 import { GROUP_FANOUT_LIMIT } from '@/lib/group-scoped-lists'
 import { formatBytesDecimal } from '@/lib/server-monitoring'
 import { projectRoot } from '@/lib/project-navigation'
 import { servicesWithSection } from '@/lib/service-kinds'
-import { groupHref } from '@/lib/terminology'
 import { newServiceInGroupHref } from './useJoinGroupAfterCreate'
 import {
   useGroupBackups,
@@ -56,13 +50,6 @@ import {
   useGroupDomains,
   type ScopedListState,
 } from './useGroupResources'
-
-const GlobalLogs = lazy(() => import('@/pages/observability/GlobalLogs'))
-const GlobalErrors = lazy(() => import('@/pages/observability/GlobalErrors'))
-const GlobalTraces = lazy(() => import('@/pages/observability/GlobalTraces'))
-const GlobalAnalytics = lazy(
-  () => import('@/pages/observability/GlobalAnalytics')
-)
 
 export function ServerWideButton({ list }: { list: ServerWideList }) {
   return (
@@ -512,85 +499,20 @@ export function GroupBackupsPage({ group }: { group: ProjectGroupResponse }) {
 
 export type GroupObserveKind = 'logs' | 'errors' | 'traces' | 'analytics'
 
-const OBSERVE_PAGES = {
-  logs: GlobalLogs,
-  errors: GlobalErrors,
-  traces: GlobalTraces,
-  analytics: GlobalAnalytics,
-} as const
-
-/**
- * A server-wide observability page narrowed to the project's services.
- * Logs takes several services at once, so it starts on all of them; the
- * others take one, so they start on the first service and offer the rest.
- */
 export function GroupObservePage({
   group,
-  kind,
 }: {
   group: ProjectGroupResponse
   kind: GroupObserveKind
 }) {
-  const [params, setParams] = useSearchParams()
-  const requestedRaw = params.get('project_id')
-  const requested = requestedRaw ? Number(requestedRaw) : undefined
-  const scope: ServiceScope = {
-    label: group.name,
-    href: groupHref(group.slug),
-    services: group.projects.map(({ id, name, slug, source_type }) => ({
-      id,
-      name,
-      slug,
-      source_type,
-    })),
-    serverWide: SERVER_WIDE_LISTS[kind],
-  }
-  const effective = scopedServiceId(scope, requested, {
-    allowAll: kind === 'logs',
-  })
-  const needsCorrection =
-    (effective === undefined ? null : String(effective)) !== requestedRaw
-  useEffect(() => {
-    if (!needsCorrection) return
-    setParams(
-      (current) => {
-        const next = new URLSearchParams(current)
-        if (effective === undefined) next.delete('project_id')
-        else next.set('project_id', String(effective))
-        return next
-      },
-      { replace: true }
-    )
-  }, [effective, needsCorrection, setParams])
-  if (group.projects.length === 0) {
-    return (
-      <PageContainer>
-        <EmptyState
-          size="compact"
-          icon={Database}
-          title="This project has no services yet"
-          description="Add a service to see its data here."
-          action={
-            <Button asChild variant="outline">
-              <Link
-                to={SERVER_WIDE_LISTS[kind].url}
-                title={SERVER_WIDE_LISTS[kind].title}
-              >
-                {SERVER_WIDE_LISTS[kind].label}
-              </Link>
-            </Button>
-          }
-        />
-      </PageContainer>
-    )
-  }
-  // Never render the page with a service outside the project, not even for
-  // the one render before the URL is corrected.
-  if (needsCorrection) return null
-  const Page = OBSERVE_PAGES[kind]
   return (
-    <ServiceScopeProvider value={scope}>
-      <Page />
-    </ServiceScopeProvider>
+    <PageContainer>
+      <EmptyState
+        size="compact"
+        icon={Database}
+        title="Not enabled in Web.Casa"
+        description={`Inspect runtime and request logs on each service under ${group.name}.`}
+      />
+    </PageContainer>
   )
 }

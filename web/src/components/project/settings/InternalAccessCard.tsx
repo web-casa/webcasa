@@ -18,12 +18,8 @@ import { useQuery } from '@tanstack/react-query'
 import { Waypoints } from 'lucide-react'
 import { SettingsSection } from '@/components/ui/settings-section'
 import { InternalAccessProjectCallers } from './InternalAccessProjectCallers'
-import { InternalAccessSandboxGrants } from './InternalAccessSandboxGrants'
 import { useInternalAccessWriteBlock } from './internal-access-hooks'
-import {
-  projectGrantsOptions,
-  sandboxGrantsOptions,
-} from './internal-access-queries'
+import { projectGrantsOptions } from './internal-access-queries'
 import {
   INTERNAL_ACCESS_SECTION_ID,
   exampleAddress,
@@ -52,9 +48,7 @@ export function InternalAccessCard({
   const blockReason = useInternalAccessWriteBlock()
   // The lists ask the same; React Query shares the answers.
   const projectGrants = useQuery(projectGrantsOptions(projectId, environmentId))
-  const sandboxGrants = useQuery(sandboxGrantsOptions(projectId, environmentId))
-  const noGrants =
-    projectGrants.data?.total === 0 && sandboxGrants.data?.total === 0
+  const noGrants = projectGrants.data?.total === 0
   const targetName = isEnvironment
     ? `${projectName} ${environmentName ?? 'this environment'}`
     : projectName
@@ -69,32 +63,26 @@ export function InternalAccessCard({
       }
       description={
         isEnvironment
-          ? `Other projects and sandboxes that may call ${exampleAddress(projectSlug, environmentSlug)}.`
-          : `Other projects and sandboxes that may call this project's *.temps.local addresses.`
+          ? `Other projects that may call ${exampleAddress(projectSlug, environmentSlug)}.`
+          : `Other projects that may call this project's *.temps.local addresses.`
       }
       icon={Waypoints}
     >
       <div className="space-y-6">
         {noGrants ? (
           <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground [overflow-wrap:anywhere]">
-            Only {projectName}&apos;s own environments can call it: a sandbox
-            running{' '}
+            Only {projectName}&apos;s own environments can call it: another
+            project running{' '}
             <code className="text-xs">
               {sandboxCurl(projectSlug, environmentSlug)}
             </code>{' '}
-            gets a 403. Allow a project or sandbox below.
+            gets a 403. Allow a project below.
           </p>
         ) : null}
         {blockReason ? (
           <p className="text-sm text-muted-foreground">{blockReason}</p>
         ) : null}
         <InternalAccessProjectCallers
-          projectId={projectId}
-          targetName={targetName}
-          environmentId={environmentId}
-          blockReason={blockReason}
-        />
-        <InternalAccessSandboxGrants
           projectId={projectId}
           targetName={targetName}
           environmentId={environmentId}

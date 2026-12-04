@@ -1,7 +1,25 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import type { GlobalLogLine, LogLevel } from '@/api/client/types.gen'
+export type LogLevel = 'TRACE' | 'DEBUG' | 'INFO' | 'WARN' | 'ERROR'
+
+export interface GlobalLogLine {
+  timestamp: string
+  level: LogLevel
+  stream: 'stdout' | 'stderr'
+  service: string
+  message: string
+  fields: Record<string, unknown> | null
+  line_id: string
+  deploy_id: number | null
+  container_id?: string
+  node_id?: number | null
+  node_name?: string | null
+  env: string
+  external_service_id?: number | null
+  owner: string
+  project_id?: number | null
+}
 
 export const LOG_LEVELS: LogLevel[] = [
   'ERROR',

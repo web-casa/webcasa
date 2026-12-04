@@ -5,14 +5,30 @@
 // creates it in the Cloudflare dashboard. Temps only lists zones, edits DNS
 // records and, for tunnels, manages the account's Cloudflare Tunnels.
 
-import { useMutation } from '@tanstack/react-query'
 import { CheckCircle2, CircleHelp, ExternalLink, XCircle } from 'lucide-react'
-import { useEffect } from 'react'
-import type { PermissionCheck, TokenCheckResult } from '@/api/client'
-import { checkCloudflareTokenMutation } from '@/api/client/@tanstack/react-query.gen'
-import { Skeleton } from '@/components/ui/skeleton'
-import { useDebounce } from '@/hooks/useDebounce'
 import { cn } from '@/lib/utils'
+
+export type PermissionState = 'present' | 'missing' | 'unverified'
+
+export interface PermissionCheck {
+  permission: string
+  label: string
+  state: PermissionState
+  detail?: string | null
+}
+
+export interface TokenCheckResult {
+  valid: boolean
+  error?: string | null
+  permissions: PermissionCheck[]
+  scope?: {
+    ok: boolean
+    zone: string
+    detail: string
+    other_zones?: string[]
+    other_count?: number
+  } | null
+}
 
 export const CLOUDFLARE_API_TOKENS_URL =
   'https://dash.cloudflare.com/profile/api-tokens'
@@ -226,46 +242,13 @@ export function TokenPermissionList({
  * Checks a pasted token as soon as it is pasted and marks each permission
  * present or missing. The token is sent to Temps for the check only.
  */
-export function CloudflareTokenCheck({
-  token,
-  zone,
-  hostname,
-  tunnel = 'required',
-}: {
+export function CloudflareTokenCheck(_props: {
   token: string
-  /** The zone the token is for, matched exactly. */
   zone?: string | null
-  /** A hostname the token is for, when the zone is not known: Temps
-   * checks the longest zone the token reaches that contains it. */
   hostname?: string | null
   tunnel?: 'required' | 'optional'
 }) {
-  const pasted = useDebounce(token.trim(), 400)
-  const debouncedZone = useDebounce(zone?.trim() || null, 400)
-  const debouncedHostname = useDebounce(hostname?.trim() || null, 400)
-  const check = useMutation(checkCloudflareTokenMutation())
-  const { mutate } = check
-  useEffect(() => {
-    if (pasted.length >= 20)
-      mutate({
-        body: {
-          token: pasted,
-          zone: debouncedZone,
-          hostname: debouncedZone ? null : debouncedHostname,
-        },
-      })
-  }, [pasted, debouncedZone, debouncedHostname, mutate])
-  if (pasted.length < 20) return null
-  if (check.isPending) return <Skeleton className="h-12 w-full" />
-  if (check.isError)
-    return (
-      <p role="status" className="text-xs text-muted-foreground">
-        Temps could not check the token now; it is checked again when you
-        continue.
-      </p>
-    )
-  if (!check.data) return null
-  return <TokenPermissionList result={check.data} tunnel={tunnel} />
+  return null
 }
 
 export function CloudflareTokenGuide({

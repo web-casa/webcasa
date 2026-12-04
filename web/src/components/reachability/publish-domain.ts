@@ -4,8 +4,12 @@
 // What the reachability banner's one-click Add domain decides from a plan,
 // and how it describes the finished run (HTTPS and DNS).
 
-import type { PlanOption, ReachabilityPlan, RunView } from '@/api/client'
-import { defaultOption } from '@/lib/reachability'
+import {
+  defaultOption,
+  type PlanOption,
+  type ReachabilityPlan,
+  type RunView,
+} from '@/lib/reachability'
 import { dnsHandling } from '@/lib/reachability-page'
 
 /** What one click on Add domain led to, before the run takes over. */

@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
 import {
   Boxes,
   ChevronRight,
@@ -13,7 +12,6 @@ import {
   Star,
 } from 'lucide-react'
 import { Link } from 'react-router'
-import { getEnvironmentReachabilityOptions } from '@/api/client/@tanstack/react-query.gen'
 import type { ProjectResponse } from '@/api/client'
 import { Status } from '@temps-sdk/ds'
 import { ExternalBadge } from '@/components/dashboard/ProjectCard'
@@ -44,10 +42,7 @@ import {
 import {
   ALL_ENVIRONMENTS,
   type EnvironmentLiveStatus,
-  withReachability,
 } from '@/lib/project-environment-selection'
-import { reachabilityHeadline, visitUrl } from '@/lib/reachability'
-import { reachabilityPath } from '@/lib/reachability-page'
 import {
   describeDockerSocket,
   HOST_DOCKER_ACCESS_SHORT_LABEL,
@@ -87,9 +82,9 @@ function statusHref(
     case 'environment':
       return `${root}/environments?env=${encodeURIComponent(environment.slug)}`
     case 'monitors':
-      return `${root}/monitors`
+      return `${root}/environments?env=${encodeURIComponent(environment.slug)}`
     case 'reachability':
-      return reachabilityPath(projectSlug, environment.id)
+      return `${root}/domains`
     case undefined:
       return undefined
   }
@@ -139,37 +134,16 @@ export function ProjectEnvironmentBar({
     enabled: !external,
     onDeploymentSettled: retry,
   })
-  // Per environment, per address (ADR 064 D3): where visitors open it, or
-  // why they cannot. A worker serves nothing to visit.
-  const checkReachability =
-    !!environment?.current_deployment_id && !external && !health.isWorker
-  const reachability = useQuery({
-    ...getEnvironmentReachabilityOptions({
-      path: { project_id: project.id, environment_id: environment?.id ?? 0 },
-    }),
-    enabled: checkReachability,
-    staleTime: 30_000,
-    refetchInterval: 60_000,
-    retry: false,
-  })
-  const status =
-    health.status &&
-    withReachability(
-      health.status,
-      checkReachability && reachability.data
-        ? reachabilityHeadline(reachability.data)
-        : undefined
-    )
+  const status = health.status
   // The environment keeps its address when it runs only a worker, but
-  // nothing answers there: offer no Visit for it. Otherwise Visit opens the
-  // address visitors really reach, a configured domain before the generated
-  // one, never a generated `localho.st` that no ingress serves.
-  const visit = health.isWorker
-    ? undefined
-    : visitUrl(
-        checkReachability ? reachability.data : undefined,
-        environment?.main_url
-      )
+  // nothing answers there: offer no Visit for it.
+  const rawMainUrl = environment?.main_url?.trim()
+  const visit =
+    health.isWorker || !rawMainUrl
+      ? undefined
+      : /^https?:\/\//i.test(rawMainUrl)
+        ? rawMainUrl
+        : `https://${rawMainUrl}`
   const href =
     status && environment
       ? statusHref(project.slug, status, environment, health.latestDeploymentId)

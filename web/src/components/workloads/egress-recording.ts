@@ -9,18 +9,60 @@
  * that call its own endpoints. Sandboxes and environments keep their own
  * URLs and permissions; the server answers both with the same types.
  */
-import {
-  getEgressRecording,
-  getEnvironmentEgressRecording,
-  listEgressRecords,
-  listEnvironmentEgressRecords,
-  setEgressRecording,
-  setEnvironmentEgressRecording,
-  type EgressActivityPage,
-  type EgressOutcomeFilter,
-  type EgressRecordingStatus,
-} from '@/api/client'
-import { getSandboxQueryKey } from '@/api/client/@tanstack/react-query.gen'
+export type EgressOutcomeFilter = 'allowed' | 'refused' | 'failed'
+
+export interface EgressRecordingNode {
+  node_id: number
+  node_name: string
+  reason?: string | null
+  reason_code?: string | null
+  recording: boolean
+  setup_path?: string | null
+}
+
+export interface EgressRecordingStatus {
+  configured: boolean
+  enabled: boolean
+  logs_path?: string | null
+  nodes: EgressRecordingNode[]
+  project_id?: number | null
+  reason?: string | null
+  reason_code?: string | null
+  setup_path?: string | null
+  workload_id: string
+  workload_kind: string
+}
+
+export interface EgressActivityRecord {
+  bytes_received: number
+  bytes_sent: number
+  count: number
+  duration_ms: number
+  host?: string | null
+  kind: string
+  last_started_at?: string | null
+  method?: string | null
+  node_name?: string | null
+  outcome: string
+  path?: string | null
+  peer_address?: string | null
+  port?: number | null
+  reason?: string | null
+  relay?: string | null
+  span_id?: string | null
+  timestamp: string
+  trace_id?: string | null
+}
+
+export interface EgressActivityPage {
+  has_more: boolean
+  page: number
+  per_page: number
+  records: EgressActivityRecord[]
+  total: number
+  workload_id: string
+  workload_kind: string
+}
 
 /** Which page of a workload's recorded connections. */
 export interface EgressRecordsQuery {
@@ -63,27 +105,51 @@ export const egressRecordsKey = (
     ? (['egress-records', workload.kind, ...workload.key] as const)
     : (['egress-records', workload.kind, ...workload.key, query] as const)
 
+function unavailableStatus(
+  workloadKind: string,
+  workloadId: string
+): EgressRecordingStatus {
+  return {
+    configured: false,
+    enabled: false,
+    nodes: [],
+    reason: 'Outbound connection recording is not enabled in this build.',
+    reason_code: 'otel_unavailable',
+    workload_id: workloadId,
+    workload_kind: workloadKind,
+  }
+}
+
+function emptyActivityPage(
+  workloadKind: string,
+  workloadId: string,
+  query: EgressRecordsQuery
+): EgressActivityPage {
+  return {
+    has_more: false,
+    page: query.page,
+    per_page: query.per_page,
+    records: [],
+    total: 0,
+    workload_id: workloadId,
+    workload_kind: workloadKind,
+  }
+}
+
 /** A sandbox, by its public id. */
 export function sandboxEgress(sandboxId: string): EgressWorkload {
-  const path = { id: sandboxId }
   return {
     kind: 'sandbox',
     key: [sandboxId],
     noun: 'sandbox',
-    status: async (signal) =>
-      (await getEgressRecording({ path, signal, throwOnError: true })).data,
-    setEnabled: async (enabled) =>
-      (
-        await setEgressRecording({
-          path,
-          body: { enabled },
-          throwOnError: true,
-        })
-      ).data,
-    records: async (query, signal) =>
-      (await listEgressRecords({ path, query, signal, throwOnError: true }))
-        .data,
-    invalidates: [getSandboxQueryKey({ path })],
+    status: async () => unavailableStatus('sandbox', sandboxId),
+    setEnabled: async () => {
+      throw new Error(
+        'Outbound connection recording is not enabled in this build.'
+      )
+    },
+    records: async (query) => emptyActivityPage('sandbox', sandboxId, query),
+    invalidates: [['sandbox', sandboxId]],
   }
 }
 
@@ -92,38 +158,20 @@ export function environmentEgress(
   projectId: number,
   environmentId: number
 ): EgressWorkload {
-  const path = { project_id: projectId, environment_id: environmentId }
+  const workloadId = String(environmentId)
   return {
     kind: 'environment',
     key: [projectId, environmentId],
     noun: 'environment',
     appliesNote:
       'Applies to containers started after it is turned on: redeploy to start recording. Only HTTPS to public destinations goes through the recorder (plain HTTP stays direct, and a proxy the deployment or its image sets is kept), and those requests depend on the recorder on the node being up until the containers started while recording was on are replaced, even after it is turned off.',
-    status: async (signal) =>
-      (
-        await getEnvironmentEgressRecording({
-          path,
-          signal,
-          throwOnError: true,
-        })
-      ).data,
-    setEnabled: async (enabled) =>
-      (
-        await setEnvironmentEgressRecording({
-          path,
-          body: { enabled },
-          throwOnError: true,
-        })
-      ).data,
-    records: async (query, signal) =>
-      (
-        await listEnvironmentEgressRecords({
-          path,
-          query,
-          signal,
-          throwOnError: true,
-        })
-      ).data,
+    status: async () => unavailableStatus('deployment', workloadId),
+    setEnabled: async () => {
+      throw new Error(
+        'Outbound connection recording is not enabled in this build.'
+      )
+    },
+    records: async (query) => emptyActivityPage('deployment', workloadId, query),
   }
 }
 

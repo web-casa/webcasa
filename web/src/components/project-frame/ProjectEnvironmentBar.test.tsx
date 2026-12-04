@@ -186,18 +186,29 @@ test('a failed latest deployment reads Failed and opens that deployment', async 
   )
 })
 
-test('monitors that cannot reach production read Down and open Uptime', async () => {
+test('unhealthy containers read Degraded and open the environment page', async () => {
   const view = renderBar(service, null, {
     environment: liveProduction,
     routes: {
       'GET /projects/7/deployments': deployments('completed'),
-      'GET /monitors-health/projects': () =>
-        jsonResponse({ projects: { '7': { project_id: 7, status: 'down' } } }),
+      'GET /projects/7/environments/3/containers': () =>
+        jsonResponse({
+          containers: [
+            {
+              container_id: 'c1',
+              container_name: 'web',
+              status: 'exited',
+              oom_killed: true,
+            },
+          ],
+        }),
     },
   })
 
-  const down = await view.findByRole('link', { name: /^Down: / })
-  expect(down.getAttribute('href')).toBe('/projects/synthetic-api/monitors')
+  const degraded = await view.findByRole('link', { name: /^Degraded: / })
+  expect(degraded.getAttribute('href')).toBe(
+    '/projects/synthetic-api/environments?env=production'
+  )
 })
 
 test('a healthy environment reads Live, without a link', async () => {
@@ -253,54 +264,6 @@ test('the repository opens from the menu, without credentials in the link', asyn
       .getByRole('menuitem', { name: 'Open repository' })
       .getAttribute('href')
   ).toBe('https://github.com/example/synthetic-api')
-})
-
-function reachabilityRoute(body: Record<string, unknown>) {
-  return {
-    'GET /projects/7/environments/3/reachability': () =>
-      jsonResponse({ environment_id: 3, addresses: [], ...body }),
-  }
-}
-
-test('a reachable environment reads Live, and its address is in the status', async () => {
-  const view = renderBar(service, null, {
-    environment: liveProduction,
-    routes: reachabilityRoute({
-      state: 'reachable',
-      summary: 'Public on the internet.',
-      primary_address: { address: 'synthetic-api.example.test' },
-      addresses: [
-        {
-          address: 'synthetic-api.example.test',
-          state: 'reachable',
-          audience: 'public',
-          source: 'environment_domain',
-        },
-      ],
-    }),
-  })
-
-  expect(
-    await view.findByRole('img', {
-      name: 'Live: Public at synthetic-api.example.test.',
-    })
-  ).toBeTruthy()
-})
-
-test('a live environment nobody can reach reads Not reachable and opens the fix', async () => {
-  const view = renderBar(service, null, {
-    environment: liveProduction,
-    routes: reachabilityRoute({
-      state: 'not_reachable',
-      summary: 'Deployed on the control plane, but nobody can reach it yet.',
-    }),
-  })
-
-  const status = await view.findByRole('link', { name: /^Not reachable: / })
-  expect(status.getAttribute('href')).toBe(
-    '/projects/synthetic-api/environments/3/reachability'
-  )
-  expect(status.getAttribute('aria-label')).toContain('nobody can reach it')
 })
 
 test('an app hosted elsewhere reports no deployment state of its own', async () => {

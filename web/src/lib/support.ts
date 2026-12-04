@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { BookOpen, HelpCircle, type LucideIcon } from 'lucide-react'
+import { BookOpen, type LucideIcon } from 'lucide-react'
 
 export const DISCORD_INVITE_URL = 'https://discord.com/invite/ZunrteG6JX'
 
@@ -19,14 +19,8 @@ export interface SidebarHelpLink {
 export const SIDEBAR_HELP_LINKS: readonly SidebarHelpLink[] = [
   {
     id: 'capabilities',
-    label: 'What Temps supports',
+    label: 'Web.Casa capabilities',
     href: CAPABILITIES_DOCS_URL,
     icon: BookOpen,
-  },
-  {
-    id: 'discord',
-    label: 'Need help? Join Discord',
-    href: DISCORD_INVITE_URL,
-    icon: HelpCircle,
   },
 ]

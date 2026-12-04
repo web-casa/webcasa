@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { AlertCircle, CheckCircle2, CirclePause } from 'lucide-react'
-import type { ExecuteImportResponse } from '@/api/client/types.gen'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -11,6 +10,7 @@ import {
   STEP_LABELS,
   importOutcome,
   stepOutcome,
+  type ExecuteImportResponse,
 } from './import-outcome'
 
 interface ImportResultProps {

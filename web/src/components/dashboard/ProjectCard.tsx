@@ -2,9 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import type {
-  ProjectDashboardAnalytics,
   ProjectHealthSummary,
-  ProjectMonitorHealth,
   ProjectResponse,
 } from '@/api/client'
 import { PresetIcon } from '@/components/presets/PresetIcon'
@@ -32,6 +30,7 @@ import {
   projectHealthIndicator,
   type ProjectHealthIndicator,
   type ProjectHealthTone,
+  type ProjectMonitorHealthInput,
 } from './project-card-health'
 import {
   deploymentLabel,
@@ -41,17 +40,24 @@ import {
   type ProjectBuildSource,
 } from './project-card-data'
 
+export interface ProjectCardAnalytics {
+  project_id?: number
+  unique_visitors?: number
+  previous_unique_visitors?: number
+  hourly_visits?: Array<{ date: string; count: number }>
+}
+
 interface ProjectCardProps {
   project: ProjectResponse
   layout?: 'wide' | 'compact' | 'dense'
-  analytics?: ProjectDashboardAnalytics
+  analytics?: ProjectCardAnalytics
   analyticsLoading?: boolean
   analyticsError?: boolean
   healthLoading?: boolean
   healthError?: boolean
   health?: ProjectHealthSummary
   /** Latest production uptime-monitor status; outranks traffic health. */
-  monitorHealth?: ProjectMonitorHealth
+  monitorHealth?: ProjectMonitorHealthInput
   latestDeploymentMedia?: {
     latest_attempt_status: string
     url?: string | null

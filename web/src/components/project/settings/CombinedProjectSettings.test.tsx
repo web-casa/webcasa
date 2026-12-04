@@ -9,7 +9,7 @@ import { PresetProvider } from '@/contexts/PresetContext'
 import { MemoryRouter } from 'react-router'
 import type { ProjectResponse } from '@/api/client'
 import { PluginsProvider } from '@/contexts/PluginsContext-components'
-import { CombinedProjectSettings } from './CombinedProjectSettings'
+import { CombinedProjectSettings, SettingsBlock } from './CombinedProjectSettings'
 
 test('intro cards keep their padding outside the settings section spacing rules', () => {
   const client = new QueryClient()
@@ -51,7 +51,7 @@ test('intro cards keep their padding outside the settings section spacing rules'
   client.clear()
 })
 
-test('the vault list spans the page while webhooks keep the settings columns', () => {
+test('webhooks keep the settings columns while fullWidth blocks span the page', () => {
   const client = new QueryClient()
   const html = renderToStaticMarkup(
     <MemoryRouter>
@@ -76,9 +76,16 @@ test('the vault list spans the page while webhooks keep the settings columns', (
       </QueryClientProvider>
     </MemoryRouter>
   )
-  const sectionTag = (id: string) =>
-    html.match(new RegExp(`<section id="[^"]*${id}"[^>]*>`))?.[0] ?? ''
-  expect(sectionTag('vaults')).not.toBe('')
-  expect(sectionTag('vaults')).not.toContain('md:grid-cols')
-  expect(sectionTag('webhooks')).toContain('md:grid-cols')
+  const sectionTag = (markup: string, id: string) =>
+    markup.match(new RegExp(`<section id="[^"]*${id}"[^>]*>`))?.[0] ?? ''
+  expect(sectionTag(html, 'webhooks')).toContain('md:grid-cols')
+
+  const fullWidthHtml = renderToStaticMarkup(
+    <SettingsBlock id="settings-section-wide" title="Wide" fullWidth>
+      <div>List content</div>
+    </SettingsBlock>
+  )
+  expect(sectionTag(fullWidthHtml, 'wide')).not.toBe('')
+  expect(sectionTag(fullWidthHtml, 'wide')).not.toContain('md:grid-cols')
+  client.clear()
 })

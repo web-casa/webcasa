@@ -5,14 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CheckCircle2, Loader2 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import {
-  planEnvironmentReachability,
-  applyEnvironmentReachability,
-  type PlanOption,
-  type ReachabilityWarning,
-  type RunView,
-} from '@/api/client'
-import { getReachabilityRunOptions } from '@/api/client/@tanstack/react-query.gen'
+import type { ReachabilityWarning } from '@/api/client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -29,12 +22,13 @@ import {
   runPollInterval,
   RUN_STATE_LABELS,
 } from '@/lib/reachability-page'
-import { addressUrl, isActiveRun } from '@/lib/reachability'
 import {
-  deliveryStatus,
-  publishDecision,
-  type PublishOutcome,
-} from './publish-domain'
+  addressUrl,
+  isActiveRun,
+  type PlanOption,
+  type RunView,
+} from '@/lib/reachability'
+import { deliveryStatus, type PublishOutcome } from './publish-domain'
 
 /** Preserve the server's preference order; never enable environment hosts globally. */
 export function tunnelSuggestions(warning: ReachabilityWarning) {
@@ -215,33 +209,11 @@ function PublishDomain({
     useSensitiveActionVerification()
   const publish = useMutation({
     mutationFn: async (
-      confirmed?: Extract<PublishOutcome, { kind: 'confirm' }>
-    ): Promise<PublishOutcome> => {
-      let planId = confirmed?.planId
-      let option = confirmed?.option
-      if (!planId || !option) {
-        const { data: plan } = await planEnvironmentReachability({
-          path,
-          body: { audience: 'public', address },
-          throwOnError: true,
-        })
-        const decision = publishDecision(plan, address)
-        if (decision.kind !== 'apply') return decision
-        planId = decision.planId
-        option = decision.option
-      }
-      const { data } = await applyEnvironmentReachability({
-        path,
-        body: {
-          plan_id: planId,
-          option: option.kind,
-          answers: { address },
-          confirmed: Boolean(confirmed),
-        },
-        throwOnError: true,
-      })
-      return { kind: 'started', run: data, option }
-    },
+      _confirmed?: Extract<PublishOutcome, { kind: 'confirm' }>
+    ): Promise<PublishOutcome> => ({
+      kind: 'blocked',
+      reason: `Automatic reachability setup is not enabled in this build. Configure ${address} in Domain settings.`,
+    }),
     onError: (error, confirmed) => {
       handleSensitiveActionError(error, () => publish.mutate(confirmed))
     },
@@ -343,8 +315,10 @@ function PublishProgress({
   onRetry: () => void
 }) {
   const client = useQueryClient()
-  const run = useQuery({
-    ...getReachabilityRunOptions({ path: { ...path, run_id: started.id } }),
+  const run = useQuery<RunView>({
+    queryKey: ['reachability-run', path.project_id, path.environment_id, started.id],
+    queryFn: async () => started,
+    enabled: false,
     initialData: started,
     refetchInterval: (q) =>
       runPollInterval(q.state.data?.state, q.state.status),

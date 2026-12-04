@@ -1,10 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { ASSISTANT_URL } from '@/lib/assistant-entry'
-import { fillsContentBox, PLUGIN_PAGE_ROUTE } from '@/lib/content-box'
 import { RedirectWithQuery } from '@/components/routing/RedirectWithQuery'
-import { RetiredAiWorkspaceRedirect } from '@/components/routing/RetiredAiWorkspaceRedirect'
 import { CommandPalette } from '@/components/command/CommandPalette'
 import {
   CompactErrorFallback,
@@ -16,7 +13,6 @@ import { ThemeProvider } from '@/components/providers/ThemeProvider'
 import { ThemeWrapper } from '@/components/theme/ThemeWrapper'
 import { ProjectsProvider } from '@/contexts/ProjectsContext'
 import { PresetProvider } from '@/contexts/PresetContext'
-import { PluginsProvider } from '@/contexts/PluginsContext'
 import {
   ConsoleExtensionsProvider,
   useConsoleExtensions,
@@ -32,10 +28,8 @@ import { getCurrentUserOptions } from '@/api/client/@tanstack/react-query.gen'
 import { lazy, Suspense, useEffect, type ReactNode } from 'react'
 import {
   BrowserRouter,
-  Navigate,
   Route,
   Routes,
-  useLocation,
 } from 'react-router'
 import { toast, Toaster } from 'sonner'
 import { gitProviderSetupPath, problemSetupPath } from '@/lib/api-problem'
@@ -62,7 +56,6 @@ import {
 import { announceMutationFailure } from './lib/mutation-error-toast'
 import { shouldRetryQuery } from './lib/query-retry'
 import { Header } from './components/dashboard/Header'
-import { useVisualViewportFit } from './hooks/useVisualViewportFit'
 import AppSidebar from './components/dashboard/Sidebar'
 import { ComposeVersionAlert } from './components/alerts/ComposeVersionAlert'
 import { DiskSpaceAlert } from './components/alerts/DiskSpaceAlert'
@@ -75,14 +68,9 @@ import {
 import { AcmeContactEmailBanner } from './components/alerts/AcmeContactEmailBanner'
 import { ControlPlaneReachBanner } from './components/alerts/ControlPlaneReachBanner'
 import { ProtectedLayout } from './components/layout/ProtectedLayout'
-import SandboxPreviewAccess from './pages/SandboxPreviewAccess'
 import { SettingsLayout } from './components/settings/SettingsLayout'
 import { ServerAreaChrome } from './components/navigation/ServerAreaChrome'
 import { SidebarInset, SidebarProvider } from './components/ui/sidebar'
-import { AiAssistantProvider } from './components/ai/AiAssistantContext'
-import { AutofixOnboardingProvider } from './components/autofixer/AutofixOnboardingContext'
-import { AutofixOnboardingDialog } from './components/autofixer/AutofixOnboardingDialog'
-import { AiAssistantDock } from './components/ai/AiAssistantDock'
 import { AuthProvider } from './contexts/AuthContext'
 import { BreadcrumbProvider } from './contexts/BreadcrumbContext'
 import { PlatformAccessProvider } from './contexts/PlatformAccessContext'
@@ -93,7 +81,6 @@ import { EditNotificationProvider } from './pages/EditNotificationProvider'
 import { NotificationRouteForm } from './pages/NotificationRouteForm'
 import { Monitoring } from './pages/Monitoring'
 import { Server } from './pages/Server'
-import { PluginPage } from './pages/plugins/PluginPage'
 // Lazy load all pages
 const Account = lazy(() =>
   import('./pages/Account').then((m) => ({ default: m.Account }))
@@ -128,36 +115,6 @@ const ProjectGroupDetail = lazy(() =>
     default: m.ProjectGroupDetail,
   }))
 )
-const Revenue = lazy(() =>
-  import('./pages/Revenue').then((m) => ({ default: m.Revenue }))
-)
-const StatusPages = lazy(() =>
-  import('./pages/StatusPages').then((m) => ({ default: m.StatusPages }))
-)
-const NewStatusPagePage = lazy(() =>
-  import('./pages/StatusPages').then((m) => ({ default: m.NewStatusPagePage }))
-)
-const StatusPageDetailPage = lazy(() =>
-  import('./pages/StatusPages').then((m) => ({
-    default: m.StatusPageDetailPage,
-  }))
-)
-const Sandboxes = lazy(() => import('./pages/Sandboxes'))
-const WorkspaceDetail = lazy(() => import('./pages/WorkspaceDetail'))
-const SandboxDetail = lazy(() => import('./pages/SandboxDetail'))
-const AccessSessionCreatePage = lazy(
-  () => import('./pages/AccessSessionCreatePage')
-)
-const AccessSessionDetailPage = lazy(
-  () => import('./pages/AccessSessionDetailPage')
-)
-const AccessBundleDetailPage = lazy(
-  () => import('./pages/AccessBundleDetailPage')
-)
-const AccessBundlePage = lazy(() => import('./pages/AccessBundlePage'))
-const VaultDetailPage = lazy(() => import('./pages/VaultDetailPage'))
-const VaultPage = lazy(() => import('./pages/VaultPage'))
-const AccessServicePage = lazy(() => import('./pages/AccessServicePage'))
 const Storage = lazy(() =>
   import('./pages/Storage').then((m) => ({ default: m.Storage }))
 )
@@ -264,43 +221,8 @@ const AddDomain = lazy(() =>
 const DomainDetail = lazy(() =>
   import('./pages/DomainDetail').then((m) => ({ default: m.DomainDetail }))
 )
-const TunnelDomainDetail = lazy(() =>
-  import('./pages/TunnelDomainDetail').then((m) => ({
-    default: m.TunnelDomainDetail,
-  }))
-)
 const Certificates = lazy(() =>
   import('./pages/Certificates').then((m) => ({ default: m.Certificates }))
-)
-const ProjectWorkflowKeys = lazy(() =>
-  import('./pages/workflows/ProjectWorkflowKeys').then((m) => ({
-    default: m.ProjectWorkflowKeys,
-  }))
-)
-const WorkflowSettings = lazy(() =>
-  import('./pages/workflows/WorkflowSettings').then((m) => ({
-    default: m.WorkflowSettings,
-  }))
-)
-const WorkflowGrants = lazy(() =>
-  import('./pages/workflows/WorkflowGrants').then((m) => ({
-    default: m.WorkflowGrants,
-  }))
-)
-const AllWorkflows = lazy(() =>
-  import('./pages/workflows/AllWorkflows').then((m) => ({
-    default: m.AllWorkflows,
-  }))
-)
-const WorkflowDetail = lazy(() =>
-  import('./pages/workflows/WorkflowDetail').then((m) => ({
-    default: m.WorkflowDetail,
-  }))
-)
-const WorkflowRunDetail = lazy(() =>
-  import('./pages/workflows/WorkflowRunDetail').then((m) => ({
-    default: m.WorkflowRunDetail,
-  }))
 )
 const Backups = lazy(() =>
   import('./pages/Backups').then((m) => ({ default: m.Backups }))
@@ -350,32 +272,6 @@ const Settings = lazy(() =>
 const Notifications = lazy(() =>
   import('./pages/Notifications').then((m) => ({ default: m.Notifications }))
 )
-const Email = lazy(() =>
-  import('./pages/Email').then((m) => ({ default: m.Email }))
-)
-const EmailDetail = lazy(() =>
-  import('./pages/EmailDetail').then((m) => ({ default: m.EmailDetail }))
-)
-const EmailDomainDetail = lazy(() =>
-  import('./pages/EmailDomainDetail').then((m) => ({
-    default: m.EmailDomainDetail,
-  }))
-)
-const EmailProviderDetail = lazy(() =>
-  import('./pages/EmailProviderDetail').then((m) => ({
-    default: m.EmailProviderDetail,
-  }))
-)
-const AddEmailProvider = lazy(() =>
-  import('./pages/AddEmailProvider').then((m) => ({
-    default: m.AddEmailProvider,
-  }))
-)
-const EmailDomainNew = lazy(() =>
-  import('./pages/EmailDomainNew').then((m) => ({
-    default: m.EmailDomainNew,
-  }))
-)
 const AuditLogs = lazy(() =>
   import('./pages/AuditLogs').then((m) => ({ default: m.AuditLogs }))
 )
@@ -389,9 +285,6 @@ const ProxyLogs = lazy(() => import('./pages/ProxyLogs'))
 const ProxyMetrics = lazy(() => import('./pages/ProxyMetrics'))
 const ProxyLogDetail = lazy(() => import('./pages/ProxyLogDetail'))
 const IpGeolocationDetail = lazy(() => import('./pages/IpGeolocationDetail'))
-const CrossProjectTraceDetail = lazy(
-  () => import('./pages/CrossProjectTraceDetail')
-)
 const ApiKeys = lazy(() => import('./pages/ApiKeys'))
 const ApiKeyCreate = lazy(() => import('./pages/ApiKeyCreate'))
 const ApiKeyEdit = lazy(() => import('./pages/ApiKeyEdit'))
@@ -410,23 +303,12 @@ const RequiredPasswordChange = lazy(() =>
     default: m.RequiredPasswordChange,
   }))
 )
-const GlobalAnalytics = lazy(
-  () => import('./pages/observability/GlobalAnalytics')
-)
-const GlobalTraces = lazy(() => import('./pages/observability/GlobalTraces'))
-const GlobalLogs = lazy(() => import('./pages/observability/GlobalLogs'))
-const GlobalErrors = lazy(() => import('./pages/observability/GlobalErrors'))
 const NotFound = lazy(() => import('./components/global/NotFound'))
 
 // Settings sub-pages
 const DockerRegistryPage = lazy(() =>
   import('./pages/settings/DockerRegistryPage').then((m) => ({
     default: m.DockerRegistryPage,
-  }))
-)
-const CloudSettingsPage = lazy(() =>
-  import('./pages/settings/CloudSettingsPage').then((m) => ({
-    default: m.CloudSettingsPage,
   }))
 )
 const VersionPage = lazy(() =>
@@ -494,16 +376,6 @@ const OidcProviderDetailPage = lazy(() =>
     default: m.OidcProviderDetailPage,
   }))
 )
-const AddPluginPage = lazy(() =>
-  import('./pages/settings/AddPluginPage').then((m) => ({
-    default: m.AddPluginPage,
-  }))
-)
-const PluginsPage = lazy(() =>
-  import('./pages/settings/PluginsPage').then((m) => ({
-    default: m.PluginsPage,
-  }))
-)
 const NodesPage = lazy(() =>
   import('./pages/settings/NodesPage').then((m) => ({
     default: m.NodesPage,
@@ -514,80 +386,14 @@ const McpServerPage = lazy(() =>
     default: m.McpServerPage,
   }))
 )
-const TelemetrySettingsPage = lazy(() =>
-  import('./pages/settings/TelemetrySettingsPage').then((m) => ({
-    default: m.TelemetrySettingsPage,
-  }))
-)
 const DnsPage = lazy(() =>
   import('./pages/settings/DnsPage').then((m) => ({
     default: m.DnsPage,
   }))
 )
-const NetworkPolicyPage = lazy(() =>
-  import('./pages/settings/NetworkPolicyPage').then((m) => ({
-    default: m.NetworkPolicyPage,
-  }))
-)
-const IngressSetupPage = lazy(() =>
-  import('./pages/settings/IngressSetupPage').then((m) => ({
-    default: m.IngressSetupPage,
-  }))
-)
 const NodeDetailPage = lazy(() =>
   import('./pages/settings/NodesPage').then((m) => ({
     default: m.NodeDetailPage,
-  }))
-)
-const AiGateway = lazy(() =>
-  import('./pages/AiGateway').then((m) => ({
-    default: m.AiGatewayPage,
-  }))
-)
-const AiGatewayLimitsPage = lazy(() =>
-  import('./pages/AiGatewayLimitsPage').then((m) => ({
-    default: m.AiGatewayLimitsPage,
-  }))
-)
-const AiGatewayUsagePage = lazy(() =>
-  import('./pages/AiGatewayUsagePage').then((m) => ({
-    default: m.AiGatewayUsagePage,
-  }))
-)
-const AiGatewayModelsPage = lazy(() =>
-  import('./pages/AiGatewayModelsPage').then((m) => ({
-    default: m.AiGatewayModelsPage,
-  }))
-)
-const AiGatewayActivityPage = lazy(() =>
-  import('./pages/AiGatewayActivityPage').then((m) => ({
-    default: m.AiGatewayActivityPage,
-  }))
-)
-
-const AiChat = lazy(() =>
-  import('./pages/AiChat').then((m) => ({
-    default: m.AiChat,
-  }))
-)
-const SandboxSettingsPage = lazy(() =>
-  import('./pages/sandbox-settings/SandboxSettingsPage').then((m) => ({
-    default: m.SandboxSettingsPage,
-  }))
-)
-const AutofixCredentialsList = lazy(() =>
-  import('./pages/agent-sandbox/AgentSandboxProvidersList').then((m) => ({
-    default: m.AgentSandboxProvidersList,
-  }))
-)
-const AutofixCredentialDetail = lazy(() =>
-  import('./pages/agent-sandbox/AgentSandboxProviderDetail').then((m) => ({
-    default: m.AgentSandboxProviderDetail,
-  }))
-)
-const OtelPipelineStatusPage = lazy(() =>
-  import('./pages/settings/OtelPipelineStatusPage').then((m) => ({
-    default: m.OtelPipelineStatusPage,
   }))
 )
 const TraefikDiscoveryPage = lazy(() =>
@@ -611,24 +417,9 @@ function RoutedPage({ children }: { children: ReactNode }) {
 
 const FullAppRoutes = () => {
   const { routes: extraRoutes } = useConsoleExtensions()
-  // The assistant is a page like any other: same sidebar, header and
-  // banners. Only its content box differs: the conversation fills what is
-  // left exactly and scrolls inside itself, so the composer stays in view.
-  const { pathname } = useLocation()
-  const chatPage = pathname === ASSISTANT_URL
-  // A plugin's page fills the same box, edge to edge: see `fillsContentBox`.
-  const fillsBox = fillsContentBox(pathname)
-  // On a phone the keyboard must not push the header off screen.
-  useVisualViewportFit(chatPage)
   // A link to a setting lands on that setting, on every page.
   useScrollToLinkedSection()
 
-  // Lock the document to the viewport while the app shell is mounted. The shell
-  // is a fixed-height (`dvh`) layout whose content scrolls in inner containers,
-  // so the document itself must not scroll — otherwise dragging on the header
-  // (outside any inner scroller) rubber-bands / scrolls the whole page on
-  // mobile. Scoped to the shell so standalone pages (login, errors) keep normal
-  // full-page scrolling; restored on unmount.
   useEffect(() => {
     const body = document.body.style
     const html = document.documentElement.style
@@ -649,9 +440,7 @@ const FullAppRoutes = () => {
 
   return (
     <BreadcrumbProvider>
-      <AiAssistantProvider>
-        <AutofixOnboardingProvider>
-          <SidebarProvider>
+      <SidebarProvider>
             {/* Wrap sidebar with independent error boundary */}
             <ErrorBoundary
               fallback={(error, _errorInfo, resetError) => (
@@ -671,13 +460,7 @@ const FullAppRoutes = () => {
             >
               <AppSidebar />
             </ErrorBoundary>
-            <SidebarInset
-              className={
-                chatPage
-                  ? 'max-md:fixed max-md:inset-x-0 max-md:top-[var(--app-top,0px)] max-md:h-[var(--app-height,100dvh)]'
-                  : undefined
-              }
-            >
+            <SidebarInset>
               {/* App-wide disk-space banner — sits above the header inside the
               content column (to the right of the fixed sidebar, so it's never
               clipped by it), full content width, on every page. */}
@@ -740,23 +523,10 @@ const FullAppRoutes = () => {
                     iframe, say — lost its last rows off-screen. */}
                 <div
                   data-console-scroll
-                  className={
-                    fillsBox
-                      ? 'flex-1 min-h-0 overflow-hidden flex flex-col'
-                      : 'flex-1 min-h-0 overflow-y-auto py-2 px-0 sm:p-4'
-                  }
+                  className="flex-1 min-h-0 overflow-y-auto py-2 px-0 sm:p-4"
                 >
-                  {/* The chat (and a plugin's page) fills this box exactly, so a banner
-                      gets its own row and the page the rest: stacked in a
-                      plain block, the banner pushed the chat's input off the
-                      bottom of the screen. Elsewhere the wrapper is
-                      `contents`, leaving the scrolling pages as they were. */}
-                  <RouteQueryFailureBanner
-                    className={
-                      fillsBox ? 'shrink-0 px-2 pt-2 pb-0 sm:px-2' : undefined
-                    }
-                  />
-                  <div className={fillsBox ? 'min-h-0 flex-1' : 'contents'}>
+                  <RouteQueryFailureBanner />
+                  <div className="contents">
                     <RoutedPage>
                       <Routes>
                         {extraRoutes?.map((r) => (
@@ -800,104 +570,6 @@ const FullAppRoutes = () => {
                             <RedirectWithQuery to="/projects/new?source=drop" />
                           }
                         />
-                        <Route path="/revenue" element={<Revenue />} />
-                        <Route path="/status-pages" element={<StatusPages />} />
-                        <Route
-                          path="/status-pages/new"
-                          element={<NewStatusPagePage />}
-                        />
-                        <Route
-                          path="/status-pages/:statusPageId"
-                          element={<StatusPageDetailPage />}
-                        />
-                        <Route
-                          path="/access-services/new"
-                          element={<AccessServicePage />}
-                        />
-                        <Route
-                          path="/access-services/:serviceId/edit"
-                          element={<AccessServicePage />}
-                        />
-                        <Route
-                          path="/vault/vaults/:vaultId/bundles/new"
-                          element={<AccessBundlePage />}
-                        />
-                        <Route
-                          path="/vault/vaults/:vaultId/bundles/:bundleId/edit"
-                          element={<AccessBundlePage />}
-                        />
-                        <Route
-                          path="/vault/vaults/:vaultId/bundles/:bundleId/sessions/new"
-                          element={<AccessSessionCreatePage />}
-                        />
-                        <Route
-                          path="/vault/vaults/:vaultId/sessions/:sessionId"
-                          element={<AccessSessionDetailPage />}
-                        />
-                        <Route
-                          path="/vault/vaults/:vaultId/bundles/:bundleId"
-                          element={<AccessBundleDetailPage />}
-                        />
-                        <Route
-                          path="/projects/:projectId/access-services/new"
-                          element={<AccessServicePage />}
-                        />
-                        <Route
-                          path="/projects/:projectId/access-services/:serviceId/edit"
-                          element={<AccessServicePage />}
-                        />
-                        <Route
-                          path="/vault/projects/:projectId/vaults/:vaultId/bundles/new"
-                          element={<AccessBundlePage />}
-                        />
-                        <Route
-                          path="/vault/projects/:projectId/vaults/:vaultId/bundles/:bundleId/edit"
-                          element={<AccessBundlePage />}
-                        />
-                        <Route
-                          path="/vault/projects/:projectId/vaults/:vaultId/bundles/:bundleId/sessions/new"
-                          element={<AccessSessionCreatePage />}
-                        />
-                        <Route
-                          path="/vault/projects/:projectId/vaults/:vaultId/sessions/:sessionId"
-                          element={<AccessSessionDetailPage />}
-                        />
-                        <Route
-                          path="/vault/projects/:projectId/vaults/:vaultId/bundles/:bundleId"
-                          element={<AccessBundleDetailPage />}
-                        />
-                        <Route
-                          path="/vault/projects/:projectId/vaults/:vaultId"
-                          element={<VaultDetailPage />}
-                        />
-                        <Route path="/vault" element={<VaultPage />} />
-                        <Route
-                          path="/vault/vaults/:vaultId"
-                          element={<VaultDetailPage />}
-                        />
-                        <Route
-                          path="/vault/projects/:projectId"
-                          element={<VaultPage />}
-                        />
-                        <Route path="/sandboxes" element={<Sandboxes />} />
-                        <Route
-                          path="/workspaces"
-                          element={<RedirectWithQuery to="/sandboxes" />}
-                        />
-                        <Route
-                          path="/workspaces/:workspaceId"
-                          element={<WorkspaceDetail />}
-                        />
-                        {/* One route for every tab, so switching tabs keeps
-                            the page (and each tab's unsaved edits) mounted. */}
-                        <Route
-                          path="/sandboxes/settings/*"
-                          element={<SandboxSettingsPage />}
-                        />
-                        <Route
-                          path="/sandboxes/:sandboxId"
-                          element={<SandboxDetail />}
-                        />
                         <Route path="/monitoring/server" element={<Server />} />
                         <Route path="/monitoring" element={<Monitoring />}>
                           <Route
@@ -931,20 +603,6 @@ const FullAppRoutes = () => {
                           element={
                             <RedirectWithQuery to="/monitoring/alarms" />
                           }
-                        />
-                        {/* Observe section */}
-                        <Route
-                          path="/analytics"
-                          element={<GlobalAnalytics />}
-                        />
-                        <Route path="/traces" element={<GlobalTraces />} />
-                        <Route path="/logs" element={<GlobalLogs />} />
-                        <Route path="/errors" element={<GlobalErrors />} />
-
-                        {/* ADR-027 Phase 2: global cross-project unified trace waterfall */}
-                        <Route
-                          path="/traces/global/:traceId"
-                          element={<CrossProjectTraceDetail />}
                         />
                         <Route path="/proxy" element={<ProxyMetrics />} />
                         <Route path="/proxy-logs" element={<ProxyLogs />} />
@@ -1076,16 +734,7 @@ const FullAppRoutes = () => {
                             path="metrics-monitoring"
                             element={<MetricsMonitoringPage />}
                           />
-                          <Route path="cloud" element={<CloudSettingsPage />} />
-                          <Route
-                            path="telemetry"
-                            element={<TelemetrySettingsPage />}
-                          />
                           <Route path="nodes" element={<NodesPage />} />
-                          <Route
-                            path="nodes/ingress"
-                            element={<IngressSetupPage />}
-                          />
                           <Route
                             path="nodes/:nodeId"
                             element={<NodeDetailPage />}
@@ -1094,30 +743,11 @@ const FullAppRoutes = () => {
                             path="nodes/:nodeId/:section"
                             element={<NodeDetailPage />}
                           />
-                          <Route path="plugins" element={<PluginsPage />} />
-                          <Route
-                            path="plugins/new"
-                            element={<AddPluginPage />}
-                          />
-                          <Route
-                            path="plugins/install"
-                            element={
-                              <Navigate to="/settings/plugins" replace />
-                            }
-                          />
-                          <Route
-                            path="otel-pipeline"
-                            element={<OtelPipelineStatusPage />}
-                          />
                           <Route
                             path="traefik-discovery"
                             element={<TraefikDiscoveryPage />}
                           />
                           <Route path="dns" element={<DnsPage />} />
-                          <Route
-                            path="network-policy"
-                            element={<NetworkPolicyPage />}
-                          />
                           <Route
                             path="mcp-server"
                             element={<McpServerPage />}
@@ -1126,10 +756,6 @@ const FullAppRoutes = () => {
                         {/* Top-level resources surfaced in the main sidebar */}
                         <Route path="/domains" element={<Domains />} />
                         <Route path="/domains/add" element={<AddDomain />} />
-                        <Route
-                          path="/domains/tunnel/:hostname"
-                          element={<TunnelDomainDetail />}
-                        />
                         <Route path="/domains/:id" element={<DomainDetail />} />
                         <Route
                           path="/certificates"
@@ -1184,94 +810,6 @@ const FullAppRoutes = () => {
                           path="/storage/:id/members/add"
                           element={<AddClusterMember />}
                         />
-                        <Route path="/email" element={<Email />} />
-                        <Route
-                          path="/email/domains/new"
-                          element={<EmailDomainNew />}
-                        />
-                        <Route
-                          path="/email/domains/:id"
-                          element={<EmailDomainDetail />}
-                        />
-                        <Route
-                          path="/email/providers/new"
-                          element={<AddEmailProvider />}
-                        />
-                        <Route
-                          path="/email/providers/:id"
-                          element={<EmailProviderDetail />}
-                        />
-                        <Route path="/email/:id" element={<EmailDetail />} />
-                        <Route path="/ai-gateway" element={<AiGateway />} />
-                        <Route
-                          path="/ai-gateway/usage"
-                          element={<AiGatewayUsagePage />}
-                        />
-                        <Route
-                          path="/ai-gateway/limits"
-                          element={<AiGatewayLimitsPage />}
-                        />
-                        <Route
-                          path="/ai-gateway/models"
-                          element={<AiGatewayModelsPage />}
-                        />
-                        <Route
-                          path="/ai-gateway/activity"
-                          element={<AiGatewayActivityPage />}
-                        />
-                        {/* Retired AI surfaces: harnesses, the harness
-                            workspace, workflows, skills, MCP servers and the
-                            gateway setup page. Old links land on the page that
-                            replaced them instead of a 404. */}
-                        <Route
-                          path="/ai-gateway/setup"
-                          element={<RedirectWithQuery to="/ai-gateway" />}
-                        />
-                        <Route path="/chat" element={<AiChat />} />
-                        {/* The AI workspace page was retired; old links
-                            land on the workspace they named. */}
-                        <Route
-                          path="/ai-first"
-                          element={<RetiredAiWorkspaceRedirect />}
-                        />
-                        <Route
-                          path="/ai-workflows"
-                          element={<RedirectWithQuery to="/chat" />}
-                        />
-                        {/* Autofix's agent credentials. Not in navigation;
-                            autofix's setup steps link here. */}
-                        <Route
-                          path="/agent-sandbox/providers"
-                          element={<AutofixCredentialsList />}
-                        />
-                        <Route
-                          path="/agent-sandbox/providers/:id"
-                          element={<AutofixCredentialDetail />}
-                        />
-                        <Route
-                          path="/agent-sandbox/sandbox"
-                          element={
-                            <RedirectWithQuery to="/sandboxes/settings" />
-                          }
-                        />
-                        <Route
-                          path="/agent-sandbox/preview"
-                          element={
-                            <RedirectWithQuery to="/sandboxes/settings/preview" />
-                          }
-                        />
-                        <Route
-                          path="/agent-sandbox/*"
-                          element={<RedirectWithQuery to="/ai-gateway" />}
-                        />
-                        <Route
-                          path="/skills/*"
-                          element={<RedirectWithQuery to="/chat" />}
-                        />
-                        <Route
-                          path="/mcp-servers/*"
-                          element={<RedirectWithQuery to="/chat" />}
-                        />
                         <Route path="/git-providers" element={<GitSources />} />
                         <Route
                           path="/git-providers/add"
@@ -1304,27 +842,6 @@ const FullAppRoutes = () => {
                         <Route
                           path="/dns-providers/:id"
                           element={<DnsProviderDetail />}
-                        />
-                        <Route path="/workflows" element={<AllWorkflows />} />
-                        <Route
-                          path="/workflows/:projectId/:environmentId"
-                          element={<WorkflowDetail />}
-                        />
-                        <Route
-                          path="/workflows/:projectId/keys"
-                          element={<ProjectWorkflowKeys />}
-                        />
-                        <Route
-                          path="/workflows/:projectId/:environmentId/settings"
-                          element={<WorkflowSettings />}
-                        />
-                        <Route
-                          path="/workflows/:projectId/:environmentId/grants"
-                          element={<WorkflowGrants />}
-                        />
-                        <Route
-                          path="/workflows/:projectId/:environmentId/runs/:runId"
-                          element={<WorkflowRunDetail />}
                         />
                         <Route path="/backups" element={<Backups />} />
                         <Route
@@ -1361,30 +878,6 @@ const FullAppRoutes = () => {
                           element={<RedirectWithQuery to="/domains" />}
                         />
                         <Route
-                          path="/settings/email/*"
-                          element={<RedirectWithQuery to="/email" />}
-                        />
-                        <Route
-                          path="/settings/ai-gateway/*"
-                          element={<RedirectWithQuery to="/ai-gateway" />}
-                        />
-                        <Route
-                          path="/settings/ai-providers"
-                          element={<RedirectWithQuery to="/ai-gateway" />}
-                        />
-                        <Route
-                          path="/settings/agent-sandbox/*"
-                          element={<RedirectWithQuery to="/ai-gateway" />}
-                        />
-                        <Route
-                          path="/settings/skills/*"
-                          element={<RedirectWithQuery to="/skills" />}
-                        />
-                        <Route
-                          path="/settings/mcp-servers/*"
-                          element={<RedirectWithQuery to="/mcp-servers" />}
-                        />
-                        <Route
                           path="/settings/git-providers/*"
                           element={<RedirectWithQuery to="/git-providers" />}
                         />
@@ -1415,11 +908,6 @@ const FullAppRoutes = () => {
                           path="/ip/:ip"
                           element={<IpGeolocationDetail />}
                         />
-                        {/* External plugin routes */}
-                        <Route
-                          path={PLUGIN_PAGE_ROUTE}
-                          element={<PluginPage />}
-                        />
                         <Route path="*" element={<NotFound />} />
                       </Routes>
                     </RoutedPage>
@@ -1427,17 +915,8 @@ const FullAppRoutes = () => {
                 </div>
               </ErrorBoundary>
             </SidebarInset>
-            {/* Persistent AI assistant dock (ADR-023): a flex sibling so it pushes
-            the layout rather than covering it — stays open and streaming while
-            the user navigates the console. */}
-            <AiAssistantDock />
             <CommandPalette />
-            {/* Shared AI-autofix setup dialog — mounted once so any surface can
-            open it via `useAutofixOnboarding()` instead of hiding autofix. */}
-            <AutofixOnboardingDialog />
           </SidebarProvider>
-        </AutofixOnboardingProvider>
-      </AiAssistantProvider>
     </BreadcrumbProvider>
   )
 }
@@ -1445,9 +924,7 @@ const FullAppRoutes = () => {
 const AuthenticatedRoutes = () => {
   return (
     <PlatformAccessProvider>
-      <PluginsProvider>
-        <FullAppRoutes />
-      </PluginsProvider>
+      <FullAppRoutes />
     </PlatformAccessProvider>
   )
 }
@@ -1473,12 +950,6 @@ const AppContent = () => {
                 <Route
                   path="/auth/change-password"
                   element={<RequiredPasswordChange />}
-                />
-
-                {/* Protected routes - layout determined by demo mode */}
-                <Route
-                  path="/sandbox-preview"
-                  element={<SandboxPreviewAccess />}
                 />
                 <Route
                   path="/*"

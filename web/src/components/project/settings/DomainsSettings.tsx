@@ -11,9 +11,6 @@ import {
   deleteCustomDomainMutation,
   listCustomDomainsForProjectOptions,
   listCustomDomainsForProjectQueryKey,
-  getEnvironmentReachabilityQueryKey,
-  listIngressHostnamesQueryKey,
-  listReachabilityRunsQueryKey,
 } from '@/api/client/@tanstack/react-query.gen'
 import { ConfirmDeleteDialog } from '@/components/ui/confirm-delete-dialog'
 import { Button } from '@/components/ui/button'
@@ -24,14 +21,12 @@ import {
   CollapsibleTrigger,
 } from '@/components/ui/collapsible'
 import { RefreshButton } from '@/components/ui/refresh-button'
-import { queryKeyPrefix } from '@/lib/refresh'
 import { Skeleton } from '@/components/ui/skeleton'
 import { DomainDeliveryBindings } from '@/components/domains/DomainDeliveryBindings'
 import { DomainDeliverySetup } from '@/components/domains/DomainDeliverySetup'
 import { ProjectDeliverySettings } from '@/components/domains/ProjectDeliverySettings'
 import { deliveryError } from '@/components/domains/delivery-errors'
 import { CustomDomainRow } from '@/components/domains/CustomDomainParts'
-import { HostnameTunnelMenu } from '@/components/domains/TunnelHostnames'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -42,11 +37,10 @@ import {
 import { EmptyState } from '@/components/ui/empty-state'
 import { KbdBadge } from '@/components/ui/kbd-badge'
 import { useKeyboardShortcut } from '@/hooks/useKeyboardShortcut'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { ChevronDown, EllipsisVertical, Globe } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { EnvironmentReachabilityList } from '@/components/reachability/EnvironmentReachabilityList'
 import { AddDomainDialog } from './AddDomainDialog'
 import { EditDomainDialog } from './EditDomainDialog'
 
@@ -99,20 +93,8 @@ export function DomainsSettings({ project }: DomainsSettingsProps) {
     }),
   })
 
-  const queryClient = useQueryClient()
-  // A domain change moves addresses between environments: the reachability
-  // the list shows them by is refreshed with the domains, for this project.
   const refreshDomains = () => {
-    refetchCustomDomains()
-    for (const queryKey of [
-      queryKeyPrefix(getEnvironmentReachabilityQueryKey, {
-        path: { project_id: project.id },
-      }),
-      queryKeyPrefix(listReachabilityRunsQueryKey, {
-        path: { project_id: project.id },
-      }),
-    ])
-      void queryClient.invalidateQueries({ queryKey })
+    void refetchCustomDomains()
   }
 
   const deleteDomain = useMutation({
@@ -146,8 +128,6 @@ export function DomainsSettings({ project }: DomainsSettingsProps) {
     })
   }
   const domains = customDomains?.domains ?? []
-  const servedByTemps =
-    project.hosting !== 'external' && project.source_type !== 'external'
   const domainMenu = (domain: CustomDomainResponse) => (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -176,7 +156,6 @@ export function DomainsSettings({ project }: DomainsSettingsProps) {
         >
           Configure delivery
         </DropdownMenuItem>
-        <HostnameTunnelMenu hostname={domain.domain} />
         <DropdownMenuSeparator />
         <DropdownMenuItem
           className="text-destructive"
@@ -199,9 +178,6 @@ export function DomainsSettings({ project }: DomainsSettingsProps) {
                 listCustomDomainsForProjectQueryKey({
                   path: { project_id: project.id },
                 }),
-                queryKeyPrefix(listIngressHostnamesQueryKey),
-                queryKeyPrefix(getEnvironmentReachabilityQueryKey),
-                queryKeyPrefix(listReachabilityRunsQueryKey),
                 // The managed-delivery rows under DNS and CDN, not its form.
                 ['delivery-bindings', project.id],
               ]}
@@ -224,21 +200,9 @@ export function DomainsSettings({ project }: DomainsSettingsProps) {
           </AlertDescription>
         </Alert>
       )}
-      {servedByTemps ? (
-        // Each custom domain appears once, on the address it is, in its
-        // environment's list.
-        <EnvironmentReachabilityList
-          projectId={project.id}
-          projectSlug={project.slug}
-          domains={customDomains ? domains : undefined}
-          domainsPending={isPending}
-          domainMenu={domainMenu}
-        />
-      ) : isPending ? (
+      {isPending ? (
         <Skeleton className="h-24 w-full" />
       ) : domains.length > 0 ? (
-        // An app hosted elsewhere is never served by Temps' ingress, so its
-        // domains have no reachability to show.
         <ul className="divide-y rounded-lg border">
           {domains.map((domain) => (
             <CustomDomainRow

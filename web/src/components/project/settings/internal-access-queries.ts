@@ -2,20 +2,16 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 /**
- * The queries behind the internal access lists (ADR 101, ADR 105): each
- * grants lookup asks for every grant of a kind on one project in a single
- * request, and says whether its answer can decide the rows.
+ * The queries behind the internal access lists (ADR 101): each grants lookup
+ * asks for every project grant on one project in a single request, and says
+ * whether its answer can decide the rows.
  */
-import {
-  listInternalAccessGrantsOptions,
-  listInternalAccessSandboxGrantsOptions,
-  listSandboxesOptions,
-} from '@/api/client/@tanstack/react-query.gen'
-import type { InternalAccessSandboxGrantListResponse } from '@/api/client/types.gen'
+import { queryOptions } from '@tanstack/react-query'
+import { client } from '@/api/client/client.gen'
 import {
   GRANT_LOOKUP_PAGE_SIZE,
-  SANDBOX_LOOKUP_LIMIT,
   grantsLookupComplete,
+  type InternalAccessGrantListResponse,
 } from './internal-access'
 
 /** Where a grants lookup stands for the Allow buttons. */
@@ -30,12 +26,35 @@ export function projectGrantsOptions(
   projectId: number,
   environmentId?: number
 ) {
-  return listInternalAccessGrantsOptions({
-    path: { project_id: projectId },
-    query: {
-      environment_id: environmentId,
-      page: 1,
-      page_size: GRANT_LOOKUP_PAGE_SIZE,
+  return queryOptions<InternalAccessGrantListResponse>({
+    queryKey: [
+      {
+        _id: 'listInternalAccessGrants',
+        path: { project_id: projectId },
+        query: {
+          environment_id: environmentId,
+          page: 1,
+          page_size: GRANT_LOOKUP_PAGE_SIZE,
+        },
+      },
+    ] as const,
+    queryFn: async ({ signal }) => {
+      const { data } = await client.get<
+        InternalAccessGrantListResponse,
+        unknown,
+        true
+      >({
+        url: '/projects/{project_id}/internal-access',
+        path: { project_id: projectId },
+        query: {
+          environment_id: environmentId,
+          page: 1,
+          page_size: GRANT_LOOKUP_PAGE_SIZE,
+        },
+        signal,
+        throwOnError: true,
+      })
+      return data
     },
   })
 }
@@ -44,47 +63,11 @@ export function projectGrantsOptions(
 export function isProjectGrantsQuery(projectId: number) {
   return (query: { queryKey: readonly unknown[] }) => {
     const key = query.queryKey[0] as
-      { _id?: string; path?: { project_id?: number } } | undefined
+      | { _id?: string; path?: { project_id?: number } }
+      | undefined
     return (
       key?._id === 'listInternalAccessGrants' &&
       key.path?.project_id === projectId
-    )
-  }
-}
-
-export function sandboxGrantsOptions(
-  projectId: number,
-  environmentId?: number
-) {
-  return listInternalAccessSandboxGrantsOptions({
-    path: { project_id: projectId },
-    query: {
-      environment_id: environmentId,
-      page: 1,
-      page_size: GRANT_LOOKUP_PAGE_SIZE,
-    },
-  })
-}
-
-/** The user's sandboxes, as many as one request returns. */
-export function userSandboxesOptions() {
-  return listSandboxesOptions({
-    query: { page: 1, page_size: SANDBOX_LOOKUP_LIMIT },
-  })
-}
-
-/**
- * Every listing a sandbox grant on `projectId` changes: the project's sandbox
- * grants, and any sandbox's internal addresses.
- */
-export function isSandboxGrantsQuery(projectId: number) {
-  return (query: { queryKey: readonly unknown[] }) => {
-    const key = query.queryKey[0] as
-      { _id?: string; path?: { project_id?: number } } | undefined
-    return (
-      (key?._id === 'listInternalAccessSandboxGrants' &&
-        key.path?.project_id === projectId) ||
-      key?._id === 'listSandboxInternalAddresses'
     )
   }
 }
@@ -107,33 +90,6 @@ export function lookupOf(query: {
   }
   if (query.data === undefined) return { state: 'pending' }
   return grantsLookupComplete(query.data)
-    ? { state: 'ready' }
-    : { state: 'incomplete' }
-}
-
-/** Where the lookups for the projects on screen stand, together. */
-export function combinedLookup(
-  lookups: {
-    data?: InternalAccessSandboxGrantListResponse
-    isError: boolean
-    error: unknown
-    isFetching: boolean
-    refetch: () => unknown
-  }[]
-): GrantsLookup {
-  const failed = lookups.filter((lookup) => lookup.isError)
-  if (failed.length > 0) {
-    return {
-      state: 'failed',
-      error: failed[0].error,
-      retry: () => failed.forEach((lookup) => void lookup.refetch()),
-      retrying: failed.some((lookup) => lookup.isFetching),
-    }
-  }
-  if (lookups.some((lookup) => lookup.data === undefined)) {
-    return { state: 'pending' }
-  }
-  return lookups.every((lookup) => grantsLookupComplete(lookup.data))
     ? { state: 'ready' }
     : { state: 'incomplete' }
 }

@@ -5,105 +5,11 @@ import type {
   AcmeOrderResponse,
   DnsProviderResponse,
   DomainResponse,
-  EmailDomainResponse,
-  EmailProviderResponse,
   ListRenewalAttemptsResponse,
 } from '../../src/api/client'
 import { expect, test } from '../fixtures'
 
 const timestamp = '2026-01-01T00:00:00Z'
-
-for (const failedEndpoint of ['email-providers', 'email-domains'] as const) {
-  test(`Retry email data recovers from a failed ${failedEndpoint} request`, async ({
-    page,
-    consoleErrors,
-    httpFailures,
-  }) => {
-    const provider: EmailProviderResponse = {
-      id: 41,
-      name: 'Configured email',
-      provider_type: 'smtp',
-      credentials: {},
-      region: 'local',
-      is_active: true,
-      created_at: timestamp,
-      updated_at: timestamp,
-    }
-    const domain: EmailDomainResponse = {
-      id: 42,
-      provider_id: provider.id,
-      domain: 'mail.example.test',
-      status: 'verified',
-      created_at: timestamp,
-      updated_at: timestamp,
-    }
-    const requests = { 'email-providers': 0, 'email-domains': 0 }
-    let recover = false
-    for (const endpoint of ['email-providers', 'email-domains'] as const) {
-      await page.route(
-        new RegExp(`/api/${endpoint}(?:\\?.*)?$`),
-        async (route) => {
-          requests[endpoint] += 1
-          // Keep automatic query retries failed until the user presses Retry.
-          if (endpoint === failedEndpoint && !recover) {
-            await route.fulfill({
-              status: 503,
-              json: {
-                title: 'Service Unavailable',
-                detail: 'Temporary lookup failure',
-              },
-            })
-            return
-          }
-          await route.fulfill({
-            json: endpoint === 'email-providers' ? [provider] : [domain],
-          })
-        }
-      )
-    }
-
-    await page.goto('/email?tab=domains')
-    await expect(
-      page.getByRole('heading', { name: 'Email', exact: true })
-    ).toBeVisible({ timeout: 60_000 })
-    const retry = page.getByRole('button', {
-      name: 'Retry email data',
-      exact: true,
-    })
-    await expect(
-      page.getByText('Email data unavailable', { exact: true })
-    ).toBeVisible({ timeout: 30_000 })
-    await expect(retry).toBeEnabled()
-    await expect(page.getByText(domain.domain, { exact: true })).toHaveCount(0)
-    const beforeRetry = { ...requests }
-    expect(beforeRetry[failedEndpoint]).toBeGreaterThan(0)
-
-    recover = true
-    await retry.click()
-
-    await expect(page.getByText(domain.domain, { exact: true })).toBeVisible()
-    await expect(page.getByText('smtp', { exact: true })).toBeVisible()
-    await expect(
-      page.getByText('Email data unavailable', { exact: true })
-    ).toHaveCount(0)
-    await expect(retry).toHaveCount(0)
-    // The shared button must refetch both lookups, including the healthy one.
-    await expect
-      .poll(() => requests['email-providers'])
-      .toBeGreaterThan(beforeRetry['email-providers'])
-    await expect
-      .poll(() => requests['email-domains'])
-      .toBeGreaterThan(beforeRetry['email-domains'])
-    expect(
-      httpFailures.filter(
-        (failure) =>
-          !failure.startsWith('503 ') ||
-          !failure.includes(`/api/${failedEndpoint}`)
-      )
-    ).toEqual([])
-    expect(consoleErrors).toEqual([])
-  })
-}
 
 test('Retry DNS providers restores the configured provider and clears the lookup error', async ({
   page,

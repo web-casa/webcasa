@@ -62,7 +62,7 @@ export function Welcome() {
   useEffect(() => {
     setBreadcrumbs([{ label: 'Welcome' }])
   }, [setBreadcrumbs])
-  usePageTitle('Welcome to Temps')
+  usePageTitle('Welcome to Web.Casa')
 
   const requested = searchParams.get('step')
   const step: StepKey = isStep(requested)
@@ -88,7 +88,7 @@ export function Welcome() {
     <PageContainer width="form">
       <Wizard
         fullWidth
-        title="Welcome to Temps"
+        title="Welcome to Web.Casa"
         currentStep={step}
         steps={STEPS.map((s) => ({ id: s.key, label: s.title }))}
         headerActions={

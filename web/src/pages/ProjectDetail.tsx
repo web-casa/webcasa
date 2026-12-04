@@ -4,25 +4,16 @@
 import { useServiceGroup } from '@/components/project-groups/ServiceGroupControl'
 import { groupHref, TERMS } from '@/lib/terminology'
 import { RedirectWithQuery } from '@/components/routing/RedirectWithQuery'
-import { resolveEnvironmentParam } from '@/lib/reachability-page'
 import {
   getLastDeploymentOptions,
   getEnvironmentVariablesOptions,
-  getEnvironmentsOptions,
   getProjectBySlugOptions,
   updateProjectSettingsMutation,
   deployFromImageMutation,
   triggerProjectPipelineMutation,
 } from '@/api/client/@tanstack/react-query.gen'
-import {
-  MonitoringProjectOverview,
-  MonitoringProjectHeader,
-} from '@/components/project/MonitoringProjectOverview'
-import { AddProjectHosting } from '@/components/project/AddProjectHosting'
 import { GeneralSettings } from '@/components/project/settings/GeneralSettings'
-import { TelemetrySettings } from '@/components/project/settings/TelemetrySettings'
 import NotFound from '@/components/global/NotFound'
-import { ProjectAnalytics } from '@/components/project/ProjectAnalytics'
 import { RedeploymentModal } from '@/components/deployments/RedeploymentModal'
 import {
   ProjectDeployContext,
@@ -41,9 +32,7 @@ import {
   ProjectEnvironmentsPage,
   ProjectOverviewPage,
 } from '@/components/project-frame/ProjectPages'
-import { ProjectRevenue } from '@/components/project/ProjectRevenue'
 import { ProjectRuntime } from '@/components/project/ProjectRuntime'
-import { ProjectServices } from '@/components/project/ProjectServices'
 import { ProjectSettings } from '@/components/project/ProjectSettings'
 import { EnvironmentVariablePage } from '@/components/project/settings/EnvironmentVariablePage'
 import { EnvironmentVariablesSettings } from '@/components/project/settings/EnvironmentVariablesSettings'
@@ -55,39 +44,14 @@ import {
 } from '@/components/project/LegacyProjectRouteRedirect'
 import { ProjectPageNotFound } from '@/components/project/ProjectPageNotFound'
 import { serviceTemplateDeployOverrides } from '@/lib/template-runtime-defaults'
-import { ProjectSpeedInsights } from '@/components/project/ProjectSpeedInsights'
 import { ProjectStorage } from '@/components/project/ProjectStorage'
-import CronMonitors from './CronMonitors'
-import { EnvironmentWorkflows } from './workflows/EnvironmentWorkflows'
-import { CronJobs, MovedToCheckIns } from './CronJobs'
-import ProjectFeedback from './ProjectFeedback'
-import TelemetryReleases from './TelemetryReleases'
-import ClientOutcomes from './ClientOutcomes'
-import { SourceMapArtifacts, SourceMapCredentials } from './SourceMapArtifacts'
-import { InboundFilters } from '@/components/error-tracking/InboundFilters'
-import { ErrorAttachmentsSettings } from '@/components/error-tracking/ErrorAttachmentsSettings'
-import { OwnershipRulesSettings } from '@/components/error-tracking/OwnershipRulesSettings'
-import { ProjectMonitors } from '@/components/project/ProjectMonitors'
-import {
-  LegacyStatusPageRedirect,
-  LegacyStatusPagesRedirect,
-} from '@/components/project/status-pages/ProjectStatusPages'
-import { MonitorDetail } from '@/components/project/MonitorDetail'
-import { ErrorTracking } from '@/components/projects/ErrorTracking'
-import { ErrorTrackingSetup } from '@/components/project/setup/ErrorTrackingSetup'
-import { ReachabilityPage } from './ReachabilityPage'
+import { CronJobs } from './CronJobs'
 import { Confetti } from '@/components/ui/confetti'
 import { Skeleton } from '@/components/ui/skeleton'
-import { SecurityOverview } from './security/SecurityOverview'
-import { ScanDetail } from './security/ScanDetail'
-import { VulnerabilityDetailPage } from './security/VulnerabilityDetailPage'
 
-import { AlertRulesManagement } from '@/components/monitoring/AlertRulesManagement'
-import { AlertRuleForm } from '@/pages/AlertRuleForm'
 import { ErrorAlert } from '@/components/utils/ErrorAlert'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { usePageTitle } from '@/hooks/usePageTitle'
-import { ReachabilityWarningBanner } from '@/components/reachability/ReachabilityWarningBanner'
 import { selectLastDeployment } from '@/lib/empty-state-selectors'
 import { legacyDatabasesRedirectPath } from '@/lib/project-detail-routes'
 import { projectLoadState } from '@/lib/project-load-state'
@@ -101,20 +65,8 @@ import {
   projectDeploysImage,
   uploadDeployPath,
 } from '@/lib/project-deploy-action'
-import { useAssistantProject } from '@/components/ai/AiAssistantContext'
 import { DeploymentDetails } from '@/pages/DeploymentDetails'
-import { ErrorEventDetail } from './ErrorEventDetail'
-import { ErrorGroupDetail } from './ErrorGroupDetail'
-import Observe from './Observe'
 import RequestLogs from './RequestLogs'
-import ProjectAiCrawlers from './ProjectAiCrawlers'
-import Traces from './Traces'
-import LogsList from './LogsList'
-import Metrics from './Metrics'
-import { ProjectTour } from '@/components/project/ProjectTour'
-import { ProjectAgentActivity } from './AiGateway'
-import { ErrorGroupAutofixRedirect } from '@/components/autofix/ErrorGroupAutofixRedirect'
-import { AutopilotRunDetail } from '@/components/agents/AutopilotRunDetail'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -133,7 +85,6 @@ import { toast } from 'sonner'
 
 export function ProjectDetail() {
   const { slug } = useParams()
-  const showOverviewWarning = Boolean(useMatch('/projects/:slug/project'))
   const navigate = useNavigate()
   const { setBreadcrumbs } = useBreadcrumbs()
   const variableRoute = useMatch('/projects/:slug/environment-variables/*')
@@ -190,30 +141,6 @@ export function ProjectDetail() {
         ? 'Variable unavailable'
         : 'Variable not found')
   const isVariableRoute = !!variableRoute
-  // ADR 069: Projects → project → Environments → <environment> → Make it
-  // reachable.
-  const reachabilityRoute = useMatch(
-    '/projects/:slug/environments/:environment/reachability'
-  )
-  const reachabilityEnvironmentParam =
-    reachabilityRoute?.params.environment ?? null
-  const breadcrumbEnvironments = useQuery({
-    ...getEnvironmentsOptions({ path: { project_id: project?.id || 0 } }),
-    enabled: !!project?.id && reachabilityEnvironmentParam !== null,
-  })
-  const reachabilityEnvironment = reachabilityEnvironmentParam
-    ? resolveEnvironmentParam(
-        reachabilityEnvironmentParam,
-        breadcrumbEnvironments.data ?? []
-      )
-    : undefined
-  const reachabilityEnvironmentLabel =
-    reachabilityEnvironment?.name ??
-    (breadcrumbEnvironments.isFetching
-      ? 'Loading environment…'
-      : breadcrumbEnvironments.isError
-        ? 'Environment unavailable'
-        : 'Environment not found')
 
   const { data: lastDeploymentOrNull } = useQuery({
     ...getLastDeploymentOptions({
@@ -275,11 +202,6 @@ export function ProjectDetail() {
     ...deployFromImageMutation(),
     meta: { errorTitle: 'Failed to deploy image' },
   })
-
-  // Register the current project so the assistant's "new chat" defaults to it.
-  useAssistantProject(
-    project ? { id: project.id, slug: project.slug, name: project.name } : null
-  )
 
   const handleDisableAttackMode = () => {
     if (!project) return
@@ -363,23 +285,8 @@ export function ProjectDetail() {
               : []),
           ]
         : []),
-      ...(reachabilityEnvironmentParam !== null
-        ? [
-            { label: 'Environments', href: `${projectPath}/environments` },
-            {
-              label: reachabilityEnvironmentLabel,
-              href: reachabilityEnvironment
-                ? `${projectPath}/environments?environment=${reachabilityEnvironment.id}`
-                : `${projectPath}/environments`,
-            },
-            { label: 'Make it reachable' },
-          ]
-        : []),
     ])
   }, [
-    reachabilityEnvironmentParam,
-    reachabilityEnvironmentLabel,
-    reachabilityEnvironment,
     setBreadcrumbs,
     project?.slug,
     serviceGroup,
@@ -514,7 +421,6 @@ export function ProjectDetail() {
     return (
       <ProjectFrame project={project}>
         <div className="flex h-full min-w-0 flex-col overflow-hidden">
-          <MonitoringProjectHeader project={project} />
           <div
             data-console-scroll
             className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden"
@@ -523,17 +429,6 @@ export function ProjectDetail() {
               <ProjectSectionChrome project={project}>
                 <Routes>
                   <Route index element={<RedirectWithQuery to="project" />} />
-                  {['project', 'integrations', 'setup'].map((path) => (
-                    <Route
-                      key={path}
-                      path={path}
-                      element={<MonitoringProjectOverview project={project} />}
-                    />
-                  ))}
-                  <Route
-                    path="hosting"
-                    element={<AddProjectHosting project={project} />}
-                  />
                   {[
                     'connect-repository',
                     'connect-repository/connections/:connectionId',
@@ -550,148 +445,7 @@ export function ProjectDetail() {
                       }
                     />
                   ))}
-                  <Route
-                    path="analytics/*"
-                    element={
-                      <ProjectAnalytics key={project.id} project={project} />
-                    }
-                  />
-                  <Route
-                    path="speed"
-                    element={<ProjectSpeedInsights project={project} />}
-                  />
-                  <Route
-                    path="revenue"
-                    element={<ProjectRevenue project={project} />}
-                  />
-                  <Route
-                    path="errors"
-                    element={<ErrorTracking project={project} />}
-                  />
-                  <Route
-                    path="errors/setup"
-                    element={<ErrorTrackingSetup project={project} />}
-                  />
-                  <Route
-                    path="errors/alert-rules"
-                    element={<AlertRulesManagement projectId={project.id} />}
-                  />
-                  <Route
-                    path="errors/alert-rules/new"
-                    element={
-                      <AlertRuleForm
-                        projectId={project.id}
-                        projectName={project.name}
-                      />
-                    }
-                  />
-                  <Route
-                    path="errors/alert-rules/:ruleId/edit"
-                    element={
-                      <AlertRuleForm
-                        projectId={project.id}
-                        projectName={project.name}
-                      />
-                    }
-                  />
-                  <Route
-                    path="errors/source-maps"
-                    element={<SourceMapArtifacts project={project} />}
-                  />
-                  <Route
-                    path="errors/source-maps/credentials"
-                    element={<SourceMapCredentials project={project} />}
-                  />
-                  <Route
-                    path="errors/inbound-filters"
-                    element={<InboundFilters projectId={project.id} />}
-                  />
-                  <Route
-                    path="errors/attachments"
-                    element={
-                      <ErrorAttachmentsSettings projectId={project.id} />
-                    }
-                  />
-                  <Route
-                    path="errors/ownership"
-                    element={<OwnershipRulesSettings projectId={project.id} />}
-                  />
-                  <Route
-                    path="errors/:errorGroupId"
-                    element={<ErrorGroupDetail project={project} />}
-                  />
-                  <Route
-                    path="errors/:errorGroupId/event/:eventId"
-                    element={<ErrorEventDetail project={project} />}
-                  />
-                  <Route
-                    path="traces/*"
-                    element={<Traces project={project} />}
-                  />
-                  <Route
-                    path="client-outcomes"
-                    element={<ClientOutcomes project={project} />}
-                  />
-                  <Route
-                    path="releases"
-                    element={<TelemetryReleases project={project} />}
-                  />
-                  <Route
-                    path="ai-gateway"
-                    element={
-                      <ProjectAgentActivity
-                        projectId={project.id}
-                        projectSlug={project.slug}
-                      />
-                    }
-                  />
-                  <Route
-                    path="telemetry-logs"
-                    element={<LogsList project={project} />}
-                  />
-                  <Route
-                    path="metrics/*"
-                    element={<Metrics project={project} />}
-                  />
-                  <Route
-                    path="errors/feedback/*"
-                    element={<ProjectFeedback project={project} />}
-                  />
-                  {/* An external service runs no jobs of its own, so there
-                      is no Cron jobs page; its old monitor links (under
-                      cron-jobs/) moved to Check-ins. */}
-                  <Route
-                    path="cron-jobs/:monitorId/*"
-                    element={<MovedToCheckIns project={project} />}
-                  />
-                  <Route
-                    path="check-ins/*"
-                    element={<CronMonitors project={project} />}
-                  />
-                  <Route
-                    path="monitors"
-                    element={<ProjectMonitors project={project} />}
-                  />
-                  <Route
-                    path="monitors/:monitorId"
-                    element={<MonitorDetail project={project} />}
-                  />
-                  <Route
-                    path="status-pages"
-                    element={<LegacyStatusPagesRedirect />}
-                  />
-                  <Route
-                    path="status-pages/:statusPageId"
-                    element={<LegacyStatusPageRedirect />}
-                  />
-                  <Route
-                    path="settings/telemetry"
-                    element={<TelemetrySettings project={project} />}
-                  />
-                  {/* General settings has its own route so links to it never
-                  depend on the fallback below, which stands in for the
-                  hosting-only settings pages a monitoring project lacks. */}
-                  {['settings/general', 'settings/*'].map((path) => (
+                  {['project', 'settings/general', 'settings/*'].map((path) => (
                     <Route
                       key={path}
                       path={path}
@@ -702,7 +456,7 @@ export function ProjectDetail() {
                   ))}
                   <Route
                     path="*"
-                    element={<AddProjectHosting project={project} />}
+                    element={<RedirectWithQuery to="project" />}
                   />
                 </Routes>
               </ProjectSectionChrome>
@@ -776,25 +530,12 @@ export function ProjectDetail() {
                 </AlertDescription>
               </Alert>
             )}
-            <ReachabilityWarningBanner
-              warning={
-                showOverviewWarning ? project.reachability_warning : null
-              }
-              projectSlug={project.slug}
-              projectId={project.id}
-              className="mb-4"
-            />
-            <ProjectTour />
             <ProjectSectionChrome project={project}>
               <Routes>
                 <Route index element={<RedirectWithQuery to="project" />} />
                 <Route
                   path="hosting"
                   element={<RedirectWithQuery to="../settings/delivery" />}
-                />
-                <Route
-                  path="integrations"
-                  element={<MonitoringProjectOverview project={project} />}
                 />
                 <Route
                   path="project"
@@ -851,15 +592,6 @@ export function ProjectDetail() {
                   }
                 />
                 <Route
-                  path="flags"
-                  element={
-                    <LegacyProjectRouteRedirect
-                      projectSlug={project.slug}
-                      route="flags"
-                    />
-                  }
-                />
-                <Route
                   path="domains"
                   element={<DomainsSettings project={project} />}
                 />
@@ -908,12 +640,6 @@ export function ProjectDetail() {
                   }
                 />
                 <Route
-                  path="analytics/*"
-                  element={
-                    <ProjectAnalytics key={project.id} project={project} />
-                  }
-                />
-                <Route
                   path="storage"
                   element={<ProjectStorage project={project} />}
                 />
@@ -926,37 +652,14 @@ export function ProjectDetail() {
                   }
                 />
                 <Route
-                  path="services/*"
-                  element={<ProjectServices project={project} />}
-                />
-                <Route
                   path="runtime"
                   element={<ProjectRuntime project={project} />}
-                />
-                <Route
-                  path="activity"
-                  element={<Observe project={project} />}
-                />
-                {/* The Activity page's former URL, kept for bookmarks. */}
-                <Route
-                  path="observe/*"
-                  element={
-                    <RenamedProjectRouteRedirect
-                      projectSlug={project.slug}
-                      from="observe"
-                      to="activity"
-                    />
-                  }
                 />
                 <Route
                   path="settings/*"
                   element={
                     <ProjectSettings project={project} refetch={refetch} />
                   }
-                />
-                <Route
-                  path="speed"
-                  element={<ProjectSpeedInsights project={project} />}
                 />
                 <Route
                   path="logs/*"
@@ -973,189 +676,8 @@ export function ProjectDetail() {
                   element={<RequestLogs project={project} />}
                 />
                 <Route
-                  path="ai-crawlers"
-                  element={<ProjectAiCrawlers project={project} />}
-                />
-                <Route
-                  path="errors/feedback/*"
-                  element={<ProjectFeedback project={project} />}
-                />
-                <Route
-                  path="durable-workflows"
-                  element={<EnvironmentWorkflows project={project} />}
-                />
-                <Route
                   path="cron-jobs"
                   element={<CronJobs project={project} />}
-                />
-                <Route
-                  path="cron-jobs/*"
-                  element={<MovedToCheckIns project={project} />}
-                />
-                <Route
-                  path="check-ins/*"
-                  element={<CronMonitors project={project} />}
-                />
-                <Route
-                  path="monitors"
-                  element={<ProjectMonitors project={project} />}
-                />
-                <Route
-                  path="monitors/:monitorId"
-                  element={<MonitorDetail project={project} />}
-                />
-                <Route
-                  path="status-pages"
-                  element={<LegacyStatusPagesRedirect />}
-                />
-                <Route
-                  path="status-pages/:statusPageId"
-                  element={<LegacyStatusPageRedirect />}
-                />
-                <Route path="traces/*" element={<Traces project={project} />} />
-                <Route
-                  path="client-outcomes"
-                  element={<ClientOutcomes project={project} />}
-                />
-                <Route
-                  path="releases"
-                  element={<TelemetryReleases project={project} />}
-                />
-                <Route
-                  path="telemetry-logs"
-                  element={<LogsList project={project} />}
-                />
-                <Route
-                  path="metrics/*"
-                  element={<Metrics project={project} />}
-                />
-                {/* Dashboards moved under the unified Metrics surface; redirect
-                  any lingering /dashboards links. */}
-                <Route
-                  path="dashboards/*"
-                  element={<RedirectWithQuery to="../metrics/dashboards" />}
-                />
-                <Route
-                  path="ai-gateway"
-                  element={
-                    <ProjectAgentActivity
-                      projectId={project.id}
-                      projectSlug={project.slug}
-                    />
-                  }
-                />
-                <Route
-                  path="revenue"
-                  element={<ProjectRevenue project={project} />}
-                />
-                <Route
-                  path="agents"
-                  element={
-                    <LegacyProjectRouteRedirect
-                      projectSlug={project.slug}
-                      route="agents"
-                    />
-                  }
-                />
-                {/* Workflow definitions were retired; autofix runs still open
-                    at agents/:runId below. */}
-                <Route
-                  path="agents/detail/*"
-                  element={
-                    <LegacyProjectRouteRedirect
-                      projectSlug={project.slug}
-                      route="agents"
-                    />
-                  }
-                />
-                <Route
-                  path="agents/:runId"
-                  element={<AutopilotRunDetail project={project} />}
-                />
-                <Route
-                  path="autofixer"
-                  element={
-                    <LegacyProjectRouteRedirect
-                      projectSlug={project.slug}
-                      route="autofixer"
-                    />
-                  }
-                />
-                <Route
-                  path="errors"
-                  element={<ErrorTracking project={project} />}
-                />
-                <Route
-                  path="errors/setup"
-                  element={<ErrorTrackingSetup project={project} />}
-                />
-                <Route
-                  path="errors/alert-rules"
-                  element={<AlertRulesManagement projectId={project.id} />}
-                />
-                <Route
-                  path="errors/alert-rules/new"
-                  element={
-                    <AlertRuleForm
-                      projectId={project.id}
-                      projectName={project.name}
-                    />
-                  }
-                />
-                <Route
-                  path="errors/alert-rules/:ruleId/edit"
-                  element={
-                    <AlertRuleForm
-                      projectId={project.id}
-                      projectName={project.name}
-                    />
-                  }
-                />
-                <Route
-                  path="errors/source-maps"
-                  element={<SourceMapArtifacts project={project} />}
-                />
-                <Route
-                  path="errors/source-maps/credentials"
-                  element={<SourceMapCredentials project={project} />}
-                />
-                <Route
-                  path="errors/inbound-filters"
-                  element={<InboundFilters projectId={project.id} />}
-                />
-                <Route
-                  path="errors/attachments"
-                  element={<ErrorAttachmentsSettings projectId={project.id} />}
-                />
-                <Route
-                  path="errors/ownership"
-                  element={<OwnershipRulesSettings projectId={project.id} />}
-                />
-                <Route
-                  path="errors/:errorGroupId"
-                  element={<ErrorGroupDetail project={project} />}
-                />
-                <Route
-                  path="errors/:errorGroupId/autofix"
-                  element={<ErrorGroupAutofixRedirect />}
-                />
-                <Route
-                  path="errors/:errorGroupId/event/:eventId"
-                  element={<ErrorEventDetail project={project} />}
-                />
-                <Route
-                  path="security"
-                  element={<SecurityOverview project={project} />}
-                />
-                <Route path="security/scans/:scanId" element={<ScanDetail />} />
-                <Route
-                  path="security/scans/:scanId/vulnerabilities/:vulnId"
-                  element={<VulnerabilityDetailPage />}
-                />
-                {/* ADR 069: Make it reachable, one URL per environment. */}
-                <Route
-                  path="environments/:environment/reachability"
-                  element={<ReachabilityPage project={project} />}
                 />
                 <Route
                   path="environments/*"

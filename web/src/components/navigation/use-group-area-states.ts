@@ -4,10 +4,6 @@
 import { useQueries } from '@tanstack/react-query'
 import { useEffect, useMemo } from 'react'
 import {
-  hasAnalyticsEventsOptions,
-  hasTracesOptions,
-} from '@/api/client/@tanstack/react-query.gen'
-import {
   fanoutMembers,
   groupDatabaseQueries,
   groupDomainQueries,
@@ -78,18 +74,6 @@ export function useGroupAreaStates(group: {
   const deployed = servicesWithSection(requested, 'databases')
   const hosted = servicesWithSection(requested, 'domains')
 
-  const traces = useQueries({
-    queries: requested.map((member) => ({
-      ...hasTracesOptions({ path: { project_id: member.id } }),
-      ...QUERY,
-    })),
-  })
-  const analytics = useQueries({
-    queries: requested.map((member) => ({
-      ...hasAnalyticsEventsOptions({ path: { project_id: member.id } }),
-      ...QUERY,
-    })),
-  })
   const domains = useQueries({
     queries: groupDomainQueries(hosted).map((query) => ({
       ...query,
@@ -107,8 +91,6 @@ export function useGroupAreaStates(group: {
   const key = (
     results: readonly { isSuccess: boolean; dataUpdatedAt: number }[]
   ) => results.map((r) => `${r.isSuccess ? 1 : 0}:${r.dataUpdatedAt}`).join(',')
-  const tracesKey = key(traces)
-  const analyticsKey = key(analytics)
   const domainsKey = key(domains)
   const databasesKey = key(databases)
 
@@ -119,12 +101,6 @@ export function useGroupAreaStates(group: {
       return truncated && result.state === 'inactive' ? UNKNOWN : result
     }
     return {
-      traces: status(
-        summarize(traces, (data: { has_traces: boolean }) => data.has_traces)
-      ),
-      analytics: status(
-        summarize(analytics, (data: { has_events: boolean }) => data.has_events)
-      ),
       domains: status(
         summarize(
           domains,
@@ -137,7 +113,7 @@ export function useGroupAreaStates(group: {
     }
     // The keys stand for the results, which are new arrays on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tracesKey, analyticsKey, domainsKey, databasesKey, truncated])
+  }, [domainsKey, databasesKey, truncated])
 
   useEffect(() => {
     rememberStates(scope, live)

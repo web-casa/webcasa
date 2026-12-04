@@ -16,7 +16,7 @@ import type {
   EgressActivityRecord,
   EgressOutcomeFilter,
   EgressRecordingStatus,
-} from '@/api/client'
+} from './egress-recording'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { ResponsivePagination } from '@/components/ui/responsive-pagination'

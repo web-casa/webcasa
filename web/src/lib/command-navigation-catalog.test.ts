@@ -64,8 +64,8 @@ describe('command navigation catalog', () => {
       '/settings/request-timeouts',
       '/settings/service-healthchecks',
       '/settings/traefik-discovery',
-      '/settings/otel-pipeline',
-      '/settings/plugins',
+      '/settings/metrics-monitoring',
+      '/settings/disk-monitoring',
       AUDIT_LOGS_URL,
     ]) {
       expect(indexedUrls.has(url)).toBe(true)

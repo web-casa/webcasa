@@ -6,13 +6,23 @@
 // and the operator should learn here, not after a deploy, that it is
 // local-only.
 
-import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, CheckCircle2, Globe } from 'lucide-react'
 import { Link } from 'react-router'
-import { getPreviewDomainStatusOptions } from '@/api/client/@tanstack/react-query.gen'
-import type { PreviewDomainStatusResponse } from '@/api/client/types.gen'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { Skeleton } from '@/components/ui/skeleton'
+
+export type PreviewDomainStatusKind =
+  | 'local_only'
+  | 'unresolved'
+  | 'no_way_in'
+  | 'usable'
+
+export interface PreviewDomainStatusResponse {
+  checked_at: string
+  preview_domain: string
+  reason: string
+  status: PreviewDomainStatusKind
+  tunnel_environment_hosts?: string | null
+}
 
 const TITLES: Record<PreviewDomainStatusResponse['status'], string> = {
   local_only: 'Only this machine can open these names',
@@ -22,22 +32,7 @@ const TITLES: Record<PreviewDomainStatusResponse['status'], string> = {
 }
 
 export function PreviewDomainStatus() {
-  const query = useQuery({
-    ...getPreviewDomainStatusOptions(),
-    staleTime: 60_000,
-    retry: 1,
-  })
-  if (query.isPending) {
-    return <Skeleton className="mt-2 h-4 w-72 max-w-full" />
-  }
-  if (query.isError) {
-    return (
-      <p className="text-sm text-muted-foreground">
-        Could not check whether the preview domain is reachable.
-      </p>
-    )
-  }
-  return <PreviewDomainStatusView status={query.data} />
+  return null
 }
 
 export function PreviewDomainStatusView({

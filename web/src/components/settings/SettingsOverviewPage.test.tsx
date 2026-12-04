@@ -76,8 +76,13 @@ describe('the Settings overview', () => {
     expect(access.getByText('Who changed what, and when.')).toBeTruthy()
     const data = within(view.getByRole('region', { name: 'Data' }))
     expect(
-      data.getByRole('link', { name: 'Extensions' }).getAttribute('href')
-    ).toBe('/settings/plugins')
+      data
+        .getAllByRole('link')
+        .map((a) => [a.textContent, a.getAttribute('href')])
+    ).toEqual([
+      ['Metrics collection', '/settings/metrics-monitoring'],
+      ['Disk monitoring', '/settings/disk-monitoring'],
+    ])
   })
 
   test('leaves the audit log out for a role that cannot read it', () => {

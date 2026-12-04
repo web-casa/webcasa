@@ -107,7 +107,6 @@ export const PLATFORM_SETTINGS_INDEX: readonly Pick<
 const GENERAL = 'settings/general'
 const DELIVERY = 'settings/delivery'
 const PROTECTION = 'settings/security'
-const TELEMETRY = 'settings/telemetry'
 const ENVIRONMENT = 'environments'
 const ENVIRONMENT_SETTINGS = { view: 'settings' }
 
@@ -372,20 +371,6 @@ export const PROJECT_SETTINGS_INDEX: readonly ProjectSettingEntry[] = [
       'privileged port',
       'operation not permitted',
     ],
-  },
-
-  // Telemetry
-  {
-    anchor: settingAnchor('span-storage'),
-    title: 'Where spans are stored',
-    page: TELEMETRY,
-    keywords: ['spans', 'traces', 'cloud', 'local', 'storage'],
-  },
-  {
-    anchor: settingAnchor('span-fidelity'),
-    title: 'Span fidelity',
-    page: TELEMETRY,
-    keywords: ['spans', 'metadata', 'cloud', 'privacy'],
   },
 
   // Environment settings (the environment chosen in the bar)

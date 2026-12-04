@@ -15,7 +15,7 @@ import { Radar } from 'lucide-react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 
-import type { EgressRecordingStatus } from '@/api/client'
+import type { EgressRecordingStatus } from './egress-recording'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'

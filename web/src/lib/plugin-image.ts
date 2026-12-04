@@ -1,18 +1,13 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import {
-  addServicePlugin,
-  createProject,
-  deployFromImage,
-  getDeployment,
-  getEnvironments,
-  getProjectBySlug,
-  reservePluginService,
-  updateProjectDeploymentConfig,
-} from '@/api/client/sdk.gen'
-import type { AddedServicePluginResponse } from '@/api/client/types.gen'
-import { firstDeployPhase } from './first-deploy'
+export interface AddedServicePluginResponse {
+  display_name?: string | null
+  environment_id: number
+  name: string
+  project_id: number
+  version: string
+}
 
 /** The most characters a service's name can have. */
 export const PLUGIN_SERVICE_NAME_MAX = 63
@@ -172,166 +167,13 @@ export interface AddedPluginFromImage {
  * stopped.
  */
 export async function addPluginFromImage(
-  values: PluginImageValues,
-  progress: PluginImageProgress,
-  onStep: (step: PluginImageStep, progress: PluginImageProgress) => void,
-  wait: PluginImageWait = DEFAULT_WAIT
+  _values: PluginImageValues,
+  _progress: PluginImageProgress,
+  _onStep: (step: PluginImageStep, progress: PluginImageProgress) => void,
+  _wait: PluginImageWait = DEFAULT_WAIT
 ): Promise<AddedPluginFromImage> {
-  const report = (step: PluginImageStep) => onStep(step, { ...progress })
-  // Another name is another service: nothing done so far belongs to it.
-  if (progress.name !== values.name) {
-    for (const key of Object.keys(progress) as (keyof PluginImageProgress)[])
-      delete progress[key]
-    progress.name = values.name
-  }
-  // Another image is deployed to the service that was made.
-  if (progress.image !== values.image) {
-    progress.image = values.image
-    progress.deploymentId = undefined
-    progress.live = undefined
-  }
-
-  if (progress.projectId === undefined || progress.projectSlug === undefined) {
-    report('service')
-    // A plugin's image is never deployed over a service that merely shares
-    // its name.
-    const existing = await getProjectBySlug({ path: { slug: values.name } })
-    if (existing.data)
-      throw new PluginImageError(
-        'A service with this name exists',
-        `A service named ${values.name} already exists. Choose another name, or deploy the image to that service and add it under "From a service".`
-      )
-    const created = (
-      await createProject({
-        body: {
-          name: values.name,
-          preset: 'dockerfile',
-          directory: './',
-          main_branch: 'main',
-          source_type: 'docker_image',
-          project_type: 'docker',
-          automatic_deploy: false,
-          exposed_port: values.port,
-        },
-        throwOnError: true,
-      })
-    ).data
-    progress.projectId = created.id
-    progress.projectSlug = created.slug
-    progress.port = values.port
-  }
-  const projectId = progress.projectId
-  const projectSlug = progress.projectSlug
-
-  // A port corrected after a failed try belongs to the service that was
-  // made, and only another deployment routes to it.
-  if (progress.port !== values.port) {
-    report('service')
-    await updateProjectDeploymentConfig({
-      path: { project_id: projectId },
-      body: { exposedPort: values.port },
-      throwOnError: true,
-    })
-    progress.port = values.port
-    progress.deploymentId = undefined
-    progress.live = undefined
-  }
-
-  if (progress.environmentId === undefined) {
-    report('service')
-    const environments = (
-      await getEnvironments({
-        path: { project_id: projectId },
-        throwOnError: true,
-      })
-    ).data
-    const environment =
-      environments.find((entry) => entry.name === 'production') ??
-      environments[0]
-    if (!environment)
-      throw new PluginImageError(
-        'The service has no environment',
-        `The service ${projectSlug} was created without an environment to deploy to. Open the service and add one, then try again.`
-      )
-    progress.environmentId = environment.id
-  }
-  const environmentId = progress.environmentId
-
-  if (progress.deploymentId === undefined) {
-    // Before the image runs, each time it is deployed: from here on the
-    // service's deployment token opens nothing, so the plugin's code never
-    // holds one that works, not even between its start and being added.
-    // An earlier try is not taken at its word: the service may have been
-    // given back since, and setting it aside again changes nothing. It is
-    // part of setting the service up: a refusal is not a failed deployment.
-    report('service')
-    await reservePluginService({
-      body: { project_id: projectId },
-      throwOnError: true,
-    })
-    report('deploy')
-    const started = (
-      await deployFromImage({
-        path: { project_id: projectId, environment_id: environmentId },
-        // A plugin answers its health check on /health unless its manifest
-        // says otherwise; an image deployment probes "/" by default.
-        body: { image_ref: values.image, health_check_path: '/health' },
-        throwOnError: true,
-      })
-    ).data
-    progress.deploymentId = started.id
-  }
-  const deploymentId = progress.deploymentId
-
-  if (!progress.live) {
-    report('live')
-    const deadline = Date.now() + wait.timeoutMs
-    for (;;) {
-      const deployment = (
-        await getDeployment({
-          path: { project_id: projectId, deployment_id: deploymentId },
-          throwOnError: true,
-        })
-      ).data
-      const phase = firstDeployPhase(deployment.status)
-      if (phase === 'succeeded') break
-      if (phase === 'failed') {
-        // Trying again deploys the image again, to the same service.
-        progress.deploymentId = undefined
-        throw new PluginImageError(
-          'The deployment did not become live',
-          `Deployment ${deploymentId} of ${projectSlug} ended as ${deployment.status}${deployment.cancelled_reason ? `: ${deployment.cancelled_reason}` : ''}. Nothing was added as a plugin. Open the service to read its logs, then try again.`
-        )
-      }
-      if (Date.now() >= deadline)
-        throw new PluginImageError(
-          'The deployment is not live yet',
-          `Deployment ${deploymentId} of ${projectSlug} is still ${deployment.status}. Nothing was added as a plugin yet. Try again to keep waiting for it.`
-        )
-      await wait.sleep(wait.pollMs)
-    }
-    progress.live = true
-  }
-
-  report('add')
-  const result = await addServicePlugin({
-    // The deployment that was waited for: if another one became current
-    // meanwhile, the server adds nothing instead of pinning that one.
-    body: {
-      project_id: projectId,
-      environment_id: environmentId,
-      deployment_id: deploymentId,
-    },
-  })
-  if (result.error !== undefined || result.data === undefined) {
-    // A conflict means the service runs another deployment by now, so the
-    // one that was waited for can never be added: trying again deploys the
-    // image again instead of offering the same deployment forever.
-    if (result.response?.status === 409) {
-      progress.deploymentId = undefined
-      progress.live = undefined
-    }
-    throw result.error
-  }
-  return { added: result.data, projectSlug, deploymentId }
+  throw new PluginImageError(
+    'External plugins unavailable',
+    'External plugins are not enabled in this build.'
+  )
 }

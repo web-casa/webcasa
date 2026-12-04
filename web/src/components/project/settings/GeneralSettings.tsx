@@ -11,7 +11,6 @@ import {
 import { AdminOnlyNote } from '@/components/ui/admin-only-note'
 import { Button } from '@/components/ui/button'
 import { ConfirmDeleteDialog } from '@/components/ui/confirm-delete-dialog'
-import { CloudTelemetryBackfillCard } from './CloudTelemetryBackfillCard'
 import { MonitoringToggles } from './MonitoringCard'
 import {
   Form,
@@ -334,12 +333,6 @@ export function GeneralSettings({ project, refetch }: GeneralSettingsProps) {
             onCheckedChange={handleToggleServesOwnTempsApi}
             disabled={updateProjectSettings.isPending}
           />
-          {/* ADR-040: the backfill is a deliberate CLI action, so its status
-              here is the only place it is discoverable from the Console. */}
-          <div className="space-y-3 py-4 last:pb-0">
-            <p className="text-sm font-medium">Cloud telemetry backfill</p>
-            <CloudTelemetryBackfillCard project={project} bare />
-          </div>
         </div>
       </SettingsGroup>
 

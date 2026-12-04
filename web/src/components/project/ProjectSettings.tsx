@@ -5,17 +5,12 @@ import { RedirectWithQuery } from '@/components/routing/RedirectWithQuery'
 import { ProjectResponse } from '@/api/client'
 import { Route, Routes } from 'react-router'
 import { CronJobDetail } from './settings/CronJobDetail'
-import { EdgeRuleEditor } from './settings/edge-rules/EdgeRuleEditor'
-import { EdgeRulesPage } from './settings/edge-rules/EdgeRulesPage'
 import { LegacyProjectRouteRedirect } from './LegacyProjectRouteRedirect'
 import { CombinedProjectSettings } from './settings/CombinedProjectSettings'
 import { ProjectAccessSettings } from './settings/ProjectAccessSettings'
-import { InternalAccessCard } from './settings/InternalAccessCard'
 import { ProjectIpAccessCard } from './settings/ProjectIpAccessCard'
 import { ProjectSecuritySettings } from './settings/ProjectSecuritySettings'
 import { ContainerSecuritySettings } from './settings/ContainerSecuritySettings'
-import { SecretPage } from './settings/SecretPage'
-import { TelemetrySettings } from './settings/TelemetrySettings'
 import { CreateWebhookPage } from './settings/webhooks/CreateWebhookPage'
 import { EditWebhookPage } from './settings/webhooks/EditWebhookPage'
 import { WebhookDetail } from './settings/webhooks/WebhookDetail'
@@ -90,14 +85,6 @@ export function ProjectSettings({ project, refetch }: ProjectSettingsProps) {
           }
         />
         <Route
-          path="secrets/:secretId"
-          element={<SecretPage project={project} />}
-        />
-        <Route
-          path="secrets/:secretId/checks"
-          element={<SecretPage project={project} configure />}
-        />
-        <Route
           path="git"
           element={
             <LegacyProjectRouteRedirect
@@ -121,7 +108,7 @@ export function ProjectSettings({ project, refetch }: ProjectSettingsProps) {
             <div className="space-y-6">
               <PageHeader
                 title="Protection"
-                description="Shield, security headers, rate limits, IP access and internal access for this service. Empty fields inherit the instance-wide settings."
+                description="Shield, security headers, rate limits and IP access for this service. Empty fields inherit the instance-wide settings."
               />
               <ProjectSecuritySettings project={project} refetch={refetch} />
               <ProjectIpAccessCard
@@ -129,23 +116,10 @@ export function ProjectSettings({ project, refetch }: ProjectSettingsProps) {
                 projectSlug={project.slug}
                 scopeName={project.name}
               />
-              <InternalAccessCard
-                projectId={project.id}
-                projectName={project.name}
-                projectSlug={project.slug}
-              />
               <ContainerSecuritySettings projectId={project.id} />
             </div>
           }
         />
-        <Route path="edge-rules">
-          <Route index element={<EdgeRulesPage project={project} />} />
-          <Route path="new" element={<EdgeRuleEditor project={project} />} />
-          <Route
-            path=":ruleId"
-            element={<EdgeRuleEditor project={project} />}
-          />
-        </Route>
         <Route
           path="access"
           element={<ProjectAccessSettings project={project} />}
@@ -184,28 +158,6 @@ export function ProjectSettings({ project, refetch }: ProjectSettingsProps) {
         <Route
           path="webhooks/:webhookId"
           element={<WebhookDetail project={project} />}
-        />
-        <Route
-          path="skills"
-          element={
-            <LegacyProjectRouteRedirect
-              projectSlug={project.slug}
-              route="settings/skills"
-            />
-          }
-        />
-        <Route
-          path="mcp-servers"
-          element={
-            <LegacyProjectRouteRedirect
-              projectSlug={project.slug}
-              route="settings/mcp-servers"
-            />
-          }
-        />
-        <Route
-          path="telemetry"
-          element={<TelemetrySettings project={project} />}
         />
         <Route path="*" element={<RedirectWithQuery to="." />} />
       </Routes>

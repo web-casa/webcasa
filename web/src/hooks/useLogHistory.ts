@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { searchLogs } from '@/api/client/sdk.gen'
-import type { SearchLogsRequest } from '@/api/client/types.gen'
 import {
   keepPreviousData,
   useInfiniteQuery,
@@ -126,45 +124,14 @@ export interface LogSearchParams {
  * server's Problem detail on failure.
  */
 export async function fetchLogSearchPage(
-  params: LogSearchParams
+  _params: LogSearchParams
 ): Promise<SearchLogsResponse> {
-  const body: SearchLogsRequest = {
-    project_id: params.projectId,
+  return {
+    lines: [],
+    next_cursor: null,
+    partial: false,
+    available_sources: [],
   }
-
-  if (params.externalServiceId != null)
-    body.external_service_id = params.externalServiceId
-  if (params.startTime) body.start_time = params.startTime
-  if (params.endTime) body.end_time = params.endTime
-  if (params.levels?.length) body.levels = params.levels
-  if (params.services?.length) body.services = params.services
-  if (params.envs?.length) body.envs = params.envs
-  if (params.text) body.text = params.text
-  if (params.cursor) body.cursor = params.cursor
-  if (params.pageSize) body.page_size = params.pageSize
-  if (params.contextLines && params.contextLines > 0)
-    body.context_lines = params.contextLines
-  if (params.deployId != null) body.deploy_id = params.deployId
-  if (params.containerIds?.length) body.container_ids = params.containerIds
-  if (params.nodeIds?.length) body.node_ids = params.nodeIds
-
-  const response = await searchLogs({ body })
-
-  // When the server returns a non-2xx status and throwOnError is false the
-  // hey-api client resolves with { data: undefined }.  Throw explicitly so
-  // React Query sets `error` and the UI shows the failure state instead of
-  // crashing in getNextPageParam when it receives an undefined page.
-  if (response.data == null) {
-    const problem = response.error as
-      { detail?: string; title?: string } | undefined
-    throw new Error(
-      problem?.detail ??
-        problem?.title ??
-        'Log search returned no data — the server may have returned an error'
-    )
-  }
-
-  return response.data as SearchLogsResponse
 }
 
 // ── React Query hook ───────────────────────────────────────────────────
@@ -189,8 +156,7 @@ export function useLogHistory(params: LogSearchParams, enabled = true) {
       params.nodeIds,
     ],
     queryFn: () => fetchLogSearchPage(params),
-    enabled:
-      enabled && (!!params.projectId || params.externalServiceId != null),
+    enabled: false && enabled && (!!params.projectId || params.externalServiceId != null),
     staleTime: 1000 * 30, // 30 seconds
     placeholderData: keepPreviousData,
   })
@@ -236,8 +202,7 @@ export function useLogHistoryInfinite(
     // lastPage is the most recently fetched (oldest) page; its next_cursor
     // points at the next-older page. Undefined stops the "load older" walk.
     getNextPageParam: (lastPage) => lastPage?.next_cursor ?? undefined,
-    enabled:
-      enabled && (!!params.projectId || params.externalServiceId != null),
+    enabled: false && enabled && (!!params.projectId || params.externalServiceId != null),
     staleTime: 1000 * 30,
   })
 }

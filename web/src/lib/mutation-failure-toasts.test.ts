@@ -15,11 +15,6 @@ import { join } from 'node:path'
 //
 // Entries are `file -> mutation variables`, relative to `web/src`.
 const GUARDED: Record<string, string[]> = {
-  'components/observe/CloudTelemetryActivationSection.tsx': [
-    'estimateMutation',
-    'createMutation',
-    'cancelMutation',
-  ],
   'components/project-groups/DisconnectRepositoryDialog.tsx': ['clear'],
   'components/project-groups/FollowedRepositoryNotice.tsx': ['stop'],
   'components/project-groups/GroupRepositoryPanel.tsx': ['reapply', 'follow'],
@@ -42,18 +37,7 @@ const GUARDED: Record<string, string[]> = {
   ],
   'pages/CreateUser.tsx': ['addTeamMember'],
   'pages/GitSources.tsx': ['deleteProviderMut'],
-  'pages/settings/CloudSettingsPage.tsx': [
-    'enroll',
-    'disconnect',
-    'updateFeatures',
-    'reconcileBackupSource',
-    'ensureBackupSchedule',
-    'repointArchive',
-  ],
   'pages/settings/NodesPage.tsx': ['generateToken', 'revokeToken'],
-  'pages/agent-sandbox/AgentSandboxProviderDetail.tsx': [
-    'refreshModelsMutation',
-  ],
   // `toast.promise` wrappers.
   'components/domains/DomainsManagement.tsx': ['renewDomain'],
   'components/project/ProjectStorage.tsx': [
@@ -86,9 +70,7 @@ const GUARDED: Record<string, string[]> = {
 
 // `useUpdateSettings` toasts in its own `onError`; its callers must not.
 const UPDATE_SETTINGS_CALLERS: Record<string, string[]> = {
-  'components/settings/AiChatLimitsCard.tsx': ['updateSettings'],
   'pages/Settings.tsx': ['updateSettings'],
-  'pages/sandbox-settings/SandboxRuntimeSettings.tsx': ['updateSettings'],
   'pages/settings/BuildLimitsPage.tsx': ['updateSettings'],
   'pages/settings/DiskMonitoringPage.tsx': ['updateSettings'],
   'pages/settings/DockerRegistryPage.tsx': ['updateSettings'],

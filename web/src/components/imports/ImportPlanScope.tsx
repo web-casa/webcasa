@@ -3,7 +3,7 @@
 
 import { useId } from 'react'
 import { TriangleAlert } from 'lucide-react'
-import type { ImportPlan } from '@/api/client/types.gen'
+import type { ImportPlan } from './import-outcome'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'

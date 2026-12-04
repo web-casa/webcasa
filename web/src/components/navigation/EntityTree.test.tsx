@@ -65,12 +65,12 @@ const projects = {
       projects: [service(4, 'web'), service(5, 'api'), service(9, 'blog')],
       total: 3,
     }),
-  'GET /monitors-health/projects': () =>
+  'GET /proxy-logs/stats/projects-health': () =>
     jsonResponse({
       projects: {
-        '4': { project_id: 4, status: 'operational' },
+        '4': { project_id: 4, status: 'healthy' },
         '5': { project_id: 5, status: 'down' },
-        '9': { project_id: 9, status: 'no_monitors' },
+        '9': { project_id: 9, status: 'unknown' },
       },
     }),
   // Both services of Shop use its database; only the API uses the cache.
@@ -227,7 +227,9 @@ describe('the tree', () => {
     await view.findByRole('link', { name: /api/ })
     await waitFor(() =>
       expect(
-        api.calls.filter((call) => call.path === '/monitors-health/projects')
+        api.calls.filter(
+          (call) => call.path === '/proxy-logs/stats/projects-health'
+        )
       ).toHaveLength(1)
     )
   })
@@ -255,13 +257,13 @@ describe('where the user is', () => {
     const { view } = renderAt('/projects/api/runtime', projects)
     const views = await view.findByRole('list', { name: 'api views' })
     const titles = [...views.querySelectorAll('a')].map((a) => a.textContent)
-    expect(titles.slice(0, 4)).toEqual([
+    expect(titles).toEqual([
       'Overview',
       'Deployments',
       'Logs',
-      'Errors',
+      'Variables',
+      'Settings',
     ])
-    expect(titles[titles.length - 1]).toBe('Settings')
     const logs = within(views).getByRole('link', { name: 'Logs' })
     expect(logs.getAttribute('aria-current')).toBe('page')
     expect(logs.getAttribute('data-active')).toBe('true')
@@ -303,7 +305,7 @@ describe('where the user is', () => {
       TREE_FOLD_KEY,
       JSON.stringify({ 'tree:projects': false })
     )
-    const { view } = renderAt('/logs', {})
+    const { view } = renderAt('/monitoring/alarms', {})
     const row = view.getByRole('link', { name: 'Projects' })
     expect(row.className).toContain('bg-sidebar-accent')
     expect(row.getAttribute('aria-current')).toBeNull()
@@ -421,7 +423,7 @@ describe('Projects', () => {
           projects: groups.flatMap((group) => group.projects),
           total: count,
         }),
-      'GET /monitors-health/projects': () =>
+      'GET /proxy-logs/stats/projects-health': () =>
         jsonResponse({
           projects: Object.fromEntries(
             Object.entries(statuses).map(([id, status]) => [
@@ -555,22 +557,21 @@ describe('Projects', () => {
     expect(api.called('GET', '/projects/by-slug/late-service')).toBe(true)
   })
 
-  test('a private worker failing its health checks is shown in trouble', async () => {
+  test('a degraded service is shown in trouble', async () => {
     const { view } = renderAt('/projects', {
       ...projects,
-      'GET /monitors-health/projects': () =>
+      'GET /proxy-logs/stats/projects-health': () =>
         jsonResponse({
           projects: {
             '9': {
               project_id: 9,
-              status: 'no_address',
-              runtime_status: 'unhealthy',
+              status: 'degraded',
             },
           },
         }),
     })
     const blog = await view.findByRole('link', { name: /blog/ })
-    await waitFor(() => expect(blog.textContent).toContain('Unhealthy'))
+    await waitFor(() => expect(blog.textContent).toContain('Degraded'))
   })
 
   test('a service the page lists is not asked for again', async () => {

@@ -8,17 +8,14 @@ import { PageHeader } from '@/components/layout/PageContainer'
 import {
   deleteDomainMutation,
   listDomainsQueryKey,
-  listIngressHostnamesOptions,
-  listIngressHostnamesQueryKey,
   renewDomainMutation,
 } from '@/api/client/@tanstack/react-query.gen'
-import { ROUTE_FAILURE_IGNORE_REFUSAL } from '@/lib/route-query-failures'
-import { allTunnelsOptions } from '@/lib/tunnel-domains'
-import type {
-  ConnectorView,
-  DomainResponse,
-  HostnameView,
-} from '@/api/client/types.gen'
+import {
+  allTunnelsOptions,
+  type ConnectorView,
+  type HostnameView,
+} from '@/lib/tunnel-domains'
+import type { DomainResponse } from '@/api/client/types.gen'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { ConfirmDeleteDialog } from '@/components/ui/confirm-delete-dialog'
 import { Badge } from '@/components/ui/badge'
@@ -34,7 +31,7 @@ import {
 import { EmptyState } from '@/components/ui/empty-state'
 import { RefreshButton } from '@/components/ui/refresh-button'
 import { queryKeyPrefix } from '@/lib/refresh'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation } from '@tanstack/react-query'
 import {
   Collapsible,
   CollapsibleContent,
@@ -187,35 +184,12 @@ export function DomainsManagement({
     )
   }
 
-  // Names tunnels carry, listed with the certificates (ADR 058 D10).
-  // Without settings access these 403 and the list is certificates only.
-  const connectorsQuery = useQuery({
-    ...allTunnelsOptions(),
-    retry: false,
-    // Optional context: a role without settings access is refused and sees
-    // certificates only, which is not a failure of this page.
-    meta: { routeFailure: ROUTE_FAILURE_IGNORE_REFUSAL },
-  })
-  const hostnamesQuery = useQuery({
-    ...listIngressHostnamesOptions(),
-    refetchInterval: 15_000,
-    retry: false,
-    meta: { routeFailure: ROUTE_FAILURE_IGNORE_REFUSAL },
-  })
-  const tunnels = tunnelRows(
-    connectorsQuery.data ?? [],
-    hostnamesQuery.data ?? [],
-    searchQuery
-  )
+  const connectors: ConnectorView[] = []
+  const hostnames: HostnameView[] = []
+  const tunnels = tunnelRows(connectors, hostnames, searchQuery)
   const rows = mergeDomainRows(domains ?? [], tunnels, page, sort, direction)
-  const retries = new Map(
-    (hostnamesQuery.data ?? [])
-      .filter((host) => host.retry_dns_connector_id != null)
-      .map((host) => [host.hostname, host.retry_dns_connector_id])
-  )
-  const failingTunnels = tunnels.filter(
-    (r) => r.kind === 'tunnel' && r.view.state === 'error'
-  ).length
+  const retries = new Map<string, number | null | undefined>()
+  const failingTunnels = 0
   // Open by default only while there is nothing to list; then it is noise.
   const [dnsTipsOpen, setDnsTipsOpen] = useState<boolean>()
 
@@ -335,7 +309,6 @@ export function DomainsManagement({
               queryKeys={[
                 queryKeyPrefix(listDomainsQueryKey),
                 allTunnelsOptions().queryKey,
-                queryKeyPrefix(listIngressHostnamesQueryKey),
               ]}
             />
             {/* Always offered: a tunnel covers its own names only, and any
@@ -351,10 +324,7 @@ export function DomainsManagement({
       {/* How to point DNS at this server: only certificate domains need it,
           so it waits behind a disclosure instead of leading the page. */}
       <Collapsible
-        open={
-          dnsTipsOpen ??
-          (!isLoading && !connectorsQuery.isLoading && rows.length === 0)
-        }
+        open={dnsTipsOpen ?? (!isLoading && rows.length === 0)}
         onOpenChange={setDnsTipsOpen}
       >
         <CollapsibleTrigger className="group inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
@@ -366,10 +336,7 @@ export function DomainsManagement({
         </CollapsibleContent>
       </Collapsible>
 
-      <TunnelCoverage
-        connectors={connectorsQuery.data ?? []}
-        hostnames={hostnamesQuery.data ?? []}
-      />
+      <TunnelCoverage connectors={connectors} hostnames={hostnames} />
 
       {failingTunnels > 0 && (
         <Alert variant="destructive">

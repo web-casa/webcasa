@@ -5,17 +5,12 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import {
-  CAPABILITIES_DOCS_URL,
-  DISCORD_INVITE_URL,
-  SIDEBAR_HELP_LINKS,
-} from './support'
+import { CAPABILITIES_DOCS_URL, SIDEBAR_HELP_LINKS } from './support'
 
 describe('SIDEBAR_HELP_LINKS', () => {
-  test('lists what Temps supports first, then Discord', () => {
+  test('lists Web.Casa capabilities', () => {
     expect(SIDEBAR_HELP_LINKS.map((link) => [link.label, link.href])).toEqual([
-      ['What Temps supports', 'https://temps.sh/docs/capabilities'],
-      ['Need help? Join Discord', DISCORD_INVITE_URL],
+      ['Web.Casa capabilities', CAPABILITIES_DOCS_URL],
     ])
   })
 

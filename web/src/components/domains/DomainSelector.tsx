@@ -1,11 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import {
-  listDomainsOptions,
-  listIngressHostnamesOptions,
-} from '@/api/client/@tanstack/react-query.gen'
-import { allTunnelsOptions } from '@/lib/tunnel-domains'
+import { listDomainsOptions } from '@/api/client/@tanstack/react-query.gen'
 import { Button } from '@/components/ui/button'
 import {
   Command,
@@ -71,35 +67,7 @@ export function DomainSelector({
   const domains = data?.domains ?? []
   const { data: platformSettings } = useSettings()
 
-  // Names a tunnel carries need no certificate (ADR 058 D10): each tunnel's
-  // `*.domain`, and the names picked for a tunnel. Without settings access
-  // these return 403 and the group stays hidden.
-  const connectorsQuery = useQuery({
-    ...allTunnelsOptions(),
-    enabled: open,
-    retry: false,
-  })
-  const hostnamesQuery = useQuery({
-    ...listIngressHostnamesOptions(),
-    enabled: open,
-    retry: false,
-  })
-  const certNames = new Set(domains.map((d) => d.domain))
-  const needle = debouncedSearch.trim().toLowerCase()
-  const tunneled = [
-    ...(connectorsQuery.data ?? []).map((c) => ({
-      name: `*.${c.domain}`,
-      via: c.name,
-    })),
-    ...(hostnamesQuery.data ?? [])
-      .filter((h) => h.mode === 'tunnel' && h.connector_name)
-      .map((h) => ({ name: h.hostname, via: h.connector_name as string })),
-  ].filter(
-    (t, i, all) =>
-      !certNames.has(t.name) &&
-      all.findIndex((o) => o.name === t.name) === i &&
-      (!needle || t.name.includes(needle))
-  )
+  const tunneled: { name: string; via: string }[] = []
 
   return (
     <Popover open={open} onOpenChange={setOpen}>

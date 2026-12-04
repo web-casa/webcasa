@@ -2,14 +2,23 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { PageHeader } from '@/components/layout/PageContainer'
-import {
-  deleteAlertRuleMutation,
-  listAlertRulesOptions,
-  updateAlertRuleMutation,
-  getProjectsOptions,
-} from '@/api/client/@tanstack/react-query.gen'
-import { AlertRuleResponse } from '@/api/client/types.gen'
+import { client } from '@/api/client/client.gen'
+import { getProjectsOptions } from '@/api/client/@tanstack/react-query.gen'
 import { Button } from '@/components/ui/button'
+
+export interface AlertRuleResponse {
+  id: number
+  project_id: number
+  name: string
+  enabled: boolean
+  trigger_type: string
+  trigger_config?: Record<string, unknown> | null
+  cooldown_minutes: number
+  notification_priority: string
+  error_level_filter?: string | null
+  created_at?: string
+  updated_at?: string
+}
 import { CreateActionButton } from '@/components/ui/create-action-button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import {
@@ -125,15 +134,34 @@ export function AlertRulesManagement({
     navigate(`/projects/${selectedProject.slug}/errors/alert-rules/${suffix}`)
   }
 
-  const { data: rules, isLoading: rulesLoading } = useQuery({
-    ...listAlertRulesOptions({
-      path: { project_id: projectId! },
-    }),
+  const { data: rules, isLoading: rulesLoading } = useQuery<AlertRuleResponse[]>({
+    queryKey: [{ _id: 'listAlertRules', path: { project_id: projectId } }],
+    queryFn: async ({ signal }) => {
+      const { data } = await client.get<AlertRuleResponse[], unknown, true>({
+        url: '/projects/{project_id}/error-alert-rules',
+        path: { project_id: projectId! },
+        signal,
+        throwOnError: true,
+      })
+      return data
+    },
     enabled: !!projectId,
   })
 
   const updateMutation = useMutation({
-    ...updateAlertRuleMutation(),
+    mutationFn: async (input: {
+      path: { project_id: number; rule_id: number }
+      body: { enabled: boolean }
+    }) => {
+      const { data } = await client.put<AlertRuleResponse, unknown, true>({
+        url: '/projects/{project_id}/error-alert-rules/{rule_id}',
+        path: input.path,
+        body: input.body,
+        headers: { 'Content-Type': 'application/json' },
+        throwOnError: true,
+      })
+      return data
+    },
     meta: { errorTitle: 'Failed to update alert rule' },
     onSuccess: () => {
       queryClient.invalidateQueries({
@@ -145,7 +173,15 @@ export function AlertRulesManagement({
   })
 
   const deleteMutation = useMutation({
-    ...deleteAlertRuleMutation(),
+    mutationFn: async (input: {
+      path: { project_id: number; rule_id: number }
+    }) => {
+      await client.delete<unknown, unknown, true>({
+        url: '/projects/{project_id}/error-alert-rules/{rule_id}',
+        path: input.path,
+        throwOnError: true,
+      })
+    },
     meta: { errorTitle: 'Failed to delete alert rule' },
     onSuccess: () => {
       toast.success('Alert rule deleted')

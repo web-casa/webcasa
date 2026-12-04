@@ -16,7 +16,6 @@ import {
   projectNavItems,
   projectNavItemsFor,
 } from './CommandPalette'
-import { INTERNAL_ACCESS_SECTION_ID } from '@/components/project/settings/internal-access'
 import {
   platformSettingNavigationItems,
   settingsPageNavigationItems,
@@ -94,17 +93,11 @@ describe('navigation search', () => {
 })
 
 describe('project pages in the palette', () => {
-  test('the Uptime pages carry the icon of their tab', () => {
+  test('the Schedule pages carry the icon of their tab', () => {
     const tabs = PROJECT_NAV_SECTIONS.find(
       (section) => section.id === 'uptime'
-    )?.tabs.filter((tab) =>
-      ['monitors', 'cron-jobs', 'check-ins'].includes(tab.url)
-    )
-    expect(tabs?.map((tab) => tab.title)).toEqual([
-      'Monitors',
-      'Cron jobs',
-      'Check-ins',
-    ])
+    )?.tabs
+    expect(tabs?.map((tab) => tab.title)).toEqual(['Cron jobs'])
     for (const tab of tabs ?? []) {
       const entry = projectNavItems.find((item) => item.url === tab.url)
       expect({ url: tab.url, icon: entry?.icon }).toEqual({
@@ -114,16 +107,16 @@ describe('project pages in the palette', () => {
     }
   })
 
-  test('a project finds its Internal access card by name and by temps.local', () => {
+  test('a project finds its Shield protection settings by name and keyword', () => {
     const items = projectNavItemsFor({ source_type: 'git', preset: 'nextjs' })
     const fuse = new Fuse(items, NAV_FUSE_OPTIONS)
-    for (const query of ['internal access', 'temps.local']) {
+    for (const query of ['shield', 'waf']) {
       const [first] = fuse.search(query)
       expect({ query, title: first?.item.title, url: first?.item.url }).toEqual(
         {
           query,
-          title: 'Internal access',
-          url: `settings/security#${INTERNAL_ACCESS_SECTION_ID}`,
+          title: 'Shield',
+          url: 'settings/security#shield',
         }
       )
     }

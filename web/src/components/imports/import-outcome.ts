@@ -1,7 +1,77 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import type { ExecuteImportResponse, StepResult } from '@/api/client/types.gen'
+export type ImportSource = string
+
+export interface ImportSourceInfo {
+  source: ImportSource
+  name: string
+  version: string
+  available: boolean
+}
+
+export interface WorkloadDescriptor {
+  id: string
+  name?: string | null
+  image?: string | null
+  status: string
+  workload_type: string
+}
+
+export interface DiscoverWorkloadsResponse {
+  workloads: WorkloadDescriptor[]
+}
+
+export interface NotImportedWorkload {
+  name: string
+  workload_id?: string | null
+  reason: string
+  how_to_move: string
+}
+
+export interface ExcludedDomain {
+  domain: string
+  belongs_to?: string | null
+  reason: string
+  what_to_do?: string | null
+}
+
+export interface ImportPlan {
+  source: ImportSource
+  start_notice?: string | null
+  not_imported?: NotImportedWorkload[]
+  excluded_domains?: ExcludedDomain[]
+  summary: {
+    headline: string
+  }
+  project: {
+    name: string
+    project_type: string
+  }
+  deployment: {
+    env_vars?: Record<string, unknown> | null
+  }
+}
+
+export interface CreatePlanResponse {
+  session_id: string
+  can_execute: boolean
+  plan: ImportPlan
+}
+
+export interface StepResult {
+  step_id: string
+  step_title: string
+  success: boolean
+  skipped?: boolean
+  message: string
+}
+
+export interface ExecuteImportResponse {
+  status: 'completed' | 'imported-not-started' | 'failed' | string
+  project_id?: number | null
+  step_results: StepResult[]
+}
 
 export type ImportOutcome = 'running' | 'not-started' | 'failed'
 

@@ -1,27 +1,90 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import {
-  createRule,
-  deleteRule,
-  getEffectivePolicy as getEffectivePolicyOperation,
-  getRule,
-  listNodeModes,
-  listRules,
-  setNodeMode,
-  setProfile,
-} from '@/api/client'
-import type {
-  CreateNetworkPolicyRuleRequest as CreateNetworkPolicyRuleBody,
-  EffectivePolicyResponse,
-  ListRulesData,
-  NetworkPolicyRuleListResponse,
-  NetworkPolicyRuleResponse,
-  NodeNetworkPolicyModeListResponse,
-  NodeNetworkPolicyModeResponse,
-  ProfileResponse,
-  SetProfileRequest as SetProfileBody,
-} from '@/api/client'
+export interface CreateNetworkPolicyRuleBody {
+  action: string
+  description?: string | null
+  direction: string
+  peer_kind: string
+  peer_ref: string
+  port_end?: number | null
+  port_start?: number | null
+  protocol?: string | null
+  subject_id: number
+  subject_kind: string
+}
+
+export interface ProfileResponse {
+  egress: string
+  egress_source: string
+  ingress: string
+  ingress_source: string
+}
+
+export interface NetworkPolicyRuleResponse {
+  action: string
+  created_at: string
+  created_by?: number | null
+  description?: string | null
+  direction: string
+  enforceable: boolean
+  id: number
+  link_id?: number | null
+  link_table?: string | null
+  origin: string
+  peer_kind: string
+  peer_ref: string
+  port_end?: number | null
+  port_start?: number | null
+  protocol: string
+  subject_id: number
+  subject_kind: string
+  updated_at: string
+}
+
+export interface NetworkPolicyRuleListResponse {
+  items: NetworkPolicyRuleResponse[]
+  page: number
+  page_size: number
+  total: number
+}
+
+export interface EffectivePolicyResponse {
+  enforced: boolean
+  enforcing_nodes: number[]
+  inbound_links: NetworkPolicyRuleResponse[]
+  profile: ProfileResponse
+  rules: NetworkPolicyRuleResponse[]
+  subject_id: number
+  subject_kind: string
+}
+
+export interface SetProfileBody {
+  egress?: string | null
+  ingress?: string | null
+}
+
+export interface NodeNetworkPolicyModeResponse {
+  enforcement_unavailable_reason?: string | null
+  mode: string
+  name: string
+  node_id: number
+  role: string
+  status: string
+  supports_enforcement: boolean
+}
+
+export interface NodeNetworkPolicyModeListResponse {
+  nodes: NodeNetworkPolicyModeResponse[]
+}
+
+export interface ListRulesQuery {
+  subject_kind?: string
+  subject_id?: number
+  origin?: string
+  page?: number
+  page_size?: number
+}
 
 /** What a rule is attached to (ADR-052 §4 / ADR-055 §9). */
 export type SubjectKind =
@@ -116,10 +179,8 @@ export const networkPolicyKeys = {
 // ── Requests ───────────────────────────────────────────────────────────────
 
 /** The query object sent for a list; empty filters are omitted. */
-export function rulesQuery(
-  params: ListRulesParams
-): NonNullable<ListRulesData['query']> {
-  const query: NonNullable<ListRulesData['query']> = {}
+export function rulesQuery(params: ListRulesParams): ListRulesQuery {
+  const query: ListRulesQuery = {}
   if (params.subject_kind && params.subject_id !== undefined) {
     query.subject_kind = params.subject_kind
     query.subject_id = params.subject_id
@@ -130,76 +191,74 @@ export function rulesQuery(
   return query
 }
 
+const NETWORK_POLICY_UNAVAILABLE = new Error(
+  'Network policy is not enabled in this build.'
+)
+
 export async function listNetworkPolicyRules(
   params: ListRulesParams
 ): Promise<NetworkPolicyRuleList> {
-  const { data } = await listRules({
-    query: rulesQuery(params),
-    throwOnError: true,
-  })
-  return data
+  return {
+    items: [],
+    page: params.page ?? 1,
+    page_size: params.page_size ?? 20,
+    total: 0,
+  }
 }
 
 export async function getNetworkPolicyRule(
-  ruleId: number
+  _ruleId: number
 ): Promise<NetworkPolicyRule> {
-  const { data } = await getRule({
-    path: { rule_id: ruleId },
-    throwOnError: true,
-  })
-  return data
+  throw NETWORK_POLICY_UNAVAILABLE
 }
 
 export async function createNetworkPolicyRule(
-  request: CreateNetworkPolicyRuleRequest
+  _request: CreateNetworkPolicyRuleRequest
 ): Promise<NetworkPolicyRule> {
-  const { data } = await createRule({ body: request, throwOnError: true })
-  return data
+  throw NETWORK_POLICY_UNAVAILABLE
 }
 
-export async function deleteNetworkPolicyRule(ruleId: number): Promise<void> {
-  await deleteRule({ path: { rule_id: ruleId }, throwOnError: true })
+export async function deleteNetworkPolicyRule(_ruleId: number): Promise<void> {
+  throw NETWORK_POLICY_UNAVAILABLE
 }
 
 export async function getEffectivePolicy(
   subjectKind: SubjectKind,
   subjectId: number
 ): Promise<EffectivePolicy> {
-  const { data } = await getEffectivePolicyOperation({
-    path: { subject_kind: subjectKind, subject_id: subjectId },
-    throwOnError: true,
-  })
-  return data
+  return {
+    enforced: false,
+    enforcing_nodes: [],
+    inbound_links: [],
+    profile: {
+      egress: 'open',
+      egress_source: 'default',
+      ingress: 'open',
+      ingress_source: 'default',
+    },
+    rules: [],
+    subject_id: subjectId,
+    subject_kind: subjectKind,
+  }
 }
 
 export async function setSubjectProfile(
-  subjectKind: SubjectKind,
-  subjectId: number,
-  request: SetProfileRequest
+  _subjectKind: SubjectKind,
+  _subjectId: number,
+  _request: SetProfileRequest
 ): Promise<ProfileSettings> {
-  const { data } = await setProfile({
-    path: { subject_kind: subjectKind, subject_id: subjectId },
-    body: request,
-    throwOnError: true,
-  })
-  return data
+  throw NETWORK_POLICY_UNAVAILABLE
 }
 
 export async function listNodeNetworkPolicyModes(): Promise<NodeNetworkPolicyModeList> {
-  const { data } = await listNodeModes({ throwOnError: true })
-  return data
+  return { nodes: [] }
 }
 
 export async function setNodeNetworkPolicyMode(
-  nodeId: number,
-  mode: NodeNetworkPolicyMode
+  _nodeId: number,
+  _mode: NodeNetworkPolicyMode
 ): Promise<NodeNetworkPolicyModeEntry> {
-  const { data } = await setNodeMode({
-    path: { node_id: nodeId },
-    body: { mode },
-    throwOnError: true,
-  })
-  return data
+  throw NETWORK_POLICY_UNAVAILABLE
 }
 
 // ── Pure helpers ───────────────────────────────────────────────────────────

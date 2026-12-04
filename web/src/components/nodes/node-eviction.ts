@@ -1,10 +1,46 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import type {
-  EvictionUnconfirmedContainer,
-  NodeEvictionResponse,
-} from '@/api/client'
+import type { SandboxInner } from '@/components/sandboxes/helpers'
+
+export interface PlacementNode {
+  allowed: boolean
+  backends?: unknown[]
+  dedicated?: boolean
+  eligible: boolean
+  id: number
+  is_control_plane: boolean
+  live_sandboxes: number
+  name: string
+  reason?: string | null
+  status: string
+}
+
+export interface NodeSandboxEntry {
+  owner_email?: string | null
+  owner_user_id?: number | null
+  sandbox: SandboxInner
+}
+
+export interface NodeSandboxesResponse {
+  node: PlacementNode
+  page: number
+  page_size: number
+  sandboxes: NodeSandboxEntry[]
+  total: number
+}
+
+export interface EvictionUnconfirmedContainer {
+  cleanup_command: string
+  reason: string
+  sandbox_id: string
+}
+
+export interface NodeEvictionResponse {
+  containers_unconfirmed: EvictionUnconfirmedContainer[]
+  destroyed: string[]
+  node: PlacementNode
+}
 
 /** A sandbox the eviction could not destroy; retrying picks it up. */
 export type EvictionFailure = { sandbox_id: string; reason: string }
