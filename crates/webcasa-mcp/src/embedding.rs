@@ -348,6 +348,7 @@ pub async fn fetch_external_embedding(
     }
 
     let client = reqwest::Client::builder()
+        .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(EMBEDDING_HTTP_TIMEOUT)
         .resolve(&host, pinned_addr)

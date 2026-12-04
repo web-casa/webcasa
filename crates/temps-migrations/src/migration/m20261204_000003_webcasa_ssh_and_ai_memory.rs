@@ -88,7 +88,7 @@ impl MigrationTrait for Migration {
                 requested_by_user_id INTEGER NOT NULL,
                 requested_via TEXT NOT NULL CHECK (requested_via IN ('mcp', 'api')),
                 status TEXT NOT NULL DEFAULT 'pending' CHECK (
-                    status IN ('pending', 'approved', 'rejected', 'executed', 'expired')
+                    status IN ('pending', 'approved', 'rejected', 'executed', 'failed', 'expired')
                 ),
                 approved_by_user_id INTEGER,
                 approved_at TEXT,

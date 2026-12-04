@@ -101,6 +101,7 @@ export function OpsMemorySettingsCard() {
   const [consentChecked, setConsentChecked] = useState(false)
   const [savingSettings, setSavingSettings] = useState(false)
   const [reindexing, setReindexing] = useState(false)
+  const [reindexCursor, setReindexCursor] = useState<number | null>(null)
 
   // Quick search & record state
   const [searchQuery, setSearchQuery] = useState('')
@@ -170,6 +171,7 @@ export function OpsMemorySettingsCard() {
       )
       setSettings(updated)
       setApiKey('')
+      setReindexCursor(null)
       toast.success('Embedding settings saved')
       await loadAll()
     } catch (err) {
@@ -188,10 +190,15 @@ export function OpsMemorySettingsCard() {
         reindexed: number
         failed: number
         remaining: number
+        next_cursor_id?: number | null
       }>('/api/ops-memory/reindex', {
         method: 'POST',
-        body: JSON.stringify({ batch_size: 50 }),
+        body: JSON.stringify({
+          batch_size: 50,
+          after_id: reindexCursor,
+        }),
       })
+      setReindexCursor(res.remaining > 0 ? (res.next_cursor_id ?? null) : null)
       toast.success(
         `Reindexed ${res.reindexed} memories (${res.remaining} remaining, ${res.failed} failed)`
       )

@@ -510,7 +510,7 @@ impl SshServerService {
                     next_version.into(),
                     status.into(),
                     tags_json.into(),
-                    now.into(),
+                    now.clone().into(),
                     server_id.into(),
                     existing.view.config_version.into(),
                 ],
@@ -525,6 +525,22 @@ impl SshServerService {
                     .to_string(),
             });
         }
+
+        // Invalidate any pending approvals bound to the previous server configuration
+        // and scrub their encrypted payloads immediately.
+        let _ = self
+            .db
+            .execute_raw(Statement::from_sql_and_values(
+                DatabaseBackend::Sqlite,
+                "UPDATE ssh_action_approvals
+                 SET status = 'expired',
+                     encrypted_payload = NULL,
+                     error_message = 'Invalidated because server configuration changed after proposal',
+                     updated_at = ?1
+                 WHERE server_id = ?2 AND status = 'pending'",
+                [now.into(), server_id.into()],
+            ))
+            .await;
 
         self.get_server(server_id).await
     }
@@ -693,7 +709,25 @@ impl SshServerService {
             });
         }
 
-        let summary = build_action_summary(&action)?;
+        let mut summary = build_action_summary(&action)?;
+        if let Some(obj) = summary.as_object_mut() {
+            obj.insert(
+                "target_server_config_version".to_string(),
+                serde_json::json!(server.view.config_version),
+            );
+            obj.insert(
+                "target_host".to_string(),
+                serde_json::json!(server.view.host),
+            );
+            obj.insert(
+                "target_port".to_string(),
+                serde_json::json!(server.view.port),
+            );
+            obj.insert(
+                "target_host_key_fingerprint".to_string(),
+                serde_json::json!(server.view.host_key_fingerprint),
+            );
+        }
         let summary_json =
             serde_json::to_string(&summary).map_err(|e| SshServerError::Validation {
                 field: "action",
@@ -903,95 +937,149 @@ impl SshServerService {
             });
         }
 
-        // Load encrypted payload & hash for integrity verification.
-        let payload_row = self
-            .db
-            .query_one_raw(Statement::from_sql_and_values(
-                DatabaseBackend::Sqlite,
-                "SELECT server_id, payload_sha256, encrypted_payload
-                 FROM ssh_action_approvals WHERE id = ?1",
-                [approval_id.into()],
-            ))
-            .await
-            .map_err(|e| SshServerError::Database {
-                operation: "load_approved_payload",
-                source: e,
-            })?
-            .ok_or_else(|| SshServerError::ApprovalNotFound {
-                approval_id: approval_id.to_string(),
-            })?;
+        // Execute all post-claim steps through a unified cleanup path so that
+        // ANY error (decrypt, config drift, DNS, SSH failure) transitions the row
+        // out of `'approved'` into `'failed'` and scrubs `encrypted_payload = NULL`.
+        let step_result: Result<(RemoteDockerAction, RemoteCommandResult, SecretRedactor), SshServerError> =
+            async {
+                let payload_row = self
+                    .db
+                    .query_one_raw(Statement::from_sql_and_values(
+                        DatabaseBackend::Sqlite,
+                        "SELECT server_id, payload_sha256, encrypted_payload, summary_json
+                         FROM ssh_action_approvals WHERE id = ?1",
+                        [approval_id.into()],
+                    ))
+                    .await
+                    .map_err(|e| SshServerError::Database {
+                        operation: "load_approved_payload",
+                        source: e,
+                    })?
+                    .ok_or_else(|| SshServerError::ApprovalNotFound {
+                        approval_id: approval_id.to_string(),
+                    })?;
 
-        let server_id: i32 = payload_row
-            .try_get("", "server_id")
-            .map_err(|e| SshServerError::Database {
-                operation: "decode_approval_server_id",
-                source: e,
-            })?;
-        let expected_sha: String = payload_row
-            .try_get("", "payload_sha256")
-            .map_err(|e| SshServerError::Database {
-                operation: "decode_approval_sha256",
-                source: e,
-            })?;
-        let encrypted_payload: Option<String> = payload_row
-            .try_get("", "encrypted_payload")
-            .map_err(|e| SshServerError::Database {
-                operation: "decode_approval_encrypted_payload",
-                source: e,
-            })?;
+                let server_id: i32 = payload_row.try_get("", "server_id").map_err(|e| {
+                    SshServerError::Database {
+                        operation: "decode_approval_server_id",
+                        source: e,
+                    }
+                })?;
+                let expected_sha: String = payload_row.try_get("", "payload_sha256").map_err(|e| {
+                    SshServerError::Database {
+                        operation: "decode_approval_sha256",
+                        source: e,
+                    }
+                })?;
+                let encrypted_payload: Option<String> =
+                    payload_row.try_get("", "encrypted_payload").map_err(|e| {
+                        SshServerError::Database {
+                            operation: "decode_approval_encrypted_payload",
+                            source: e,
+                        }
+                    })?;
+                let summary_raw: String =
+                    payload_row.try_get("", "summary_json").unwrap_or_default();
+                let summary_val: serde_json::Value =
+                    serde_json::from_str(&summary_raw).unwrap_or(serde_json::Value::Null);
 
-        let enc = encrypted_payload.ok_or_else(|| SshServerError::ApprovalStateConflict {
-            approval_id: approval_id.to_string(),
-            state: "approved".to_string(),
-            reason: "Encrypted payload has already been scrubbed".to_string(),
-        })?;
-        let plaintext = Zeroizing::new(self.encryption.decrypt_string(&enc).map_err(|e| {
-            SshServerError::Crypto {
-                operation: "decrypt_action_payload",
-                reason: e.to_string(),
+                let enc = encrypted_payload.ok_or_else(|| SshServerError::ApprovalStateConflict {
+                    approval_id: approval_id.to_string(),
+                    state: "failed".to_string(),
+                    reason: "Encrypted payload has already been scrubbed".to_string(),
+                })?;
+                let plaintext = Zeroizing::new(self.encryption.decrypt_string(&enc).map_err(|e| {
+                    SshServerError::Crypto {
+                        operation: "decrypt_action_payload",
+                        reason: e.to_string(),
+                    }
+                })?);
+
+                if sha256_hex(plaintext.as_bytes()) != expected_sha {
+                    return Err(SshServerError::ApprovalStateConflict {
+                        approval_id: approval_id.to_string(),
+                        state: "failed".to_string(),
+                        reason: "Action payload SHA-256 integrity check failed".to_string(),
+                    });
+                }
+
+                let action: RemoteDockerAction =
+                    serde_json::from_str(&plaintext).map_err(|e| SshServerError::Validation {
+                        field: "action",
+                        reason: format!("Corrupted action payload: {e}"),
+                    })?;
+
+                let stored = self.load_stored_server(server_id).await?;
+                let expected_fp = stored
+                    .view
+                    .host_key_fingerprint
+                    .clone()
+                    .ok_or(SshServerError::HostKeyUnverified { server_id })?;
+
+                // Enforce strict binding to the reviewed server config_version and host key fingerprint.
+                if let Some(captured_ver) = summary_val
+                    .get("target_server_config_version")
+                    .and_then(serde_json::Value::as_i64)
+                {
+                    if stored.view.config_version != captured_ver {
+                        return Err(SshServerError::Conflict {
+                            identifier: approval_id.to_string(),
+                            reason: format!(
+                                "Server configuration changed (version {captured_ver} -> {}) after approval was requested",
+                                stored.view.config_version
+                            ),
+                        });
+                    }
+                }
+                if let Some(captured_fp) = summary_val
+                    .get("target_host_key_fingerprint")
+                    .and_then(serde_json::Value::as_str)
+                {
+                    if captured_fp != expected_fp {
+                        return Err(SshServerError::Conflict {
+                            identifier: approval_id.to_string(),
+                            reason: "Server pinned host key changed after approval was requested"
+                                .to_string(),
+                        });
+                    }
+                }
+
+                let addr = resolve_ssh_target(&stored.view.host, stored.view.port).await?;
+                let (credentials, redactor) = self.decrypt_credentials(&stored)?;
+
+                let cmd_result = self
+                    .ssh_pool
+                    .execute_docker_action(
+                        server_id,
+                        addr,
+                        &expected_fp,
+                        &stored.view.username,
+                        &credentials,
+                        &action,
+                        &redactor,
+                    )
+                    .await?;
+
+                Ok((action, cmd_result, redactor))
             }
-        })?);
-
-        if sha256_hex(plaintext.as_bytes()) != expected_sha {
-            return Err(SshServerError::ApprovalStateConflict {
-                approval_id: approval_id.to_string(),
-                state: "approved".to_string(),
-                reason: "Action payload SHA-256 integrity check failed".to_string(),
-            });
-        }
-
-        let action: RemoteDockerAction =
-            serde_json::from_str(&plaintext).map_err(|e| SshServerError::Validation {
-                field: "action",
-                reason: format!("Corrupted action payload: {e}"),
-            })?;
-
-        let stored = self.load_stored_server(server_id).await?;
-        let expected_fp = stored
-            .view
-            .host_key_fingerprint
-            .clone()
-            .ok_or(SshServerError::HostKeyUnverified { server_id })?;
-        let addr = resolve_ssh_target(&stored.view.host, stored.view.port).await?;
-        let (credentials, redactor) = self.decrypt_credentials(&stored)?;
-
-        let exec_result = self
-            .ssh_pool
-            .execute_docker_action(
-                server_id,
-                addr,
-                &expected_fp,
-                &stored.view.username,
-                &credentials,
-                &action,
-                &redactor,
-            )
             .await;
 
         let finished_at = Utc::now().to_rfc3339();
-        match exec_result {
-            Ok(cmd_result) => {
-                let result_json = serde_json::to_string(&cmd_result).unwrap_or_else(|_| "{}".to_string());
+        match step_result {
+            Ok((action, cmd_result, _redactor)) => {
+                // Avoid persisting raw arbitrary container logs at rest; return them only in the
+                // live response to the approving administrator and persist a non-sensitive notice.
+                let persisted_result = match action {
+                    RemoteDockerAction::ContainerLogs { .. } => RemoteCommandResult {
+                        exit_code: cmd_result.exit_code,
+                        stdout: "[container_logs output not persisted at rest; returned only in approval response]".to_string(),
+                        stderr: String::new(),
+                        truncated: cmd_result.truncated,
+                    },
+                    _ => cmd_result.clone(),
+                };
+                let result_json =
+                    serde_json::to_string(&persisted_result).unwrap_or_else(|_| "{}".to_string());
                 self.db
                     .execute_raw(Statement::from_sql_and_values(
                         DatabaseBackend::Sqlite,
@@ -1006,16 +1094,19 @@ impl SshServerService {
                         operation: "finalize_executed_approval",
                         source: e,
                     })?;
-                self.get_approval(approval_id).await
+                let mut view = self.get_approval(approval_id).await?;
+                view.result = Some(cmd_result);
+                Ok(view)
             }
             Err(err) => {
-                let safe_err = redactor.redact(&err.to_string());
+                let fallback_redactor = SecretRedactor::default();
+                let safe_err = fallback_redactor.redact(&err.to_string());
                 let _ = self
                     .db
                     .execute_raw(Statement::from_sql_and_values(
                         DatabaseBackend::Sqlite,
                         "UPDATE ssh_action_approvals
-                         SET status = 'executed', encrypted_payload = NULL,
+                         SET status = 'failed', encrypted_payload = NULL,
                              error_message = ?1, updated_at = ?2
                          WHERE id = ?3",
                         [safe_err.into(), finished_at.into(), approval_id.into()],
@@ -1059,21 +1150,64 @@ impl SshServerService {
         self.get_approval(approval_id).await
     }
 
-    /// Mark expired pending approvals as `'expired'` and scrub their encrypted payloads.
+    /// Mark expired pending approvals as `'expired'`, mark abandoned in-flight `'approved'`
+    /// rows older than 5 minutes as `'failed'`, and scrub their encrypted payloads.
     pub async fn sweep_expired_approvals(&self) -> Result<u64, SshServerError> {
-        let now = Utc::now().to_rfc3339();
-        let res = self
+        let now = Utc::now();
+        let now_str = now.to_rfc3339();
+        let stale_cutoff = (now - chrono::Duration::minutes(5)).to_rfc3339();
+        let res_pending = self
             .db
             .execute_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 "UPDATE ssh_action_approvals
                  SET status = 'expired', encrypted_payload = NULL, updated_at = ?1
                  WHERE status = 'pending' AND expires_at <= ?1",
-                [now.into()],
+                [now_str.clone().into()],
             ))
             .await
             .map_err(|e| SshServerError::Database {
                 operation: "sweep_expired_ssh_approvals",
+                source: e,
+            })?;
+        let res_abandoned = self
+            .db
+            .execute_raw(Statement::from_sql_and_values(
+                DatabaseBackend::Sqlite,
+                "UPDATE ssh_action_approvals
+                 SET status = 'failed',
+                     encrypted_payload = NULL,
+                     error_message = 'Execution timed out or was interrupted; remote outcome unknown — verify state before retrying',
+                     updated_at = ?1
+                 WHERE status = 'approved' AND updated_at <= ?2",
+                [now_str.into(), stale_cutoff.into()],
+            ))
+            .await
+            .map_err(|e| SshServerError::Database {
+                operation: "sweep_abandoned_ssh_approvals",
+                source: e,
+            })?;
+        Ok(res_pending.rows_affected() + res_abandoned.rows_affected())
+    }
+
+    /// Recover any `'approved'` rows left behind by a prior crash/restart without replaying them.
+    pub async fn recover_abandoned_approvals(&self) -> Result<u64, SshServerError> {
+        let now_str = Utc::now().to_rfc3339();
+        let res = self
+            .db
+            .execute_raw(Statement::from_sql_and_values(
+                DatabaseBackend::Sqlite,
+                "UPDATE ssh_action_approvals
+                 SET status = 'failed',
+                     encrypted_payload = NULL,
+                     error_message = 'Execution interrupted by server restart; remote outcome unknown — verify state before retrying',
+                     updated_at = ?1
+                 WHERE status = 'approved'",
+                [now_str.into()],
+            ))
+            .await
+            .map_err(|e| SshServerError::Database {
+                operation: "recover_abandoned_ssh_approvals",
                 source: e,
             })?;
         Ok(res.rows_affected())
@@ -1413,5 +1547,106 @@ mod tests {
             .await
             .expect_err("unverified server must not be inspected");
         assert!(matches!(err, SshServerError::HostKeyUnverified { .. }));
+
+        // Re-pin fingerprint, propose an action, then mutate server config -> pending approval is invalidated & scrubbed.
+        let repinned = svc
+            .update_server(
+                created.id,
+                UpdateSshServerInput {
+                    name: None,
+                    host: None,
+                    port: None,
+                    username: None,
+                    auth_type: None,
+                    credential: None,
+                    passphrase: None,
+                    host_key_algorithm: Some("ssh-ed25519".to_string()),
+                    host_key_fingerprint: Some(
+                        "SHA256:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB".to_string(),
+                    ),
+                    tags: None,
+                },
+            )
+            .await
+            .expect("repin");
+        let bound_approval = svc
+            .request_action_approval(
+                repinned.id,
+                RemoteDockerAction::ContainerRestart {
+                    container: "demo-app".to_string(),
+                },
+                1,
+                "mcp",
+            )
+            .await
+            .expect("propose action");
+        assert_eq!(
+            bound_approval.summary["target_server_config_version"],
+            serde_json::json!(repinned.config_version)
+        );
+        // Updating server invalidates pending approval and scrubs payload.
+        let _ = svc
+            .update_server(
+                repinned.id,
+                UpdateSshServerInput {
+                    name: Some("prod-app-01-renamed".to_string()),
+                    host: None,
+                    port: None,
+                    username: None,
+                    auth_type: None,
+                    credential: None,
+                    passphrase: None,
+                    host_key_algorithm: None,
+                    host_key_fingerprint: None,
+                    tags: None,
+                },
+            )
+            .await
+            .expect("rename server");
+        let invalidated = svc.get_approval(&bound_approval.id).await.expect("get invalidated");
+        assert_eq!(invalidated.status, "expired");
+        let approve_err = svc
+            .approve_and_execute(&bound_approval.id, 1)
+            .await
+            .expect_err("invalidated approval must not execute");
+        assert!(matches!(approve_err, SshServerError::ApprovalStateConflict { .. }));
+
+        // Failed pre-execution check transitions claimed approval to 'failed' and scrubs encrypted_payload.
+        let fail_approval = svc
+            .request_action_approval(
+                repinned.id,
+                RemoteDockerAction::ContainerRestart {
+                    container: "demo-app".to_string(),
+                },
+                1,
+                "mcp",
+            )
+            .await
+            .expect("propose failing action");
+        // Tamper payload hash in DB to simulate integrity error after claim.
+        db.execute_raw(Statement::from_sql_and_values(
+            DatabaseBackend::Sqlite,
+            "UPDATE ssh_action_approvals SET payload_sha256 = 'deadbeef' WHERE id = ?1",
+            [fail_approval.id.clone().into()],
+        ))
+        .await
+        .expect("tamper hash");
+        let _ = svc
+            .approve_and_execute(&fail_approval.id, 1)
+            .await
+            .expect_err("tampered approval must fail");
+        let failed_view = svc.get_approval(&fail_approval.id).await.expect("get failed");
+        assert_eq!(failed_view.status, "failed");
+        let scrubbed_row = db
+            .query_one_raw(Statement::from_sql_and_values(
+                DatabaseBackend::Sqlite,
+                "SELECT encrypted_payload FROM ssh_action_approvals WHERE id = ?1",
+                [fail_approval.id.clone().into()],
+            ))
+            .await
+            .expect("select scrubbed")
+            .expect("row");
+        let enc_after: Option<String> = scrubbed_row.try_get("", "encrypted_payload").expect("opt");
+        assert!(enc_after.is_none());
     }
 }

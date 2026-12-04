@@ -489,12 +489,15 @@ impl SshClientPool {
                 let slug = validate_managed_slug(project_slug)?;
                 let cmd = format!(
                     "sh -euc '\
+                     umask 077; \
                      DIR=/opt/webcasa-managed/{slug}; \
-                     mkdir -p \"$DIR\"; \
-                     TMP=\"$DIR/compose.yml.tmp.$$\"; \
+                     mkdir -p \"$DIR\" && chmod 700 \"$DIR\"; \
+                     TMP=$(mktemp \"$DIR/compose.yml.tmp.XXXXXX\"); \
+                     chmod 600 \"$TMP\"; \
                      trap \"rm -f \\\"$TMP\\\"\" EXIT; \
                      cat > \"$TMP\"; \
-                     mv \"$TMP\" \"$DIR/compose.yml\"; \
+                     mv -f \"$TMP\" \"$DIR/compose.yml\"; \
+                     chmod 600 \"$DIR/compose.yml\"; \
                      docker compose -p \"webcasa-{slug}\" -f \"$DIR/compose.yml\" up -d --remove-orphans'"
                 );
                 (cmd, Some(compose_yaml.as_bytes().to_vec()))
@@ -516,12 +519,15 @@ impl SshClientPool {
                 let slug = validate_managed_slug(project_slug)?;
                 let cmd = format!(
                     "sh -euc '\
+                     umask 077; \
                      DIR=/opt/webcasa-managed/{slug}; \
-                     mkdir -p \"$DIR\"; \
-                     TMP=\"$DIR/compose.yml.tmp.$$\"; \
+                     mkdir -p \"$DIR\" && chmod 700 \"$DIR\"; \
+                     TMP=$(mktemp \"$DIR/compose.yml.tmp.XXXXXX\"); \
+                     chmod 600 \"$TMP\"; \
                      trap \"rm -f \\\"$TMP\\\"\" EXIT; \
                      cat > \"$TMP\"; \
-                     mv \"$TMP\" \"$DIR/compose.yml\"; \
+                     mv -f \"$TMP\" \"$DIR/compose.yml\"; \
+                     chmod 600 \"$DIR/compose.yml\"; \
                      docker compose -p \"webcasa-{slug}\" -f \"$DIR/compose.yml\" pull'"
                 );
                 (cmd, Some(compose_yaml.as_bytes().to_vec()))

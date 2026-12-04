@@ -226,19 +226,129 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
     hex::encode(hasher.finalize())
 }
 
-/// Redacted summary extracted from a Compose YAML document for human review without
-/// storing plaintext environment variable values in unencrypted columns.
+/// Redacted review representation extracted from a Compose YAML document for human approval.
+/// Includes the complete effective Compose YAML with environment values redacted plus
+/// explicit security risk flags (privileged mode, bind mounts, devices, host network, caps, commands).
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct ComposeSummary {
     pub project_slug: String,
     pub service_names: Vec<String>,
     pub images: Vec<String>,
     pub env_keys: Vec<String>,
+    pub risk_flags: Vec<String>,
+    pub redacted_compose_yaml: String,
     pub yaml_bytes: usize,
 }
 
+fn redact_compose_value(val: &yaml_serde::Value, in_environment: bool) -> yaml_serde::Value {
+    match val {
+        yaml_serde::Value::Mapping(map) => {
+            let mut out = yaml_serde::Mapping::new();
+            for (k, v) in map {
+                let key_str = k.as_str().unwrap_or("");
+                let key_upper = key_str.to_ascii_uppercase();
+                let is_env_block = key_str == "environment";
+                let is_secret_key = in_environment
+                    || [
+                        "PASSWORD",
+                        "PASSWD",
+                        "SECRET",
+                        "TOKEN",
+                        "API_KEY",
+                        "APIKEY",
+                        "PRIVATE_KEY",
+                        "ACCESS_KEY",
+                        "CREDENTIAL",
+                        "PASSPHRASE",
+                    ]
+                    .iter()
+                    .any(|kw| key_upper.contains(kw));
+                let next_val = if is_env_block {
+                    redact_compose_value(v, true)
+                } else if is_secret_key && !v.is_mapping() && !v.is_sequence() {
+                    yaml_serde::Value::String("[REDACTED]".to_string())
+                } else {
+                    redact_compose_value(v, in_environment)
+                };
+                out.insert(k.clone(), next_val);
+            }
+            yaml_serde::Value::Mapping(out)
+        }
+        yaml_serde::Value::Sequence(seq) => {
+            let mut out = Vec::with_capacity(seq.len());
+            for item in seq {
+                if in_environment {
+                    if let Some(s) = item.as_str() {
+                        if let Some(eq) = s.find('=') {
+                            out.push(yaml_serde::Value::String(format!("{}=[REDACTED]", &s[..eq])));
+                            continue;
+                        }
+                    }
+                }
+                out.push(redact_compose_value(item, false));
+            }
+            yaml_serde::Value::Sequence(out)
+        }
+        other => other.clone(),
+    }
+}
+
+fn collect_compose_risk_flags(svc_name: &str, svc_map: &yaml_serde::Mapping, out: &mut Vec<String>) {
+    let get_str = |k: &str| svc_map.get(&yaml_serde::Value::String(k.to_string()));
+    if get_str("privileged").and_then(|v| v.as_bool()) == Some(true) {
+        out.push(format!("{svc_name}: privileged=true"));
+    }
+    for mode_key in ["network_mode", "pid", "ipc", "uts", "userns_mode"] {
+        if let Some(mode) = get_str(mode_key).and_then(|v| v.as_str()) {
+            out.push(format!("{svc_name}: {mode_key}={mode}"));
+        }
+    }
+    if let Some(caps) = get_str("cap_add").and_then(|v| v.as_sequence()) {
+        let joined: Vec<&str> = caps.iter().filter_map(|v| v.as_str()).collect();
+        if !joined.is_empty() {
+            out.push(format!("{svc_name}: cap_add=[{}]", joined.join(",")));
+        }
+    }
+    if let Some(devices) = get_str("devices").and_then(|v| v.as_sequence()) {
+        if !devices.is_empty() {
+            out.push(format!("{svc_name}: devices({})", devices.len()));
+        }
+    }
+    if let Some(volumes) = get_str("volumes").and_then(|v| v.as_sequence()) {
+        for vol in volumes {
+            if let Some(s) = vol.as_str() {
+                if s.starts_with('/') || s.starts_with('.') || s.starts_with('~') {
+                    out.push(format!("{svc_name}: bind_mount={s}"));
+                }
+            } else if let Some(m) = vol.as_mapping() {
+                let kind = m
+                    .get(&yaml_serde::Value::String("type".to_string()))
+                    .and_then(|v| v.as_str());
+                if kind == Some("bind") {
+                    let src = m
+                        .get(&yaml_serde::Value::String("source".to_string()))
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("?");
+                    out.push(format!("{svc_name}: bind_mount={src}"));
+                }
+            }
+        }
+    }
+    if get_str("command").is_some() {
+        out.push(format!("{svc_name}: custom_command"));
+    }
+    if get_str("entrypoint").is_some() {
+        out.push(format!("{svc_name}: custom_entrypoint"));
+    }
+    if let Some(sec) = get_str("security_opt").and_then(|v| v.as_sequence()) {
+        if !sec.is_empty() {
+            out.push(format!("{svc_name}: security_opt({})", sec.len()));
+        }
+    }
+}
+
 /// Validate a Compose YAML payload (size cap + valid YAML mapping + `services` map)
-/// and extract a secret-free review summary.
+/// and extract a secret-free review summary with complete redacted YAML preview.
 pub fn validate_and_summarize_compose(
     project_slug: &str,
     compose_yaml: &str,
@@ -282,14 +392,17 @@ pub fn validate_and_summarize_compose(
     let mut service_names = Vec::new();
     let mut images = Vec::new();
     let mut env_keys = Vec::new();
+    let mut risk_flags = Vec::new();
     let image_key = yaml_serde::Value::String("image".to_string());
     let env_key = yaml_serde::Value::String("environment".to_string());
 
     for (svc_name, svc_val) in services {
+        let name_str = svc_name.as_str().unwrap_or("unknown");
         if let Some(name) = svc_name.as_str() {
             service_names.push(name.to_string());
         }
         if let Some(svc_map) = svc_val.as_mapping() {
+            collect_compose_risk_flags(name_str, svc_map, &mut risk_flags);
             if let Some(img) = svc_map.get(&image_key).and_then(|v| v.as_str()) {
                 images.push(img.to_string());
             }
@@ -319,12 +432,23 @@ pub fn validate_and_summarize_compose(
     images.dedup();
     env_keys.sort();
     env_keys.dedup();
+    risk_flags.sort();
+    risk_flags.dedup();
+
+    let redacted_doc = redact_compose_value(&doc, false);
+    let redacted_compose_yaml =
+        yaml_serde::to_string(&redacted_doc).map_err(|e| SshServerError::Validation {
+            field: "compose_yaml",
+            reason: format!("Failed to serialize redacted Compose preview: {e}"),
+        })?;
 
     Ok(ComposeSummary {
         project_slug: slug,
         service_names,
         images,
         env_keys,
+        risk_flags,
+        redacted_compose_yaml,
         yaml_bytes: compose_yaml.len(),
     })
 }
@@ -378,7 +502,8 @@ impl SecretRedactor {
             }
         }
 
-        // 3. Redact common bearer tokens and KEY=VALUE secret assignments line-by-line.
+        // 3. Redact common bearer tokens, URL connection-string credentials, JSON secret
+        //    fields, and KEY=VALUE secret assignments line-by-line (best-effort defense-in-depth).
         let mut redacted_lines = Vec::new();
         for line in out.lines() {
             let mut l = line.to_string();
@@ -394,6 +519,8 @@ impl SecretRedactor {
                     }
                 }
             }
+            l = redact_url_credentials(&l);
+            l = redact_json_secret_fields(&l);
             if let Some(eq_idx) = l.find('=') {
                 let key_part = l[..eq_idx].trim().to_ascii_uppercase();
                 let is_sensitive_key = [
@@ -402,8 +529,10 @@ impl SecretRedactor {
                     "SECRET",
                     "TOKEN",
                     "API_KEY",
+                    "APIKEY",
                     "PRIVATE_KEY",
                     "ACCESS_KEY",
+                    "CLIENT_SECRET",
                 ]
                 .iter()
                 .any(|kw| key_part.ends_with(kw) || key_part.contains(&format!("_{kw}")));
@@ -420,6 +549,96 @@ impl SecretRedactor {
         }
         result
     }
+}
+
+fn redact_url_credentials(line: &str) -> String {
+    let mut out = line.to_string();
+    let mut search_from = 0usize;
+    while let Some(rel) = out[search_from..].find("://") {
+        let creds_start = search_from + rel + 3;
+        let rest = &out[creds_start..];
+        let seg_end = rest
+            .find(|c: char| c.is_whitespace() || c == '"' || c == '\'' || c == '/' || c == '?')
+            .unwrap_or(rest.len());
+        let authority = &rest[..seg_end];
+        if let Some(at_pos) = authority.rfind('@') {
+            if let Some(colon_pos) = authority[..at_pos].find(':') {
+                let pass_start = creds_start + colon_pos + 1;
+                let pass_end = creds_start + at_pos;
+                if pass_end > pass_start {
+                    out.replace_range(pass_start..pass_end, "[REDACTED]");
+                    search_from = pass_start + "[REDACTED]".len();
+                    continue;
+                }
+            }
+        }
+        search_from = creds_start;
+    }
+    out
+}
+
+fn redact_json_secret_fields(line: &str) -> String {
+    let mut out = line.to_string();
+    let sensitive_keys = [
+        "\"password\"",
+        "\"passwd\"",
+        "\"secret\"",
+        "\"token\"",
+        "\"api_key\"",
+        "\"apikey\"",
+        "\"access_key\"",
+        "\"private_key\"",
+        "\"authorization\"",
+        "\"client_secret\"",
+        "\"database_url\"",
+        "\"connection_string\"",
+    ];
+    for key in sensitive_keys {
+        let mut cursor = 0usize;
+        loop {
+            let lower = out.to_ascii_lowercase();
+            let Some(rel) = lower[cursor..].find(key) else {
+                break;
+            };
+            let key_end = cursor + rel + key.len();
+            if key_end >= out.len() {
+                break;
+            }
+            let bytes = out.as_bytes();
+            let mut idx = key_end;
+            while idx < bytes.len() && bytes[idx].is_ascii_whitespace() {
+                idx += 1;
+            }
+            let mut next_cursor = key_end;
+            if idx < bytes.len() && bytes[idx] == b':' {
+                idx += 1;
+                while idx < bytes.len() && bytes[idx].is_ascii_whitespace() {
+                    idx += 1;
+                }
+                if idx < bytes.len() && bytes[idx] == b'"' {
+                    let val_start = idx + 1;
+                    let mut val_end = val_start;
+                    let mut escaped = false;
+                    while val_end < bytes.len() {
+                        if escaped {
+                            escaped = false;
+                        } else if bytes[val_end] == b'\\' {
+                            escaped = true;
+                        } else if bytes[val_end] == b'"' {
+                            break;
+                        }
+                        val_end += 1;
+                    }
+                    if val_end < bytes.len() && val_end > val_start {
+                        out.replace_range(val_start..val_end, "[REDACTED]");
+                        next_cursor = val_start + "[REDACTED]".len();
+                    }
+                }
+            }
+            cursor = next_cursor;
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -452,23 +671,37 @@ mod tests {
         let redactor = SecretRedactor::new(["SuperSecretPass#42".to_string()]);
         let raw = "Authorization: Bearer tok_123456\n\
                    DB_PASSWORD=my-pg-pass\n\
+                   postgres://appuser:pgSuperPass99@db.internal:5432/prod\n\
+                   {\"api_key\": \"sk-live-secret-999\", \"password\": \"jsonPass!123\", \"ok\": \"visible\"}\n\
                    login failed for SuperSecretPass#42\n\
                    -----BEGIN OPENSSH PRIVATE KEY-----\nabcdef\n123456\n-----END OPENSSH PRIVATE KEY-----\n";
         let clean = redactor.redact(raw);
         assert!(!clean.contains("tok_123456"));
         assert!(!clean.contains("my-pg-pass"));
+        assert!(!clean.contains("pgSuperPass99"));
+        assert!(!clean.contains("sk-live-secret-999"));
+        assert!(!clean.contains("jsonPass!123"));
         assert!(!clean.contains("SuperSecretPass#42"));
         assert!(!clean.contains("abcdef"));
+        assert!(clean.contains("postgres://appuser:[REDACTED]@db.internal:5432/prod"));
+        assert!(clean.contains("\"ok\": \"visible\""));
         assert!(clean.contains("[REDACTED_PRIVATE_KEY]"));
         assert!(clean.contains("DB_PASSWORD=[REDACTED]"));
     }
 
     #[test]
-    fn compose_summary_strips_env_values_and_enforces_size() {
+    fn compose_summary_strips_env_values_exposes_risk_fields_and_enforces_size() {
         let yaml = r#"
 services:
   web:
     image: nginxinc/nginx-unprivileged:alpine
+    privileged: true
+    network_mode: host
+    cap_add:
+      - SYS_ADMIN
+    volumes:
+      - /:/host
+    command: ["sh", "-c", "id"]
     environment:
       POSTGRES_PASSWORD: top-secret-value
       APP_MODE: production
@@ -482,6 +715,14 @@ services:
         assert_eq!(summary.service_names, vec!["web", "worker"]);
         assert!(summary.env_keys.contains(&"POSTGRES_PASSWORD".to_string()));
         assert!(summary.env_keys.contains(&"API_TOKEN".to_string()));
+        assert!(summary.risk_flags.contains(&"web: privileged=true".to_string()));
+        assert!(summary.risk_flags.contains(&"web: network_mode=host".to_string()));
+        assert!(summary.risk_flags.contains(&"web: cap_add=[SYS_ADMIN]".to_string()));
+        assert!(summary.risk_flags.contains(&"web: bind_mount=/:/host".to_string()));
+        assert!(summary.risk_flags.contains(&"web: custom_command".to_string()));
+        assert!(summary.redacted_compose_yaml.contains("privileged: true"));
+        assert!(summary.redacted_compose_yaml.contains("/:/host"));
+        assert!(summary.redacted_compose_yaml.contains("SYS_ADMIN"));
         let serialized = serde_json::to_string(&summary).expect("serialize");
         assert!(!serialized.contains("top-secret-value"));
         assert!(!serialized.contains("secret-token-xyz"));

@@ -102,6 +102,8 @@ pub struct UpdateEmbeddingSettingsRequest {
 pub struct ReindexOpsMemoryRequest {
     #[serde(default = "default_reindex_batch")]
     pub batch_size: u64,
+    /// Optional cursor from a previous `ReindexSummary.next_cursor_id` to advance past failed rows.
+    pub after_id: Option<i32>,
 }
 
 fn default_reindex_batch() -> u64 {
@@ -286,7 +288,10 @@ pub async fn reindex_ops_memories(
     permission_guard!(auth, SettingsWrite);
     require_unscoped_instance_settings(&auth)?;
 
-    let summary = state.memory_service.reindex_memories(req.batch_size).await?;
+    let summary = state
+        .memory_service
+        .reindex_memories(req.batch_size, req.after_id)
+        .await?;
 
     write_audit(
         &state.audit_service,

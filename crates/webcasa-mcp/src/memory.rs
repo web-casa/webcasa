@@ -109,6 +109,10 @@ pub struct ReindexSummary {
     pub reindexed: u64,
     pub failed: u64,
     pub remaining: u64,
+    /// Cursor ID of the last inspected row in this batch; pass as `after_id` on the
+    /// next request to avoid starving later records if an earlier row fails repeatedly.
+    pub next_cursor_id: Option<i32>,
+    pub failed_ids: Vec<i32>,
 }
 
 /// Input for recording a new ops memory.
@@ -808,9 +812,15 @@ impl OpsMemoryService {
         Ok(())
     }
 
-    /// Re-embed up to `batch_size` records whose `embedding_space != active_space` or `embedding IS NULL`.
-    pub async fn reindex_memories(&self, batch_size: u64) -> Result<ReindexSummary, OpsMemoryError> {
+    /// Re-embed up to `batch_size` records with `id > after_id` whose
+    /// `embedding_space != active_space` or `embedding IS NULL`.
+    pub async fn reindex_memories(
+        &self,
+        batch_size: u64,
+        after_id: Option<i32>,
+    ) -> Result<ReindexSummary, OpsMemoryError> {
         let batch = batch_size.clamp(1, 100) as i64;
+        let cursor = after_id.unwrap_or(0).max(0);
         let settings = self.load_embedding_settings().await?;
         let target_space = settings.active_space();
 
@@ -820,10 +830,10 @@ impl OpsMemoryService {
                 DatabaseBackend::Sqlite,
                 "SELECT id, kind, title, content
                  FROM ai_ops_memory
-                 WHERE embedding_space != ?1 OR embedding IS NULL
+                 WHERE id > ?1 AND (embedding_space != ?2 OR embedding IS NULL)
                  ORDER BY id ASC
-                 LIMIT ?2",
-                [target_space.clone().into(), batch.into()],
+                 LIMIT ?3",
+                [cursor.into(), target_space.clone().into(), batch.into()],
             ))
             .await
             .map_err(|e| OpsMemoryError::Database {
@@ -833,10 +843,13 @@ impl OpsMemoryService {
 
         let mut reindexed = 0u64;
         let mut failed = 0u64;
+        let mut failed_ids = Vec::new();
+        let mut last_id: Option<i32> = None;
         let now = Utc::now().to_rfc3339();
 
         for row in rows {
             let id: i32 = row.try_get("", "id").unwrap_or(0);
+            last_id = Some(id);
             let category: String = row.try_get("", "kind").unwrap_or_default();
             let title: String = row.try_get("", "title").unwrap_or_default();
             let content: String = row.try_get("", "content").unwrap_or_default();
@@ -857,10 +870,14 @@ impl OpsMemoryService {
                     .await
                 {
                     Ok(_) => reindexed += 1,
-                    Err(_) => failed += 1,
+                    Err(_) => {
+                        failed += 1;
+                        failed_ids.push(id);
+                    }
                 }
             } else {
                 failed += 1;
+                failed_ids.push(id);
             }
         }
 
@@ -885,6 +902,8 @@ impl OpsMemoryService {
             reindexed,
             failed,
             remaining: remaining.max(0) as u64,
+            next_cursor_id: last_id,
+            failed_ids,
         })
     }
 }
@@ -1131,8 +1150,10 @@ mod tests {
         assert_eq!(fallback_res.hits.len(), 1);
         assert_eq!(fallback_res.hits[0].match_mode, "keyword_fallback");
 
-        let reindex = svc.reindex_memories(10).await.expect("reindex");
+        let reindex = svc.reindex_memories(10, None).await.expect("reindex");
         assert_eq!(reindex.reindexed, 1);
         assert_eq!(reindex.remaining, 0);
+        assert_eq!(reindex.next_cursor_id, Some(p10_mem.id));
+        assert!(reindex.failed_ids.is_empty());
     }
 }

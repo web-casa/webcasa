@@ -56,9 +56,13 @@ impl TempsPlugin for WebcasaSshPlugin {
         let service = context.require_service::<SshServerService>();
         let audit_service = context.require_service::<dyn AuditLogger>();
 
-        // Periodically expire stale pending approvals and scrub their encrypted payloads.
+        // Recover any abandoned `'approved'` actions from a prior restart without replaying,
+        // then periodically expire stale pending approvals and scrub their encrypted payloads.
         let sweeper = service.clone();
         tokio::spawn(async move {
+            if let Err(err) = sweeper.recover_abandoned_approvals().await {
+                tracing::warn!(%err, "Failed to recover abandoned SSH action approvals on startup");
+            }
             let mut interval = tokio::time::interval(Duration::from_secs(60));
             loop {
                 interval.tick().await;
