@@ -1,0 +1,44 @@
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[package]
+name = "webcasa-ssh"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Agentless SSH server inventory, two-phase host-key verification, read-only inspection, and human-approved remote Docker actions for Web.Casa"
+
+[dependencies]
+async-trait.workspace = true
+axum.workspace = true
+chrono.workspace = true
+hex.workspace = true
+russh.workspace = true
+sea-orm.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+temps-auth = { path = "../temps-auth" }
+temps-authz = { path = "../temps-authz" }
+temps-core = { path = "../temps-core" }
+temps-network = { path = "../temps-network" }
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+utoipa.workspace = true
+uuid.workspace = true
+yaml_serde.workspace = true
+zeroize.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+temps-database = { path = "../temps-database" }
+temps-entities = { path = "../temps-entities" }
+temps-migrations = { path = "../temps-migrations" }
+sea-orm-migration.workspace = true
+tower.workspace = true
+
+[lints]
+workspace = true

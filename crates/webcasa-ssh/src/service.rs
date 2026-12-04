@@ -1,0 +1,1417 @@
+// SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! Business logic & Turso persistence for `webcasa-ssh`:
+//! - Encrypted credential storage via `EncryptionService`
+//! - Two-phase host-key pinning with `config_version` CAS updates
+//! - Bounded read-only inspection & redacted failure tracking
+//! - Encrypted high-risk action approval queue with single-statement CAS execution
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use chrono::{DateTime, Utc};
+use sea_orm::{ConnectionTrait, DatabaseBackend, DatabaseConnection, Statement};
+use serde::{Deserialize, Serialize};
+use temps_core::EncryptionService;
+use utoipa::ToSchema;
+use uuid::Uuid;
+use zeroize::Zeroizing;
+
+use crate::client::{
+    ProbedHostKey, RemoteCommandResult, RemoteDockerAction, ServerInspection, SshClientPool,
+    SshCredentials,
+};
+use crate::error::SshServerError;
+use crate::policy::{
+    resolve_ssh_target, sha256_hex, validate_and_summarize_compose, validate_container_ref,
+    validate_fingerprint, validate_managed_slug, validate_server_name, validate_username,
+    SecretRedactor, DEFAULT_SSH_PORT,
+};
+
+const APPROVAL_TTL_MINUTES: i64 = 15;
+const PROBE_RATE_WINDOW: Duration = Duration::from_secs(60);
+const PROBE_RATE_MAX_REQUESTS: usize = 20;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SshAuthType {
+    PrivateKey,
+    Password,
+}
+
+impl SshAuthType {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::PrivateKey => "private_key",
+            Self::Password => "password",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Result<Self, SshServerError> {
+        match raw {
+            "private_key" => Ok(Self::PrivateKey),
+            "password" => Ok(Self::Password),
+            other => Err(SshServerError::Validation {
+                field: "auth_type",
+                reason: format!("Unsupported auth_type '{other}'; expected 'private_key' or 'password'"),
+            }),
+        }
+    }
+}
+
+/// Public masked view of a managed SSH server (never exposes stored credentials).
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct SshServerView {
+    pub id: i32,
+    pub name: String,
+    pub host: String,
+    pub port: u16,
+    pub username: String,
+    pub auth_type: SshAuthType,
+    pub has_credential: bool,
+    pub has_passphrase: bool,
+    pub host_key_algorithm: Option<String>,
+    pub host_key_fingerprint: Option<String>,
+    pub host_key_verified_at: Option<DateTime<Utc>>,
+    pub config_version: i64,
+    pub status: String,
+    pub last_error: Option<String>,
+    pub last_inspected_at: Option<DateTime<Utc>>,
+    pub inspection: Option<ServerInspection>,
+    pub tags: Vec<String>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+/// Input for creating an SSH server record.
+#[derive(Debug, Clone)]
+pub struct CreateSshServerInput {
+    pub name: String,
+    pub host: String,
+    pub port: Option<u16>,
+    pub username: String,
+    pub auth_type: SshAuthType,
+    pub credential: Zeroizing<String>,
+    pub passphrase: Option<Zeroizing<String>>,
+    pub host_key_algorithm: Option<String>,
+    pub host_key_fingerprint: Option<String>,
+    pub tags: Vec<String>,
+}
+
+/// Input for updating an SSH server record.
+#[derive(Debug, Clone)]
+pub struct UpdateSshServerInput {
+    pub name: Option<String>,
+    pub host: Option<String>,
+    pub port: Option<u16>,
+    pub username: Option<String>,
+    pub auth_type: Option<SshAuthType>,
+    pub credential: Option<Zeroizing<String>>,
+    pub passphrase: Option<Option<Zeroizing<String>>>,
+    pub host_key_algorithm: Option<String>,
+    pub host_key_fingerprint: Option<String>,
+    pub tags: Option<Vec<String>>,
+}
+
+/// Public masked view of an SSH action approval item.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct SshActionApprovalView {
+    pub id: String,
+    pub server_id: i32,
+    pub server_name: Option<String>,
+    pub action_type: String,
+    pub payload_sha256: String,
+    pub summary: serde_json::Value,
+    pub requested_by_user_id: i32,
+    pub requested_via: String,
+    pub status: String,
+    pub approved_by_user_id: Option<i32>,
+    pub approved_at: Option<DateTime<Utc>>,
+    pub result: Option<RemoteCommandResult>,
+    pub error_message: Option<String>,
+    pub expires_at: DateTime<Utc>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+struct StoredSshServer {
+    view: SshServerView,
+    encrypted_credential: String,
+    encrypted_passphrase: Option<String>,
+}
+
+struct ProbeRateLimiter {
+    buckets: Mutex<HashMap<String, Vec<Instant>>>,
+}
+
+impl ProbeRateLimiter {
+    fn new() -> Self {
+        Self {
+            buckets: Mutex::new(HashMap::new()),
+        }
+    }
+
+    fn check(&self, key: &str) -> Result<(), SshServerError> {
+        let now = Instant::now();
+        let mut guard = self.buckets.lock().map_err(|_| SshServerError::RateLimited {
+            operation: "probe_host_key",
+            retry_after_secs: 5,
+        })?;
+        // Bound map cardinality against arbitrary keys.
+        if guard.len() > 256 {
+            guard.retain(|_, ts| ts.iter().any(|t| now.duration_since(*t) < PROBE_RATE_WINDOW));
+        }
+        let entries = guard.entry(key.to_string()).or_default();
+        entries.retain(|t| now.duration_since(*t) < PROBE_RATE_WINDOW);
+        if entries.len() >= PROBE_RATE_MAX_REQUESTS {
+            let oldest = entries.first().copied().unwrap_or(now);
+            let wait = PROBE_RATE_WINDOW
+                .saturating_sub(now.duration_since(oldest))
+                .as_secs()
+                .max(1);
+            return Err(SshServerError::RateLimited {
+                operation: "probe_host_key",
+                retry_after_secs: wait,
+            });
+        }
+        entries.push(now);
+        Ok(())
+    }
+}
+
+pub struct SshServerService {
+    db: Arc<DatabaseConnection>,
+    encryption: Arc<EncryptionService>,
+    ssh_pool: SshClientPool,
+    probe_limiter: ProbeRateLimiter,
+}
+
+impl SshServerService {
+    pub fn new(db: Arc<DatabaseConnection>, encryption: Arc<EncryptionService>) -> Self {
+        Self {
+            db,
+            encryption,
+            ssh_pool: SshClientPool::default(),
+            probe_limiter: ProbeRateLimiter::new(),
+        }
+    }
+
+    /// Phase 1: Probe a target SSH host key without sending any credentials.
+    pub async fn probe_host_key(
+        &self,
+        caller_key: &str,
+        host: &str,
+        port: Option<u16>,
+    ) -> Result<ProbedHostKey, SshServerError> {
+        self.probe_limiter.check(caller_key)?;
+        let port = port.unwrap_or(DEFAULT_SSH_PORT);
+        let addr = resolve_ssh_target(host, port).await?;
+        self.ssh_pool.probe_host_key(addr).await
+    }
+
+    /// Create a managed SSH server with encrypted credentials and optional pre-verified host key.
+    pub async fn create_server(
+        &self,
+        input: CreateSshServerInput,
+    ) -> Result<SshServerView, SshServerError> {
+        let name = validate_server_name(&input.name)?;
+        let username = validate_username(&input.username)?;
+        let port = input.port.unwrap_or(DEFAULT_SSH_PORT);
+        let host = input.host.trim().to_string();
+        let _validated_addr = resolve_ssh_target(&host, port).await?;
+
+        if input.credential.trim().is_empty() {
+            return Err(SshServerError::Validation {
+                field: "credential",
+                reason: "SSH credential must not be empty".to_string(),
+            });
+        }
+
+        let (fp, algo, verified_at, status) = match input.host_key_fingerprint.as_deref() {
+            Some(raw_fp) if !raw_fp.trim().is_empty() => {
+                let fp = validate_fingerprint(raw_fp)?;
+                let algo = input
+                    .host_key_algorithm
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string);
+                (Some(fp), algo, Some(Utc::now().to_rfc3339()), "unknown")
+            }
+            _ => (None, None, None, "pending_verification"),
+        };
+
+        let encrypted_credential = self
+            .encryption
+            .encrypt_string(input.credential.as_str())
+            .map_err(|e| SshServerError::Crypto {
+                operation: "encrypt_ssh_credential",
+                reason: e.to_string(),
+            })?;
+        let encrypted_passphrase = match input.passphrase.as_ref() {
+            Some(p) if !p.is_empty() => Some(
+                self.encryption
+                    .encrypt_string(p.as_str())
+                    .map_err(|e| SshServerError::Crypto {
+                        operation: "encrypt_ssh_passphrase",
+                        reason: e.to_string(),
+                    })?,
+            ),
+            _ => None,
+        };
+
+        let tags_json = serde_json::to_string(&sanitize_tags(input.tags)).map_err(|e| {
+            SshServerError::Validation {
+                field: "tags",
+                reason: e.to_string(),
+            }
+        })?;
+        let now = Utc::now().to_rfc3339();
+
+        let res = self
+            .db
+            .query_one_raw(Statement::from_sql_and_values(
+                DatabaseBackend::Sqlite,
+                "INSERT INTO ssh_servers (
+                    name, host, port, username, auth_type,
+                    encrypted_credential, encrypted_passphrase,
+                    host_key_algorithm, host_key_fingerprint, host_key_verified_at,
+                    config_version, status, tags_json, created_at, updated_at
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 1, ?11, ?12, ?13, ?13)
+                 RETURNING id",
+                [
+                    name.clone().into(),
+                    host.clone().into(),
+                    (port as i32).into(),
+                    username.into(),
+                    input.auth_type.as_str().into(),
+                    encrypted_credential.into(),
+                    encrypted_passphrase.into(),
+                    algo.into(),
+                    fp.into(),
+                    verified_at.into(),
+                    status.into(),
+                    tags_json.into(),
+                    now.into(),
+                ],
+            ))
+            .await
+            .map_err(|e| map_unique_or_db_err(&name, "create_ssh_server", e))?;
+
+        let row = res.ok_or_else(|| SshServerError::Database {
+            operation: "create_ssh_server_returning",
+            source: sea_orm::DbErr::Custom("INSERT RETURNING returned no row".to_string()),
+        })?;
+        let id: i32 = row.try_get("", "id").map_err(|e| SshServerError::Database {
+            operation: "decode_created_ssh_server_id",
+            source: e,
+        })?;
+
+        self.get_server(id).await
+    }
+
+    /// List managed SSH servers paginated (`created_at DESC`, default 20, max 100).
+    pub async fn list_servers(
+        &self,
+        page: u64,
+        page_size: u64,
+    ) -> Result<(Vec<SshServerView>, u64), SshServerError> {
+        let page = page.max(1);
+        let page_size = page_size.clamp(1, 100);
+        let offset = (page - 1) * page_size;
+
+        let total_row = self
+            .db
+            .query_one_raw(Statement::from_string(
+                DatabaseBackend::Sqlite,
+                "SELECT COUNT(*) AS cnt FROM ssh_servers".to_string(),
+            ))
+            .await
+            .map_err(|e| SshServerError::Database {
+                operation: "count_ssh_servers",
+                source: e,
+            })?;
+        let total: i64 = match total_row {
+            Some(row) => row.try_get("", "cnt").unwrap_or(0),
+            None => 0,
+        };
+
+        let rows = self
+            .db
+            .query_all_raw(Statement::from_sql_and_values(
+                DatabaseBackend::Sqlite,
+                "SELECT id, name, host, port, username, auth_type,
+                        encrypted_credential, encrypted_passphrase,
+                        host_key_algorithm, host_key_fingerprint, host_key_verified_at,
+                        config_version, status, last_error, last_inspected_at,
+                        inspection_json, tags_json, created_at, updated_at
+                 FROM ssh_servers
+                 ORDER BY created_at DESC, id DESC
+                 LIMIT ?1 OFFSET ?2",
+                [(page_size as i64).into(), (offset as i64).into()],
+            ))
+            .await
+            .map_err(|e| SshServerError::Database {
+                operation: "list_ssh_servers",
+                source: e,
+            })?;
+
+        let mut items = Vec::with_capacity(rows.len());
+        for row in rows {
+            items.push(decode_stored_server(&row)?.view);
+        }
+        Ok((items, total.max(0) as u64))
+    }
+
+    /// Fetch a single masked SSH server view.
+    pub async fn get_server(&self, server_id: i32) -> Result<SshServerView, SshServerError> {
+        Ok(self.load_stored_server(server_id).await?.view)
+    }
+
+    async fn load_stored_server(&self, server_id: i32) -> Result<StoredSshServer, SshServerError> {
+        let row = self
+            .db
+            .query_one_raw(Statement::from_sql_and_values(
+                DatabaseBackend::Sqlite,
+                "SELECT id, name, host, port, username, auth_type,
+                        encrypted_credential, encrypted_passphrase,
+                        host_key_algorithm, host_key_fingerprint, host_key_verified_at,
+                        config_version, status, last_error, last_inspected_at,
+                        inspection_json, tags_json, created_at, updated_at
+                 FROM ssh_servers
+                 WHERE id = ?1",
+                [server_id.into()],
+            ))
+            .await
+            .map_err(|e| SshServerError::Database {
+                operation: "get_ssh_server",
+                source: e,
+            })?
+            .ok_or(SshServerError::NotFound { server_id })?;
+
+        decode_stored_server(&row)
+    }
+
+    /// Update an SSH server. Changing `host` or `port` increments `config_version` and
+    /// clears the pinned host key unless a newly verified fingerprint is supplied in the same call.
+    pub async fn update_server(
+        &self,
+        server_id: i32,
+        input: UpdateSshServerInput,
+    ) -> Result<SshServerView, SshServerError> {
+        let existing = self.load_stored_server(server_id).await?;
+        let name = match input.name {
+            Some(n) => validate_server_name(&n)?,
+            None => existing.view.name.clone(),
+        };
+        let host = match input.host {
+            Some(h) => h.trim().to_string(),
+            None => existing.view.host.clone(),
+        };
+        let port = input.port.unwrap_or(existing.view.port);
+        let endpoint_changed = host != existing.view.host || port != existing.view.port;
+        if endpoint_changed {
+            let _validated_addr = resolve_ssh_target(&host, port).await?;
+        }
+        let username = match input.username {
+            Some(u) => validate_username(&u)?,
+            None => existing.view.username.clone(),
+        };
+        let auth_type = input.auth_type.unwrap_or(existing.view.auth_type);
+
+        let encrypted_credential = match input.credential {
+            Some(cred) => {
+                if cred.trim().is_empty() {
+                    return Err(SshServerError::Validation {
+                        field: "credential",
+                        reason: "SSH credential must not be empty".to_string(),
+                    });
+                }
+                self.encryption
+                    .encrypt_string(cred.as_str())
+                    .map_err(|e| SshServerError::Crypto {
+                        operation: "encrypt_ssh_credential",
+                        reason: e.to_string(),
+                    })?
+            }
+            None => existing.encrypted_credential,
+        };
+
+        let encrypted_passphrase = match input.passphrase {
+            Some(Some(pass)) if !pass.is_empty() => Some(
+                self.encryption
+                    .encrypt_string(pass.as_str())
+                    .map_err(|e| SshServerError::Crypto {
+                        operation: "encrypt_ssh_passphrase",
+                        reason: e.to_string(),
+                    })?,
+            ),
+            Some(_) => None,
+            None => existing.encrypted_passphrase,
+        };
+
+        let (host_key_algorithm, host_key_fingerprint, host_key_verified_at, status) =
+            if let Some(raw_fp) = input.host_key_fingerprint {
+                let fp = validate_fingerprint(&raw_fp)?;
+                let algo = input
+                    .host_key_algorithm
+                    .or(existing.view.host_key_algorithm.clone());
+                (
+                    algo,
+                    Some(fp),
+                    Some(Utc::now().to_rfc3339()),
+                    "unknown".to_string(),
+                )
+            } else if endpoint_changed {
+                // Force re-verification whenever the target endpoint changes.
+                (None, None, None, "pending_verification".to_string())
+            } else {
+                (
+                    existing.view.host_key_algorithm,
+                    existing.view.host_key_fingerprint,
+                    existing.view.host_key_verified_at.map(|t| t.to_rfc3339()),
+                    existing.view.status,
+                )
+            };
+
+        let tags_json = serde_json::to_string(&sanitize_tags(
+            input.tags.unwrap_or(existing.view.tags),
+        ))
+        .map_err(|e| SshServerError::Validation {
+            field: "tags",
+            reason: e.to_string(),
+        })?;
+        let now = Utc::now().to_rfc3339();
+        let next_version = existing.view.config_version + 1;
+
+        let exec = self
+            .db
+            .execute_raw(Statement::from_sql_and_values(
+                DatabaseBackend::Sqlite,
+                "UPDATE ssh_servers
+                 SET name = ?1, host = ?2, port = ?3, username = ?4, auth_type = ?5,
+                     encrypted_credential = ?6, encrypted_passphrase = ?7,
+                     host_key_algorithm = ?8, host_key_fingerprint = ?9, host_key_verified_at = ?10,
+                     config_version = ?11, status = ?12, tags_json = ?13, updated_at = ?14
+                 WHERE id = ?15 AND config_version = ?16",
+                [
+                    name.clone().into(),
+                    host.into(),
+                    (port as i32).into(),
+                    username.into(),
+                    auth_type.as_str().into(),
+                    encrypted_credential.into(),
+                    encrypted_passphrase.into(),
+                    host_key_algorithm.into(),
+                    host_key_fingerprint.into(),
+                    host_key_verified_at.into(),
+                    next_version.into(),
+                    status.into(),
+                    tags_json.into(),
+                    now.into(),
+                    server_id.into(),
+                    existing.view.config_version.into(),
+                ],
+            ))
+            .await
+            .map_err(|e| map_unique_or_db_err(&name, "update_ssh_server", e))?;
+
+        if exec.rows_affected() == 0 {
+            return Err(SshServerError::Conflict {
+                identifier: server_id.to_string(),
+                reason: "Server configuration was modified concurrently; retry the update"
+                    .to_string(),
+            });
+        }
+
+        self.get_server(server_id).await
+    }
+
+    /// Delete a managed SSH server (cascades its action approvals via FK).
+    pub async fn delete_server(&self, server_id: i32) -> Result<(), SshServerError> {
+        let exec = self
+            .db
+            .execute_raw(Statement::from_sql_and_values(
+                DatabaseBackend::Sqlite,
+                "DELETE FROM ssh_servers WHERE id = ?1",
+                [server_id.into()],
+            ))
+            .await
+            .map_err(|e| SshServerError::Database {
+                operation: "delete_ssh_server",
+                source: e,
+            })?;
+        if exec.rows_affected() == 0 {
+            return Err(SshServerError::NotFound { server_id });
+        }
+        Ok(())
+    }
+
+    fn decrypt_credentials(
+        &self,
+        stored: &StoredSshServer,
+    ) -> Result<(SshCredentials, SecretRedactor), SshServerError> {
+        let secret = Zeroizing::new(
+            self.encryption
+                .decrypt_string(&stored.encrypted_credential)
+                .map_err(|e| SshServerError::Crypto {
+                    operation: "decrypt_ssh_credential",
+                    reason: e.to_string(),
+                })?,
+        );
+        let mut secrets_to_redact = vec![secret.as_str().to_string()];
+        let creds = match stored.view.auth_type {
+            SshAuthType::Password => SshCredentials::Password(secret),
+            SshAuthType::PrivateKey => {
+                let passphrase = match stored.encrypted_passphrase.as_deref() {
+                    Some(enc) => {
+                        let pass = Zeroizing::new(
+                            self.encryption.decrypt_string(enc).map_err(|e| {
+                                SshServerError::Crypto {
+                                    operation: "decrypt_ssh_passphrase",
+                                    reason: e.to_string(),
+                                }
+                            })?,
+                        );
+                        secrets_to_redact.push(pass.as_str().to_string());
+                        Some(pass)
+                    }
+                    None => None,
+                };
+                SshCredentials::PrivateKey {
+                    key: secret,
+                    passphrase,
+                }
+            }
+        };
+        Ok((creds, SecretRedactor::new(secrets_to_redact)))
+    }
+
+    /// Run read-only inspection against a host-key-verified SSH server and CAS-persist the snapshot.
+    pub async fn inspect_server(&self, server_id: i32) -> Result<SshServerView, SshServerError> {
+        let stored = self.load_stored_server(server_id).await?;
+        let expected_fp = stored
+            .view
+            .host_key_fingerprint
+            .clone()
+            .ok_or(SshServerError::HostKeyUnverified { server_id })?;
+        let captured_version = stored.view.config_version;
+        let addr = resolve_ssh_target(&stored.view.host, stored.view.port).await?;
+        let (credentials, redactor) = self.decrypt_credentials(&stored)?;
+
+        let outcome = self
+            .ssh_pool
+            .inspect_host(
+                server_id,
+                addr,
+                &expected_fp,
+                &stored.view.username,
+                &credentials,
+                &redactor,
+            )
+            .await;
+
+        let now = Utc::now().to_rfc3339();
+        match outcome {
+            Ok(inspection) => {
+                let inspection_json =
+                    serde_json::to_string(&inspection).map_err(|e| SshServerError::Validation {
+                        field: "inspection",
+                        reason: e.to_string(),
+                    })?;
+                // Guard against stale writes if configuration changed mid-inspection.
+                let _ = self
+                    .db
+                    .execute_raw(Statement::from_sql_and_values(
+                        DatabaseBackend::Sqlite,
+                        "UPDATE ssh_servers
+                         SET status = 'online', last_error = NULL,
+                             last_inspected_at = ?1, inspection_json = ?2, updated_at = ?1
+                         WHERE id = ?3 AND config_version = ?4",
+                        [
+                            now.into(),
+                            inspection_json.into(),
+                            server_id.into(),
+                            captured_version.into(),
+                        ],
+                    ))
+                    .await;
+                self.get_server(server_id).await
+            }
+            Err(err) => {
+                let status = match &err {
+                    SshServerError::HostKeyMismatch { .. } => "host_key_mismatch",
+                    SshServerError::ConnectionFailed { reason, .. }
+                        if reason.to_ascii_lowercase().contains("authentication") =>
+                    {
+                        "auth_failed"
+                    }
+                    _ => "offline",
+                };
+                let safe_error = redactor.redact(&err.to_string());
+                let _ = self
+                    .db
+                    .execute_raw(Statement::from_sql_and_values(
+                        DatabaseBackend::Sqlite,
+                        "UPDATE ssh_servers
+                         SET status = ?1, last_error = ?2, updated_at = ?3
+                         WHERE id = ?4 AND config_version = ?5",
+                        [
+                            status.into(),
+                            safe_error.into(),
+                            now.into(),
+                            server_id.into(),
+                            captured_version.into(),
+                        ],
+                    ))
+                    .await;
+                Err(err)
+            }
+        }
+    }
+
+    /// Create a pending approval request for a high-risk remote Docker / Compose action.
+    /// The full action payload is encrypted at rest (`encrypted_payload`); only a secret-free
+    /// summary and SHA-256 digest are stored in plaintext for human review.
+    pub async fn request_action_approval(
+        &self,
+        server_id: i32,
+        action: RemoteDockerAction,
+        requested_by_user_id: i32,
+        requested_via: &str,
+    ) -> Result<SshActionApprovalView, SshServerError> {
+        let server = self.load_stored_server(server_id).await?;
+        if server.view.host_key_fingerprint.is_none() {
+            return Err(SshServerError::HostKeyUnverified { server_id });
+        }
+        if requested_via != "mcp" && requested_via != "api" {
+            return Err(SshServerError::Validation {
+                field: "requested_via",
+                reason: "requested_via must be 'mcp' or 'api'".to_string(),
+            });
+        }
+
+        let summary = build_action_summary(&action)?;
+        let summary_json =
+            serde_json::to_string(&summary).map_err(|e| SshServerError::Validation {
+                field: "action",
+                reason: e.to_string(),
+            })?;
+        let canonical_payload =
+            serde_json::to_string(&action).map_err(|e| SshServerError::Validation {
+                field: "action",
+                reason: e.to_string(),
+            })?;
+        let payload_sha256 = sha256_hex(canonical_payload.as_bytes());
+        let encrypted_payload = self
+            .encryption
+            .encrypt_string(&canonical_payload)
+            .map_err(|e| SshServerError::Crypto {
+                operation: "encrypt_action_payload",
+                reason: e.to_string(),
+            })?;
+
+        let now = Utc::now();
+        let expires_at = now + chrono::Duration::minutes(APPROVAL_TTL_MINUTES);
+        let id = Uuid::new_v4().to_string();
+
+        // Sweep expired rows first so dedup index does not block after expiry.
+        let _ = self.sweep_expired_approvals().await;
+
+        self.db
+            .execute_raw(Statement::from_sql_and_values(
+                DatabaseBackend::Sqlite,
+                "INSERT INTO ssh_action_approvals (
+                    id, server_id, action_type, payload_sha256, encrypted_payload,
+                    summary_json, requested_by_user_id, requested_via, status,
+                    expires_at, created_at, updated_at
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'pending', ?9, ?10, ?10)",
+                [
+                    id.clone().into(),
+                    server_id.into(),
+                    action.action_type_str().into(),
+                    payload_sha256.into(),
+                    encrypted_payload.into(),
+                    summary_json.into(),
+                    requested_by_user_id.into(),
+                    requested_via.into(),
+                    expires_at.to_rfc3339().into(),
+                    now.to_rfc3339().into(),
+                ],
+            ))
+            .await
+            .map_err(|e| {
+                let msg = e.to_string();
+                if msg.contains("UNIQUE") || msg.contains("unique") {
+                    SshServerError::Conflict {
+                        identifier: format!("server:{server_id}"),
+                        reason: "An identical pending approval already exists for this server"
+                            .to_string(),
+                    }
+                } else {
+                    SshServerError::Database {
+                        operation: "create_ssh_action_approval",
+                        source: e,
+                    }
+                }
+            })?;
+
+        self.get_approval(&id).await
+    }
+
+    pub async fn get_approval(&self, approval_id: &str) -> Result<SshActionApprovalView, SshServerError> {
+        let row = self
+            .db
+            .query_one_raw(Statement::from_sql_and_values(
+                DatabaseBackend::Sqlite,
+                "SELECT a.id, a.server_id, s.name AS server_name, a.action_type,
+                        a.payload_sha256, a.summary_json, a.requested_by_user_id,
+                        a.requested_via, a.status, a.approved_by_user_id, a.approved_at,
+                        a.result_json, a.error_message, a.expires_at, a.created_at, a.updated_at
+                 FROM ssh_action_approvals a
+                 LEFT JOIN ssh_servers s ON s.id = a.server_id
+                 WHERE a.id = ?1",
+                [approval_id.into()],
+            ))
+            .await
+            .map_err(|e| SshServerError::Database {
+                operation: "get_ssh_action_approval",
+                source: e,
+            })?
+            .ok_or_else(|| SshServerError::ApprovalNotFound {
+                approval_id: approval_id.to_string(),
+            })?;
+        decode_approval_view(&row)
+    }
+
+    /// List action approvals (optionally filtered by status), newest first.
+    pub async fn list_approvals(
+        &self,
+        status_filter: Option<&str>,
+        page: u64,
+        page_size: u64,
+    ) -> Result<(Vec<SshActionApprovalView>, u64), SshServerError> {
+        let _ = self.sweep_expired_approvals().await;
+        let page = page.max(1);
+        let page_size = page_size.clamp(1, 100);
+        let offset = (page - 1) * page_size;
+
+        let (count_stmt, list_stmt) = if let Some(st) = status_filter {
+            (
+                Statement::from_sql_and_values(
+                    DatabaseBackend::Sqlite,
+                    "SELECT COUNT(*) AS cnt FROM ssh_action_approvals WHERE status = ?1",
+                    [st.into()],
+                ),
+                Statement::from_sql_and_values(
+                    DatabaseBackend::Sqlite,
+                    "SELECT a.id, a.server_id, s.name AS server_name, a.action_type,
+                            a.payload_sha256, a.summary_json, a.requested_by_user_id,
+                            a.requested_via, a.status, a.approved_by_user_id, a.approved_at,
+                            a.result_json, a.error_message, a.expires_at, a.created_at, a.updated_at
+                     FROM ssh_action_approvals a
+                     LEFT JOIN ssh_servers s ON s.id = a.server_id
+                     WHERE a.status = ?1
+                     ORDER BY a.created_at DESC
+                     LIMIT ?2 OFFSET ?3",
+                    [st.into(), (page_size as i64).into(), (offset as i64).into()],
+                ),
+            )
+        } else {
+            (
+                Statement::from_string(
+                    DatabaseBackend::Sqlite,
+                    "SELECT COUNT(*) AS cnt FROM ssh_action_approvals".to_string(),
+                ),
+                Statement::from_sql_and_values(
+                    DatabaseBackend::Sqlite,
+                    "SELECT a.id, a.server_id, s.name AS server_name, a.action_type,
+                            a.payload_sha256, a.summary_json, a.requested_by_user_id,
+                            a.requested_via, a.status, a.approved_by_user_id, a.approved_at,
+                            a.result_json, a.error_message, a.expires_at, a.created_at, a.updated_at
+                     FROM ssh_action_approvals a
+                     LEFT JOIN ssh_servers s ON s.id = a.server_id
+                     ORDER BY a.created_at DESC
+                     LIMIT ?1 OFFSET ?2",
+                    [(page_size as i64).into(), (offset as i64).into()],
+                ),
+            )
+        };
+
+        let total: i64 = self
+            .db
+            .query_one_raw(count_stmt)
+            .await
+            .map_err(|e| SshServerError::Database {
+                operation: "count_ssh_action_approvals",
+                source: e,
+            })?
+            .and_then(|r| r.try_get("", "cnt").ok())
+            .unwrap_or(0);
+
+        let rows = self
+            .db
+            .query_all_raw(list_stmt)
+            .await
+            .map_err(|e| SshServerError::Database {
+                operation: "list_ssh_action_approvals",
+                source: e,
+            })?;
+
+        let mut items = Vec::with_capacity(rows.len());
+        for row in rows {
+            items.push(decode_approval_view(&row)?);
+        }
+        Ok((items, total.max(0) as u64))
+    }
+
+    /// Atomically claim a `pending`, unexpired approval via CAS, verify payload integrity,
+    /// execute the remote action on the host-key-pinned server, and scrub `encrypted_payload`.
+    pub async fn approve_and_execute(
+        &self,
+        approval_id: &str,
+        approver_user_id: i32,
+    ) -> Result<SshActionApprovalView, SshServerError> {
+        let now = Utc::now().to_rfc3339();
+
+        // Single-statement CAS prevents concurrent double execution and expired approval replay.
+        let claimed = self
+            .db
+            .execute_raw(Statement::from_sql_and_values(
+                DatabaseBackend::Sqlite,
+                "UPDATE ssh_action_approvals
+                 SET status = 'approved', approved_by_user_id = ?1, approved_at = ?2, updated_at = ?2
+                 WHERE id = ?3 AND status = 'pending' AND expires_at > ?2",
+                [approver_user_id.into(), now.clone().into(), approval_id.into()],
+            ))
+            .await
+            .map_err(|e| SshServerError::Database {
+                operation: "claim_ssh_action_approval",
+                source: e,
+            })?;
+
+        if claimed.rows_affected() == 0 {
+            // Sweep any expired status first so error reflects accurate state.
+            let _ = self.sweep_expired_approvals().await;
+            let current = self.get_approval(approval_id).await?;
+            return Err(SshServerError::ApprovalStateConflict {
+                approval_id: approval_id.to_string(),
+                state: current.status,
+                reason: "Approval is no longer pending or has expired".to_string(),
+            });
+        }
+
+        // Load encrypted payload & hash for integrity verification.
+        let payload_row = self
+            .db
+            .query_one_raw(Statement::from_sql_and_values(
+                DatabaseBackend::Sqlite,
+                "SELECT server_id, payload_sha256, encrypted_payload
+                 FROM ssh_action_approvals WHERE id = ?1",
+                [approval_id.into()],
+            ))
+            .await
+            .map_err(|e| SshServerError::Database {
+                operation: "load_approved_payload",
+                source: e,
+            })?
+            .ok_or_else(|| SshServerError::ApprovalNotFound {
+                approval_id: approval_id.to_string(),
+            })?;
+
+        let server_id: i32 = payload_row
+            .try_get("", "server_id")
+            .map_err(|e| SshServerError::Database {
+                operation: "decode_approval_server_id",
+                source: e,
+            })?;
+        let expected_sha: String = payload_row
+            .try_get("", "payload_sha256")
+            .map_err(|e| SshServerError::Database {
+                operation: "decode_approval_sha256",
+                source: e,
+            })?;
+        let encrypted_payload: Option<String> = payload_row
+            .try_get("", "encrypted_payload")
+            .map_err(|e| SshServerError::Database {
+                operation: "decode_approval_encrypted_payload",
+                source: e,
+            })?;
+
+        let enc = encrypted_payload.ok_or_else(|| SshServerError::ApprovalStateConflict {
+            approval_id: approval_id.to_string(),
+            state: "approved".to_string(),
+            reason: "Encrypted payload has already been scrubbed".to_string(),
+        })?;
+        let plaintext = Zeroizing::new(self.encryption.decrypt_string(&enc).map_err(|e| {
+            SshServerError::Crypto {
+                operation: "decrypt_action_payload",
+                reason: e.to_string(),
+            }
+        })?);
+
+        if sha256_hex(plaintext.as_bytes()) != expected_sha {
+            return Err(SshServerError::ApprovalStateConflict {
+                approval_id: approval_id.to_string(),
+                state: "approved".to_string(),
+                reason: "Action payload SHA-256 integrity check failed".to_string(),
+            });
+        }
+
+        let action: RemoteDockerAction =
+            serde_json::from_str(&plaintext).map_err(|e| SshServerError::Validation {
+                field: "action",
+                reason: format!("Corrupted action payload: {e}"),
+            })?;
+
+        let stored = self.load_stored_server(server_id).await?;
+        let expected_fp = stored
+            .view
+            .host_key_fingerprint
+            .clone()
+            .ok_or(SshServerError::HostKeyUnverified { server_id })?;
+        let addr = resolve_ssh_target(&stored.view.host, stored.view.port).await?;
+        let (credentials, redactor) = self.decrypt_credentials(&stored)?;
+
+        let exec_result = self
+            .ssh_pool
+            .execute_docker_action(
+                server_id,
+                addr,
+                &expected_fp,
+                &stored.view.username,
+                &credentials,
+                &action,
+                &redactor,
+            )
+            .await;
+
+        let finished_at = Utc::now().to_rfc3339();
+        match exec_result {
+            Ok(cmd_result) => {
+                let result_json = serde_json::to_string(&cmd_result).unwrap_or_else(|_| "{}".to_string());
+                self.db
+                    .execute_raw(Statement::from_sql_and_values(
+                        DatabaseBackend::Sqlite,
+                        "UPDATE ssh_action_approvals
+                         SET status = 'executed', encrypted_payload = NULL,
+                             result_json = ?1, error_message = NULL, updated_at = ?2
+                         WHERE id = ?3",
+                        [result_json.into(), finished_at.into(), approval_id.into()],
+                    ))
+                    .await
+                    .map_err(|e| SshServerError::Database {
+                        operation: "finalize_executed_approval",
+                        source: e,
+                    })?;
+                self.get_approval(approval_id).await
+            }
+            Err(err) => {
+                let safe_err = redactor.redact(&err.to_string());
+                let _ = self
+                    .db
+                    .execute_raw(Statement::from_sql_and_values(
+                        DatabaseBackend::Sqlite,
+                        "UPDATE ssh_action_approvals
+                         SET status = 'executed', encrypted_payload = NULL,
+                             error_message = ?1, updated_at = ?2
+                         WHERE id = ?3",
+                        [safe_err.into(), finished_at.into(), approval_id.into()],
+                    ))
+                    .await;
+                Err(err)
+            }
+        }
+    }
+
+    /// Reject a pending approval and immediately scrub its encrypted payload.
+    pub async fn reject_approval(
+        &self,
+        approval_id: &str,
+        reviewer_user_id: i32,
+    ) -> Result<SshActionApprovalView, SshServerError> {
+        let now = Utc::now().to_rfc3339();
+        let res = self
+            .db
+            .execute_raw(Statement::from_sql_and_values(
+                DatabaseBackend::Sqlite,
+                "UPDATE ssh_action_approvals
+                 SET status = 'rejected', encrypted_payload = NULL,
+                     approved_by_user_id = ?1, approved_at = ?2, updated_at = ?2
+                 WHERE id = ?3 AND status = 'pending'",
+                [reviewer_user_id.into(), now.into(), approval_id.into()],
+            ))
+            .await
+            .map_err(|e| SshServerError::Database {
+                operation: "reject_ssh_action_approval",
+                source: e,
+            })?;
+        if res.rows_affected() == 0 {
+            let current = self.get_approval(approval_id).await?;
+            return Err(SshServerError::ApprovalStateConflict {
+                approval_id: approval_id.to_string(),
+                state: current.status,
+                reason: "Only pending approvals can be rejected".to_string(),
+            });
+        }
+        self.get_approval(approval_id).await
+    }
+
+    /// Mark expired pending approvals as `'expired'` and scrub their encrypted payloads.
+    pub async fn sweep_expired_approvals(&self) -> Result<u64, SshServerError> {
+        let now = Utc::now().to_rfc3339();
+        let res = self
+            .db
+            .execute_raw(Statement::from_sql_and_values(
+                DatabaseBackend::Sqlite,
+                "UPDATE ssh_action_approvals
+                 SET status = 'expired', encrypted_payload = NULL, updated_at = ?1
+                 WHERE status = 'pending' AND expires_at <= ?1",
+                [now.into()],
+            ))
+            .await
+            .map_err(|e| SshServerError::Database {
+                operation: "sweep_expired_ssh_approvals",
+                source: e,
+            })?;
+        Ok(res.rows_affected())
+    }
+}
+
+fn build_action_summary(action: &RemoteDockerAction) -> Result<serde_json::Value, SshServerError> {
+    match action {
+        RemoteDockerAction::ContainerRestart { container } => {
+            let c = validate_container_ref(container)?;
+            Ok(serde_json::json!({
+                "action_type": "container_restart",
+                "container": c,
+            }))
+        }
+        RemoteDockerAction::ContainerLogs { container, tail } => {
+            let c = validate_container_ref(container)?;
+            Ok(serde_json::json!({
+                "action_type": "container_logs",
+                "container": c,
+                "tail": (*tail).clamp(1, 500),
+            }))
+        }
+        RemoteDockerAction::ComposeUp {
+            project_slug,
+            compose_yaml,
+        } => {
+            let summary = validate_and_summarize_compose(project_slug, compose_yaml)?;
+            Ok(serde_json::json!({
+                "action_type": "compose_up",
+                "compose": summary,
+            }))
+        }
+        RemoteDockerAction::ComposeDown { project_slug } => {
+            let slug = validate_managed_slug(project_slug)?;
+            Ok(serde_json::json!({
+                "action_type": "compose_down",
+                "project_slug": slug,
+            }))
+        }
+        RemoteDockerAction::ComposePull {
+            project_slug,
+            compose_yaml,
+        } => {
+            let summary = validate_and_summarize_compose(project_slug, compose_yaml)?;
+            Ok(serde_json::json!({
+                "action_type": "compose_pull",
+                "compose": summary,
+            }))
+        }
+    }
+}
+
+fn sanitize_tags(tags: Vec<String>) -> Vec<String> {
+    let mut out: Vec<String> = tags
+        .into_iter()
+        .map(|t| t.trim().to_string())
+        .filter(|t| !t.is_empty() && t.len() <= 32 && !t.chars().any(|c| c.is_control()))
+        .take(16)
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+fn map_unique_or_db_err(identifier: &str, op: &'static str, source: sea_orm::DbErr) -> SshServerError {
+    let msg = source.to_string();
+    if msg.contains("UNIQUE") || msg.contains("unique") {
+        SshServerError::Conflict {
+            identifier: identifier.to_string(),
+            reason: "An SSH server with the same name or host:port already exists".to_string(),
+        }
+    } else {
+        SshServerError::Database {
+            operation: op,
+            source,
+        }
+    }
+}
+
+fn parse_rfc3339_utc(raw: &str) -> DateTime<Utc> {
+    DateTime::parse_from_rfc3339(raw)
+        .map(|dt| dt.with_timezone(&Utc))
+        .unwrap_or_else(|_| Utc::now())
+}
+
+fn decode_stored_server(row: &sea_orm::QueryResult) -> Result<StoredSshServer, SshServerError> {
+    let decode_err = |source| SshServerError::Database {
+        operation: "decode_ssh_server_row",
+        source,
+    };
+    let id: i32 = row.try_get("", "id").map_err(decode_err)?;
+    let name: String = row.try_get("", "name").map_err(decode_err)?;
+    let host: String = row.try_get("", "host").map_err(decode_err)?;
+    let port_i32: i32 = row.try_get("", "port").map_err(decode_err)?;
+    let username: String = row.try_get("", "username").map_err(decode_err)?;
+    let auth_type_raw: String = row.try_get("", "auth_type").map_err(decode_err)?;
+    let encrypted_credential: String = row
+        .try_get("", "encrypted_credential")
+        .map_err(decode_err)?;
+    let encrypted_passphrase: Option<String> = row
+        .try_get("", "encrypted_passphrase")
+        .map_err(decode_err)?;
+    let host_key_algorithm: Option<String> =
+        row.try_get("", "host_key_algorithm").map_err(decode_err)?;
+    let host_key_fingerprint: Option<String> = row
+        .try_get("", "host_key_fingerprint")
+        .map_err(decode_err)?;
+    let host_key_verified_at: Option<String> = row
+        .try_get("", "host_key_verified_at")
+        .map_err(decode_err)?;
+    let config_version: i64 = row.try_get("", "config_version").map_err(decode_err)?;
+    let status: String = row.try_get("", "status").map_err(decode_err)?;
+    let last_error: Option<String> = row.try_get("", "last_error").map_err(decode_err)?;
+    let last_inspected_at: Option<String> =
+        row.try_get("", "last_inspected_at").map_err(decode_err)?;
+    let inspection_json: Option<String> =
+        row.try_get("", "inspection_json").map_err(decode_err)?;
+    let tags_json: String = row.try_get("", "tags_json").map_err(decode_err)?;
+    let created_at: String = row.try_get("", "created_at").map_err(decode_err)?;
+    let updated_at: String = row.try_get("", "updated_at").map_err(decode_err)?;
+
+    let inspection = inspection_json
+        .as_deref()
+        .and_then(|s| serde_json::from_str::<ServerInspection>(s).ok());
+    let tags = serde_json::from_str::<Vec<String>>(&tags_json).unwrap_or_default();
+
+    Ok(StoredSshServer {
+        view: SshServerView {
+            id,
+            name,
+            host,
+            port: u16::try_from(port_i32).unwrap_or(DEFAULT_SSH_PORT),
+            username,
+            auth_type: SshAuthType::parse(&auth_type_raw)?,
+            has_credential: !encrypted_credential.is_empty(),
+            has_passphrase: encrypted_passphrase.is_some(),
+            host_key_algorithm,
+            host_key_fingerprint,
+            host_key_verified_at: host_key_verified_at.as_deref().map(parse_rfc3339_utc),
+            config_version,
+            status,
+            last_error,
+            last_inspected_at: last_inspected_at.as_deref().map(parse_rfc3339_utc),
+            inspection,
+            tags,
+            created_at: parse_rfc3339_utc(&created_at),
+            updated_at: parse_rfc3339_utc(&updated_at),
+        },
+        encrypted_credential,
+        encrypted_passphrase,
+    })
+}
+
+fn decode_approval_view(row: &sea_orm::QueryResult) -> Result<SshActionApprovalView, SshServerError> {
+    let decode_err = |source| SshServerError::Database {
+        operation: "decode_ssh_approval_row",
+        source,
+    };
+    let id: String = row.try_get("", "id").map_err(decode_err)?;
+    let server_id: i32 = row.try_get("", "server_id").map_err(decode_err)?;
+    let server_name: Option<String> = row.try_get("", "server_name").ok();
+    let action_type: String = row.try_get("", "action_type").map_err(decode_err)?;
+    let payload_sha256: String = row.try_get("", "payload_sha256").map_err(decode_err)?;
+    let summary_json: String = row.try_get("", "summary_json").map_err(decode_err)?;
+    let requested_by_user_id: i32 = row
+        .try_get("", "requested_by_user_id")
+        .map_err(decode_err)?;
+    let requested_via: String = row.try_get("", "requested_via").map_err(decode_err)?;
+    let status: String = row.try_get("", "status").map_err(decode_err)?;
+    let approved_by_user_id: Option<i32> = row
+        .try_get("", "approved_by_user_id")
+        .map_err(decode_err)?;
+    let approved_at: Option<String> = row.try_get("", "approved_at").map_err(decode_err)?;
+    let result_json: Option<String> = row.try_get("", "result_json").map_err(decode_err)?;
+    let error_message: Option<String> = row.try_get("", "error_message").map_err(decode_err)?;
+    let expires_at: String = row.try_get("", "expires_at").map_err(decode_err)?;
+    let created_at: String = row.try_get("", "created_at").map_err(decode_err)?;
+    let updated_at: String = row.try_get("", "updated_at").map_err(decode_err)?;
+
+    Ok(SshActionApprovalView {
+        id,
+        server_id,
+        server_name,
+        action_type,
+        payload_sha256,
+        summary: serde_json::from_str(&summary_json).unwrap_or_else(|_| serde_json::json!({})),
+        requested_by_user_id,
+        requested_via,
+        status,
+        approved_by_user_id,
+        approved_at: approved_at.as_deref().map(parse_rfc3339_utc),
+        result: result_json
+            .as_deref()
+            .and_then(|s| serde_json::from_str::<RemoteCommandResult>(s).ok()),
+        error_message,
+        expires_at: parse_rfc3339_utc(&expires_at),
+        created_at: parse_rfc3339_utc(&created_at),
+        updated_at: parse_rfc3339_utc(&updated_at),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sea_orm_migration::MigratorTrait;
+    use tempfile::TempDir;
+
+    async fn setup_service() -> (TempDir, Arc<DatabaseConnection>, SshServerService) {
+        let dir = TempDir::new().expect("tempdir");
+        let url = temps_database::default_database_url(dir.path());
+        let db = Arc::new(
+            temps_database::connect_pooled(&url)
+                .await
+                .expect("connect turso"),
+        );
+        temps_migrations::Migrator::up(db.as_ref(), None)
+            .await
+            .expect("run migrations");
+        let encryption = Arc::new(
+            EncryptionService::new("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
+                .expect("encryption service"),
+        );
+        let svc = SshServerService::new(db.clone(), encryption);
+        (dir, db, svc)
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn create_update_endpoint_invalidates_host_key_and_encrypts_approval_payload() {
+        let (_dir, db, svc) = setup_service().await;
+        let fp = "SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU";
+
+        let created = svc
+            .create_server(CreateSshServerInput {
+                name: "edge-01".to_string(),
+                host: "192.168.50.10".to_string(),
+                port: Some(22),
+                username: "ops".to_string(),
+                auth_type: SshAuthType::Password,
+                credential: Zeroizing::new("TopSecretPassword#99".to_string()),
+                passphrase: None,
+                host_key_algorithm: Some("ssh-ed25519".to_string()),
+                host_key_fingerprint: Some(fp.to_string()),
+                tags: vec!["prod".to_string()],
+            })
+            .await
+            .expect("create server");
+        assert!(created.has_credential);
+        assert_eq!(created.config_version, 1);
+        assert_eq!(created.host_key_fingerprint.as_deref(), Some(fp));
+
+        // Verify stored credential is encrypted, never plaintext.
+        let raw_row = db
+            .query_one_raw(Statement::from_sql_and_values(
+                DatabaseBackend::Sqlite,
+                "SELECT encrypted_credential FROM ssh_servers WHERE id = ?1",
+                [created.id.into()],
+            ))
+            .await
+            .expect("select raw")
+            .expect("row");
+        let raw_cred: String = raw_row.try_get("", "encrypted_credential").expect("cred");
+        assert!(!raw_cred.contains("TopSecretPassword#99"));
+
+        // Request an action approval containing a Compose secret and ensure plaintext is NOT in DB.
+        let approval = svc
+            .request_action_approval(
+                created.id,
+                RemoteDockerAction::ComposeUp {
+                    project_slug: "demo-app".to_string(),
+                    compose_yaml: "services:\n  web:\n    image: nginx:alpine\n    environment:\n      DB_PASSWORD: UltraSecretDbPass\n".to_string(),
+                },
+                1,
+                "mcp",
+            )
+            .await
+            .expect("request approval");
+        assert_eq!(approval.status, "pending");
+        let approval_row = db
+            .query_one_raw(Statement::from_sql_and_values(
+                DatabaseBackend::Sqlite,
+                "SELECT encrypted_payload, summary_json FROM ssh_action_approvals WHERE id = ?1",
+                [approval.id.clone().into()],
+            ))
+            .await
+            .expect("select approval")
+            .expect("row");
+        let enc_payload: String = approval_row.try_get("", "encrypted_payload").expect("enc");
+        let summary_json: String = approval_row.try_get("", "summary_json").expect("summary");
+        assert!(!enc_payload.contains("UltraSecretDbPass"));
+        assert!(!summary_json.contains("UltraSecretDbPass"));
+
+        // Rejecting scrubs encrypted_payload immediately.
+        let rejected = svc
+            .reject_approval(&approval.id, 1)
+            .await
+            .expect("reject approval");
+        assert_eq!(rejected.status, "rejected");
+        let scrubbed = db
+            .query_one_raw(Statement::from_sql_and_values(
+                DatabaseBackend::Sqlite,
+                "SELECT encrypted_payload FROM ssh_action_approvals WHERE id = ?1",
+                [approval.id.clone().into()],
+            ))
+            .await
+            .expect("select scrubbed")
+            .expect("row");
+        let after_payload: Option<String> = scrubbed.try_get("", "encrypted_payload").expect("opt");
+        assert!(after_payload.is_none());
+
+        // Changing host must bump config_version and clear pinned host key.
+        let updated = svc
+            .update_server(
+                created.id,
+                UpdateSshServerInput {
+                    name: None,
+                    host: Some("192.168.50.11".to_string()),
+                    port: None,
+                    username: None,
+                    auth_type: None,
+                    credential: None,
+                    passphrase: None,
+                    host_key_algorithm: None,
+                    host_key_fingerprint: None,
+                    tags: None,
+                },
+            )
+            .await
+            .expect("update host");
+        assert_eq!(updated.config_version, 2);
+        assert_eq!(updated.status, "pending_verification");
+        assert!(updated.host_key_fingerprint.is_none());
+
+        // Inspecting without verified host key must fail with HostKeyUnverified.
+        let err = svc
+            .inspect_server(created.id)
+            .await
+            .expect_err("unverified server must not be inspected");
+        assert!(matches!(err, SshServerError::HostKeyUnverified { .. }));
+    }
+}

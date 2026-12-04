@@ -35,6 +35,7 @@ import {
   Server,
   ShieldCheck,
   SlidersHorizontal,
+  Terminal,
   ToggleRight,
   Truck,
   Waypoints,
@@ -149,6 +150,7 @@ const SERVER_NODES: ServerNavArea = {
       url: '/settings/nodes',
       featureKey: 'multi-node-worker-join',
     },
+    { title: 'SSH Servers', icon: Terminal, url: '/servers/ssh' },
     { title: 'This server', icon: Cpu, url: '/monitoring/server' },
   ],
 }

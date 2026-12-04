@@ -10107,6 +10107,7 @@ dependencies = [
  "utoipa",
  "utoipa-swagger-ui",
  "uuid",
+ "webcasa-ssh",
  "x25519-dalek",
  "x509-parser",
  "yaml_serde",
@@ -13241,6 +13242,38 @@ dependencies = [
  "phf_codegen",
  "string_cache",
  "string_cache_codegen",
+]
+
+[[package]]
+name = "webcasa-ssh"
+version = "0.1.0-beta.67"
+dependencies = [
+ "async-trait",
+ "axum",
+ "chrono",
+ "hex",
+ "russh",
+ "sea-orm",
+ "sea-orm-migration",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "tempfile",
+ "temps-auth",
+ "temps-authz",
+ "temps-core",
+ "temps-database",
+ "temps-entities",
+ "temps-migrations",
+ "temps-network",
+ "thiserror 2.0.21",
+ "tokio",
+ "tower",
+ "tracing",
+ "utoipa",
+ "uuid",
+ "yaml_serde",
+ "zeroize",
 ]
 
 [[package]]

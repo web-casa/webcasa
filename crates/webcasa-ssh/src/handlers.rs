@@ -1,0 +1,921 @@
+// SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! HTTP handlers, typed utoipa DTOs, audit records, and CSRF / human-session
+//! guards for `webcasa-ssh`.
+
+use std::sync::Arc;
+
+use axum::{
+    extract::{Extension, Path, Query, State},
+    http::{HeaderMap, StatusCode},
+    response::IntoResponse,
+    routing::{get, post},
+    Json, Router,
+};
+use serde::{Deserialize, Serialize};
+use temps_auth::{deny_deployment_token, permission_guard, AuthContext, RequireAuth};
+use temps_core::{
+    problemdetails::{self, Problem},
+    AuditLogger, AuditOperation, RequestMetadata,
+};
+use utoipa::{OpenApi, ToSchema};
+use zeroize::Zeroizing;
+
+use crate::client::{ProbedHostKey, RemoteCommandResult, RemoteDockerAction, ServerInspection};
+use crate::service::{
+    CreateSshServerInput, SshActionApprovalView, SshAuthType, SshServerService, SshServerView,
+    UpdateSshServerInput,
+};
+
+#[derive(Clone)]
+pub struct SshAppState {
+    pub service: Arc<SshServerService>,
+    pub audit_service: Arc<dyn AuditLogger>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ListQuery {
+    #[serde(default = "default_page")]
+    pub page: u64,
+    #[serde(default = "default_page_size")]
+    pub page_size: u64,
+}
+
+fn default_page() -> u64 {
+    1
+}
+fn default_page_size() -> u64 {
+    20
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ListApprovalsQuery {
+    pub status: Option<String>,
+    #[serde(default = "default_page")]
+    pub page: u64,
+    #[serde(default = "default_page_size")]
+    pub page_size: u64,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ProbeHostKeyRequest {
+    pub host: String,
+    pub port: Option<u16>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct CreateSshServerRequest {
+    pub name: String,
+    pub host: String,
+    pub port: Option<u16>,
+    pub username: String,
+    pub auth_type: SshAuthType,
+    pub credential: String,
+    pub passphrase: Option<String>,
+    pub host_key_algorithm: Option<String>,
+    pub host_key_fingerprint: Option<String>,
+    #[serde(default)]
+    pub tags: Vec<String>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct UpdateSshServerRequest {
+    pub name: Option<String>,
+    pub host: Option<String>,
+    pub port: Option<u16>,
+    pub username: Option<String>,
+    pub auth_type: Option<SshAuthType>,
+    pub credential: Option<String>,
+    pub passphrase: Option<Option<String>>,
+    pub host_key_algorithm: Option<String>,
+    pub host_key_fingerprint: Option<String>,
+    pub tags: Option<Vec<String>>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SshServerListResponse {
+    pub items: Vec<SshServerView>,
+    pub total: u64,
+    pub page: u64,
+    pub page_size: u64,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SshActionApprovalListResponse {
+    pub items: Vec<SshActionApprovalView>,
+    pub total: u64,
+    pub page: u64,
+    pub page_size: u64,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct RequestActionApprovalRequest {
+    pub action: RemoteDockerAction,
+}
+
+#[derive(Debug, Serialize)]
+struct SshAuditEvent {
+    operation_type: String,
+    user_id: Option<i32>,
+    ip_address: Option<String>,
+    user_agent: String,
+    details: serde_json::Value,
+}
+
+impl AuditOperation for SshAuditEvent {
+    fn operation_type(&self) -> String {
+        self.operation_type.clone()
+    }
+    fn user_id(&self) -> Option<i32> {
+        self.user_id
+    }
+    fn ip_address(&self) -> Option<String> {
+        self.ip_address.clone()
+    }
+    fn user_agent(&self) -> &str {
+        &self.user_agent
+    }
+    fn serialize(&self) -> temps_core::AuditResult<String> {
+        serde_json::to_string(&self.details)
+            .map_err(|e| temps_core::AuditError::serialize(&self.operation_type, e))
+    }
+}
+
+async fn record_audit(
+    audit: &Arc<dyn AuditLogger>,
+    auth: &AuthContext,
+    metadata: &RequestMetadata,
+    operation_type: &str,
+    details: serde_json::Value,
+) {
+    let event = SshAuditEvent {
+        operation_type: operation_type.to_string(),
+        user_id: Some(auth.user_id()),
+        ip_address: Some(metadata.ip_address.clone()),
+        user_agent: metadata.user_agent.clone(),
+        details,
+    };
+    if let Err(err) = audit.create_audit_log(&event).await {
+        tracing::warn!(operation_type, %err, "Failed to write SSH audit log entry");
+    }
+}
+
+/// Interactive human-consent check: refuses API keys, CLI tokens, and deployment tokens.
+fn require_human_browser_session(auth: &AuthContext) -> Result<(), Problem> {
+    if !auth.is_session() {
+        return Err(problemdetails::new(StatusCode::FORBIDDEN)
+            .with_title("Browser Session Required")
+            .with_detail(
+                "Approving or rejecting remote SSH actions requires an interactive human browser \
+                 session; API keys, MCP tokens, CLI tokens, and deployment tokens are forbidden.",
+            ));
+    }
+    Ok(())
+}
+
+/// Same-origin CSRF protection for state-changing approval actions.
+fn verify_same_origin_csrf(headers: &HeaderMap) -> Result<(), Problem> {
+    if let Some(site) = headers
+        .get("sec-fetch-site")
+        .and_then(|v| v.to_str().ok())
+    {
+        if !matches!(site, "same-origin" | "same-site" | "none") {
+            return Err(problemdetails::new(StatusCode::FORBIDDEN)
+                .with_title("Cross-Site Request Blocked")
+                .with_detail(format!(
+                    "Cross-site approval requests are forbidden (Sec-Fetch-Site: {site})."
+                )));
+        }
+    }
+
+    if let Some(origin) = headers.get("origin").and_then(|v| v.to_str().ok()) {
+        let host = headers
+            .get("host")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or_default();
+        if !host.is_empty() {
+            let expected_http = format!("http://{host}");
+            let expected_https = format!("https://{host}");
+            if origin != expected_http && origin != expected_https {
+                return Err(problemdetails::new(StatusCode::FORBIDDEN)
+                    .with_title("Origin Mismatch")
+                    .with_detail(
+                        "Cross-origin SSH approval requests are not permitted.",
+                    ));
+            }
+        }
+    }
+    Ok(())
+}
+
+#[utoipa::path(
+    tag = "SSH Servers",
+    get,
+    path = "/ssh-servers",
+    params(
+        ("page" = Option<u64>, Query, description = "Page number (default 1)"),
+        ("page_size" = Option<u64>, Query, description = "Page size (default 20, max 100)")
+    ),
+    responses(
+        (status = 200, description = "Paginated SSH server inventory", body = SshServerListResponse),
+        (status = 401, description = "Unauthorized"),
+        (status = 403, description = "Forbidden")
+    ),
+    security(("bearer_auth" = []))
+)]
+async fn list_ssh_servers(
+    RequireAuth(auth): RequireAuth,
+    State(state): State<Arc<SshAppState>>,
+    Query(query): Query<ListQuery>,
+) -> Result<impl IntoResponse, Problem> {
+    deny_deployment_token!(auth);
+    permission_guard!(auth, SystemRead);
+    let page = query.page.max(1);
+    let page_size = query.page_size.clamp(1, 100);
+    let (items, total) = state.service.list_servers(page, page_size).await?;
+    Ok(Json(SshServerListResponse {
+        items,
+        total,
+        page,
+        page_size,
+    }))
+}
+
+#[utoipa::path(
+    tag = "SSH Servers",
+    post,
+    path = "/ssh-servers/probe-host-key",
+    request_body = ProbeHostKeyRequest,
+    responses(
+        (status = 200, description = "Server SSH host key probed without credentials", body = ProbedHostKey),
+        (status = 400, description = "Invalid or blocked host"),
+        (status = 401, description = "Unauthorized"),
+        (status = 403, description = "Forbidden"),
+        (status = 429, description = "Rate limit exceeded"),
+        (status = 502, description = "SSH host unreachable")
+    ),
+    security(("bearer_auth" = []))
+)]
+async fn probe_host_key(
+    RequireAuth(auth): RequireAuth,
+    State(state): State<Arc<SshAppState>>,
+    Json(req): Json<ProbeHostKeyRequest>,
+) -> Result<impl IntoResponse, Problem> {
+    deny_deployment_token!(auth);
+    permission_guard!(auth, SystemAdmin);
+    let caller_key = format!("uid:{}", auth.user_id());
+    let probed = state
+        .service
+        .probe_host_key(&caller_key, &req.host, req.port)
+        .await?;
+    Ok(Json(probed))
+}
+
+#[utoipa::path(
+    tag = "SSH Servers",
+    post,
+    path = "/ssh-servers",
+    request_body = CreateSshServerRequest,
+    responses(
+        (status = 201, description = "SSH server created", body = SshServerView),
+        (status = 400, description = "Validation or SSRF policy error"),
+        (status = 401, description = "Unauthorized"),
+        (status = 403, description = "Forbidden"),
+        (status = 409, description = "Duplicate server name or endpoint")
+    ),
+    security(("bearer_auth" = []))
+)]
+async fn create_ssh_server(
+    RequireAuth(auth): RequireAuth,
+    State(state): State<Arc<SshAppState>>,
+    Extension(metadata): Extension<RequestMetadata>,
+    Json(req): Json<CreateSshServerRequest>,
+) -> Result<impl IntoResponse, Problem> {
+    deny_deployment_token!(auth);
+    permission_guard!(auth, SystemAdmin);
+
+    let created = state
+        .service
+        .create_server(CreateSshServerInput {
+            name: req.name,
+            host: req.host,
+            port: req.port,
+            username: req.username,
+            auth_type: req.auth_type,
+            credential: Zeroizing::new(req.credential),
+            passphrase: req.passphrase.map(Zeroizing::new),
+            host_key_algorithm: req.host_key_algorithm,
+            host_key_fingerprint: req.host_key_fingerprint,
+            tags: req.tags,
+        })
+        .await?;
+
+    record_audit(
+        &state.audit_service,
+        &auth,
+        &metadata,
+        "SSH_SERVER_CREATED",
+        serde_json::json!({
+            "server_id": created.id,
+            "name": created.name,
+            "host": created.host,
+            "port": created.port,
+            "auth_type": created.auth_type,
+            "host_key_verified": created.host_key_fingerprint.is_some(),
+        }),
+    )
+    .await;
+
+    Ok((StatusCode::CREATED, Json(created)))
+}
+
+#[utoipa::path(
+    tag = "SSH Servers",
+    get,
+    path = "/ssh-servers/{id}",
+    params(("id" = i32, Path, description = "SSH server ID")),
+    responses(
+        (status = 200, description = "SSH server detail", body = SshServerView),
+        (status = 401, description = "Unauthorized"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found")
+    ),
+    security(("bearer_auth" = []))
+)]
+async fn get_ssh_server(
+    RequireAuth(auth): RequireAuth,
+    State(state): State<Arc<SshAppState>>,
+    Path(id): Path<i32>,
+) -> Result<impl IntoResponse, Problem> {
+    deny_deployment_token!(auth);
+    permission_guard!(auth, SystemRead);
+    let server = state.service.get_server(id).await?;
+    Ok(Json(server))
+}
+
+#[utoipa::path(
+    tag = "SSH Servers",
+    patch,
+    path = "/ssh-servers/{id}",
+    params(("id" = i32, Path, description = "SSH server ID")),
+    request_body = UpdateSshServerRequest,
+    responses(
+        (status = 200, description = "SSH server updated", body = SshServerView),
+        (status = 400, description = "Validation error"),
+        (status = 401, description = "Unauthorized"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Conflict")
+    ),
+    security(("bearer_auth" = []))
+)]
+async fn update_ssh_server(
+    RequireAuth(auth): RequireAuth,
+    State(state): State<Arc<SshAppState>>,
+    Extension(metadata): Extension<RequestMetadata>,
+    Path(id): Path<i32>,
+    Json(req): Json<UpdateSshServerRequest>,
+) -> Result<impl IntoResponse, Problem> {
+    deny_deployment_token!(auth);
+    permission_guard!(auth, SystemAdmin);
+
+    let updated = state
+        .service
+        .update_server(
+            id,
+            UpdateSshServerInput {
+                name: req.name,
+                host: req.host,
+                port: req.port,
+                username: req.username,
+                auth_type: req.auth_type,
+                credential: req.credential.map(Zeroizing::new),
+                passphrase: req.passphrase.map(|opt| opt.map(Zeroizing::new)),
+                host_key_algorithm: req.host_key_algorithm,
+                host_key_fingerprint: req.host_key_fingerprint,
+                tags: req.tags,
+            },
+        )
+        .await?;
+
+    record_audit(
+        &state.audit_service,
+        &auth,
+        &metadata,
+        "SSH_SERVER_UPDATED",
+        serde_json::json!({
+            "server_id": updated.id,
+            "name": updated.name,
+            "config_version": updated.config_version,
+            "status": updated.status,
+        }),
+    )
+    .await;
+
+    Ok(Json(updated))
+}
+
+#[utoipa::path(
+    tag = "SSH Servers",
+    delete,
+    path = "/ssh-servers/{id}",
+    params(("id" = i32, Path, description = "SSH server ID")),
+    responses(
+        (status = 204, description = "SSH server deleted"),
+        (status = 401, description = "Unauthorized"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found")
+    ),
+    security(("bearer_auth" = []))
+)]
+async fn delete_ssh_server(
+    RequireAuth(auth): RequireAuth,
+    State(state): State<Arc<SshAppState>>,
+    Extension(metadata): Extension<RequestMetadata>,
+    Path(id): Path<i32>,
+) -> Result<impl IntoResponse, Problem> {
+    deny_deployment_token!(auth);
+    permission_guard!(auth, SystemAdmin);
+    state.service.delete_server(id).await?;
+    record_audit(
+        &state.audit_service,
+        &auth,
+        &metadata,
+        "SSH_SERVER_DELETED",
+        serde_json::json!({ "server_id": id }),
+    )
+    .await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+    tag = "SSH Servers",
+    post,
+    path = "/ssh-servers/{id}/inspect",
+    params(("id" = i32, Path, description = "SSH server ID")),
+    responses(
+        (status = 200, description = "Server inspected and status updated", body = SshServerView),
+        (status = 401, description = "Unauthorized"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Not found"),
+        (status = 409, description = "Host key unverified or mismatch"),
+        (status = 502, description = "SSH connection failed")
+    ),
+    security(("bearer_auth" = []))
+)]
+async fn inspect_ssh_server(
+    RequireAuth(auth): RequireAuth,
+    State(state): State<Arc<SshAppState>>,
+    Extension(metadata): Extension<RequestMetadata>,
+    Path(id): Path<i32>,
+) -> Result<impl IntoResponse, Problem> {
+    deny_deployment_token!(auth);
+    permission_guard!(auth, SystemAdmin);
+    let view = state.service.inspect_server(id).await?;
+    record_audit(
+        &state.audit_service,
+        &auth,
+        &metadata,
+        "SSH_SERVER_INSPECTED",
+        serde_json::json!({
+            "server_id": view.id,
+            "status": view.status,
+            "docker_version": view.inspection.as_ref().and_then(|i| i.docker_version.as_deref()),
+        }),
+    )
+    .await;
+    Ok(Json(view))
+}
+
+#[utoipa::path(
+    tag = "SSH Servers",
+    get,
+    path = "/ssh-servers/approvals",
+    params(
+        ("status" = Option<String>, Query, description = "Filter by status (pending|approved|rejected|executed|expired)"),
+        ("page" = Option<u64>, Query, description = "Page number"),
+        ("page_size" = Option<u64>, Query, description = "Page size (max 100)")
+    ),
+    responses(
+        (status = 200, description = "Paginated SSH action approvals", body = SshActionApprovalListResponse),
+        (status = 401, description = "Unauthorized"),
+        (status = 403, description = "Forbidden")
+    ),
+    security(("bearer_auth" = []))
+)]
+async fn list_approvals(
+    RequireAuth(auth): RequireAuth,
+    State(state): State<Arc<SshAppState>>,
+    Query(query): Query<ListApprovalsQuery>,
+) -> Result<impl IntoResponse, Problem> {
+    deny_deployment_token!(auth);
+    permission_guard!(auth, SystemRead);
+    let page = query.page.max(1);
+    let page_size = query.page_size.clamp(1, 100);
+    let (items, total) = state
+        .service
+        .list_approvals(query.status.as_deref(), page, page_size)
+        .await?;
+    Ok(Json(SshActionApprovalListResponse {
+        items,
+        total,
+        page,
+        page_size,
+    }))
+}
+
+#[utoipa::path(
+    tag = "SSH Servers",
+    post,
+    path = "/ssh-servers/{id}/actions/request",
+    params(("id" = i32, Path, description = "SSH server ID")),
+    request_body = RequestActionApprovalRequest,
+    responses(
+        (status = 201, description = "Pending human approval created", body = SshActionApprovalView),
+        (status = 400, description = "Validation error"),
+        (status = 401, description = "Unauthorized"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Server not found"),
+        (status = 409, description = "Host key unverified or duplicate pending approval")
+    ),
+    security(("bearer_auth" = []))
+)]
+async fn request_action_approval(
+    RequireAuth(auth): RequireAuth,
+    State(state): State<Arc<SshAppState>>,
+    Extension(metadata): Extension<RequestMetadata>,
+    Path(id): Path<i32>,
+    Json(req): Json<RequestActionApprovalRequest>,
+) -> Result<impl IntoResponse, Problem> {
+    deny_deployment_token!(auth);
+    permission_guard!(auth, SystemAdmin);
+    let user_id = auth.user_id();
+    let approval = state
+        .service
+        .request_action_approval(id, req.action, user_id, "api")
+        .await?;
+
+    record_audit(
+        &state.audit_service,
+        &auth,
+        &metadata,
+        "SSH_ACTION_REQUESTED",
+        serde_json::json!({
+            "approval_id": approval.id,
+            "server_id": approval.server_id,
+            "action_type": approval.action_type,
+            "payload_sha256": approval.payload_sha256,
+        }),
+    )
+    .await;
+
+    Ok((StatusCode::CREATED, Json(approval)))
+}
+
+#[utoipa::path(
+    tag = "SSH Servers",
+    post,
+    path = "/ssh-servers/approvals/{approval_id}/approve",
+    params(("approval_id" = String, Path, description = "Approval UUID")),
+    responses(
+        (status = 200, description = "Action approved by human browser session and executed", body = SshActionApprovalView),
+        (status = 401, description = "Unauthorized"),
+        (status = 403, description = "Forbidden (requires interactive browser session + same-origin + SystemAdmin)"),
+        (status = 404, description = "Approval not found"),
+        (status = 409, description = "Approval expired or already processed"),
+        (status = 502, description = "Remote SSH execution failed")
+    ),
+    security(("bearer_auth" = []))
+)]
+async fn approve_action(
+    RequireAuth(auth): RequireAuth,
+    State(state): State<Arc<SshAppState>>,
+    Extension(metadata): Extension<RequestMetadata>,
+    headers: HeaderMap,
+    Path(approval_id): Path<String>,
+) -> Result<impl IntoResponse, Problem> {
+    deny_deployment_token!(auth);
+    permission_guard!(auth, SystemAdmin);
+    require_human_browser_session(&auth)?;
+    verify_same_origin_csrf(&headers)?;
+
+    let user_id = auth.user_id();
+    let executed = state
+        .service
+        .approve_and_execute(&approval_id, user_id)
+        .await?;
+
+    record_audit(
+        &state.audit_service,
+        &auth,
+        &metadata,
+        "SSH_ACTION_APPROVED_AND_EXECUTED",
+        serde_json::json!({
+            "approval_id": executed.id,
+            "server_id": executed.server_id,
+            "action_type": executed.action_type,
+            "payload_sha256": executed.payload_sha256,
+            "status": executed.status,
+        }),
+    )
+    .await;
+
+    Ok(Json(executed))
+}
+
+#[utoipa::path(
+    tag = "SSH Servers",
+    post,
+    path = "/ssh-servers/approvals/{approval_id}/reject",
+    params(("approval_id" = String, Path, description = "Approval UUID")),
+    responses(
+        (status = 200, description = "Action rejected and encrypted payload scrubbed", body = SshActionApprovalView),
+        (status = 401, description = "Unauthorized"),
+        (status = 403, description = "Forbidden (requires interactive browser session + same-origin + SystemAdmin)"),
+        (status = 404, description = "Approval not found"),
+        (status = 409, description = "Approval is not pending")
+    ),
+    security(("bearer_auth" = []))
+)]
+async fn reject_action(
+    RequireAuth(auth): RequireAuth,
+    State(state): State<Arc<SshAppState>>,
+    Extension(metadata): Extension<RequestMetadata>,
+    headers: HeaderMap,
+    Path(approval_id): Path<String>,
+) -> Result<impl IntoResponse, Problem> {
+    deny_deployment_token!(auth);
+    permission_guard!(auth, SystemAdmin);
+    require_human_browser_session(&auth)?;
+    verify_same_origin_csrf(&headers)?;
+
+    let user_id = auth.user_id();
+    let rejected = state
+        .service
+        .reject_approval(&approval_id, user_id)
+        .await?;
+
+    record_audit(
+        &state.audit_service,
+        &auth,
+        &metadata,
+        "SSH_ACTION_REJECTED",
+        serde_json::json!({
+            "approval_id": rejected.id,
+            "server_id": rejected.server_id,
+            "action_type": rejected.action_type,
+        }),
+    )
+    .await;
+
+    Ok(Json(rejected))
+}
+
+pub fn configure_routes() -> Router<Arc<SshAppState>> {
+    Router::new()
+        .route("/ssh-servers", get(list_ssh_servers).post(create_ssh_server))
+        .route("/ssh-servers/probe-host-key", post(probe_host_key))
+        .route("/ssh-servers/approvals", get(list_approvals))
+        .route(
+            "/ssh-servers/approvals/{approval_id}/approve",
+            post(approve_action),
+        )
+        .route(
+            "/ssh-servers/approvals/{approval_id}/reject",
+            post(reject_action),
+        )
+        .route(
+            "/ssh-servers/{id}",
+            get(get_ssh_server)
+                .patch(update_ssh_server)
+                .delete(delete_ssh_server),
+        )
+        .route("/ssh-servers/{id}/inspect", post(inspect_ssh_server))
+        .route(
+            "/ssh-servers/{id}/actions/request",
+            post(request_action_approval),
+        )
+}
+
+#[derive(OpenApi)]
+#[openapi(
+    paths(
+        list_ssh_servers,
+        probe_host_key,
+        create_ssh_server,
+        get_ssh_server,
+        update_ssh_server,
+        delete_ssh_server,
+        inspect_ssh_server,
+        list_approvals,
+        request_action_approval,
+        approve_action,
+        reject_action,
+    ),
+    components(schemas(
+        SshAuthType,
+        ProbedHostKey,
+        ServerInspection,
+        crate::client::RemoteContainerSummary,
+        RemoteCommandResult,
+        RemoteDockerAction,
+        SshServerView,
+        SshServerListResponse,
+        SshActionApprovalView,
+        SshActionApprovalListResponse,
+        ProbeHostKeyRequest,
+        CreateSshServerRequest,
+        UpdateSshServerRequest,
+        RequestActionApprovalRequest,
+        ListQuery,
+        ListApprovalsQuery,
+    )),
+    tags((name = "SSH Servers", description = "Agentless SSH server management and human-approved remote Docker actions"))
+)]
+pub struct SshServersApiDoc;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::body::Body;
+    use axum::http::Request;
+    use sea_orm_migration::MigratorTrait;
+    use tempfile::TempDir;
+    use temps_authz::Role;
+    use temps_core::{EncryptionService, NoopAuditLogger};
+    use tower::ServiceExt;
+
+    fn test_user() -> temps_entities::users::Model {
+        let now = chrono::Utc::now();
+        temps_entities::users::Model {
+            id: 1,
+            name: "Admin".to_string(),
+            email: "admin@example.com".to_string(),
+            password_hash: None,
+            email_verified: true,
+            email_verification_token: None,
+            email_verification_expires: None,
+            password_reset_token: None,
+            password_reset_expires: None,
+            deleted_at: None,
+            mfa_secret: None,
+            mfa_enabled: false,
+            mfa_recovery_codes: None,
+            must_change_password: false,
+            created_at: now,
+            updated_at: now,
+            oidc_provider_id: None,
+            oidc_subject: None,
+        }
+    }
+
+    fn test_metadata() -> RequestMetadata {
+        RequestMetadata {
+            ip_address: "127.0.0.1".to_string(),
+            user_agent: "webcasa-test".to_string(),
+            headers: HeaderMap::new(),
+            visitor_id_cookie: None,
+            session_id_cookie: None,
+            base_url: "http://localhost:3000".to_string(),
+            scheme: "http".to_string(),
+            host: "localhost".to_string(),
+            is_secure: false,
+        }
+    }
+
+    async fn build_app_state() -> (TempDir, Arc<SshAppState>) {
+        let dir = TempDir::new().expect("tempdir");
+        let url = temps_database::default_database_url(dir.path());
+        let db = Arc::new(
+            temps_database::connect_pooled(&url)
+                .await
+                .expect("connect turso"),
+        );
+        temps_migrations::Migrator::up(db.as_ref(), None)
+            .await
+            .expect("migrations");
+        let encryption = Arc::new(
+            EncryptionService::new(
+                "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            )
+            .expect("encryption"),
+        );
+        let state = Arc::new(SshAppState {
+            service: Arc::new(SshServerService::new(db, encryption)),
+            audit_service: Arc::new(NoopAuditLogger),
+        });
+        (dir, state)
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn api_key_cannot_approve_ssh_action_and_cross_origin_is_rejected() {
+        let (_dir, state) = build_app_state().await;
+        let server = state
+            .service
+            .create_server(CreateSshServerInput {
+                name: "prod-ssh-1".to_string(),
+                host: "192.168.50.25".to_string(),
+                port: Some(22),
+                username: "ops".to_string(),
+                auth_type: SshAuthType::Password,
+                credential: Zeroizing::new("secret-pass-1".to_string()),
+                passphrase: None,
+                host_key_algorithm: Some("ssh-ed25519".to_string()),
+                host_key_fingerprint: Some(
+                    "SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU".to_string(),
+                ),
+                tags: vec![],
+            })
+            .await
+            .expect("create server");
+
+        let approval = state
+            .service
+            .request_action_approval(
+                server.id,
+                RemoteDockerAction::ContainerRestart {
+                    container: "demo-app".to_string(),
+                },
+                1,
+                "mcp",
+            )
+            .await
+            .expect("create approval");
+
+        // 1. An Admin API key (such as an MCP client) MUST receive 403 when attempting to approve.
+        let api_key_auth = AuthContext::new_api_key(
+            test_user(),
+            Some(Role::Admin),
+            None,
+            "mcp-agent".to_string(),
+            9,
+        );
+        let app = configure_routes().with_state(state.clone());
+        let mut req = Request::builder()
+            .method("POST")
+            .uri(format!("/ssh-servers/approvals/{}/approve", approval.id))
+            .body(Body::empty())
+            .expect("req");
+        req.extensions_mut().insert(api_key_auth);
+        req.extensions_mut().insert(test_metadata());
+        let resp = app.clone().oneshot(req).await.expect("resp");
+        assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+
+        // 2. A browser session with a cross-site Origin header MUST also receive 403 (CSRF guard).
+        let session_auth = AuthContext::new_session(test_user(), Role::Admin);
+        let mut csrf_req = Request::builder()
+            .method("POST")
+            .uri(format!("/ssh-servers/approvals/{}/approve", approval.id))
+            .header("host", "console.example.com")
+            .header("origin", "https://evil.example.net")
+            .body(Body::empty())
+            .expect("csrf req");
+        csrf_req.extensions_mut().insert(session_auth.clone());
+        csrf_req.extensions_mut().insert(test_metadata());
+        let csrf_resp = app.clone().oneshot(csrf_req).await.expect("csrf resp");
+        assert_eq!(csrf_resp.status(), StatusCode::FORBIDDEN);
+
+        // 3. Same-origin human browser session can reject cleanly.
+        let mut reject_req = Request::builder()
+            .method("POST")
+            .uri(format!("/ssh-servers/approvals/{}/reject", approval.id))
+            .header("host", "console.example.com")
+            .header("origin", "https://console.example.com")
+            .header("sec-fetch-site", "same-origin")
+            .body(Body::empty())
+            .expect("reject req");
+        reject_req.extensions_mut().insert(session_auth);
+        reject_req.extensions_mut().insert(test_metadata());
+        let reject_resp = app.oneshot(reject_req).await.expect("reject resp");
+        assert_eq!(reject_resp.status(), StatusCode::OK);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn unauthenticated_and_non_admin_requests_return_401_and_403() {
+        let (_dir, state) = build_app_state().await;
+        let app = configure_routes().with_state(state);
+
+        // Missing AuthContext -> 401
+        let unauth_req = Request::builder()
+            .method("GET")
+            .uri("/ssh-servers")
+            .body(Body::empty())
+            .expect("req");
+        let unauth_resp = app.clone().oneshot(unauth_req).await.expect("resp");
+        assert_eq!(unauth_resp.status(), StatusCode::UNAUTHORIZED);
+
+        // Non-admin user attempting probe-host-key -> 403
+        let mut user_req = Request::builder()
+            .method("POST")
+            .uri("/ssh-servers/probe-host-key")
+            .header("content-type", "application/json")
+            .body(Body::from(r#"{"host":"192.168.50.10"}"#))
+            .expect("req");
+        user_req
+            .extensions_mut()
+            .insert(AuthContext::new_session(test_user(), Role::User));
+        let user_resp = app.oneshot(user_req).await.expect("resp");
+        assert_eq!(user_resp.status(), StatusCode::FORBIDDEN);
+    }
+}

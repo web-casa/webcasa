@@ -53,6 +53,7 @@ use temps_proxy::ProxyPlugin;
 use temps_queue::QueuePlugin;
 use temps_teams::TeamsPlugin;
 use temps_webhooks::WebhooksPlugin;
+use webcasa_ssh::WebcasaSshPlugin;
 use tokio::net::TcpListener;
 use tracing::{debug, info, warn};
 

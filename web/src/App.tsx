@@ -82,6 +82,11 @@ import { NotificationRouteForm } from './pages/NotificationRouteForm'
 import { Monitoring } from './pages/Monitoring'
 import { Server } from './pages/Server'
 // Lazy load all pages
+const SshServersPage = lazy(() =>
+  import('./pages/servers/SshServersPage').then((m) => ({
+    default: m.SshServersPage,
+  }))
+)
 const Account = lazy(() =>
   import('./pages/Account').then((m) => ({ default: m.Account }))
 )
@@ -570,6 +575,7 @@ const FullAppRoutes = () => {
                             <RedirectWithQuery to="/projects/new?source=drop" />
                           }
                         />
+                        <Route path="/servers/ssh" element={<SshServersPage />} />
                         <Route path="/monitoring/server" element={<Server />} />
                         <Route path="/monitoring" element={<Monitoring />}>
                           <Route

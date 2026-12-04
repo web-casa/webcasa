@@ -115,6 +115,7 @@ async fn register_builtin_plugins<R: PluginRegistrar>(
         || Box::new(ProjectsPlugin::new()),
         || Box::new(DeployerPlugin::new()),
         || Box::new(DeploymentsPlugin::new()),
+        || Box::new(WebcasaSshPlugin::new()),
         || Box::new(McpServerPlugin::new()),
     ]);
 

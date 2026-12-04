@@ -170,6 +170,7 @@ LAYERS: dict[str, str] = {
     "temps-teams": "domain",
     "temps-vulnerability-scanner": "domain",
     "temps-webhooks": "domain",
+    "webcasa-ssh": "domain",
     "temps-workflows": "domain",
     "temps-workflows-sdk": "library",
     # observability
