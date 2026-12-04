@@ -28,7 +28,7 @@ export const SECTION_FIELDS: Readonly<Record<string, readonly string[]>> = {
   kv: ['container_name'],
   letsencrypt: ['email', 'environment'],
   managed_service_healthchecks: ['interval_secs', 'retries', 'start_interval_secs', 'start_period_secs', 'timeout_secs'],
-  mcp_server: ['enabled'],
+  mcp_server: ['enabled', 'write_enabled'],
   monitoring: ['clickhouse_url', 'enabled', 'retention_daily_years', 'retention_hourly_days', 'retention_raw_days', 'scrape_interval_secs', 'store'],
   multi_node: ['cluster_ca_cert_pem', 'cluster_ca_key_encrypted', 'join_token_hash', 'legacy_shared_token_enabled', 'node_cpu_alert_percent', 'node_disk_alert_percent', 'node_failover_after_secs', 'node_memory_alert_percent', 'private_address', 'require_mtls', 'wg_endpoint'],
   observability_compression: ['otel_spans_after_hours', 'proxy_logs_after_hours'],

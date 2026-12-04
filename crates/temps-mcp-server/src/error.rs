@@ -54,6 +54,14 @@ pub enum McpError {
     #[error("Invalid argument '{arg}': {reason}")]
     InvalidArgument { arg: String, reason: String },
 
+    /// Caller lacks permission to invoke this tool or scope.
+    #[error("Permission denied for tool '{tool}': {reason}")]
+    PermissionDenied { tool: String, reason: String },
+
+    /// An MCP tool extension failed while executing a backend operation.
+    #[error("Extension tool '{tool}' failed: {reason}")]
+    ExtensionFailure { tool: String, reason: String },
+
     /// The ConfigService failed to load settings.
     #[error("Config error: {0}")]
     Config(String),
@@ -89,7 +97,10 @@ impl McpError {
             Self::MissingArgument { .. } | Self::InvalidArgument { .. } => {
                 crate::protocol::INVALID_PARAMS
             }
-            Self::Config(_) | Self::Serialization(_) => crate::protocol::INTERNAL_ERROR,
+            Self::PermissionDenied { .. } => -32006,
+            Self::ExtensionFailure { .. } | Self::Config(_) | Self::Serialization(_) => {
+                crate::protocol::INTERNAL_ERROR
+            }
         }
     }
 }
@@ -134,11 +145,15 @@ impl From<McpError> for Problem {
                     .with_detail(error.to_string())
             }
 
-            McpError::Config(_) | McpError::Serialization(_) => {
-                problemdetails::new(StatusCode::INTERNAL_SERVER_ERROR)
-                    .with_title("Internal Server Error")
-                    .with_detail(error.to_string())
-            }
+            McpError::PermissionDenied { .. } => problemdetails::new(StatusCode::FORBIDDEN)
+                .with_title("Tool Permission Denied")
+                .with_detail(error.to_string()),
+
+            McpError::ExtensionFailure { .. }
+            | McpError::Config(_)
+            | McpError::Serialization(_) => problemdetails::new(StatusCode::INTERNAL_SERVER_ERROR)
+                .with_title("Internal Server Error")
+                .with_detail(error.to_string()),
         }
     }
 }

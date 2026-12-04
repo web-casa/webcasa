@@ -47,6 +47,7 @@ impl TempsPlugin for McpServerPlugin {
                 config_service,
                 proposals: Arc::new(ProposalStore::new()),
                 audit_service,
+                extensions: arc_swap::ArcSwap::from_pointee(Vec::new()),
             });
 
             // Register as Arc<McpHandlerState> so console.rs can retrieve it

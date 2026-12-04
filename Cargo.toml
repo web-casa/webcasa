@@ -75,6 +75,7 @@ members = [
     "crates/temps-ai-api-tools",
     "crates/temps-mcp-server",
     "crates/webcasa-ssh",
+    "crates/webcasa-mcp",
 ]
 
 [workspace.package]

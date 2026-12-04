@@ -92,7 +92,16 @@ pub async fn mcp_post_handler(
     }
 
     let id = request.id.clone();
-    let response = dispatch(&auth, &metadata, &state, &query, request).await;
+    let persistent_write_allowed = settings.mcp_server.is_write_enabled();
+    let response = dispatch(
+        &auth,
+        &metadata,
+        &state,
+        &query,
+        persistent_write_allowed,
+        request,
+    )
+    .await;
 
     let rpc_response = match response {
         Ok(result) => JsonRpcResponse::success(id, result),
@@ -176,6 +185,7 @@ async fn dispatch(
     metadata: &RequestMetadata,
     state: &Arc<McpHandlerState>,
     query: &McpQuery,
+    persistent_write_allowed: bool,
     request: JsonRpcRequest,
 ) -> Result<serde_json::Value, McpError> {
     // MINOR #12 — validate protocol version before routing.
@@ -186,7 +196,9 @@ async fn dispatch(
     }
 
     let requested_groups = query.parsed_groups();
-    let write_enabled = query.write_enabled();
+    // Write tools require BOTH persistent administrator opt-in (`mcp_server.write_enabled`)
+    // AND per-request `?write=1` from the caller.
+    let write_enabled = persistent_write_allowed && query.write_enabled();
 
     // Each handler returns a typed result; the single legitimate boundary
     // conversion to `serde_json::Value` happens here, once per arm, before the
@@ -198,7 +210,7 @@ async fn dispatch(
         }
 
         "tools/list" => {
-            let r = handle_tools_list(&requested_groups, write_enabled)?;
+            let r = handle_tools_list_with_state(state, &requested_groups, write_enabled)?;
             serde_json::to_value(r).map_err(McpError::Serialization)
         }
 
@@ -259,11 +271,21 @@ fn handle_initialize() -> Result<McpInitializeResult, McpError> {
     })
 }
 
+#[allow(dead_code)]
 fn handle_tools_list(
     requested_groups: &[String],
     write_enabled: bool,
 ) -> Result<McpToolsListResult, McpError> {
     let tools = collect_tools(requested_groups, write_enabled);
+    Ok(McpToolsListResult { tools })
+}
+
+fn handle_tools_list_with_state(
+    state: &McpHandlerState,
+    requested_groups: &[String],
+    write_enabled: bool,
+) -> Result<McpToolsListResult, McpError> {
+    let tools = state.collect_tools(requested_groups, write_enabled);
     Ok(McpToolsListResult { tools })
 }
 
@@ -277,7 +299,7 @@ async fn handle_tool_call(
     args: &serde_json::Value,
 ) -> Result<McpToolResult, McpError> {
     // Enforce the advertised surface and the write opt-in before dispatch.
-    let available_tools = collect_tools(requested_groups, write_enabled);
+    let available_tools = state.collect_tools(requested_groups, write_enabled);
     let tool_known = available_tools.iter().any(|t| t.name == tool_name);
     if !tool_known {
         return Err(McpError::UnknownTool {
@@ -297,6 +319,11 @@ async fn handle_tool_call(
     }
 
     if tool_name == "confirm_action" {
+        if !write_enabled {
+            return Err(McpError::UnknownTool {
+                name: tool_name.to_string(),
+            });
+        }
         let token = args
             .get("token")
             .and_then(serde_json::Value::as_str)
@@ -319,6 +346,21 @@ async fn handle_tool_call(
         )
         .await;
     }
+
+    // Dispatch to registered MCP extensions owning this tool name.
+    let extensions = state.extensions.load();
+    for ext in extensions.iter() {
+        if ext
+            .tools(write_enabled)
+            .iter()
+            .any(|t| t.name == tool_name)
+        {
+            return ext
+                .call_tool(tool_name, args, auth, metadata, write_enabled)
+                .await;
+        }
+    }
+
     Err(McpError::UnknownTool {
         name: tool_name.into(),
     })
@@ -385,5 +427,200 @@ mod tests {
         let result = handle_tools_list(&[], false).expect("tools/list must succeed");
         let v = serde_json::to_value(result).expect("must serialize");
         assert!(v["tools"].as_array().is_some(), "must have a 'tools' array");
+    }
+
+    struct DummyExt {
+        names: Vec<&'static str>,
+        write_names: Vec<&'static str>,
+    }
+
+    #[async_trait::async_trait]
+    impl crate::McpToolExtension for DummyExt {
+        fn tools(&self, write_enabled: bool) -> Vec<crate::protocol::McpTool> {
+            let mut out: Vec<_> = self
+                .names
+                .iter()
+                .map(|n| crate::protocol::McpTool {
+                    name: (*n).to_string(),
+                    description: "read tool".to_string(),
+                    input_schema: serde_json::json!({"type": "object"}),
+                })
+                .collect();
+            if write_enabled {
+                for n in &self.write_names {
+                    out.push(crate::protocol::McpTool {
+                        name: (*n).to_string(),
+                        description: "write tool".to_string(),
+                        input_schema: serde_json::json!({"type": "object"}),
+                    });
+                }
+            }
+            out
+        }
+
+        async fn call_tool(
+            &self,
+            name: &str,
+            _args: &serde_json::Value,
+            _auth: &AuthContext,
+            _metadata: &RequestMetadata,
+            _write_enabled: bool,
+        ) -> Result<McpToolResult, McpError> {
+            Ok(McpToolResult::text(format!("called:{name}")))
+        }
+    }
+
+    struct NoopAudit;
+
+    #[async_trait::async_trait]
+    impl temps_core::AuditLogger for NoopAudit {
+        async fn create_audit_log(
+            &self,
+            _operation: &dyn temps_core::AuditOperation,
+        ) -> Result<(), temps_core::AuditError> {
+            Ok(())
+        }
+    }
+
+    fn make_test_state() -> Arc<McpHandlerState> {
+        let server_config = Arc::new(
+            temps_config::ServerConfig::new(
+                "127.0.0.1:0".to_string(),
+                "sqlite::memory:".to_string(),
+                None,
+                None,
+            )
+            .expect("server config"),
+        );
+        let db = Arc::new(sea_orm::DatabaseConnection::default());
+        let config_service = Arc::new(temps_config::ConfigService::new(server_config, db));
+        Arc::new(McpHandlerState {
+            virtual_cli: std::sync::OnceLock::new(),
+            config_service,
+            proposals: Arc::new(crate::proposal::ProposalStore::new()),
+            audit_service: Arc::new(NoopAudit),
+            extensions: arc_swap::ArcSwap::from_pointee(Vec::new()),
+        })
+    }
+
+    #[test]
+    fn register_extension_rejects_builtin_and_duplicate_names() {
+        let state = make_test_state();
+        let builtin_clash = Arc::new(DummyExt {
+            names: vec!["temps"],
+            write_names: vec![],
+        });
+        assert!(state.register_extension(builtin_clash).is_err());
+
+        let first = Arc::new(DummyExt {
+            names: vec!["ext_read"],
+            write_names: vec!["ext_write"],
+        });
+        state.register_extension(first).expect("first ext ok");
+
+        let dup = Arc::new(DummyExt {
+            names: vec!["ext_read"],
+            write_names: vec![],
+        });
+        assert!(state.register_extension(dup).is_err());
+
+        // Write tools only appear when write_enabled == true.
+        let ro_names: Vec<String> = state
+            .collect_tools(&[], false)
+            .into_iter()
+            .map(|t| t.name)
+            .collect();
+        assert!(ro_names.contains(&"ext_read".to_string()));
+        assert!(!ro_names.contains(&"ext_write".to_string()));
+
+        let rw_names: Vec<String> = state
+            .collect_tools(&[], true)
+            .into_iter()
+            .map(|t| t.name)
+            .collect();
+        assert!(rw_names.contains(&"ext_write".to_string()));
+    }
+
+    #[tokio::test]
+    async fn persistent_write_disabled_blocks_write_tools_even_with_write_query() {
+        let state = make_test_state();
+        state
+            .register_extension(Arc::new(DummyExt {
+                names: vec!["ext_read"],
+                write_names: vec!["ext_write"],
+            }))
+            .expect("register ext");
+
+        let now = chrono::Utc::now();
+        let user = temps_entities::users::Model {
+            id: 1,
+            name: "Admin".to_string(),
+            email: "admin@example.test".to_string(),
+            password_hash: None,
+            email_verified: true,
+            email_verification_token: None,
+            email_verification_expires: None,
+            password_reset_token: None,
+            password_reset_expires: None,
+            deleted_at: None,
+            mfa_secret: None,
+            mfa_enabled: false,
+            mfa_recovery_codes: None,
+            must_change_password: false,
+            oidc_provider_id: None,
+            oidc_subject: None,
+            created_at: now,
+            updated_at: now,
+        };
+        let auth = AuthContext::new_session(user, temps_authz::Role::Admin);
+        let metadata = RequestMetadata {
+            ip_address: "127.0.0.1".to_string(),
+            user_agent: "test".to_string(),
+            headers: axum::http::HeaderMap::new(),
+            visitor_id_cookie: None,
+            session_id_cookie: None,
+            base_url: "http://localhost:3000".to_string(),
+            scheme: "http".to_string(),
+            host: "localhost:3000".to_string(),
+            is_secure: false,
+        };
+        let query = McpQuery {
+            groups: None,
+            write: Some("1".to_string()),
+        };
+        let list_req = JsonRpcRequest {
+            jsonrpc: "2.0".to_string(),
+            id: Some(serde_json::json!(1)),
+            method: "tools/list".to_string(),
+            params: None,
+        };
+
+        // Persistent write_enabled = false MUST hide ext_write & temps_write even with ?write=1.
+        let list_res = dispatch(&auth, &metadata, &state, &query, false, list_req)
+            .await
+            .expect("tools/list");
+        let names: Vec<&str> = list_res["tools"]
+            .as_array()
+            .expect("tools array")
+            .iter()
+            .filter_map(|t| t["name"].as_str())
+            .collect();
+        assert!(names.contains(&"ext_read"));
+        assert!(!names.contains(&"ext_write"));
+        assert!(!names.contains(&"temps_write"));
+
+        let call_write = JsonRpcRequest {
+            jsonrpc: "2.0".to_string(),
+            id: Some(serde_json::json!(2)),
+            method: "tools/call".to_string(),
+            params: Some(serde_json::json!({
+                "name": "ext_write",
+                "arguments": {}
+            })),
+        };
+        let err = dispatch(&auth, &metadata, &state, &query, false, call_write)
+            .await
+            .expect_err("write tool must be blocked when persistent write_enabled is false");
+        assert!(matches!(err, McpError::UnknownTool { .. }));
     }
 }

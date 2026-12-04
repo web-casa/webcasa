@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { PageContainer } from '@temps-sdk/ds'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   Badge,
   Button,
@@ -484,7 +485,10 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                       SHA-256: {item.payload_sha256}
                     </div>
                     {/* Plain-text JSON rendering only — never HTML-interpreted */}
-                    <pre className="max-h-40 overflow-auto rounded bg-muted p-2 text-xs font-mono whitespace-pre-wrap break-words">
+                    <pre
+                      tabIndex={0}
+                      className="max-h-40 overflow-auto rounded bg-muted p-2 text-xs font-mono whitespace-pre-wrap break-words"
+                    >
                       {JSON.stringify(item.summary, null, 2)}
                     </pre>
                     <div className="flex items-center gap-2 pt-1">
@@ -561,7 +565,7 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                       <span>{server.host_key_fingerprint}</span>
                     </div>
                   ) : (
-                    <div className="text-xs text-amber-600">
+                    <div className="text-xs text-amber-700 dark:text-amber-400">
                       Host key unverified — probe and pin fingerprint before
                       inspecting.
                     </div>
@@ -606,7 +610,10 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                   )}
 
                   {server.last_error && (
-                    <pre className="max-h-24 overflow-auto rounded bg-destructive/10 p-2 text-xs text-destructive whitespace-pre-wrap break-words">
+                    <pre
+                      tabIndex={0}
+                      className="max-h-24 overflow-auto rounded bg-destructive/10 p-2 text-xs text-destructive whitespace-pre-wrap break-words"
+                    >
                       {server.last_error}
                     </pre>
                   )}
@@ -730,16 +737,21 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                 <div className="font-mono text-xs break-all">
                   {probedKey.fingerprint}
                 </div>
-                <label className="flex items-center gap-2 text-xs cursor-pointer">
-                  <input
-                    type="checkbox"
+                <div className="flex items-center gap-2 text-xs">
+                  <Checkbox
+                    id="ssh-host-key-confirm"
                     checked={keyConfirmed}
-                    onChange={(e) => setKeyConfirmed(e.target.checked)}
+                    onCheckedChange={(checked) =>
+                      setKeyConfirmed(checked === true)
+                    }
                   />
-                  <span>
+                  <Label
+                    htmlFor="ssh-host-key-confirm"
+                    className="text-xs font-normal cursor-pointer"
+                  >
                     I have verified this fingerprint matches the target server
-                  </span>
-                </label>
+                  </Label>
+                </div>
               </div>
             )}
 

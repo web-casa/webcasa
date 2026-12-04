@@ -2106,6 +2106,10 @@ WHERE proc_name IN ('policy_compression', 'policy_retention')
         // Anonymous product telemetry consent likewise has its own locked,
         // audit-logged write path (`set_anonymous_telemetry_enabled`).
         settings.anonymous_telemetry_enabled = locked_settings.anonymous_telemetry_enabled;
+        // Preserve explicit MCP write opt-in when an older client omits `write_enabled`.
+        if settings.mcp_server.write_enabled.is_none() {
+            settings.mcp_server.write_enabled = locked_settings.mcp_server.write_enabled;
+        }
         // CA lifecycle and join tokens have dedicated, locked write paths. Generic
         // settings saves must neither erase them nor revert a concurrent rotation.
         settings.multi_node.cluster_ca_cert_pem =

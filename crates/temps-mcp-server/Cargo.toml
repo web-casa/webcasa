@@ -17,6 +17,8 @@ temps-authz = { path = "../temps-authz" }
 temps-core = { path = "../temps-core" }
 temps-config = { path = "../temps-config" }
 
+arc-swap = { workspace = true }
+async-trait = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 axum = { workspace = true }
@@ -28,6 +30,7 @@ uuid = { workspace = true }
 utoipa = { workspace = true }
 tokio = { workspace = true }
 serde_json = { workspace = true }
+sea-orm = { workspace = true }
 temps-entities = { path = "../temps-entities" }
 async-trait = { workspace = true }
 chrono = { workspace = true }

@@ -686,6 +686,22 @@ pub struct McpServerSettings {
     /// Settings UI to activate the MCP server.
     #[schema(example = false)]
     pub enabled: bool,
+
+    /// Persistent administrator opt-in allowing write tools (`temps_write`,
+    /// `confirm_action`, and write-capable extension tools) when the caller
+    /// also requests `?write=1`. Stored as `Option<bool>` so legacy partial
+    /// settings updates cannot silently overwrite an explicit choice; absent
+    /// defaults to `false` (read-only safe default).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(example = false)]
+    pub write_enabled: Option<bool>,
+}
+
+impl McpServerSettings {
+    /// Returns `true` only when the administrator explicitly opted into MCP write tools.
+    pub fn is_write_enabled(&self) -> bool {
+        self.write_enabled.unwrap_or(false)
+    }
 }
 
 /// Cluster-DNS resolver settings (ADR-024, experimental beta).

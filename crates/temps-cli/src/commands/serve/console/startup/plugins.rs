@@ -117,6 +117,7 @@ async fn register_builtin_plugins<R: PluginRegistrar>(
         || Box::new(DeploymentsPlugin::new()),
         || Box::new(WebcasaSshPlugin::new()),
         || Box::new(McpServerPlugin::new()),
+        || Box::new(WebcasaMcpPlugin::new()),
     ]);
 
     if local_workloads {

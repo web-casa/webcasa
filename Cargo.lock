@@ -10107,6 +10107,7 @@ dependencies = [
  "utoipa",
  "utoipa-swagger-ui",
  "uuid",
+ "webcasa-mcp",
  "webcasa-ssh",
  "x25519-dalek",
  "x509-parser",
@@ -10906,9 +10907,11 @@ dependencies = [
 name = "temps-mcp-server"
 version = "0.1.0-beta.67"
 dependencies = [
+ "arc-swap",
  "async-trait",
  "axum",
  "chrono",
+ "sea-orm",
  "serde",
  "serde_json",
  "temps-ai-api-tools",
@@ -13242,6 +13245,40 @@ dependencies = [
  "phf_codegen",
  "string_cache",
  "string_cache_codegen",
+]
+
+[[package]]
+name = "webcasa-mcp"
+version = "0.1.0-beta.67"
+dependencies = [
+ "async-trait",
+ "axum",
+ "chrono",
+ "futures-util",
+ "hex",
+ "reqwest 0.12.28",
+ "sea-orm",
+ "sea-orm-migration",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "tempfile",
+ "temps-auth",
+ "temps-authz",
+ "temps-core",
+ "temps-database",
+ "temps-entities",
+ "temps-mcp-server",
+ "temps-migrations",
+ "temps-network",
+ "thiserror 2.0.21",
+ "tokio",
+ "tower",
+ "tracing",
+ "url",
+ "utoipa",
+ "webcasa-ssh",
+ "zeroize",
 ]
 
 [[package]]

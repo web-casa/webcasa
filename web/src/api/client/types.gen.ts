@@ -1902,6 +1902,30 @@ export type BranchListResponse = {
 };
 
 /**
+ * Build configuration (for building images from source)
+ */
+export type BuildConfiguration = {
+    /**
+     * Build arguments
+     */
+    args: {
+        [key: string]: string;
+    };
+    /**
+     * Build context (Dockerfile path or buildpack)
+     */
+    context: string;
+    /**
+     * Dockerfile path (relative to context)
+     */
+    dockerfile?: string | null;
+    /**
+     * Target stage (for multi-stage builds)
+     */
+    target?: string | null;
+};
+
+/**
  * Operator settings persisted on each node. These are control-plane operations,
  * independent of the proxy request path. Existing agents keep their fixed limits.
  */
@@ -2485,6 +2509,11 @@ export type ClickHouseSettingsResponse = {
 };
 
 /**
+ * Cloud provider detected from node metadata
+ */
+export type CloudProvider = 'aws' | 'gcp' | 'azure' | 'hetzner' | 'digitalocean' | 'other';
+
+/**
  * Non-secret managed control-plane settings stored with application settings.
  *
  * `PartialEq` but deliberately **not** `Eq`: `telemetry_bulk_anomaly_factor` is
@@ -2650,6 +2679,24 @@ export type CloudflareProjectCapability = {
     default_enabled: boolean;
     reason?: string | null;
     setup_path?: string | null;
+};
+
+/**
+ * Total cluster capacity (sum of node allocatable resources)
+ */
+export type ClusterCapacity = {
+    /**
+     * Total allocatable CPU in millicores
+     */
+    cpu_millis: number;
+    /**
+     * Total allocatable memory in MB
+     */
+    memory_mb: number;
+    /**
+     * Number of nodes
+     */
+    node_count: number;
 };
 
 /**
@@ -4193,6 +4240,54 @@ export type ControlPlaneResourceSettings = {
     system_reserved_memory_mb?: number | null;
 };
 
+/**
+ * Full cluster cost + rightsizing analysis attached to an import plan.
+ */
+export type CostAnalysis = {
+    actual_usage?: ResourceFootprint | null;
+    /**
+     * Total cluster capacity (sum of node allocatable resources)
+     */
+    capacity: ClusterCapacity;
+    /**
+     * Managed control-plane fee included in `current_monthly_usd` (EKS/GKE
+     * charge ~$73/mo per cluster). `None` when not applicable/unknown.
+     */
+    control_plane_monthly_usd?: number | null;
+    /**
+     * Estimated total infrastructure cost per month in USD (compute nodes +
+     * control-plane fee). `None` when no node could be priced.
+     */
+    current_monthly_usd?: number | null;
+    /**
+     * Per-node inventory with price estimates where the instance type is known
+     */
+    nodes: Array<NodeCostInfo>;
+    /**
+     * Honesty notes: what could not be measured, which numbers are
+     * estimates, and any assumptions made. Always shown to the user.
+     */
+    notes: Array<string>;
+    /**
+     * Requests-vs-capacity-vs-usage assessment
+     */
+    overprovisioning: OverprovisioningAssessment;
+    provider?: CloudProvider | null;
+    /**
+     * The temps/Hetzner target sizing and savings estimate
+     */
+    recommendation: TargetRecommendation;
+    /**
+     * Sum of pod resource *requests* across running pods — what the
+     * scheduler has reserved, i.e. what the cluster is sized for.
+     */
+    requested: ResourceFootprint;
+    /**
+     * How the usage numbers were obtained (drives UI wording)
+     */
+    usage_source: UsageSource;
+};
+
 export type CreatableServiceTypeRoute = 'mariadb' | 'mongodb' | 'postgres' | 'redis' | 's3' | 'kv' | 'blob' | 'rustfs';
 
 export type CreateApiKeyRequest = {
@@ -4674,6 +4769,51 @@ export type CreateOidcRoleMappingRequest = {
     role: string;
 };
 
+/**
+ * Request to create an import plan
+ */
+export type CreatePlanRequest = {
+    /**
+     * Platform credentials (required for cloud platforms like Vercel, Railway)
+     */
+    credentials?: ImportCredentials;
+    /**
+     * Optional repository ID to associate with the import
+     * If provided, preset will be detected from the repository
+     */
+    repository_id?: number | null;
+    /**
+     * Source to import from
+     */
+    source: ImportSource;
+    /**
+     * Workload ID to import
+     */
+    workload_id: WorkloadId;
+};
+
+/**
+ * Response with created plan
+ */
+export type CreatePlanResponse = {
+    /**
+     * Whether the plan can be executed
+     */
+    can_execute: boolean;
+    /**
+     * Generated import plan
+     */
+    plan: ImportPlan;
+    /**
+     * Session ID for tracking
+     */
+    session_id: string;
+    /**
+     * Validation report
+     */
+    validation: ValidationReport;
+};
+
 export type CreateProjectAccessRequest = {
     role: TeamRole;
     team_id: number;
@@ -5151,6 +5291,19 @@ export type CreateSlackProviderRequest = {
     name: string;
 };
 
+export type CreateSshServerRequest = {
+    auth_type: SshAuthType;
+    credential: SecretString;
+    host: string;
+    host_key_algorithm?: string | null;
+    host_key_fingerprint?: string | null;
+    name: string;
+    passphrase?: SecretString | null;
+    port?: number | null;
+    tags?: Array<string>;
+    username: string;
+};
+
 export type CreateTeamMemberRequest = {
     role: TeamRole;
     user_id: number;
@@ -5211,6 +5364,24 @@ export type CreatedRepositoryResponse = {
     owner: string;
     private: boolean;
     web_url: string;
+};
+
+/**
+ * Resource created during import (for rollback / audit)
+ */
+export type CreatedResource = {
+    /**
+     * Resource ID
+     */
+    resource_id: number;
+    /**
+     * Resource name
+     */
+    resource_name: string;
+    /**
+     * Resource type (project, environment, deployment, service, domain, etc.)
+     */
+    resource_type: string;
 };
 
 /**
@@ -5429,6 +5600,29 @@ export type CustomDomainResponse = {
     status_code?: number | null;
     updated_at: string;
 };
+
+/**
+ * A specific data implication the user needs to understand
+ */
+export type DataImplication = {
+    /**
+     * Human-readable description of what could happen
+     */
+    message: string;
+    /**
+     * What the user should do about it (if anything)
+     */
+    recommended_action?: string | null;
+    /**
+     * Severity of this implication
+     */
+    severity: DataImplicationSeverity;
+};
+
+/**
+ * Severity of a data implication
+ */
+export type DataImplicationSeverity = 'info' | 'warning' | 'data-not-migrated' | 'potential-data-loss';
 
 /**
  * Whether a service can receive imported data. A service that cannot is
@@ -6097,6 +6291,55 @@ export type DeploymentConfigSnapshot = {
 };
 
 /**
+ * Deployment-level configuration
+ */
+export type DeploymentConfiguration = {
+    build?: BuildConfiguration | null;
+    /**
+     * Command override
+     */
+    command?: Array<string> | null;
+    /**
+     * Entrypoint override
+     */
+    entrypoint?: Array<string> | null;
+    /**
+     * Environment variables
+     */
+    env_vars: Array<EnvironmentVariable>;
+    git?: GitSourcePlan | null;
+    health_check?: HealthCheckConfiguration | null;
+    /**
+     * Image to deploy
+     */
+    image: string;
+    /**
+     * Network configuration
+     */
+    network: NetworkConfiguration;
+    /**
+     * Port mappings
+     */
+    ports: Array<PortMapping>;
+    /**
+     * Resource limits
+     */
+    resources: ResourceLimits;
+    /**
+     * Deployment strategy
+     */
+    strategy: DeploymentStrategy;
+    /**
+     * Volume mounts
+     */
+    volumes: Array<VolumeMount>;
+    /**
+     * Working directory
+     */
+    working_dir?: string | null;
+};
+
+/**
  * A single captured container-log dump, including its full text content.
  */
 export type DeploymentContainerLogContentResponse = {
@@ -6444,6 +6687,11 @@ export type DeploymentStateResponse = {
 };
 
 /**
+ * Deployment strategy
+ */
+export type DeploymentStrategy = 'replace' | 'blue-green' | 'rolling';
+
+/**
  * An application whose running containers were created without the
  * cluster resolver. Redeploying it gives the new containers the resolver.
  */
@@ -6488,6 +6736,34 @@ export type DigestSections = {
 
 export type DisableMfaRequest = {
     code: string;
+};
+
+/**
+ * Request to discover workloads
+ */
+export type DiscoverRequest = {
+    /**
+     * Platform credentials (required for cloud platforms like Vercel, Railway)
+     */
+    credentials?: ImportCredentials;
+    /**
+     * Optional selector to filter workloads
+     */
+    selector?: ImportSelector;
+    /**
+     * Source to discover from
+     */
+    source: ImportSource;
+};
+
+/**
+ * Response with discovered workloads
+ */
+export type DiscoverResponse = {
+    /**
+     * Discovered workloads
+     */
+    workloads: Array<WorkloadDescriptor>;
 };
 
 export type DiskFact = {
@@ -7517,6 +7793,11 @@ export type DockerfilePresetConfig = ContainerRuntimeOverrides & {
 export type DockerfileVariant = 'file' | 'custom' | 'workflow-worker';
 
 /**
+ * What to do with a domain during migration
+ */
+export type DomainAction = 'import' | 'skip';
+
+/**
  * Policy for future certificate orders. Saving it never changes the serving certificate.
  */
 export type DomainCertificateSettings = {
@@ -7641,6 +7922,45 @@ export type DomainOrderResponse = {
      * Why there is no order. Present only when `order` is `null`.
      */
     reason?: string | null;
+};
+
+/**
+ * Plan for migrating a single custom domain
+ */
+export type DomainPlan = {
+    /**
+     * What to do with this domain
+     */
+    action: DomainAction;
+    /**
+     * Human-readable explanation
+     */
+    action_description: string;
+    /**
+     * Full domain name
+     */
+    domain: string;
+    /**
+     * Which environment to associate with ("production")
+     */
+    environment: string;
+    /**
+     * Redirect target (if this is a redirect domain)
+     */
+    redirect_to?: string | null;
+    /**
+     * The temps-side address that replaces this domain when it is skipped.
+     *
+     * Source-generated domains (sslip.io / traefik.me / platform subdomains)
+     * embed the source server's IP and would keep pointing at the old
+     * machine — this tells the user where the app will be reachable on
+     * temps instead.
+     */
+    replacement?: string | null;
+    /**
+     * Redirect status code
+     */
+    status_code?: number | null;
 };
 
 export type DomainResponse = {
@@ -7824,6 +8144,21 @@ export type EmailStatusResponse = {
     email_configured: boolean;
     oidc_providers: Array<OidcProviderSummary>;
     password_reset_available: boolean;
+};
+
+/**
+ * Public masked view of `ai_ops_embedding_settings`.
+ */
+export type EmbeddingSettingsView = {
+    active_embedding_space: string;
+    consent_acknowledged: boolean;
+    consent_valid_for_target: boolean;
+    dimensions: number;
+    enabled: boolean;
+    has_api_key: boolean;
+    model?: string | null;
+    provider_base_url?: string | null;
+    updated_at?: string | null;
 };
 
 /**
@@ -8141,6 +8476,24 @@ export type EnvVarTemplateResponse = {
     secret: boolean;
 };
 
+/**
+ * Environment-level configuration
+ */
+export type EnvironmentConfiguration = {
+    /**
+     * Environment name
+     */
+    name: string;
+    /**
+     * Resource limits for environment
+     */
+    resources: ResourceLimits;
+    /**
+     * Proposed subdomain
+     */
+    subdomain: string;
+};
+
 export type EnvironmentDeliveryOverride = {
     environment_id: number;
     profile_id?: number | null;
@@ -8238,6 +8591,28 @@ export type EnvironmentResponse = {
      */
     subdomain: string;
     updated_at: string;
+};
+
+/**
+ * Environment variable
+ */
+export type EnvironmentVariable = {
+    /**
+     * Whether this is a secret (should be encrypted)
+     */
+    is_secret: boolean;
+    /**
+     * Variable name
+     */
+    key: string;
+    /**
+     * Where this env var originates from (for traceability)
+     */
+    source_description?: string | null;
+    /**
+     * Variable value (may be redacted for secrets)
+     */
+    value: string;
 };
 
 export type EnvironmentVariableInfo = {
@@ -8348,6 +8723,100 @@ export type EventTypeResponse = {
     category: string;
     description: string;
     event_type: string;
+};
+
+/**
+ * A domain found next to the imported workload that is **not** planned for
+ * its project, because it serves a different workload or because what it
+ * serves could not be determined. Also lists the paths of a planned domain
+ * that another workload serves.
+ */
+export type ExcludedDomain = {
+    /**
+     * The workload it routes to on the source platform, when known
+     */
+    belongs_to?: string | null;
+    /**
+     * Full domain name
+     */
+    domain: string;
+    /**
+     * Why it is not planned for this project
+     */
+    reason: string;
+    /**
+     * What to do about it, unless it simply moves with the workload it
+     * belongs to
+     */
+    what_to_do?: string | null;
+};
+
+/**
+ * Request to execute an import
+ */
+export type ExecuteImportRequest = {
+    /**
+     * Project directory
+     */
+    directory: string;
+    /**
+     * Dry run mode (don't create resources)
+     */
+    dry_run?: boolean | null;
+    /**
+     * Main branch name
+     */
+    main_branch: string;
+    /**
+     * Preset to use for the project (e.g., "nextjs", "express", "docker")
+     */
+    preset: string;
+    /**
+     * Project name to use (overrides the name from the plan)
+     */
+    project_name: string;
+    /**
+     * Session ID from plan creation
+     */
+    session_id: string;
+    /**
+     * Whether to start the application once it is imported. Defaults to
+     * `true`. With `false` everything else in the plan still happens
+     * (project, environment, variables, services, domains, and the data that
+     * can be copied), but no application container starts, and automatic
+     * deploys are off until someone turns them on.
+     */
+    start?: boolean | null;
+};
+
+/**
+ * Response from import execution
+ */
+export type ExecuteImportResponse = {
+    /**
+     * Created deployment ID (if completed)
+     */
+    deployment_id?: number | null;
+    /**
+     * Created environment ID (if completed)
+     */
+    environment_id?: number | null;
+    /**
+     * Created project ID (if completed)
+     */
+    project_id?: number | null;
+    /**
+     * Session ID
+     */
+    session_id: string;
+    /**
+     * Execution status
+     */
+    status: ImportExecutionStatus;
+    /**
+     * Per-step results (in execution order)
+     */
+    step_results: Array<StepResult>;
 };
 
 export type ExecuteOperationRequest = {
@@ -8939,6 +9408,34 @@ export type GitRefResponse = {
 };
 
 /**
+ * Git repository the source platform deploys from
+ */
+export type GitSourcePlan = {
+    /**
+     * Branch the source platform deploys
+     */
+    branch: string;
+    /**
+     * Full clone URL, e.g. `https://github.com/owner/repo.git`
+     */
+    clone_url?: string | null;
+    /**
+     * True when the repository is public (no credentials on the source
+     * platform) — the project can then build without a git provider
+     * connection.
+     */
+    is_public: boolean;
+    /**
+     * Repository owner (organization or user)
+     */
+    owner: string;
+    /**
+     * Repository name
+     */
+    repo: string;
+};
+
+/**
  * Response of [`start_github_manifest_flow`].
  */
 export type GithubManifestStartResponse = {
@@ -9079,6 +9576,32 @@ export type HealthCheckConfig = {
      * Probe kind. Unset selects HTTP for a declared port, process otherwise.
      */
     type?: string | null;
+};
+
+/**
+ * Health check configuration
+ */
+export type HealthCheckConfiguration = {
+    /**
+     * HTTP path to check (if applicable)
+     */
+    http_path?: string | null;
+    /**
+     * Interval between checks (seconds)
+     */
+    interval: number;
+    /**
+     * Port to check
+     */
+    port: number;
+    /**
+     * Number of retries before marking unhealthy
+     */
+    retries: number;
+    /**
+     * Timeout for each check (seconds)
+     */
+    timeout: number;
 };
 
 export type HealthCheckEntryResponse = {
@@ -9628,6 +10151,43 @@ export type ImageRuntimeConfig = {
 };
 
 /**
+ * Platform-specific credentials for accessing the source system.
+ *
+ * For platforms like Vercel and Railway, this contains the API token.
+ * For self-hosted platforms like Coolify and Dokploy, this also contains
+ * the `base_url` of the instance.
+ *
+ * Local importers (Docker) can use `ImportCredentials::none()`.
+ */
+export type ImportCredentials = {
+    /**
+     * Base URL override (for self-hosted platforms like Coolify, Dokploy)
+     *
+     * Example: `https://coolify.example.com`
+     */
+    base_url?: string | null;
+    /**
+     * Additional platform-specific parameters
+     */
+    extra?: {
+        [key: string]: string;
+    };
+    /**
+     * Team or organization ID (for platforms with team scoping like Vercel)
+     */
+    team_id?: string | null;
+    /**
+     * API token / bearer token for the source platform
+     */
+    token?: string | null;
+};
+
+/**
+ * Import execution status
+ */
+export type ImportExecutionStatus = 'pending' | 'inprogress' | 'completed' | 'imported-not-started' | 'failed';
+
+/**
  * Request to import a Docker container as a managed service
  */
 export type ImportExternalServiceRequest = {
@@ -9704,6 +10264,118 @@ export type ImportManagedRecordResponse = {
 };
 
 /**
+ * Complete import plan describing all operations to onboard a workload.
+ *
+ * The plan is generated from a snapshot and presented to the user for review
+ * before any resources are created. Users can modify individual items
+ * (skip services, change actions) before approving execution.
+ */
+export type ImportPlan = {
+    /**
+     * Configuration of the sibling workloads found next to the imported one.
+     *
+     * Informational only: executing the plan deploys `deployment` (unless it
+     * is executed with `start: false`) and nothing from this list. [`Self::not_imported`] names each sibling and says how
+     * to move it. Kept for clients that already read it.
+     */
+    additional_deployments?: Array<DeploymentConfiguration>;
+    cost_analysis?: CostAnalysis | null;
+    /**
+     * Primary deployment configuration. Its variables are copied either way;
+     * it is deployed unless the plan is executed with `start: false`
+     */
+    deployment: DeploymentConfiguration;
+    /**
+     * Custom domains to migrate
+     */
+    domains?: Array<DomainPlan>;
+    /**
+     * Environment configuration
+     */
+    environment: EnvironmentConfiguration;
+    /**
+     * Domains found on the source that are not planned for this project
+     */
+    excluded_domains?: Array<ExcludedDomain>;
+    /**
+     * Plan metadata
+     */
+    metadata: PlanMetadata;
+    /**
+     * Sibling workloads that are not imported, by name
+     */
+    not_imported?: Array<NotImportedWorkload>;
+    /**
+     * Project configuration
+     */
+    project: ProjectConfiguration;
+    /**
+     * Services to migrate (databases, caches, blob stores)
+     *
+     * Each service has an `action` field the user can change before execution.
+     */
+    services?: Array<ServicePlan>;
+    /**
+     * Source system this plan was generated from
+     */
+    source: string;
+    /**
+     * Source workload / project ID in the source system
+     */
+    source_id: string;
+    /**
+     * What starting the application means, shown before execution. Executing
+     * without starting it (`start: false`) avoids it.
+     */
+    start_notice?: string | null;
+    /**
+     * Ordered list of migration steps that will be executed.
+     *
+     * This is the human-readable execution plan. Each step describes what
+     * will happen, what risks are involved, and what the user should verify.
+     * Steps are executed in order. If a step fails, execution stops and
+     * already-created resources are reported for manual cleanup.
+     */
+    steps?: Array<MigrationStep>;
+    /**
+     * Human-readable summary of the entire migration
+     */
+    summary: MigrationSummary;
+    /**
+     * Plan version for compatibility tracking
+     */
+    version: string;
+};
+
+/**
+ * Selector for discovering workloads
+ */
+export type ImportSelector = {
+    /**
+     * Filter by labels/tags
+     */
+    label_filter?: {
+        [key: string]: string;
+    } | null;
+    /**
+     * Limit number of results
+     */
+    limit?: number | null;
+    /**
+     * Filter by name pattern (glob/regex)
+     */
+    name_pattern?: string | null;
+    /**
+     * Filter by status (running, stopped, deployed, etc.)
+     */
+    status_filter?: Array<string> | null;
+    /**
+     * Filter by workload type (container, function, static-site, etc.)
+     */
+    workload_type_filter?: Array<string> | null;
+};
+
+/**
  * Add apps of a project's repository as services of the project.
  */
 export type ImportServicesRequest = {
@@ -9712,6 +10384,112 @@ export type ImportServicesRequest = {
      * Chosen by the client; see [`InstantiateTemplateRequest::idempotency_key`].
      */
     idempotency_key: string;
+};
+
+/**
+ * Import source identifier
+ */
+export type ImportSource = 'docker' | 'coolify' | 'dokploy' | 'vercel' | 'netlify' | 'railway' | 'render' | 'fly' | 'kubernetes' | 'caprover' | 'portainer' | 'kamal' | 'custom';
+
+/**
+ * Source capabilities
+ */
+export type ImportSourceCapabilities = {
+    /**
+     * Whether this source requires API credentials (token, base URL)
+     */
+    requires_credentials: boolean;
+    supports_build: boolean;
+    /**
+     * Supports cluster cost + overprovisioning analysis in the plan
+     */
+    supports_cost_analysis: boolean;
+    /**
+     * Supports custom domain migration
+     */
+    supports_domains: boolean;
+    supports_health_checks: boolean;
+    supports_networks: boolean;
+    /**
+     * Supports full project-level snapshots
+     */
+    supports_project_snapshot: boolean;
+    supports_resource_limits: boolean;
+    /**
+     * Supports service migration (databases, caches, etc.)
+     */
+    supports_services: boolean;
+    supports_volumes: boolean;
+};
+
+/**
+ * Information about an import source
+ */
+export type ImportSourceInfo = {
+    /**
+     * Whether the source is currently available
+     */
+    available: boolean;
+    /**
+     * Capabilities
+     */
+    capabilities: ImportSourceCapabilities;
+    /**
+     * Human-readable name
+     */
+    name: string;
+    /**
+     * Source identifier
+     */
+    source: ImportSource;
+    /**
+     * Source version
+     */
+    version: string;
+};
+
+/**
+ * Response with import status
+ */
+export type ImportStatusResponse = {
+    /**
+     * Created at timestamp
+     */
+    created_at: string;
+    /**
+     * Created deployment ID
+     */
+    deployment_id?: number | null;
+    /**
+     * Created environment ID
+     */
+    environment_id?: number | null;
+    /**
+     * Errors (if any)
+     */
+    errors: Array<string>;
+    plan?: ImportPlan | null;
+    /**
+     * Created project ID
+     */
+    project_id?: number | null;
+    /**
+     * Session ID
+     */
+    session_id: string;
+    /**
+     * Current status
+     */
+    status: ImportExecutionStatus;
+    /**
+     * Updated at timestamp
+     */
+    updated_at: string;
+    validation?: ValidationReport | null;
+    /**
+     * Warnings (if any)
+     */
+    warnings: Array<string>;
 };
 
 /**
@@ -10316,6 +11094,12 @@ export type ListApiKeysQuery = {
     page_size?: number | null;
 };
 
+export type ListApprovalsQuery = {
+    page?: number;
+    page_size?: number;
+    status?: string | null;
+};
+
 /**
  * Query parameters for listing audit logs.
  *
@@ -10416,6 +11200,12 @@ export type ListOperationsQuery = {
     status?: OperationStatusFilter | null;
 };
 
+export type ListOpsMemoryQuery = {
+    page?: number;
+    page_size?: number;
+    project_id?: number | null;
+};
+
 export type ListOrdersResponse = {
     orders: Array<AcmeOrderResponse>;
 };
@@ -10423,6 +11213,11 @@ export type ListOrdersResponse = {
 export type ListPresetsResponse = {
     presets: Array<PresetResponse>;
     total: number;
+};
+
+export type ListQuery = {
+    page?: number;
+    page_size?: number;
 };
 
 /**
@@ -10618,6 +11413,29 @@ export type ManagedServiceHealthcheckSettings = {
     timeout_secs?: number | null;
 };
 
+/**
+ * A manual action the user must perform outside of the automated migration
+ */
+export type ManualAction = {
+    /**
+     * Human-readable description
+     */
+    description: string;
+    /**
+     * Why this can't be automated
+     */
+    reason: string;
+    /**
+     * When this action needs to happen
+     */
+    timing: ManualActionTiming;
+};
+
+/**
+ * When a manual action needs to happen relative to migration
+ */
+export type ManualActionTiming = 'before-migration' | 'after-migration' | 'within-hours';
+
 export type Maturity = 'stable' | 'beta' | 'experimental';
 
 /**
@@ -10638,6 +11456,14 @@ export type McpServerSettings = {
      * Settings UI to activate the MCP server.
      */
     enabled?: boolean;
+    /**
+     * Persistent administrator opt-in allowing write tools (`temps_write`,
+     * `confirm_action`, and write-capable extension tools) when the caller
+     * also requests `?write=1`. Stored as `Option<bool>` so legacy partial
+     * settings updates cannot silently overwrite an explicit choice; absent
+     * defaults to `false` (read-only safe default).
+     */
+    write_enabled?: boolean | null;
 };
 
 /**
@@ -10824,6 +11650,99 @@ export type MigrateS3ServiceRequest = {
      * Managed S3 service to copy from (RustFS or Garage). It is only read.
      */
     source_service_id: number;
+};
+
+/**
+ * A single step in the migration execution plan.
+ *
+ * Steps are presented to the user before execution so they know exactly
+ * what will happen. During execution, each step runs in order and reports
+ * its outcome before proceeding to the next.
+ */
+export type MigrationStep = {
+    /**
+     * Data implications — what could go wrong or what the user needs to know
+     */
+    data_implications?: Array<DataImplication>;
+    /**
+     * Detailed description of what this step does
+     */
+    description: string;
+    /**
+     * Estimated duration hint (e.g., "< 1 second", "10-30 seconds")
+     */
+    estimated_duration?: string | null;
+    /**
+     * Machine-readable step identifier (e.g., "create-project", "create-service-postgres")
+     */
+    id: string;
+    /**
+     * Step number (1-based, for display)
+     */
+    order: number;
+    /**
+     * Things the user should verify AFTER this step completes
+     */
+    post_conditions?: Array<string>;
+    /**
+     * Things the user should verify BEFORE this step runs
+     */
+    pre_conditions?: Array<string>;
+    /**
+     * What kind of resource this step creates/modifies
+     */
+    resource_type: StepResourceType;
+    /**
+     * Whether this step is reversible (can be cleaned up on failure)
+     */
+    reversible: boolean;
+    /**
+     * Risk level for this step
+     */
+    risk: RiskLevel;
+    /**
+     * Whether this step can be skipped by the user
+     */
+    skippable: boolean;
+    /**
+     * Whether the user has chosen to skip this step (set during review)
+     */
+    skipped?: boolean;
+    /**
+     * Human-readable title (e.g., "Create project 'my-app'")
+     */
+    title: string;
+};
+
+/**
+ * Human-readable summary of the entire migration plan
+ */
+export type MigrationSummary = {
+    /**
+     * Critical warnings that must be acknowledged before proceeding.
+     * These are the most important things the user needs to know.
+     */
+    critical_warnings?: Array<string>;
+    /**
+     * One-line summary (e.g., "Migrate 'my-app' from Vercel with 1 database, 2 domains")
+     */
+    headline: string;
+    /**
+     * Manual actions the user must perform (before or after migration)
+     */
+    manual_actions_required?: Array<ManualAction>;
+    /**
+     * Overall risk assessment for the migration
+     */
+    overall_risk: RiskLevel;
+    /**
+     * Resource counts for quick overview
+     */
+    resource_counts: ResourceCounts;
+    /**
+     * Features from the source platform that cannot be migrated
+     */
+    unsupported_features?: Array<UnsupportedFeature>;
 };
 
 export type MintEnrollmentTokenRequest = {
@@ -11149,6 +12068,24 @@ export type MultiNodeSettingsMasked = {
 };
 
 /**
+ * Network configuration
+ */
+export type NetworkConfiguration = {
+    /**
+     * DNS servers
+     */
+    dns_servers: Array<string>;
+    /**
+     * Hostname
+     */
+    hostname?: string | null;
+    /**
+     * Network mode
+     */
+    mode: NetworkMode;
+};
+
+/**
  * `POST /settings/cluster-network/network-id` answer.
  */
 export type NetworkIdChange = {
@@ -11180,6 +12117,13 @@ export type NetworkInterface = {
      * Whether this is a unique local address (IPv6)
      */
     is_unique_local?: boolean | null;
+};
+
+/**
+ * Network mode
+ */
+export type NetworkMode = 'bridge' | 'host' | 'none' | {
+    custom: string;
 };
 
 /**
@@ -11307,6 +12251,37 @@ export type NodeContainerResponse = {
     project_id: number;
     project_name: string;
     status: string;
+};
+
+/**
+ * One cluster node with capacity and (when priceable) a cost estimate
+ */
+export type NodeCostInfo = {
+    /**
+     * CPU capacity in millicores
+     */
+    cpu_millis: number;
+    /**
+     * Instance type from `node.kubernetes.io/instance-type` (e.g. "m5.xlarge")
+     */
+    instance_type?: string | null;
+    /**
+     * Memory capacity in MB
+     */
+    memory_mb: number;
+    /**
+     * Estimated on-demand monthly price in USD. `None` when the instance
+     * type is unknown or not in the price table.
+     */
+    monthly_usd?: number | null;
+    /**
+     * Node name
+     */
+    name: string;
+    /**
+     * Region from `topology.kubernetes.io/region`
+     */
+    region?: string | null;
 };
 
 /**
@@ -11843,6 +12818,30 @@ export type NodeStateStatusResponse = {
      * holds back, in milliseconds (an old open transaction holds it).
      */
     watermark_lag_ms: number;
+};
+
+/**
+ * A workload next to the imported one on the source platform that executing
+ * the plan does **not** create.
+ */
+export type NotImportedWorkload = {
+    /**
+     * What to do to move it
+     */
+    how_to_move: string;
+    /**
+     * Name on the source platform
+     */
+    name: string;
+    /**
+     * Why it is not imported
+     */
+    reason: string;
+    /**
+     * Workload ID to pick in a second import, when the source lists this
+     * workload on its own
+     */
+    workload_id?: string | null;
 };
 
 /**
@@ -12461,6 +13460,60 @@ export type OperationsListResponse = {
     total: number;
 };
 
+/**
+ * Capability & onboarding state for the console UI.
+ */
+export type OpsMemoryCapabilityView = {
+    active_embedding_space: string;
+    configured: boolean;
+    mode: string;
+    out_of_space_memories: number;
+    reason?: string | null;
+    setup_path?: string | null;
+    total_memories: number;
+};
+
+export type OpsMemoryListResponse = {
+    items: Array<OpsMemoryView>;
+    page: number;
+    page_size: number;
+    total: number;
+};
+
+/**
+ * Ranked hybrid search result item.
+ */
+export type OpsMemorySearchHit = {
+    match_mode: string;
+    memory: OpsMemoryView;
+    score: number;
+};
+
+/**
+ * Search response reporting vector-space mode and degradation status.
+ */
+export type OpsMemorySearchResponse = {
+    active_embedding_space: string;
+    degraded_to_keyword: boolean;
+    hits: Array<OpsMemorySearchHit>;
+};
+
+/**
+ * Public view of one AI ops memory record.
+ */
+export type OpsMemoryView = {
+    category: string;
+    content: string;
+    created_at: string;
+    created_by_user_id?: number | null;
+    embedding_space: string;
+    id: number;
+    metadata?: unknown;
+    project_id?: number | null;
+    title: string;
+    updated_at: string;
+};
+
 export type OriginTlsPolicy = 'existing_certificate';
 
 /**
@@ -12593,6 +13646,51 @@ export type OverlayHeartbeat = {
      */
     status: string;
 };
+
+/**
+ * Requests-vs-capacity-vs-usage assessment
+ */
+export type OverprovisioningAssessment = {
+    /**
+     * Ratio of requested CPU to measured CPU usage (e.g. 40.0 = requests
+     * reserve 40× what the workloads actually use). `None` without metrics.
+     */
+    cpu_request_inflation_ratio?: number | null;
+    /**
+     * Requested CPU as % of cluster capacity
+     */
+    cpu_requested_pct?: number | null;
+    /**
+     * Measured CPU usage as % of cluster capacity (`None` without metrics)
+     */
+    cpu_utilization_pct?: number | null;
+    /**
+     * Human-readable explanation of the verdict, e.g. "Cluster capacity is
+     * 8 vCPU but measured usage is 0.3 vCPU (3.7%) — severely overprovisioned"
+     */
+    explanation: string;
+    /**
+     * Ratio of requested memory to measured memory usage
+     */
+    memory_request_inflation_ratio?: number | null;
+    /**
+     * Requested memory as % of cluster capacity
+     */
+    memory_requested_pct?: number | null;
+    /**
+     * Measured memory usage as % of cluster capacity (`None` without metrics)
+     */
+    memory_utilization_pct?: number | null;
+    /**
+     * Overall verdict
+     */
+    verdict: OverprovisioningVerdict;
+};
+
+/**
+ * Overall overprovisioning verdict
+ */
+export type OverprovisioningVerdict = 'severe' | 'moderate' | 'reasonable' | 'unknown';
 
 export type PaginatedEntitiesResponse = {
     /**
@@ -12827,6 +13925,33 @@ export type PlacementExplanationResponse = {
     warnings: Array<string>;
 };
 
+/**
+ * Plan complexity indicator
+ */
+export type PlanComplexity = 'low' | 'medium' | 'high';
+
+/**
+ * Plan metadata
+ */
+export type PlanMetadata = {
+    /**
+     * Estimated complexity (low, medium, high)
+     */
+    complexity: PlanComplexity;
+    /**
+     * When the plan was generated
+     */
+    generated_at: string;
+    /**
+     * Generator (importer) version
+     */
+    generator_version: string;
+    /**
+     * Warnings detected during planning
+     */
+    warnings: Array<string>;
+};
+
 export type PlanSourceBackup = {
     created_at?: string | null;
     /**
@@ -13026,6 +14151,28 @@ export type PortFact = {
  * Who holds a port on this machine.
  */
 export type PortHolder = 'free' | 'temps' | 'other';
+
+/**
+ * Port mapping
+ */
+export type PortMapping = {
+    /**
+     * Container port
+     */
+    container_port: number;
+    /**
+     * Host port (optional - can be assigned dynamically)
+     */
+    host_port?: number | null;
+    /**
+     * Whether this is the primary HTTP port
+     */
+    is_primary: boolean;
+    /**
+     * Protocol (tcp, udp)
+     */
+    protocol: Protocol;
+};
 
 export type PostgresWalHealth = {
     /**
@@ -13370,6 +14517,19 @@ export type PrivateNetworkOption = {
     tailscale: boolean;
 };
 
+export type ProbeHostKeyRequest = {
+    host: string;
+    port?: number | null;
+};
+
+/**
+ * Host key presented by an SSH server during handshake.
+ */
+export type ProbedHostKey = {
+    algorithm: string;
+    fingerprint: string;
+};
+
 /**
  * Representation of a Problem error to return to the client.
  * Follows RFC 7807 - Problem Details for HTTP APIs
@@ -13406,6 +14566,28 @@ export type ProjectAccessResponse = {
     role: TeamRole;
     team_id: number;
     updated_at: string;
+};
+
+/**
+ * Project-level configuration
+ */
+export type ProjectConfiguration = {
+    /**
+     * Whether this is a web application
+     */
+    is_web_app: boolean;
+    /**
+     * Proposed project name
+     */
+    name: string;
+    /**
+     * Project type
+     */
+    project_type: ProjectType;
+    /**
+     * Proposed slug (URL-safe identifier)
+     */
+    slug: string;
 };
 
 export type ProjectDeliverySettingsResponse = {
@@ -14008,6 +15190,11 @@ export type ProjectTemplate = {
     version: string;
 };
 
+/**
+ * Project type enumeration
+ */
+export type ProjectType = 'static' | 'docker' | 'buildpack' | 'git';
+
 export type ProjectUsageInfoResponse = {
     connection_id: number;
     connection_name: string;
@@ -14034,6 +15221,11 @@ export type PromoteDeploymentRequest = {
      */
     target_environment_id: number;
 };
+
+/**
+ * Network protocol
+ */
+export type Protocol = 'tcp' | 'udp';
 
 /**
  * Per-provider credential and configuration entry stored inside
@@ -14826,6 +16018,14 @@ export type RecordListResponse = {
     records: Array<DnsRecord>;
 };
 
+export type RecordOpsMemoryRequest = {
+    category?: string;
+    content: string;
+    metadata?: unknown;
+    project_id?: number | null;
+    title: string;
+};
+
 /**
  * Ownership state of one record, for the conflict/import UI
  */
@@ -15044,6 +16244,20 @@ export type RegisterWireguardMeshResponse = {
     prefix_len: number;
 };
 
+export type ReindexOpsMemoryRequest = {
+    batch_size?: number;
+};
+
+/**
+ * Reindex summary returned by `POST /api/ops-memory/reindex`.
+ */
+export type ReindexSummary = {
+    failed: number;
+    reindexed: number;
+    remaining: number;
+    target_embedding_space: string;
+};
+
 /**
  * Response for `POST /projects/{project_id}/github/reinstall-webhook`
  */
@@ -15100,6 +16314,27 @@ export type ReleaseCheckResult = {
     update_available: boolean;
 };
 
+/**
+ * Structured output of a remote command execution (bounded & redacted).
+ */
+export type RemoteCommandResult = {
+    exit_code: number;
+    stderr: string;
+    stdout: string;
+    truncated: boolean;
+};
+
+/**
+ * Structured container summary returned by read-only SSH inspection.
+ */
+export type RemoteContainerSummary = {
+    id: string;
+    image: string;
+    name: string;
+    state: string;
+    status: string;
+};
+
 export type RemoteDeploymentResponse = {
     created_at: string;
     environment_id: number;
@@ -15108,6 +16343,29 @@ export type RemoteDeploymentResponse = {
     slug: string;
     source_type: string;
     state: string;
+};
+
+/**
+ * Structured admin-approved remote Docker / Compose actions.
+ */
+export type RemoteDockerAction = {
+    action_type: 'container_restart';
+    container: string;
+} | {
+    action_type: 'container_logs';
+    container: string;
+    tail?: number;
+} | {
+    action_type: 'compose_up';
+    compose_yaml: string;
+    project_slug: string;
+} | {
+    action_type: 'compose_down';
+    project_slug: string;
+} | {
+    action_type: 'compose_pull';
+    compose_yaml: string;
+    project_slug: string;
 };
 
 export type RemoveNodeResponse = {
@@ -15270,6 +16528,10 @@ export type RepositorySyncStartedResponse = {
     connection_id: number;
     started_at: string;
     syncing: boolean;
+};
+
+export type RequestActionApprovalRequest = {
+    action: RemoteDockerAction;
 };
 
 /**
@@ -15475,6 +16737,32 @@ export type ResolverCoverageHost = {
 export type ResolverHealth = 'healthy' | 'stale' | 'down' | 'off' | 'node_unavailable' | 'agent_too_old' | 'not_reporting' | 'no_local_resolver' | 'unsupported';
 
 /**
+ * Quick count of resources involved in the migration
+ */
+export type ResourceCounts = {
+    deployments: number;
+    domains: number;
+    environment_variables: number;
+    environments: number;
+    projects: number;
+    services: number;
+};
+
+/**
+ * A CPU + memory footprint (requests or measured usage)
+ */
+export type ResourceFootprint = {
+    /**
+     * CPU in millicores
+     */
+    cpu_millis: number;
+    /**
+     * Memory in MB
+     */
+    memory_mb: number;
+};
+
+/**
  * Per-container outcome of a live `docker update` call. Surfaced from the
  * PATCH /resources endpoint so the UI can tell the operator whether the
  * new caps are already in effect or whether they only apply on next
@@ -15499,6 +16787,28 @@ export type ResourceLimitApplyResult = {
      * `service_members.role` for cluster members; "standalone" otherwise.
      */
     role: string;
+};
+
+/**
+ * Resource limits and requests
+ */
+export type ResourceLimits = {
+    /**
+     * CPU limit (millicores)
+     */
+    cpu_limit?: number | null;
+    /**
+     * CPU request (millicores)
+     */
+    cpu_request?: number | null;
+    /**
+     * Memory limit (MB)
+     */
+    memory_limit?: number | null;
+    /**
+     * Memory request (MB)
+     */
+    memory_request?: number | null;
 };
 
 /**
@@ -15855,6 +17165,11 @@ export type RetryClusterRequest = {
      */
     members?: Array<ClusterMemberRequest>;
 };
+
+/**
+ * Risk level for a migration step
+ */
+export type RiskLevel = 'none' | 'low' | 'medium' | 'high' | 'critical';
 
 /**
  * Information about a role
@@ -16422,6 +17737,12 @@ export type ScreenshotSettings = {
     url?: string;
 };
 
+export type SearchOpsMemoryRequest = {
+    limit?: number;
+    project_id?: number | null;
+    query: string;
+};
+
 export type SecretDetectionView = {
     candidates: Array<Candidate>;
     detection_rule_count: number;
@@ -16630,6 +17951,27 @@ export type SensitiveValueResponse = {
 };
 
 /**
+ * Structured host inspection snapshot.
+ */
+export type ServerInspection = {
+    arch: string;
+    containers: Array<RemoteContainerSummary>;
+    cpu_cores: number;
+    disk_available_bytes: number;
+    disk_total_bytes: number;
+    disk_used_bytes: number;
+    docker_version?: string | null;
+    hostname: string;
+    kernel: string;
+    load_average: string;
+    memory_available_bytes: number;
+    memory_total_bytes: number;
+    memory_used_bytes: number;
+    os: string;
+    uptime_seconds: number;
+};
+
+/**
  * Server-side TLS mode of one managed service.
  */
 export type ServerTlsMode = 'off' | 'available' | 'required';
@@ -16665,6 +18007,11 @@ export type ServiceAccessInfo = {
      */
     public_ip?: string | null;
 };
+
+/**
+ * What to do with a service during migration
+ */
+export type ServiceAction = 'create' | 'link-external' | 'skip';
 
 /**
  * Wire representation of a monitoring alert rule.
@@ -17019,6 +18366,51 @@ export type ServiceParameter = {
     name: string;
     required: boolean;
     validation_pattern?: string | null;
+};
+
+/**
+ * Plan for migrating a single service (database, cache, etc.)
+ */
+export type ServicePlan = {
+    /**
+     * What to do with this service
+     */
+    action: ServiceAction;
+    /**
+     * Human-readable explanation of what this action means
+     */
+    action_description: string;
+    /**
+     * Data implications specific to this service
+     */
+    data_implications?: Array<DataImplication>;
+    /**
+     * Environment variable key mappings: source_key -> temps_key
+     *
+     * For example, Vercel's `POSTGRES_URL` might map to Temps' `DATABASE_URL`.
+     * Both keys will be set during migration so the app works with either.
+     */
+    env_var_mappings?: {
+        [key: string]: string;
+    };
+    /**
+     * Human-readable service name
+     */
+    name: string;
+    /**
+     * Parameters for creating the service in Temps
+     */
+    parameters?: {
+        [key: string]: unknown;
+    };
+    /**
+     * Service type (maps to temps-providers ServiceType)
+     */
+    service_type: string;
+    /**
+     * Service version to create (e.g., "16" for Postgres 16)
+     */
+    version?: string | null;
 };
 
 /**
@@ -18100,6 +19492,69 @@ export type SourceBackupIndexResponse = {
  */
 export type SourceType = 'external' | 'git' | 'docker_image' | 'static_files' | 'uploaded_source' | 'manual';
 
+export type SshActionApprovalListResponse = {
+    items: Array<SshActionApprovalView>;
+    page: number;
+    page_size: number;
+    total: number;
+};
+
+/**
+ * Public masked view of an SSH action approval item.
+ */
+export type SshActionApprovalView = {
+    action_type: string;
+    approved_at?: string | null;
+    approved_by_user_id?: number | null;
+    created_at: string;
+    error_message?: string | null;
+    expires_at: string;
+    id: string;
+    payload_sha256: string;
+    requested_by_user_id: number;
+    requested_via: string;
+    result?: RemoteCommandResult | null;
+    server_id: number;
+    server_name?: string | null;
+    status: string;
+    summary: unknown;
+    updated_at: string;
+};
+
+export type SshAuthType = 'private_key' | 'password';
+
+export type SshServerListResponse = {
+    items: Array<SshServerView>;
+    page: number;
+    page_size: number;
+    total: number;
+};
+
+/**
+ * Public masked view of a managed SSH server (never exposes stored credentials).
+ */
+export type SshServerView = {
+    auth_type: SshAuthType;
+    config_version: number;
+    created_at: string;
+    has_credential: boolean;
+    has_passphrase: boolean;
+    host: string;
+    host_key_algorithm?: string | null;
+    host_key_fingerprint?: string | null;
+    host_key_verified_at?: string | null;
+    id: number;
+    inspection?: ServerInspection | null;
+    last_error?: string | null;
+    last_inspected_at?: string | null;
+    name: string;
+    port: number;
+    status: string;
+    tags: Array<string>;
+    updated_at: string;
+    username: string;
+};
+
 export type StaleSlot = {
     active: boolean;
     retained_bytes: number;
@@ -18281,6 +19736,45 @@ export type StatsFilters = {
     status_code_class?: string | null;
 };
 
+/**
+ * What kind of resource a migration step operates on
+ */
+export type StepResourceType = 'project' | 'environment' | 'deployment' | 'environment-variable' | 'service' | 'domain' | 'git-link' | 'other';
+
+/**
+ * Result of executing a single migration step
+ */
+export type StepResult = {
+    /**
+     * Resources created by this step
+     */
+    created_resources: Array<CreatedResource>;
+    /**
+     * Duration of this step
+     */
+    duration_seconds: number;
+    /**
+     * Human-readable message about what happened
+     */
+    message: string;
+    /**
+     * Whether this step was skipped
+     */
+    skipped: boolean;
+    /**
+     * Step ID (matches `MigrationStep.id`)
+     */
+    step_id: string;
+    /**
+     * Step title (for display)
+     */
+    step_title: string;
+    /**
+     * Whether this step succeeded
+     */
+    success: boolean;
+};
+
 export type StepStatus = 'pending' | 'done' | 'failed';
 
 export type StepUpResponse = {
@@ -18395,6 +19889,52 @@ export type TailscaleFact = {
      * The tailnet's MagicDNS suffix, such as `example.ts.net`.
      */
     tailnet?: string | null;
+};
+
+/**
+ * The temps/Hetzner target sizing and savings estimate
+ */
+export type TargetRecommendation = {
+    /**
+     * Whether the workloads fit a single recommended server. When `false`,
+     * the rationale explains the multi-node option (temps worker nodes).
+     */
+    fits_single_node: boolean;
+    /**
+     * Memory (GB) of the recommended server
+     */
+    memory_gb: number;
+    /**
+     * Estimated monthly price of the recommended server in EUR
+     */
+    monthly_eur: number;
+    /**
+     * Estimated monthly savings in USD (current cost minus target cost,
+     * treating EUR≈USD for the rough comparison — disclaimed in `notes`).
+     * `None` when the current cost is unknown.
+     */
+    monthly_savings_usd?: number | null;
+    /**
+     * Human-readable recommendation summary
+     */
+    rationale: string;
+    /**
+     * Recommended Hetzner server type (e.g. "cpx32")
+     */
+    server_type: string;
+    /**
+     * What the sizing was based on, e.g. "2× measured usage + temps
+     * platform overhead" or "resource requests (no metrics available)"
+     */
+    sizing_basis: string;
+    /**
+     * vCPUs of the recommended server
+     */
+    vcpus: number;
+    /**
+     * `monthly_savings_usd × 12`
+     */
+    yearly_savings_usd?: number | null;
 };
 
 export type TeamListResponse = {
@@ -19346,6 +20886,24 @@ export type UndrainNodeResponse = {
     status: string;
 };
 
+/**
+ * A feature from the source platform that cannot be migrated
+ */
+export type UnsupportedFeature = {
+    /**
+     * Suggested alternative in Temps (if any)
+     */
+    alternative?: string | null;
+    /**
+     * Feature name (e.g., "Edge Middleware", "Serverless Functions", "Cron Jobs")
+     */
+    feature: string;
+    /**
+     * Why it can't be migrated
+     */
+    reason: string;
+};
+
 export type UpdateAdminGateRequest = {
     allowed_hosts: Array<string>;
     allowed_ips: Array<string>;
@@ -19712,6 +21270,17 @@ export type UpdateDnsProviderRequest = {
      * New name
      */
     name?: string | null;
+};
+
+export type UpdateEmbeddingSettingsRequest = {
+    api_key?: SecretString | null;
+    /**
+     * Must be explicitly `true` when enabling external embedding providers.
+     */
+    consent_acknowledged?: boolean;
+    enabled: boolean;
+    model?: string | null;
+    provider_base_url?: string | null;
 };
 
 export type UpdateEnvironmentSettingsRequest = {
@@ -20454,6 +22023,19 @@ export type UpdateSlackProviderRequest = {
     name?: string | null;
 };
 
+export type UpdateSshServerRequest = {
+    auth_type?: SshAuthType | null;
+    credential?: SecretString | null;
+    host?: string | null;
+    host_key_algorithm?: string | null;
+    host_key_fingerprint?: string | null;
+    name?: string | null;
+    passphrase?: SecretString | null;
+    port?: number | null;
+    tags?: Array<string> | null;
+    username?: string | null;
+};
+
 /**
  * Result of the background release-update check, driving the web console's
  * upgrade banner. All optional fields are set together iff
@@ -20659,6 +22241,11 @@ export type UptimeMonitorIpBlock = {
     suggested_description: string;
 };
 
+/**
+ * How the "actual usage" numbers were obtained
+ */
+export type UsageSource = 'metrics-api' | 'requests-only' | 'unavailable';
+
 export type UserResponse = {
     avatar_url: string;
     email?: string | null;
@@ -20672,10 +22259,106 @@ export type UserResponse = {
     username: string;
 };
 
+/**
+ * Validation severity level
+ */
+export type ValidationLevel = 'info' | 'warning' | 'error' | 'critical';
+
+/**
+ * Complete validation report
+ */
+export type ValidationReport = {
+    /**
+     * Overall status
+     */
+    overall_status: ValidationStatus;
+    /**
+     * All validation results
+     */
+    results: Array<ValidationResult>;
+    /**
+     * Summary statistics
+     */
+    summary: ValidationSummary;
+};
+
 export type ValidationResponse = {
     connection_id: number;
     is_valid: boolean;
     message: string;
+};
+
+/**
+ * Result of a validation check
+ */
+export type ValidationResult = {
+    /**
+     * Affected resources/fields
+     */
+    affected_resources: Array<string>;
+    /**
+     * Validation level
+     */
+    level: ValidationLevel;
+    /**
+     * Message describing the result
+     */
+    message: string;
+    /**
+     * Whether the validation passed
+     */
+    passed: boolean;
+    /**
+     * Suggested remediation (if failed)
+     */
+    remediation?: string | null;
+    /**
+     * Rule that was checked
+     */
+    rule_id: string;
+    /**
+     * Human-readable rule name
+     */
+    rule_name: string;
+};
+
+/**
+ * Overall validation status
+ */
+export type ValidationStatus = 'passed' | 'passed-with-warnings' | 'failed-with-warnings' | 'failed';
+
+/**
+ * Validation summary statistics
+ */
+export type ValidationSummary = {
+    /**
+     * Critical-level results
+     */
+    critical_count: number;
+    /**
+     * Error-level results
+     */
+    error_count: number;
+    /**
+     * Validations that failed
+     */
+    failed_count: number;
+    /**
+     * Info-level results
+     */
+    info_count: number;
+    /**
+     * Validations that passed
+     */
+    passed_count: number;
+    /**
+     * Total validations run
+     */
+    total_count: number;
+    /**
+     * Warning-level results
+     */
+    warning_count: number;
 };
 
 export type VariableHistoryDetails = {
@@ -20732,6 +22415,33 @@ export type VolumeAttachmentDto = {
     mount_path: string;
     read_only: boolean;
 };
+
+/**
+ * Volume mount in deployment
+ */
+export type VolumeMount = {
+    /**
+     * Destination path in container
+     */
+    destination: string;
+    /**
+     * Read-only flag
+     */
+    read_only: boolean;
+    /**
+     * Source (volume name or path)
+     */
+    source: string;
+    /**
+     * Volume type
+     */
+    type: VolumeType;
+};
+
+/**
+ * Volume type
+ */
+export type VolumeType = 'bind' | 'volume' | 'tmpfs';
 
 /**
  * The VXLAN network ID and UDP port every overlay of this cluster uses.
@@ -21165,6 +22875,47 @@ export type WorkloadChange = {
     field: string;
 };
 
+/**
+ * Brief descriptor for discovered workloads (used in listing)
+ */
+export type WorkloadDescriptor = {
+    /**
+     * Creation timestamp
+     */
+    created_at?: string | null;
+    /**
+     * Unique ID in source system
+     */
+    id: WorkloadId;
+    /**
+     * Image/build reference (for containers)
+     */
+    image?: string | null;
+    /**
+     * Labels/tags from source system
+     */
+    labels: {
+        [key: string]: string;
+    };
+    /**
+     * Workload name (if any)
+     */
+    name?: string | null;
+    /**
+     * Current status
+     */
+    status: WorkloadStatus;
+    /**
+     * Workload type (container, function, static-site, etc.)
+     */
+    workload_type: WorkloadType;
+};
+
+/**
+ * Unique identifier for a workload in the source system
+ */
+export type WorkloadId = string;
+
 export type WorkloadIsolationResponse = {
     /**
      * Whether the setting takes effect: only `enforce` deployments run
@@ -21187,6 +22938,11 @@ export type WorkloadModeResponse = {
 };
 
 /**
+ * Workload status in source system
+ */
+export type WorkloadStatus = 'running' | 'paused' | 'stopped' | 'exited' | 'failed' | 'deployed' | 'building' | 'unknown';
+
+/**
  * Whether a database can leave `legacy`, and why not.
  */
 export type WorkloadSupport = {
@@ -21196,6 +22952,11 @@ export type WorkloadSupport = {
     reason?: string | null;
     supported: boolean;
 };
+
+/**
+ * Workload type
+ */
+export type WorkloadType = 'container' | 'function' | 'static-site' | 'server-side-app' | 'worker' | 'database' | 'message-queue' | 'cache' | 'cron-job' | 'other';
 
 /**
  * Zone list response
@@ -32773,6 +34534,162 @@ export type DetectPublicPresetsResponses = {
 
 export type DetectPublicPresetsResponse = DetectPublicPresetsResponses[keyof DetectPublicPresetsResponses];
 
+export type DiscoverWorkloadsData = {
+    body: DiscoverRequest;
+    path?: never;
+    query?: never;
+    url: '/imports/discover';
+};
+
+export type DiscoverWorkloadsErrors = {
+    /**
+     * Invalid request
+     */
+    400: unknown;
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Insufficient permissions
+     */
+    403: unknown;
+};
+
+export type DiscoverWorkloadsResponses = {
+    /**
+     * List of discovered workloads
+     */
+    200: DiscoverResponse;
+};
+
+export type DiscoverWorkloadsResponse = DiscoverWorkloadsResponses[keyof DiscoverWorkloadsResponses];
+
+export type ExecuteImportData = {
+    body: ExecuteImportRequest;
+    path?: never;
+    query?: never;
+    url: '/imports/execute';
+};
+
+export type ExecuteImportErrors = {
+    /**
+     * Invalid request
+     */
+    400: unknown;
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Insufficient permissions
+     */
+    403: unknown;
+};
+
+export type ExecuteImportResponses = {
+    /**
+     * Import execution started
+     */
+    202: ExecuteImportResponse;
+};
+
+export type ExecuteImportResponse2 = ExecuteImportResponses[keyof ExecuteImportResponses];
+
+export type CreatePlanData = {
+    body: CreatePlanRequest;
+    path?: never;
+    query?: never;
+    url: '/imports/plan';
+};
+
+export type CreatePlanErrors = {
+    /**
+     * Invalid request
+     */
+    400: unknown;
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Insufficient permissions
+     */
+    403: unknown;
+};
+
+export type CreatePlanResponses = {
+    /**
+     * Import plan created
+     */
+    200: CreatePlanResponse;
+};
+
+export type CreatePlanResponse2 = CreatePlanResponses[keyof CreatePlanResponses];
+
+export type ListSourcesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/imports/sources';
+};
+
+export type ListSourcesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Insufficient permissions
+     */
+    403: unknown;
+};
+
+export type ListSourcesResponses = {
+    /**
+     * List of available import sources
+     */
+    200: Array<ImportSourceInfo>;
+};
+
+export type ListSourcesResponse = ListSourcesResponses[keyof ListSourcesResponses];
+
+export type GetImportStatusData = {
+    body?: never;
+    path: {
+        /**
+         * Import session ID
+         */
+        session_id: string;
+    };
+    query?: never;
+    url: '/imports/{session_id}';
+};
+
+export type GetImportStatusErrors = {
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Insufficient permissions
+     */
+    403: unknown;
+    /**
+     * Import session not found
+     */
+    404: unknown;
+};
+
+export type GetImportStatusResponses = {
+    /**
+     * Import status
+     */
+    200: ImportStatusResponse;
+};
+
+export type GetImportStatusResponse = GetImportStatusResponses[keyof GetImportStatusResponses];
+
 export type CreateIngressLoginGrantData = {
     body: CreateIngressLoginGrantRequest;
     path?: never;
@@ -37023,6 +38940,256 @@ export type ListOperationsResponses = {
 };
 
 export type ListOperationsResponse = ListOperationsResponses[keyof ListOperationsResponses];
+
+export type ListOpsMemoriesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Optional project filter
+         */
+        project_id?: number;
+        /**
+         * Page number (1-indexed)
+         */
+        page?: number;
+        /**
+         * Items per page (default 20, max 100)
+         */
+        page_size?: number;
+    };
+    url: '/ops-memory';
+};
+
+export type ListOpsMemoriesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden
+     */
+    403: unknown;
+};
+
+export type ListOpsMemoriesResponses = {
+    /**
+     * Paginated AI ops memories
+     */
+    200: OpsMemoryListResponse;
+};
+
+export type ListOpsMemoriesResponse = ListOpsMemoriesResponses[keyof ListOpsMemoriesResponses];
+
+export type RecordOpsMemoryData = {
+    body: RecordOpsMemoryRequest;
+    path?: never;
+    query?: never;
+    url: '/ops-memory';
+};
+
+export type RecordOpsMemoryErrors = {
+    /**
+     * Validation error
+     */
+    400: unknown;
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden
+     */
+    403: unknown;
+};
+
+export type RecordOpsMemoryResponses = {
+    /**
+     * Created ops memory
+     */
+    201: OpsMemoryView;
+};
+
+export type RecordOpsMemoryResponse = RecordOpsMemoryResponses[keyof RecordOpsMemoryResponses];
+
+export type GetOpsMemoryCapabilityData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/ops-memory/capability';
+};
+
+export type GetOpsMemoryCapabilityErrors = {
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden
+     */
+    403: unknown;
+};
+
+export type GetOpsMemoryCapabilityResponses = {
+    /**
+     * AI Ops Memory capability and active vector space
+     */
+    200: OpsMemoryCapabilityView;
+};
+
+export type GetOpsMemoryCapabilityResponse = GetOpsMemoryCapabilityResponses[keyof GetOpsMemoryCapabilityResponses];
+
+export type GetEmbeddingSettingsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/ops-memory/embedding-settings';
+};
+
+export type GetEmbeddingSettingsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden
+     */
+    403: unknown;
+};
+
+export type GetEmbeddingSettingsResponses = {
+    /**
+     * Masked embedding provider settings
+     */
+    200: EmbeddingSettingsView;
+};
+
+export type GetEmbeddingSettingsResponse = GetEmbeddingSettingsResponses[keyof GetEmbeddingSettingsResponses];
+
+export type UpdateEmbeddingSettingsData = {
+    body: UpdateEmbeddingSettingsRequest;
+    path?: never;
+    query?: never;
+    url: '/ops-memory/embedding-settings';
+};
+
+export type UpdateEmbeddingSettingsErrors = {
+    /**
+     * Validation or SSRF policy failure
+     */
+    400: unknown;
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden
+     */
+    403: unknown;
+};
+
+export type UpdateEmbeddingSettingsResponses = {
+    /**
+     * Updated masked embedding provider settings
+     */
+    200: EmbeddingSettingsView;
+};
+
+export type UpdateEmbeddingSettingsResponse = UpdateEmbeddingSettingsResponses[keyof UpdateEmbeddingSettingsResponses];
+
+export type ReindexOpsMemoriesData = {
+    body: ReindexOpsMemoryRequest;
+    path?: never;
+    query?: never;
+    url: '/ops-memory/reindex';
+};
+
+export type ReindexOpsMemoriesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden
+     */
+    403: unknown;
+};
+
+export type ReindexOpsMemoriesResponses = {
+    /**
+     * Reindex batch summary
+     */
+    200: ReindexSummary;
+};
+
+export type ReindexOpsMemoriesResponse = ReindexOpsMemoriesResponses[keyof ReindexOpsMemoriesResponses];
+
+export type SearchOpsMemoriesData = {
+    body: SearchOpsMemoryRequest;
+    path?: never;
+    query?: never;
+    url: '/ops-memory/search';
+};
+
+export type SearchOpsMemoriesErrors = {
+    /**
+     * Validation error
+     */
+    400: unknown;
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden
+     */
+    403: unknown;
+};
+
+export type SearchOpsMemoriesResponses = {
+    /**
+     * Ranked ops memory search hits
+     */
+    200: OpsMemorySearchResponse;
+};
+
+export type SearchOpsMemoriesResponse = SearchOpsMemoriesResponses[keyof SearchOpsMemoriesResponses];
+
+export type DeleteOpsMemoryData = {
+    body?: never;
+    path: {
+        /**
+         * Ops memory ID
+         */
+        id: number;
+    };
+    query?: never;
+    url: '/ops-memory/{id}';
+};
+
+export type DeleteOpsMemoryErrors = {
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden
+     */
+    403: unknown;
+    /**
+     * Not found
+     */
+    404: unknown;
+};
+
+export type DeleteOpsMemoryResponses = {
+    /**
+     * Deleted
+     */
+    204: void;
+};
+
+export type DeleteOpsMemoryResponse = DeleteOpsMemoryResponses[keyof DeleteOpsMemoryResponses];
 
 export type ListOrdersData = {
     body?: never;
@@ -49513,6 +51680,444 @@ export type CheckForUpdateResponses = {
 };
 
 export type CheckForUpdateResponse = CheckForUpdateResponses[keyof CheckForUpdateResponses];
+
+export type ListSshServersData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Page number (default 1)
+         */
+        page?: number;
+        /**
+         * Page size (default 20, max 100)
+         */
+        page_size?: number;
+    };
+    url: '/ssh-servers';
+};
+
+export type ListSshServersErrors = {
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden
+     */
+    403: unknown;
+};
+
+export type ListSshServersResponses = {
+    /**
+     * Paginated SSH server inventory
+     */
+    200: SshServerListResponse;
+};
+
+export type ListSshServersResponse = ListSshServersResponses[keyof ListSshServersResponses];
+
+export type CreateSshServerData = {
+    body: CreateSshServerRequest;
+    path?: never;
+    query?: never;
+    url: '/ssh-servers';
+};
+
+export type CreateSshServerErrors = {
+    /**
+     * Validation or SSRF policy error
+     */
+    400: unknown;
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden
+     */
+    403: unknown;
+    /**
+     * Duplicate server name or endpoint
+     */
+    409: unknown;
+};
+
+export type CreateSshServerResponses = {
+    /**
+     * SSH server created
+     */
+    201: SshServerView;
+};
+
+export type CreateSshServerResponse = CreateSshServerResponses[keyof CreateSshServerResponses];
+
+export type ListApprovalsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Filter by status (pending|approved|rejected|executed|expired)
+         */
+        status?: string;
+        /**
+         * Page number
+         */
+        page?: number;
+        /**
+         * Page size (max 100)
+         */
+        page_size?: number;
+    };
+    url: '/ssh-servers/approvals';
+};
+
+export type ListApprovalsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden
+     */
+    403: unknown;
+};
+
+export type ListApprovalsResponses = {
+    /**
+     * Paginated SSH action approvals
+     */
+    200: SshActionApprovalListResponse;
+};
+
+export type ListApprovalsResponse = ListApprovalsResponses[keyof ListApprovalsResponses];
+
+export type ApproveActionData = {
+    body?: never;
+    path: {
+        /**
+         * Approval UUID
+         */
+        approval_id: string;
+    };
+    query?: never;
+    url: '/ssh-servers/approvals/{approval_id}/approve';
+};
+
+export type ApproveActionErrors = {
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden (requires interactive browser session + same-origin + SystemAdmin)
+     */
+    403: unknown;
+    /**
+     * Approval not found
+     */
+    404: unknown;
+    /**
+     * Approval expired or already processed
+     */
+    409: unknown;
+    /**
+     * Remote SSH execution failed
+     */
+    502: unknown;
+};
+
+export type ApproveActionResponses = {
+    /**
+     * Action approved by human browser session and executed
+     */
+    200: SshActionApprovalView;
+};
+
+export type ApproveActionResponse = ApproveActionResponses[keyof ApproveActionResponses];
+
+export type RejectActionData = {
+    body?: never;
+    path: {
+        /**
+         * Approval UUID
+         */
+        approval_id: string;
+    };
+    query?: never;
+    url: '/ssh-servers/approvals/{approval_id}/reject';
+};
+
+export type RejectActionErrors = {
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden (requires interactive browser session + same-origin + SystemAdmin)
+     */
+    403: unknown;
+    /**
+     * Approval not found
+     */
+    404: unknown;
+    /**
+     * Approval is not pending
+     */
+    409: unknown;
+};
+
+export type RejectActionResponses = {
+    /**
+     * Action rejected and encrypted payload scrubbed
+     */
+    200: SshActionApprovalView;
+};
+
+export type RejectActionResponse = RejectActionResponses[keyof RejectActionResponses];
+
+export type ProbeHostKeyData = {
+    body: ProbeHostKeyRequest;
+    path?: never;
+    query?: never;
+    url: '/ssh-servers/probe-host-key';
+};
+
+export type ProbeHostKeyErrors = {
+    /**
+     * Invalid or blocked host
+     */
+    400: unknown;
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden
+     */
+    403: unknown;
+    /**
+     * Rate limit exceeded
+     */
+    429: unknown;
+    /**
+     * SSH host unreachable
+     */
+    502: unknown;
+};
+
+export type ProbeHostKeyResponses = {
+    /**
+     * Server SSH host key probed without credentials
+     */
+    200: ProbedHostKey;
+};
+
+export type ProbeHostKeyResponse = ProbeHostKeyResponses[keyof ProbeHostKeyResponses];
+
+export type DeleteSshServerData = {
+    body?: never;
+    path: {
+        /**
+         * SSH server ID
+         */
+        id: number;
+    };
+    query?: never;
+    url: '/ssh-servers/{id}';
+};
+
+export type DeleteSshServerErrors = {
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden
+     */
+    403: unknown;
+    /**
+     * Not found
+     */
+    404: unknown;
+};
+
+export type DeleteSshServerResponses = {
+    /**
+     * SSH server deleted
+     */
+    204: void;
+};
+
+export type DeleteSshServerResponse = DeleteSshServerResponses[keyof DeleteSshServerResponses];
+
+export type GetSshServerData = {
+    body?: never;
+    path: {
+        /**
+         * SSH server ID
+         */
+        id: number;
+    };
+    query?: never;
+    url: '/ssh-servers/{id}';
+};
+
+export type GetSshServerErrors = {
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden
+     */
+    403: unknown;
+    /**
+     * Not found
+     */
+    404: unknown;
+};
+
+export type GetSshServerResponses = {
+    /**
+     * SSH server detail
+     */
+    200: SshServerView;
+};
+
+export type GetSshServerResponse = GetSshServerResponses[keyof GetSshServerResponses];
+
+export type UpdateSshServerData = {
+    body: UpdateSshServerRequest;
+    path: {
+        /**
+         * SSH server ID
+         */
+        id: number;
+    };
+    query?: never;
+    url: '/ssh-servers/{id}';
+};
+
+export type UpdateSshServerErrors = {
+    /**
+     * Validation error
+     */
+    400: unknown;
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden
+     */
+    403: unknown;
+    /**
+     * Not found
+     */
+    404: unknown;
+    /**
+     * Conflict
+     */
+    409: unknown;
+};
+
+export type UpdateSshServerResponses = {
+    /**
+     * SSH server updated
+     */
+    200: SshServerView;
+};
+
+export type UpdateSshServerResponse = UpdateSshServerResponses[keyof UpdateSshServerResponses];
+
+export type RequestActionApprovalData = {
+    body: RequestActionApprovalRequest;
+    path: {
+        /**
+         * SSH server ID
+         */
+        id: number;
+    };
+    query?: never;
+    url: '/ssh-servers/{id}/actions/request';
+};
+
+export type RequestActionApprovalErrors = {
+    /**
+     * Validation error
+     */
+    400: unknown;
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden
+     */
+    403: unknown;
+    /**
+     * Server not found
+     */
+    404: unknown;
+    /**
+     * Host key unverified or duplicate pending approval
+     */
+    409: unknown;
+};
+
+export type RequestActionApprovalResponses = {
+    /**
+     * Pending human approval created
+     */
+    201: SshActionApprovalView;
+};
+
+export type RequestActionApprovalResponse = RequestActionApprovalResponses[keyof RequestActionApprovalResponses];
+
+export type InspectSshServerData = {
+    body?: never;
+    path: {
+        /**
+         * SSH server ID
+         */
+        id: number;
+    };
+    query?: never;
+    url: '/ssh-servers/{id}/inspect';
+};
+
+export type InspectSshServerErrors = {
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden
+     */
+    403: unknown;
+    /**
+     * Not found
+     */
+    404: unknown;
+    /**
+     * Host key unverified or mismatch
+     */
+    409: unknown;
+    /**
+     * SSH connection failed
+     */
+    502: unknown;
+};
+
+export type InspectSshServerResponses = {
+    /**
+     * Server inspected and status updated
+     */
+    200: SshServerView;
+};
+
+export type InspectSshServerResponse = InspectSshServerResponses[keyof InspectSshServerResponses];
 
 export type ListSystemAlarmsData = {
     body?: never;

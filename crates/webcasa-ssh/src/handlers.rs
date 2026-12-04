@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 use temps_auth::{deny_deployment_token, permission_guard, AuthContext, RequireAuth};
 use temps_core::{
     problemdetails::{self, Problem},
+    secret_string::SecretString,
     AuditLogger, AuditOperation, RequestMetadata,
 };
 use utoipa::{OpenApi, ToSchema};
@@ -71,8 +72,8 @@ pub struct CreateSshServerRequest {
     pub port: Option<u16>,
     pub username: String,
     pub auth_type: SshAuthType,
-    pub credential: String,
-    pub passphrase: Option<String>,
+    pub credential: SecretString,
+    pub passphrase: Option<SecretString>,
     pub host_key_algorithm: Option<String>,
     pub host_key_fingerprint: Option<String>,
     #[serde(default)]
@@ -86,8 +87,8 @@ pub struct UpdateSshServerRequest {
     pub port: Option<u16>,
     pub username: Option<String>,
     pub auth_type: Option<SshAuthType>,
-    pub credential: Option<String>,
-    pub passphrase: Option<Option<String>>,
+    pub credential: Option<SecretString>,
+    pub passphrase: Option<Option<SecretString>>,
     pub host_key_algorithm: Option<String>,
     pub host_key_fingerprint: Option<String>,
     pub tags: Option<Vec<String>>,
@@ -303,8 +304,8 @@ async fn create_ssh_server(
             port: req.port,
             username: req.username,
             auth_type: req.auth_type,
-            credential: Zeroizing::new(req.credential),
-            passphrase: req.passphrase.map(Zeroizing::new),
+            credential: Zeroizing::new(req.credential.into_exposed()),
+            passphrase: req.passphrase.map(|s| Zeroizing::new(s.into_exposed())),
             host_key_algorithm: req.host_key_algorithm,
             host_key_fingerprint: req.host_key_fingerprint,
             tags: req.tags,
@@ -390,8 +391,10 @@ async fn update_ssh_server(
                 port: req.port,
                 username: req.username,
                 auth_type: req.auth_type,
-                credential: req.credential.map(Zeroizing::new),
-                passphrase: req.passphrase.map(|opt| opt.map(Zeroizing::new)),
+                credential: req.credential.map(|s| Zeroizing::new(s.into_exposed())),
+                passphrase: req
+                    .passphrase
+                    .map(|opt| opt.map(|s| Zeroizing::new(s.into_exposed()))),
                 host_key_algorithm: req.host_key_algorithm,
                 host_key_fingerprint: req.host_key_fingerprint,
                 tags: req.tags,

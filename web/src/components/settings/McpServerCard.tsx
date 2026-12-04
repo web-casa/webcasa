@@ -83,14 +83,37 @@ export function McpServerCard() {
   }
 
   const enabled = settings.mcp_server?.enabled ?? false
+  const writeEnabled = settings.mcp_server?.write_enabled ?? false
   const baseUrl = mcpBaseUrl(settings.external_url)
 
   const onCheckedChange = (checked: boolean) => {
     updateSettings.mutate(
-      { mcp_server: { enabled: checked } },
+      {
+        mcp_server: {
+          enabled: checked,
+          write_enabled: writeEnabled,
+        },
+      },
       {
         onSuccess: () =>
           toast.success(checked ? 'MCP server enabled' : 'MCP server disabled'),
+      }
+    )
+  }
+
+  const onWriteEnabledChange = (checked: boolean) => {
+    updateSettings.mutate(
+      {
+        mcp_server: {
+          enabled,
+          write_enabled: checked,
+        },
+      },
+      {
+        onSuccess: () =>
+          toast.success(
+            checked ? 'MCP write tools enabled' : 'MCP write tools disabled'
+          ),
       }
     )
   }
@@ -113,6 +136,28 @@ export function McpServerCard() {
             checked={enabled}
             disabled={updateSettings.isPending}
             onCheckedChange={onCheckedChange}
+          />
+        </div>
+
+        <div className="flex items-start justify-between rounded-lg border p-3">
+          <div className="space-y-0.5">
+            <Label htmlFor="mcp-server-write-enabled" className="text-sm">
+              Allow MCP write tools
+            </Label>
+            <p className="text-xs text-muted-foreground max-w-prose">
+              Off by default (read-only). When enabled, MCP clients connecting
+              with <code className="px-1 py-0.5 bg-muted rounded text-xs">?write=1</code>{' '}
+              may call write tools (<code className="px-1 py-0.5 bg-muted rounded text-xs">temps_write</code>,{' '}
+              <code className="px-1 py-0.5 bg-muted rounded text-xs">webcasa_memory_record</code>,{' '}
+              <code className="px-1 py-0.5 bg-muted rounded text-xs">webcasa_ssh_request_action</code>).
+              Remote SSH actions still never execute automatically and require human approval in SSH Servers.
+            </p>
+          </div>
+          <Switch
+            id="mcp-server-write-enabled"
+            checked={writeEnabled}
+            disabled={!enabled || updateSettings.isPending}
+            onCheckedChange={onWriteEnabledChange}
           />
         </div>
 

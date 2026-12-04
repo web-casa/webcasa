@@ -36,17 +36,45 @@ pub mod protocol;
 pub mod registry;
 mod virtual_cli;
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
+use arc_swap::ArcSwap;
+use async_trait::async_trait;
 use axum::{
     routing::{delete, get, post},
     Router,
 };
+use temps_authz::AuthContext;
 use temps_config::ConfigService;
+use temps_core::RequestMetadata;
 
 pub use plugin::McpServerPlugin;
 
+use error::McpError;
 use proposal::ProposalStore;
+use protocol::{McpTool, McpToolResult};
+
+/// Pluggable MCP tool provider registered by downstream Web.Casa crates (e.g. `webcasa-mcp`).
+#[async_trait]
+pub trait McpToolExtension: Send + Sync {
+    /// Return the tools advertised by this extension for the given effective write mode.
+    /// Read-only tools are always returned; write-capable tools are only returned when
+    /// `write_enabled` is `true`.
+    fn tools(&self, write_enabled: bool) -> Vec<McpTool>;
+
+    /// Execute a tool owned by this extension.
+    async fn call_tool(
+        &self,
+        name: &str,
+        args: &serde_json::Value,
+        auth: &AuthContext,
+        metadata: &RequestMetadata,
+        write_enabled: bool,
+    ) -> Result<McpToolResult, McpError>;
+}
+
+const BUILTIN_TOOL_NAMES: &[&str] = &["temps", "temps_write", "confirm_action"];
 
 /// Shared state injected into every MCP handler.
 pub struct McpHandlerState {
@@ -56,6 +84,57 @@ pub struct McpHandlerState {
     pub proposals: Arc<ProposalStore>,
     /// Audit sink for confirmed virtual CLI writes.
     pub audit_service: Arc<dyn temps_core::AuditLogger>,
+    /// Dynamically registered MCP tool extensions (thread-safe, test-isolated).
+    pub(crate) extensions: ArcSwap<Vec<Arc<dyn McpToolExtension>>>,
+}
+
+impl McpHandlerState {
+    /// Register an MCP tool extension, rejecting any tool name collision with
+    /// built-in tools (`temps`, `temps_write`, `confirm_action`) or previously
+    /// registered extensions.
+    pub fn register_extension(
+        &self,
+        extension: Arc<dyn McpToolExtension>,
+    ) -> Result<(), McpError> {
+        let candidate_tools = extension.tools(true);
+        let mut seen: HashSet<String> = BUILTIN_TOOL_NAMES
+            .iter()
+            .map(|s| (*s).to_string())
+            .collect();
+
+        let current = self.extensions.load();
+        for existing in current.iter() {
+            for tool in existing.tools(true) {
+                seen.insert(tool.name);
+            }
+        }
+
+        let mut new_names = HashSet::new();
+        for tool in candidate_tools {
+            if seen.contains(&tool.name) || !new_names.insert(tool.name.clone()) {
+                return Err(McpError::Config(format!(
+                    "Duplicate MCP tool name '{}' refused during extension registration",
+                    tool.name
+                )));
+            }
+        }
+
+        let mut next: Vec<Arc<dyn McpToolExtension>> = (**current).clone();
+        next.push(extension);
+        self.extensions.store(Arc::new(next));
+        Ok(())
+    }
+
+    /// Collect all advertised tools (built-in + registered extensions) for the
+    /// requested groups and effective write mode.
+    pub fn collect_tools(&self, requested_groups: &[String], write_enabled: bool) -> Vec<McpTool> {
+        let mut tools = registry::collect_tools(requested_groups, write_enabled);
+        let exts = self.extensions.load();
+        for ext in exts.iter() {
+            tools.extend(ext.tools(write_enabled));
+        }
+        tools
+    }
 }
 
 /// The two sub-routers returned by [`build_mcp_routers`].

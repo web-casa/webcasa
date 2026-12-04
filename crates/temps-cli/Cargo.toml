@@ -72,6 +72,7 @@ temps-teams = { path = "../temps-teams" }
 temps-project-groups = { path = "../temps-project-groups" }
 temps-webhooks = { path = "../temps-webhooks" }
 webcasa-ssh = { path = "../webcasa-ssh" }
+webcasa-mcp = { path = "../webcasa-mcp" }
 tokio-util = { workspace = true }
 
 # CLI and runtime dependencies - reference from crates workspace
