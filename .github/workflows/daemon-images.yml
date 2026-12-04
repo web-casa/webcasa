@@ -93,7 +93,7 @@ jobs:
         uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4 # stable branch; version pinned below
         with:
           # Keep in sync with rust-toolchain.toml.
-          toolchain: 1.99.1
+          toolchain: 1.100.1
 
       - name: Verify amd64 daemon lifecycle without provider credentials
         env:

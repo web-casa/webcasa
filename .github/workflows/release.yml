@@ -266,7 +266,7 @@ jobs:
         uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4 # stable branch; version pinned below
         with:
           # Keep in sync with rust-toolchain.toml.
-          toolchain: 1.99.1
+          toolchain: 1.100.1
 
       - name: Install Bun
         if: needs.validate-release-ref.outputs.server == 'true'
@@ -431,7 +431,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4
         if: steps.registries.outputs.crate_pending == 'true'
         with:
-          toolchain: 1.99.1
+          toolchain: 1.100.1
       - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1
         if: steps.registries.outputs.crate_pending == 'true'
         id: crates-auth
@@ -473,7 +473,7 @@ jobs:
         uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4 # stable branch; version pinned below
         with:
           # Keep in sync with rust-toolchain.toml.
-          toolchain: 1.99.1
+          toolchain: 1.100.1
           # The musl target is for the Firecracker guest agent (temps-vm-agent),
           # which must be fully static; the temps binary itself stays on gnu.
           targets: x86_64-unknown-linux-gnu,x86_64-unknown-linux-musl
@@ -589,7 +589,7 @@ jobs:
         uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4 # stable branch; version pinned below
         with:
           # Keep in sync with rust-toolchain.toml.
-          toolchain: 1.99.1
+          toolchain: 1.100.1
           # See build-linux-amd64: the musl target is for the static guest agent.
           targets: aarch64-unknown-linux-gnu,aarch64-unknown-linux-musl
 
@@ -737,7 +737,7 @@ jobs:
         uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4 # stable branch; version pinned below
         with:
           # Keep in sync with rust-toolchain.toml.
-          toolchain: 1.99.1
+          toolchain: 1.100.1
           targets: x86_64-apple-darwin
 
       - name: Cache dependencies
@@ -812,7 +812,7 @@ jobs:
         uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4 # stable branch; version pinned below
         with:
           # Keep in sync with rust-toolchain.toml.
-          toolchain: 1.99.1
+          toolchain: 1.100.1
           targets: aarch64-apple-darwin
 
       - name: Install system dependencies
@@ -1742,7 +1742,7 @@ jobs:
         uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4 # stable branch; version pinned below
         with:
           # Keep in sync with rust-toolchain.toml.
-          toolchain: 1.99.1
+          toolchain: 1.100.1
 
       - name: Install build dependencies
         run: |

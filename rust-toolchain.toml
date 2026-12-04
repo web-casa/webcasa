@@ -14,4 +14,4 @@
 # with the workflow's own install and is wasted work where they are unused.
 # Locally, rustup's default profile already includes clippy and rustfmt.
 [toolchain]
-channel = "1.99.1"
+channel = "1.100.1"
