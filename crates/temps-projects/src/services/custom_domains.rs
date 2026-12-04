@@ -216,7 +216,7 @@ impl CustomDomainService {
                 .select_only()
                 .column(temps_entities::deployments::Column::Id)
                 .filter(sea_orm::sea_query::Expr::cust_with_values(
-                    "LOWER(slug) = $1",
+                    "LOWER(slug) = ?",
                     [slug],
                 ))
                 .into_tuple::<i32>()
@@ -1423,7 +1423,7 @@ async fn ensure_hostname_unclaimed<C: ConnectionTrait>(
     own_id: Option<i32>,
 ) -> Result<(), CustomDomainError> {
     let mut holder = project_custom_domains::Entity::find().filter(
-        sea_orm::sea_query::Expr::cust_with_values("LOWER(RTRIM(domain, '.')) = $1", [domain]),
+        sea_orm::sea_query::Expr::cust_with_values("LOWER(RTRIM(domain, '.')) = ?", [domain]),
     );
     if let Some(own_id) = own_id {
         holder = holder.filter(project_custom_domains::Column::Id.ne(own_id));

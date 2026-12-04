@@ -492,7 +492,7 @@ fn attempt_matches(attempt: Option<&ReadinessAttempt>) -> sea_orm::sea_query::Si
     const STORED: &str = "(health_metadata -> 'readiness' ->> 'attempt')";
     match attempt {
         Some(attempt) => {
-            Expr::cust_with_values(format!("{STORED} = $1"), [attempt.as_str().to_string()])
+            Expr::cust_with_values(format!("{STORED} = ?"), [attempt.as_str().to_string()])
         }
         None => Expr::cust(format!("{STORED} IS NULL")),
     }

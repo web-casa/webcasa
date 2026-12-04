@@ -33,6 +33,7 @@ pub struct Model {
     /// per (deployment, job): a retried job takes its own row over.
     pub job_id: String,
     /// The project's mode when the build started.
+    #[sea_orm(default_value = "parallel")]
     pub mode: IdenticalBuildMode,
     /// The group this build queues in: the fingerprint, or the source key
     /// when the project's scope is `source`. Prefixed with the scope, so the
@@ -44,6 +45,7 @@ pub struct Model {
     /// An image is only reused between rows with the same boundary, so
     /// whoever sees the reusing deployment could already see the build.
     pub access_boundary: String,
+    #[sea_orm(default_value = "waiting")]
     pub state: IdenticalBuildState,
     /// For a `reused` row, the build whose image it deployed.
     pub source_build_id: Option<i32>,

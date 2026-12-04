@@ -50,7 +50,7 @@ pub struct Model {
     /// project's.
     pub shield_mode: Option<String>,
     /// ADR 066 D7: paths Shield never challenges here (`/api/*`, `/healthz`).
-    #[sea_orm(column_type = "JsonBinary")]
+    #[sea_orm(column_type = "JsonBinary", default_value = "[]")]
     #[serde(default)]
     pub shield_exempt_paths: ShieldExemptPaths,
     /// Per-environment override for the proxy's HTTP→HTTPS redirect.
@@ -69,12 +69,14 @@ pub struct Model {
     /// (ADR-055 §11): the legacy chain, the legacy chain compared against the
     /// compiled endpoint, or the compiled endpoint. A serialized row from
     /// before the column reads as `legacy`.
+    #[sea_orm(default_value = "legacy")]
     #[serde(default)]
     pub ingress_mode: super::ingress_mode::IngressMode,
     /// Which scheduler places this environment's deployments (ADR-055
     /// Phase 5): `NodeScheduler`, both compared, or the unified scheduler and
     /// the workload plane. A serialized row from before the column reads as
     /// `legacy`.
+    #[sea_orm(default_value = "legacy")]
     #[serde(default)]
     pub workload_mode: super::environment_workload_mode::EnvironmentWorkloadMode,
     /// Record every outbound connection this environment's deployments make
@@ -101,7 +103,7 @@ pub async fn claim_subdomain(
         // Include legacy mixed-case rows because DNS and the route store treat
         // hostnames case-insensitively.
         .filter(sea_orm::sea_query::Expr::cust_with_values(
-            "LOWER(TRIM(\"subdomain\")) = $1",
+            "LOWER(TRIM(\"subdomain\")) = ?",
             [canonical_subdomain],
         ))
         .filter(Column::DeletedAt.is_null());

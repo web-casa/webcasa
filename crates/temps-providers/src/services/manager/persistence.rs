@@ -278,18 +278,18 @@ impl ExternalServiceManager {
     ) -> Result<(), ExternalServiceError> {
         use sea_orm::ConnectionTrait;
         let canonical_owner = Expr::cust_with_values(
-            "CASE service_type WHEN 'postgres' THEN 'postgres-' WHEN 'redis' THEN 'redis-' WHEN 'kv' THEN 'redis-' WHEN 'mariadb' THEN 'mariadb-' WHEN 'mongodb' THEN 'temps-mongodb-' WHEN 'rustfs' THEN 'rustfs-' WHEN 'blob' THEN 'rustfs-' WHEN 's3' THEN 'rustfs-' WHEN 'minio' THEN 'minio-' ELSE NULL END || name = $1",
+            "CASE service_type WHEN 'postgres' THEN 'postgres-' WHEN 'redis' THEN 'redis-' WHEN 'kv' THEN 'redis-' WHEN 'mariadb' THEN 'mariadb-' WHEN 'mongodb' THEN 'temps-mongodb-' WHEN 'rustfs' THEN 'rustfs-' WHEN 'blob' THEN 'rustfs-' WHEN 's3' THEN 'rustfs-' WHEN 'minio' THEN 'minio-' ELSE NULL END || name = ?",
             [container_name],
         );
         let minio_owner = Expr::cust_with_values(
-            "service_type = 's3' AND 'minio-' || name = $1",
+            "service_type = 's3' AND 'minio-' || name = ?",
             [container_name],
         );
         // Only the two built-in services have historical aliases. Arbitrary
         // user names must not claim another service's prefixed workload.
         let legacy_builtin_owner = Expr::cust_with_values(
-            "(service_type = 'blob' AND name = 'temps-blob' AND $1 = 'rustfs-blob-temps-blob') OR (service_type IN ('kv', 'redis') AND name = 'temps-kv' AND $1 = 'redis-kv-temps-kv')",
-            [container_name],
+            "(service_type = 'blob' AND name = 'temps-blob' AND ? = 'rustfs-blob-temps-blob') OR (service_type IN ('kv', 'redis') AND name = 'temps-kv' AND ? = 'redis-kv-temps-kv')",
+            [container_name, container_name],
         );
         let registered_owners = external_services::Entity::find()
             .filter(external_services::Column::NodeId.is_null())

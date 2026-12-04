@@ -333,6 +333,63 @@ mod tests {
             .expect("project row");
         assert!(fetched.deployment_config.is_some());
 
+        // Regression: exercise exact create_environment + external_services insert paths
+        use sea_orm::TransactionTrait;
+        let txn = db.begin().await.expect("begin txn");
+        let conflict = temps_entities::environments::claim_subdomain(&txn, "turso-json-demo-prod", &[])
+            .await
+            .expect("claim_subdomain");
+        assert!(conflict.is_none());
+        let env = temps_entities::environments::ActiveModel {
+            project_id: Set(inserted.id),
+            name: Set("production".to_string()),
+            slug: Set("production".to_string()),
+            subdomain: Set("turso-json-demo-prod".to_string()),
+            host: Set(String::new()),
+            upstreams: Set(temps_entities::upstream_config::UpstreamList::new()),
+            created_at: Set(now),
+            updated_at: Set(now),
+            current_deployment_id: Set(None),
+            deployment_config: Set(Some(
+                temps_entities::deployment_config::DeploymentConfig::default(),
+            )),
+            branch: Set(Some("main".to_string())),
+            ..Default::default()
+        }
+        .insert(&txn)
+        .await
+        .expect("insert environment");
+        let dom = temps_entities::environment_domains::ActiveModel {
+            environment_id: Set(env.id),
+            domain: Set(env.subdomain.clone()),
+            created_at: Set(now),
+            ..Default::default()
+        }
+        .insert(&txn)
+        .await
+        .expect("insert environment_domain");
+        assert_eq!(dom.audience, "public");
+        txn.commit().await.expect("commit env txn");
+
+        let svc = temps_entities::external_services::ActiveModel {
+            name: Set("demo-redis".to_string()),
+            service_type: Set("redis".to_string()),
+            version: Set(Some("8-alpine".to_string())),
+            config: Set(Some("{}".to_string())),
+            status: Set("creating".to_string()),
+            created_at: Set(now),
+            updated_at: Set(now),
+            slug: Set(Some("demo-redis".to_string())),
+            ..Default::default()
+        }
+        .insert(&db)
+        .await
+        .expect("insert external_service");
+        assert_eq!(
+            svc.workload_mode,
+            temps_entities::external_service_workload_mode::ServiceWorkloadMode::Legacy
+        );
+
         temps_database::shutdown_database(&db)
             .await
             .expect("graceful shutdown");

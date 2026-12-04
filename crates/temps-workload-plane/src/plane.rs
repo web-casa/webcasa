@@ -911,7 +911,7 @@ impl WorkloadPlane {
     ) -> Result<Option<(i64, String)>, PlaneError> {
         let row = workload_instances::Entity::find()
             .filter(Expr::cust_with_values(
-                "CAST(json_extract(handle, '$.id') AS TEXT) = $1",
+                "CAST(json_extract(handle, '$.id') AS TEXT) = ?",
                 [instance_id],
             ))
             .order_by_desc(workload_instances::Column::Id)

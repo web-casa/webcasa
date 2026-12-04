@@ -41,8 +41,9 @@ pub struct Model {
     /// `None` is the project-wide policy.
     pub environment_id: Option<i32>,
     /// `disabled`, `allow` or `deny`.
+    #[sea_orm(default_value = "disabled")]
     pub mode: String,
-    #[sea_orm(column_type = "JsonBinary")]
+    #[sea_orm(column_type = "JsonBinary", default_value = "[]")]
     pub cidrs: IpAccessCidrs,
     pub updated_by: Option<i32>,
     /// Change-feed position, assigned by a database trigger on every write.

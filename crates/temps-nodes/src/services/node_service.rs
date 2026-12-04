@@ -2930,7 +2930,7 @@ impl NodeService {
             .col_expr(
                 deployment_containers::Column::DeletedAt,
                 Expr::cust_with_values(
-                    "COALESCE(deleted_at, $1)",
+                    "COALESCE(deleted_at, ?)",
                     [sea_orm::Value::from(chrono::Utc::now())],
                 ),
             )
@@ -3058,7 +3058,7 @@ impl NodeService {
         let names_node = |table: &str| {
             Expr::cust_with_values(
                 format!(
-                    "EXISTS (SELECT 1 FROM json_each(json_extract({table}.deployment_config, '$.targetNodes')) WHERE value = $1)"
+                    "EXISTS (SELECT 1 FROM json_each(json_extract({table}.deployment_config, '$.targetNodes')) WHERE value = ?)"
                 ),
                 [node_id],
             )
@@ -3515,7 +3515,7 @@ impl NodeService {
             .col_expr(
                 deployment_containers::Column::DeletedAt,
                 Expr::cust_with_values(
-                    "COALESCE(deleted_at, $1)",
+                    "COALESCE(deleted_at, ?)",
                     [sea_orm::Value::from(chrono::Utc::now())],
                 ),
             )

@@ -422,19 +422,19 @@ fn rule_identity_condition(identity: Option<&AlarmRuleIdentity>) -> Condition {
         return condition.add(Expr::cust("json_extract(metadata, '$.rule_id') IS NULL"));
     };
     let condition = condition.add(Expr::cust_with_values(
-        "CAST(json_extract(metadata, '$.rule_id') AS TEXT) = $1",
+        "CAST(json_extract(metadata, '$.rule_id') AS TEXT) = ?",
         [identity.rule_id.to_string()],
     ));
     let condition = match &identity.source {
         Some(source) => condition.add(Expr::cust_with_values(
-            "CAST(json_extract(metadata, '$.source') AS TEXT) = $1",
+            "CAST(json_extract(metadata, '$.source') AS TEXT) = ?",
             [source.as_str()],
         )),
         None => condition.add(Expr::cust("json_extract(metadata, '$.source') IS NULL")),
     };
     match &identity.series_key {
         Some(series_key) => condition.add(Expr::cust_with_values(
-            "json(json_extract(metadata, '$.series_key')) = json($1)",
+            "json(json_extract(metadata, '$.series_key')) = json(?)",
             [series_key.to_string()],
         )),
         None => condition.add(Expr::cust("json_extract(metadata, '$.series_key') IS NULL")),
@@ -444,7 +444,7 @@ fn rule_identity_condition(identity: Option<&AlarmRuleIdentity>) -> Condition {
 /// Restrict an alarms query to the alarms of one node.
 fn alarm_for_node(node_id: i64) -> sea_orm::sea_query::SimpleExpr {
     sea_orm::sea_query::Expr::cust_with_values(
-        "CAST(json_extract(metadata, '$.node_id') AS TEXT) = $1",
+        "CAST(json_extract(metadata, '$.node_id') AS TEXT) = ?",
         [node_id.to_string()],
     )
 }
@@ -1596,7 +1596,7 @@ impl AlarmService {
                 .and_then(|m| m.get("cron_monitor_id"));
             if let Some(id) = monitor_id.and_then(|id| id.as_i64()) {
                 query = query.filter(sea_orm::sea_query::Expr::cust_with_values(
-                    "CAST(json_extract(metadata, '$.cron_monitor_id') AS TEXT) = $1",
+                    "CAST(json_extract(metadata, '$.cron_monitor_id') AS TEXT) = ?",
                     [id.to_string()],
                 ));
             } else {

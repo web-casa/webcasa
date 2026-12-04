@@ -47,7 +47,7 @@ impl NodeService {
         let result = nodes::Entity::update_many()
             .col_expr(
                 nodes::Column::UnderlayAddress,
-                Expr::cust_with_values("COALESCE(mesh_wg_address, $1)", [underlay.to_string()]),
+                Expr::cust_with_values("COALESCE(mesh_wg_address, ?)", [underlay.to_string()]),
             )
             .filter(nodes::Column::Id.eq(node_id))
             .exec(self.db.as_ref())

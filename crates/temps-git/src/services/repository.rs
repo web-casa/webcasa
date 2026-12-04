@@ -138,14 +138,16 @@ impl RepositoryService {
         if let Some(preset) = &filter.preset {
             // Cached detection belongs to a branch. Never mix feature-branch
             // results into the default-branch list or initiate remote detection.
-            let presets = "repositories.preset::jsonb -> repositories.default_branch -> 'presets'";
+            let presets = "json_extract(repositories.preset, '$.\"' || repositories.default_branch || '\".presets')";
             if preset == "__undetected__" {
                 query = query.filter(Expr::cust(format!(
-                    "COALESCE(jsonb_typeof({presets}), 'null') <> 'array'"
+                    "COALESCE(json_type({presets}), 'null') <> 'array'"
                 )));
             } else {
                 query = query.filter(Expr::cust_with_values(
-                    format!("EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof({presets}) = 'array' THEN {presets} ELSE '[]'::jsonb END) AS detected WHERE detected ->> 'preset' = $1)"),
+                    format!(
+                        "EXISTS (SELECT 1 FROM json_each(CASE WHEN json_type({presets}) = 'array' THEN {presets} ELSE '[]' END) AS detected WHERE json_extract(detected.value, '$.preset') = ?)"
+                    ),
                     [preset.clone()],
                 ));
             }

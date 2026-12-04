@@ -370,7 +370,7 @@ impl JobProcessorService {
                 .filter(deployments::Column::EnvironmentId.eq(environment_id))
                 .filter(deployments::Column::State.is_in(IN_FLIGHT_DEPLOYMENT_STATES))
                 .filter(Expr::cust_with_values(
-                    "CAST(json_extract(metadata, '$.sourceBundlePath') AS TEXT) = $1",
+                    "CAST(json_extract(metadata, '$.sourceBundlePath') AS TEXT) = ?",
                     [bundle_path.clone()],
                 ));
             let in_flight_query = if let Some(source_deployment_id) = recovery_of_deployment_id {
@@ -440,13 +440,13 @@ impl JobProcessorService {
                         "ready",
                     ]))
                     .filter(Expr::cust_with_values(
-                        "CAST(json_extract(metadata, '$.sourceBundlePath') AS TEXT) = $1",
+                        "CAST(json_extract(metadata, '$.sourceBundlePath') AS TEXT) = ?",
                         [bundle_path.clone()],
                     )),
                 DeploymentDuplicateKey::DurableCommand(job_id)
                 | DeploymentDuplicateKey::DurableSourceBundle { job_id, .. } => duplicate_query
                     .filter(Expr::cust_with_values(
-                        "CAST(json_extract(context_vars, '$.durable_job_id') AS TEXT) = $1",
+                        "CAST(json_extract(context_vars, '$.durable_job_id') AS TEXT) = ?",
                         [job_id.to_string()],
                     )),
             };

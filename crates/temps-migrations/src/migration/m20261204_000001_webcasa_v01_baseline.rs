@@ -30,29 +30,38 @@ fn build_entity_table_stmt<E: EntityTrait>(schema: &Schema, entity: E) -> TableC
         if col_def.get_column_default().is_some() || col_def.is_null() {
             continue;
         }
-        let fallback = match col_def.get_column_type() {
-            ColumnType::Boolean => Some(SimpleExpr::Value(0i32.into())),
-            ColumnType::TinyInteger
-            | ColumnType::SmallInteger
-            | ColumnType::Integer
-            | ColumnType::BigInteger
-            | ColumnType::TinyUnsigned
-            | ColumnType::SmallUnsigned
-            | ColumnType::Unsigned
-            | ColumnType::BigUnsigned
-            | ColumnType::Float
-            | ColumnType::Double
-            | ColumnType::Decimal(_) => Some(SimpleExpr::Value(0i32.into())),
-            ColumnType::Json | ColumnType::JsonBinary => Some(SimpleExpr::Value("{}".into())),
-            ColumnType::Array(_) => Some(SimpleExpr::Value("[]".into())),
-            ColumnType::Timestamp
-            | ColumnType::TimestampWithTimeZone
-            | ColumnType::DateTime => Some(Expr::current_timestamp().into()),
-            ColumnType::String(_)
-            | ColumnType::Text
-            | ColumnType::Char(_)
-            | ColumnType::Enum { .. } => Some(SimpleExpr::Value("".into())),
-            _ => None,
+        let fallback = match (entity.table_name(), name.as_str()) {
+            ("project_telemetry_write_intervals", "reason") => {
+                Some(SimpleExpr::Value("operator".into()))
+            }
+            ("sandbox_access_delivery", "operation") => {
+                Some(SimpleExpr::Value("reconcile".into()))
+            }
+            ("sandboxes", "preview_access") => Some(SimpleExpr::Value("temps_login".into())),
+            _ => match col_def.get_column_type() {
+                ColumnType::Boolean => Some(SimpleExpr::Value(0i32.into())),
+                ColumnType::TinyInteger
+                | ColumnType::SmallInteger
+                | ColumnType::Integer
+                | ColumnType::BigInteger
+                | ColumnType::TinyUnsigned
+                | ColumnType::SmallUnsigned
+                | ColumnType::Unsigned
+                | ColumnType::BigUnsigned
+                | ColumnType::Float
+                | ColumnType::Double
+                | ColumnType::Decimal(_) => Some(SimpleExpr::Value(0i32.into())),
+                ColumnType::Json | ColumnType::JsonBinary => Some(SimpleExpr::Value("{}".into())),
+                ColumnType::Array(_) => Some(SimpleExpr::Value("[]".into())),
+                ColumnType::Timestamp
+                | ColumnType::TimestampWithTimeZone
+                | ColumnType::DateTime => Some(Expr::current_timestamp().into()),
+                ColumnType::String(_)
+                | ColumnType::Text
+                | ColumnType::Char(_)
+                | ColumnType::Enum { .. } => Some(SimpleExpr::Value("".into())),
+                _ => None,
+            },
         };
         if let Some(expr) = fallback {
             default_by_col.insert(name, expr);
@@ -339,8 +348,8 @@ impl MigrationTrait for Migration {
         // Columns accessed through Sea-ORM partial-projection entities (`environment_workload_isolation`,
         // `node_resource_settings`) on `environments` and `nodes`.
         let extra_columns: &[(&str, &str, &str)] = &[
-            ("environments", "workload_isolation", "TEXT NOT NULL DEFAULT '{}'"),
-            ("nodes", "resource_policy", "TEXT NOT NULL DEFAULT 'balanced'"),
+            ("environments", "workload_isolation", "TEXT NOT NULL DEFAULT 'process'"),
+            ("nodes", "resource_policy", "TEXT NOT NULL DEFAULT 'best_effort'"),
             ("nodes", "system_reserved", "TEXT NOT NULL DEFAULT '{}'"),
         ];
         for (table, column, col_def) in extra_columns {

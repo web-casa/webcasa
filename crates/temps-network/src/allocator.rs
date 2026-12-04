@@ -602,7 +602,7 @@ impl PostgresAllocator {
             // since the check above still keeps the node where it is.
             .filter(Expr::cust_with_values(
                 "NOT EXISTS (SELECT 1 FROM service_members sm \
-                 WHERE sm.node_id = $1 AND sm.compute_ip IS NOT NULL)",
+                 WHERE sm.node_id = ? AND sm.compute_ip IS NOT NULL)",
                 [node_id],
             ))
             .exec(&txn)

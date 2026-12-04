@@ -793,7 +793,7 @@ impl DnsProviderService {
         // closes the race between this preflight query and the insert.
         let existing = dns_managed_domains::Entity::find()
             .filter(sea_orm::sea_query::Expr::cust_with_values(
-                format!("{} = $1", Self::NORMALIZED_MANAGED_DOMAIN_SQL),
+                format!("{} = ?", Self::NORMALIZED_MANAGED_DOMAIN_SQL),
                 [normalized_domain.clone()],
             ))
             .limit(1)
@@ -914,7 +914,7 @@ impl DnsProviderService {
         Ok(domain_delivery_bindings::Entity::find()
             .filter(domain_delivery_bindings::Column::DnsProviderId.eq(provider_id))
             .filter(sea_orm::sea_query::Expr::cust_with_values(
-                format!("{} = $1", Self::NORMALIZED_BINDING_ZONE_SQL),
+                format!("{} = ?", Self::NORMALIZED_BINDING_ZONE_SQL),
                 [Self::normalize_domain(zone)],
             ))
             .count(connection)
@@ -1688,7 +1688,7 @@ impl DnsProviderService {
         let mut managed = dns_managed_domains::Entity::find()
             .filter(dns_managed_domains::Column::ProviderId.eq(provider_id))
             .filter(sea_orm::sea_query::Expr::cust_with_values(
-                format!("{} = $1", Self::NORMALIZED_MANAGED_DOMAIN_SQL),
+                format!("{} = ?", Self::NORMALIZED_MANAGED_DOMAIN_SQL),
                 [canonical_zone.clone()],
             ))
             .order_by_asc(dns_managed_domains::Column::Id)

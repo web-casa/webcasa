@@ -150,7 +150,7 @@ pub async fn deployment_replica_workload(
         workload_instances::Entity::find()
             .inner_join(workloads::Entity)
             .filter(Expr::cust_with_values(
-                "CAST(json_extract(\"workload_instances\".\"handle\", '$.id') AS TEXT) = $1",
+                "CAST(json_extract(\"workload_instances\".\"handle\", '$.id') AS TEXT) = ?",
                 [container_id],
             ))
             .filter(workloads::Column::OwnerKind.eq(DEPLOYMENT_OWNER_KIND))

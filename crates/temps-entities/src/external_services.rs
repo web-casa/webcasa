@@ -95,6 +95,7 @@ pub struct Model {
     /// the Docker driver (`enforce`). Changed only by an administrator, and
     /// audit-logged. A serialized row from before the column reads as
     /// `legacy`. Added by `m20261022_000004_external_services_workload_mode`.
+    #[sea_orm(default_value = "legacy")]
     #[serde(default)]
     pub workload_mode: super::external_service_workload_mode::ServiceWorkloadMode,
     /// Container log ingestion budget for this service's containers, in
