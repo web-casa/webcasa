@@ -302,6 +302,37 @@ mod tests {
         .await
         .expect("upgraded table must accept required_healthy and eligible_since");
 
+        // Regression: inserting & loading a real Sea-ORM entity with FromJsonQueryResult
+        // columns (such as projects.deployment_config) must decode cleanly on Turso without
+        // panicking in TryGetableFromJson.
+        use sea_orm::{ActiveModelTrait, EntityTrait, Set};
+        let now = sea_orm::prelude::DateTimeUtc::default();
+        let inserted = temps_entities::projects::ActiveModel {
+            name: Set("turso-json-demo".to_string()),
+            repo_name: Set("".to_string()),
+            repo_owner: Set("".to_string()),
+            directory: Set("/".to_string()),
+            main_branch: Set("main".to_string()),
+            preset: Set(temps_entities::preset::Preset::Dockerfile),
+            slug: Set("turso-json-demo".to_string()),
+            deployment_config: Set(Some(
+                temps_entities::deployment_config::DeploymentConfig::default(),
+            )),
+            created_at: Set(now),
+            updated_at: Set(now),
+            ..Default::default()
+        }
+        .insert(&db)
+        .await
+        .expect("insert project with FromJsonQueryResult column on Turso");
+        assert!(inserted.deployment_config.is_some());
+        let fetched = temps_entities::projects::Entity::find_by_id(inserted.id)
+            .one(&db)
+            .await
+            .expect("select project")
+            .expect("project row");
+        assert!(fetched.deployment_config.is_some());
+
         temps_database::shutdown_database(&db)
             .await
             .expect("graceful shutdown");

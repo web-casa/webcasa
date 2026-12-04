@@ -513,6 +513,10 @@ macro_rules! try_getable_postgres {
                         stringify!($type)
                     ))
                     .into()),
+                    #[cfg(feature = "turso")]
+                    QueryResultRow::Turso(row) => row
+                        .try_get::<String, _>(idx)
+                        .and_then(|s| s.parse::<$type>().map_err(|e| type_err(e).into())),
                     #[cfg(feature = "mock")]
                     QueryResultRow::Mock(row) => row.try_get(idx).map_err(|e| {
                         debug_print!("{:#?}", e.to_string());
@@ -1116,6 +1120,8 @@ mod postgres_array {
                     stringify!($type)
                 ))
                 .into()),
+                #[cfg(feature = "turso")]
+                QueryResultRow::Turso(row) => row.try_get_json_array::<u32, _>(idx),
                 #[cfg(feature = "mock")]
                 #[allow(unused_variables)]
                 QueryResultRow::Mock(row) => row.try_get(idx).map_err(|e| {
@@ -1152,6 +1158,10 @@ impl TryGetable for pgvector::Vector {
             #[cfg(feature = "sqlx-sqlite")]
             QueryResultRow::SqlxSqlite(_) => {
                 Err(type_err("Vector unsupported by sqlx-sqlite").into())
+            }
+            #[cfg(feature = "turso")]
+            QueryResultRow::Turso(_) => {
+                Err(type_err("Vector unsupported by turso").into())
             }
             #[cfg(feature = "mock")]
             QueryResultRow::Mock(row) => row.try_get::<pgvector::Vector, _>(idx).map_err(|e| {
@@ -1369,6 +1379,10 @@ where
                 .try_get::<Option<sqlx::types::Json<Self>>, _>(idx.as_sqlx_sqlite_index())
                 .map_err(|e| sqlx_error_to_query_err(e).into())
                 .and_then(|opt| opt.ok_or_else(|| err_null_idx_col(idx)).map(|json| json.0)),
+            #[cfg(feature = "turso")]
+            QueryResultRow::Turso(row) => row.try_get::<serde_json::Value, I>(idx).and_then(|json| {
+                serde_json::from_value(json).map_err(|e| crate::error::json_err(e).into())
+            }),
             #[cfg(feature = "mock")]
             QueryResultRow::Mock(row) => row
                 .try_get::<serde_json::Value, I>(idx)

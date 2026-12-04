@@ -125,9 +125,43 @@ impl TursoRow {
         let raw = self.get_raw(idx)?;
         match raw {
             turso::Value::Null => Err(TryGetError::Null(format!("{idx:?}"))),
-            turso::Value::Text(s) => serde_json::from_str::<Vec<T>>(s).map_err(|e| {
-                TryGetError::DbErr(type_err(format!("Cannot decode JSON array from '{s}': {e}")))
-            }),
+            turso::Value::Text(s) => {
+                let trimmed = s.trim();
+                // Compatibility with PostgreSQL array column defaults such as `DEFAULT '{}'`.
+                if trimmed.is_empty() || trimmed == "{}" {
+                    return Ok(Vec::new());
+                }
+                if let Ok(vec) = serde_json::from_str::<Vec<T>>(trimmed) {
+                    return Ok(vec);
+                }
+                // Fallback for simple PostgreSQL array literals like `{a,b}` or `{"a","b"}`.
+                if let Some(inner) = trimmed.strip_prefix('{').and_then(|v| v.strip_suffix('}')) {
+                    let elements: Vec<serde_json::Value> = inner
+                        .split(',')
+                        .map(|part| {
+                            let item = part.trim();
+                            if item.starts_with('"') && item.ends_with('"') {
+                                serde_json::from_str::<serde_json::Value>(item)
+                                    .unwrap_or_else(|_| serde_json::Value::String(item.to_string()))
+                            } else if let Ok(n) = item.parse::<i64>() {
+                                serde_json::Value::Number(n.into())
+                            } else if item == "true" {
+                                serde_json::Value::Bool(true)
+                            } else if item == "false" {
+                                serde_json::Value::Bool(false)
+                            } else {
+                                serde_json::Value::String(item.to_string())
+                            }
+                        })
+                        .collect();
+                    if let Ok(vec) = serde_json::from_value::<Vec<T>>(serde_json::Value::Array(elements)) {
+                        return Ok(vec);
+                    }
+                }
+                serde_json::from_str::<Vec<T>>(trimmed).map_err(|e| {
+                    TryGetError::DbErr(type_err(format!("Cannot decode JSON array from '{s}': {e}")))
+                })
+            }
             other => Err(TryGetError::DbErr(type_err(format!(
                 "Cannot decode JSON array from {other:?}"
             )))),
