@@ -66,28 +66,28 @@ impl ActiveModelBehavior for ActiveModel {
     }
 }
 
-/// Bump an existing counter. Postgres serialises concurrent updates of the
-/// row, so each caller reads back a different number.
+/// Bump an existing counter atomically.
 const BUMP_SQL: &str = "UPDATE project_deployment_counters \
-     SET last_number = last_number + 1, updated_at = NOW() \
+     SET last_number = last_number + 1, updated_at = $2 \
      WHERE project_id = $1 \
      RETURNING last_number";
 
-/// Create the counter on a project's first allocation, seeded above both the
-/// project's deployment count (the old numbering) and the highest number
-/// already at the end of one of its slugs, so no existing slug is reused. If a
-/// concurrent caller created the row first, bump it instead. Slugs ending in
-/// more than nine digits (a hex suffix that happens to be all digits) are not
-/// numbers this counter produced and are ignored.
-const SEED_SQL: &str = "INSERT INTO project_deployment_counters (project_id, last_number) \
-     SELECT $1, GREATEST( \
-         COUNT(*), \
-         COALESCE(MAX(SUBSTRING(slug FROM '-([0-9]{1,9})$')::BIGINT), 0) \
-     ) + 1 \
-     FROM deployments WHERE project_id = $1 \
+/// Create the counter on a project's first allocation with a precomputed seed.
+const SEED_UPSERT_SQL: &str = "INSERT INTO project_deployment_counters \
+     (project_id, last_number, created_at, updated_at) \
+     VALUES ($1, $2, $3, $3) \
      ON CONFLICT (project_id) DO UPDATE \
-     SET last_number = project_deployment_counters.last_number + 1, updated_at = NOW() \
+     SET last_number = project_deployment_counters.last_number + 1, updated_at = $3 \
      RETURNING last_number";
+
+/// Parse a trailing `-[0-9]{1,9}` numeric suffix from a deployment slug.
+fn trailing_deployment_number(slug: &str) -> Option<i64> {
+    let (_, suffix) = slug.rsplit_once('-')?;
+    if suffix.is_empty() || suffix.len() > 9 || !suffix.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    suffix.parse::<i64>().ok()
+}
 
 /// Allocate the next deployment number for `project_id`. Distinct for every
 /// call, including concurrent ones; numbers left unused by a deployment that
@@ -96,18 +96,51 @@ pub async fn next_deployment_number<C>(db: &C, project_id: i32) -> Result<i64, D
 where
     C: ConnectionTrait,
 {
-    for sql in [BUMP_SQL, SEED_SQL] {
-        let row = db
-            .query_one(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
-                sql,
-                [project_id.into()],
-            ))
-            .await?;
-        if let Some(row) = row {
-            return row.try_get::<i64>("", "last_number");
+    let now = chrono::Utc::now();
+    if let Some(row) = db
+        .query_one(Statement::from_sql_and_values(
+            DatabaseBackend::Postgres,
+            BUMP_SQL,
+            [project_id.into(), now.into()],
+        ))
+        .await?
+    {
+        return row.try_get::<i64>("", "last_number");
+    }
+
+    // Seed above both the project's existing deployment count and the highest
+    // trailing numeric suffix (`-[0-9]{1,9}`), matching legacy behavior.
+    let existing = db
+        .query_all(Statement::from_sql_and_values(
+            DatabaseBackend::Postgres,
+            "SELECT slug FROM deployments WHERE project_id = $1",
+            [project_id.into()],
+        ))
+        .await?;
+    let count = i64::try_from(existing.len()).unwrap_or(0);
+    let mut max_suffix: i64 = 0;
+    for row in existing {
+        if let Ok(slug) = row.try_get::<String>("", "slug") {
+            if let Some(num) = trailing_deployment_number(&slug) {
+                if num > max_suffix {
+                    max_suffix = num;
+                }
+            }
         }
     }
+    let seed = count.max(max_suffix) + 1;
+
+    if let Some(row) = db
+        .query_one(Statement::from_sql_and_values(
+            DatabaseBackend::Postgres,
+            SEED_UPSERT_SQL,
+            [project_id.into(), seed.into(), now.into()],
+        ))
+        .await?
+    {
+        return row.try_get::<i64>("", "last_number");
+    }
+
     Err(DbErr::RecordNotFound(format!(
         "allocating a deployment number for project {project_id} returned no row"
     )))

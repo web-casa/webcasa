@@ -339,11 +339,11 @@ async fn projects_with_control_plane_policies(
                UNION ALL \
                SELECT id AS project_id, 1 AS reason FROM projects \
                  WHERE deleted_at IS NULL \
-                   AND jsonb_typeof(deployment_config -> 'security' -> 'rateLimiting') = 'object' \
+                   AND json_type(json_extract(deployment_config, '$.security.rateLimiting')) = 'object' \
                UNION ALL \
                SELECT project_id, 1 AS reason FROM environments \
                  WHERE deleted_at IS NULL \
-                   AND jsonb_typeof(deployment_config -> 'security' -> 'rateLimiting') = 'object' \
+                   AND json_type(json_extract(deployment_config, '$.security.rateLimiting')) = 'object' \
                UNION ALL \
                SELECT r.project_id, 2 AS reason FROM project_edge_rules r \
                  JOIN projects p ON p.id = r.project_id \

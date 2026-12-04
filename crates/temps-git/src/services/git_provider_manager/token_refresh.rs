@@ -204,20 +204,23 @@ impl GitProviderManager {
         connection_id: i32,
         lease_id: uuid::Uuid,
     ) -> Result<bool, GitProviderManagerError> {
+        let now = chrono::Utc::now();
+        let expires_at = now + chrono::Duration::seconds(REFRESH_LEASE_SECS);
         let result = self
             .db
             .execute(Statement::from_sql_and_values(
                 DatabaseBackend::Postgres,
                 "UPDATE git_provider_connections
                  SET token_refresh_lease_id = $1,
-                     token_refresh_lease_expires_at = now() + make_interval(secs => $2)
+                     token_refresh_lease_expires_at = $2
                  WHERE id = $3
                    AND (token_refresh_lease_expires_at IS NULL
-                        OR token_refresh_lease_expires_at <= now())",
+                        OR token_refresh_lease_expires_at <= $4)",
                 [
                     lease_id.into(),
-                    (REFRESH_LEASE_SECS as f64).into(),
+                    expires_at.into(),
                     connection_id.into(),
+                    now.into(),
                 ],
             ))
             .await?;

@@ -88,7 +88,7 @@ impl DurableReceiver {
                 DbBackend::Postgres,
                 "UPDATE durable_job_deliveries SET \
                    claimed_at = CASE WHEN attempts >= $3 THEN claimed_at ELSE NULL END, \
-                   completed_at = CASE WHEN attempts >= $3 THEN now() ELSE NULL END, \
+                   completed_at = CASE WHEN attempts >= $3 THEN CURRENT_TIMESTAMP ELSE NULL END, \
                    last_error = $4 \
                  WHERE job_id = $1 AND consumer = $2 AND completed_at IS NULL",
                 [
@@ -110,27 +110,23 @@ impl DurableReceiver {
     }
 
     async fn claim(&self) -> Result<Option<JobDelivery>, QueueError> {
-        let sql = r#"
-WITH candidate AS (
-    SELECT d.job_id, d.consumer
-    FROM durable_job_deliveries d
-    JOIN durable_jobs j ON j.id = d.job_id
-    WHERE d.consumer = $1 AND d.completed_at IS NULL AND d.claimed_at IS NULL
-    ORDER BY j.created_at, j.id
-    LIMIT 1
-    FOR UPDATE OF d SKIP LOCKED
-)
-UPDATE durable_job_deliveries d
-SET claimed_at = now(), attempts = d.attempts + 1
-FROM candidate c, durable_jobs j
-WHERE d.job_id = c.job_id AND d.consumer = c.consumer AND j.id = d.job_id
-RETURNING d.job_id, j.payload::TEXT AS payload_json
-"#;
-        let row = self
+        let txn = self
             .db
+            .begin()
+            .await
+            .map_err(|error| QueueError::Persistence {
+                job_type: "durable_claim".to_string(),
+                details: format!("begin claim for {}: {error}", self.consumer),
+            })?;
+        let candidate = txn
             .query_one(Statement::from_sql_and_values(
                 DbBackend::Postgres,
-                sql,
+                "SELECT d.job_id AS job_id, j.payload AS payload_json \
+                 FROM durable_job_deliveries d \
+                 JOIN durable_jobs j ON j.id = d.job_id \
+                 WHERE d.consumer = $1 AND d.completed_at IS NULL AND d.claimed_at IS NULL \
+                 ORDER BY j.created_at, j.id \
+                 LIMIT 1",
                 [self.consumer.into()],
             ))
             .await
@@ -139,7 +135,8 @@ RETURNING d.job_id, j.payload::TEXT AS payload_json
                 details: format!("consumer {}: {error}", self.consumer),
             })?;
 
-        let Some(row) = row else {
+        let Some(row) = candidate else {
+            let _ = txn.rollback().await;
             return Ok(None);
         };
         let job_id: Uuid = row.try_get("", "job_id").map_err(|error| {
@@ -148,6 +145,28 @@ RETURNING d.job_id, j.payload::TEXT AS payload_json
         let payload: String = row.try_get("", "payload_json").map_err(|error| {
             QueueError::InvalidData(format!("durable job payload for {job_id}: {error}"))
         })?;
+        let updated = txn
+            .execute(Statement::from_sql_and_values(
+                DbBackend::Postgres,
+                "UPDATE durable_job_deliveries \
+                 SET claimed_at = CURRENT_TIMESTAMP, attempts = attempts + 1 \
+                 WHERE job_id = $1 AND consumer = $2 AND completed_at IS NULL AND claimed_at IS NULL",
+                [job_id.into(), self.consumer.into()],
+            ))
+            .await
+            .map_err(|error| QueueError::Persistence {
+                job_type: "durable_claim".to_string(),
+                details: format!("claim {job_id} for {}: {error}", self.consumer),
+            })?;
+        txn.commit()
+            .await
+            .map_err(|error| QueueError::Persistence {
+                job_type: "durable_claim".to_string(),
+                details: format!("commit claim {job_id} for {}: {error}", self.consumer),
+            })?;
+        if updated.rows_affected() == 0 {
+            return Ok(None);
+        }
         let job: Job = match serde_json::from_str(&payload) {
             Ok(job) => job,
             Err(error) => {
@@ -234,7 +253,7 @@ impl JobQueue for DurableBroadcastQueue {
             let pending_row = transaction
                 .query_one(Statement::from_string(
                     DbBackend::Postgres,
-                    "SELECT COUNT(*)::BIGINT AS pending FROM durable_jobs j WHERE EXISTS (\
+                    "SELECT COUNT(*) AS pending FROM durable_jobs j WHERE EXISTS (\
                      SELECT 1 FROM durable_job_deliveries d WHERE d.job_id = j.id AND d.completed_at IS NULL)".to_string(),
                 ))
                 .await
@@ -267,7 +286,7 @@ impl JobQueue for DurableBroadcastQueue {
             transaction
                 .execute(Statement::from_sql_and_values(
                     DbBackend::Postgres,
-                    "INSERT INTO durable_jobs (id, job_type, payload) VALUES ($1, $2, $3::jsonb)",
+                    "INSERT INTO durable_jobs (id, job_type, payload) VALUES ($1, $2, $3)",
                     [job_id.into(), job.to_string().into(), payload.into()],
                 ))
                 .await
@@ -331,7 +350,7 @@ impl JobQueue for DurableBroadcastQueue {
         transaction
             .execute(Statement::from_sql_and_values(
                 DbBackend::Postgres,
-                "UPDATE durable_job_deliveries SET completed_at = now(), last_error = NULL \
+                "UPDATE durable_job_deliveries SET completed_at = CURRENT_TIMESTAMP, last_error = NULL \
              WHERE job_id = $1 AND consumer = $2 AND completed_at IS NULL",
                 [receipt.job_id.into(), receipt.consumer.clone().into()],
             ))
@@ -345,8 +364,8 @@ impl JobQueue for DurableBroadcastQueue {
             })?;
         transaction.execute(Statement::from_sql_and_values(
             DbBackend::Postgres,
-            "DELETE FROM durable_jobs j WHERE j.id = $1 AND NOT EXISTS (\
-             SELECT 1 FROM durable_job_deliveries d WHERE d.job_id = j.id AND d.completed_at IS NULL)",
+            "DELETE FROM durable_jobs WHERE id = $1 AND NOT EXISTS (\
+             SELECT 1 FROM durable_job_deliveries d WHERE d.job_id = durable_jobs.id AND d.completed_at IS NULL)",
             [receipt.job_id.into()],
         )).await.map_err(|error| QueueError::Persistence {
             job_type: "acknowledgement".to_string(),
@@ -368,7 +387,7 @@ impl JobQueue for DurableBroadcastQueue {
                 DbBackend::Postgres,
                 "UPDATE durable_job_deliveries SET \
                    claimed_at = CASE WHEN attempts >= $3 THEN claimed_at ELSE NULL END, \
-                   completed_at = CASE WHEN attempts >= $3 THEN now() ELSE NULL END, \
+                   completed_at = CASE WHEN attempts >= $3 THEN CURRENT_TIMESTAMP ELSE NULL END, \
                    last_error = $4 \
                  WHERE job_id = $1 AND consumer = $2 AND completed_at IS NULL",
                 [

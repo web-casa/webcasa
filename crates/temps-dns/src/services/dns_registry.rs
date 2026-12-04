@@ -402,11 +402,11 @@ impl DnsRegistry {
 
         // The publish holds every name it writes, so whatever this owner was
         // refused before is over, and names it stopped publishing are free.
-        let names_json = serde_json::Value::from(names.clone());
+        let names_json = serde_json::to_string(&names).unwrap_or_else(|_| "[]".to_string());
         txn.execute(Statement::from_sql_and_values(
             sea_orm::DatabaseBackend::Postgres,
             "DELETE FROM dns_name_claims WHERE owner_kind = $1 AND owner_id = $2 \
-             AND fqdn NOT IN (SELECT jsonb_array_elements_text($3::jsonb))",
+             AND fqdn NOT IN (SELECT value FROM json_each($3))",
             [
                 owner_kind.as_str().into(),
                 owner_id.into(),
@@ -428,12 +428,12 @@ impl DnsRegistry {
         let leftovers = txn
             .execute(Statement::from_sql_and_values(
                 sea_orm::DatabaseBackend::Postgres,
-                "DELETE FROM service_endpoints se \
-                 WHERE lower(rtrim(se.fqdn, '.')) IN (SELECT jsonb_array_elements_text($1::jsonb)) \
+                "DELETE FROM service_endpoints \
+                 WHERE lower(rtrim(fqdn, '.')) IN (SELECT value FROM json_each($1)) \
                  AND NOT EXISTS ( \
                      SELECT 1 FROM dns_name_conflicts c \
-                     WHERE c.fqdn = lower(rtrim(se.fqdn, '.')) \
-                       AND c.owner_kind = se.owner_kind AND c.owner_id = se.owner_id \
+                     WHERE c.fqdn = lower(rtrim(service_endpoints.fqdn, '.')) \
+                       AND c.owner_kind = service_endpoints.owner_kind AND c.owner_id = service_endpoints.owner_id \
                  )",
                 [names_json.into()],
             ))
@@ -508,6 +508,7 @@ impl DnsRegistry {
     /// publisher that retries on every route reload does not flood the log.
     /// Best effort: the refusal is returned to the caller either way.
     async fn record_conflict(&self, refusal: &ClaimRefusal) {
+        let now = chrono::Utc::now();
         let result = self
             .db
             .as_ref()
@@ -515,17 +516,18 @@ impl DnsRegistry {
                 sea_orm::DatabaseBackend::Postgres,
                 "INSERT INTO dns_name_conflicts \
                      (fqdn, owner_kind, owner_id, holder_kind, holder_id, first_seen_at, last_seen_at) \
-                 VALUES ($1, $2, $3, $4, $5, now(), now()) \
+                 VALUES ($1, $2, $3, $4, $5, $6, $6) \
                  ON CONFLICT (fqdn, owner_kind, owner_id) DO UPDATE \
                  SET holder_kind = EXCLUDED.holder_kind, holder_id = EXCLUDED.holder_id, \
-                     last_seen_at = now() \
-                 RETURNING (xmax = 0) AS inserted",
+                     last_seen_at = $6 \
+                 RETURNING (first_seen_at = last_seen_at) AS inserted",
                 [
                     refusal.fqdn.clone().into(),
                     refusal.owner_kind.as_str().into(),
                     refusal.owner_id.into(),
                     refusal.holder_kind.clone().into(),
                     refusal.holder_id.into(),
+                    now.into(),
                 ],
             ))
             .await;
@@ -784,6 +786,7 @@ impl DnsRegistry {
             });
         }
         let current = current_generation(self.db.as_ref()).await?;
+        let cutoff = chrono::Utc::now() - chrono::Duration::seconds(stale_after_seconds);
         let rows = self
             .db
             .as_ref()
@@ -792,9 +795,9 @@ impl DnsRegistry {
                 "SELECT node_id, applied_generation \
                  FROM node_dns_state \
                  WHERE last_sync_at IS NULL \
-                    OR last_sync_at < (now() - ($1::bigint || ' seconds')::interval) \
+                    OR last_sync_at < $1 \
                  ORDER BY node_id",
-                [stale_after_seconds.into()],
+                [cutoff.into()],
             ))
             .await?;
 

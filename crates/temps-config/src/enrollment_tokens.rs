@@ -132,14 +132,15 @@ impl EnrollmentTokenService {
         let row = self.validate(plaintext).await?;
         let token_hash = Self::hash(plaintext);
 
+        let now = chrono::Utc::now();
         // Atomic conditional consume — guards against concurrent over-use.
         let stmt = Statement::from_sql_and_values(
             DatabaseBackend::Postgres,
             "UPDATE node_enrollment_tokens \
-             SET used_count = used_count + 1, updated_at = now() \
+             SET used_count = used_count + 1, updated_at = $2 \
              WHERE token_hash = $1 AND revoked_at IS NULL \
-               AND expires_at > now() AND used_count < max_uses",
-            [token_hash.clone().into()],
+               AND expires_at > $2 AND used_count < max_uses",
+            [token_hash.clone().into(), now.into()],
         );
         let res = self.db.execute(stmt).await?;
         if res.rows_affected() == 0 {
@@ -187,12 +188,13 @@ impl EnrollmentTokenService {
     /// registration it authorized was rolled back, so the node can retry with
     /// the same token instead of needing a new one.
     pub async fn release_use(&self, id: i32) -> Result<(), EnrollmentError> {
+        let now = chrono::Utc::now();
         let stmt = Statement::from_sql_and_values(
             DatabaseBackend::Postgres,
             "UPDATE node_enrollment_tokens \
-             SET used_count = used_count - 1, updated_at = now() \
+             SET used_count = used_count - 1, updated_at = $2 \
              WHERE id = $1 AND used_count > 0",
-            [id.into()],
+            [id.into(), now.into()],
         );
         self.db.execute(stmt).await?;
         Ok(())

@@ -500,7 +500,7 @@ impl DnsObservabilityService {
                     e.project_id AS project_id, \
                     CASE se.owner_kind \
                         WHEN 'service_member' THEN sm.service_id \
-                        WHEN 'service_role' THEN se.owner_id::int4 \
+                        WHEN 'service_role' THEN se.owner_id \
                     END AS service_id \
              FROM service_endpoints se \
              LEFT JOIN environments e \

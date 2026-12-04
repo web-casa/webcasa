@@ -383,7 +383,7 @@ impl DnsObservabilityService {
              LEFT JOIN external_services s \
                     ON s.id = CASE se.owner_kind \
                                  WHEN 'service_member' THEN sm.service_id \
-                                 WHEN 'service_role' THEN se.owner_id::int4 \
+                                 WHEN 'service_role' THEN se.owner_id \
                               END \
              {where_sql} \
              ORDER BY se.created_at DESC, se.id DESC \

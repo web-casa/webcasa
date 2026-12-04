@@ -390,6 +390,24 @@ mod tests {
             temps_entities::external_service_workload_mode::ServiceWorkloadMode::Legacy
         );
 
+        // Regression: allocate_deployment_slug must allocate monotonic slugs on Turso without PG NOW()/SUBSTRING.
+        let slug1 = temps_entities::project_deployment_counters::allocate_deployment_slug(
+            &db,
+            inserted.id,
+            "turso-json-demo",
+        )
+        .await
+        .expect("allocate first deployment slug");
+        let slug2 = temps_entities::project_deployment_counters::allocate_deployment_slug(
+            &db,
+            inserted.id,
+            "turso-json-demo",
+        )
+        .await
+        .expect("allocate second deployment slug");
+        assert_eq!(slug1, "turso-json-demo-1");
+        assert_eq!(slug2, "turso-json-demo-2");
+
         temps_database::shutdown_database(&db)
             .await
             .expect("graceful shutdown");

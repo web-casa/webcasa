@@ -62,11 +62,12 @@ pub async fn generated_address_conflicts<C: ConnectionTrait>(
             candidates.push(label.to_owned());
         }
     }
+    let candidates_json = serde_json::to_string(&candidates).unwrap_or_else(|_| "[]".to_string());
     let stored = StoredAddress::find_by_statement(Statement::from_sql_and_values(
         DatabaseBackend::Postgres,
         "SELECT LOWER(RTRIM(domain, '.')) AS domain, generated_by_connector_id IS NOT NULL AS tunnel
-         FROM environment_domains WHERE LOWER(RTRIM(domain, '.')) = ANY($1)",
-        [candidates.into()],
+         FROM environment_domains WHERE LOWER(RTRIM(domain, '.')) IN (SELECT value FROM json_each($1))",
+        [candidates_json.into()],
     )).all(conn).await?;
     for row in stored {
         let host = if row.domain.contains('.') {
@@ -133,12 +134,13 @@ pub async fn generated_address_conflicts<C: ConnectionTrait>(
                 .map(|e| e.id)
                 .collect();
             if !ids.is_empty() {
+                let ids_json = serde_json::to_string(&ids).unwrap_or_else(|_| "[]".to_string());
                 let statement = Statement::from_sql_and_values(
                     DatabaseBackend::Postgres,
                     "SELECT environment_id, LOWER(RTRIM(domain, '.')) AS domain
-                     FROM environment_domains WHERE environment_id = ANY($1)
+                     FROM environment_domains WHERE environment_id IN (SELECT value FROM json_each($1))
                      AND generated_by_connector_id IS NOT NULL AND audience = 'public'",
-                    [ids.into()],
+                    [ids_json.into()],
                 );
                 for tunnel in Tunnel::find_by_statement(statement).all(conn).await? {
                     tunnels
