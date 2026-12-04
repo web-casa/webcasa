@@ -152,6 +152,85 @@ mod tests {
             .expect("last_seen");
         assert_eq!(visitor_last_seen, "2026-12-04T01:00:00Z");
 
+        // Verify runtime_health_environments includes required_healthy & eligible_since,
+        // dns_generation singleton exists, and identical_builds unique indexes enforce
+        // ON CONFLICT (deployment_id, job_id) and single active leader per queue_key.
+        db.execute(Statement::from_sql_and_values(
+            DbBackend::Sqlite,
+            "INSERT INTO runtime_health_environments (environment_id, required_healthy, eligible_since) \
+             VALUES (1, 2, '2026-12-04T00:00:00Z')",
+            [],
+        ))
+        .await
+        .expect("runtime_health_environments must have required_healthy and eligible_since");
+
+        let dns_gen: i64 = db
+            .query_one(Statement::from_string(
+                DbBackend::Sqlite,
+                "SELECT current FROM dns_generation WHERE id = 1".to_string(),
+            ))
+            .await
+            .expect("select dns_generation")
+            .expect("dns_generation singleton row")
+            .try_get("", "current")
+            .expect("current");
+        assert_eq!(dns_gen, 0);
+
+        let env_id: i32 = db
+            .query_one(Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                "SELECT id FROM environments WHERE project_id = ?1",
+                [project_id.into()],
+            ))
+            .await
+            .expect("select env")
+            .expect("env row")
+            .try_get("", "id")
+            .expect("env id");
+
+        db.execute(Statement::from_sql_and_values(
+            DbBackend::Sqlite,
+            "INSERT INTO deployments (project_id, environment_id, slug, state, metadata) \
+             VALUES (?1, ?2, 'dep-1', 'pending', '{}'), (?1, ?2, 'dep-2', 'pending', '{}')",
+            [project_id.into(), env_id.into()],
+        ))
+        .await
+        .expect("insert deployments");
+        let dep_rows = db
+            .query_all(Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                "SELECT id FROM deployments WHERE project_id = ?1 ORDER BY id ASC",
+                [project_id.into()],
+            ))
+            .await
+            .expect("select deployments");
+        let dep1: i32 = dep_rows[0].try_get("", "id").expect("dep1");
+        let dep2: i32 = dep_rows[1].try_get("", "id").expect("dep2");
+
+        for state in ["waiting", "building"] {
+            db.execute(Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                "INSERT INTO identical_builds (deployment_id, project_id, job_id, mode, queue_key, fingerprint, access_boundary, state) \
+                 VALUES (?1, ?2, 'build-job', 'share', 'qk-1', 'fp-1', 'unrestricted', ?3) \
+                 ON CONFLICT (deployment_id, job_id) DO UPDATE SET state = excluded.state",
+                [dep1.into(), project_id.into(), state.into()],
+            ))
+            .await
+            .expect("identical_builds ON CONFLICT (deployment_id, job_id) must succeed");
+        }
+        let dup_leader = db
+            .execute(Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                "INSERT INTO identical_builds (deployment_id, project_id, job_id, mode, queue_key, fingerprint, access_boundary, state) \
+                 VALUES (?1, ?2, 'build-job', 'share', 'qk-1', 'fp-1', 'unrestricted', 'building')",
+                [dep2.into(), project_id.into()],
+            ))
+            .await;
+        assert!(
+            dup_leader.is_err(),
+            "partial unique index must reject two concurrent building rows for the same queue_key"
+        );
+
         // Deleting the project must cascade-delete its environment row.
         db.execute(Statement::from_sql_and_values(
             DbBackend::Sqlite,
@@ -176,5 +255,55 @@ mod tests {
         temps_database::shutdown_database(&db)
             .await
             .expect("graceful shutdown truncates WAL");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn incremental_migration_upgrades_legacy_runtime_health_table() {
+        let dir = TempDir::new().expect("tempdir");
+        let url = temps_database::default_database_url(dir.path());
+        let db = temps_database::connect_pooled(&url)
+            .await
+            .expect("open embedded Turso db");
+
+        // Pre-create a legacy runtime_health_environments table missing
+        // required_healthy and eligible_since to simulate an existing v0.1 DB.
+        db.execute(Statement::from_string(
+            DbBackend::Sqlite,
+            "CREATE TABLE runtime_health_environments (
+                environment_id INTEGER PRIMARY KEY,
+                revision_id TEXT,
+                state TEXT NOT NULL DEFAULT 'unknown',
+                reason TEXT NOT NULL DEFAULT 'not_checked',
+                valid_until TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                accounted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                enabled INTEGER NOT NULL DEFAULT 1,
+                paused INTEGER NOT NULL DEFAULT 0,
+                accounted_excluded INTEGER NOT NULL DEFAULT 0,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )"
+            .to_string(),
+        ))
+        .await
+        .expect("create legacy runtime_health_environments");
+
+        Migrator::up(&db, None)
+            .await
+            .expect("migrations must upgrade legacy table");
+        Migrator::up(&db, None)
+            .await
+            .expect("migrations must remain idempotent");
+
+        db.execute(Statement::from_sql_and_values(
+            DbBackend::Sqlite,
+            "INSERT INTO runtime_health_environments (environment_id, required_healthy, eligible_since) \
+             VALUES (42, 1, '2026-12-04T00:00:00Z')",
+            [],
+        ))
+        .await
+        .expect("upgraded table must accept required_healthy and eligible_since");
+
+        temps_database::shutdown_database(&db)
+            .await
+            .expect("graceful shutdown");
     }
 }

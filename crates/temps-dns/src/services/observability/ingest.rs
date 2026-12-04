@@ -538,12 +538,13 @@ impl DnsObservabilityService {
     /// Delete query-log rows past the retention, then the oldest past the
     /// row cap. Returns how many went.
     pub async fn prune_query_log(&self) -> Result<u64, DnsObservabilityError> {
+        let cutoff = Utc::now() - chrono::Duration::hours(super::DNS_QUERY_LOG_RETENTION_HOURS);
         let aged = self
             .db
             .execute(Statement::from_sql_and_values(
                 DatabaseBackend::Postgres,
-                "DELETE FROM dns_query_log WHERE observed_at < now() - make_interval(hours => $1)",
-                [Value::from(super::DNS_QUERY_LOG_RETENTION_HOURS as i32)],
+                "DELETE FROM dns_query_log WHERE observed_at < $1",
+                [Value::from(cutoff)],
             ))
             .await
             .map_err(DnsObservabilityError::db("pruning aged DNS query log rows"))?

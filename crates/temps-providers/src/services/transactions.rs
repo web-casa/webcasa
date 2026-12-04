@@ -65,34 +65,41 @@ pub(super) const SERVICE_LOCK_TIMEOUT: std::time::Duration = std::time::Duration
 
 /// Open a transaction whose lock waits are capped at `timeout`.
 ///
-/// `SET LOCAL` scopes the cap to this transaction, so it cannot leak onto
-/// the pooled connection's next user.
-pub(super) async fn begin_bounded_transaction(
+/// Embedded Turso serializes write transactions in-process via its write lock,
+/// so bounding `db.begin()` with `tokio::time::timeout` provides the same
+/// bounded wait guarantee without PostgreSQL's `SET LOCAL lock_timeout`.
+#[doc(hidden)]
+pub async fn begin_bounded_transaction(
     db: &DatabaseConnection,
     service_id: i32,
     operation: &'static str,
     timeout: std::time::Duration,
 ) -> Result<sea_orm::DatabaseTransaction, ExternalServiceError> {
-    use sea_orm::ConnectionTrait;
-    let txn = db.begin().await?;
-    // The value is an integer we format ourselves; `SET` cannot bind a
-    // parameter.
-    let statement = format!(
-        "SET LOCAL lock_timeout = '{}ms'",
-        timeout.as_millis().max(1)
-    );
-    if let Err(error) = txn.execute_unprepared(&statement).await {
-        let error = lock_timeout_or_database_error(service_id, operation, timeout, error.into());
-        return Err(rollback_before_error(txn, error).await);
+    let wait_budget = timeout.max(std::time::Duration::from_millis(1));
+    match tokio::time::timeout(wait_budget, db.begin()).await {
+        Ok(Ok(txn)) => Ok(txn),
+        Ok(Err(error)) => Err(lock_timeout_or_database_error(
+            service_id,
+            operation,
+            timeout,
+            error.into(),
+        )),
+        Err(_) => Err(ExternalServiceError::LockTimeout {
+            service_id,
+            operation,
+            timeout_secs: timeout.as_secs().max(1),
+        }),
     }
-    Ok(txn)
 }
 
-/// Whether a database error message is Postgres's "lock_not_available"
-/// (SQLSTATE 55P03), which `lock_timeout` raises as "canceling statement
-/// due to lock timeout".
+/// Whether a database error message indicates a lock wait timeout (PostgreSQL
+/// SQLSTATE 55P03 or SQLite/Turso busy/locked error).
 pub(super) fn is_lock_timeout_message(message: &str) -> bool {
-    message.contains("55P03") || message.contains("due to lock timeout")
+    let lower = message.to_ascii_lowercase();
+    message.contains("55P03")
+        || lower.contains("due to lock timeout")
+        || lower.contains("database is locked")
+        || lower.contains("database is busy")
 }
 
 /// Turn a lock-wait failure into [`ExternalServiceError::LockTimeout`];

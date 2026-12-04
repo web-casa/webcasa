@@ -264,7 +264,7 @@ impl DnsObservabilityService {
             conditions.push("q.zone = ?", zone.as_str());
         }
         if let Some(name) = filter.name.as_deref().filter(|n| !n.trim().is_empty()) {
-            conditions.push("q.qname ILIKE ?", search_pattern(name, "name")?);
+            conditions.push("LOWER(q.qname) LIKE LOWER(?)", search_pattern(name, "name")?);
         }
         if let Some(project_id) = filter.project_id {
             conditions.push("q.project_id = ?", project_id);
@@ -276,7 +276,7 @@ impl DnsObservabilityService {
 
         let total = Total::find_by_statement(Statement::from_sql_and_values(
             DatabaseBackend::Postgres,
-            format!("SELECT COUNT(*)::int8 AS total FROM dns_query_log q {where_sql}"),
+            format!("SELECT COUNT(*) AS total FROM dns_query_log q {where_sql}"),
             conditions.values.clone(),
         ))
         .one(self.db.as_ref())
@@ -356,7 +356,7 @@ impl DnsObservabilityService {
         let where_sql = conditions.sql();
         let total = Total::find_by_statement(Statement::from_sql_and_values(
             DatabaseBackend::Postgres,
-            format!("SELECT COUNT(*)::int8 AS total FROM service_endpoints se {where_sql}"),
+            format!("SELECT COUNT(*) AS total FROM service_endpoints se {where_sql}"),
             conditions.values.clone(),
         ))
         .one(self.db.as_ref())
@@ -496,7 +496,7 @@ impl DnsObservabilityService {
     ) -> Result<Vec<(i32, i64)>, DnsObservabilityError> {
         let rows = NodeTotal::find_by_statement(Statement::from_sql_and_values(
             DatabaseBackend::Postgres,
-            "SELECT node_id, COUNT(*)::int8 AS total FROM dns_query_log \
+            "SELECT node_id, COUNT(*) AS total FROM dns_query_log \
              WHERE zone = 'internal' AND observed_at >= $1 GROUP BY node_id",
             [Value::from(since)],
         ))
@@ -516,7 +516,7 @@ impl DnsObservabilityService {
     ) -> Result<Vec<FailureCount>, DnsObservabilityError> {
         FailureCount::find_by_statement(Statement::from_sql_and_values(
             DatabaseBackend::Postgres,
-            "SELECT node_id, qname, outcome, COUNT(*)::int8 AS count FROM dns_query_log \
+            "SELECT node_id, qname, outcome, COUNT(*) AS count FROM dns_query_log \
              WHERE zone = 'internal' AND outcome IN ('servfail', 'nxdomain') \
                AND observed_at >= $1 \
              GROUP BY node_id, qname, outcome \

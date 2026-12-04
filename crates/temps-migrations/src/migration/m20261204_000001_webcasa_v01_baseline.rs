@@ -583,8 +583,10 @@ impl MigrationTrait for Migration {
                 reason TEXT NOT NULL DEFAULT 'not_checked',
                 valid_until TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 accounted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                eligible_since TEXT,
                 enabled INTEGER NOT NULL DEFAULT 1,
                 paused INTEGER NOT NULL DEFAULT 0,
+                required_healthy INTEGER,
                 accounted_excluded INTEGER NOT NULL DEFAULT 0,
                 updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             )"#,
@@ -621,12 +623,18 @@ impl MigrationTrait for Migration {
                 current INTEGER NOT NULL DEFAULT 0,
                 updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             )"#,
+            r#"CREATE TABLE IF NOT EXISTS dns_generation (
+                id INTEGER PRIMARY KEY,
+                current INTEGER NOT NULL DEFAULT 0,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )"#,
             r#"CREATE TABLE IF NOT EXISTS node_route_state (
                 node_id INTEGER PRIMARY KEY,
                 applied_generation INTEGER NOT NULL DEFAULT 0,
                 updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             )"#,
             r#"INSERT INTO route_generation (id, current, updated_at) VALUES (1, 0, CURRENT_TIMESTAMP) ON CONFLICT (id) DO NOTHING"#,
+            r#"INSERT INTO dns_generation (id, current, updated_at) VALUES (1, 0, CURRENT_TIMESTAMP) ON CONFLICT (id) DO NOTHING"#,
             // Required unique indexes for ON CONFLICT targets and referential integrity
             r#"CREATE UNIQUE INDEX IF NOT EXISTS uq_users_email ON users (email)"#,
             r#"CREATE UNIQUE INDEX IF NOT EXISTS uq_projects_slug ON projects (slug)"#,
@@ -641,6 +649,8 @@ impl MigrationTrait for Migration {
             r#"CREATE UNIQUE INDEX IF NOT EXISTS uq_dns_managed_record_states_key ON dns_managed_record_states (provider_id, zone, name, record_type, controller)"#,
             r#"CREATE UNIQUE INDEX IF NOT EXISTS uq_mesh_links_pair ON mesh_links (key_a, key_b)"#,
             r#"CREATE UNIQUE INDEX IF NOT EXISTS uq_deployment_jobs_dep_job ON deployment_jobs (deployment_id, job_id)"#,
+            r#"CREATE UNIQUE INDEX IF NOT EXISTS uq_identical_builds_dep_job ON identical_builds (deployment_id, job_id)"#,
+            r#"CREATE UNIQUE INDEX IF NOT EXISTS uq_identical_builds_active_queue_key ON identical_builds (queue_key) WHERE state = 'building'"#,
             r#"CREATE UNIQUE INDEX IF NOT EXISTS uq_shield_observed_kind_subject ON shield_observed (kind, subject)"#,
             r#"CREATE UNIQUE INDEX IF NOT EXISTS uq_shield_sources_name ON shield_sources (name)"#,
             r#"CREATE UNIQUE INDEX IF NOT EXISTS uq_user_mfa_guards_user_id ON user_mfa_guards (user_id)"#,

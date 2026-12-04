@@ -17,8 +17,8 @@ use bollard::models::HealthConfig;
 use bollard::query_parameters::InspectContainerOptions;
 use chrono::Utc;
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, Condition, ConnectionTrait, EntityTrait, QueryFilter,
-    QuerySelect, Set, TransactionTrait,
+    ActiveModelTrait, ColumnTrait, Condition, EntityTrait, QueryFilter, QuerySelect, Set,
+    TransactionTrait,
 };
 use serde::Serialize;
 use temps_entities::external_service_workload_mode::ServiceWorkloadMode;
@@ -686,17 +686,18 @@ impl ExternalServiceManager {
             }
             other => other,
         };
-        let txn = self.db.begin().await?;
-        // An integer we format ourselves; `SET` cannot bind a parameter.
-        let bound = format!(
-            "SET LOCAL lock_timeout = '{}ms'",
-            timeout.as_millis().max(1)
-        );
-        let locked = match txn.execute_unprepared(&bound).await {
-            Ok(_) => lock_healthcheck_settings(&txn).await,
-            Err(error) => Err(error),
+        let wait_budget = timeout.max(Duration::from_millis(1));
+        let txn = match tokio::time::timeout(wait_budget, self.db.begin()).await {
+            Ok(Ok(txn)) => txn,
+            Ok(Err(error)) => return Err(busy(error.into())),
+            Err(_) => {
+                return Err(ExternalServiceError::HealthcheckSettingsBusy {
+                    operation,
+                    timeout_secs: timeout.as_secs().max(1),
+                });
+            }
         };
-        match locked {
+        match lock_healthcheck_settings(&txn).await {
             Ok(()) => Ok(txn),
             Err(error) => Err(rollback_before_error(txn, busy(error.into())).await),
         }

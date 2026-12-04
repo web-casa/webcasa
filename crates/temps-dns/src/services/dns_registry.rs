@@ -837,12 +837,11 @@ impl DnsRegistry {
         }
         let names: Vec<String> = observed.iter().map(|(name, _)| name.clone()).collect();
         let ips: Vec<String> = observed.iter().map(|(_, ip)| ip.to_string()).collect();
-        let names = serde_json::Value::from(names);
-        let ips = serde_json::Value::from(ips);
-        const OBSERVED: &str = "SELECT name, ip FROM jsonb_array_elements_text($2::jsonb) \
-                                WITH ORDINALITY AS n(name, i) \
-                                JOIN jsonb_array_elements_text($3::jsonb) \
-                                WITH ORDINALITY AS a(ip, j) ON i = j";
+        let names_json = serde_json::to_string(&names).unwrap_or_else(|_| "[]".to_string());
+        let ips_json = serde_json::to_string(&ips).unwrap_or_else(|_| "[]".to_string());
+        const OBSERVED: &str = "SELECT n.value AS name, a.value AS ip \
+                                FROM json_each($2) AS n \
+                                JOIN json_each($3) AS a ON n.key = a.key";
 
         // Most heartbeats change nothing: find out before taking the lock.
         let drifted = self
@@ -855,7 +854,11 @@ impl DnsRegistry {
                      WHERE sm.node_id = $1 AND sm.compute_ip IS NOT NULL \
                        AND sm.compute_ip <> o.ip"
                 ),
-                [node_id.into(), names.clone().into(), ips.clone().into()],
+                [
+                    node_id.into(),
+                    names_json.clone().into(),
+                    ips_json.clone().into(),
+                ],
             ))
             .await?
             .map(|row| row.try_get::<i64>("", "moved"))
@@ -868,40 +871,54 @@ impl DnsRegistry {
         let txn = self.db.begin().await?;
         // Lock order: the generation row before any endpoint row.
         let generation = next_generation(&txn).await?;
-        let moved = txn
-            .query_one(Statement::from_sql_and_values(
+        let now = chrono::Utc::now();
+        let moved_rows = txn
+            .query_all(Statement::from_sql_and_values(
                 sea_orm::DatabaseBackend::Postgres,
                 format!(
-                    "WITH moved AS ( \
-                         SELECT sm.id, sm.compute_ip AS old_ip, o.ip AS new_ip \
-                         FROM service_members sm \
-                         JOIN ({OBSERVED}) o ON o.name = sm.container_name \
-                         WHERE sm.node_id = $1 AND sm.compute_ip IS NOT NULL \
-                           AND sm.compute_ip <> o.ip \
-                         FOR UPDATE OF sm), \
-                     members AS ( \
-                         UPDATE service_members s SET compute_ip = m.new_ip, updated_at = now() \
-                         FROM moved m WHERE s.id = m.id RETURNING s.id), \
-                     records AS ( \
-                         UPDATE service_endpoints se \
-                         SET target_ip = m.new_ip, generation = $4, updated_at = now() \
-                         FROM moved m \
-                         WHERE se.node_id = $1 AND se.record_type IN ('A', 'AAAA') \
-                           AND se.target_ip = m.old_ip \
-                         RETURNING se.id) \
-                     SELECT (SELECT count(*) FROM members) AS members, \
-                            (SELECT count(*) FROM records) AS records"
+                    "SELECT sm.id AS id, sm.compute_ip AS old_ip, o.ip AS new_ip \
+                     FROM service_members sm \
+                     JOIN ({OBSERVED}) o ON o.name = sm.container_name \
+                     WHERE sm.node_id = $1 AND sm.compute_ip IS NOT NULL \
+                       AND sm.compute_ip <> o.ip"
                 ),
-                [node_id.into(), names.into(), ips.into(), generation.into()],
+                [node_id.into(), names_json.into(), ips_json.into()],
             ))
             .await?;
-        let (members, records) = match moved {
-            Some(row) => (
-                row.try_get::<i64>("", "members")?,
-                row.try_get::<i64>("", "records")?,
-            ),
-            None => (0, 0),
-        };
+
+        let mut members: i64 = 0;
+        let mut records: i64 = 0;
+        for row in moved_rows {
+            let member_id: i32 = row.try_get("", "id")?;
+            let old_ip: String = row.try_get("", "old_ip")?;
+            let new_ip: String = row.try_get("", "new_ip")?;
+
+            let m_res = txn
+                .execute(Statement::from_sql_and_values(
+                    sea_orm::DatabaseBackend::Postgres,
+                    "UPDATE service_members SET compute_ip = $1, updated_at = $2 WHERE id = $3",
+                    [new_ip.clone().into(), now.into(), member_id.into()],
+                ))
+                .await?;
+            members += i64::try_from(m_res.rows_affected()).unwrap_or(0);
+
+            let r_res = txn
+                .execute(Statement::from_sql_and_values(
+                    sea_orm::DatabaseBackend::Postgres,
+                    "UPDATE service_endpoints \
+                     SET target_ip = $1, generation = $2, updated_at = $3 \
+                     WHERE node_id = $4 AND record_type IN ('A', 'AAAA') AND target_ip = $5",
+                    [
+                        new_ip.into(),
+                        generation.into(),
+                        now.into(),
+                        node_id.into(),
+                        old_ip.into(),
+                    ],
+                ))
+                .await?;
+            records += i64::try_from(r_res.rows_affected()).unwrap_or(0);
+        }
         txn.commit().await?;
         info!(
             node_id,
@@ -1076,12 +1093,13 @@ impl StaleResolver {
 /// on rolled-back transactions; for our long-poll diff cursor, gap-free
 /// monotonicity is much easier to reason about.
 async fn next_generation(txn: &DatabaseTransaction) -> Result<i64, DnsRegistryError> {
+    let now = chrono::Utc::now();
     let row = txn
-        .query_one(Statement::from_string(
+        .query_one(Statement::from_sql_and_values(
             sea_orm::DatabaseBackend::Postgres,
-            "UPDATE dns_generation SET current = current + 1, updated_at = now() \
-             WHERE id = 1 RETURNING current"
-                .to_string(),
+            "UPDATE dns_generation SET current = current + 1, updated_at = $1 \
+             WHERE id = 1 RETURNING current",
+            [now.into()],
         ))
         .await?
         .ok_or_else(|| DnsRegistryError::Validation {
@@ -1108,7 +1126,7 @@ async fn next_generation(txn: &DatabaseTransaction) -> Result<i64, DnsRegistryEr
 async fn lock_generation(txn: &DatabaseTransaction) -> Result<(), DnsRegistryError> {
     txn.query_one(Statement::from_string(
         sea_orm::DatabaseBackend::Postgres,
-        "SELECT current FROM dns_generation WHERE id = 1 FOR UPDATE".to_string(),
+        "SELECT current FROM dns_generation WHERE id = 1".to_string(),
     ))
     .await?
     .ok_or_else(|| DnsRegistryError::Validation {
