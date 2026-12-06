@@ -27,11 +27,12 @@ export function McpServerPage() {
         description={
           <>
             Lets AI clients (Claude Code, Claude Desktop, Codex, Cursor, VS
-            Code, Windsurf, Zed) connect to this Temps instance over the Model
-            Context Protocol — e.g. ask &quot;list my Temps services&quot; or
+            Code, Windsurf, Zed) connect to this Web.Casa instance over the
+            Model Context Protocol — e.g. ask &quot;list my Web.Casa
+            services&quot;, &quot;diagnose the latest deployment&quot;, or
             &quot;deploy the latest commit&quot; and have the assistant call
             real tools against this instance. Every write action still requires
-            a separate confirmation before it executes.
+            a separate confirmation or human approval before it executes.
           </>
         }
       />

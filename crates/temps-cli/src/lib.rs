@@ -30,15 +30,14 @@ use tracing_subscriber::{layer::SubscriberExt, Layer};
 
 #[derive(Parser)]
 #[command(
+    name = "webcasa",
     author,
     version = env!("TEMPS_VERSION"),
-    about = "Temps: a self-hosted platform for deploying and operating web applications",
-    long_about = "Temps: a self-hosted platform for deploying and operating web applications.\n\n\
-                  This binary runs the Temps server (`temps serve`), sets up a new installation \
-                  (`temps setup`), and administers it: migrations, backups, domains, API keys, \
-                  worker nodes and upgrades.\n\n\
-                  To manage projects and deployments from your workstation, use the `temps` CLI \
-                  published on npm (`npx @temps-sdk/cli`)."
+    about = "Web.Casa: a single-binary, embedded-Turso, AI-native PaaS for deploying and operating web applications",
+    long_about = "Web.Casa: a single-binary, embedded-Turso, AI-native PaaS for deploying and operating web applications.\n\n\
+                  This binary runs the Web.Casa control plane and integrated Pingora reverse proxy (`webcasa serve`), \
+                  sets up a new installation (`webcasa setup`), and administers migrations, backups, domains, API keys, \
+                  SSH servers, MCP tools, worker nodes, and upgrades."
 )]
 pub struct Cli {
     /// Log level (trace, debug, info, warn, error)
@@ -117,6 +116,7 @@ fn default_log_filter(extra: &str, level: &str) -> String {
     format!(
         "{extra}\
          temps={level},\
+         webcasa={level},\
          pingora=warn,\
          sqlx=warn,\
          sqlx::postgres::notice=error,\
@@ -1005,6 +1005,8 @@ mod default_log_filter_tests {
             tracing::info!(target: "temps_flags", "missing from the old list");
             tracing::info!(target: "temps_sentry_ingester", "a plugin crate built elsewhere");
             tracing::info!(target: "temps_proxy::proxy::acme", "a module path");
+            tracing::info!(target: "webcasa_ssh::service", "webcasa ssh crate");
+            tracing::info!(target: "webcasa_mcp::memory", "webcasa mcp crate");
             tracing::debug!(target: "temps_cli", "below the level");
         });
         assert_eq!(
@@ -1014,6 +1016,8 @@ mod default_log_filter_tests {
                 "temps_flags",
                 "temps_sentry_ingester",
                 "temps_proxy::proxy::acme",
+                "webcasa_ssh::service",
+                "webcasa_mcp::memory",
             ]
         );
     }

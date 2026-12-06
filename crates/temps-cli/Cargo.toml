@@ -5,14 +5,14 @@
 name = "temps-cli"
 version.workspace = true
 edition.workspace = true
-description = "The temps binary: command dispatch for serve, proxy, agent, join, migrate, backup and admin commands, also usable as a library"
+description = "The webcasa binary: single-binary control plane and CLI dispatch for serve, proxy, agent, join, migrate, backup and admin commands, also usable as a library"
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
 
 [[bin]]
-name = "temps"
+name = "webcasa"
 path = "src/main.rs"
 
 # Expose a library target so out-of-tree binaries (e.g. the EE-bundled

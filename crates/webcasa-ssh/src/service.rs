@@ -1443,7 +1443,7 @@ mod tests {
         let created = svc
             .create_server(CreateSshServerInput {
                 name: "edge-01".to_string(),
-                host: "192.168.50.10".to_string(),
+                host: "10.0.1.10".to_string(),
                 port: Some(22),
                 username: "ops".to_string(),
                 auth_type: SshAuthType::Password,
@@ -1524,7 +1524,7 @@ mod tests {
                 created.id,
                 UpdateSshServerInput {
                     name: None,
-                    host: Some("192.168.50.11".to_string()),
+                    host: Some("10.0.1.11".to_string()),
                     port: None,
                     username: None,
                     auth_type: None,

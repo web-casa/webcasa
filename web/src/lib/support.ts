@@ -6,7 +6,7 @@ import { BookOpen, type LucideIcon } from 'lucide-react'
 export const DISCORD_INVITE_URL = 'https://discord.com/invite/ZunrteG6JX'
 
 /** One page listing what a self-hosted install supports; `install.sh` prints it too. */
-export const CAPABILITIES_DOCS_URL = 'https://temps.sh/docs/capabilities'
+export const CAPABILITIES_DOCS_URL = 'https://web.casa/docs/capabilities'
 
 export interface SidebarHelpLink {
   id: string

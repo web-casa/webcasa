@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[Unit]
+Description=Web.Casa 2.0 Control Plane (Embedded Turso + Pingora Proxy)
+After=network-online.target docker.service
+Wants=network-online.target docker.service
+
+[Service]
+Type=simple
+Environment=TEMPS_DATA_DIR=/var/lib/webcasa
+EnvironmentFile=-/etc/webcasa/webcasa.env
+ExecStart=/usr/local/bin/webcasa serve --console-address 0.0.0.0:3000 --address 0.0.0.0:8080 --data-dir /var/lib/webcasa
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=30
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

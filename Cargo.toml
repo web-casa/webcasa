@@ -492,6 +492,7 @@ zeroize = "1"
 [profile.release]
 codegen-units = 1
 opt-level = 3
+strip = "symbols"
 
 # Fast non-debug build for local "just run it" workflows. Inherits release
 # semantics but parallelizes codegen, drops debug info, and strips symbols

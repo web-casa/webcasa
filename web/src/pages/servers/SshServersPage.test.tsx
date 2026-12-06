@@ -81,7 +81,7 @@ describe('SshServersPage', () => {
             {
               id: 7,
               name: 'edge-xss-test',
-              host: '192.168.50.10',
+              host: '10.0.1.10',
               port: 22,
               username: 'ops',
               auth_type: 'private_key',

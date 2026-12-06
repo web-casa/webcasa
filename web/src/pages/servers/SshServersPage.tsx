@@ -687,7 +687,7 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                 <Label htmlFor="ssh-host">Host or IP</Label>
                 <Input
                   id="ssh-host"
-                  placeholder="192.168.50.10"
+                  placeholder="10.0.1.10"
                   value={host}
                   onChange={(e) => {
                     setHost(e.target.value)

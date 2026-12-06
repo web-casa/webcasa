@@ -818,7 +818,7 @@ mod tests {
             .service
             .create_server(CreateSshServerInput {
                 name: "prod-ssh-1".to_string(),
-                host: "192.168.50.25".to_string(),
+                host: "10.0.1.25".to_string(),
                 port: Some(22),
                 username: "ops".to_string(),
                 auth_type: SshAuthType::Password,
@@ -913,7 +913,7 @@ mod tests {
             .method("POST")
             .uri("/ssh-servers/probe-host-key")
             .header("content-type", "application/json")
-            .body(Body::from(r#"{"host":"192.168.50.10"}"#))
+            .body(Body::from(r#"{"host":"10.0.1.10"}"#))
             .expect("req");
         user_req
             .extensions_mut()

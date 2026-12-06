@@ -660,10 +660,10 @@ mod tests {
 
     #[tokio::test]
     async fn resolve_allows_private_lan_ip() {
-        let addr = resolve_ssh_target("192.168.50.10", 2222)
+        let addr = resolve_ssh_target("10.0.1.10", 2222)
             .await
             .expect("LAN IP must be allowed");
-        assert_eq!(addr.to_string(), "192.168.50.10:2222");
+        assert_eq!(addr.to_string(), "10.0.1.10:2222");
     }
 
     #[test]
