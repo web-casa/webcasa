@@ -7,7 +7,15 @@
 # the runtime image needs zero external PostgreSQL/ClickHouse/TimescaleDB
 # dependencies and ships only the stripped single binary + CA certificates.
 #
-# Usage: docker build -t webcasa:v2 .
+# Usage:
+#   docker build -t webcasa:v2 .
+#   # Control-plane mode (default, no Docker socket required):
+#   docker run -p 3000:3000 -p 8080:8080 -v webcasa_data:/app/data webcasa:v2
+#   # Full local-workloads mode (mount Docker socket with matching socket GID):
+#   docker run -p 3000:3000 -p 8080:8080 -v webcasa_data:/app/data \
+#     -v /var/run/docker.sock:/var/run/docker.sock \
+#     --group-add "$(stat -c '%g' /var/run/docker.sock)" \
+#     webcasa:v2 serve --profile full --console-address 0.0.0.0:3000 --address 0.0.0.0:8080 --data-dir /app/data
 
 ARG WEBCASA_ARTIFACTS=artifacts-source
 
@@ -31,18 +39,19 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     zlib1g-dev && \
     rm -rf /var/lib/apt/lists/*
 
-# Install a pinned Bun archive with SHA-256 verification.
+# Install a pinned Bun archive and verify its official SHA-256 checksum before extraction.
 ARG BUN_VERSION=1.3.14
-ARG BUN_LINUX_X64_SHA256=14bd9aedeebf1dba67e8def9531c89bc989ecfdf1de42e5bfcaf1b8cd9294719
-ARG BUN_LINUX_AARCH64_SHA256=b98e0ad3625c5c00d1d5b5ff55605c7adddbfae151861e68ade57b2d3b8703bb
+ARG BUN_LINUX_X64_SHA256=951ee2aee855f08595aeec6225226a298d3fea83a3dcd6465c09cbccdf7e848f
+ARG BUN_LINUX_AARCH64_SHA256=a27ffb63a8310375836e0d6f668ae17fa8d8d18b88c37c821c65331973a19a3b
 ARG TARGETARCH
 RUN set -eux; \
     case "${TARGETARCH:-amd64}" in \
-      amd64) bun_arch="x64"; bun_zip="bun-linux-x64.zip" ;; \
-      arm64) bun_arch="aarch64"; bun_zip="bun-linux-aarch64.zip" ;; \
+      amd64) bun_arch="x64"; bun_zip="bun-linux-x64.zip"; bun_sha256="${BUN_LINUX_X64_SHA256}" ;; \
+      arm64) bun_arch="aarch64"; bun_zip="bun-linux-aarch64.zip"; bun_sha256="${BUN_LINUX_AARCH64_SHA256}" ;; \
       *) echo "Unsupported Bun architecture: ${TARGETARCH:-unknown}" >&2; exit 1 ;; \
     esac; \
     curl -fsSLo "/tmp/${bun_zip}" "https://github.com/oven-sh/bun/releases/download/bun-v${BUN_VERSION}/${bun_zip}"; \
+    echo "${bun_sha256}  /tmp/${bun_zip}" | sha256sum -c -; \
     unzip -q "/tmp/${bun_zip}" -d /opt; \
     ln -s "/opt/bun-linux-${bun_arch}/bun" /usr/local/bin/bun; \
     rm "/tmp/${bun_zip}"; \
@@ -115,4 +124,7 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD wget --no-verbose --tries=1 --spider http://127.0.0.1:3000/health || exit 1
 
 ENTRYPOINT ["/usr/local/bin/webcasa"]
-CMD ["serve", "--console-address", "0.0.0.0:3000", "--address", "0.0.0.0:8080", "--data-dir", "/app/data"]
+# Defaults to `control-plane` so the container starts cleanly as non-root UID 1000
+# without requiring a mounted Docker socket; override CMD with `--profile full`
+# and `--group-add <docker_gid>` when running local Docker workloads inside a container.
+CMD ["serve", "--profile", "control-plane", "--console-address", "0.0.0.0:3000", "--address", "0.0.0.0:8080", "--data-dir", "/app/data"]

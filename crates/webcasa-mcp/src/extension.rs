@@ -28,15 +28,21 @@ use temps_mcp_server::McpToolExtension;
 use webcasa_ssh::client::RemoteDockerAction;
 use webcasa_ssh::service::SshServerService;
 
-use crate::error::OpsMemoryError;
+use crate::advisor::{
+    DeployPlanInput, DiagnoseProjectInput, OpsAdvisorService, VerifyProductionInput,
+};
+use crate::error::{OpsAdvisorError, OpsMemoryError};
 use crate::memory::{OpsMemoryService, RecordMemoryInput};
-use crate::scope::{authorize_record_memory, resolve_read_scope};
+use crate::scope::{authorize_project_read, authorize_record_memory, resolve_read_scope};
 
 pub const TOOL_SSH_LIST_SERVERS: &str = "webcasa_ssh_list_servers";
 pub const TOOL_SSH_INSPECT_SERVER: &str = "webcasa_ssh_inspect_server";
 pub const TOOL_MEMORY_SEARCH: &str = "webcasa_memory_search";
 pub const TOOL_MEMORY_RECORD: &str = "webcasa_memory_record";
 pub const TOOL_SSH_REQUEST_ACTION: &str = "webcasa_ssh_request_action";
+pub const TOOL_PROJECT_DIAGNOSE: &str = "webcasa_project_diagnose";
+pub const TOOL_VERIFY_PRODUCTION: &str = "webcasa_verify_production";
+pub const TOOL_DEPLOY_PLAN: &str = "webcasa_deploy_plan";
 
 #[derive(Debug, Serialize)]
 struct McpExtensionAuditEvent {
@@ -70,6 +76,7 @@ impl AuditOperation for McpExtensionAuditEvent {
 pub struct WebcasaMcpExtension {
     ssh_service: Arc<SshServerService>,
     memory_service: Arc<OpsMemoryService>,
+    advisor_service: Arc<OpsAdvisorService>,
     audit_service: Arc<dyn AuditLogger>,
     project_access_checker: Option<Arc<dyn ProjectAccessChecker>>,
 }
@@ -78,12 +85,14 @@ impl WebcasaMcpExtension {
     pub fn new(
         ssh_service: Arc<SshServerService>,
         memory_service: Arc<OpsMemoryService>,
+        advisor_service: Arc<OpsAdvisorService>,
         audit_service: Arc<dyn AuditLogger>,
         project_access_checker: Option<Arc<dyn ProjectAccessChecker>>,
     ) -> Self {
         Self {
             ssh_service,
             memory_service,
+            advisor_service,
             audit_service,
             project_access_checker,
         }
@@ -154,6 +163,58 @@ impl McpToolExtension for WebcasaMcpExtension {
                     "additionalProperties": false
                 }),
             },
+            McpTool {
+                name: TOOL_PROJECT_DIAGNOSE.to_string(),
+                description: "Aggregate a project's latest (or specified) deployment state, container health/OOM signals, bounded redacted job tail logs, and related AI Ops Memory incidents into a single root-cause diagnosis bundle. Requires projects:read and deployments:read."
+                    .to_string(),
+                input_schema: json!({
+                    "type": "object",
+                    "properties": {
+                        "project_id": { "type": "integer", "minimum": 1 },
+                        "environment_id": { "type": "integer", "minimum": 1 },
+                        "deployment_id": { "type": "integer", "minimum": 1 },
+                        "log_tail_lines": { "type": "integer", "minimum": 1, "maximum": 200, "default": 80 }
+                    },
+                    "required": ["project_id"],
+                    "additionalProperties": false
+                }),
+            },
+            McpTool {
+                name: TOOL_VERIFY_PRODUCTION.to_string(),
+                description: "Verify production readiness of a project environment: deployment state, active container health, routing configuration, recent job errors, and an SSRF-safe local HTTP probe (relative health_path only, no redirects, bounded body). Requires projects:read and deployments:read."
+                    .to_string(),
+                input_schema: json!({
+                    "type": "object",
+                    "properties": {
+                        "project_id": { "type": "integer", "minimum": 1 },
+                        "environment_id": { "type": "integer", "minimum": 1 },
+                        "health_path": { "type": "string", "default": "/" },
+                        "expected_status": { "type": "integer", "minimum": 100, "maximum": 599 },
+                        "timeout_secs": { "type": "integer", "minimum": 1, "maximum": 15, "default": 5 }
+                    },
+                    "required": ["project_id"],
+                    "additionalProperties": false
+                }),
+            },
+            McpTool {
+                name: TOOL_DEPLOY_PLAN.to_string(),
+                description: "Generate a read-only deployment and managed-service orchestration plan for a project (bound vs missing Postgres/MariaDB/MongoDB/Redis, env var key names only, never values, plus optional SSH server headroom assessment). Requires projects:read (and unscoped system:read if target_ssh_server_id is specified)."
+                    .to_string(),
+                input_schema: json!({
+                    "type": "object",
+                    "properties": {
+                        "project_id": { "type": "integer", "minimum": 1 },
+                        "environment_id": { "type": "integer", "minimum": 1 },
+                        "target_ssh_server_id": { "type": "integer", "minimum": 1 },
+                        "required_services": {
+                            "type": "array",
+                            "items": { "type": "string", "enum": ["postgres", "mariadb", "mysql", "mongodb", "redis"] }
+                        }
+                    },
+                    "required": ["project_id"],
+                    "additionalProperties": false
+                }),
+            },
         ];
 
         if write_enabled {
@@ -217,6 +278,9 @@ impl McpToolExtension for WebcasaMcpExtension {
             TOOL_SSH_LIST_SERVERS => self.call_ssh_list(args, auth).await,
             TOOL_SSH_INSPECT_SERVER => self.call_ssh_inspect(args, auth).await,
             TOOL_MEMORY_SEARCH => self.call_memory_search(args, auth).await,
+            TOOL_PROJECT_DIAGNOSE => self.call_project_diagnose(args, auth).await,
+            TOOL_VERIFY_PRODUCTION => self.call_verify_production(args, auth).await,
+            TOOL_DEPLOY_PLAN => self.call_deploy_plan(args, auth).await,
             TOOL_MEMORY_RECORD => {
                 if !write_enabled {
                     return Err(McpError::WriteNotEnabled);
@@ -486,6 +550,200 @@ impl WebcasaMcpExtension {
         }))?;
         Ok(McpToolResult::text(payload))
     }
+
+    async fn call_project_diagnose(
+        &self,
+        args: &serde_json::Value,
+        auth: &AuthContext,
+    ) -> Result<McpToolResult, McpError> {
+        let project_id = parse_required_positive_i32(args, "project_id", TOOL_PROJECT_DIAGNOSE)?;
+        let environment_id =
+            parse_optional_positive_i32(args, "environment_id", TOOL_PROJECT_DIAGNOSE)?;
+        let deployment_id =
+            parse_optional_positive_i32(args, "deployment_id", TOOL_PROJECT_DIAGNOSE)?;
+        let log_tail_lines = args
+            .get("log_tail_lines")
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|v| usize::try_from(v).ok());
+
+        let effective_env_id = authorize_project_read(
+            auth,
+            self.project_access_checker.as_ref(),
+            project_id,
+            environment_id,
+            true,
+        )
+        .await
+        .map_err(|e| map_memory_error(TOOL_PROJECT_DIAGNOSE, e))?;
+
+        let memory_scope = resolve_read_scope(
+            auth,
+            &self.memory_service,
+            self.project_access_checker.as_ref(),
+            Some(project_id),
+        )
+        .await
+        .map_err(|e| map_memory_error(TOOL_PROJECT_DIAGNOSE, e))?;
+
+        let report = self
+            .advisor_service
+            .diagnose_project(
+                DiagnoseProjectInput {
+                    project_id,
+                    environment_id: effective_env_id,
+                    deployment_id,
+                    log_tail_lines,
+                },
+                &memory_scope,
+            )
+            .await
+            .map_err(|e| map_advisor_error(TOOL_PROJECT_DIAGNOSE, e))?;
+
+        Ok(McpToolResult::text(serde_json::to_string_pretty(&report)?))
+    }
+
+    async fn call_verify_production(
+        &self,
+        args: &serde_json::Value,
+        auth: &AuthContext,
+    ) -> Result<McpToolResult, McpError> {
+        let project_id = parse_required_positive_i32(args, "project_id", TOOL_VERIFY_PRODUCTION)?;
+        let environment_id =
+            parse_optional_positive_i32(args, "environment_id", TOOL_VERIFY_PRODUCTION)?;
+        let health_path = args
+            .get("health_path")
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_string);
+        let expected_status = args
+            .get("expected_status")
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|v| u16::try_from(v).ok());
+        let timeout_secs = args.get("timeout_secs").and_then(serde_json::Value::as_u64);
+
+        let effective_env_id = authorize_project_read(
+            auth,
+            self.project_access_checker.as_ref(),
+            project_id,
+            environment_id,
+            true,
+        )
+        .await
+        .map_err(|e| map_memory_error(TOOL_VERIFY_PRODUCTION, e))?;
+
+        let report = self
+            .advisor_service
+            .verify_production(VerifyProductionInput {
+                project_id,
+                environment_id: effective_env_id,
+                health_path,
+                expected_status,
+                timeout_secs,
+            })
+            .await
+            .map_err(|e| map_advisor_error(TOOL_VERIFY_PRODUCTION, e))?;
+
+        Ok(McpToolResult::text(serde_json::to_string_pretty(&report)?))
+    }
+
+    async fn call_deploy_plan(
+        &self,
+        args: &serde_json::Value,
+        auth: &AuthContext,
+    ) -> Result<McpToolResult, McpError> {
+        let project_id = parse_required_positive_i32(args, "project_id", TOOL_DEPLOY_PLAN)?;
+        let environment_id =
+            parse_optional_positive_i32(args, "environment_id", TOOL_DEPLOY_PLAN)?;
+        let target_ssh_server_id =
+            parse_optional_positive_i32(args, "target_ssh_server_id", TOOL_DEPLOY_PLAN)?;
+
+        let effective_env_id = authorize_project_read(
+            auth,
+            self.project_access_checker.as_ref(),
+            project_id,
+            environment_id,
+            false,
+        )
+        .await
+        .map_err(|e| map_memory_error(TOOL_DEPLOY_PLAN, e))?;
+
+        let confined_environment_id = auth
+            .api_key_scope()
+            .and_then(|scope| scope.environment_id);
+
+        if target_ssh_server_id.is_some()
+            && (auth.is_deployment_token()
+                || auth.project_id().is_some()
+                || !auth.has_permission(&Permission::SystemRead))
+        {
+            return Err(McpError::PermissionDenied {
+                tool: TOOL_DEPLOY_PLAN.to_string(),
+                reason: "Inspecting target_ssh_server_id requires unscoped system:read permission"
+                    .to_string(),
+            });
+        }
+
+        let required_services: Vec<String> = args
+            .get("required_services")
+            .and_then(serde_json::Value::as_array)
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(serde_json::Value::as_str)
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        let report = self
+            .advisor_service
+            .plan_deployment(DeployPlanInput {
+                project_id,
+                environment_id: effective_env_id,
+                confined_environment_id,
+                target_ssh_server_id,
+                required_services,
+            })
+            .await
+            .map_err(|e| map_advisor_error(TOOL_DEPLOY_PLAN, e))?;
+
+        Ok(McpToolResult::text(serde_json::to_string_pretty(&report)?))
+    }
+}
+
+fn parse_required_positive_i32(
+    args: &serde_json::Value,
+    field: &str,
+    tool: &str,
+) -> Result<i32, McpError> {
+    args.get(field)
+        .and_then(serde_json::Value::as_i64)
+        .and_then(|v| i32::try_from(v).ok())
+        .filter(|&v| v > 0)
+        .ok_or_else(|| McpError::InvalidArgument {
+            arg: field.to_string(),
+            reason: format!("'{tool}' requires {field} to be a positive integer"),
+        })
+}
+
+fn parse_optional_positive_i32(
+    args: &serde_json::Value,
+    field: &str,
+    tool: &str,
+) -> Result<Option<i32>, McpError> {
+    let Some(val) = args.get(field) else {
+        return Ok(None);
+    };
+    if val.is_null() {
+        return Ok(None);
+    }
+    let id = val
+        .as_i64()
+        .and_then(|v| i32::try_from(v).ok())
+        .filter(|&v| v > 0)
+        .ok_or_else(|| McpError::InvalidArgument {
+            arg: field.to_string(),
+            reason: format!("'{tool}' requires {field} to be a positive integer"),
+        })?;
+    Ok(Some(id))
 }
 
 fn parse_optional_project_id(
@@ -580,6 +838,23 @@ fn map_memory_error(tool: &str, err: OpsMemoryError) -> McpError {
             reason,
         },
         OpsMemoryError::Validation { field, reason } => McpError::InvalidArgument {
+            arg: field.to_string(),
+            reason,
+        },
+        other => McpError::ExtensionFailure {
+            tool: tool.to_string(),
+            reason: other.to_string(),
+        },
+    }
+}
+
+fn map_advisor_error(tool: &str, err: OpsAdvisorError) -> McpError {
+    match err {
+        OpsAdvisorError::Forbidden { reason, .. } => McpError::PermissionDenied {
+            tool: tool.to_string(),
+            reason,
+        },
+        OpsAdvisorError::Validation { field, reason } => McpError::InvalidArgument {
             arg: field.to_string(),
             reason,
         },

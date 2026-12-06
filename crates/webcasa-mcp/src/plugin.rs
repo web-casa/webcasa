@@ -13,15 +13,18 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use sea_orm::DatabaseConnection;
+use temps_config::ConfigService;
 use temps_core::plugin::{
     PluginContext, PluginError, PluginRoutes, ServiceRegistrationContext, TempsPlugin,
 };
 use temps_core::{AuditLogger, EncryptionService, ProjectAccessChecker};
+use temps_deployment_logs::LogService;
 use temps_mcp_server::McpHandlerState;
 use utoipa::openapi::OpenApi;
 use utoipa::OpenApi as OpenApiTrait;
 use webcasa_ssh::service::SshServerService;
 
+use crate::advisor::OpsAdvisorService;
 use crate::extension::WebcasaMcpExtension;
 use crate::handlers::{configure_routes, OpsMemoryApiDoc, OpsMemoryAppState};
 use crate::memory::OpsMemoryService;
@@ -64,15 +67,30 @@ impl TempsPlugin for WebcasaMcpPlugin {
         context: &'a PluginContext,
     ) -> Pin<Box<dyn Future<Output = Result<(), PluginError>> + Send + 'a>> {
         Box::pin(async move {
+            let db = context.require_service::<DatabaseConnection>();
+            let encryption = context.require_service::<EncryptionService>();
+            let log_service = context.require_service::<LogService>();
             let mcp_state = context.require_service::<McpHandlerState>();
             let ssh_service = context.require_service::<SshServerService>();
             let memory_service = context.require_service::<OpsMemoryService>();
             let audit_service = context.require_service::<dyn AuditLogger>();
             let project_access_checker = context.get_service::<dyn ProjectAccessChecker>();
+            let config_service = context.require_service::<ConfigService>();
+            let local_proxy_addr = config_service.get_server_config().address.clone();
+
+            let advisor_service = Arc::new(OpsAdvisorService::new(
+                db,
+                encryption,
+                log_service,
+                memory_service.clone(),
+                ssh_service.clone(),
+                local_proxy_addr,
+            ));
 
             let extension = Arc::new(WebcasaMcpExtension::new(
                 ssh_service,
                 memory_service,
+                advisor_service,
                 audit_service,
                 project_access_checker,
             ));
@@ -84,7 +102,7 @@ impl TempsPlugin for WebcasaMcpPlugin {
                 ))
             })?;
 
-            tracing::info!("webcasa-mcp: registered 5 MCP extension tools onto McpHandlerState");
+            tracing::info!("webcasa-mcp: registered 8 MCP extension tools onto McpHandlerState");
             Ok(())
         })
     }

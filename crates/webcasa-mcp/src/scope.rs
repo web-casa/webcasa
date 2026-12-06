@@ -275,3 +275,90 @@ pub async fn resolve_delete_scope(
 
     Ok(MemoryAccessScope::ProjectsOnly(allowed_pids))
 }
+
+/// Authorize read-only project-scoped MCP ops tools (`diagnose`, `verify_production`, `deploy_plan`).
+///
+/// Enforces:
+/// - positive `project_id`
+/// - credential project AND environment confinement (`ApiKeyScope`)
+/// - `ProjectsRead` (and `DeploymentsRead` when `require_deployments_read == true`)
+/// - **fail-closed** `ProjectAccessChecker` for non-instance-admins (if the checker is absent,
+///   non-admin access is denied rather than skipped)
+///
+/// Returns the effective `environment_id` filter (combining any caller request with an
+/// environment-scoped credential's confinement).
+pub async fn authorize_project_read(
+    auth: &AuthContext,
+    project_access_checker: Option<&Arc<dyn ProjectAccessChecker>>,
+    project_id: i32,
+    requested_environment_id: Option<i32>,
+    require_deployments_read: bool,
+) -> Result<Option<i32>, OpsMemoryError> {
+    if project_id <= 0 {
+        return Err(OpsMemoryError::Validation {
+            field: "project_id",
+            reason: "project_id must be a positive integer".to_string(),
+        });
+    }
+    if !auth.is_scoped_to_project(project_id) {
+        return Err(OpsMemoryError::Forbidden {
+            scope: format!("project:{project_id}"),
+            reason: "Credential scope does not permit accessing this project".to_string(),
+        });
+    }
+    if !auth.has_permission(&Permission::ProjectsRead) {
+        return Err(OpsMemoryError::Forbidden {
+            scope: format!("project:{project_id}"),
+            reason: "Missing projects:read permission".to_string(),
+        });
+    }
+    if require_deployments_read && !auth.has_permission(&Permission::DeploymentsRead) {
+        return Err(OpsMemoryError::Forbidden {
+            scope: format!("project:{project_id}"),
+            reason: "Missing deployments:read permission".to_string(),
+        });
+    }
+
+    // Enforce environment-level confinement on scoped API keys (and deployment tokens).
+    let mut effective_env_id = requested_environment_id;
+    if let Some(scope) = auth.api_key_scope() {
+        if let Some(bound_env_id) = scope.environment_id {
+            if let Some(req_env_id) = requested_environment_id {
+                if req_env_id != bound_env_id {
+                    return Err(OpsMemoryError::Forbidden {
+                        scope: format!("project:{project_id}:env:{req_env_id}"),
+                        reason: format!(
+                            "Credential is confined to environment {bound_env_id}"
+                        ),
+                    });
+                }
+            }
+            effective_env_id = Some(bound_env_id);
+        }
+    }
+
+    // Fail-closed project membership check for non-instance-admins.
+    if !auth.is_instance_admin() && !auth.is_deployment_token() {
+        let Some(checker) = project_access_checker else {
+            return Err(OpsMemoryError::Forbidden {
+                scope: format!("project:{project_id}"),
+                reason: "Project access checker is unavailable; refusing non-admin project access"
+                    .to_string(),
+            });
+        };
+        let allowed = checker
+            .user_can_access_project(auth.user_id(), project_id)
+            .await
+            .map_err(|e| OpsMemoryError::Forbidden {
+                scope: format!("project:{project_id}"),
+                reason: format!("Project access check failed closed: {e}"),
+            })?;
+        if !allowed {
+            return Err(OpsMemoryError::Forbidden {
+                scope: format!("project:{project_id}"),
+                reason: format!("User lacks access to project {project_id}"),
+            });
+        }
+    }
+    Ok(effective_env_id)
+}

@@ -197,8 +197,39 @@ export function McpServerCard() {
                 is currently active on your machine.
               </p>
             </div>
+            <div className="space-y-2 rounded-md bg-muted/40 p-3">
+              <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Web.Casa AI Ops Tools (8)
+              </Label>
+              <div className="grid gap-1.5 text-xs sm:grid-cols-2">
+                <div>
+                  <code>webcasa_project_diagnose</code> — root-cause logs,
+                  containers &amp; memory recall
+                </div>
+                <div>
+                  <code>webcasa_verify_production</code> — live routing,
+                  container &amp; HTTP readiness probe
+                </div>
+                <div>
+                  <code>webcasa_deploy_plan</code> — managed DB diff, env keys
+                  &amp; server headroom plan
+                </div>
+                <div>
+                  <code>webcasa_memory_search</code> /{' '}
+                  <code>webcasa_memory_record</code> — Turso vector ops memory
+                </div>
+                <div>
+                  <code>webcasa_ssh_list_servers</code> /{' '}
+                  <code>webcasa_ssh_inspect_server</code> — agentless SSH read
+                </div>
+                <div>
+                  <code>webcasa_ssh_request_action</code> — proposes remote
+                  Docker/Compose (human-approved)
+                </div>
+              </div>
+            </div>
             <a
-              href="https://temps.sh/docs/set-up-mcp-locally"
+              href="https://web.casa/docs/mcp"
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center gap-1 text-xs text-primary hover:underline"

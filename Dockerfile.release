@@ -39,4 +39,7 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD wget --no-verbose --tries=1 --spider http://127.0.0.1:3000/health || exit 1
 
 ENTRYPOINT ["/usr/local/bin/webcasa"]
-CMD ["serve", "--console-address", "0.0.0.0:3000", "--address", "0.0.0.0:8080", "--data-dir", "/app/data"]
+# Defaults to `control-plane` so the container starts cleanly as non-root UID 1000
+# without requiring a mounted Docker socket; pass `--profile full` with Docker socket
+# GID (`--group-add`) when running local Docker workloads.
+CMD ["serve", "--profile", "control-plane", "--console-address", "0.0.0.0:3000", "--address", "0.0.0.0:8080", "--data-dir", "/app/data"]

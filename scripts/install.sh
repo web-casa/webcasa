@@ -4,6 +4,13 @@
 
 # Install or upgrade the single-binary Web.Casa 2.0 server on Linux.
 #
+# Fail-closed integrity contract:
+# - Remote downloads ALWAYS require a matching SHA-256 checksum (either provided
+#   via WEBCASA_SHA256 or fetched from the release's `<asset>.sha256` file) BEFORE
+#   extraction or execution as root.
+# - Local binary installs (`WEBCASA_BINARY=/path/to/webcasa`) also verify
+#   `WEBCASA_SHA256` when provided.
+#
 # Usage:
 #   WEBCASA_BINARY=/path/to/webcasa sudo ./scripts/install.sh
 #   WEBCASA_VERSION=v2.0.0-alpha.1 sudo ./scripts/install.sh
@@ -18,6 +25,19 @@ REPO="${WEBCASA_REPO:-web-casa/webcasa}"
 
 if [[ "${EUID}" -ne 0 ]]; then
   echo "Please run as root (e.g. via sudo)." >&2
+  exit 1
+fi
+
+case "${DATA_DIR}" in
+  /*) ;;
+  *)
+    echo "WEBCASA_DATA_DIR must be an absolute path: ${DATA_DIR}" >&2
+    exit 1
+    ;;
+esac
+
+if [[ "${DATA_DIR}" =~ [[:space:]\'\"\\] ]]; then
+  echo "WEBCASA_DATA_DIR must not contain whitespace or quote characters: ${DATA_DIR}" >&2
   exit 1
 fi
 
@@ -40,15 +60,43 @@ if [[ -n "${WEBCASA_BINARY:-}" ]]; then
     exit 1
   fi
   cp "${WEBCASA_BINARY}" "${TMP_DIR}/webcasa"
+  if [[ -n "${WEBCASA_SHA256:-}" ]]; then
+    echo "${WEBCASA_SHA256}  ${TMP_DIR}/webcasa" | sha256sum -c -
+  fi
 else
   VERSION="${WEBCASA_VERSION:-latest}"
+  ASSET_NAME="webcasa-${ASSET_ARCH}.tar.gz"
   if [[ "${VERSION}" == "latest" ]]; then
-    URL="https://github.com/${REPO}/releases/latest/download/webcasa-${ASSET_ARCH}"
+    BASE_URL="https://github.com/${REPO}/releases/latest/download"
   else
-    URL="https://github.com/${REPO}/releases/download/${VERSION}/webcasa-${ASSET_ARCH}"
+    BASE_URL="https://github.com/${REPO}/releases/download/${VERSION}"
   fi
-  echo "Downloading ${URL}..."
-  curl -fsSL --retry 3 -o "${TMP_DIR}/webcasa" "${URL}"
+  TARBALL_URL="${BASE_URL}/${ASSET_NAME}"
+  SHA_URL="${TARBALL_URL}.sha256"
+
+  echo "Downloading ${TARBALL_URL}..."
+  curl -fsSL --retry 3 -o "${TMP_DIR}/${ASSET_NAME}" "${TARBALL_URL}"
+
+  if [[ -n "${WEBCASA_SHA256:-}" ]]; then
+    EXPECTED_SHA="${WEBCASA_SHA256}"
+  else
+    echo "Downloading checksum ${SHA_URL}..."
+    curl -fsSL --retry 3 -o "${TMP_DIR}/${ASSET_NAME}.sha256" "${SHA_URL}"
+    EXPECTED_SHA="$(awk 'NR==1 {print $1}' "${TMP_DIR}/${ASSET_NAME}.sha256")"
+  fi
+
+  if [[ ! "${EXPECTED_SHA}" =~ ^[0-9a-fA-F]{64}$ ]]; then
+    echo "Refusing to execute unverified download: invalid or missing SHA-256 checksum." >&2
+    exit 1
+  fi
+
+  echo "${EXPECTED_SHA}  ${TMP_DIR}/${ASSET_NAME}" | sha256sum -c -
+  tar -xzf "${TMP_DIR}/${ASSET_NAME}" -C "${TMP_DIR}" webcasa
+fi
+
+if [[ ! -f "${TMP_DIR}/webcasa" ]]; then
+  echo "Extracted release archive did not contain 'webcasa' binary." >&2
+  exit 1
 fi
 
 chmod 0755 "${TMP_DIR}/webcasa"
@@ -63,11 +111,10 @@ fi
 
 install -m 0755 "${TMP_DIR}/webcasa" "${INSTALL_BIN}"
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-if [[ -f "${SCRIPT_DIR}/../deploy/webcasa.service" ]]; then
-  install -m 0644 "${SCRIPT_DIR}/../deploy/webcasa.service" "${SERVICE_FILE}"
-elif [[ ! -f "${SERVICE_FILE}" ]]; then
-  cat > "${SERVICE_FILE}" <<'UNIT'
+cat > "${SERVICE_FILE}" <<UNIT
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
 [Unit]
 Description=Web.Casa 2.0 Control Plane (Embedded Turso + Pingora Proxy)
 After=network-online.target docker.service
@@ -75,9 +122,9 @@ Wants=network-online.target docker.service
 
 [Service]
 Type=simple
-Environment=TEMPS_DATA_DIR=/var/lib/webcasa
+Environment=TEMPS_DATA_DIR=${DATA_DIR}
 EnvironmentFile=-/etc/webcasa/webcasa.env
-ExecStart=/usr/local/bin/webcasa serve --console-address 0.0.0.0:3000 --address 0.0.0.0:8080 --data-dir /var/lib/webcasa
+ExecStart=${INSTALL_BIN} serve --console-address 0.0.0.0:3000 --address 0.0.0.0:8080 --data-dir ${DATA_DIR}
 Restart=on-failure
 RestartSec=3
 TimeoutStopSec=30
@@ -86,9 +133,9 @@ LimitNOFILE=65536
 [Install]
 WantedBy=multi-user.target
 UNIT
-fi
+chmod 0644 "${SERVICE_FILE}"
 
 systemctl daemon-reload
 systemctl enable --now webcasa
-echo "Web.Casa installed to ${INSTALL_BIN} and started via systemd (webcasa.service)."
+echo "Web.Casa installed to ${INSTALL_BIN} (data dir: ${DATA_DIR}) and started via systemd (webcasa.service)."
 echo "capabilities_url=https://web.casa/docs/capabilities"

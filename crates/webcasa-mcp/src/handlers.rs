@@ -779,9 +779,23 @@ mod tests {
         assert_eq!(resp.status(), StatusCode::FORBIDDEN);
 
         // ...AND when invoked via MCP extension directly, row-level isolation confines it strictly to project 1.
+        let ssh_service = Arc::new(SshServerService::new(db.clone(), enc.clone()));
+        let memory_service = Arc::new(OpsMemoryService::new(db.clone(), enc.clone()));
+        let log_service = Arc::new(temps_deployment_logs::LogService::new(
+            _dir.path().join("logs"),
+        ));
+        let advisor_service = Arc::new(crate::advisor::OpsAdvisorService::new(
+            db.clone(),
+            enc.clone(),
+            log_service,
+            memory_service.clone(),
+            ssh_service.clone(),
+            "http://127.0.0.1:8080",
+        ));
         let ext = WebcasaMcpExtension::new(
-            Arc::new(SshServerService::new(db.clone(), enc.clone())),
-            Arc::new(OpsMemoryService::new(db.clone(), enc.clone())),
+            ssh_service,
+            memory_service,
+            advisor_service,
             Arc::new(NoopAuditLogger),
             None,
         );
@@ -918,15 +932,27 @@ mod tests {
         let ssh_service = Arc::new(SshServerService::new(db.clone(), enc.clone()));
         let memory_service = Arc::new(OpsMemoryService::new(db.clone(), enc.clone()));
         let audit: Arc<dyn AuditLogger> = Arc::new(NoopAuditLogger);
+        let log_service = Arc::new(temps_deployment_logs::LogService::new(
+            _dir.path().join("logs"),
+        ));
+        let advisor_service = Arc::new(crate::advisor::OpsAdvisorService::new(
+            db.clone(),
+            enc.clone(),
+            log_service,
+            memory_service.clone(),
+            ssh_service.clone(),
+            "http://127.0.0.1:8080",
+        ));
 
         let ext = WebcasaMcpExtension::new(
             ssh_service.clone(),
             memory_service.clone(),
+            advisor_service,
             audit.clone(),
             None,
         );
 
-        // Read-only mode exposes ONLY the 3 read-only tools.
+        // Read-only mode exposes ONLY the 6 read-only/advisory tools.
         let ro_names: Vec<String> = ext.tools(false).into_iter().map(|t| t.name).collect();
         assert_eq!(
             ro_names,
@@ -934,9 +960,12 @@ mod tests {
                 TOOL_SSH_LIST_SERVERS,
                 TOOL_SSH_INSPECT_SERVER,
                 TOOL_MEMORY_SEARCH,
+                crate::extension::TOOL_PROJECT_DIAGNOSE,
+                crate::extension::TOOL_VERIFY_PRODUCTION,
+                crate::extension::TOOL_DEPLOY_PLAN,
             ]
         );
-        // Write mode exposes all 5 tools.
+        // Write mode exposes all 8 tools.
         let rw_names: Vec<String> = ext.tools(true).into_iter().map(|t| t.name).collect();
         assert_eq!(
             rw_names,
@@ -944,6 +973,9 @@ mod tests {
                 TOOL_SSH_LIST_SERVERS,
                 TOOL_SSH_INSPECT_SERVER,
                 TOOL_MEMORY_SEARCH,
+                crate::extension::TOOL_PROJECT_DIAGNOSE,
+                crate::extension::TOOL_VERIFY_PRODUCTION,
+                crate::extension::TOOL_DEPLOY_PLAN,
                 TOOL_MEMORY_RECORD,
                 TOOL_SSH_REQUEST_ACTION,
             ]
@@ -1047,5 +1079,142 @@ mod tests {
             StatusCode::FORBIDDEN,
             "API keys / MCP agents must NEVER be allowed to approve SSH actions"
         );
+    }
+
+    #[tokio::test]
+    async fn mcp_ops_advisor_tools_enforce_project_scope_and_ssh_system_read() {
+        let (_dir, db, enc) = setup_test_db().await;
+        let ssh_service = Arc::new(SshServerService::new(db.clone(), enc.clone()));
+        let memory_service = Arc::new(OpsMemoryService::new(db.clone(), enc.clone()));
+        let log_service = Arc::new(temps_deployment_logs::LogService::new(
+            _dir.path().join("logs"),
+        ));
+        let advisor_service = Arc::new(crate::advisor::OpsAdvisorService::new(
+            db.clone(),
+            enc.clone(),
+            log_service,
+            memory_service.clone(),
+            ssh_service.clone(),
+            "http://127.0.0.1:8080",
+        ));
+
+        let ext = WebcasaMcpExtension::new(
+            ssh_service,
+            memory_service,
+            advisor_service,
+            Arc::new(NoopAuditLogger),
+            Some(Arc::new(AllowOnlyProject1Checker)),
+        );
+
+        // Non-admin user allowed only on project 1 MUST be denied on project 2 for all 3 advisor tools.
+        let dev = AuthContext::new_session(test_user(3), Role::User);
+        for tool in [
+            crate::extension::TOOL_PROJECT_DIAGNOSE,
+            crate::extension::TOOL_VERIFY_PRODUCTION,
+            crate::extension::TOOL_DEPLOY_PLAN,
+        ] {
+            let err = ext
+                .call_tool(
+                    tool,
+                    &serde_json::json!({ "project_id": 2 }),
+                    &dev,
+                    &default_metadata(),
+                    false,
+                )
+                .await
+                .expect_err("cross-project advisor call must be denied");
+            assert!(
+                matches!(err, temps_mcp_server::error::McpError::PermissionDenied { .. }),
+                "expected PermissionDenied for {tool}, got {err:?}"
+            );
+        }
+
+        // Project-scoped API key (project 1) MUST be denied when asking for target_ssh_server_id.
+        let scoped_key = AuthContext::new_api_key(
+            test_user(1),
+            Some(Role::Admin),
+            Some(vec![
+                Permission::ProjectsRead,
+                Permission::DeploymentsRead,
+                Permission::SystemRead,
+            ]),
+            "project1-key".to_string(),
+            55,
+        )
+        .with_api_key_scope(Some(ApiKeyScope {
+            project_id: 1,
+            environment_id: Some(10),
+        }));
+        let ssh_denied = ext
+            .call_tool(
+                crate::extension::TOOL_DEPLOY_PLAN,
+                &serde_json::json!({ "project_id": 1, "target_ssh_server_id": 1 }),
+                &scoped_key,
+                &default_metadata(),
+                false,
+            )
+            .await
+            .expect_err("project-scoped key cannot inspect SSH servers");
+        assert!(matches!(
+            ssh_denied,
+            temps_mcp_server::error::McpError::PermissionDenied { .. }
+        ));
+
+        // Environment-scoped API key (project 1, env 10) MUST be denied on env 20 across all 3 tools.
+        for tool in [
+            crate::extension::TOOL_PROJECT_DIAGNOSE,
+            crate::extension::TOOL_VERIFY_PRODUCTION,
+            crate::extension::TOOL_DEPLOY_PLAN,
+        ] {
+            let env_denied = ext
+                .call_tool(
+                    tool,
+                    &serde_json::json!({ "project_id": 1, "environment_id": 20 }),
+                    &scoped_key,
+                    &default_metadata(),
+                    false,
+                )
+                .await
+                .expect_err("cross-environment advisor call must be denied");
+            assert!(
+                matches!(
+                    env_denied,
+                    temps_mcp_server::error::McpError::PermissionDenied { .. }
+                ),
+                "expected PermissionDenied for {tool} on env 20, got {env_denied:?}"
+            );
+        }
+
+        // Fail-closed: when project_access_checker is None, a non-admin user MUST be denied.
+        let fail_closed_ext = WebcasaMcpExtension::new(
+            Arc::new(SshServerService::new(db.clone(), enc.clone())),
+            Arc::new(OpsMemoryService::new(db.clone(), enc.clone())),
+            Arc::new(crate::advisor::OpsAdvisorService::new(
+                db.clone(),
+                enc.clone(),
+                Arc::new(temps_deployment_logs::LogService::new(
+                    _dir.path().join("logs2"),
+                )),
+                Arc::new(OpsMemoryService::new(db.clone(), enc.clone())),
+                Arc::new(SshServerService::new(db, enc)),
+                "http://127.0.0.1:8080",
+            )),
+            Arc::new(NoopAuditLogger),
+            None,
+        );
+        let no_checker_denied = fail_closed_ext
+            .call_tool(
+                crate::extension::TOOL_PROJECT_DIAGNOSE,
+                &serde_json::json!({ "project_id": 1 }),
+                &dev,
+                &default_metadata(),
+                false,
+            )
+            .await
+            .expect_err("missing project_access_checker must fail closed for non-admin");
+        assert!(matches!(
+            no_checker_denied,
+            temps_mcp_server::error::McpError::PermissionDenied { .. }
+        ));
     }
 }

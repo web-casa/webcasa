@@ -72,3 +72,42 @@ impl From<OpsMemoryError> for Problem {
         }
     }
 }
+
+/// Typed domain errors for high-level Web.Casa MCP operational advisory tools
+/// (`webcasa_project_diagnose`, `webcasa_verify_production`, `webcasa_deploy_plan`).
+#[derive(Debug, Error)]
+pub enum OpsAdvisorError {
+    #[error("Project {project_id} was not found")]
+    ProjectNotFound { project_id: i32 },
+
+    #[error("Environment {environment_id} was not found for project {project_id}")]
+    EnvironmentNotFound {
+        project_id: i32,
+        environment_id: i32,
+    },
+
+    #[error("Deployment {deployment_id} was not found for project {project_id}")]
+    DeploymentNotFound {
+        project_id: i32,
+        deployment_id: i32,
+    },
+
+    #[error("Invalid ops advisor input ({field}): {reason}")]
+    Validation { field: &'static str, reason: String },
+
+    #[error("Access denied for ops advisor scope '{scope}': {reason}")]
+    Forbidden { scope: String, reason: String },
+
+    #[error("Database failure during '{operation}': {source}")]
+    Database {
+        operation: &'static str,
+        #[source]
+        source: sea_orm::DbErr,
+    },
+
+    #[error("Ops memory lookup failed: {0}")]
+    Memory(#[from] OpsMemoryError),
+
+    #[error("SSH server lookup failed: {0}")]
+    Ssh(#[from] webcasa_ssh::error::SshServerError),
+}

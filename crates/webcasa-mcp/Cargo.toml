@@ -23,7 +23,10 @@ serde_json.workspace = true
 sha2.workspace = true
 temps-auth = { path = "../temps-auth" }
 temps-authz = { path = "../temps-authz" }
+temps-config = { path = "../temps-config" }
 temps-core = { path = "../temps-core" }
+temps-deployment-logs = { path = "../temps-deployment-logs" }
+temps-entities = { path = "../temps-entities" }
 temps-mcp-server = { path = "../temps-mcp-server" }
 temps-network = { path = "../temps-network" }
 thiserror.workspace = true
@@ -38,7 +41,6 @@ zeroize.workspace = true
 sea-orm-migration.workspace = true
 tempfile.workspace = true
 temps-database = { path = "../temps-database" }
-temps-entities = { path = "../temps-entities" }
 temps-migrations = { path = "../temps-migrations" }
 tower.workspace = true
 
