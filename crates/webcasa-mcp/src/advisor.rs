@@ -1400,7 +1400,7 @@ fn is_failure_state(state: &str) -> bool {
 fn is_ready_state(state: &str) -> bool {
     matches!(
         state.to_ascii_lowercase().as_str(),
-        "deployed" | "ready" | "running" | "success"
+        "deployed" | "ready" | "running" | "success" | "completed"
     )
 }
 
@@ -1904,7 +1904,7 @@ mod tests {
         let (_tmp, db, _enc, _log, _mem, _ssh, advisor) =
             setup_test_advisor(&format!("http://127.0.0.1:{}", addr.port())).await;
         let (proj_id, env_id, dep_id) =
-            seed_project_env_dep(db.as_ref(), "verify-app", "deployed").await;
+            seed_project_env_dep(db.as_ref(), "verify-app", "completed").await;
         let now = Utc::now();
         let container = deployment_containers::ActiveModel {
             deployment_id: Set(dep_id),
