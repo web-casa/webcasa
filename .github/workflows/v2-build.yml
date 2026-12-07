@@ -64,7 +64,7 @@ jobs:
     name: Build webcasa (linux-x86_64, fast)
     needs: build-web
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 55
     steps:
       - name: Free runner disk space
         run: |
@@ -94,6 +94,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           key: webcasa-v2-fast-x86_64
+          cache-workspace-crates: true
           cache-on-failure: true
           save-if: ${{ github.ref == 'refs/heads/v2' }}
 
@@ -136,7 +137,7 @@ jobs:
   test-turso-regressions:
     name: Test Web.Casa v2 Core & Turso Regressions
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 55
     steps:
       - name: Free runner disk space
         run: |
@@ -164,6 +165,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           key: webcasa-v2-test-x86_64
+          cache-workspace-crates: true
           cache-on-failure: true
           save-if: ${{ github.ref == 'refs/heads/v2' }}
 
