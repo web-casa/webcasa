@@ -21219,6 +21219,11 @@ export type UpdateCustomDomainRequest = {
 export type UpdateDeploymentConfigRequest = {
     automaticDeploy?: boolean | null;
     buildLocation?: BuildLocation | null;
+    /**
+     * Enable interactive container exec and WebSocket PTY terminal access for
+     * this project's environments. Defaults to `false`.
+     */
+    containerExecEnabled?: boolean | null;
     cpuLimit?: number | null;
     cpuRequest?: number | null;
     /**

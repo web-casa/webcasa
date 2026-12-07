@@ -937,6 +937,10 @@ pub struct UpdateDeploymentConfigRequest {
     #[serde(default, deserialize_with = "deserialize_optional_optional_i32")]
     pub exposed_port: Option<Option<i32>>,
     pub automatic_deploy: Option<bool>,
+    /// Enable interactive container exec and WebSocket PTY terminal access for
+    /// this project's environments. Defaults to `false`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub container_exec_enabled: Option<bool>,
     pub performance_metrics_enabled: Option<bool>,
     pub session_recording_enabled: Option<bool>,
     pub replicas: Option<i32>,
@@ -2078,6 +2082,10 @@ mod health_probe_openapi_tests {
                 .is_null()
         );
         let absent: super::UpdateDeploymentConfigRequest = serde_json::from_str("{}").unwrap();
+        assert_eq!(absent.container_exec_enabled, None);
+        let enabled: super::UpdateDeploymentConfigRequest =
+            serde_json::from_str(r#"{"containerExecEnabled":true}"#).unwrap();
+        assert_eq!(enabled.container_exec_enabled, Some(true));
         let cleared: super::UpdateDeploymentConfigRequest =
             serde_json::from_str(r#"{"exposedPort":null}"#).unwrap();
         assert_eq!(absent.exposed_port, None);

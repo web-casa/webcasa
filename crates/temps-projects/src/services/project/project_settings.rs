@@ -1241,6 +1241,7 @@ impl ProjectService {
         // command is another executable input to the next granted deployment.
         if config.exposed_port.is_some()
             || config.automatic_deploy.is_some()
+            || config.container_exec_enabled.is_some()
             || config.health.is_some()
             || config.load_balancing.is_some()
             || config.target_ssh_server_id.is_some()
@@ -1273,6 +1274,9 @@ impl ProjectService {
         }
         if let Some(automatic_deploy) = config.automatic_deploy {
             deployment_config.automatic_deploy = Some(automatic_deploy);
+        }
+        if let Some(container_exec_enabled) = config.container_exec_enabled {
+            deployment_config.container_exec_enabled = container_exec_enabled;
         }
         if let Some(performance_metrics_enabled) = config.performance_metrics_enabled {
             deployment_config.performance_metrics_enabled = performance_metrics_enabled;

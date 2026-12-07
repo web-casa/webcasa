@@ -2762,6 +2762,9 @@ pub async fn update_project_deployment_config(
     if config.automatic_deploy.is_some() {
         updated_fields.insert("automatic_deploy".to_string(), "updated".to_string());
     }
+    if config.container_exec_enabled.is_some() {
+        updated_fields.insert("container_exec_enabled".to_string(), "updated".to_string());
+    }
     if config.performance_metrics_enabled.is_some() {
         updated_fields.insert(
             "performance_metrics_enabled".to_string(),
