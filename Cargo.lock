@@ -10439,6 +10439,7 @@ dependencies = [
  "temps-authz",
  "temps-config",
  "temps-core",
+ "temps-database",
  "temps-entities",
  "temps-metrics",
  "temps-migrations",

@@ -27,7 +27,7 @@ use temps_entities::proxy_logs;
 use tokio::io::AsyncWriteExt;
 use tracing::{debug, warn};
 
-use super::ProxyLogStorage;
+use super::{ProxyLogStorage, WriteBatchOutcome};
 use crate::handler::proxy_logs::ProxyLogsQuery;
 use crate::service::proxy_log_service::{
     AiAgentBreakdownRow, AiAgentTimelineRow, AiPageBreakdownRow, AiStatusBreakdownRow,
@@ -551,9 +551,9 @@ impl ProxyLogStorage for TimescaleDbProxyLogStore {
     async fn write_batch(
         &self,
         entries: &[CreateProxyLogRequest],
-    ) -> Result<(), ProxyLogServiceError> {
+    ) -> Result<WriteBatchOutcome, ProxyLogServiceError> {
         if entries.is_empty() {
-            return Ok(());
+            return Ok(WriteBatchOutcome::default());
         }
         let now = chrono::Utc::now();
 
@@ -566,9 +566,112 @@ impl ProxyLogStorage for TimescaleDbProxyLogStore {
         //    in one transaction so the batch lands atomically.
         let order = fk_lock_order(entries);
         let transaction = self.db.begin().await?;
+        let mut fk_violation = false;
         for chunk in order.chunks(TIMESCALE_ROWS_PER_INSERT) {
-            insert_rows(&transaction, entries, chunk).await?;
+            if let Err(err) = insert_rows(&transaction, entries, chunk).await {
+                if crate::service::proxy_log_service::is_foreign_key_violation(&err) {
+                    fk_violation = true;
+                    break;
+                }
+                return Err(err.into());
+            }
         }
+
+        if fk_violation {
+            // Await rollback before starting recovery so the single-writer
+            // SQLite/Turso pool releases the transaction lock immediately and
+            // earlier chunks are never double-inserted.
+            if let Err(rollback_err) = transaction.rollback().await {
+                debug!(
+                    error = %rollback_err,
+                    "Rollback after proxy_logs FK conflict returned an error (continuing with chunk-splitting recovery)"
+                );
+            }
+
+            // Recover inside ONE atomic transaction by retrying healthy chunks
+            // in bulk and binary-splitting only chunks that contain a stale FK.
+            // Any non-FK error rolls back the entire transaction so retries
+            // never duplicate rows or diverge from `proxy_log_summaries`.
+            let backend = self.db.get_database_backend();
+            let recovery_txn = self.db.begin().await?;
+            let mut work: Vec<&[usize]> = order.chunks(TIMESCALE_ROWS_PER_INSERT).rev().collect();
+            let mut persisted_entries = Vec::with_capacity(entries.len());
+            let mut skipped_stale_fk = 0usize;
+
+            while let Some(slice) = work.pop() {
+                if slice.is_empty() {
+                    continue;
+                }
+                if backend == DatabaseBackend::Postgres {
+                    recovery_txn
+                        .execute_unprepared("SAVEPOINT sp_proxy_log_fk")
+                        .await?;
+                }
+                match insert_rows(&recovery_txn, entries, slice).await {
+                    Ok(()) => {
+                        if backend == DatabaseBackend::Postgres {
+                            recovery_txn
+                                .execute_unprepared("RELEASE SAVEPOINT sp_proxy_log_fk")
+                                .await?;
+                        }
+                        for &idx in slice {
+                            persisted_entries.push(entries[idx].clone());
+                        }
+                    }
+                    Err(err)
+                        if crate::service::proxy_log_service::is_foreign_key_violation(&err) =>
+                    {
+                        if backend == DatabaseBackend::Postgres {
+                            recovery_txn
+                                .execute_unprepared(
+                                    "ROLLBACK TO SAVEPOINT sp_proxy_log_fk; RELEASE SAVEPOINT sp_proxy_log_fk",
+                                )
+                                .await?;
+                        }
+                        if slice.len() == 1 {
+                            skipped_stale_fk += 1;
+                        } else {
+                            let mid = slice.len() / 2;
+                            work.push(&slice[mid..]);
+                            work.push(&slice[..mid]);
+                        }
+                    }
+                    Err(err) => {
+                        let _ = recovery_txn.rollback().await;
+                        return Err(err.into());
+                    }
+                }
+            }
+
+            if skipped_stale_fk > 0 {
+                debug!(
+                    dropped = skipped_stale_fk,
+                    persisted = persisted_entries.len(),
+                    "Skipped stale proxy log entries referencing deleted parent records"
+                );
+            }
+
+            if !persisted_entries.is_empty() {
+                if let Err(err) =
+                    Self::upsert_proxy_log_summaries(&recovery_txn, &persisted_entries, now).await
+                {
+                    let msg = err.to_string();
+                    if msg.contains("no such table") {
+                        debug!("proxy_log_summaries table absent; skipping rollup ({msg})");
+                    } else {
+                        let _ = recovery_txn.rollback().await;
+                        return Err(err.into());
+                    }
+                }
+            }
+
+            recovery_txn.commit().await?;
+            return Ok(WriteBatchOutcome {
+                persisted: persisted_entries.len(),
+                skipped_stale_fk,
+            });
+        }
+
         if let Err(err) = Self::upsert_proxy_log_summaries(&transaction, entries, now).await {
             let msg = err.to_string();
             if msg.contains("no such table") {
@@ -578,7 +681,10 @@ impl ProxyLogStorage for TimescaleDbProxyLogStore {
             }
         }
         transaction.commit().await?;
-        Ok(())
+        Ok(WriteBatchOutcome {
+            persisted: entries.len(),
+            skipped_stale_fk: 0,
+        })
     }
 
     async fn aggregate_traffic(

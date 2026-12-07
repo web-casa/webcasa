@@ -462,6 +462,14 @@ impl ProxyLogBatchWriter {
                         .insert(event.visitor_uuid.clone(), visitor_db_id)
                         .await;
                 }
+                Err(e) if crate::service::proxy_log_service::is_foreign_key_violation(&e) => {
+                    self.visitor_id_cache.invalidate(&event.visitor_uuid).await;
+                    debug!(
+                        visitor_uuid = %event.visitor_uuid,
+                        project_id = event.project_id,
+                        "Skipped visitor upsert for deleted project/environment"
+                    );
+                }
                 Err(e) => {
                     error!("Failed to upsert visitor {}: {:?}", event.visitor_uuid, e);
                 }
@@ -476,6 +484,13 @@ impl ProxyLogBatchWriter {
                     self.session_id_cache
                         .insert(event.session_uuid.clone(), session_db_id)
                         .await;
+                }
+                Err(e) if crate::service::proxy_log_service::is_foreign_key_violation(&e) => {
+                    self.session_id_cache.invalidate(&event.session_uuid).await;
+                    debug!(
+                        session_uuid = %event.session_uuid,
+                        "Skipped session upsert for deleted visitor"
+                    );
                 }
                 Err(e) => {
                     error!("Failed to upsert session {}: {:?}", event.session_uuid, e);
@@ -601,7 +616,7 @@ impl ProxyLogBatchWriter {
             .with_base_delay(WRITE_RETRY_BASE_DELAY)
             .with_max_delay(WRITE_RETRY_MAX_DELAY);
         let entries: &[CreateProxyLogRequest] = batch.as_slice();
-        if let Err(e) = write_batch_with_retry(
+        match write_batch_with_retry(
             || self.storage.write_batch(entries),
             &retry,
             &self.metrics,
@@ -609,13 +624,24 @@ impl ProxyLogBatchWriter {
         )
         .await
         {
-            self.metrics.record_log_batch_dropped(count as u64);
-            error!(
-                entries = count,
-                error = ?e,
-                "Failed to persist {} proxy log entries (dropping batch)",
-                count
-            );
+            Ok(outcome) => {
+                if outcome.skipped_stale_fk > 0 {
+                    // Count stale entries dropped during FK recovery in
+                    // `proxy.log_entries_dropped` without flagging a partially
+                    // persisted flush as a failed batch.
+                    self.metrics
+                        .record_log_entries_shed(outcome.skipped_stale_fk as u64);
+                }
+            }
+            Err(e) => {
+                self.metrics.record_log_batch_dropped(count as u64);
+                error!(
+                    entries = count,
+                    error = ?e,
+                    "Failed to persist {} proxy log entries (dropping batch)",
+                    count
+                );
+            }
         }
 
         batch.clear();
@@ -690,21 +716,21 @@ impl ProxyLogBatchWriter {
 /// attempt could duplicate rows. Hand-rolled instead of `RetryConfig::retry`
 /// because that retries every error, with no way to stop early on a terminal
 /// one.
-async fn write_batch_with_retry<F, Fut>(
+async fn write_batch_with_retry<T, F, Fut>(
     mut write: F,
     retry: &RetryConfig,
     metrics: &ProxyMetrics,
     entries: usize,
-) -> Result<(), ProxyLogServiceError>
+) -> Result<T, ProxyLogServiceError>
 where
     F: FnMut() -> Fut,
-    Fut: std::future::Future<Output = Result<(), ProxyLogServiceError>>,
+    Fut: std::future::Future<Output = Result<T, ProxyLogServiceError>>,
 {
     let max_attempts = retry.max_attempts.max(1);
     let mut attempt: u32 = 0;
     loop {
         match write().await {
-            Ok(()) => {
+            Ok(outcome) => {
                 if attempt > 0 {
                     info!(
                         entries,
@@ -712,7 +738,7 @@ where
                         "Proxy log batch persisted after retrying a transient database conflict"
                     );
                 }
-                return Ok(());
+                return Ok(outcome);
             }
             Err(e) if e.is_transient_write_conflict() && attempt + 1 < max_attempts => {
                 let base = retry.compute_delay(attempt);

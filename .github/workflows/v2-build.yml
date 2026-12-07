@@ -132,3 +132,48 @@ jobs:
             webcasa-linux-x86_64.tar.gz
             webcasa-linux-x86_64.tar.gz.sha256
           retention-days: 14
+
+  test-turso-regressions:
+    name: Test Web.Casa v2 Core & Turso Regressions
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Free runner disk space
+        run: |
+          sudo rm -rf \
+            /usr/share/dotnet \
+            /usr/local/lib/android \
+            /opt/ghc \
+            /opt/hostedtoolcache/CodeQL \
+            /usr/share/swift \
+            /usr/local/.ghcup
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4
+        with:
+          # Keep in sync with rust-toolchain.toml.
+          toolchain: 1.100.1
+
+      - name: Install native build dependencies and mold linker
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential clang cmake libclang-dev libssl-dev mold perl pkg-config protobuf-compiler zlib1g-dev
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          key: webcasa-v2-test-x86_64
+          cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/v2' }}
+
+      - name: Run core unit and embedded Turso regression tests
+        env:
+          SKIP_WEB_BUILD: 1
+          CARGO_INCREMENTAL: 0
+          RUSTFLAGS: "-C linker=clang -C link-arg=-fuse-ld=mold"
+        run: |
+          cargo test --lib -p temps-entities -p webcasa-ssh -p webcasa-mcp
+          cargo test -p temps-projects --test turso_data_purge
+          cargo test -p temps-dns --test turso_prune_query_log
+          cargo test -p temps-proxy --test turso_proxy_log_storage

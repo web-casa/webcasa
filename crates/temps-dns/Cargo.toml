@@ -73,6 +73,7 @@ uuid = { workspace = true }
 
 [dev-dependencies]
 testcontainers = { workspace = true }
+temps-database = { path = "../temps-database" }
 temps-migrations = { path = "../temps-migrations" }
 sea-orm-migration = { workspace = true }
 temps-projects = { path = "../temps-projects" }

@@ -317,16 +317,17 @@ impl ProjectDataPurger {
     }
 
     async fn project_exists(&self, project_id: i32) -> Result<bool, ProjectDataPurgeError> {
+        let backend = self.db.get_database_backend();
         let row = self
             .db
             .query_one_raw(Statement::from_sql_and_values(
-                DatabaseBackend::Sqlite,
-                "SELECT EXISTS (SELECT 1 FROM projects WHERE id = $1) AS exists",
+                backend,
+                "SELECT EXISTS (SELECT 1 FROM projects WHERE id = $1) AS found",
                 [project_id.into()],
             ))
             .await
             .and_then(|row| match row {
-                Some(row) => row.try_get::<bool>("", "exists"),
+                Some(row) => decode_exists_flag(&row, "found"),
                 None => Ok(false),
             })
             .map_err(|source| ProjectDataPurgeError::Queue {
@@ -368,16 +369,17 @@ impl ProjectDataPurger {
             }
         };
 
+        let backend = self.db.get_database_backend();
         let exists = self
             .db
             .query_one_raw(Statement::from_sql_and_values(
-                DatabaseBackend::Sqlite,
-                "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = $1) AS exists",
+                backend,
+                "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = $1) AS found",
                 [table.into()],
             ))
             .await
             .and_then(|row| match row {
-                Some(row) => row.try_get::<bool>("", "exists"),
+                Some(row) => decode_exists_flag(&row, "found"),
                 None => Ok(false),
             })
             .map_err(purge_error("look up the table"))?;
@@ -595,6 +597,18 @@ impl ProjectDataPurger {
                 source,
             })?;
         Ok(())
+    }
+}
+
+/// Decode a `SELECT EXISTS (...) AS <column>` result across backends:
+/// PostgreSQL returns a boolean while SQLite/Turso returns integer `0` or `1`.
+fn decode_exists_flag(row: &sea_orm::QueryResult, column: &str) -> Result<bool, DbErr> {
+    match row.try_get::<bool>("", column) {
+        Ok(value) => Ok(value),
+        Err(bool_err) => row
+            .try_get::<i64>("", column)
+            .map(|value| value != 0)
+            .map_err(|_| bool_err),
     }
 }
 

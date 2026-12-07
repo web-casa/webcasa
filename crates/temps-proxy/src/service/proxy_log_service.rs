@@ -49,6 +49,29 @@ pub enum ProxyLogServiceError {
 const SQLSTATE_DEADLOCK_DETECTED: &str = "40P01";
 /// Postgres SQLSTATE for `serialization_failure`.
 const SQLSTATE_SERIALIZATION_FAILURE: &str = "40001";
+/// Postgres SQLSTATE for `foreign_key_violation`.
+const SQLSTATE_FOREIGN_KEY_VIOLATION: &str = "23503";
+
+/// `true` when `err` is a foreign-key constraint violation (e.g. a project,
+/// environment, deployment, visitor, or session was deleted while buffered
+/// proxy log or tracking entries were waiting to flush).
+pub(crate) fn is_foreign_key_violation(err: &sea_orm::DbErr) -> bool {
+    if matches!(
+        err.sql_err(),
+        Some(sea_orm::SqlErr::ForeignKeyConstraintViolation(_))
+    ) {
+        return true;
+    }
+    let msg = match err {
+        sea_orm::DbErr::Exec(inner) | sea_orm::DbErr::Query(inner) => inner.to_string(),
+        _ => return false,
+    };
+    let lower = msg.to_ascii_lowercase();
+    lower.contains("foreign key constraint failed")
+        || lower.contains("violates foreign key constraint")
+        || lower.contains("sqlite_constraint_foreignkey")
+        || msg.contains(SQLSTATE_FOREIGN_KEY_VIOLATION)
+}
 
 impl ProxyLogServiceError {
     /// `true` when the database rolled the statement back because of a

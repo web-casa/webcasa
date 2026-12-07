@@ -52,6 +52,17 @@ use crate::traffic_aggregation::{TrafficAggregationRequest, TrafficAggregationRe
 ///
 /// Every method maps one-to-one onto an existing `ProxyLogService` operation and
 /// returns the existing DTOs, so swapping implementations never changes the
+/// Outcome of persisting one proxy-log batch.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct WriteBatchOutcome {
+    /// Number of entries written to the database.
+    pub persisted: usize,
+    /// Number of stale entries skipped because a referenced parent row
+    /// (project, environment, deployment, visitor, or session) was deleted
+    /// before the batch flushed.
+    pub skipped_stale_fk: usize,
+}
+
 /// HTTP-visible result shape. All errors surface as [`ProxyLogServiceError`] so
 /// the handler error-mapping flow is unchanged.
 #[async_trait]
@@ -74,7 +85,7 @@ pub trait ProxyLogStorage: Send + Sync {
     async fn write_batch(
         &self,
         entries: &[CreateProxyLogRequest],
-    ) -> Result<(), ProxyLogServiceError>;
+    ) -> Result<WriteBatchOutcome, ProxyLogServiceError>;
 
     /// Generic, client-shaped traffic aggregation. Implementations must keep
     /// dimension/filter identifiers on a static allowlist and return an

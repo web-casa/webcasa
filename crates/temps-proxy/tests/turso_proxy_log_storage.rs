@@ -329,3 +329,170 @@ async fn proxy_log_batch_writer_drains_on_shutdown_before_wal_checkpoint() {
         );
     }
 }
+
+#[tokio::test]
+async fn write_batch_skips_stale_foreign_key_entries_and_persists_valid_rows() {
+    let db = temps_database::connect_without_migrations(":memory:")
+        .await
+        .expect("open in-memory Turso");
+    db.execute_unprepared(
+        r#"
+        PRAGMA foreign_keys = ON;
+        CREATE TABLE "projects" (
+            "id" INTEGER PRIMARY KEY
+        );
+        INSERT INTO "projects" ("id") VALUES (42);
+        CREATE TABLE "proxy_logs" (
+            "id" INTEGER PRIMARY KEY AUTOINCREMENT,
+            "timestamp" TEXT NOT NULL,
+            "method" TEXT NOT NULL,
+            "path" TEXT NOT NULL,
+            "query_string" TEXT,
+            "host" TEXT NOT NULL,
+            "status_code" INTEGER NOT NULL,
+            "response_time_ms" INTEGER,
+            "request_source" TEXT NOT NULL,
+            "is_system_request" INTEGER NOT NULL,
+            "routing_status" TEXT NOT NULL,
+            "project_id" INTEGER REFERENCES "projects"("id"),
+            "environment_id" INTEGER,
+            "deployment_id" INTEGER,
+            "session_id" INTEGER,
+            "visitor_id" INTEGER,
+            "container_id" TEXT,
+            "upstream_host" TEXT,
+            "error_message" TEXT,
+            "client_ip" TEXT,
+            "user_agent" TEXT,
+            "referrer" TEXT,
+            "request_id" TEXT NOT NULL,
+            "ip_geolocation_id" INTEGER,
+            "browser" TEXT,
+            "browser_version" TEXT,
+            "operating_system" TEXT,
+            "device_type" TEXT,
+            "is_bot" INTEGER,
+            "bot_name" TEXT,
+            "request_size_bytes" INTEGER,
+            "response_size_bytes" INTEGER,
+            "cache_status" TEXT,
+            "request_headers" TEXT,
+            "response_headers" TEXT,
+            "created_date" TEXT NOT NULL,
+            "trace_id" TEXT,
+            "error_group_id" INTEGER,
+            "shield_verdict" TEXT,
+            "shield_reasons" TEXT,
+            "ja4" TEXT,
+            "ja4_source" TEXT
+        );
+        CREATE TABLE "proxy_log_summaries" (
+            "id" INTEGER PRIMARY KEY AUTOINCREMENT,
+            "bucket_start" TEXT NOT NULL,
+            "project_id" INTEGER,
+            "environment_id" INTEGER,
+            "status_class" TEXT NOT NULL,
+            "request_count" INTEGER NOT NULL DEFAULT 0,
+            "error_count" INTEGER NOT NULL DEFAULT 0,
+            "total_bytes" INTEGER NOT NULL DEFAULT 0,
+            "avg_latency_ms" REAL NOT NULL DEFAULT 0.0,
+            "updated_at" TEXT NOT NULL,
+            UNIQUE("bucket_start", "project_id", "environment_id", "status_class")
+        );
+        "#,
+    )
+    .await
+    .expect("create FK-enforced proxy_logs schema");
+
+    let tmp = temp_dir::TempDir::new().expect("create temp dir");
+    let store = TimescaleDbProxyLogStore::with_log_dir(db.clone(), tmp.path().join("logs"));
+
+    let valid_1 = sample_request("req-valid-1", "/ok-1", 200, 15, 256);
+    let mut stale_deleted_project = sample_request("req-stale-99", "/gone", 200, 20, 128);
+    stale_deleted_project.project_id = Some(99);
+    let valid_2 = sample_request("req-valid-2", "/ok-2", 200, 25, 256);
+
+    // Mixed batch across multiple rows: project 99 does not exist (simulating
+    // project deleted before flush). Binary-split recovery must keep all valid
+    // rows + summaries in one atomic transaction and report the skipped count.
+    let mut mixed_batch = vec![valid_1, stale_deleted_project, valid_2];
+    for i in 0..8 {
+        mixed_batch.push(sample_request(
+            &format!("req-valid-bulk-{i}"),
+            "/ok-bulk",
+            200,
+            12,
+            128,
+        ));
+    }
+    let outcome = store
+        .write_batch(&mixed_batch)
+        .await
+        .expect("mixed batch must skip stale FK row and persist valid rows");
+    assert_eq!(outcome.persisted, 10);
+    assert_eq!(outcome.skipped_stale_fk, 1);
+
+    let persisted_count: i64 = db
+        .query_one_raw(Statement::from_string(
+            DatabaseBackend::Sqlite,
+            "SELECT COUNT(*) AS n FROM proxy_logs".to_string(),
+        ))
+        .await
+        .expect("count proxy_logs")
+        .expect("row")
+        .try_get("", "n")
+        .expect("n");
+    assert_eq!(persisted_count, 10, "only the 10 valid rows must persist");
+
+    let summary_rows = db
+        .query_all_raw(Statement::from_string(
+            DatabaseBackend::Sqlite,
+            "SELECT project_id, request_count FROM proxy_log_summaries ORDER BY project_id"
+                .to_string(),
+        ))
+        .await
+        .expect("query summaries");
+    assert_eq!(summary_rows.len(), 1);
+    assert_eq!(summary_rows[0].try_get::<i32>("", "project_id").unwrap(), 42);
+    assert_eq!(
+        summary_rows[0].try_get::<i64>("", "request_count").unwrap(),
+        10
+    );
+
+    // A batch containing ONLY stale rows also succeeds cleanly with 0 inserts
+    // and reports skipped_stale_fk == 1, while the batch writer records the
+    // skipped entry in `proxy.log_entries_dropped` (not failed batches).
+    let mut only_stale = sample_request("req-stale-only", "/gone-again", 200, 10, 64);
+    only_stale.project_id = Some(99);
+    let stale_outcome = store
+        .write_batch(&[only_stale.clone()])
+        .await
+        .expect("all-stale batch must not fail with FK error");
+    assert_eq!(stale_outcome.persisted, 0);
+    assert_eq!(stale_outcome.skipped_stale_fk, 1);
+
+    let metrics = std::sync::Arc::new(temps_metrics::proxy::ProxyMetrics::default());
+    let (handle, _tracking_handle, writer) =
+        temps_proxy::service::proxy_log_batch_writer::ProxyLogBatchWriter::new(
+            db.clone(),
+            std::sync::Arc::new(store),
+        );
+    let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+    let writer = writer
+        .with_metrics(metrics.clone())
+        .with_shutdown(shutdown_rx);
+    let writer_task = tokio::spawn(writer.run());
+    handle.send_or_drop(only_stale);
+    let _ = shutdown_tx.send(true);
+    writer_task.await.expect("writer task joined");
+
+    let snap = serde_json::to_value(metrics.snapshot()).expect("serialize metrics snapshot");
+    assert_eq!(
+        snap["log_entries_dropped"], 1,
+        "skipped stale FK entry must increment log_entries_dropped"
+    );
+    assert_eq!(
+        snap["log_batches_dropped"], 0,
+        "recovered stale FK flush must not be counted as a failed batch"
+    );
+}
