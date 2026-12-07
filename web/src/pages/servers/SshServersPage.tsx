@@ -29,6 +29,7 @@ import {
   Plus,
   RefreshCw,
   Server,
+  Settings2,
   ShieldAlert,
   ShieldCheck,
   Terminal,
@@ -77,6 +78,9 @@ export interface SshServerView {
   host_key_algorithm: string | null
   host_key_fingerprint: string | null
   host_key_verified_at: string | null
+  published_bind_ip?: string | null
+  allow_public_port_bind?: boolean
+  compose_root_dir?: string | null
   config_version: number
   status: string
   last_error: string | null
@@ -196,10 +200,59 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
   )
   const [credential, setCredential] = useState('')
   const [passphrase, setPassphrase] = useState('')
+  const [publishedBindIp, setPublishedBindIp] = useState('')
+  const [allowPublicPortBind, setAllowPublicPortBind] = useState(false)
+  const [composeRootDir, setComposeRootDir] = useState('')
   const [probing, setProbing] = useState(false)
   const [probedKey, setProbedKey] = useState<ProbedHostKey | null>(null)
   const [keyConfirmed, setKeyConfirmed] = useState(false)
   const [saving, setSaving] = useState(false)
+
+  // Edit registered SSH server Compose & port binding settings modal state
+  const [editingServer, setEditingServer] = useState<SshServerView | null>(null)
+  const [editName, setEditName] = useState('')
+  const [editPublishedBindIp, setEditPublishedBindIp] = useState('')
+  const [editAllowPublicPortBind, setEditAllowPublicPortBind] = useState(false)
+  const [editComposeRootDir, setEditComposeRootDir] = useState('')
+  const [updatingServer, setUpdatingServer] = useState(false)
+
+  const openEditServer = (server: SshServerView) => {
+    setEditingServer(server)
+    setEditName(server.name)
+    setEditPublishedBindIp(server.published_bind_ip ?? '')
+    setEditAllowPublicPortBind(server.allow_public_port_bind === true)
+    setEditComposeRootDir(server.compose_root_dir ?? '')
+  }
+
+  const handleUpdateServer = async () => {
+    if (!editingServer) return
+    setUpdatingServer(true)
+    try {
+      const res = await fetch(`${apiBase}/ssh-servers/${editingServer.id}`, {
+        method: 'PUT',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: editName.trim() || undefined,
+          published_bind_ip: editPublishedBindIp.trim() || null,
+          allow_public_port_bind: editAllowPublicPortBind,
+          compose_root_dir: editComposeRootDir.trim() || null,
+        }),
+      })
+      if (!res.ok) {
+        throw new Error(await readProblemDetail(res))
+      }
+      toast.success(`Updated settings for ${editName.trim() || editingServer.name}`)
+      setEditingServer(null)
+      await loadAll()
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : 'Failed to update SSH server'
+      )
+    } finally {
+      setUpdatingServer(false)
+    }
+  }
 
   const loadAll = useCallback(async () => {
     setLoading(true)
@@ -247,6 +300,9 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
     setAuthType('private_key')
     setCredential('')
     setPassphrase('')
+    setPublishedBindIp('')
+    setAllowPublicPortBind(false)
+    setComposeRootDir('')
     setProbedKey(null)
     setKeyConfirmed(false)
   }
@@ -303,6 +359,9 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
           passphrase: passphrase || undefined,
           host_key_algorithm: probedKey.algorithm,
           host_key_fingerprint: probedKey.fingerprint,
+          published_bind_ip: publishedBindIp.trim() || undefined,
+          allow_public_port_bind: allowPublicPortBind,
+          compose_root_dir: composeRootDir.trim() || undefined,
           tags: [],
         }),
       })
@@ -571,6 +630,28 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                     </div>
                   )}
 
+                  {(server.published_bind_ip ||
+                    server.allow_public_port_bind ||
+                    server.compose_root_dir) && (
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                      {server.published_bind_ip && (
+                        <Badge variant="outline" className="font-mono text-[11px]">
+                          bind: {server.published_bind_ip}
+                        </Badge>
+                      )}
+                      {server.allow_public_port_bind && (
+                        <Badge variant="secondary" className="text-[11px]">
+                          public port bind enabled
+                        </Badge>
+                      )}
+                      {server.compose_root_dir && (
+                        <Badge variant="outline" className="font-mono text-[11px]">
+                          compose: {server.compose_root_dir}
+                        </Badge>
+                      )}
+                    </div>
+                  )}
+
                   {server.inspection && (
                     <div className="grid grid-cols-2 gap-2 rounded-md bg-muted/50 p-3 text-xs">
                       <div>
@@ -645,6 +726,14 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                           View containers
                         </Button>
                       )}
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => openEditServer(server)}
+                      >
+                        <Settings2 className="mr-1.5 h-3.5 w-3.5" />
+                        Settings
+                      </Button>
                     </div>
                     <Button
                       size="sm"
@@ -835,6 +924,65 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                 />
               </div>
             )}
+
+            <details className="rounded-md border p-3 text-xs space-y-3">
+              <summary className="cursor-pointer font-medium text-foreground">
+                Advanced Compose &amp; port binding (optional)
+              </summary>
+              <div className="space-y-3 pt-2">
+                <div className="space-y-1">
+                  <Label htmlFor="ssh-published-bind-ip" className="text-xs">
+                    Private / VPN published bind IP
+                  </Label>
+                  <Input
+                    id="ssh-published-bind-ip"
+                    placeholder="10.0.1.10 or 100.64.0.12"
+                    value={publishedBindIp}
+                    onChange={(e) => setPublishedBindIp(e.target.value)}
+                  />
+                  <p className="text-[11px] text-muted-foreground">
+                    Optional RFC 1918 / Tailscale (100.64.0.0/10) / IPv6 ULA
+                    interface used when publishing Compose ports and routing
+                    proxy traffic. Defaults to the SSH host&apos;s private IP.
+                  </p>
+                </div>
+
+                <div className="space-y-1">
+                  <Label htmlFor="ssh-compose-root-dir" className="text-xs">
+                    Remote Compose root directory
+                  </Label>
+                  <Input
+                    id="ssh-compose-root-dir"
+                    placeholder="/opt/webcasa-managed/compose"
+                    value={composeRootDir}
+                    onChange={(e) => setComposeRootDir(e.target.value)}
+                  />
+                  <p className="text-[11px] text-muted-foreground">
+                    Leave empty to auto-select /opt/webcasa-managed/compose (for
+                    root) or $HOME/.local/share/webcasa-managed/compose (for
+                    non-root SSH users).
+                  </p>
+                </div>
+
+                <div className="flex items-start gap-2">
+                  <Checkbox
+                    id="ssh-allow-public-port-bind"
+                    checked={allowPublicPortBind}
+                    onCheckedChange={(checked) =>
+                      setAllowPublicPortBind(checked === true)
+                    }
+                  />
+                  <Label
+                    htmlFor="ssh-allow-public-port-bind"
+                    className="text-[11px] font-normal leading-snug cursor-pointer"
+                  >
+                    Allow publishing Compose ports on a public-only SSH host
+                    (opt-in). Only enable this if your host firewall restricts
+                    ephemeral ports to the Web.Casa control plane.
+                  </Label>
+                </div>
+              </div>
+            </details>
           </div>
 
           <DialogFooter>
@@ -911,6 +1059,105 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
               </p>
             )}
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit SSH Server Compose & Port Binding Settings Dialog */}
+      <Dialog
+        open={editingServer !== null}
+        onOpenChange={(open) => {
+          if (!open) setEditingServer(null)
+        }}
+      >
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>
+              SSH Server Settings — {editingServer?.name}
+            </DialogTitle>
+            <DialogDescription>
+              Configure private/VPN port binding, remote Compose root directory,
+              and public-host port opt-in without re-registering this server.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-ssh-name">Display name</Label>
+              <Input
+                id="edit-ssh-name"
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-ssh-published-bind-ip">
+                Private / VPN published bind IP (optional)
+              </Label>
+              <Input
+                id="edit-ssh-published-bind-ip"
+                placeholder="10.0.1.10 or 100.64.0.12 (leave empty for default)"
+                value={editPublishedBindIp}
+                onChange={(e) => setEditPublishedBindIp(e.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">
+                Leave blank to clear the override and automatically use the SSH
+                host&apos;s resolved private IP. Running stacks continue serving
+                on their bound IP until redeployed.
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-ssh-compose-root-dir">
+                Remote Compose root directory (optional)
+              </Label>
+              <Input
+                id="edit-ssh-compose-root-dir"
+                placeholder="/opt/webcasa-managed/compose (leave empty for default)"
+                value={editComposeRootDir}
+                onChange={(e) => setEditComposeRootDir(e.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">
+                Cannot be changed while active Compose placements still reside on
+                this host.
+              </p>
+            </div>
+
+            <div className="flex items-start gap-2 rounded-md border p-3">
+              <Checkbox
+                id="edit-ssh-allow-public-port-bind"
+                checked={editAllowPublicPortBind}
+                onCheckedChange={(checked) =>
+                  setEditAllowPublicPortBind(checked === true)
+                }
+              />
+              <Label
+                htmlFor="edit-ssh-allow-public-port-bind"
+                className="text-xs font-normal leading-snug cursor-pointer"
+              >
+                Allow publishing Compose ports on a public-only SSH host
+                (opt-in). Only enable this if your host firewall restricts
+                ephemeral ports to the Web.Casa control plane.
+              </Label>
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setEditingServer(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              disabled={updatingServer || !editName.trim()}
+              onClick={() => void handleUpdateServer()}
+            >
+              {updatingServer ? 'Saving...' : 'Save settings'}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </PageContainer>

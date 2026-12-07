@@ -27,6 +27,17 @@ pub struct Model {
     pub status: String,
     pub last_error: Option<String>,
     pub last_inspected_at: Option<String>,
+    /// Optional private IP address on the remote SSH host used to bind published
+    /// Compose/container ports when the host is reachable over a private or VPN
+    /// interface.
+    pub published_bind_ip: Option<String>,
+    /// Explicit administrator opt-in allowing dynamic published ports on a
+    /// public-only SSH host (default `false`: fail closed when no private bind
+    /// IP is available).
+    pub allow_public_port_bind: bool,
+    /// Optional administrator-configured root directory on the remote SSH host
+    /// for managed Compose stacks and per-generation secrets.
+    pub compose_root_dir: Option<String>,
     pub created_at: String,
     pub updated_at: String,
 }

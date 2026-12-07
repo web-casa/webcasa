@@ -549,7 +549,7 @@ impl ComposeExecutor {
     /// where the control-plane proxy reaches the node. Entries that are not
     /// loopback bindings (an administrator relaxed the published-ports check)
     /// are left exactly as written.
-    fn rebind_loopback_published_ports(
+    pub(super) fn rebind_loopback_published_ports(
         compose_content: &str,
         host_ip: std::net::IpAddr,
         compose_source: &str,
@@ -617,7 +617,7 @@ impl ComposeExecutor {
     /// to create `./data` there would silently move the mount to a fresh empty
     /// directory on every redeploy. Existing repository paths are left alone
     /// because they may intentionally provide checked-in files or build data.
-    fn rewrite_missing_relative_bind_mounts(
+    pub(super) fn rewrite_missing_relative_bind_mounts(
         compose_content: &str,
         compose_base: &Path,
         persistent_bind_root: &Path,
@@ -711,7 +711,7 @@ impl ComposeExecutor {
         }
     }
 
-    fn stable_bind_name(relative_source: &str) -> String {
+    pub(super) fn stable_bind_name(relative_source: &str) -> String {
         // FNV-1a is used only for a compact deterministic directory suffix,
         // not for a security boundary. The readable prefix helps operators
         // identify storage on self-hosted installations.

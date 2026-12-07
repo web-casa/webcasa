@@ -4,10 +4,12 @@
 //! Agentless `russh 0.65` client for two-phase host-key probing, read-only host
 //! inspection, and administrator-approved remote Docker / Compose actions.
 
+use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use bytes::Bytes;
 use russh::client;
 use russh::keys::{HashAlg, PrivateKeyWithHashAlg, PublicKeyOrCertificate};
 use russh::ChannelMsg;
@@ -34,6 +36,12 @@ const STREAM_TOTAL_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 const SSH_STDIN_CHUNK_BYTES: usize = 32 * 1024;
 pub const MAX_CONCURRENT_SSH_SESSIONS: usize = 8;
 pub const MAX_CONCURRENT_SSH_TRANSFERS: usize = 2;
+pub const MAX_CONCURRENT_SSH_PTY_SESSIONS: usize = 4;
+pub const MAX_CONCURRENT_SSH_PTY_PER_USER: usize = 2;
+pub const PTY_MAX_FRAME_BYTES: usize = 64 * 1024;
+const PTY_WRITE_TIMEOUT: Duration = Duration::from_secs(10);
+const PTY_EXIT_DRAIN_GRACE: Duration = Duration::from_secs(2);
+const PTY_CLOSE_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// Fixed, non-interpolated read-only inspection script executed over SSH.
 /// Outputs structured key=value lines and a JSON-safe container list.
@@ -193,13 +201,100 @@ impl client::Handler for PinningHandler {
     }
 }
 
+/// Inbound control or stdin frame sent from a browser terminal to a remote SSH PTY.
+#[derive(Debug, Clone)]
+pub enum SshPtyInput {
+    Data(Bytes),
+    Resize { cols: u32, rows: u32 },
+}
+
+/// Outbound event emitted by a remote SSH PTY session.
+#[derive(Debug, Clone)]
+pub enum SshPtyEvent {
+    Output(Bytes),
+    Exit(i32),
+}
+
+/// Active interactive PTY session bridged over a split `russh` channel.
+pub struct SshPtyHandle {
+    pub input_tx: tokio::sync::mpsc::Sender<SshPtyInput>,
+    pub output_rx: tokio::sync::mpsc::Receiver<SshPtyEvent>,
+    shutdown_tx: Option<tokio::sync::oneshot::Sender<()>>,
+}
+
+impl SshPtyHandle {
+    /// Signal the background PTY driver to close the SSH channel and disconnect cleanly.
+    pub fn close(mut self) {
+        if let Some(tx) = self.shutdown_tx.take() {
+            let _ = tx.send(());
+        }
+    }
+}
+
+impl Drop for SshPtyHandle {
+    fn drop(&mut self) {
+        if let Some(tx) = self.shutdown_tx.take() {
+            let _ = tx.send(());
+        }
+    }
+}
+
+struct PtyUserGuard {
+    counts: Arc<Mutex<HashMap<String, usize>>>,
+    user_key: String,
+}
+
+impl Drop for PtyUserGuard {
+    fn drop(&mut self) {
+        if let Ok(mut guard) = self.counts.lock() {
+            if let Some(count) = guard.get_mut(&self.user_key) {
+                if *count <= 1 {
+                    guard.remove(&self.user_key);
+                } else {
+                    *count -= 1;
+                }
+            }
+        }
+    }
+}
+
+/// Map an SSH `ExitSignal` to the conventional POSIX `128 + signo` exit status.
+pub fn sig_to_posix_exit_code(sig: &russh::Sig) -> i32 {
+    let signo = match sig {
+        russh::Sig::HUP => 1,
+        russh::Sig::INT => 2,
+        russh::Sig::QUIT => 3,
+        russh::Sig::ILL => 4,
+        russh::Sig::ABRT => 6,
+        russh::Sig::FPE => 8,
+        russh::Sig::KILL => 9,
+        russh::Sig::USR1 => 10,
+        russh::Sig::SEGV => 11,
+        russh::Sig::PIPE => 13,
+        russh::Sig::ALRM => 14,
+        russh::Sig::TERM => 15,
+        russh::Sig::Custom(name) => match name.trim().to_ascii_uppercase().as_str() {
+            "HUP" | "SIGHUP" => 1,
+            "INT" | "SIGINT" => 2,
+            "QUIT" | "SIGQUIT" => 3,
+            "KILL" | "SIGKILL" => 9,
+            "USR2" | "SIGUSR2" => 12,
+            "TERM" | "SIGTERM" => 15,
+            _ => 15,
+        },
+    };
+    128 + signo
+}
+
 /// Bounded concurrent `russh` client wrapper with isolated concurrency pools
-/// for short control/inspection operations versus long image transfer/deploy
-/// operations.
+/// for short control/inspection operations, long image transfer/deploy
+/// operations, and interactive PTY terminal sessions.
 #[derive(Clone)]
 pub struct SshClientPool {
     short_ops: Arc<Semaphore>,
     transfers: Arc<Semaphore>,
+    pty_sessions: Arc<Semaphore>,
+    pty_user_counts: Arc<Mutex<HashMap<String, usize>>>,
 }
 
 impl Default for SshClientPool {
@@ -213,6 +308,8 @@ impl SshClientPool {
         Self {
             short_ops: Arc::new(Semaphore::new(max_concurrent.max(1))),
             transfers: Arc::new(Semaphore::new(MAX_CONCURRENT_SSH_TRANSFERS)),
+            pty_sessions: Arc::new(Semaphore::new(MAX_CONCURRENT_SSH_PTY_SESSIONS)),
+            pty_user_counts: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 
@@ -230,6 +327,49 @@ impl SshClientPool {
             keepalive_interval: Some(Duration::from_secs(15)),
             ..Default::default()
         })
+    }
+
+    fn pty_client_config() -> Arc<client::Config> {
+        Arc::new(client::Config {
+            inactivity_timeout: Some(Duration::from_secs(16 * 60)),
+            keepalive_interval: Some(Duration::from_secs(30)),
+            ..Default::default()
+        })
+    }
+
+    async fn acquire_pty_slots(
+        &self,
+        user_key: &str,
+    ) -> Result<(tokio::sync::OwnedSemaphorePermit, PtyUserGuard), SshServerError> {
+        let user_guard = {
+            let mut counts = self.pty_user_counts.lock().map_err(|_| {
+                SshServerError::ConcurrencyLimited {
+                    limit: MAX_CONCURRENT_SSH_PTY_PER_USER,
+                }
+            })?;
+            let current = counts.get(user_key).copied().unwrap_or(0);
+            if current >= MAX_CONCURRENT_SSH_PTY_PER_USER {
+                return Err(SshServerError::ConcurrencyLimited {
+                    limit: MAX_CONCURRENT_SSH_PTY_PER_USER,
+                });
+            }
+            counts.insert(user_key.to_string(), current + 1);
+            PtyUserGuard {
+                counts: self.pty_user_counts.clone(),
+                user_key: user_key.to_string(),
+            }
+        };
+
+        let permit = tokio::time::timeout(SHORT_QUEUE_WAIT, self.pty_sessions.clone().acquire_owned())
+            .await
+            .map_err(|_| SshServerError::ConcurrencyLimited {
+                limit: MAX_CONCURRENT_SSH_PTY_SESSIONS,
+            })?
+            .map_err(|_| SshServerError::ConcurrencyLimited {
+                limit: MAX_CONCURRENT_SSH_PTY_SESSIONS,
+            })?;
+
+        Ok((permit, user_guard))
     }
 
     async fn acquire_short_slot(&self) -> Result<tokio::sync::OwnedSemaphorePermit, SshServerError> {
@@ -396,12 +536,17 @@ impl SshClientPool {
             })?
     }
 
-    async fn exec_command(
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "Internal execution helper keeps explicit per-call limits without widening global constants"
+    )]
+    async fn exec_command_with_limit(
         handle: &client::Handle<PinningHandler>,
         target: &str,
         command: &str,
         stdin_payload: Option<&[u8]>,
         timeout: Duration,
+        max_output_bytes: usize,
         redactor: &SecretRedactor,
     ) -> Result<RemoteCommandResult, SshServerError> {
         let mut channel = tokio::time::timeout(CHANNEL_TIMEOUT, handle.channel_open_session())
@@ -486,10 +631,10 @@ impl SshClientPool {
             while let Some(msg) = channel.wait().await {
                 match msg {
                     ChannelMsg::Data { data } => {
-                        append_capped(&mut stdout_buf, &data, &mut truncated);
+                        append_capped_limit(&mut stdout_buf, &data, max_output_bytes, &mut truncated);
                     }
                     ChannelMsg::ExtendedData { data, .. } => {
-                        append_capped(&mut stderr_buf, &data, &mut truncated);
+                        append_capped_limit(&mut stderr_buf, &data, max_output_bytes, &mut truncated);
                     }
                     ChannelMsg::ExitStatus { exit_status } => {
                         exit_code = Some(exit_status);
@@ -534,6 +679,38 @@ impl SshClientPool {
         timeout: Duration,
         redactor: &SecretRedactor,
     ) -> Result<RemoteCommandResult, SshServerError> {
+        self.run_short_command_with_output_limit(
+            server_id,
+            addresses,
+            expected_fingerprint,
+            username,
+            credentials,
+            command,
+            stdin_payload,
+            timeout,
+            MAX_COMMAND_OUTPUT_BYTES,
+            redactor,
+        )
+        .await
+    }
+
+    /// Execute a validated short-lived remote command with a caller-specified
+    /// bounded output cap (clamped to `<= 512 KiB`) for structured batch queries.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn run_short_command_with_output_limit(
+        &self,
+        server_id: i32,
+        addresses: &[SocketAddr],
+        expected_fingerprint: &str,
+        username: &str,
+        credentials: &SshCredentials,
+        command: &str,
+        stdin_payload: Option<&[u8]>,
+        timeout: Duration,
+        max_output_bytes: usize,
+        redactor: &SecretRedactor,
+    ) -> Result<RemoteCommandResult, SshServerError> {
+        let capped_limit = max_output_bytes.clamp(1024, 512 * 1024);
         let _permit = self.acquire_short_slot().await?;
         let (mut handle, addr, _) = Self::connect_any(
             addresses,
@@ -545,8 +722,16 @@ impl SshClientPool {
         let target = addr.to_string();
         Self::authenticate(&mut handle, &target, username, credentials).await?;
 
-        let result =
-            Self::exec_command(&handle, &target, command, stdin_payload, timeout, redactor).await;
+        let result = Self::exec_command_with_limit(
+            &handle,
+            &target,
+            command,
+            stdin_payload,
+            timeout,
+            capped_limit,
+            redactor,
+        )
+        .await;
         let _ = handle
             .disconnect(russh::Disconnect::ByApplication, "", "en")
             .await;
@@ -579,8 +764,16 @@ impl SshClientPool {
         let target = addr.to_string();
         Self::authenticate(&mut handle, &target, username, credentials).await?;
 
-        let result =
-            Self::exec_command(&handle, &target, command, stdin_payload, timeout, redactor).await;
+        let result = Self::exec_command_with_limit(
+            &handle,
+            &target,
+            command,
+            stdin_payload,
+            timeout,
+            MAX_COMMAND_OUTPUT_BYTES,
+            redactor,
+        )
+        .await;
         let _ = handle
             .disconnect(russh::Disconnect::ByApplication, "", "en")
             .await;
@@ -894,6 +1087,293 @@ impl SshClientPool {
         Ok(rx)
     }
 
+    /// Open an interactive PTY session running `docker exec -it` inside a
+    /// validated container on a host-key-pinned SSH server.
+    ///
+    /// Uses `Channel::split()` to drive reads and writes concurrently without
+    /// SSH flow-control deadlocks, drains trailing output after `ExitStatus` /
+    /// `ExitSignal`, and closes the remote channel with bounded timeouts when
+    /// dropped or cancelled.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "Explicit pinned connection parameters avoid wrapping transient credentials in extra structs"
+    )]
+    pub async fn open_container_pty_session(
+        &self,
+        server_id: i32,
+        addresses: &[SocketAddr],
+        expected_fingerprint: &str,
+        username: &str,
+        credentials: &SshCredentials,
+        container_id: &str,
+        user_key: &str,
+        cols: u32,
+        rows: u32,
+    ) -> Result<SshPtyHandle, SshServerError> {
+        let validated_container = validate_container_ref(container_id)?;
+        let (permit, user_guard) = self.acquire_pty_slots(user_key).await?;
+
+        let (mut handle, addr, _) = Self::connect_any(
+            addresses,
+            Some(server_id),
+            Some(expected_fingerprint),
+            Self::pty_client_config(),
+        )
+        .await?;
+        let target = addr.to_string();
+        if let Err(err) = Self::authenticate(&mut handle, &target, username, credentials).await {
+            let _ = tokio::time::timeout(
+                PTY_CLOSE_TIMEOUT,
+                handle.disconnect(russh::Disconnect::ByApplication, "", "en"),
+            )
+            .await;
+            return Err(err);
+        }
+
+        let channel = tokio::time::timeout(CHANNEL_TIMEOUT, handle.channel_open_session())
+            .await
+            .map_err(|_| SshServerError::TimedOut {
+                target: target.clone(),
+                operation: "ssh_pty_channel_open",
+                secs: CHANNEL_TIMEOUT.as_secs(),
+            })?
+            .map_err(|e| SshServerError::ConnectionFailed {
+                target: target.clone(),
+                reason: e.to_string(),
+            })?;
+
+        let init_cols = cols.clamp(1, 500);
+        let init_rows = rows.clamp(1, 200);
+        tokio::time::timeout(
+            CHANNEL_TIMEOUT,
+            channel.request_pty(true, "xterm-256color", init_cols, init_rows, 0, 0, &[]),
+        )
+        .await
+        .map_err(|_| SshServerError::TimedOut {
+            target: target.clone(),
+            operation: "ssh_request_pty",
+            secs: CHANNEL_TIMEOUT.as_secs(),
+        })?
+        .map_err(|e| SshServerError::ConnectionFailed {
+            target: target.clone(),
+            reason: e.to_string(),
+        })?;
+
+        let command = format!(
+            "docker exec -it -- '{validated_container}' /bin/sh -c \
+             'if command -v bash >/dev/null 2>&1; then exec bash; else exec sh; fi'"
+        );
+        tokio::time::timeout(CHANNEL_TIMEOUT, channel.exec(true, command))
+            .await
+            .map_err(|_| SshServerError::TimedOut {
+                target: target.clone(),
+                operation: "ssh_pty_exec",
+                secs: CHANNEL_TIMEOUT.as_secs(),
+            })?
+            .map_err(|e| SshServerError::ConnectionFailed {
+                target: target.clone(),
+                reason: e.to_string(),
+            })?;
+
+        let (mut read_half, write_half) = channel.split();
+
+        // Wait for the SSH server to explicitly acknowledge BOTH `request_pty`
+        // and `exec` (`ChannelMsg::Success`) before returning the handle, so
+        // rejected PTY/exec requests fail closed before the session is audited
+        // as opened. Buffer any early output/exit messages that arrive in the
+        // same TCP segment as the second `Success`.
+        let mut early_events: Vec<SshPtyEvent> = Vec::new();
+        let mut early_exit_code: Option<i32> = None;
+        let mut early_eof = false;
+        let mut acks_received: u8 = 0;
+        let setup_deadline = tokio::time::Instant::now() + CHANNEL_TIMEOUT;
+        while acks_received < 2 {
+            let remaining = setup_deadline.saturating_duration_since(tokio::time::Instant::now());
+            if remaining.is_zero() {
+                return Err(SshServerError::TimedOut {
+                    target: target.clone(),
+                    operation: "ssh_pty_setup_ack",
+                    secs: CHANNEL_TIMEOUT.as_secs(),
+                });
+            }
+            match tokio::time::timeout(remaining, read_half.wait()).await {
+                Ok(Some(ChannelMsg::Success)) => {
+                    acks_received += 1;
+                }
+                Ok(Some(ChannelMsg::Failure)) => {
+                    let stage = if acks_received == 0 {
+                        "PTY allocation"
+                    } else {
+                        "remote docker exec command"
+                    };
+                    return Err(SshServerError::ConnectionFailed {
+                        target: target.clone(),
+                        reason: format!("SSH server rejected {stage}"),
+                    });
+                }
+                Ok(Some(ChannelMsg::Data { data }))
+                | Ok(Some(ChannelMsg::ExtendedData { data, .. })) => {
+                    if early_events.len() < 32 {
+                        early_events.push(SshPtyEvent::Output(Bytes::copy_from_slice(data.as_ref())));
+                    }
+                }
+                Ok(Some(ChannelMsg::ExitStatus { exit_status })) => {
+                    early_exit_code = Some(exit_status as i32);
+                }
+                Ok(Some(ChannelMsg::ExitSignal { signal_name, .. })) => {
+                    early_exit_code = Some(sig_to_posix_exit_code(&signal_name));
+                }
+                Ok(Some(ChannelMsg::Eof)) => {
+                    early_eof = true;
+                }
+                Ok(Some(ChannelMsg::Close)) | Ok(None) => {
+                    return Err(SshServerError::ConnectionFailed {
+                        target: target.clone(),
+                        reason: "SSH channel closed before PTY session started".to_string(),
+                    });
+                }
+                Ok(Some(_)) => {}
+                Err(_) => {
+                    return Err(SshServerError::TimedOut {
+                        target: target.clone(),
+                        operation: "ssh_pty_setup_ack",
+                        secs: CHANNEL_TIMEOUT.as_secs(),
+                    });
+                }
+            }
+        }
+
+        let (input_tx, mut input_rx) = tokio::sync::mpsc::channel::<SshPtyInput>(64);
+        let (output_tx, output_rx) = tokio::sync::mpsc::channel::<SshPtyEvent>(64);
+        let (shutdown_tx, mut shutdown_rx) = tokio::sync::oneshot::channel::<()>();
+        let (read_done_tx, read_done_rx) = tokio::sync::oneshot::channel::<()>();
+
+        let read_task = tokio::spawn(async move {
+            for evt in early_events {
+                if output_tx.send(evt).await.is_err() {
+                    let _ = read_done_tx.send(());
+                    return;
+                }
+            }
+
+            let mut exit_code: Option<i32> = early_exit_code;
+            let mut drain_deadline: Option<tokio::time::Instant> =
+                if exit_code.is_some() || early_eof {
+                    Some(tokio::time::Instant::now() + PTY_EXIT_DRAIN_GRACE)
+                } else {
+                    None
+                };
+
+            loop {
+                let next_msg = if let Some(deadline) = drain_deadline {
+                    let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+                    if remaining.is_zero() {
+                        break;
+                    }
+                    match tokio::time::timeout(remaining, read_half.wait()).await {
+                        Ok(msg) => msg,
+                        Err(_) => break,
+                    }
+                } else {
+                    read_half.wait().await
+                };
+
+                match next_msg {
+                    Some(ChannelMsg::Data { data })
+                    | Some(ChannelMsg::ExtendedData { data, .. }) => {
+                        let bytes = Bytes::copy_from_slice(data.as_ref());
+                        if output_tx.send(SshPtyEvent::Output(bytes)).await.is_err() {
+                            break;
+                        }
+                    }
+                    Some(ChannelMsg::ExitStatus { exit_status }) => {
+                        exit_code = Some(exit_status as i32);
+                        drain_deadline
+                            .get_or_insert_with(|| tokio::time::Instant::now() + PTY_EXIT_DRAIN_GRACE);
+                    }
+                    Some(ChannelMsg::ExitSignal { signal_name, .. }) => {
+                        exit_code = Some(sig_to_posix_exit_code(&signal_name));
+                        drain_deadline
+                            .get_or_insert_with(|| tokio::time::Instant::now() + PTY_EXIT_DRAIN_GRACE);
+                    }
+                    Some(ChannelMsg::Eof) => {
+                        if exit_code.is_some() {
+                            break;
+                        }
+                        drain_deadline
+                            .get_or_insert_with(|| tokio::time::Instant::now() + PTY_EXIT_DRAIN_GRACE);
+                    }
+                    Some(ChannelMsg::Close) | None => break,
+                    Some(_) => {}
+                }
+            }
+
+            let final_code = exit_code.unwrap_or(-1);
+            let _ = output_tx.send(SshPtyEvent::Exit(final_code)).await;
+            let _ = read_done_tx.send(());
+        });
+
+        tokio::spawn(async move {
+            let _permit = permit;
+            let _user_guard = user_guard;
+            let mut read_done_rx = read_done_rx;
+
+            loop {
+                tokio::select! {
+                    biased;
+                    _ = &mut shutdown_rx => break,
+                    _ = &mut read_done_rx => break,
+                    maybe_input = input_rx.recv() => {
+                        match maybe_input {
+                            Some(SshPtyInput::Data(bytes)) => {
+                                if bytes.len() > PTY_MAX_FRAME_BYTES {
+                                    break;
+                                }
+                                let write_res = tokio::time::timeout(
+                                    PTY_WRITE_TIMEOUT,
+                                    write_half.data(&bytes[..]),
+                                )
+                                .await;
+                                if !matches!(write_res, Ok(Ok(()))) {
+                                    break;
+                                }
+                            }
+                            Some(SshPtyInput::Resize { cols, rows }) => {
+                                let clamped_cols = cols.clamp(1, 500);
+                                let clamped_rows = rows.clamp(1, 200);
+                                let resize_res = tokio::time::timeout(
+                                    PTY_WRITE_TIMEOUT,
+                                    write_half.window_change(clamped_cols, clamped_rows, 0, 0),
+                                )
+                                .await;
+                                if !matches!(resize_res, Ok(Ok(()))) {
+                                    break;
+                                }
+                            }
+                            None => break,
+                        }
+                    }
+                }
+            }
+
+            read_task.abort();
+            let _ = tokio::time::timeout(PTY_CLOSE_TIMEOUT, async {
+                let _ = write_half.eof().await;
+                let _ = write_half.close().await;
+                let _ = handle
+                    .disconnect(russh::Disconnect::ByApplication, "", "en")
+                    .await;
+            })
+            .await;
+        });
+
+        Ok(SshPtyHandle {
+            input_tx,
+            output_rx,
+            shutdown_tx: Some(shutdown_tx),
+        })
+    }
+
     /// Run the fixed read-only inspection script against a pinned SSH server.
     pub async fn inspect_host(
         &self,
@@ -1013,7 +1493,16 @@ impl SshClientPool {
 }
 
 fn append_capped(buf: &mut Vec<u8>, chunk: &[u8], truncated: &mut bool) {
-    let remaining = MAX_COMMAND_OUTPUT_BYTES.saturating_sub(buf.len());
+    append_capped_limit(buf, chunk, MAX_COMMAND_OUTPUT_BYTES, truncated);
+}
+
+fn append_capped_limit(
+    buf: &mut Vec<u8>,
+    chunk: &[u8],
+    limit: usize,
+    truncated: &mut bool,
+) {
+    let remaining = limit.saturating_sub(buf.len());
     if remaining == 0 {
         *truncated = true;
         return;
@@ -1157,5 +1646,51 @@ WEBCASA_CONTAINERS_END
         assert_eq!(parsed.docker_version.as_deref(), Some("26.1.5"));
         assert_eq!(parsed.containers.len(), 1);
         assert_eq!(parsed.containers[0].name, "demo-app");
+    }
+
+    #[test]
+    fn maps_ssh_signals_to_posix_exit_codes() {
+        assert_eq!(sig_to_posix_exit_code(&russh::Sig::INT), 130);
+        assert_eq!(sig_to_posix_exit_code(&russh::Sig::KILL), 137);
+        assert_eq!(sig_to_posix_exit_code(&russh::Sig::TERM), 143);
+        assert_eq!(
+            sig_to_posix_exit_code(&russh::Sig::Custom("SIGUSR2".to_string())),
+            140
+        );
+        assert_eq!(
+            sig_to_posix_exit_code(&russh::Sig::Custom("UNKNOWN".to_string())),
+            143
+        );
+    }
+
+    #[tokio::test]
+    async fn pty_slots_are_isolated_from_short_ops_and_enforce_per_user_cap() {
+        let pool = SshClientPool::new(2);
+
+        let (p1, g1) = pool.acquire_pty_slots("uid:1").await.expect("pty 1");
+        let (p2, g2) = pool.acquire_pty_slots("uid:1").await.expect("pty 2");
+
+        // Same user cannot exceed MAX_CONCURRENT_SSH_PTY_PER_USER (2).
+        let err = pool
+            .acquire_pty_slots("uid:1")
+            .await
+            .err()
+            .expect("third pty for same user must fail");
+        assert!(matches!(
+            err,
+            SshServerError::ConcurrencyLimited {
+                limit: MAX_CONCURRENT_SSH_PTY_PER_USER
+            }
+        ));
+
+        // Another user can still acquire remaining global PTY slots, and short_ops stays unaffected.
+        let (p3, g3) = pool.acquire_pty_slots("uid:2").await.expect("pty 3");
+        let (p4, g4) = pool.acquire_pty_slots("uid:2").await.expect("pty 4");
+        let short = pool.acquire_short_slot().await.expect("short slot unaffected");
+
+        drop((p1, g1, p2, g2, p3, g3, p4, g4, short));
+
+        // After releasing guards, user 1 can acquire again cleanly.
+        let (_p5, _g5) = pool.acquire_pty_slots("uid:1").await.expect("pty released");
     }
 }

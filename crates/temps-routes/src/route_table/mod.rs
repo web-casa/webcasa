@@ -91,8 +91,18 @@ async fn resolve_ssh_server_route_host(
         .await
     {
         Ok(Some(server)) => {
+            // Prefer explicit private `published_bind_ip` when configured so
+            // Pingora reaches published ports over the private/VPN interface
+            // rather than a public SSH control endpoint.
+            let route_host = server
+                .published_bind_ip
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .unwrap_or(server.host);
             let target = ResolvedSshRouteTarget {
-                host: server.host,
+                host: route_host,
                 host_key_fingerprint: server.host_key_fingerprint,
                 status: server.status,
             };
@@ -235,9 +245,15 @@ fn build_backend_entry(
     let address = match placement {
         BackendPlacement::Ssh { host } => {
             // Validate the container exposes an app port and has a live host port.
-            let _ = container.container_port?;
+            let container_port = container.container_port?;
             let host_port = container.host_port?;
-            format_ssh_backend_addr(host, host_port)?
+            // Prefer the specific host IP the running container actually bound to
+            // (recorded in `port_bindings`) so changing `ssh_servers.published_bind_ip`
+            // does not cut off traffic to running stacks before their next redeploy.
+            let effective_host = container
+                .effective_ssh_host_ip(Some(container_port))
+                .unwrap_or(host);
+            format_ssh_backend_addr(effective_host, host_port)?
         }
         BackendPlacement::Node { addr } => {
             if container.host_port.is_none() {
@@ -291,11 +307,16 @@ fn build_public_compose_backend_addr(
     recorded_container_port: i32,
     recorded_host_port: Option<i32>,
     node_private_address: Option<&str>,
+    ssh_host: Option<&str>,
     public_port: &ComposePublicPort,
     runtime_context: &RuntimeContext,
 ) -> Option<String> {
     if recorded_container_port != i32::from(public_port.port) {
         return None;
+    }
+    if let Some(host) = ssh_host {
+        let host_port = recorded_host_port?;
+        return format_ssh_backend_addr(host, host_port);
     }
     if (node_private_address.is_some()
         || runtime_context.execution_environment() == ExecutionEnvironment::Host)
@@ -354,10 +375,17 @@ fn build_discovered_backend_addr(
 fn build_public_compose_backend_entry(
     container: &temps_entities::deployment_containers::Model,
     node_private_address: Option<&str>,
+    ssh_host: Option<&str>,
     public_port: &ComposePublicPort,
     runtime_context: &RuntimeContext,
 ) -> Option<BackendEntry> {
-    if container.node_id.is_some() && node_private_address.is_none() {
+    if container.ssh_server_id.is_some() && ssh_host.is_none() {
+        return None;
+    }
+    if container.ssh_server_id.is_none()
+        && container.node_id.is_some()
+        && node_private_address.is_none()
+    {
         return None;
     }
     // A service may expose several public ports; each routes through the
@@ -368,11 +396,17 @@ fn build_public_compose_backend_entry(
     } else {
         (container.container_port?, container.host_port)
     };
+    let effective_ssh_host = container.ssh_server_id.and(ssh_host).map(|fallback_host| {
+        container
+            .effective_ssh_host_ip(Some(recorded_container_port))
+            .unwrap_or(fallback_host)
+    });
     let address = build_public_compose_backend_addr(
         &container.container_name,
         recorded_container_port,
         recorded_host_port,
         node_private_address,
+        effective_ssh_host,
         public_port,
         runtime_context,
     )?;
@@ -4976,6 +5010,40 @@ mod tests {
         assert!(build_public_compose_backend_entry(
             &container,
             None,
+            None,
+            &public_port,
+            &RuntimeContext::docker(),
+        )
+        .is_none());
+
+        // SSH Compose public route fails closed when ssh_host or host_port is missing,
+        // and uses the resolved SSH host + port_bindings mapping when present.
+        let mut ssh_container = route_test_container(2, Some("web"), 3000);
+        ssh_container.ssh_server_id = Some(9);
+        ssh_container.host_port = Some(33000);
+        assert!(build_public_compose_backend_entry(
+            &ssh_container,
+            None,
+            None,
+            &public_port,
+            &RuntimeContext::host(),
+        )
+        .is_none());
+        let ok = build_public_compose_backend_entry(
+            &ssh_container,
+            None,
+            Some("10.0.1.50"),
+            &public_port,
+            &RuntimeContext::host(),
+        )
+        .expect("ssh compose backend");
+        assert_eq!(ok.address, "10.0.1.50:33000");
+
+        ssh_container.host_port = None;
+        assert!(build_public_compose_backend_entry(
+            &ssh_container,
+            None,
+            Some("10.0.1.50"),
             &public_port,
             &RuntimeContext::docker(),
         )
@@ -5226,10 +5294,12 @@ mod tests {
             ContainerPortBinding {
                 container_port: 3000,
                 host_port: 13_000,
+                host_ip: None,
             },
             ContainerPortBinding {
                 container_port: 9222,
                 host_port: 19_222,
+                host_ip: None,
             },
         ]));
         let route = |port: u16| ComposePublicPort {
@@ -5238,7 +5308,7 @@ mod tests {
             ..Default::default()
         };
         let address = |port: u16, runtime: &RuntimeContext| {
-            build_public_compose_backend_entry(&container, None, &route(port), runtime)
+            build_public_compose_backend_entry(&container, None, None, &route(port), runtime)
                 .map(|entry| entry.address)
         };
 
@@ -5270,6 +5340,7 @@ mod tests {
             80,
             Some(15455),
             None,
+            None,
             &mapping,
             &RuntimeContext::host(),
         );
@@ -5291,6 +5362,7 @@ mod tests {
             80,
             Some(15455),
             None,
+            None,
             &mapping,
             &RuntimeContext::docker(),
         );
@@ -5310,6 +5382,7 @@ mod tests {
         let addr = build_public_compose_backend_addr(
             "web",
             80,
+            None,
             None,
             None,
             &mapping,
@@ -5333,6 +5406,7 @@ mod tests {
             80,
             Some(15455),
             Some("10.100.0.5"),
+            None,
             &mapping,
             &RuntimeContext::host(),
         );
@@ -5353,6 +5427,7 @@ mod tests {
             "web",
             80,
             Some(15455),
+            None,
             None,
             &mapping,
             &RuntimeContext::host(),
@@ -5376,6 +5451,7 @@ mod tests {
                 80,
                 Some(15455),
                 None,
+                None,
                 &mapping,
                 &RuntimeContext::host(),
             ),
@@ -5395,6 +5471,7 @@ mod tests {
         let addr = build_public_compose_backend_addr(
             "web",
             80,
+            None,
             None,
             None,
             &mapping,

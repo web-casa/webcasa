@@ -8,7 +8,7 @@
 //! the project must have `container_exec_enabled` set to true.
 
 use axum::{
-    extract::{ws::WebSocketUpgrade, Path, State},
+    extract::{ws::WebSocketUpgrade, Extension, Path, State},
     http::{HeaderMap, StatusCode},
     response::IntoResponse,
     Json,
@@ -18,8 +18,60 @@ use std::sync::Arc;
 use temps_auth::{permission_guard, project_access_guard, project_scope_guard, RequireAuth};
 use temps_core::problemdetails::{self, Problem};
 use temps_core::websocket_origin::validate_websocket_origin;
-use tracing::info;
+use temps_core::{AuditLogger, AuditOperation, RequestMetadata};
+use tracing::{info, warn};
 use utoipa::ToSchema;
+
+const TERMINAL_MAX_WS_FRAME_BYTES: usize = 64 * 1024;
+const TERMINAL_MAX_WS_MESSAGE_BYTES: usize = 64 * 1024;
+
+#[derive(Debug, Serialize)]
+struct TerminalAuditEvent {
+    operation_type: &'static str,
+    user_id: Option<i32>,
+    ip_address: Option<String>,
+    user_agent: String,
+    details: serde_json::Value,
+}
+
+impl AuditOperation for TerminalAuditEvent {
+    fn operation_type(&self) -> String {
+        self.operation_type.to_string()
+    }
+    fn user_id(&self) -> Option<i32> {
+        self.user_id
+    }
+    fn ip_address(&self) -> Option<String> {
+        self.ip_address.clone()
+    }
+    fn user_agent(&self) -> &str {
+        &self.user_agent
+    }
+    fn serialize(&self) -> temps_core::AuditResult<String> {
+        serde_json::to_string(&self.details)
+            .map_err(|e| temps_core::AuditError::serialize(self.operation_type, e))
+    }
+}
+
+async fn record_terminal_audit(
+    audit: &Arc<dyn AuditLogger>,
+    operation_type: &'static str,
+    user_id: i32,
+    ip_address: Option<String>,
+    user_agent: String,
+    details: serde_json::Value,
+) {
+    let event = TerminalAuditEvent {
+        operation_type,
+        user_id: Some(user_id),
+        ip_address,
+        user_agent,
+        details,
+    };
+    if let Err(err) = audit.create_audit_log(&event).await {
+        warn!(operation_type, %err, "Failed to write container terminal audit log entry");
+    }
+}
 
 use super::types::AppState;
 
@@ -239,6 +291,7 @@ pub async fn container_terminal(
     State(state): State<Arc<AppState>>,
     Path((project_id, environment_id, container_id)): Path<(i32, i32, String)>,
     RequireAuth(auth): RequireAuth,
+    metadata: Option<Extension<RequestMetadata>>,
     headers: HeaderMap,
     ws: WebSocketUpgrade,
 ) -> Result<impl IntoResponse, Problem> {
@@ -258,10 +311,16 @@ pub async fn container_terminal(
     let verified_container_id = container_record.container_id;
     let node_id = container_record.node_id;
     let ssh_server_id = container_record.ssh_server_id;
+    let user_id = auth.user_id();
+    let user_key = format!("uid:{user_id}");
+    let (ip_address, user_agent) = match metadata {
+        Some(Extension(meta)) => (Some(meta.ip_address), meta.user_agent),
+        None => (None, String::new()),
+    };
 
     info!(
         container_id = %verified_container_id,
-        user = %auth.user_id(),
+        user = %user_id,
         node_id = ?node_id,
         ssh_server_id = ?ssh_server_id,
         "Terminal session requested"
@@ -273,11 +332,50 @@ pub async fn container_terminal(
         .await
         .map_err(Problem::from)?;
 
-    Ok(ws.on_upgrade(move |socket| async move {
-        operations
-            .serve_terminal(socket, verified_container_id)
+    let audit = state.audit_service.clone();
+    record_terminal_audit(
+        &audit,
+        "CONTAINER_TERMINAL_AUTHORIZED",
+        user_id,
+        ip_address.clone(),
+        user_agent.clone(),
+        serde_json::json!({
+            "project_id": project_id,
+            "environment_id": environment_id,
+            "container_id": verified_container_id,
+            "node_id": node_id,
+            "ssh_server_id": ssh_server_id,
+        }),
+    )
+    .await;
+
+    Ok(ws
+        .max_frame_size(TERMINAL_MAX_WS_FRAME_BYTES)
+        .max_message_size(TERMINAL_MAX_WS_MESSAGE_BYTES)
+        .on_upgrade(move |socket| async move {
+            let outcome = operations
+                .serve_terminal(socket, verified_container_id.clone(), user_key)
+                .await;
+            record_terminal_audit(
+                &audit,
+                "CONTAINER_TERMINAL_SESSION_ENDED",
+                user_id,
+                ip_address,
+                user_agent,
+                serde_json::json!({
+                    "project_id": project_id,
+                    "environment_id": environment_id,
+                    "container_id": verified_container_id,
+                    "node_id": node_id,
+                    "ssh_server_id": ssh_server_id,
+                    "opened": outcome.opened,
+                    "exit_code": outcome.exit_code,
+                    "close_reason": outcome.close_reason,
+                    "duration_ms": outcome.duration_ms,
+                }),
+            )
             .await;
-    }))
+        }))
 }
 
 #[cfg(test)]

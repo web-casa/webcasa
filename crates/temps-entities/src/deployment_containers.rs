@@ -66,11 +66,29 @@ pub struct Model {
 }
 
 /// A published TCP port: the container-side target and the host port Docker
-/// mapped it to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// mapped it to, plus the optional non-wildcard host interface IP it bound to.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ContainerPortBinding {
     pub container_port: i32,
     pub host_port: i32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host_ip: Option<String>,
+}
+
+/// Normalize a Docker `HostIp` to a specific routable bind IP, returning `None`
+/// for unspecified (`0.0.0.0`, `::`), empty, or loopback (`127.0.0.1`, `::1`)
+/// bindings so callers fall back to the server's configured host/bind address.
+pub fn normalize_specific_bind_ip(raw: Option<&str>) -> Option<String> {
+    let trimmed = raw?.trim();
+    if trimmed.is_empty()
+        || trimmed == "0.0.0.0"
+        || trimmed == "::"
+        || trimmed == "127.0.0.1"
+        || trimmed == "::1"
+    {
+        return None;
+    }
+    Some(trimmed.to_string())
 }
 
 /// JSON list stored in `deployment_containers.port_bindings`.
@@ -94,6 +112,33 @@ impl Model {
         (self.container_port == Some(container_port))
             .then_some(self.host_port)
             .flatten()
+    }
+
+    /// Specific non-wildcard host IP Docker actually bound for `container_port`
+    /// (or the primary `container_port` when `None`), so Pingora continues
+    /// dialing a running SSH container's actual bound IP even if an operator
+    /// changes `ssh_servers.published_bind_ip` before the next redeploy.
+    pub fn effective_ssh_host_ip(&self, container_port: Option<i32>) -> Option<&str> {
+        let bindings = self.port_bindings.as_ref()?;
+        let matched = if let Some(port) = container_port.or(self.container_port) {
+            bindings
+                .0
+                .iter()
+                .find(|binding| binding.container_port == port)
+                .and_then(|binding| binding.host_ip.as_deref())
+        } else {
+            bindings.0.iter().find_map(|binding| binding.host_ip.as_deref())
+        }?;
+        let trimmed = matched.trim();
+        if trimmed.is_empty()
+            || trimmed == "0.0.0.0"
+            || trimmed == "::"
+            || trimmed == "127.0.0.1"
+            || trimmed == "::1"
+        {
+            return None;
+        }
+        Some(trimmed)
     }
 
     /// Whether the container exposes `container_port`, either as its primary

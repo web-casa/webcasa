@@ -29,7 +29,10 @@ use sea_orm::{
     sea_query::OnConflict, ActiveValue::Set, ColumnTrait, DatabaseConnection, DbErr, EntityTrait,
     QueryFilter,
 };
-use temps_entities::{compose_placements, environments, nodes, projects};
+use temps_entities::{
+    compose_placements::{self, ComposePlacementTarget},
+    environments, nodes, projects, ssh_servers,
+};
 
 use super::node_scheduler::{NodeAssignment, NodeScheduler, ReplicaPlacementRequest};
 use super::CONTROL_PLANE_NODE_ID;
@@ -97,6 +100,27 @@ pub enum ComposePlacementError {
     #[error("Node {node_id} not found while moving Compose environment {environment_id}")]
     NodeNotFound { environment_id: i32, node_id: i32 },
 
+    #[error("SSH server {ssh_server_id} not found while planning or moving Compose environment {environment_id}")]
+    SshServerNotFound {
+        environment_id: i32,
+        ssh_server_id: i32,
+    },
+
+    #[error(
+        "The Compose stack of environment '{environment_name}' (id {environment_id}) lives on \
+         agentless SSH server '{server_name}' (id {ssh_server_id}), which is not deployable \
+         ({state}). Its volumes are on that host, so Temps will not start the stack anywhere \
+         else on its own: verify/repair '{server_name}', or move the stack in Compose placement \
+         settings (its data stays behind on '{server_name}')"
+    )]
+    HomeSshServerUnavailable {
+        environment_id: i32,
+        environment_name: String,
+        ssh_server_id: i32,
+        server_name: String,
+        state: String,
+    },
+
     #[error("Environment {environment_id} not found in project {project_id}")]
     EnvironmentNotFound {
         project_id: i32,
@@ -125,40 +149,54 @@ pub struct ComposePlacementResponse {
     /// Whether the stack has a home yet. `false` until its first deployment
     /// reaches `docker compose up` (or a move chose one).
     pub pinned: bool,
-    /// The home node: `0` is the control plane. `None` when not pinned.
+    /// Kind of home host: `"control_plane"`, `"worker"`, or `"ssh_server"`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub home_kind: Option<String>,
+    /// The home node: `0` is the control plane, `Some(id)` a worker, `None`
+    /// when unpinned or pinned to an agentless SSH server.
     pub home_node_id: Option<i32>,
+    /// The home agentless SSH server ID when `home_kind == "ssh_server"`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub home_ssh_server_id: Option<i32>,
     pub home_node_name: Option<String>,
-    /// The home's state (`active`, `offline`, `draining`, ...). Deployments
-    /// fail rather than move while the home is not active.
+    /// The home's state (`active`, `offline`, `online`, `host_key_mismatch`, ...).
+    /// Deployments fail rather than move while the home is unavailable.
     pub home_node_status: Option<String>,
     /// When the stack was pinned to its home, ISO 8601.
     pub pinned_at: Option<chrono::DateTime<chrono::Utc>>,
+    /// Kind of old host pending vacate: `"control_plane"`, `"worker"`, or `"ssh_server"`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub moving_from_kind: Option<String>,
     /// A move is pending: the node the next deployment stops the stack on
-    /// (`0` is the control plane).
+    /// (`0` is the control plane, `None` if moving off an SSH server).
     pub moving_from_node_id: Option<i32>,
+    /// The old agentless SSH server pending vacate when `moving_from_kind == "ssh_server"`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub moving_from_ssh_server_id: Option<i32>,
     pub moving_from_node_name: Option<String>,
-    /// That node's state. The stack's volumes are there, but it only runs
-    /// there while the node is `active`.
+    /// That host's state. The stack's volumes are there.
     pub moving_from_node_status: Option<String>,
-    /// Why the environment's Target Nodes / Label Selectors no longer
-    /// describe the home, when they do not.
+    /// Why the environment's scheduling settings no longer describe the home.
     pub drift: Option<String>,
 }
 
 /// Where the next deployment of a Compose environment goes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ComposePlacementPlan {
-    /// The host to deploy to: `None` is the control plane.
+    /// Authoritative tri-state host to deploy to.
+    pub target: ComposePlacementTarget,
+    /// Worker node ID (`None` for control plane or SSH server; kept for legacy callers).
     pub home: Option<i32>,
     /// The home's name, for the deployment log.
     pub home_name: String,
     /// Whether the home is already pinned. When not, the deployment pins it
     /// once it reaches `docker compose up`.
     pub pinned: bool,
-    /// A move is pending: the host to stop first (`Some(None)` is the control
-    /// plane).
+    /// Authoritative tri-state old host to stop first when a move is pending.
+    pub vacate_target: Option<ComposePlacementTarget>,
+    /// Legacy worker/control-plane vacate view.
     pub vacate: Option<Option<i32>>,
-    /// Target Nodes / Label Selectors no longer describe the home.
+    /// Scheduling settings no longer describe the home.
     pub drift: Option<String>,
 }
 
@@ -166,6 +204,77 @@ fn node_label(id: Option<i32>, name: &str) -> String {
     match id {
         None => "the control plane".to_string(),
         Some(id) => format!("worker node '{name}' (id {id})"),
+    }
+}
+
+fn target_label(target: ComposePlacementTarget, name: &str) -> String {
+    match target {
+        ComposePlacementTarget::ControlPlane => "the control plane".to_string(),
+        ComposePlacementTarget::Worker(id) => format!("worker node '{name}' (id {id})"),
+        ComposePlacementTarget::SshServer(id) => format!("SSH server '{name}' (id {id})"),
+    }
+}
+
+fn target_kind_str(target: ComposePlacementTarget) -> &'static str {
+    match target {
+        ComposePlacementTarget::ControlPlane => "control_plane",
+        ComposePlacementTarget::Worker(_) => "worker",
+        ComposePlacementTarget::SshServer(_) => "ssh_server",
+    }
+}
+
+/// Why `target_nodes`/`target_labels`/`target_ssh_server_id` no longer describe
+/// a pinned tri-state home, or `None` when they still do (or say nothing).
+pub fn placement_drift_for_target(
+    home: ComposePlacementTarget,
+    home_name: &str,
+    home_labels: Option<&serde_json::Value>,
+    target_nodes: Option<&[i32]>,
+    target_labels: Option<&serde_json::Value>,
+    target_ssh_server_id: Option<i32>,
+) -> Option<String> {
+    match home {
+        ComposePlacementTarget::SshServer(ssh_id) => {
+            let mut reasons = Vec::new();
+            if let Some(configured_ssh) = target_ssh_server_id {
+                if configured_ssh != ssh_id {
+                    reasons.push(format!("Target SSH Server is set to #{configured_ssh}"));
+                }
+            } else if super::node_scheduler::placement_node_ids(target_nodes).is_some() {
+                reasons.push("Target Nodes are configured instead of this SSH server".to_string());
+            } else if target_labels
+                .and_then(serde_json::Value::as_object)
+                .is_some_and(|m| !m.is_empty())
+            {
+                reasons.push("Label Selectors are configured instead of this SSH server".to_string());
+            }
+            (!reasons.is_empty()).then(|| {
+                format!(
+                    "This Compose stack lives on {}, but {}. It stays there because its volumes \
+                     are there; move it from the environment's Compose placement settings to \
+                     change hosts (the data stays behind)",
+                    target_label(home, home_name),
+                    reasons.join(" and ")
+                )
+            })
+        }
+        ComposePlacementTarget::ControlPlane | ComposePlacementTarget::Worker(_) => {
+            if let Some(configured_ssh) = target_ssh_server_id {
+                return Some(format!(
+                    "This Compose stack lives on {}, but Target SSH Server is set to #{configured_ssh}. \
+                     It stays there because its volumes are there; move it from the environment's \
+                     Compose placement settings to change hosts (the data stays behind)",
+                    target_label(home, home_name)
+                ));
+            }
+            placement_drift(
+                home.node_id(),
+                home_name,
+                home_labels,
+                target_nodes,
+                target_labels,
+            )
+        }
     }
 }
 
@@ -267,7 +376,22 @@ impl ComposePlacementService {
             })
     }
 
-    /// Decide where the next deployment of `environment` goes.
+    async fn ssh_server(
+        &self,
+        environment_id: i32,
+        ssh_server_id: i32,
+    ) -> Result<Option<ssh_servers::Model>, ComposePlacementError> {
+        ssh_servers::Entity::find_by_id(ssh_server_id)
+            .one(self.db.as_ref())
+            .await
+            .map_err(|source| ComposePlacementError::Database {
+                environment_id,
+                operation: "reading the home SSH server",
+                source,
+            })
+    }
+
+    /// Decide where the next deployment of `environment` goes (worker/control-plane entrypoint).
     pub async fn plan(
         &self,
         scheduler: Option<&NodeScheduler>,
@@ -276,14 +400,35 @@ impl ComposePlacementService {
         target_nodes: Option<&[i32]>,
         target_labels: Option<&serde_json::Value>,
     ) -> Result<ComposePlacementPlan, ComposePlacementError> {
+        self.plan_with_target(
+            scheduler,
+            project,
+            environment,
+            target_nodes,
+            target_labels,
+            None,
+        )
+        .await
+    }
+
+    /// Decide where the next deployment of `environment` goes across all three
+    /// host kinds (`ControlPlane | Worker | SshServer`).
+    pub async fn plan_with_target(
+        &self,
+        scheduler: Option<&NodeScheduler>,
+        project: &projects::Model,
+        environment: &environments::Model,
+        target_nodes: Option<&[i32]>,
+        target_labels: Option<&serde_json::Value>,
+        target_ssh_server_id: Option<i32>,
+    ) -> Result<ComposePlacementPlan, ComposePlacementError> {
         if let Some(placement) = self.get(environment.id).await? {
-            let (home_name, home_labels) = match placement.node_id {
-                None => ("control-plane".to_string(), None),
-                Some(node_id) => {
+            let home_target = placement.home_target();
+            let (home_name, home_labels) = match home_target {
+                ComposePlacementTarget::ControlPlane => ("control-plane".to_string(), None),
+                ComposePlacementTarget::Worker(node_id) => {
                     let node = self.node(environment.id, node_id).await?;
                     let Some(node) = node else {
-                        // `ON DELETE RESTRICT` keeps this from happening; say
-                        // so plainly rather than pick another host.
                         return Err(ComposePlacementError::HomeNodeUnavailable {
                             environment_id: environment.id,
                             environment_name: environment.name.clone(),
@@ -319,32 +464,106 @@ impl ComposePlacementService {
                     }
                     (node.name.clone(), Some(node.labels.clone()))
                 }
+                ComposePlacementTarget::SshServer(ssh_server_id) => {
+                    let server = self.ssh_server(environment.id, ssh_server_id).await?;
+                    let Some(server) = server else {
+                        return Err(ComposePlacementError::HomeSshServerUnavailable {
+                            environment_id: environment.id,
+                            environment_name: environment.name.clone(),
+                            ssh_server_id,
+                            server_name: format!("#{ssh_server_id}"),
+                            state: "no longer registered".to_string(),
+                        });
+                    };
+                    if !server.is_host_key_deployable() {
+                        return Err(ComposePlacementError::HomeSshServerUnavailable {
+                            environment_id: environment.id,
+                            environment_name: environment.name.clone(),
+                            ssh_server_id,
+                            server_name: server.name.clone(),
+                            state: if server.host_key_fingerprint.is_none() {
+                                "host key not verified".to_string()
+                            } else {
+                                server.status.clone()
+                            },
+                        });
+                    }
+                    (server.name.clone(), None)
+                }
             };
-            let drift = placement_drift(
-                placement.node_id,
+            let drift = placement_drift_for_target(
+                home_target,
                 &home_name,
                 home_labels.as_ref(),
                 target_nodes,
                 target_labels,
+                target_ssh_server_id,
             );
+            let vacate_target = placement.pending_vacate_target();
             return Ok(ComposePlacementPlan {
-                home: placement.node_id,
+                target: home_target,
+                home: home_target.node_id(),
                 home_name,
                 pinned: true,
-                vacate: placement.pending_vacate(),
+                vacate_target,
+                vacate: vacate_target.map(ComposePlacementTarget::node_id),
                 drift,
             });
         }
 
         // First deployment: nothing is pinned yet.
-        let constrained = super::node_scheduler::placement_node_ids(target_nodes).is_some()
+        let has_node_constraints = super::node_scheduler::placement_node_ids(target_nodes).is_some()
             || target_labels
                 .and_then(serde_json::Value::as_object)
                 .is_some_and(|labels| !labels.is_empty());
+
+        if let Some(ssh_server_id) = target_ssh_server_id {
+            if has_node_constraints {
+                return Err(ComposePlacementError::NoPlacement {
+                    environment_id: environment.id,
+                    environment_name: environment.name.clone(),
+                    reason: "target_ssh_server_id cannot be combined with target_nodes or target_labels"
+                        .to_string(),
+                });
+            }
+            let server = self
+                .ssh_server(environment.id, ssh_server_id)
+                .await?
+                .ok_or(ComposePlacementError::SshServerNotFound {
+                    environment_id: environment.id,
+                    ssh_server_id,
+                })?;
+            if !server.is_host_key_deployable() {
+                return Err(ComposePlacementError::HomeSshServerUnavailable {
+                    environment_id: environment.id,
+                    environment_name: environment.name.clone(),
+                    ssh_server_id,
+                    server_name: server.name.clone(),
+                    state: if server.host_key_fingerprint.is_none() {
+                        "host key not verified".to_string()
+                    } else {
+                        server.status.clone()
+                    },
+                });
+            }
+            return Ok(ComposePlacementPlan {
+                target: ComposePlacementTarget::SshServer(ssh_server_id),
+                home: None,
+                home_name: server.name,
+                pinned: false,
+                vacate_target: None,
+                vacate: None,
+                drift: None,
+            });
+        }
+
+        let constrained = has_node_constraints;
         let control_plane = ComposePlacementPlan {
+            target: ComposePlacementTarget::ControlPlane,
             home: None,
             home_name: "control-plane".to_string(),
             pinned: false,
+            vacate_target: None,
             vacate: None,
             drift: None,
         };
@@ -376,21 +595,27 @@ impl ComposePlacementService {
             Some(NodeAssignment::Remote {
                 node_id, node_name, ..
             }) => Ok(ComposePlacementPlan {
+                target: ComposePlacementTarget::Worker(node_id),
                 home: Some(node_id),
                 home_name: node_name,
                 pinned: false,
+                vacate_target: None,
                 vacate: None,
                 drift: None,
             }),
-            Some(NodeAssignment::SshServer { server_name, .. }) => {
-                Err(ComposePlacementError::NoPlacement {
-                    environment_id: environment.id,
-                    environment_name: environment.name.clone(),
-                    reason: format!(
-                        "Docker Compose stacks are not supported on agentless SSH server '{server_name}'"
-                    ),
-                })
-            }
+            Some(NodeAssignment::SshServer {
+                ssh_server_id,
+                server_name,
+                ..
+            }) => Ok(ComposePlacementPlan {
+                target: ComposePlacementTarget::SshServer(ssh_server_id),
+                home: None,
+                home_name: server_name,
+                pinned: false,
+                vacate_target: None,
+                vacate: None,
+                drift: None,
+            }),
             None => Err(ComposePlacementError::NoPlacement {
                 environment_id: environment.id,
                 environment_name: environment.name.clone(),
@@ -399,20 +624,36 @@ impl ComposePlacementService {
         }
     }
 
-    /// Pin `environment_id` to `node_id` unless it is already pinned. Fails
-    /// when a concurrent deployment pinned it somewhere else first.
+    /// Pin `environment_id` to a worker node or control plane unless already pinned.
     pub async fn pin(
         &self,
         environment_id: i32,
         node_id: Option<i32>,
     ) -> Result<(), ComposePlacementError> {
+        let target = match node_id {
+            Some(id) => ComposePlacementTarget::Worker(id),
+            None => ComposePlacementTarget::ControlPlane,
+        };
+        self.pin_target(environment_id, target).await
+    }
+
+    /// Pin `environment_id` to `target` unless already pinned. Fails when a
+    /// concurrent deployment pinned it somewhere else first.
+    pub async fn pin_target(
+        &self,
+        environment_id: i32,
+        target: ComposePlacementTarget,
+    ) -> Result<(), ComposePlacementError> {
         let now = chrono::Utc::now();
+        let (node_id, ssh_server_id) = target.to_columns();
         compose_placements::Entity::insert(compose_placements::ActiveModel {
             environment_id: Set(environment_id),
             node_id: Set(node_id),
+            ssh_server_id: Set(ssh_server_id),
             pinned_at: Set(now),
             vacate_pending: Set(false),
             vacate_node_id: Set(None),
+            vacate_ssh_server_id: Set(None),
             updated_at: Set(now),
         })
         .on_conflict(
@@ -429,15 +670,15 @@ impl ComposePlacementService {
         })?;
         let pinned = self.get(environment_id).await?;
         match pinned {
-            Some(placement) if placement.node_id == node_id => Ok(()),
-            Some(placement) => Err(ComposePlacementError::PinnedConcurrently {
-                environment_id,
-                pinned: node_label(
-                    placement.node_id,
-                    &format!("#{}", placement.node_id.unwrap_or(0)),
-                ),
-                expected: node_label(node_id, &format!("#{}", node_id.unwrap_or(0))),
-            }),
+            Some(placement) if placement.home_target() == target => Ok(()),
+            Some(placement) => {
+                let actual = placement.home_target();
+                Err(ComposePlacementError::PinnedConcurrently {
+                    environment_id,
+                    pinned: target_short_label(actual),
+                    expected: target_short_label(target),
+                })
+            }
             None => Err(ComposePlacementError::Database {
                 environment_id,
                 operation: "reading back the pinned Compose stack",
@@ -448,11 +689,7 @@ impl ComposePlacementService {
         }
     }
 
-    /// Fail unless the stack still has the placement deployment
-    /// `deployment_id` planned against: home `home` and pending vacate
-    /// `vacate`. A move requested after planning makes that deployment
-    /// stale; running it would start the stack on a host the placement no
-    /// longer names, where no later deployment would stop it.
+    /// Legacy worker/control-plane placement expectation check.
     pub async fn expect_placement(
         &self,
         environment_id: i32,
@@ -460,10 +697,25 @@ impl ComposePlacementService {
         home: Option<i32>,
         vacate: Option<Option<i32>>,
     ) -> Result<(), ComposePlacementError> {
+        let home_target = ComposePlacementTarget::from_columns(home, None);
+        let vacate_target = vacate.map(|v| ComposePlacementTarget::from_columns(v, None));
+        self.expect_target_placement(environment_id, deployment_id, home_target, vacate_target)
+            .await
+    }
+
+    /// Fail unless the stack still has the exact tri-state placement
+    /// `(home, vacate)` that `deployment_id` planned against.
+    pub async fn expect_target_placement(
+        &self,
+        environment_id: i32,
+        deployment_id: i32,
+        home: ComposePlacementTarget,
+        vacate: Option<ComposePlacementTarget>,
+    ) -> Result<(), ComposePlacementError> {
         let current = self.get(environment_id).await?;
         let current = current
             .as_ref()
-            .map(|placement| (placement.node_id, placement.pending_vacate()));
+            .map(|placement| (placement.home_target(), placement.pending_vacate_target()));
         if current == Some((home, vacate)) {
             return Ok(());
         }
@@ -475,12 +727,7 @@ impl ComposePlacementService {
         ))
     }
 
-    /// Record that `vacated` no longer runs the stack, but only while the
-    /// placement is still the move this deployment carried out (home `home`,
-    /// pending vacate `vacated`). A move requested meanwhile keeps its own
-    /// pending vacate and this deployment fails with `MovedConcurrently`, so
-    /// the stack it would have started never runs somewhere the placement
-    /// no longer names.
+    /// Legacy worker/control-plane vacate completion.
     pub async fn complete_vacate(
         &self,
         environment_id: i32,
@@ -488,11 +735,30 @@ impl ComposePlacementService {
         home: Option<i32>,
         vacated: Option<i32>,
     ) -> Result<(), ComposePlacementError> {
-        let node_matches = |column: compose_placements::Column, node_id: Option<i32>| match node_id
-        {
-            Some(node_id) => column.eq(node_id),
+        self.complete_target_vacate(
+            environment_id,
+            deployment_id,
+            ComposePlacementTarget::from_columns(home, None),
+            ComposePlacementTarget::from_columns(vacated, None),
+        )
+        .await
+    }
+
+    /// Atomically record that `vacated` no longer runs the stack, only while
+    /// the placement is still `(home, Some(vacated))`.
+    pub async fn complete_target_vacate(
+        &self,
+        environment_id: i32,
+        deployment_id: i32,
+        home: ComposePlacementTarget,
+        vacated: ComposePlacementTarget,
+    ) -> Result<(), ComposePlacementError> {
+        let opt_matches = |column: compose_placements::Column, val: Option<i32>| match val {
+            Some(v) => column.eq(v),
             None => column.is_null(),
         };
+        let (home_node, home_ssh) = home.to_columns();
+        let (vac_node, vac_ssh) = vacated.to_columns();
         let result = compose_placements::Entity::update_many()
             .col_expr(
                 compose_placements::Column::VacatePending,
@@ -503,15 +769,24 @@ impl ComposePlacementService {
                 sea_orm::sea_query::Expr::value(Option::<i32>::None),
             )
             .col_expr(
+                compose_placements::Column::VacateSshServerId,
+                sea_orm::sea_query::Expr::value(Option::<i32>::None),
+            )
+            .col_expr(
                 compose_placements::Column::UpdatedAt,
                 sea_orm::sea_query::Expr::value(chrono::Utc::now()),
             )
             .filter(compose_placements::Column::EnvironmentId.eq(environment_id))
-            .filter(node_matches(compose_placements::Column::NodeId, home))
+            .filter(opt_matches(compose_placements::Column::NodeId, home_node))
+            .filter(opt_matches(compose_placements::Column::SshServerId, home_ssh))
             .filter(compose_placements::Column::VacatePending.eq(true))
-            .filter(node_matches(
+            .filter(opt_matches(
                 compose_placements::Column::VacateNodeId,
-                vacated,
+                vac_node,
+            ))
+            .filter(opt_matches(
+                compose_placements::Column::VacateSshServerId,
+                vac_ssh,
             ))
             .exec(self.db.as_ref())
             .await
@@ -530,27 +805,11 @@ impl ComposePlacementService {
             (home, Some(vacated)),
             current
                 .as_ref()
-                .map(|placement| (placement.node_id, placement.pending_vacate())),
+                .map(|placement| (placement.home_target(), placement.pending_vacate_target())),
         ))
     }
 
-    /// Move a pinned stack to `target` (`None` is the control plane). The
-    /// next deployment stops it on the host running it and starts it, with
-    /// empty volumes, on `target`. Returns the new placement and the one it
-    /// replaced.
-    ///
-    /// An unpinned environment has no data anywhere, so a "move" simply sets
-    /// where its first deployment goes. Moving to the current home is
-    /// refused, and a move while another is pending keeps the original old
-    /// host, which is the one still running the stack. Moving a pinned stack
-    /// off the host running it needs `acknowledge_data_loss`; moving it back
-    /// there cancels the pending move and does not.
-    ///
-    /// The placement is read and written under a row lock, so a deployment
-    /// recording its vacate ([`Self::complete_vacate`]) either finishes
-    /// before this read or waits and then sees the move: the acknowledgement
-    /// is always decided against the host that is actually running the stack,
-    /// and a move never restores a vacate a deployment already completed.
+    /// Move a pinned stack to a worker node or control plane.
     pub async fn request_move(
         &self,
         environment_id: i32,
@@ -558,37 +817,72 @@ impl ComposePlacementService {
         acknowledge_data_loss: bool,
     ) -> Result<(compose_placements::Model, Option<compose_placements::Model>), ComposePlacementError>
     {
-        if let Some(node_id) = target {
-            let node = self.node(environment_id, node_id).await?.ok_or(
-                ComposePlacementError::NodeNotFound {
-                    environment_id,
-                    node_id,
-                },
-            )?;
-            if super::node_scheduler::is_build_only_node(&node) {
-                return Err(ComposePlacementError::InvalidMove {
-                    environment_id,
-                    reason: format!(
-                        "worker node '{}' (id {node_id}) is a build-only node and never runs \
-                         application containers",
-                        node.name
-                    ),
-                });
+        self.request_move_target(
+            environment_id,
+            ComposePlacementTarget::from_columns(target, None),
+            acknowledge_data_loss,
+        )
+        .await
+    }
+
+    /// Move a pinned stack to any tri-state host target (`ControlPlane | Worker | SshServer`).
+    pub async fn request_move_target(
+        &self,
+        environment_id: i32,
+        target: ComposePlacementTarget,
+        acknowledge_data_loss: bool,
+    ) -> Result<(compose_placements::Model, Option<compose_placements::Model>), ComposePlacementError>
+    {
+        match target {
+            ComposePlacementTarget::ControlPlane => {}
+            ComposePlacementTarget::Worker(node_id) => {
+                let node = self.node(environment_id, node_id).await?.ok_or(
+                    ComposePlacementError::NodeNotFound {
+                        environment_id,
+                        node_id,
+                    },
+                )?;
+                if super::node_scheduler::is_build_only_node(&node) {
+                    return Err(ComposePlacementError::InvalidMove {
+                        environment_id,
+                        reason: format!(
+                            "worker node '{}' (id {node_id}) is a build-only node and never runs \
+                             application containers",
+                            node.name
+                        ),
+                    });
+                }
+                if super::node_scheduler::is_edge_node(&node) {
+                    return Err(ComposePlacementError::InvalidMove {
+                        environment_id,
+                        reason: format!(
+                            "worker node '{}' (id {node_id}) is an edge node (temps.sh/role=edge), \
+                             which takes public traffic and never runs application containers",
+                            node.name
+                        ),
+                    });
+                }
             }
-            if super::node_scheduler::is_edge_node(&node) {
-                return Err(ComposePlacementError::InvalidMove {
-                    environment_id,
-                    reason: format!(
-                        "worker node '{}' (id {node_id}) is an edge node (temps.sh/role=edge), \
-                         which takes public traffic and never runs application containers",
-                        node.name
-                    ),
-                });
+            ComposePlacementTarget::SshServer(ssh_server_id) => {
+                let server = self.ssh_server(environment_id, ssh_server_id).await?.ok_or(
+                    ComposePlacementError::SshServerNotFound {
+                        environment_id,
+                        ssh_server_id,
+                    },
+                )?;
+                if !server.is_host_key_deployable() {
+                    return Err(ComposePlacementError::InvalidMove {
+                        environment_id,
+                        reason: format!(
+                            "SSH server '{}' (id {ssh_server_id}) is not deployable (status '{}', verified={}); verify its host key first",
+                            server.name,
+                            server.status,
+                            server.host_key_fingerprint.is_some()
+                        ),
+                    });
+                }
             }
         }
-        // A first deployment may pin the stack between the locked read
-        // finding no row and the insert; that insert then does nothing and
-        // the move is decided again against the pinned row.
         for _ in 0..3 {
             match self
                 .request_move_once(environment_id, target, acknowledge_data_loss)
@@ -599,10 +893,10 @@ impl ComposePlacementService {
                     previous,
                 } => return Ok((placement, previous)),
                 MoveAttempt::DataLossNotAcknowledged { running } => {
-                    let (_, name, _, _) = self.describe_node(environment_id, running).await?;
+                    let (_, _, name, _, _) = self.describe_target(environment_id, running).await?;
                     return Err(ComposePlacementError::DataLossNotAcknowledged {
                         environment_id,
-                        home: node_label(running, &name),
+                        home: target_label(running, &name),
                     });
                 }
                 MoveAttempt::PinnedMeanwhile => {}
@@ -618,7 +912,7 @@ impl ComposePlacementService {
     async fn request_move_once(
         &self,
         environment_id: i32,
-        target: Option<i32>,
+        target: ComposePlacementTarget,
         acknowledge_data_loss: bool,
     ) -> Result<MoveAttempt, ComposePlacementError> {
         use sea_orm::{ActiveModelTrait, QuerySelect, TransactionTrait};
@@ -628,6 +922,7 @@ impl ComposePlacementService {
             source,
         };
         let now = chrono::Utc::now();
+        let (target_node, target_ssh) = target.to_columns();
         let txn = self
             .db
             .begin()
@@ -641,10 +936,12 @@ impl ComposePlacementService {
         let Some(current) = current else {
             let inserted = compose_placements::Entity::insert(compose_placements::ActiveModel {
                 environment_id: Set(environment_id),
-                node_id: Set(target),
+                node_id: Set(target_node),
+                ssh_server_id: Set(target_ssh),
                 pinned_at: Set(now),
                 vacate_pending: Set(false),
                 vacate_node_id: Set(None),
+                vacate_ssh_server_id: Set(None),
                 updated_at: Set(now),
             })
             .on_conflict(
@@ -678,28 +975,35 @@ impl ComposePlacementService {
                 previous: None,
             });
         };
-        if current.node_id == target {
+        if current.home_target() == target {
             return Err(ComposePlacementError::InvalidMove {
                 environment_id,
                 reason: format!(
                     "the stack already lives on {}",
-                    node_label(target, &format!("#{}", target.unwrap_or(0)))
+                    target_short_label(target)
                 ),
             });
         }
         // Until the next deployment completes a pending move, the stack (and
         // the data it uses) is still on the host it is leaving.
-        let running = current.pending_vacate().unwrap_or(current.node_id);
+        let running = current
+            .pending_vacate_target()
+            .unwrap_or_else(|| current.home_target());
         if running != target && !acknowledge_data_loss {
             return Ok(MoveAttempt::DataLossNotAcknowledged { running });
         }
         let vacate = (running != target).then_some(running);
+        let (vac_node, vac_ssh) = vacate
+            .map(ComposePlacementTarget::to_columns)
+            .unwrap_or((None, None));
         let placement = compose_placements::ActiveModel {
             environment_id: Set(environment_id),
-            node_id: Set(target),
+            node_id: Set(target_node),
+            ssh_server_id: Set(target_ssh),
             pinned_at: Set(now),
             vacate_pending: Set(vacate.is_some()),
-            vacate_node_id: Set(vacate.flatten()),
+            vacate_node_id: Set(vac_node),
+            vacate_ssh_server_id: Set(vac_ssh),
             updated_at: Set(now),
         }
         .update(&txn)
@@ -750,22 +1054,50 @@ impl ComposePlacementService {
         Ok((project, environment))
     }
 
-    async fn describe_node(
+    async fn describe_target(
         &self,
         environment_id: i32,
-        node_id: Option<i32>,
-    ) -> Result<(i32, String, String, Option<serde_json::Value>), ComposePlacementError> {
-        match node_id {
-            None => Ok((
-                CONTROL_PLANE_NODE_ID,
+        target: ComposePlacementTarget,
+    ) -> Result<
+        (
+            Option<i32>,
+            Option<i32>,
+            String,
+            String,
+            Option<serde_json::Value>,
+        ),
+        ComposePlacementError,
+    > {
+        match target {
+            ComposePlacementTarget::ControlPlane => Ok((
+                Some(CONTROL_PLANE_NODE_ID),
+                None,
                 "control-plane".to_string(),
                 "active".to_string(),
                 None,
             )),
-            Some(node_id) => Ok(match self.node(environment_id, node_id).await? {
-                Some(node) => (node_id, node.name, node.status, Some(node.labels)),
-                None => (node_id, format!("#{node_id}"), "removed".to_string(), None),
+            ComposePlacementTarget::Worker(node_id) => Ok(match self.node(environment_id, node_id).await? {
+                Some(node) => (Some(node_id), None, node.name, node.status, Some(node.labels)),
+                None => (
+                    Some(node_id),
+                    None,
+                    format!("#{node_id}"),
+                    "removed".to_string(),
+                    None,
+                ),
             }),
+            ComposePlacementTarget::SshServer(ssh_server_id) => {
+                Ok(match self.ssh_server(environment_id, ssh_server_id).await? {
+                    Some(server) => (None, Some(ssh_server_id), server.name, server.status, None),
+                    None => (
+                        None,
+                        Some(ssh_server_id),
+                        format!("#{ssh_server_id}"),
+                        "removed".to_string(),
+                        None,
+                    ),
+                })
+            }
         }
     }
 
@@ -781,11 +1113,15 @@ impl ComposePlacementService {
             project_id,
             environment_id,
             pinned: false,
+            home_kind: None,
             home_node_id: None,
+            home_ssh_server_id: None,
             home_node_name: None,
             home_node_status: None,
             pinned_at: None,
+            moving_from_kind: None,
             moving_from_node_id: None,
+            moving_from_ssh_server_id: None,
             moving_from_node_name: None,
             moving_from_node_status: None,
             drift: None,
@@ -793,8 +1129,9 @@ impl ComposePlacementService {
         let Some(placement) = self.get(environment_id).await? else {
             return Ok(response);
         };
-        let (home_id, home_name, home_status, home_labels) = self
-            .describe_node(environment_id, placement.node_id)
+        let home_target = placement.home_target();
+        let (home_node_id, home_ssh_server_id, home_name, home_status, home_labels) = self
+            .describe_target(environment_id, home_target)
             .await?;
         let configs = [
             environment.deployment_config.as_ref(),
@@ -808,33 +1145,39 @@ impl ComposePlacementService {
             .iter()
             .flatten()
             .find_map(|config| config.configured_target_labels().cloned());
-        response.drift = placement_drift(
-            placement.node_id,
+        let target_ssh_server_id =
+            temps_entities::deployment_config::DeploymentConfig::resolve_target_ssh_server_id(
+                environment.deployment_config.as_ref(),
+                project.deployment_config.as_ref(),
+            );
+        response.drift = placement_drift_for_target(
+            home_target,
             &home_name,
             home_labels.as_ref(),
             target_nodes.as_deref(),
             target_labels.as_ref(),
+            target_ssh_server_id,
         );
-        if let Some(old) = placement.pending_vacate() {
-            let (old_id, old_name, old_status, _) = self.describe_node(environment_id, old).await?;
-            response.moving_from_node_id = Some(old_id);
+        if let Some(old_target) = placement.pending_vacate_target() {
+            let (old_node_id, old_ssh_id, old_name, old_status, _) =
+                self.describe_target(environment_id, old_target).await?;
+            response.moving_from_kind = Some(target_kind_str(old_target).to_string());
+            response.moving_from_node_id = old_node_id;
+            response.moving_from_ssh_server_id = old_ssh_id;
             response.moving_from_node_name = Some(old_name);
             response.moving_from_node_status = Some(old_status);
         }
         response.pinned = true;
-        response.home_node_id = Some(home_id);
+        response.home_kind = Some(target_kind_str(home_target).to_string());
+        response.home_node_id = home_node_id;
+        response.home_ssh_server_id = home_ssh_server_id;
         response.home_node_name = Some(home_name);
         response.home_node_status = Some(home_status);
         response.pinned_at = Some(placement.pinned_at);
         Ok(response)
     }
 
-    /// Move a Compose environment's stack to `target_node_id` (`0` is the
-    /// control plane). The data on the host running the stack is not copied,
-    /// so moving a pinned stack off it needs `acknowledge_data_loss`. Moving
-    /// it back to that host while a move is pending only cancels the move
-    /// and needs no acknowledgement: nothing is lost. Returns the new
-    /// placement and the home it leaves.
+    /// Move a Compose environment's stack to `target_node_id` (`0` is the control plane).
     pub async fn move_stack(
         &self,
         project_id: i32,
@@ -842,9 +1185,37 @@ impl ComposePlacementService {
         target_node_id: i32,
         acknowledge_data_loss: bool,
     ) -> Result<(ComposePlacementResponse, Option<i32>), ComposePlacementError> {
+        let target = if target_node_id == CONTROL_PLANE_NODE_ID {
+            ComposePlacementTarget::ControlPlane
+        } else {
+            ComposePlacementTarget::Worker(target_node_id)
+        };
+        let (status, previous) = self
+            .move_stack_target(project_id, environment_id, target, acknowledge_data_loss)
+            .await?;
+        Ok((
+            status,
+            previous.map(|t| match t {
+                ComposePlacementTarget::ControlPlane => CONTROL_PLANE_NODE_ID,
+                ComposePlacementTarget::Worker(id) => id,
+                ComposePlacementTarget::SshServer(_) => CONTROL_PLANE_NODE_ID,
+            }),
+        ))
+    }
+
+    /// Move a Compose environment's stack to any tri-state host target
+    /// (`ControlPlane | Worker | SshServer`). Enforces `acknowledge_data_loss`
+    /// whenever moving away from the host currently holding volumes.
+    pub async fn move_stack_target(
+        &self,
+        project_id: i32,
+        environment_id: i32,
+        target: ComposePlacementTarget,
+        acknowledge_data_loss: bool,
+    ) -> Result<(ComposePlacementResponse, Option<ComposePlacementTarget>), ComposePlacementError>
+    {
         self.compose_environment(project_id, environment_id).await?;
-        let target = (target_node_id != CONTROL_PLANE_NODE_ID).then_some(target_node_id);
-        if let Some(node_id) = target {
+        if let ComposePlacementTarget::Worker(node_id) = target {
             let node = self.node(environment_id, node_id).await?.ok_or(
                 ComposePlacementError::NodeNotFound {
                     environment_id,
@@ -861,35 +1232,12 @@ impl ComposePlacementService {
                     ),
                 });
             }
-            if super::node_scheduler::is_build_only_node(&node) {
-                return Err(ComposePlacementError::InvalidMove {
-                    environment_id,
-                    reason: format!(
-                        "worker node '{}' (id {node_id}) is a build-only node \
-                         (temps.sh/role=builder), which never hosts workloads",
-                        node.name
-                    ),
-                });
-            }
-            if super::node_scheduler::is_edge_node(&node) {
-                return Err(ComposePlacementError::InvalidMove {
-                    environment_id,
-                    reason: format!(
-                        "worker node '{}' (id {node_id}) is an edge node (temps.sh/role=edge), \
-                         which takes public traffic and never hosts workloads",
-                        node.name
-                    ),
-                });
-            }
         }
         let (_, previous) = self
-            .request_move(environment_id, target, acknowledge_data_loss)
+            .request_move_target(environment_id, target, acknowledge_data_loss)
             .await?;
         let status = self.status(project_id, environment_id).await?;
-        Ok((
-            status,
-            previous.map(|previous| previous.node_id.unwrap_or(CONTROL_PLANE_NODE_ID)),
-        ))
+        Ok((status, previous.map(|p| p.home_target())))
     }
 
     /// Live Compose environments whose stacks live on `node_id`, or are
@@ -968,11 +1316,19 @@ pub async fn release_placements_on_node<C: sea_orm::ConnectionTrait>(
             sea_orm::sea_query::Expr::col(compose_placements::Column::VacateNodeId).into(),
         )
         .col_expr(
+            compose_placements::Column::SshServerId,
+            sea_orm::sea_query::Expr::col(compose_placements::Column::VacateSshServerId).into(),
+        )
+        .col_expr(
             compose_placements::Column::VacatePending,
             sea_orm::sea_query::Expr::value(false),
         )
         .col_expr(
             compose_placements::Column::VacateNodeId,
+            sea_orm::sea_query::Expr::value(Option::<i32>::None),
+        )
+        .col_expr(
+            compose_placements::Column::VacateSshServerId,
             sea_orm::sea_query::Expr::value(Option::<i32>::None),
         )
         .col_expr(
@@ -996,6 +1352,10 @@ pub async fn release_placements_on_node<C: sea_orm::ConnectionTrait>(
         )
         .col_expr(
             compose_placements::Column::VacateNodeId,
+            sea_orm::sea_query::Expr::value(Option::<i32>::None),
+        )
+        .col_expr(
+            compose_placements::Column::VacateSshServerId,
             sea_orm::sea_query::Expr::value(Option::<i32>::None),
         )
         .col_expr(
@@ -1029,13 +1389,21 @@ enum MoveAttempt {
     },
     /// Moving off `running`, the host running the stack, needs the
     /// acknowledgement.
-    DataLossNotAcknowledged { running: Option<i32> },
+    DataLossNotAcknowledged { running: ComposePlacementTarget },
     /// A first deployment pinned the stack after the locked read found none.
     PinnedMeanwhile,
 }
 
 /// A home and pending vacate, as `compose_placements` stores them.
-type PlacementState = (Option<i32>, Option<Option<i32>>);
+type PlacementState = (ComposePlacementTarget, Option<ComposePlacementTarget>);
+
+fn target_short_label(target: ComposePlacementTarget) -> String {
+    match target {
+        ComposePlacementTarget::ControlPlane => "the control plane".to_string(),
+        ComposePlacementTarget::Worker(id) => format!("worker node #{id}"),
+        ComposePlacementTarget::SshServer(id) => format!("SSH server #{id}"),
+    }
+}
 
 fn moved_concurrently(
     environment_id: i32,
@@ -1049,20 +1417,23 @@ fn moved_concurrently(
         expected: placement_label(expected.0, expected.1),
         current: match current {
             Some((home, vacate)) => placement_label(home, vacate),
-            None => "no node (the placement was removed)".to_string(),
+            None => "no host (the placement was removed)".to_string(),
         },
     }
 }
 
-/// "worker node #3" / "the control plane", plus a pending move's old host.
-fn placement_label(home: Option<i32>, vacate: Option<Option<i32>>) -> String {
-    let node = |node_id: Option<i32>| match node_id {
-        Some(node_id) => format!("worker node #{node_id}"),
-        None => "the control plane".to_string(),
-    };
+/// "worker node #3" / "SSH server #7" / "the control plane", plus a pending move's old host.
+fn placement_label(
+    home: ComposePlacementTarget,
+    vacate: Option<ComposePlacementTarget>,
+) -> String {
     match vacate {
-        Some(old) => format!("{} (moving from {})", node(home), node(old)),
-        None => node(home),
+        Some(old) => format!(
+            "{} (moving from {})",
+            target_short_label(home),
+            target_short_label(old)
+        ),
+        None => target_short_label(home),
     }
 }
 

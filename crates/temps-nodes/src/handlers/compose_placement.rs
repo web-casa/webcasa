@@ -44,6 +44,11 @@ impl From<ComposePlacementError> for Problem {
                     .with_title("Node Not Found")
                     .with_detail(error.to_string())
             }
+            ComposePlacementError::SshServerNotFound { .. } => {
+                problemdetails::new(StatusCode::NOT_FOUND)
+                    .with_title("SSH Server Not Found")
+                    .with_detail(error.to_string())
+            }
             ComposePlacementError::NotComposeProject { .. } => {
                 problemdetails::new(StatusCode::BAD_REQUEST)
                     .with_title("Not a Docker Compose Project")
@@ -58,6 +63,7 @@ impl From<ComposePlacementError> for Problem {
                 .with_title("Invalid Compose Stack Move")
                 .with_detail(error.to_string()),
             ComposePlacementError::HomeNodeUnavailable { .. }
+            | ComposePlacementError::HomeSshServerUnavailable { .. }
             | ComposePlacementError::NoPlacement { .. }
             | ComposePlacementError::PinnedConcurrently { .. }
             | ComposePlacementError::MovedConcurrently { .. } => {
@@ -74,12 +80,18 @@ impl From<ComposePlacementError> for Problem {
     }
 }
 
-/// Move a Compose stack to another node.
+/// Move a Compose stack to another host (control plane, worker node, or agentless SSH server).
 #[derive(Debug, Clone, Deserialize, ToSchema)]
 pub struct MoveComposeStackRequest {
-    /// The node to move the stack to; `0` is the control plane.
-    pub node_id: i32,
-    /// The stack starts on the new node with empty volumes; the data on its
+    /// The worker node to move the stack to (`0` is the control plane).
+    /// Mutually exclusive with `ssh_server_id`.
+    #[serde(default)]
+    pub node_id: Option<i32>,
+    /// The agentless SSH server to move the stack to.
+    /// Mutually exclusive with a non-zero `node_id`.
+    #[serde(default)]
+    pub ssh_server_id: Option<i32>,
+    /// The stack starts on the new host with empty volumes; the data on its
     /// current home is kept there but not copied. Must be `true` to move a
     /// stack that already has a home.
     #[serde(default)]
@@ -91,9 +103,11 @@ struct ComposeStackMovedAudit {
     context: AuditContext,
     project_id: i32,
     environment_id: i32,
-    /// The home it leaves (`0` is the control plane); `None` when it had none.
+    /// The home it leaves (`0` is the control plane); `None` when it had none or was an SSH server.
     from_node_id: Option<i32>,
-    to_node_id: i32,
+    from_ssh_server_id: Option<i32>,
+    to_node_id: Option<i32>,
+    to_ssh_server_id: Option<i32>,
 }
 
 impl temps_core::AuditOperation for ComposeStackMovedAudit {
@@ -196,15 +210,57 @@ pub async fn move_compose_stack(
         state.project_access_checker
     );
     project_scope_guard!(auth, project_id);
-    let (placement, from_node_id) = state
+
+    let target = match (request.node_id, request.ssh_server_id) {
+        (Some(nid), Some(_)) if nid != crate::services::CONTROL_PLANE_NODE_ID => {
+            return Err(problemdetails::new(StatusCode::BAD_REQUEST)
+                .with_title("Conflicting Compose Target")
+                .with_detail(
+                    "Specify either node_id or ssh_server_id when moving a Compose stack, not both",
+                ));
+        }
+        (None, None) => {
+            return Err(problemdetails::new(StatusCode::BAD_REQUEST)
+                .with_title("Missing Compose Target")
+                .with_detail(
+                    "Specify either node_id (0 for control plane, >0 for worker) or ssh_server_id when moving a Compose stack",
+                ));
+        }
+        (_, Some(ssh_id)) => {
+            temps_entities::compose_placements::ComposePlacementTarget::SshServer(ssh_id)
+        }
+        (Some(nid), None) if nid != crate::services::CONTROL_PLANE_NODE_ID => {
+            temps_entities::compose_placements::ComposePlacementTarget::Worker(nid)
+        }
+        (Some(_), None) => {
+            temps_entities::compose_placements::ComposePlacementTarget::ControlPlane
+        }
+    };
+
+    let (placement, previous_target) = state
         .placement_service
-        .move_stack(
-            project_id,
-            environment_id,
-            request.node_id,
-            request.acknowledge_data_loss,
-        )
+        .move_stack_target(project_id, environment_id, target, request.acknowledge_data_loss)
         .await?;
+
+    let (from_node_id, from_ssh_server_id) = match previous_target {
+        Some(temps_entities::compose_placements::ComposePlacementTarget::ControlPlane) => {
+            (Some(crate::services::CONTROL_PLANE_NODE_ID), None)
+        }
+        Some(temps_entities::compose_placements::ComposePlacementTarget::Worker(id)) => {
+            (Some(id), None)
+        }
+        Some(temps_entities::compose_placements::ComposePlacementTarget::SshServer(id)) => {
+            (None, Some(id))
+        }
+        None => (None, None),
+    };
+    let (to_node_id, to_ssh_server_id) = match target {
+        temps_entities::compose_placements::ComposePlacementTarget::ControlPlane => {
+            (Some(crate::services::CONTROL_PLANE_NODE_ID), None)
+        }
+        temps_entities::compose_placements::ComposePlacementTarget::Worker(id) => (Some(id), None),
+        temps_entities::compose_placements::ComposePlacementTarget::SshServer(id) => (None, Some(id)),
+    };
 
     let audit = ComposeStackMovedAudit {
         context: AuditContext {
@@ -215,7 +271,9 @@ pub async fn move_compose_stack(
         project_id,
         environment_id,
         from_node_id,
-        to_node_id: request.node_id,
+        from_ssh_server_id,
+        to_node_id,
+        to_ssh_server_id,
     };
     if let Err(e) = state.audit_service.create_audit_log(&audit).await {
         error!(

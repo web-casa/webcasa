@@ -1967,28 +1967,24 @@ impl WorkflowExecutionService {
         ),
         WorkflowExecutionError,
     > {
-        if temps_entities::deployment_config::DeploymentConfig::resolve_target_ssh_server_id(
-            environment.deployment_config.as_ref(),
-            project.deployment_config.as_ref(),
-        )
-        .is_some()
-        {
-            return Err(WorkflowExecutionError::JobCreationFailed(
-                "Docker Compose deployments are not supported on agentless SSH server targets yet; clear target_ssh_server_id or use a single-container project".to_string(),
-            ));
-        }
+        let target_ssh_server_id =
+            temps_entities::deployment_config::DeploymentConfig::resolve_target_ssh_server_id(
+                environment.deployment_config.as_ref(),
+                project.deployment_config.as_ref(),
+            );
         let (target_nodes, target_labels) = resolve_placement_constraints(
             environment.deployment_config.as_ref(),
             project.deployment_config.as_ref(),
         );
         let plan =
             crate::services::compose_placement::ComposePlacementService::new(self.db.clone())
-                .plan(
+                .plan_with_target(
                     self.node_scheduler.get().map(Arc::as_ref),
                     project,
                     environment,
                     target_nodes.as_deref(),
                     target_labels.as_ref(),
+                    target_ssh_server_id,
                 )
                 .await
                 .map_err(|source| WorkflowExecutionError::ComposePlacement {
@@ -1996,15 +1992,15 @@ impl WorkflowExecutionService {
                     source,
                 })?;
         let host = self
-            .compose_stack_host(plan.home, policy, "deploying a Compose stack")
+            .compose_stack_host_for_target(plan.target, policy, "deploying a Compose stack")
             .await?;
         if !host.is_control_plane() {
             self.refuse_linked_services_on_worker(project, deployment, &host)
                 .await?;
         }
-        let vacate_host = match plan.vacate {
+        let vacate_host = match plan.vacate_target {
             Some(old) => Some(
-                self.compose_stack_host(old, policy, "moving a Compose stack off it")
+                self.compose_stack_host_for_target(old, policy, "moving a Compose stack off it")
                     .await?,
             ),
             None => None,
@@ -2020,22 +2016,47 @@ impl WorkflowExecutionService {
         Ok((plan, host, vacate_host))
     }
 
-    async fn compose_stack_host(
+    async fn compose_stack_host_for_target(
         &self,
-        node_id: Option<i32>,
+        target: temps_entities::compose_placements::ComposePlacementTarget,
         policy: &temps_entities::compose_security::ComposeSecurityPolicy,
         purpose: &str,
     ) -> Result<crate::jobs::ComposeStackHost, WorkflowExecutionError> {
-        let Some(node_id) = node_id else {
-            return Ok(crate::jobs::ComposeStackHost::ControlPlane);
-        };
-        let (node, deployer) = self.remote_deployer_for_node(node_id, purpose).await?;
-        Ok(crate::jobs::ComposeStackHost::Worker {
-            node_id,
-            node_name: node.name,
-            deployer: Arc::new(deployer),
-            policy: policy.clone(),
-        })
+        match target {
+            temps_entities::compose_placements::ComposePlacementTarget::ControlPlane => {
+                Ok(crate::jobs::ComposeStackHost::ControlPlane)
+            }
+            temps_entities::compose_placements::ComposePlacementTarget::Worker(node_id) => {
+                let (node, deployer) = self.remote_deployer_for_node(node_id, purpose).await?;
+                Ok(crate::jobs::ComposeStackHost::Worker {
+                    node_id,
+                    node_name: node.name,
+                    deployer: Arc::new(deployer),
+                    policy: policy.clone(),
+                })
+            }
+            temps_entities::compose_placements::ComposePlacementTarget::SshServer(ssh_server_id) => {
+                let ssh_service = self.ssh_service.get().ok_or_else(|| {
+                    WorkflowExecutionError::JobCreationFailed(format!(
+                        "SSH server service is unavailable while {purpose} on SSH server {ssh_server_id}"
+                    ))
+                })?;
+                let server = ssh_service
+                    .get_server(ssh_server_id)
+                    .await
+                    .map_err(|err| {
+                        WorkflowExecutionError::JobCreationFailed(format!(
+                            "Failed to load SSH server {ssh_server_id} while {purpose}: {err}"
+                        ))
+                    })?;
+                let driver = Arc::new(ssh_service.compose_driver_for_server(ssh_server_id));
+                Ok(crate::jobs::ComposeStackHost::SshServer {
+                    ssh_server_id,
+                    server_name: server.name,
+                    driver,
+                })
+            }
+        }
     }
 
     /// Linked Temps-managed services are reached by container name on the

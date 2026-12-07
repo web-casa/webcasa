@@ -38,6 +38,12 @@ pub enum ComposeStackHost {
         /// The project's Compose security policy, enforced by the worker.
         policy: ComposeSecurityPolicy,
     },
+    /// An agentless SSH server managed by `webcasa-ssh`.
+    SshServer {
+        ssh_server_id: i32,
+        server_name: String,
+        driver: Arc<webcasa_ssh::SshComposeDriver>,
+    },
 }
 
 impl std::fmt::Debug for ComposeStackHost {
@@ -52,14 +58,41 @@ pub enum PreparedStack {
     Local(PreparedComposeDeploy),
     /// Prepared on a worker, which holds the paths under the generation name.
     Remote,
+    /// Prepared on an agentless SSH server; carries validated remote paths and bind IP.
+    Ssh(webcasa_ssh::SshPreparedCompose),
 }
 
 impl ComposeStackHost {
     /// The `deployment_containers.node_id` for containers on this host.
     pub fn node_id(&self) -> Option<i32> {
         match self {
-            Self::ControlPlane => None,
+            Self::ControlPlane | Self::SshServer { .. } => None,
             Self::Worker { node_id, .. } => Some(*node_id),
+        }
+    }
+
+    /// The `deployment_containers.ssh_server_id` for containers on this host.
+    pub fn ssh_server_id(&self) -> Option<i32> {
+        match self {
+            Self::SshServer { ssh_server_id, .. } => Some(*ssh_server_id),
+            Self::ControlPlane | Self::Worker { .. } => None,
+        }
+    }
+
+    /// Authoritative tri-state durable placement target for `compose_placements`.
+    pub fn placement_target(&self) -> temps_entities::compose_placements::ComposePlacementTarget {
+        match self {
+            Self::ControlPlane => {
+                temps_entities::compose_placements::ComposePlacementTarget::ControlPlane
+            }
+            Self::Worker { node_id, .. } => {
+                temps_entities::compose_placements::ComposePlacementTarget::Worker(*node_id)
+            }
+            Self::SshServer { ssh_server_id, .. } => {
+                temps_entities::compose_placements::ComposePlacementTarget::SshServer(
+                    *ssh_server_id,
+                )
+            }
         }
     }
 
@@ -70,6 +103,11 @@ impl ComposeStackHost {
             Self::Worker {
                 node_id, node_name, ..
             } => format!("worker node '{node_name}' (id {node_id})"),
+            Self::SshServer {
+                ssh_server_id,
+                server_name,
+                ..
+            } => format!("SSH server '{server_name}' (id {ssh_server_id})"),
         }
     }
 
@@ -101,6 +139,10 @@ impl ComposeStackHost {
                     .await
                     .map(|()| PreparedStack::Remote)
             }
+            Self::SshServer { driver, .. } => driver
+                .prepare(executor, request, generation)
+                .await
+                .map(PreparedStack::Ssh),
         }
     }
 
@@ -123,6 +165,9 @@ impl ComposeStackHost {
                         request.output_sink.as_ref(),
                     )
                     .await
+            }
+            (Self::SshServer { driver, .. }, PreparedStack::Ssh(prepared)) => {
+                driver.deploy(prepared, request).await
             }
             (host, _) => Err(Box::new(ComposeDeployFailure {
                 error: ComposeError::CommandFailed {
@@ -174,6 +219,11 @@ impl ComposeStackHost {
                     })
                     .await
             }
+            Self::SshServer { driver, .. } => {
+                driver
+                    .teardown(project_name, remove_secrets, generation)
+                    .await
+            }
         }
     }
 
@@ -197,11 +247,12 @@ impl ComposeStackHost {
                     })
                     .await
             }
+            Self::SshServer { driver, .. } => driver.stop(project_name).await,
         }
     }
 
-    /// Remove a candidate generation that will not start. On a worker this
-    /// also forgets the prepared generation and its checkout.
+    /// Remove a candidate generation that will not start. On a worker or SSH
+    /// host this also removes the staged generation directory.
     pub async fn discard_generation(
         &self,
         executor: &ComposeExecutor,
@@ -218,6 +269,9 @@ impl ComposeStackHost {
                 deployer
                     .compose_discard_generation(project_name, generation)
                     .await
+            }
+            Self::SshServer { driver, .. } => {
+                driver.discard_generation(project_name, generation).await
             }
         }
     }
@@ -237,6 +291,11 @@ impl ComposeStackHost {
             Self::Worker { deployer, .. } => {
                 deployer
                     .compose_prune_secret_generations(project_name, keep_generation)
+                    .await
+            }
+            Self::SshServer { driver, .. } => {
+                driver
+                    .prune_secret_generations(project_name, keep_generation)
                     .await
             }
         }
@@ -260,6 +319,11 @@ impl ComposeStackHost {
                         containers: containers.to_vec(),
                         expected_labels: expected_labels.clone(),
                     })
+                    .await
+            }
+            Self::SshServer { driver, .. } => {
+                driver
+                    .remove_verified_containers(containers, expected_labels)
                     .await
             }
         }

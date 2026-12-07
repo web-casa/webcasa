@@ -150,6 +150,7 @@ impl RemoteLogSourceImpl {
         let containers = deployment_containers::Entity::find()
             .filter(deployment_containers::Column::ContainerId.is_in(runtime_ids))
             .filter(deployment_containers::Column::NodeId.is_null())
+            .filter(deployment_containers::Column::SshServerId.is_null())
             .filter(deployment_containers::Column::DeletedAt.is_null())
             .all(self.db.as_ref())
             .await

@@ -50,6 +50,7 @@ jobs:
           TEMPS_VERSION: v2-${{ github.sha }}
         run: |
           bun install --frozen-lockfile
+          bun test src/lib/compose-placement.test.ts src/lib/environment-placement.test.ts
           bunx tsc --noEmit
           RSBUILD_OUTPUT_PATH=../crates/temps-cli/dist bun run build
 
@@ -179,3 +180,6 @@ jobs:
           cargo test -p temps-projects --test turso_data_purge
           cargo test -p temps-dns --test turso_prune_query_log
           cargo test -p temps-proxy --test turso_proxy_log_storage
+          cargo test -p temps-monitoring --test turso_ssh_container_health
+          cargo test -p temps-deployer --test compose_remote_bundle
+          cargo test -p temps-nodes --test turso_compose_placement

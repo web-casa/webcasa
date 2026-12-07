@@ -9,8 +9,10 @@ import {
 import type {
   ComposePlacementResponse,
   NodeInfoResponse,
+  SshServerView,
 } from '@/api/client/types.gen'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
@@ -24,15 +26,20 @@ import {
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
+  composeHomeOffline,
   composeHomeSummary,
   composeMoveCandidates,
-  composeMoveLosesData,
   composeMoveSourceActive,
-  composeRunningNodeId,
+  composeMoveSshCandidates,
+  composeMoveTargetLosesData,
+  composePlacementHasPendingMove,
+  composeRunningTarget,
+  composeTargetKey,
+  type ComposeTargetSelection,
 } from '@/lib/compose-placement'
 import { cn } from '@/lib/utils'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, HardDrive, MoveRight } from 'lucide-react'
+import { AlertTriangle, HardDrive, MoveRight, Server } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 
@@ -47,12 +54,16 @@ interface ComposePlacementPanelProps {
   nodesError?: Error | null
   /** Load the node list again after it failed. */
   onRetryNodes: () => void
+  /** Verified deployable agentless SSH servers a stack can move to. */
+  sshServers?: SshServerView[]
+  /** Whether the SSH server list has settled (loaded or errored). */
+  sshServersLoaded?: boolean
 }
 
 /**
  * Where this environment's Compose stack lives, and the only way to change
- * it. A stack stays on the node its first deployment ran on because its
- * volumes are there; moving it starts it empty on the new node.
+ * it. A stack stays on the host its first deployment ran on because its
+ * volumes are there; moving it starts it empty on the new host.
  */
 export function ComposePlacementPanel({
   projectId,
@@ -61,6 +72,8 @@ export function ComposePlacementPanel({
   nodesLoaded,
   nodesError,
   onRetryNodes,
+  sshServers = [],
+  sshServersLoaded = true,
 }: ComposePlacementPanelProps) {
   const queryClient = useQueryClient()
   const [moveOpen, setMoveOpen] = useState(false)
@@ -85,11 +98,9 @@ export function ComposePlacementPanel({
 
   const placement = placementQuery.data
   const summary = composeHomeSummary(placement)
-  const homeOffline =
-    placement.pinned &&
-    placement.home_node_status != null &&
-    placement.home_node_status !== 'active'
-  const movePending = placement.moving_from_node_id != null
+  const homeOffline = composeHomeOffline(placement)
+  const movePending = composePlacementHasPendingMove(placement)
+  const targetsReady = nodesLoaded && sshServersLoaded
 
   return (
     <div className="space-y-2 rounded-lg border p-3">
@@ -108,7 +119,7 @@ export function ComposePlacementPanel({
           type="button"
           variant="outline"
           size="sm"
-          disabled={!nodesLoaded}
+          disabled={!targetsReady}
           onClick={() => setMoveOpen(true)}
         >
           <MoveRight className="h-4 w-4" aria-hidden="true" />
@@ -162,7 +173,7 @@ export function ComposePlacementPanel({
       {placement.drift && (
         <Alert variant="warning">
           <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-          <AlertTitle>Target nodes no longer match this stack</AlertTitle>
+          <AlertTitle>Target settings no longer match this stack</AlertTitle>
           <AlertDescription>{placement.drift}</AlertDescription>
         </Alert>
       )}
@@ -172,6 +183,7 @@ export function ComposePlacementPanel({
         onOpenChange={setMoveOpen}
         placement={placement}
         nodes={nodes}
+        sshServers={sshServers}
         onMoved={(updated) => {
           queryClient.setQueryData(
             getComposePlacementQueryKey({
@@ -188,7 +200,7 @@ export function ComposePlacementPanel({
 /**
  * Why an unavailable home blocks deployments. During a pending move the home
  * is the destination, which holds no data yet; the volumes are still on the
- * node the move is leaving.
+ * host the move is leaving.
  */
 function homeOfflineExplanation(
   placement: ComposePlacementResponse,
@@ -198,9 +210,9 @@ function homeOfflineExplanation(
     return `The next deployment cannot start the stack there, and its volumes remain on ${placement.moving_from_node_name}. Bring ${placement.home_node_name} back online, or move the stack back to ${placement.moving_from_node_name} to cancel the move and keep its data.`
   }
   if (movePending) {
-    return `The next deployment cannot start the stack there, and its volumes are on ${placement.moving_from_node_name}, which is ${placement.moving_from_node_status ?? 'unavailable'}, so its running state is unknown. Bring either node back online: ${placement.moving_from_node_name} to cancel the move and keep its data, or ${placement.home_node_name} to complete it with empty volumes.`
+    return `The next deployment cannot start the stack there, and its volumes are on ${placement.moving_from_node_name}, which is ${placement.moving_from_node_status ?? 'unavailable'}, so its running state is unknown. Bring either host back online: ${placement.moving_from_node_name} to cancel the move and keep its data, or ${placement.home_node_name} to complete it with empty volumes.`
   }
-  return 'Deployments of this stack fail until it is back, because its volumes are on it. Temps never moves a Compose stack on its own; bring the node back online, or move the stack (its data stays behind).'
+  return 'Deployments of this stack fail until it is back, because its volumes are on it. Temps never moves a Compose stack on its own; bring the host back online, or move the stack (its data stays behind).'
 }
 
 interface MoveComposeStackDialogProps {
@@ -208,6 +220,7 @@ interface MoveComposeStackDialogProps {
   onOpenChange: (open: boolean) => void
   placement: ComposePlacementResponse
   nodes: NodeInfoResponse[]
+  sshServers: SshServerView[]
   onMoved: (placement: ComposePlacementResponse) => void
 }
 
@@ -216,9 +229,10 @@ function MoveComposeStackDialog({
   onOpenChange,
   placement,
   nodes,
+  sshServers,
   onMoved,
 }: MoveComposeStackDialogProps) {
-  const [target, setTarget] = useState<number | null>(null)
+  const [target, setTarget] = useState<ComposeTargetSelection | null>(null)
   const [acknowledged, setAcknowledged] = useState(false)
   const move = useMutation({
     ...moveComposeStackMutation(),
@@ -226,8 +240,8 @@ function MoveComposeStackDialog({
     onSuccess: (updated) => {
       onMoved(updated)
       toast.success(
-        placement.moving_from_node_id != null &&
-          updated.moving_from_node_id == null
+        composePlacementHasPendingMove(placement) &&
+          !composePlacementHasPendingMove(updated)
           ? `Move cancelled: the stack stays on ${updated.home_node_name} with its data`
           : `Stack will move to ${updated.home_node_name} on the next deployment`
       )
@@ -235,18 +249,21 @@ function MoveComposeStackDialog({
     },
   })
 
-  const candidates = composeMoveCandidates(placement, nodes)
-  const runningNodeId = composeRunningNodeId(placement)
-  const runningNodeName =
-    placement.moving_from_node_id != null
-      ? placement.moving_from_node_name
-      : placement.home_node_name
+  const nodeCandidates = composeMoveCandidates(placement, nodes)
+  const sshCandidates = composeMoveSshCandidates(placement, sshServers)
+  const runningTarget = composeRunningTarget(placement)
+  const runningNodeName = composePlacementHasPendingMove(placement)
+    ? placement.moving_from_node_name
+    : placement.home_node_name
   const cancelsMove =
-    placement.moving_from_node_id != null && target === runningNodeId
+    composePlacementHasPendingMove(placement) &&
+    target != null &&
+    composeTargetKey(target) === composeTargetKey(runningTarget)
   const needsAcknowledgement =
-    target != null && composeMoveLosesData(placement, target)
+    target != null && composeMoveTargetLosesData(placement, target)
   const canMove =
     target != null && (!needsAcknowledgement || acknowledged) && !move.isPending
+  const hasAnyCandidate = nodeCandidates.length > 0 || sshCandidates.length > 0
 
   function close() {
     setTarget(null)
@@ -264,30 +281,77 @@ function MoveComposeStackDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-2" role="radiogroup" aria-label="Target node">
-          {candidates.length === 0 && (
+        <div className="space-y-3" role="radiogroup" aria-label="Target host">
+          {!hasAnyCandidate && (
             <p className="text-sm text-muted-foreground">
-              No other active node can take this stack.
+              No other active node or verified SSH server can take this stack.
             </p>
           )}
-          {candidates.map((node) => (
-            <button
-              key={node.id}
-              type="button"
-              role="radio"
-              aria-checked={target === node.id}
-              onClick={() => setTarget(node.id)}
-              className={cn(
-                'flex w-full items-center justify-between gap-3 rounded-lg border p-2 text-left hover:bg-muted/50',
-                target === node.id && 'border-primary bg-muted/50'
-              )}
-            >
-              <span className="text-sm font-medium">{node.name}</span>
-              <span className="text-xs text-muted-foreground">
-                {node.private_address}
-              </span>
-            </button>
-          ))}
+          {nodeCandidates.length > 0 && (
+            <div className="space-y-1.5">
+              <p className="text-xs font-medium text-muted-foreground">
+                Control plane &amp; worker nodes
+              </p>
+              {nodeCandidates.map((node) => {
+                const selected =
+                  target?.kind === 'node' && target.id === node.id
+                return (
+                  <button
+                    key={`node-${node.id}`}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    onClick={() => setTarget({ kind: 'node', id: node.id })}
+                    className={cn(
+                      'flex w-full items-center justify-between gap-3 rounded-lg border p-2 text-left hover:bg-muted/50',
+                      selected && 'border-primary bg-muted/50'
+                    )}
+                  >
+                    <span className="text-sm font-medium">{node.name}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {node.private_address}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          )}
+
+          {sshCandidates.length > 0 && (
+            <div className="space-y-1.5">
+              <p className="text-xs font-medium text-muted-foreground">
+                Agentless SSH servers (pure image Compose stacks)
+              </p>
+              {sshCandidates.map((server) => {
+                const selected =
+                  target?.kind === 'ssh' && target.id === server.id
+                return (
+                  <button
+                    key={`ssh-${server.id}`}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    onClick={() => setTarget({ kind: 'ssh', id: server.id })}
+                    className={cn(
+                      'flex w-full items-center justify-between gap-3 rounded-lg border p-2 text-left hover:bg-muted/50',
+                      selected && 'border-primary bg-muted/50'
+                    )}
+                  >
+                    <span className="flex items-center gap-1.5 text-sm font-medium">
+                      <Server className="h-3.5 w-3.5 text-muted-foreground" />
+                      {server.name}
+                    </span>
+                    <span className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <span>{server.host}</span>
+                      <Badge variant="outline" className="text-[10px]">
+                        SSH
+                      </Badge>
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          )}
         </div>
 
         {needsAcknowledgement && (
@@ -301,7 +365,7 @@ function MoveComposeStackDialog({
               htmlFor="compose-move-acknowledge"
               className="text-sm font-normal leading-snug"
             >
-              I understand the stack starts with empty volumes on the new node.
+              I understand the stack starts with empty volumes on the new host.
               Its data stays on {runningNodeName} and is not copied.
             </Label>
           </div>
@@ -316,16 +380,22 @@ function MoveComposeStackDialog({
             variant={needsAcknowledgement ? 'destructive' : 'default'}
             disabled={!canMove}
             onClick={() => {
-              if (target == null) return
+              if (!target) return
               move.mutate({
                 path: {
                   project_id: placement.project_id,
                   environment_id: placement.environment_id,
                 },
-                body: {
-                  node_id: target,
-                  acknowledge_data_loss: acknowledged,
-                },
+                body:
+                  target.kind === 'ssh'
+                    ? {
+                        ssh_server_id: target.id,
+                        acknowledge_data_loss: acknowledged,
+                      }
+                    : {
+                        node_id: target.id,
+                        acknowledge_data_loss: acknowledged,
+                      },
               })
             }}
           >
@@ -345,15 +415,15 @@ function composeMoveDescription(
     return 'It has not run yet. Choose where its first deployment goes.'
   }
   if (
-    placement.moving_from_node_id != null &&
+    composePlacementHasPendingMove(placement) &&
     composeMoveSourceActive(placement)
   ) {
-    return `Its volumes remain on ${runningNodeName}. The next deployment starts it on ${placement.home_node_name} with empty volumes. Choose ${runningNodeName} to cancel the move and keep its data, or another node to start it there with empty volumes.`
+    return `Its volumes remain on ${runningNodeName}. The next deployment starts it on ${placement.home_node_name} with empty volumes. Choose ${runningNodeName} to cancel the move and keep its data, or another host to start it there with empty volumes.`
   }
-  if (placement.moving_from_node_id != null) {
-    return `Its volumes are on ${runningNodeName}, which is ${placement.moving_from_node_status ?? 'unavailable'}, so the move cannot be cancelled until that node is back. The next deployment starts it on ${placement.home_node_name} with empty volumes; choose another node to start it there instead.`
+  if (composePlacementHasPendingMove(placement)) {
+    return `Its volumes are on ${runningNodeName}, which is ${placement.moving_from_node_status ?? 'unavailable'}, so the move cannot be cancelled until that host is back. The next deployment starts it on ${placement.home_node_name} with empty volumes; choose another host to start it there instead.`
   }
-  return `It runs on ${placement.home_node_name} and keeps its volumes there. On the next deployment Temps stops it there and starts it on the node you choose with empty volumes.`
+  return `It runs on ${placement.home_node_name} and keeps its volumes there. On the next deployment Temps stops it there and starts it on the host you choose with empty volumes.`
 }
 
 function moveButtonLabel(pending: boolean, cancelsMove: boolean): string {

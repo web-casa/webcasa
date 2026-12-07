@@ -617,6 +617,7 @@ impl ComposeExecutor {
                 host_port: p.published_port,
                 container_port: p.target_port,
                 protocol: p.protocol.clone(),
+                host_ip: None,
             })
             .collect()
     }

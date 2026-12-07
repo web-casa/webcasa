@@ -56,6 +56,34 @@ impl SshContainerDeployer {
         self.server_id
     }
 
+    /// Open an interactive PTY session inside a container on this pinned SSH host.
+    pub async fn open_pty_session(
+        &self,
+        container_id: &str,
+        user_key: &str,
+        cols: u32,
+        rows: u32,
+    ) -> Result<crate::client::SshPtyHandle, SshServerError> {
+        let target = self
+            .service
+            .load_deployable_connection(self.server_id)
+            .await?;
+        self.service
+            .ssh_pool()
+            .open_container_pty_session(
+                target.server_id,
+                &target.addresses,
+                &target.expected_fingerprint,
+                &target.username,
+                &target.credentials,
+                container_id,
+                user_key,
+                cols,
+                rows,
+            )
+            .await
+    }
+
     async fn load_target(&self) -> Result<DeployableSshTarget, DeployerError> {
         self.service
             .load_deployable_connection(self.server_id)

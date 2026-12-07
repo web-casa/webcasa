@@ -47,7 +47,7 @@ impl ComposeExecutor {
     /// A secret with no scope entry (or an empty one) is readable by every
     /// service. Scoping is opt-in: "not configured" must never mean "withheld",
     /// or enabling this feature would break stacks on upgrade.
-    fn secrets_for_service<'a>(
+    pub(super) fn secrets_for_service<'a>(
         secrets: &'a HashMap<String, String>,
         scopes: &HashMap<String, Vec<String>>,
         service: &str,

@@ -27,6 +27,72 @@ use temps_metrics::store::{MetricKind, MetricPoint, MetricsStore, SourceKind};
 use thiserror::Error;
 use tracing::{debug, error, info, warn};
 
+/// Per-container outcome returned by a batched agentless SSH health inspection.
+#[derive(Debug, Clone)]
+pub enum SshContainerInspectOutcome {
+    /// Docker reported an authoritative container inspection snapshot.
+    Found(Box<temps_deployer::ContainerInfo>),
+    /// Docker explicitly reported that the container does not exist inside a
+    /// complete, non-truncated batch with a healthy daemon.
+    NotFound,
+    /// State could not be determined safely (truncation, daemon error,
+    /// permission error, parse error, or omitted line).
+    Unknown(String),
+}
+
+/// Host-level result of inspecting containers on one agentless SSH server.
+#[derive(Debug, Clone)]
+pub enum SshHostInspectResult {
+    Reachable(HashMap<String, SshContainerInspectOutcome>),
+    HostUnreachable {
+        reason: String,
+        is_host_key_mismatch: bool,
+    },
+}
+
+/// Batched health & resource inspector for agentless SSH containers.
+///
+/// Defined as a trait here so `temps-monitoring` stays independent of
+/// `webcasa-ssh` (mirroring [`ContainerRuntimeResolver`]).
+#[async_trait::async_trait]
+pub trait SshContainerHealthInspector: Send + Sync {
+    /// Phase 1: authoritative status and published-port inspection.
+    async fn inspect_host_containers(
+        &self,
+        ssh_server_id: i32,
+        container_ids: &[String],
+    ) -> SshHostInspectResult;
+
+    /// Phase 2: isolated optional `docker stats --no-trunc` collection for
+    /// running containers. Failure or timeout returns an empty/partial map
+    /// without affecting Phase 1.
+    async fn collect_host_stats(
+        &self,
+        ssh_server_id: i32,
+        running_container_ids: &[String],
+    ) -> HashMap<String, temps_deployer::ContainerStats>;
+}
+
+#[derive(Debug, Clone)]
+struct SshHostBackoff {
+    consecutive_failures: u32,
+    next_allowed_at: tokio::time::Instant,
+}
+
+impl SshHostBackoff {
+    fn record_failure(previous: Option<&Self>, base_secs: u64, now: tokio::time::Instant) -> Self {
+        let failures = previous
+            .map(|b| b.consecutive_failures.saturating_add(1))
+            .unwrap_or(1);
+        let shift = failures.saturating_sub(1).min(4);
+        let delay_secs = base_secs.saturating_mul(1u64 << shift).min(300).max(base_secs);
+        Self {
+            consecutive_failures: failures,
+            next_allowed_at: now + tokio::time::Duration::from_secs(delay_secs),
+        }
+    }
+}
+
 /// Resolves the runtime for a persisted placement: None is local, Some is a worker.
 ///
 /// Implementations live outside this crate so monitoring does not depend on
@@ -152,6 +218,8 @@ struct HealthLogState {
     exited: KeyedFailureLatch<i32>,
     /// Worker nodes whose runtime could not be resolved, keyed by node ID.
     unresolved_nodes: KeyedFailureLatch<Option<i32>>,
+    /// Agentless SSH servers that were unreachable or failed host-key checks.
+    unresolved_ssh_servers: KeyedFailureLatch<i32>,
     /// Writing container metrics to the metrics store.
     metrics_writes: FailureLatch,
 }
@@ -252,10 +320,10 @@ fn fair_order_jobs(jobs: Vec<ContainerCheckJob>) -> Vec<ContainerCheckJob> {
     }
 }
 
-fn published_tcp_host_port(
+fn published_tcp_host_binding(
     container_port: i32,
     ports: &[temps_deployer::PortMapping],
-) -> Option<i32> {
+) -> Option<(i32, Option<String>)> {
     ports
         .iter()
         .filter(|port| {
@@ -271,7 +339,19 @@ fn published_tcp_host_port(
             };
             (interface_rank, host_ip, port.host_port)
         })
-        .map(|port| i32::from(port.host_port))
+        .map(|port| {
+            (
+                i32::from(port.host_port),
+                deployment_containers::normalize_specific_bind_ip(port.host_ip.as_deref()),
+            )
+        })
+}
+
+fn published_tcp_host_port(
+    container_port: i32,
+    ports: &[temps_deployer::PortMapping],
+) -> Option<i32> {
+    published_tcp_host_binding(container_port, ports).map(|(host_port, _)| host_port)
 }
 
 /// Every published TCP port in a live inspection, one binding per container
@@ -290,10 +370,11 @@ fn published_tcp_port_bindings(
         container_ports
             .into_iter()
             .filter_map(|container_port| {
-                published_tcp_host_port(container_port, ports).map(|host_port| {
+                published_tcp_host_binding(container_port, ports).map(|(host_port, host_ip)| {
                     deployment_containers::ContainerPortBinding {
                         container_port,
                         host_port,
+                        host_ip,
                     }
                 })
             })
@@ -366,6 +447,12 @@ pub struct ContainerHealthConfig {
     pub stable_window_secs: u64,
     /// How often open alarms of removed containers are resolved (seconds).
     pub removed_container_sweep_secs: u64,
+    /// Poll interval for batched agentless SSH container inspection (seconds).
+    pub ssh_poll_interval_secs: u64,
+    /// Maximum number of SSH hosts inspected concurrently (keeps short-ops pool headroom).
+    pub ssh_max_concurrent_hosts: usize,
+    /// Whether to run the isolated Phase 2 `docker stats --no-trunc` collection for running SSH containers.
+    pub ssh_collect_stats: bool,
 }
 
 impl Default for ContainerHealthConfig {
@@ -378,6 +465,9 @@ impl Default for ContainerHealthConfig {
             worker_check_timeout_ms: 15_000,
             stable_window_secs: 600,
             removed_container_sweep_secs: 300,
+            ssh_poll_interval_secs: 60,
+            ssh_max_concurrent_hosts: 2,
+            ssh_collect_stats: true,
         }
     }
 }
@@ -394,6 +484,18 @@ pub struct ContainerHealthMonitor {
     /// Placement-aware lookup is required even when this process has no Docker.
     /// Failed worker resolution must never fall back to a local runtime.
     runtime_resolver: Arc<dyn ContainerRuntimeResolver>,
+    /// Optional batched inspector for agentless SSH containers (`ssh_server_id IS NOT NULL`).
+    ssh_inspector: Option<Arc<dyn SshContainerHealthInspector>>,
+    /// Active container IDs tracked independently by the local/worker loop and
+    /// the SSH loop so cache pruning takes their union and never evicts the
+    /// other loop's state (including in SSH-only deployments).
+    local_active_ids: tokio::sync::RwLock<std::collections::HashSet<i32>>,
+    ssh_active_ids: tokio::sync::RwLock<std::collections::HashSet<i32>>,
+    /// Per-SSH-host exponential backoff state for unreachable servers.
+    ssh_host_backoff: tokio::sync::Mutex<HashMap<i32, SshHostBackoff>>,
+    /// Round-robin cursor across SSH server IDs so higher-ID hosts never
+    /// starve if a previous SSH poll cycle hit its cycle deadline.
+    ssh_poll_cursor: std::sync::atomic::AtomicUsize,
     /// Cached restart counts and network stats keyed by deployment_container.id
     container_states: tokio::sync::RwLock<HashMap<i32, ContainerState>>,
     /// Last observed cumulative block I/O (read, written) keyed by
@@ -425,6 +527,11 @@ impl ContainerHealthMonitor {
             config,
             metrics_store: None,
             runtime_resolver,
+            ssh_inspector: None,
+            local_active_ids: tokio::sync::RwLock::new(std::collections::HashSet::new()),
+            ssh_active_ids: tokio::sync::RwLock::new(std::collections::HashSet::new()),
+            ssh_host_backoff: tokio::sync::Mutex::new(HashMap::new()),
+            ssh_poll_cursor: std::sync::atomic::AtomicUsize::new(0),
             container_states: tokio::sync::RwLock::new(HashMap::new()),
             block_io_baselines: tokio::sync::RwLock::new(HashMap::new()),
             resource_counters: tokio::sync::RwLock::new(HashMap::new()),
@@ -444,6 +551,12 @@ impl ContainerHealthMonitor {
         self
     }
 
+    /// Attach a batched health inspector for agentless SSH containers.
+    pub fn with_ssh_inspector(mut self, inspector: Arc<dyn SshContainerHealthInspector>) -> Self {
+        self.ssh_inspector = Some(inspector);
+        self
+    }
+
     async fn runtime_for_node(
         &self,
         node_id: Option<i32>,
@@ -457,42 +570,365 @@ impl ContainerHealthMonitor {
         resolved
     }
 
-    /// Start the health monitoring loop. Runs forever.
+    /// Start the health monitoring loops (local/worker 30s loop + independent
+    /// batched SSH 60s loop). Runs until cancelled.
     pub async fn start(self: Arc<Self>) {
         info!(
-            "Starting container health monitor (poll interval: {}s, cpu threshold: {}%, memory threshold: {}%)",
+            "Starting container health monitor (poll interval: {}s, ssh poll interval: {}s, cpu threshold: {}%, memory threshold: {}%)",
             self.config.poll_interval_secs,
+            self.config.ssh_poll_interval_secs,
             self.config.cpu_threshold_percent,
             self.config.memory_threshold_percent,
         );
 
-        loop {
-            match self.check_all_containers().await {
-                Ok(()) => {
-                    if let Some(failures) = self.log_state.cycle.record_success() {
-                        info!(
-                            previous_failures = failures,
-                            "Container health check cycles recovered"
+        let local_monitor = Arc::clone(&self);
+        let local_loop = async move {
+            loop {
+                match local_monitor.check_all_containers().await {
+                    Ok(()) => {
+                        if let Some(failures) = local_monitor.log_state.cycle.record_success() {
+                            info!(
+                                previous_failures = failures,
+                                "Container health check cycles recovered"
+                            );
+                        }
+                    }
+                    Err(e) => match local_monitor.log_state.cycle.record_failure() {
+                        FailureLog::Started => error!("Container health check cycle failed: {}", e),
+                        FailureLog::Reminder { consecutive } => error!(
+                            consecutive_failures = consecutive,
+                            "Container health check cycles are still failing: {}", e
+                        ),
+                        FailureLog::Suppressed { consecutive } => debug!(
+                            consecutive_failures = consecutive,
+                            "Container health check cycle failed: {}", e
+                        ),
+                    },
+                }
+
+                tokio::time::sleep(tokio::time::Duration::from_secs(
+                    local_monitor.config.poll_interval_secs,
+                ))
+                .await;
+            }
+        };
+
+        let ssh_monitor = Arc::clone(&self);
+        let ssh_loop = async move {
+            if ssh_monitor.ssh_inspector.is_none() {
+                std::future::pending::<()>().await;
+                return;
+            }
+            loop {
+                let cycle_budget = tokio::time::Duration::from_secs(
+                    ssh_monitor.config.ssh_poll_interval_secs.saturating_sub(5).max(10),
+                );
+                match tokio::time::timeout(cycle_budget, ssh_monitor.check_ssh_containers()).await {
+                    Ok(Ok(())) => {}
+                    Ok(Err(e)) => {
+                        warn!(error = %e, "SSH container health check cycle failed");
+                    }
+                    Err(_) => {
+                        warn!(
+                            budget_secs = cycle_budget.as_secs(),
+                            "SSH container health check cycle exceeded its time budget; continuing next interval"
                         );
                     }
                 }
-                Err(e) => match self.log_state.cycle.record_failure() {
-                    FailureLog::Started => error!("Container health check cycle failed: {}", e),
-                    FailureLog::Reminder { consecutive } => error!(
-                        consecutive_failures = consecutive,
-                        "Container health check cycles are still failing: {}", e
-                    ),
-                    FailureLog::Suppressed { consecutive } => debug!(
-                        consecutive_failures = consecutive,
-                        "Container health check cycle failed: {}", e
-                    ),
-                },
+                tokio::time::sleep(tokio::time::Duration::from_secs(
+                    ssh_monitor.config.ssh_poll_interval_secs.max(5),
+                ))
+                .await;
             }
+        };
 
-            tokio::time::sleep(tokio::time::Duration::from_secs(
-                self.config.poll_interval_secs,
-            ))
+        tokio::join!(local_loop, ssh_loop);
+    }
+
+    async fn prune_inactive_cache(&self) {
+        let active_ids: std::collections::HashSet<i32> = {
+            let local = self.local_active_ids.read().await;
+            let ssh = self.ssh_active_ids.read().await;
+            local.union(&ssh).copied().collect()
+        };
+        {
+            let mut states = self.container_states.write().await;
+            states.retain(|id, _| active_ids.contains(id));
+        }
+        {
+            let mut baselines = self.block_io_baselines.write().await;
+            baselines.retain(|id, _| active_ids.contains(id));
+        }
+        {
+            let mut counters = self.resource_counters.write().await;
+            counters.retain(|(id, _), _| active_ids.contains(id));
+        }
+        {
+            let mut clear_states = self.resource_clear_states.write().await;
+            clear_states.retain(|(id, _), _| active_ids.contains(id));
+        }
+        self.log_state.retain_containers(&active_ids);
+    }
+
+    /// Run one independent batched health inspection cycle for all non-deleted
+    /// agentless SSH containers (`ssh_server_id IS NOT NULL`).
+    pub async fn check_ssh_containers(&self) -> Result<(), String> {
+        let Some(inspector) = self.ssh_inspector.as_ref() else {
+            return Ok(());
+        };
+
+        let containers = deployment_containers::Entity::find()
+            .filter(deployment_containers::Column::DeletedAt.is_null())
+            .filter(deployment_containers::Column::SshServerId.is_not_null())
+            .all(self.db.as_ref())
+            .await
+            .map_err(|e| format!("Failed to query SSH deployment_containers: {e}"))?;
+
+        let active_ssh_ids: std::collections::HashSet<i32> =
+            containers.iter().map(|c| c.id).collect();
+        *self.ssh_active_ids.write().await = active_ssh_ids;
+        self.prune_inactive_cache().await;
+
+        let active_servers: std::collections::HashSet<i32> =
+            containers.iter().filter_map(|c| c.ssh_server_id).collect();
+        self.log_state
+            .unresolved_ssh_servers
+            .retain(|id| active_servers.contains(id));
+        {
+            let mut backoff = self.ssh_host_backoff.lock().await;
+            backoff.retain(|id, _| active_servers.contains(id));
+        }
+
+        if containers.is_empty() {
+            debug!("No active agentless SSH containers to monitor");
+            return Ok(());
+        }
+
+        let deployment_ids: Vec<i32> = containers
+            .iter()
+            .map(|c| c.deployment_id)
+            .collect::<std::collections::HashSet<_>>()
+            .into_iter()
+            .collect();
+        let deployments_map: HashMap<i32, deployments::Model> = deployments::Entity::find()
+            .filter(deployments::Column::Id.is_in(deployment_ids))
+            .all(self.db.as_ref())
+            .await
+            .map_err(|e| format!("Failed to batch-query deployments for SSH containers: {e}"))?
+            .into_iter()
+            .map(|d| (d.id, d))
+            .collect();
+
+        let mut by_server: HashMap<i32, Vec<(deployment_containers::Model, deployments::Model)>> =
+            HashMap::new();
+        for container in containers {
+            let Some(server_id) = container.ssh_server_id else {
+                continue;
+            };
+            let Some(deployment) = deployments_map.get(&container.deployment_id) else {
+                continue;
+            };
+            by_server
+                .entry(server_id)
+                .or_default()
+                .push((container, deployment.clone()));
+        }
+
+        let now = tokio::time::Instant::now();
+        let mut due_hosts: Vec<(i32, Vec<(deployment_containers::Model, deployments::Model)>)> =
+            Vec::new();
+        {
+            let backoff = self.ssh_host_backoff.lock().await;
+            for (server_id, items) in by_server {
+                if let Some(state) = backoff.get(&server_id) {
+                    if now < state.next_allowed_at {
+                        debug!(
+                            ssh_server_id = server_id,
+                            consecutive_failures = state.consecutive_failures,
+                            "Skipping SSH host health poll during exponential backoff"
+                        );
+                        continue;
+                    }
+                }
+                due_hosts.push((server_id, items));
+            }
+        }
+        due_hosts.sort_by_key(|(server_id, _)| *server_id);
+        if !due_hosts.is_empty() {
+            let start = self
+                .ssh_poll_cursor
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+                % due_hosts.len();
+            due_hosts.rotate_left(start);
+        }
+
+        let concurrency = self.config.ssh_max_concurrent_hosts.max(1);
+        stream::iter(due_hosts)
+            .for_each_concurrent(concurrency, |(server_id, items)| async move {
+                self.poll_single_ssh_host(inspector.as_ref(), server_id, items)
+                    .await;
+            })
             .await;
+
+        Ok(())
+    }
+
+    async fn poll_single_ssh_host(
+        &self,
+        inspector: &dyn SshContainerHealthInspector,
+        server_id: i32,
+        items: Vec<(deployment_containers::Model, deployments::Model)>,
+    ) {
+        let container_ids: Vec<String> = items
+            .iter()
+            .map(|(c, _)| c.container_id.clone())
+            .collect();
+
+        match inspector
+            .inspect_host_containers(server_id, &container_ids)
+            .await
+        {
+            SshHostInspectResult::HostUnreachable {
+                reason,
+                is_host_key_mismatch,
+            } => {
+                {
+                    let mut backoff = self.ssh_host_backoff.lock().await;
+                    let next = SshHostBackoff::record_failure(
+                        backoff.get(&server_id),
+                        self.config.ssh_poll_interval_secs.max(10),
+                        tokio::time::Instant::now(),
+                    );
+                    backoff.insert(server_id, next);
+                }
+                let outcome = self
+                    .log_state
+                    .unresolved_ssh_servers
+                    .record_failure(server_id);
+                if outcome.should_log() {
+                    warn!(
+                        ssh_server_id = server_id,
+                        is_host_key_mismatch,
+                        consecutive_failures = outcome.consecutive(),
+                        containers = items.len(),
+                        reason = %reason,
+                        "Skipping SSH container health checks because host or Docker daemon is unreachable"
+                    );
+                } else {
+                    debug!(
+                        ssh_server_id = server_id,
+                        is_host_key_mismatch,
+                        reason = %reason,
+                        "SSH host still unreachable for container health checks"
+                    );
+                }
+            }
+            SshHostInspectResult::Reachable(mut outcomes) => {
+                {
+                    let mut backoff = self.ssh_host_backoff.lock().await;
+                    backoff.remove(&server_id);
+                }
+                if let Some(failures) = self
+                    .log_state
+                    .unresolved_ssh_servers
+                    .record_success(&server_id)
+                {
+                    info!(
+                        ssh_server_id = server_id,
+                        previous_failures = failures,
+                        "SSH host is reachable again; resuming container health checks"
+                    );
+                }
+
+                // Phase 1: commit authoritative state, alarms, and port drift updates first.
+                let mut running_items: Vec<(
+                    deployment_containers::Model,
+                    deployments::Model,
+                    Vec<PendingClear>,
+                )> = Vec::new();
+                let mut running_ids: Vec<String> = Vec::new();
+
+                for (container, deployment) in items {
+                    let outcome = outcomes.remove(&container.container_id).unwrap_or_else(|| {
+                        SshContainerInspectOutcome::Unknown(
+                            "Missing outcome entry from SSH inspector".to_string(),
+                        )
+                    });
+
+                    match outcome {
+                        SshContainerInspectOutcome::Found(info) => {
+                            let is_running =
+                                matches!(info.status, temps_deployer::ContainerStatus::Running);
+                            let lifecycle = self
+                                .process_container_info(&container, &deployment, &info)
+                                .await;
+                            let pending: Vec<PendingClear> = lifecycle.into_iter().collect();
+                            if is_running {
+                                running_ids.push(container.container_id.clone());
+                                running_items.push((container, deployment, pending));
+                            } else {
+                                self.resolve_cleared_alarms(&container, pending).await;
+                            }
+                        }
+                        SshContainerInspectOutcome::NotFound => {
+                            // Authoritative Docker NotFound evidence: feed through the
+                            // existing status state machine as Dead so intentional stops,
+                            // retained stacks, superseded deployments, and paused
+                            // deployments are all respected uniformly.
+                            let synthetic_dead = temps_deployer::ContainerInfo {
+                                container_id: container.container_id.clone(),
+                                container_name: container.container_name.clone(),
+                                image_name: container.image_name.clone().unwrap_or_default(),
+                                status: temps_deployer::ContainerStatus::Dead,
+                                created_at: container.created_at,
+                                ports: Vec::new(),
+                                environment_vars: HashMap::new(),
+                                restart_count: None,
+                                labels: HashMap::new(),
+                                oom_killed: Some(false),
+                                exit_code: None,
+                                exit_reason: Some(
+                                    "Container missing on remote SSH host".to_string(),
+                                ),
+                                error_message: None,
+                                started_at: container.started_at,
+                                finished_at: Some(chrono::Utc::now()),
+                                cpu_limit_cores: container.cpu_limit_cores,
+                            };
+                            self.check_container_status(&container, &deployment, &synthetic_dead)
+                                .await;
+                        }
+                        SshContainerInspectOutcome::Unknown(reason) => {
+                            debug!(
+                                ssh_server_id = server_id,
+                                container_id = container.id,
+                                container_runtime_id = %container.container_id,
+                                reason = %reason,
+                                "SSH container inspect returned Unknown; preserving existing state and routes"
+                            );
+                        }
+                    }
+                }
+
+                // Phase 2: isolated optional resource stats (`docker stats --no-trunc`).
+                let mut stats_map = if self.config.ssh_collect_stats && !running_ids.is_empty() {
+                    inspector
+                        .collect_host_stats(server_id, &running_ids)
+                        .await
+                } else {
+                    HashMap::new()
+                };
+
+                for (container, deployment, mut pending) in running_items {
+                    if let Some(stats) = stats_map.remove(&container.container_id) {
+                        pending.extend(
+                            self.check_resource_stats(&container, &deployment, &stats)
+                                .await,
+                        );
+                    }
+                    self.resolve_cleared_alarms(&container, pending).await;
+                }
+            }
         }
     }
 
@@ -517,32 +953,14 @@ impl ContainerHealthMonitor {
         self.log_state
             .unresolved_nodes
             .retain(|id| active_nodes.contains(id));
+        let active_ids: std::collections::HashSet<i32> = containers.iter().map(|c| c.id).collect();
+        *self.local_active_ids.write().await = active_ids;
+        self.prune_inactive_cache().await;
+
         if containers.is_empty() {
-            self.log_state
-                .retain_containers(&std::collections::HashSet::new());
-            debug!("No active containers to monitor");
+            debug!("No active local/worker containers to monitor");
             return Ok(());
         }
-
-        // Prune cached state for containers that no longer exist
-        let active_ids: std::collections::HashSet<i32> = containers.iter().map(|c| c.id).collect();
-        {
-            let mut states = self.container_states.write().await;
-            states.retain(|id, _| active_ids.contains(id));
-        }
-        {
-            let mut baselines = self.block_io_baselines.write().await;
-            baselines.retain(|id, _| active_ids.contains(id));
-        }
-        {
-            let mut counters = self.resource_counters.write().await;
-            counters.retain(|(id, _), _| active_ids.contains(id));
-        }
-        {
-            let mut clear_states = self.resource_clear_states.write().await;
-            clear_states.retain(|(id, _), _| active_ids.contains(id));
-        }
-        self.log_state.retain_containers(&active_ids);
 
         debug!("Checking {} active containers", containers.len());
 
@@ -835,59 +1253,73 @@ impl ContainerHealthMonitor {
     }
 
     /// Reconcile runtime metadata and published ports after container restarts.
-    /// Persist the port and route notification atomically so a failed notification
-    /// leaves the old port in place and the next health check retries both.
+    /// Conditionally updates only a non-deleted row still belonging to the
+    /// expected deployment so stale snapshots never overwrite concurrent
+    /// replacements or deletions, and handles both single-port containers and
+    /// multi-port Compose services (even when `container_port` is `None`).
     async fn persist_runtime_info(
         &self,
         container: &deployment_containers::Model,
         info: &temps_deployer::ContainerInfo,
     ) -> Result<(), DbErr> {
-        let Some(container_port) = container.container_port else {
-            if at_db_precision(container.started_at) != at_db_precision(info.started_at)
-                || container.cpu_limit_cores != info.cpu_limit_cores
-            {
-                deployment_containers::Entity::update(deployment_containers::ActiveModel {
-                    id: Set(container.id),
-                    started_at: Set(info.started_at),
-                    cpu_limit_cores: Set(info.cpu_limit_cores),
-                    ..Default::default()
-                })
-                .exec(self.db.as_ref())
-                .await?;
-            }
-            return Ok(());
+        let new_bindings = published_tcp_port_bindings(&info.ports);
+        // Track published ports when a primary `container_port` is configured,
+        // or when this is a Compose service (`service_name.is_some()`) with
+        // published bindings (multi-port Compose without a primary port), or
+        // when `port_bindings` was already recorded. Portless non-Compose
+        // worker containers skip side-port tracking and route notifications.
+        let track_ports = container.container_port.is_some()
+            || container.port_bindings.is_some()
+            || (container.service_name.is_some() && !new_bindings.0.is_empty());
+
+        let (host_port, port_bindings, port_changed) = if track_ports {
+            let host_port = container
+                .container_port
+                .and_then(|cport| published_tcp_host_port(cport, &info.ports));
+            let port_bindings = Some(new_bindings);
+            let changed =
+                host_port != container.host_port || port_bindings != container.port_bindings;
+            (host_port, port_bindings, changed)
+        } else {
+            (container.host_port, container.port_bindings.clone(), false)
         };
-        // A successful runtime inspection is authoritative. If the expected
-        // TCP binding is absent, clear the recorded host port so the proxy
-        // cannot keep dialing a port that Docker may have reassigned.
-        let host_port = published_tcp_host_port(container_port, &info.ports);
-        // Every published port, from the same inspection as `host_port`.
-        // This also backfills rows written before `port_bindings` existed, so
-        // a public route added to an already-running Compose service gets a
-        // backend without waiting for a redeploy.
-        let port_bindings = Some(published_tcp_port_bindings(&info.ports));
-        let port_changed =
-            host_port != container.host_port || port_bindings != container.port_bindings;
-        if !port_changed
-            && at_db_precision(container.started_at) == at_db_precision(info.started_at)
-            && container.cpu_limit_cores == info.cpu_limit_cores
-        {
+
+        let meta_changed = at_db_precision(container.started_at) != at_db_precision(info.started_at)
+            || container.cpu_limit_cores != info.cpu_limit_cores;
+        if !port_changed && !meta_changed {
             return Ok(());
         }
+
         let txn = self.db.begin().await?;
-        let active = deployment_containers::ActiveModel {
-            id: Set(container.id),
-            host_port: Set(host_port),
-            port_bindings: Set(port_bindings),
-            started_at: Set(info.started_at),
-            cpu_limit_cores: Set(info.cpu_limit_cores),
-            ..Default::default()
-        };
-        deployment_containers::Entity::update(active)
-            .exec(&txn)
-            .await?;
+        let mut update = deployment_containers::Entity::update_many()
+            .col_expr(
+                deployment_containers::Column::StartedAt,
+                Expr::value(info.started_at),
+            )
+            .col_expr(
+                deployment_containers::Column::CpuLimitCores,
+                Expr::value(info.cpu_limit_cores),
+            )
+            .filter(deployment_containers::Column::Id.eq(container.id))
+            .filter(deployment_containers::Column::DeploymentId.eq(container.deployment_id))
+            .filter(deployment_containers::Column::DeletedAt.is_null());
+
+        if track_ports {
+            update = update
+                .col_expr(
+                    deployment_containers::Column::HostPort,
+                    Expr::value(host_port),
+                )
+                .col_expr(
+                    deployment_containers::Column::PortBindings,
+                    Expr::value(port_bindings),
+                );
+        }
+
+        let updated = update.exec(&txn).await?;
         txn.commit().await?;
-        if port_changed {
+
+        if port_changed && updated.rows_affected > 0 {
             temps_database::notify_channel("route_table_changes", "");
         }
         Ok(())
@@ -2771,6 +3203,7 @@ mod tests {
                 ContainerHealthConfig::default(),
             );
 
+            let mut route_rx = temps_database::control_plane_events().subscribe();
             monitor
                 .persist_runtime_info(&container, &info)
                 .await
@@ -2783,8 +3216,15 @@ mod tests {
                 sql.contains("host_port"),
                 "host port must be cleared: {sql}"
             );
-            assert!(sql.contains("pg_notify"), "routes must reload: {sql}");
-            assert_eq!(transactions.len(), 1, "clear and notify must be atomic");
+            let mut notified = false;
+            while let Ok(evt) = route_rx.try_recv() {
+                if evt.channel == "route_table_changes" {
+                    notified = true;
+                    break;
+                }
+            }
+            assert!(notified, "routes must reload via control_plane_events bus");
+            assert_eq!(transactions.len(), 1, "clear must happen in one transaction");
         }
     }
 
@@ -2859,10 +3299,12 @@ mod tests {
             deployment_containers::ContainerPortBinding {
                 container_port: 3000,
                 host_port: 32001,
+                host_ip: None,
             },
             deployment_containers::ContainerPortBinding {
                 container_port: 9222,
                 host_port: 32999,
+                host_ip: None,
             },
         ]));
         let db = Arc::new(
@@ -2893,6 +3335,7 @@ mod tests {
             make_alarm_service(db.clone()),
             ContainerHealthConfig::default(),
         );
+        let mut route_rx = temps_database::control_plane_events().subscribe();
         monitor
             .persist_runtime_info(&container, &info)
             .await
@@ -2903,9 +3346,16 @@ mod tests {
             sql.contains("32999"),
             "the extra published port must be recorded: {sql}"
         );
+        let mut notified = false;
+        while let Ok(evt) = route_rx.try_recv() {
+            if evt.channel == "route_table_changes" {
+                notified = true;
+                break;
+            }
+        }
         assert!(
-            sql.contains("pg_notify"),
-            "routes must reload so the new mapping is used: {sql}"
+            notified,
+            "routes must reload via control_plane_events so the new mapping is used"
         );
     }
 

@@ -25,6 +25,7 @@
 //! - `readiness`: waiting for services and verifying the started containers
 //! - `diagnostics`: redacting values and classifying `compose config` failures
 
+mod bundle;
 mod diagnostics;
 mod exec;
 mod files;
@@ -40,6 +41,10 @@ mod support;
 #[cfg(test)]
 mod test_support;
 
+pub use bundle::{
+    RemoteBundleFile, RemoteComposeLayout, RenderedRemoteBundle, MAX_REMOTE_BUNDLE_BYTES,
+    MAX_REMOTE_BUNDLE_FILES, MAX_REMOTE_BUNDLE_FILE_BYTES,
+};
 pub use diagnostics::{redact_variable_text, SubstitutedValues};
 pub use exec::{ComposeOutputCallback, ComposeOutputSink};
 pub use files::{EnvFilePlan, EnvFileSource};
@@ -458,6 +463,8 @@ pub struct ComposePortBinding {
     pub host_port: u16,
     pub container_port: u16,
     pub protocol: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host_ip: Option<String>,
 }
 
 /// State produced by [`ComposeExecutor::prepare_and_pull`] and consumed by

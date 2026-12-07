@@ -996,6 +996,9 @@ mod tests {
                     "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA".to_string(),
                 ),
                 tags: vec!["prod".to_string()],
+                published_bind_ip: None,
+                allow_public_port_bind: false,
+                compose_root_dir: None,
             })
             .await
             .expect("create server");

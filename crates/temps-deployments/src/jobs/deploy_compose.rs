@@ -71,6 +71,7 @@ fn published_port_bindings(
             published.push(deployment_containers::ContainerPortBinding {
                 container_port,
                 host_port: i32::from(binding.host_port),
+                host_ip: binding.host_ip.clone(),
             });
         }
     }
@@ -704,6 +705,7 @@ impl DeployComposeJob {
                 ready_at: Set(None),
                 deleted_at: Set(None),
                 node_id: Set(self.host.node_id()),
+                ssh_server_id: Set(self.host.ssh_server_id()),
                 ..Default::default()
             };
 
@@ -837,18 +839,20 @@ impl DeployComposeJob {
         };
         if !self.pin_home {
             placement
-                .expect_placement(
+                .expect_target_placement(
                     self.environment_id,
                     self.deployment_id,
-                    self.host.node_id(),
-                    self.vacate_host.as_ref().map(ComposeStackHost::node_id),
+                    self.host.placement_target(),
+                    self.vacate_host
+                        .as_ref()
+                        .map(ComposeStackHost::placement_target),
                 )
                 .await
                 .map_err(placement_error)?;
         }
         if self.pin_home {
             placement
-                .pin(self.environment_id, self.host.node_id())
+                .pin_target(self.environment_id, self.host.placement_target())
                 .await
                 .map_err(placement_error)?;
             if let Some(ref log_id) = self.log_id {
@@ -913,11 +917,11 @@ impl DeployComposeJob {
         // host is already stopped either way; a repeated `docker compose down`
         // there is idempotent.
         placement
-            .complete_vacate(
+            .complete_target_vacate(
                 self.environment_id,
                 self.deployment_id,
-                self.host.node_id(),
-                vacate_host.node_id(),
+                self.host.placement_target(),
+                vacate_host.placement_target(),
             )
             .await
             .map_err(placement_error)
@@ -1445,6 +1449,19 @@ impl DeployComposeJob {
         // Rejecting after teardown would cause downtime on the running
         // deployment for what is purely a configuration problem. "Run compose
         // check" and the settings preview run this same function.
+        let allow_cli = if self.host.is_control_plane() {
+            true
+        } else if self.host.ssh_server_id().is_some() {
+            // `docker compose config` only needs the Compose CLI (>= 2.35.0),
+            // not a local Docker daemon. Probe CLI support directly for SSH
+            // targets when the control plane runs without a local daemon.
+            self.compose_executor.docker_available()
+                || temps_deployer::compose::ComposeExecutor::probe_compose_support()
+                    .await
+                    .supported()
+        } else {
+            self.compose_executor.docker_available()
+        };
         let checked = match self
             .compose_executor
             .check_configuration(&ComposeCheckInput {
@@ -1457,9 +1474,7 @@ impl DeployComposeJob {
                 environment: &self.environment_vars,
                 repository_env: None,
                 filesystem_checks: repo_path.is_some(),
-                // A worker resolves anything the control plane cannot
-                // without a Docker CLI when it prepares the stack.
-                allow_cli: self.host.is_control_plane() || self.compose_executor.docker_available(),
+                allow_cli,
                 defer_unknown_required: false,
             })
             .await
@@ -1481,6 +1496,28 @@ impl DeployComposeJob {
         };
         self.log_compose_resolution(&checked.resolution).await;
         self.log_compose_rewrites(&checked.rewrites).await;
+
+        // Fail closed for agentless SSH targets when Compose requires CLI
+        // resolution (overrides, includes, extends, merge tags) and the control
+        // plane has no local Docker Compose CLI (>= 2.35.0) to evaluate the
+        // fully merged model before shipping artifacts to the remote host.
+        if self.host.ssh_server_id().is_some()
+            && !checked.resolution.resolution_reasons.is_empty()
+            && checked.resolution.command.is_none()
+        {
+            let msg = format!(
+                "Agentless SSH Compose deployment requires control-plane Docker Compose CLI (>= {}) \
+                 to merge and validate {} before shipping to {}. Install Docker Compose v2 on the \
+                 control plane or simplify the Compose file so no CLI merge is required.",
+                temps_deployer::compose::MIN_COMPOSE_VERSION,
+                checked.resolution.resolution_reasons.join(", "),
+                self.host.describe()
+            );
+            if let Some(ref log_id) = self.log_id {
+                let _ = self.log_service.log_error(log_id, &msg).await;
+            }
+            return Err(WorkflowError::JobExecutionFailed(msg));
+        }
 
         // Full service list, *before* exclusion stripping — so excluded
         // services still show up as re-includable options in the
@@ -1842,10 +1879,12 @@ impl DeployComposeJob {
 
         // The previous stack is no longer serving, so its materialized
         // credentials can be removed safely. Keep only this attempt's
-        // generation; otherwise repeated failed retries would bound Docker to
-        // one stack but still accumulate secret files on the host.
+        // generation; on agentless SSH hosts every generation directory holds
+        // the staged Compose YAML and env files even when there are no scoped
+        // secrets, so it must ALWAYS be kept until startup completes.
         let candidate_secret_generation =
-            (!request.secrets.is_empty()).then_some(secret_generation.as_str());
+            (self.host.ssh_server_id().is_some() || !request.secrets.is_empty())
+                .then_some(secret_generation.as_str());
         if let Err(error) = self
             .host
             .prune_secret_generations(
@@ -2191,6 +2230,11 @@ impl DeployComposeJob {
             "deploy_container",
             "node_ids",
             vec![self.host.node_id(); services.len()],
+        )?;
+        context.set_output(
+            "deploy_container",
+            "ssh_server_ids",
+            vec![self.host.ssh_server_id(); services.len()],
         )?;
 
         // Compose-specific outputs for MarkDeploymentCompleteJob
@@ -2785,6 +2829,7 @@ mod tests {
                     host_port: 18080,
                     container_port: 8080,
                     protocol: "tcp".to_string(),
+                    host_ip: None,
                 }],
                 status: "running".to_string(),
             },
@@ -2998,11 +3043,13 @@ mod tests {
                 host_port: 2224,
                 container_port: 22,
                 protocol: "tcp".to_string(),
+                host_ip: None,
             },
             temps_deployer::compose::ComposePortBinding {
                 host_port: 8929,
                 container_port: 8929,
                 protocol: "tcp".to_string(),
+                host_ip: None,
             },
         ];
         let public_ports = vec![ComposePublicPort {
@@ -3024,6 +3071,7 @@ mod tests {
             host_port: 2224,
             container_port: 22,
             protocol: "tcp".to_string(),
+            host_ip: None,
         }];
 
         let selected = route_binding_for_service("gitlab", &bindings, &[]).unwrap();
@@ -3657,9 +3705,11 @@ services:
                 .append_query_results([vec![temps_entities::compose_placements::Model {
                     environment_id: 3,
                     node_id: Some(9),
+                    ssh_server_id: None,
                     pinned_at: now,
                     vacate_pending: false,
                     vacate_node_id: None,
+                    vacate_ssh_server_id: None,
                     updated_at: now,
                 }]])
                 // No earlier deployments whose container records need retiring.
@@ -3767,9 +3817,11 @@ services:
                 .append_query_results([vec![temps_entities::compose_placements::Model {
                     environment_id: 3,
                     node_id: Some(9),
+                    ssh_server_id: None,
                     pinned_at: now,
                     vacate_pending: false,
                     vacate_node_id: None,
+                    vacate_ssh_server_id: None,
                     updated_at: now,
                 }]])
                 .append_query_results([Vec::<deployments::Model>::new()])

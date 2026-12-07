@@ -597,7 +597,96 @@ impl DeploymentService {
         // recorded above are safe to remove. Unrecorded legacy Compose resources
         // require manual cleanup until durable ownership is recorded.
 
+        // Teardown any agentless SSH Compose stacks (including pending vacate
+        // sources) and scrub their remote generation secrets before allowing
+        // environment/project deletion to succeed. Fail closed if the SSH host
+        // is unreachable so durable tracking records are preserved for retry.
+        self.cleanup_ssh_compose_placements(project_id, environment_id)
+            .await?;
+
         Ok(removed)
+    }
+
+    async fn cleanup_ssh_compose_placements(
+        &self,
+        project_id: i32,
+        environment_id: Option<i32>,
+    ) -> Result<(), temps_core::ContainerCleanupError> {
+        let mut env_query = environments::Entity::find()
+            .filter(environments::Column::ProjectId.eq(project_id));
+        if let Some(id) = environment_id {
+            env_query = env_query.filter(environments::Column::Id.eq(id));
+        }
+        let env_ids: Vec<i32> = env_query
+            .all(self.db.as_ref())
+            .await
+            .map_err(|error| temps_core::ContainerCleanupError::Discovery {
+                project_id,
+                environment_id,
+                reason: format!("failed to list environments for SSH Compose cleanup: {error}"),
+            })?
+            .into_iter()
+            .map(|e| e.id)
+            .collect();
+        if env_ids.is_empty() {
+            return Ok(());
+        }
+
+        let placements = temps_entities::compose_placements::Entity::find()
+            .filter(temps_entities::compose_placements::Column::EnvironmentId.is_in(env_ids))
+            .all(self.db.as_ref())
+            .await
+            .map_err(|error| temps_core::ContainerCleanupError::Discovery {
+                project_id,
+                environment_id,
+                reason: format!("failed to read compose_placements for SSH cleanup: {error}"),
+            })?;
+
+        for placement in placements {
+            let mut ssh_ids = Vec::new();
+            if let Some(id) = placement.ssh_server_id {
+                ssh_ids.push(id);
+            }
+            if placement.vacate_pending {
+                if let Some(id) = placement.vacate_ssh_server_id {
+                    if !ssh_ids.contains(&id) {
+                        ssh_ids.push(id);
+                    }
+                }
+            }
+            if ssh_ids.is_empty() {
+                continue;
+            }
+            let Some(ssh_service) = self.ssh_service.get() else {
+                return Err(temps_core::ContainerCleanupError::Discovery {
+                    project_id,
+                    environment_id: Some(placement.environment_id),
+                    reason: "SSH server service is unavailable to clean up remote Compose stack and secrets"
+                        .to_string(),
+                });
+            };
+            let compose_name = format!("temps-{project_id}-{}", placement.environment_id);
+            for ssh_id in ssh_ids {
+                let driver = ssh_service.compose_driver_for_server(ssh_id);
+                if let Err(err) = driver.teardown(&compose_name, true, None).await {
+                    return Err(temps_core::ContainerCleanupError::Removal {
+                        project_id,
+                        environment_id: placement.environment_id,
+                        container_id: compose_name,
+                        node_id: None,
+                        reason: format!(
+                            "failed to tear down remote SSH Compose stack and secrets on SSH server {ssh_id}: {err}"
+                        ),
+                    });
+                }
+            }
+            // Note: do NOT delete the `compose_placements` row on environment
+            // soft-delete — matching the worker path, restoring a soft-deleted
+            // environment preserves the placement pointing to its host volumes.
+            // `SshServerService::delete_server` already filters placements via
+            // `INNER JOIN environments e ON e.id = cp.environment_id WHERE e.deleted_at IS NULL`.
+        }
+        Ok(())
     }
 
     /// Hide a container being torn down from routing and health monitoring:

@@ -606,6 +606,8 @@ export function EnvironmentConfigurationCard({
       nodesLoaded={nodesQuery.isSuccess}
       nodesError={nodesQuery.error}
       onRetryNodes={() => void nodesQuery.refetch()}
+      sshServers={deployableSshServers}
+      sshServersLoaded={sshServersQuery.isSuccess || sshServersQuery.isError}
     />
   )
 
@@ -1166,28 +1168,27 @@ export function EnvironmentConfigurationCard({
           </SettingsSection>
         )}
 
-        {/* Agentless SSH server target — visible for non-Compose services even
-            when no cluster worker node is joined, so operators discover remote
-            SSH deployment without needing to install a cluster agent. */}
-        {!isComposeProject && (
-          <SettingsSection
-            id="setting-environment-ssh-target"
-            title="Agentless SSH target"
-            icon={Server}
-          >
-            <div className="space-y-3">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                <div className="flex-1 min-w-0">
-                  <Label className="text-sm font-medium">
-                    Target SSH server
-                  </Label>
-                  <p className="text-xs text-muted-foreground">
-                    Deploy this environment&apos;s containers directly over SSH
-                    onto a verified Docker host with no worker agent installed.
-                    Mutually exclusive with cluster node targeting and on-demand
-                    scale-to-zero.
-                  </p>
-                </div>
+        {/* Agentless SSH server target — visible for both single-container
+            and pure-image Docker Compose projects even when no cluster worker
+            node is joined, so operators discover remote SSH deployment without
+            needing to install a cluster agent. */}
+        <SettingsSection
+          id="setting-environment-ssh-target"
+          title="Agentless SSH target"
+          icon={Server}
+        >
+          <div className="space-y-3">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <div className="flex-1 min-w-0">
+                <Label className="text-sm font-medium">
+                  Target SSH server
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  {isComposeProject
+                    ? 'Deploy pure image: Docker Compose stacks directly over SSH onto a verified Docker host with no worker agent installed (stacks with build: directives require the control plane or a worker). Mutually exclusive with cluster node targeting.'
+                    : "Deploy this environment's containers directly over SSH onto a verified Docker host with no worker agent installed. Mutually exclusive with cluster node targeting and on-demand scale-to-zero."}
+                </p>
+              </div>
                 {sshServers.length > 0 && (
                   <Select
                     value={formData.target_ssh_server_id}
@@ -1305,7 +1306,6 @@ export function EnvironmentConfigurationCard({
                 )}
             </div>
           </SettingsSection>
-        )}
 
         {/* Outside node scheduling, which is hidden with no active worker: a
             single-node install, or a failed node list, still needs this. */}

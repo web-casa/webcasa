@@ -54,19 +54,20 @@ impl NodeService {
         &self,
         node_id: Option<i32>,
     ) -> Result<Vec<NodeContainerRecord>, NodeError> {
-        let node_filter = match node_id {
-            None => deployment_containers::Column::NodeId.is_null(),
-            Some(node_id) => deployment_containers::Column::NodeId.eq(node_id),
+        let mut query = deployment_containers::Entity::find()
+            .filter(deployment_containers::Column::DeletedAt.is_null());
+        query = match node_id {
+            None => query
+                .filter(deployment_containers::Column::NodeId.is_null())
+                .filter(deployment_containers::Column::SshServerId.is_null()),
+            Some(node_id) => query.filter(deployment_containers::Column::NodeId.eq(node_id)),
         };
 
         // Query containers for this node, joining with deployments, projects, and environments
-        let rows: Vec<(deployment_containers::Model, Option<deployments::Model>)> =
-            deployment_containers::Entity::find()
-                .filter(node_filter)
-                .filter(deployment_containers::Column::DeletedAt.is_null())
-                .find_also_related(deployments::Entity)
-                .all(self.db.as_ref())
-                .await?;
+        let rows: Vec<(deployment_containers::Model, Option<deployments::Model>)> = query
+            .find_also_related(deployments::Entity)
+            .all(self.db.as_ref())
+            .await?;
 
         // Collect unique project and environment IDs
         let mut project_ids = HashSet::new();

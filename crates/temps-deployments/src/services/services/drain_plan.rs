@@ -133,6 +133,7 @@ impl DeploymentService {
         let replicas = deployment_containers::Entity::find()
             .filter(deployment_containers::Column::DeploymentId.is_in(current_ids))
             .filter(deployment_containers::Column::DeletedAt.is_null())
+            .filter(deployment_containers::Column::SshServerId.is_null())
             .filter(
                 Condition::any()
                     .add(deployment_containers::Column::NodeId.ne(node_id))

@@ -78,6 +78,21 @@ pub struct CreateSshServerRequest {
     pub host_key_fingerprint: Option<String>,
     #[serde(default)]
     pub tags: Vec<String>,
+    pub published_bind_ip: Option<String>,
+    #[serde(default)]
+    pub allow_public_port_bind: bool,
+    pub compose_root_dir: Option<String>,
+}
+
+/// Deserialize a JSON field that distinguishes omitted (`None`) from explicit
+/// `null` (`Some(None)`) and a present string (`Some(Some(val))`).
+fn deserialize_optional_nullable_string<'de, D>(
+    deserializer: D,
+) -> Result<Option<Option<String>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Ok(Some(Option::<String>::deserialize(deserializer)?))
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -92,6 +107,11 @@ pub struct UpdateSshServerRequest {
     pub host_key_algorithm: Option<String>,
     pub host_key_fingerprint: Option<String>,
     pub tags: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "deserialize_optional_nullable_string")]
+    pub published_bind_ip: Option<Option<String>>,
+    pub allow_public_port_bind: Option<bool>,
+    #[serde(default, deserialize_with = "deserialize_optional_nullable_string")]
+    pub compose_root_dir: Option<Option<String>>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -309,6 +329,9 @@ async fn create_ssh_server(
             host_key_algorithm: req.host_key_algorithm,
             host_key_fingerprint: req.host_key_fingerprint,
             tags: req.tags,
+            published_bind_ip: req.published_bind_ip,
+            allow_public_port_bind: req.allow_public_port_bind,
+            compose_root_dir: req.compose_root_dir,
         })
         .await?;
 
@@ -398,6 +421,9 @@ async fn update_ssh_server(
                 host_key_algorithm: req.host_key_algorithm,
                 host_key_fingerprint: req.host_key_fingerprint,
                 tags: req.tags,
+                published_bind_ip: req.published_bind_ip,
+                allow_public_port_bind: req.allow_public_port_bind,
+                compose_root_dir: req.compose_root_dir,
             },
         )
         .await?;
@@ -412,6 +438,9 @@ async fn update_ssh_server(
             "name": updated.name,
             "config_version": updated.config_version,
             "status": updated.status,
+            "published_bind_ip": updated.published_bind_ip,
+            "allow_public_port_bind": updated.allow_public_port_bind,
+            "compose_root_dir": updated.compose_root_dir,
         }),
     )
     .await;
@@ -829,6 +858,9 @@ mod tests {
                     "SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU".to_string(),
                 ),
                 tags: vec![],
+                published_bind_ip: None,
+                allow_public_port_bind: false,
+                compose_root_dir: None,
             })
             .await
             .expect("create server");
@@ -920,5 +952,30 @@ mod tests {
             .insert(AuthContext::new_session(test_user(), Role::User));
         let user_resp = app.oneshot(user_req).await.expect("resp");
         assert_eq!(user_resp.status(), StatusCode::FORBIDDEN);
+    }
+
+    #[test]
+    fn update_request_distinguishes_omitted_vs_explicit_null_nullable_fields() {
+        let omitted: UpdateSshServerRequest = serde_json::from_str(r#"{"name":"a"}"#).unwrap();
+        assert_eq!(omitted.published_bind_ip, None);
+        assert_eq!(omitted.compose_root_dir, None);
+
+        let cleared: UpdateSshServerRequest =
+            serde_json::from_str(r#"{"published_bind_ip":null,"compose_root_dir":null}"#).unwrap();
+        assert_eq!(cleared.published_bind_ip, Some(None));
+        assert_eq!(cleared.compose_root_dir, Some(None));
+
+        let set: UpdateSshServerRequest = serde_json::from_str(
+            r#"{"published_bind_ip":"10.0.1.9","compose_root_dir":"/srv/webcasa-compose"}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            set.published_bind_ip,
+            Some(Some("10.0.1.9".to_string()))
+        );
+        assert_eq!(
+            set.compose_root_dir,
+            Some(Some("/srv/webcasa-compose".to_string()))
+        );
     }
 }

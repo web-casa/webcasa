@@ -669,6 +669,7 @@ impl CachedPeerTable {
                                             Some(port) => build_public_compose_backend_entry(
                                                 c,
                                                 node_addr.as_deref(),
+                                                ssh_host.as_deref(),
                                                 port,
                                                 self.runtime_context.as_ref(),
                                             ),
@@ -1501,6 +1502,7 @@ impl CachedPeerTable {
                                 Some(port) => build_public_compose_backend_entry(
                                     c,
                                     node_addr.as_deref(),
+                                    ssh_host.as_deref(),
                                     port,
                                     self.runtime_context.as_ref(),
                                 ),
@@ -1764,9 +1766,16 @@ impl CachedPeerTable {
                                         self.db.as_ref(),
                                     )
                                     .await;
+                                    let ssh_host = resolve_ssh_server_route_host(
+                                        c.ssh_server_id,
+                                        ssh_servers_cache,
+                                        self.db.as_ref(),
+                                    )
+                                    .await;
                                     let Some(entry) = build_public_compose_backend_entry(
                                         c,
                                         node_addr.as_deref(),
+                                        ssh_host.as_deref(),
                                         public_port,
                                         self.runtime_context.as_ref(),
                                     ) else {
@@ -1974,6 +1983,7 @@ impl CachedPeerTable {
                                         Some(port) => build_public_compose_backend_entry(
                                             c,
                                             node_addr.as_deref(),
+                                            ssh_host.as_deref(),
                                             port,
                                             self.runtime_context.as_ref(),
                                         ),

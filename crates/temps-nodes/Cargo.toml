@@ -61,6 +61,8 @@ tower = { workspace = true, optional = true }
 test-support = ["dep:tower"]
 
 [dev-dependencies]
+sea-orm-migration = { workspace = true }
+tempfile = { workspace = true }
 temps-migrations = { path = "../temps-migrations" }
 mockall = { workspace = true }
 tower = { workspace = true }

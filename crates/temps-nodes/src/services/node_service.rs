@@ -4704,9 +4704,11 @@ mod tests {
                 temps_entities::compose_placements::Model {
                     environment_id: 42,
                     node_id: Some(1),
+                    ssh_server_id: None,
                     pinned_at: now,
                     vacate_pending: false,
                     vacate_node_id: None,
+                    vacate_ssh_server_id: None,
                     updated_at: now,
                 },
                 sample_environment(42, 7, None),
@@ -4746,9 +4748,11 @@ mod tests {
                 temps_entities::compose_placements::Model {
                     environment_id: 43,
                     node_id: None,
+                    ssh_server_id: None,
                     pinned_at: now,
                     vacate_pending: true,
                     vacate_node_id: Some(1),
+                    vacate_ssh_server_id: None,
                     updated_at: now,
                 },
                 sample_environment(43, 7, None),
@@ -7117,9 +7121,11 @@ mod tests {
             .append_query_results(vec![vec![temps_entities::compose_placements::Model {
                 environment_id: 200,
                 node_id: Some(5),
+                ssh_server_id: None,
                 pinned_at: now,
                 vacate_pending: false,
                 vacate_node_id: None,
+                vacate_ssh_server_id: None,
                 updated_at: now,
             }]])
             .append_query_results(vec![vec![sample_environment(200, 100, Some(10))]])

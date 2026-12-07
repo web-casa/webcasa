@@ -29,9 +29,9 @@ use crate::deployer::SshContainerDeployer;
 use crate::error::SshServerError;
 use crate::policy::{
     is_host_key_deployable, resolve_ssh_target, resolve_ssh_targets, sha256_hex,
-    validate_and_summarize_compose, validate_container_ref, validate_fingerprint,
-    validate_managed_slug, validate_server_name, validate_username, SecretRedactor,
-    DEFAULT_SSH_PORT,
+    validate_and_summarize_compose, validate_compose_root_dir, validate_container_ref,
+    validate_fingerprint, validate_managed_slug, validate_published_bind_ip, validate_server_name,
+    validate_username, SecretRedactor, DEFAULT_SSH_PORT,
 };
 
 const APPROVAL_TTL_MINUTES: i64 = 15;
@@ -85,6 +85,9 @@ pub struct SshServerView {
     pub last_inspected_at: Option<DateTime<Utc>>,
     pub inspection: Option<ServerInspection>,
     pub tags: Vec<String>,
+    pub published_bind_ip: Option<String>,
+    pub allow_public_port_bind: bool,
+    pub compose_root_dir: Option<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -102,6 +105,9 @@ pub struct CreateSshServerInput {
     pub host_key_algorithm: Option<String>,
     pub host_key_fingerprint: Option<String>,
     pub tags: Vec<String>,
+    pub published_bind_ip: Option<String>,
+    pub allow_public_port_bind: bool,
+    pub compose_root_dir: Option<String>,
 }
 
 /// Input for updating an SSH server record.
@@ -117,6 +123,9 @@ pub struct UpdateSshServerInput {
     pub host_key_algorithm: Option<String>,
     pub host_key_fingerprint: Option<String>,
     pub tags: Option<Vec<String>>,
+    pub published_bind_ip: Option<Option<String>>,
+    pub allow_public_port_bind: Option<bool>,
+    pub compose_root_dir: Option<Option<String>>,
 }
 
 /// Public masked view of an SSH action approval item.
@@ -194,6 +203,9 @@ pub struct DeployableSshTarget {
     pub username: String,
     pub expected_fingerprint: String,
     pub addresses: Vec<SocketAddr>,
+    pub published_bind_ip: Option<String>,
+    pub allow_public_port_bind: bool,
+    pub compose_root_dir: Option<String>,
     pub credentials: SshCredentials,
     pub redactor: SecretRedactor,
     pub extra_secrets: Vec<String>,
@@ -230,6 +242,28 @@ impl SshServerService {
     /// Create an agentless `ContainerDeployer` bound to `server_id`.
     pub fn deployer_for_server(self: &Arc<Self>, server_id: i32) -> SshContainerDeployer {
         SshContainerDeployer::new(Arc::clone(self), server_id)
+    }
+
+    /// Stable, non-reversible 12-hex-char identifier derived from this control
+    /// plane's master encryption key so multiple control planes sharing an SSH
+    /// Docker host never collide on Compose project names, directories, or
+    /// ownership checks.
+    pub fn instance_id(&self) -> String {
+        let subkey = self
+            .encryption
+            .derive_subkey("webcasa-ssh-compose-instance-id-v1");
+        subkey[..6]
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>()
+    }
+
+    /// Create an agentless `SshComposeDriver` bound to `server_id`.
+    pub fn compose_driver_for_server(
+        self: &Arc<Self>,
+        server_id: i32,
+    ) -> crate::compose::SshComposeDriver {
+        crate::compose::SshComposeDriver::new(Arc::clone(self), server_id, self.instance_id())
     }
 
     async fn notify_routes_changed(&self, reason: &'static str, server_id: i32) {
@@ -272,6 +306,9 @@ impl SshServerService {
             username: stored.view.username,
             expected_fingerprint: expected_fp,
             addresses,
+            published_bind_ip: stored.view.published_bind_ip,
+            allow_public_port_bind: stored.view.allow_public_port_bind,
+            compose_root_dir: stored.view.compose_root_dir,
             credentials,
             redactor,
             extra_secrets,
@@ -342,6 +379,16 @@ impl SshServerService {
             _ => None,
         };
 
+        let published_bind_ip = match input.published_bind_ip.as_deref() {
+            Some(raw) if !raw.trim().is_empty() => Some(validate_published_bind_ip(raw)?),
+            _ => None,
+        };
+        let compose_root_dir = match input.compose_root_dir.as_deref() {
+            Some(raw) if !raw.trim().is_empty() => Some(validate_compose_root_dir(raw)?),
+            _ => None,
+        };
+        let allow_public_port_bind: i32 = i32::from(input.allow_public_port_bind);
+
         let tags_json = serde_json::to_string(&sanitize_tags(input.tags)).map_err(|e| {
             SshServerError::Validation {
                 field: "tags",
@@ -358,8 +405,10 @@ impl SshServerService {
                     name, host, port, username, auth_type,
                     encrypted_credential, encrypted_passphrase,
                     host_key_algorithm, host_key_fingerprint, host_key_verified_at,
-                    config_version, status, tags_json, created_at, updated_at
-                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 1, ?11, ?12, ?13, ?13)
+                    config_version, status, tags_json,
+                    published_bind_ip, allow_public_port_bind, compose_root_dir,
+                    created_at, updated_at
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 1, ?11, ?12, ?13, ?14, ?15, ?16, ?16)
                  RETURNING id",
                 [
                     name.clone().into(),
@@ -374,6 +423,9 @@ impl SshServerService {
                     verified_at.into(),
                     status.into(),
                     tags_json.into(),
+                    published_bind_ip.into(),
+                    allow_public_port_bind.into(),
+                    compose_root_dir.into(),
                     now.into(),
                 ],
             ))
@@ -426,7 +478,9 @@ impl SshServerService {
                         encrypted_credential, encrypted_passphrase,
                         host_key_algorithm, host_key_fingerprint, host_key_verified_at,
                         config_version, status, last_error, last_inspected_at,
-                        inspection_json, tags_json, created_at, updated_at
+                        inspection_json, tags_json,
+                        published_bind_ip, allow_public_port_bind, compose_root_dir,
+                        created_at, updated_at
                  FROM ssh_servers
                  ORDER BY created_at DESC, id DESC
                  LIMIT ?1 OFFSET ?2",
@@ -459,7 +513,9 @@ impl SshServerService {
                         encrypted_credential, encrypted_passphrase,
                         host_key_algorithm, host_key_fingerprint, host_key_verified_at,
                         config_version, status, last_error, last_inspected_at,
-                        inspection_json, tags_json, created_at, updated_at
+                        inspection_json, tags_json,
+                        published_bind_ip, allow_public_port_bind, compose_root_dir,
+                        created_at, updated_at
                  FROM ssh_servers
                  WHERE id = ?1",
                 [server_id.into()],
@@ -556,6 +612,57 @@ impl SshServerService {
                 )
             };
 
+        let published_bind_ip = match input.published_bind_ip {
+            Some(Some(raw)) if !raw.trim().is_empty() => Some(validate_published_bind_ip(&raw)?),
+            Some(_) => None,
+            None => existing.view.published_bind_ip,
+        };
+        let allow_public_port_bind: i32 = i32::from(
+            input
+                .allow_public_port_bind
+                .unwrap_or(existing.view.allow_public_port_bind),
+        );
+        let compose_root_dir = match input.compose_root_dir {
+            Some(Some(raw)) if !raw.trim().is_empty() => Some(validate_compose_root_dir(&raw)?),
+            Some(_) => None,
+            None => existing.view.compose_root_dir.clone(),
+        };
+
+        // Refuse changing `compose_root_dir` while active (non-deleted) Compose
+        // placements still reference this SSH server, so existing generation
+        // secret cleanup and relative bind mounts remain anchored to the same root.
+        if compose_root_dir != existing.view.compose_root_dir {
+            let active_placements_row = self
+                .db
+                .query_one_raw(Statement::from_sql_and_values(
+                    self.db.get_database_backend(),
+                    "SELECT COUNT(*) AS cnt
+                     FROM compose_placements cp
+                     INNER JOIN environments e ON e.id = cp.environment_id
+                     WHERE e.deleted_at IS NULL
+                       AND (cp.ssh_server_id = ?1 OR (cp.vacate_pending != 0 AND cp.vacate_ssh_server_id = ?1))",
+                    [server_id.into()],
+                ))
+                .await
+                .map_err(|e| SshServerError::Database {
+                    operation: "check_compose_root_dir_placements",
+                    source: e,
+                })?;
+            let active_placements: i64 = active_placements_row
+                .and_then(|r| r.try_get("", "cnt").ok())
+                .unwrap_or(0);
+            if active_placements > 0 {
+                return Err(SshServerError::Conflict {
+                    identifier: server_id.to_string(),
+                    reason: format!(
+                        "Cannot change compose_root_dir while {active_placements} active Compose placement(s) \
+                         still reside on SSH server '{}'. Move or delete those Compose environments first.",
+                        existing.view.name
+                    ),
+                });
+            }
+        }
+
         let tags_json = serde_json::to_string(&sanitize_tags(
             input.tags.unwrap_or(existing.view.tags),
         ))
@@ -574,8 +681,10 @@ impl SshServerService {
                  SET name = ?1, host = ?2, port = ?3, username = ?4, auth_type = ?5,
                      encrypted_credential = ?6, encrypted_passphrase = ?7,
                      host_key_algorithm = ?8, host_key_fingerprint = ?9, host_key_verified_at = ?10,
-                     config_version = ?11, status = ?12, tags_json = ?13, updated_at = ?14
-                 WHERE id = ?15 AND config_version = ?16",
+                     config_version = ?11, status = ?12, tags_json = ?13,
+                     published_bind_ip = ?14, allow_public_port_bind = ?15, compose_root_dir = ?16,
+                     updated_at = ?17
+                 WHERE id = ?18 AND config_version = ?19",
                 [
                     name.clone().into(),
                     host.into(),
@@ -590,6 +699,9 @@ impl SshServerService {
                     next_version.into(),
                     status.into(),
                     tags_json.into(),
+                    published_bind_ip.into(),
+                    allow_public_port_bind.into(),
+                    compose_root_dir.into(),
                     now.clone().into(),
                     server_id.into(),
                     existing.view.config_version.into(),
@@ -706,10 +818,38 @@ impl SshServerService {
             }
         }
 
-        if active_containers > 0 || !referencing_projects.is_empty() || !referencing_envs.is_empty() {
+        let compose_placements_row = txn
+            .query_one_raw(Statement::from_sql_and_values(
+                backend,
+                "SELECT COUNT(*) AS cnt
+                 FROM compose_placements cp
+                 INNER JOIN environments e ON e.id = cp.environment_id
+                 WHERE e.deleted_at IS NULL
+                   AND (cp.ssh_server_id = ?1 OR (cp.vacate_pending != 0 AND cp.vacate_ssh_server_id = ?1))",
+                [server_id.into()],
+            ))
+            .await
+            .map_err(|e| SshServerError::Database {
+                operation: "check_ssh_server_compose_placement_refs",
+                source: e,
+            })?;
+        let active_compose_placements: i64 = compose_placements_row
+            .and_then(|r| r.try_get("", "cnt").ok())
+            .unwrap_or(0);
+
+        if active_containers > 0
+            || active_compose_placements > 0
+            || !referencing_projects.is_empty()
+            || !referencing_envs.is_empty()
+        {
             let mut reasons = Vec::new();
             if active_containers > 0 {
                 reasons.push(format!("{active_containers} active container(s)"));
+            }
+            if active_compose_placements > 0 {
+                reasons.push(format!(
+                    "{active_compose_placements} pinned Compose placement(s)"
+                ));
             }
             if !referencing_projects.is_empty() {
                 reasons.push(format!(
@@ -1538,6 +1678,12 @@ fn decode_stored_server(row: &sea_orm::QueryResult) -> Result<StoredSshServer, S
     let inspection_json: Option<String> =
         row.try_get("", "inspection_json").map_err(decode_err)?;
     let tags_json: String = row.try_get("", "tags_json").map_err(decode_err)?;
+    let published_bind_ip: Option<String> = row.try_get("", "published_bind_ip").ok().flatten();
+    let allow_public_port_bind: bool = row
+        .try_get::<bool>("", "allow_public_port_bind")
+        .or_else(|_| row.try_get::<i64>("", "allow_public_port_bind").map(|v| v != 0))
+        .unwrap_or(false);
+    let compose_root_dir: Option<String> = row.try_get("", "compose_root_dir").ok().flatten();
     let created_at: String = row.try_get("", "created_at").map_err(decode_err)?;
     let updated_at: String = row.try_get("", "updated_at").map_err(decode_err)?;
 
@@ -1565,6 +1711,9 @@ fn decode_stored_server(row: &sea_orm::QueryResult) -> Result<StoredSshServer, S
             last_inspected_at: last_inspected_at.as_deref().map(parse_rfc3339_utc),
             inspection,
             tags,
+            published_bind_ip,
+            allow_public_port_bind,
+            compose_root_dir,
             created_at: parse_rfc3339_utc(&created_at),
             updated_at: parse_rfc3339_utc(&updated_at),
         },
@@ -1663,6 +1812,9 @@ mod tests {
                 host_key_algorithm: Some("ssh-ed25519".to_string()),
                 host_key_fingerprint: Some(fp.to_string()),
                 tags: vec!["prod".to_string()],
+                published_bind_ip: None,
+                allow_public_port_bind: false,
+                compose_root_dir: None,
             })
             .await
             .expect("create server");
@@ -1744,6 +1896,9 @@ mod tests {
                     host_key_algorithm: None,
                     host_key_fingerprint: None,
                     tags: None,
+                    published_bind_ip: None,
+                    allow_public_port_bind: None,
+                    compose_root_dir: None,
                 },
             )
             .await
@@ -1776,6 +1931,9 @@ mod tests {
                         "SHA256:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB".to_string(),
                     ),
                     tags: None,
+                    published_bind_ip: None,
+                    allow_public_port_bind: None,
+                    compose_root_dir: None,
                 },
             )
             .await
@@ -1810,6 +1968,9 @@ mod tests {
                     host_key_algorithm: None,
                     host_key_fingerprint: None,
                     tags: None,
+                    published_bind_ip: None,
+                    allow_public_port_bind: None,
+                    compose_root_dir: None,
                 },
             )
             .await
@@ -1877,6 +2038,9 @@ mod tests {
                 host_key_algorithm: Some("ssh-ed25519".to_string()),
                 host_key_fingerprint: Some(fp.to_string()),
                 tags: vec![],
+                published_bind_ip: None,
+                allow_public_port_bind: false,
+                compose_root_dir: None,
             })
             .await
             .expect("create server");

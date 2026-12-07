@@ -3290,26 +3290,41 @@ export type ComposePlacementResponse = {
     drift?: string | null;
     environment_id: number;
     /**
-     * The home node: `0` is the control plane. `None` when not pinned.
+     * Kind of home host: `"control_plane"`, `"worker"`, or `"ssh_server"`.
+     */
+    home_kind?: string | null;
+    /**
+     * The home node: `0` is the control plane. `None` when not pinned or on SSH.
      */
     home_node_id?: number | null;
     home_node_name?: string | null;
     /**
-     * The home's state (`active`, `offline`, `draining`, ...). Deployments
-     * fail rather than move while the home is not active.
+     * The home's state (`active`, `offline`, `online`, `host_key_mismatch`, ...).
+     * Deployments fail rather than move while the home is unavailable.
      */
     home_node_status?: string | null;
     /**
+     * The home agentless SSH server ID when `home_kind === 'ssh_server'`.
+     */
+    home_ssh_server_id?: number | null;
+    /**
+     * Kind of old host pending vacate: `"control_plane"`, `"worker"`, or `"ssh_server"`.
+     */
+    moving_from_kind?: string | null;
+    /**
      * A move is pending: the node the next deployment stops the stack on
-     * (`0` is the control plane).
+     * (`0` is the control plane, `None` when moving off an SSH server).
      */
     moving_from_node_id?: number | null;
     moving_from_node_name?: string | null;
     /**
-     * That node's state. The stack's volumes are there, but it only runs
-     * there while the node is `active`.
+     * That host's state. The stack's volumes are there.
      */
     moving_from_node_status?: string | null;
+    /**
+     * The old agentless SSH server pending vacate when `moving_from_kind === 'ssh_server'`.
+     */
+    moving_from_ssh_server_id?: number | null;
     /**
      * Whether the stack has a home yet. `false` until its first deployment
      * reaches `docker compose up` (or a move chose one).
@@ -5292,7 +5307,9 @@ export type CreateSlackProviderRequest = {
 };
 
 export type CreateSshServerRequest = {
+    allow_public_port_bind?: boolean | null;
     auth_type: SshAuthType;
+    compose_root_dir?: string | null;
     credential: SecretString;
     host: string;
     host_key_algorithm?: string | null;
@@ -5300,6 +5317,7 @@ export type CreateSshServerRequest = {
     name: string;
     passphrase?: SecretString | null;
     port?: number | null;
+    published_bind_ip?: string | null;
     tags?: Array<string>;
     username: string;
 };
@@ -11942,15 +11960,21 @@ export type MonitoringSettingsMasked = {
  */
 export type MoveComposeStackRequest = {
     /**
-     * The stack starts on the new node with empty volumes; the data on its
+     * The stack starts on the new host with empty volumes; the data on its
      * current home is kept there but not copied. Must be `true` to move a
      * stack that already has a home.
      */
     acknowledge_data_loss?: boolean;
     /**
      * The node to move the stack to; `0` is the control plane.
+     * Mutually exclusive with `ssh_server_id`.
      */
-    node_id: number;
+    node_id?: number | null;
+    /**
+     * The agentless SSH server to move the stack to.
+     * Mutually exclusive with `node_id`.
+     */
+    ssh_server_id?: number | null;
 };
 
 /**
@@ -19534,7 +19558,9 @@ export type SshServerListResponse = {
  * Public masked view of a managed SSH server (never exposes stored credentials).
  */
 export type SshServerView = {
+    allow_public_port_bind?: boolean;
     auth_type: SshAuthType;
+    compose_root_dir?: string | null;
     config_version: number;
     created_at: string;
     has_credential: boolean;
@@ -19549,6 +19575,7 @@ export type SshServerView = {
     last_inspected_at?: string | null;
     name: string;
     port: number;
+    published_bind_ip?: string | null;
     status: string;
     tags: Array<string>;
     updated_at: string;
@@ -22024,7 +22051,9 @@ export type UpdateSlackProviderRequest = {
 };
 
 export type UpdateSshServerRequest = {
+    allow_public_port_bind?: boolean | null;
     auth_type?: SshAuthType | null;
+    compose_root_dir?: string | null;
     credential?: SecretString | null;
     host?: string | null;
     host_key_algorithm?: string | null;
@@ -22032,6 +22061,7 @@ export type UpdateSshServerRequest = {
     name?: string | null;
     passphrase?: SecretString | null;
     port?: number | null;
+    published_bind_ip?: string | null;
     tags?: Array<string> | null;
     username?: string | null;
 };

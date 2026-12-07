@@ -30,6 +30,16 @@ pub struct ContainerExecResult {
 /// `deployer` covers lifecycle and inspection operations shared by the local
 /// Docker and remote-agent implementations. The remaining methods cover the
 /// richer transports that cannot be represented by `ContainerDeployer`.
+/// Outcome metadata returned after a terminal WebSocket session finishes so
+/// handlers can record accurate audit events without inspecting terminal I/O.
+#[derive(Debug, Clone)]
+pub struct TerminalSessionOutcome {
+    pub opened: bool,
+    pub exit_code: Option<i32>,
+    pub close_reason: &'static str,
+    pub duration_ms: u64,
+}
+
 #[async_trait]
 pub trait ContainerOperations: Send + Sync {
     fn deployer(&self) -> Arc<dyn temps_deployer::ContainerDeployer>;
@@ -51,7 +61,12 @@ pub trait ContainerOperations: Send + Sync {
         timeout_seconds: u64,
     ) -> Result<ContainerExecResult, DeploymentError>;
 
-    async fn serve_terminal(&self, socket: WebSocket, container_id: String);
+    async fn serve_terminal(
+        &self,
+        socket: WebSocket,
+        container_id: String,
+        user_key: String,
+    ) -> TerminalSessionOutcome;
 }
 
 pub struct LocalContainerOperations {
@@ -207,8 +222,20 @@ impl ContainerOperations for LocalContainerOperations {
         })
     }
 
-    async fn serve_terminal(&self, socket: WebSocket, container_id: String) {
+    async fn serve_terminal(
+        &self,
+        socket: WebSocket,
+        container_id: String,
+        _user_key: String,
+    ) -> TerminalSessionOutcome {
+        let started = std::time::Instant::now();
         serve_local_terminal(socket, self.docker.clone(), container_id).await;
+        TerminalSessionOutcome {
+            opened: true,
+            exit_code: None,
+            close_reason: "closed",
+            duration_ms: started.elapsed().as_millis() as u64,
+        }
     }
 }
 
@@ -380,12 +407,23 @@ impl ContainerOperations for RemoteContainerOperations {
         })
     }
 
-    async fn serve_terminal(&self, socket: WebSocket, container_id: String) {
+    async fn serve_terminal(
+        &self,
+        socket: WebSocket,
+        container_id: String,
+        _user_key: String,
+    ) -> TerminalSessionOutcome {
+        let started = std::time::Instant::now();
         let url = match self.terminal_url(&container_id) {
             Ok(url) => url,
             Err(error) => {
                 error!(%error, "Could not resolve remote terminal URL");
-                return;
+                return TerminalSessionOutcome {
+                    opened: false,
+                    exit_code: Some(1),
+                    close_reason: "url_resolution_failed",
+                    duration_ms: started.elapsed().as_millis() as u64,
+                };
             }
         };
         serve_remote_terminal(
@@ -395,6 +433,12 @@ impl ContainerOperations for RemoteContainerOperations {
             self.terminal_connector.clone(),
         )
         .await;
+        TerminalSessionOutcome {
+            opened: true,
+            exit_code: None,
+            close_reason: "closed",
+            duration_ms: started.elapsed().as_millis() as u64,
+        }
     }
 }
 
@@ -728,13 +772,238 @@ impl ContainerOperations for SshContainerOperations {
         })
     }
 
-    async fn serve_terminal(&self, mut socket: WebSocket, container_id: String) {
-        let notice = format!(
-            "Interactive WebSocket PTY terminal is not supported for agentless SSH server '{}' (id={}, container {}). Use container exec or SSH directly.",
-            self.server_name, self.ssh_server_id, container_id
-        );
-        let _ = socket.send(Message::Text(notice.into())).await;
-        let _ = socket.close().await;
+    async fn serve_terminal(
+        &self,
+        mut socket: WebSocket,
+        container_id: String,
+        user_key: String,
+    ) -> TerminalSessionOutcome {
+        let started = std::time::Instant::now();
+        let pty = match self
+            .deployer
+            .open_pty_session(&container_id, &user_key, 80, 24)
+            .await
+        {
+            Ok(pty) => pty,
+            Err(error) => {
+                warn!(
+                    ssh_server_id = self.ssh_server_id,
+                    server_name = %self.server_name,
+                    container_id = %container_id,
+                    %error,
+                    "Failed to open SSH PTY session"
+                );
+                let notice = format!(
+                    "Failed to open SSH terminal on '{}' (id={}): {}\r\n",
+                    self.server_name, self.ssh_server_id, error
+                );
+                let _ = socket.send(Message::Binary(notice.into_bytes().into())).await;
+                let _ = socket
+                    .send(Message::Text(r#"{"type":"exit","code":1}"#.into()))
+                    .await;
+                let _ = socket.close().await;
+                return TerminalSessionOutcome {
+                    opened: false,
+                    exit_code: Some(1),
+                    close_reason: "ssh_open_failed",
+                    duration_ms: started.elapsed().as_millis() as u64,
+                };
+            }
+        };
+
+        bridge_ssh_pty_websocket(
+            socket,
+            pty,
+            self.ssh_server_id,
+            container_id,
+            started,
+        )
+        .await
+    }
+}
+
+const SSH_TERMINAL_IDLE_SECS: u64 = 15 * 60;
+const SSH_TERMINAL_WS_WRITE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+const SSH_TERMINAL_MAX_INPUT_BYTES: usize = 64 * 1024;
+
+fn parse_terminal_text_frame(text: &str) -> Option<webcasa_ssh::SshPtyInput> {
+    if let Ok(control) = serde_json::from_str::<TerminalControl>(text) {
+        match control.r#type.as_str() {
+            "resize" => {
+                let cols = u32::from(control.cols?).clamp(1, 500);
+                let rows = u32::from(control.rows?).clamp(1, 200);
+                Some(webcasa_ssh::SshPtyInput::Resize { cols, rows })
+            }
+            "input" => {
+                let data = control.data?;
+                if data.len() > SSH_TERMINAL_MAX_INPUT_BYTES {
+                    return None;
+                }
+                Some(webcasa_ssh::SshPtyInput::Data(Bytes::from(data.into_bytes())))
+            }
+            _ => None,
+        }
+    } else if text.len() <= SSH_TERMINAL_MAX_INPUT_BYTES {
+        // Preserve raw text fallback for parity with serve_local_terminal.
+        Some(webcasa_ssh::SshPtyInput::Data(Bytes::copy_from_slice(
+            text.as_bytes(),
+        )))
+    } else {
+        None
+    }
+}
+
+async fn bridge_ssh_pty_websocket(
+    socket: WebSocket,
+    mut pty: webcasa_ssh::SshPtyHandle,
+    ssh_server_id: i32,
+    container_id: String,
+    started: std::time::Instant,
+) -> TerminalSessionOutcome {
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    let (mut ws_sender, mut ws_receiver) = socket.split();
+    let input_tx = pty.input_tx.clone();
+    let last_activity = Arc::new(AtomicU64::new(0));
+    let output_activity = Arc::clone(&last_activity);
+    let input_activity = Arc::clone(&last_activity);
+
+    let mut output_rx = std::mem::replace(
+        &mut pty.output_rx,
+        tokio::sync::mpsc::channel(1).1,
+    );
+
+    let output_task = tokio::spawn(async move {
+        let mut exit_code: Option<i32> = None;
+        let mut close_reason = "remote_closed";
+        while let Some(event) = output_rx.recv().await {
+            output_activity.store(started.elapsed().as_secs(), Ordering::Relaxed);
+            match event {
+                webcasa_ssh::SshPtyEvent::Output(bytes) => {
+                    let send_res = tokio::time::timeout(
+                        SSH_TERMINAL_WS_WRITE_TIMEOUT,
+                        ws_sender.send(Message::Binary(bytes)),
+                    )
+                    .await;
+                    if !matches!(send_res, Ok(Ok(()))) {
+                        close_reason = "ws_write_failed";
+                        break;
+                    }
+                }
+                webcasa_ssh::SshPtyEvent::Exit(code) => {
+                    exit_code = Some(code);
+                    close_reason = "remote_exit";
+                    let _ = tokio::time::timeout(
+                        SSH_TERMINAL_WS_WRITE_TIMEOUT,
+                        ws_sender.send(Message::Text(
+                            format!(r#"{{"type":"exit","code":{code}}}"#).into(),
+                        )),
+                    )
+                    .await;
+                    let _ = tokio::time::timeout(
+                        std::time::Duration::from_secs(3),
+                        ws_sender.close(),
+                    )
+                    .await;
+                    break;
+                }
+            }
+        }
+        (exit_code, close_reason)
+    });
+
+    let input_task = tokio::spawn(async move {
+        let mut close_reason = "client_closed";
+        while let Some(msg) = ws_receiver.next().await {
+            input_activity.store(started.elapsed().as_secs(), Ordering::Relaxed);
+            match msg {
+                Ok(Message::Binary(data)) => {
+                    if data.len() > SSH_TERMINAL_MAX_INPUT_BYTES {
+                        close_reason = "frame_too_large";
+                        break;
+                    }
+                    if input_tx
+                        .send(webcasa_ssh::SshPtyInput::Data(data))
+                        .await
+                        .is_err()
+                    {
+                        close_reason = "pty_closed";
+                        break;
+                    }
+                }
+                Ok(Message::Text(text)) => {
+                    if let Some(frame) = parse_terminal_text_frame(&text) {
+                        if input_tx.send(frame).await.is_err() {
+                            close_reason = "pty_closed";
+                            break;
+                        }
+                    } else if text.len() > SSH_TERMINAL_MAX_INPUT_BYTES {
+                        close_reason = "frame_too_large";
+                        break;
+                    }
+                }
+                Ok(Message::Close(_)) => {
+                    close_reason = "client_closed";
+                    break;
+                }
+                Ok(Message::Ping(_)) | Ok(Message::Pong(_)) => {}
+                Err(_) => {
+                    close_reason = "ws_read_error";
+                    break;
+                }
+            }
+        }
+        close_reason
+    });
+
+    let mut idle_tick = tokio::time::interval(std::time::Duration::from_secs(15));
+    idle_tick.tick().await;
+
+    let mut output_handle = output_task;
+    let mut input_handle = input_task;
+
+    let (exit_code, close_reason) = loop {
+        tokio::select! {
+            res = &mut output_handle => {
+                input_handle.abort();
+                break res.unwrap_or((None, "output_task_aborted"));
+            }
+            res = &mut input_handle => {
+                output_handle.abort();
+                break (None, res.unwrap_or("input_task_aborted"));
+            }
+            _ = idle_tick.tick() => {
+                let elapsed = started.elapsed().as_secs();
+                let last = last_activity.load(Ordering::Relaxed);
+                if elapsed.saturating_sub(last) >= SSH_TERMINAL_IDLE_SECS {
+                    info!(
+                        ssh_server_id,
+                        container_id = %container_id,
+                        "SSH terminal timed out after 15 idle minutes"
+                    );
+                    input_handle.abort();
+                    output_handle.abort();
+                    break (None, "idle_timeout");
+                }
+            }
+        }
+    };
+
+    pty.close();
+    info!(
+        ssh_server_id,
+        container_id = %container_id,
+        exit_code = ?exit_code,
+        close_reason,
+        duration_ms = started.elapsed().as_millis() as u64,
+        "SSH terminal session ended"
+    );
+
+    TerminalSessionOutcome {
+        opened: true,
+        exit_code,
+        close_reason,
+        duration_ms: started.elapsed().as_millis() as u64,
     }
 }
 
@@ -874,5 +1143,25 @@ mod tests {
     #[test]
     fn terminal_url_rejects_unknown_scheme() {
         assert!(terminal_base("ftp://worker.example.test").is_none());
+    }
+
+    #[test]
+    fn parse_terminal_text_frame_clamps_resize_and_preserves_raw_fallback() {
+        assert!(matches!(
+            parse_terminal_text_frame(r#"{"type":"resize","cols":999,"rows":0}"#),
+            Some(webcasa_ssh::SshPtyInput::Resize { cols: 500, rows: 1 })
+        ));
+        assert!(matches!(
+            parse_terminal_text_frame(r#"{"type":"input","data":"ls\n"}"#),
+            Some(webcasa_ssh::SshPtyInput::Data(ref b)) if b.as_ref() == b"ls\n"
+        ));
+        // Raw text fallback matches serve_local_terminal behavior.
+        assert!(matches!(
+            parse_terminal_text_frame("echo hi\n"),
+            Some(webcasa_ssh::SshPtyInput::Data(ref b)) if b.as_ref() == b"echo hi\n"
+        ));
+        // Oversized frames are dropped.
+        let huge = "a".repeat(SSH_TERMINAL_MAX_INPUT_BYTES + 1);
+        assert!(parse_terminal_text_frame(&huge).is_none());
     }
 }

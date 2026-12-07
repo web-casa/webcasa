@@ -283,6 +283,188 @@ pub fn validate_managed_slug(raw: &str) -> Result<String, SshServerError> {
     Ok(trimmed.to_string())
 }
 
+/// Validate a Compose secret/file generation identifier (strict safe path token).
+pub fn validate_secret_generation(raw: &str) -> Result<String, SshServerError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.len() > 96 {
+        return Err(SshServerError::Validation {
+            field: "secret_generation",
+            reason: "Secret generation must be between 1 and 96 characters".to_string(),
+        });
+    }
+    let valid = trimmed
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+        && !trimmed.starts_with('-');
+    if !valid {
+        return Err(SshServerError::Validation {
+            field: "secret_generation",
+            reason: "Secret generation contains disallowed characters".to_string(),
+        });
+    }
+    Ok(trimmed.to_string())
+}
+
+/// Return true if `ip` is a private/VPN unicast address reachable between
+/// control plane and an SSH host without exposing ports to the public internet
+/// (RFC 1918, RFC 6598 CGNAT / Tailscale `100.64.0.0/10`, IPv6 ULA `fc00::/7`).
+///
+/// Explicitly rejects unspecified (`0.0.0.0`, `::`), loopback, multicast,
+/// link-local, and public global unicast addresses.
+pub fn is_private_routable_ip(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(v4) => {
+            if v4.is_unspecified()
+                || v4.is_loopback()
+                || v4.is_link_local()
+                || v4.is_multicast()
+                || v4.is_broadcast()
+            {
+                return false;
+            }
+            let octets = v4.octets();
+            let is_cgnat = octets[0] == 100 && (octets[1] & 0b1100_0000) == 64;
+            v4.is_private() || is_cgnat
+        }
+        std::net::IpAddr::V6(v6) => {
+            if v6.is_unspecified()
+                || v6.is_loopback()
+                || v6.is_multicast()
+                || v6.is_unicast_link_local()
+            {
+                return false;
+            }
+            // RFC 4193 Unique Local Addresses: fc00::/7
+            (v6.segments()[0] & 0xfe00) == 0xfc00
+        }
+    }
+}
+
+/// Validate an optional administrator-configured `published_bind_ip` on an SSH server.
+/// Only private/VPN unicast IPs are accepted; wildcard (`0.0.0.0`/`::`), loopback,
+/// and public IPs are rejected.
+pub fn validate_published_bind_ip(raw: &str) -> Result<String, SshServerError> {
+    let trimmed = raw.trim();
+    let parsed: std::net::IpAddr = trimmed.parse().map_err(|_| SshServerError::Validation {
+        field: "published_bind_ip",
+        reason: format!("'{trimmed}' is not a valid IPv4 or IPv6 address"),
+    })?;
+    if !is_private_routable_ip(parsed) {
+        return Err(SshServerError::Validation {
+            field: "published_bind_ip",
+            reason: format!(
+                "published_bind_ip '{parsed}' must be a private or VPN unicast address \
+                 (RFC 1918, 100.64.0.0/10, or IPv6 ULA fc00::/7); loopback, wildcard, and public IPs are not allowed here"
+            ),
+        });
+    }
+    Ok(parsed.to_string())
+}
+
+/// Validate an optional administrator-configured `compose_root_dir` on an SSH server.
+/// Must be a clean absolute Unix path outside critical OS roots, without traversal
+/// or shell metacharacters.
+pub fn validate_compose_root_dir(raw: &str) -> Result<String, SshServerError> {
+    let trimmed = raw.trim().trim_end_matches('/');
+    if trimmed.is_empty() || !trimmed.starts_with('/') || trimmed.len() > 240 {
+        return Err(SshServerError::Validation {
+            field: "compose_root_dir",
+            reason: "compose_root_dir must be a non-root absolute Unix path (<= 240 bytes)"
+                .to_string(),
+        });
+    }
+    if trimmed.contains("//")
+        || !trimmed
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'/' | b'_' | b'-' | b'.'))
+    {
+        return Err(SshServerError::Validation {
+            field: "compose_root_dir",
+            reason: "compose_root_dir may only contain ASCII letters, digits, '/', '_', '-', and '.'"
+                .to_string(),
+        });
+    }
+    let segments: Vec<&str> = trimmed.split('/').filter(|s| !s.is_empty()).collect();
+    if segments.is_empty() || segments.iter().any(|s| *s == "." || *s == "..") {
+        return Err(SshServerError::Validation {
+            field: "compose_root_dir",
+            reason: "compose_root_dir must not contain '.' or '..' path segments".to_string(),
+        });
+    }
+    const FORBIDDEN_TOP_LEVEL: &[&str] = &[
+        "bin", "boot", "dev", "etc", "lib", "lib64", "proc", "run", "sbin", "sys", "usr",
+    ];
+    if FORBIDDEN_TOP_LEVEL.contains(&segments[0]) || (segments.len() == 1 && segments[0] == "opt") {
+        return Err(SshServerError::Validation {
+            field: "compose_root_dir",
+            reason: format!(
+                "compose_root_dir '{trimmed}' targets a restricted system directory; use a dedicated subdirectory such as '/opt/webcasa-managed/compose'"
+            ),
+        });
+    }
+    Ok(trimmed.to_string())
+}
+
+/// Resolve the host IP to bind published Compose ports on an SSH server.
+///
+/// Priority:
+/// 1. Explicit validated `published_bind_ip` (always private/VPN).
+/// 2. First private/VPN IP among resolved SSH connection `addresses`.
+/// 3. If the SSH host is only reachable on a public IP:
+///    - fail closed unless `allow_public_port_bind` is explicitly enabled;
+///    - when opted in, bind the resolved public IP (or `0.0.0.0` only if needed
+///      for NATed hosts — here we use `0.0.0.0` so cloud NAT/EIP hosts work, and
+///      mark `is_public = true` so retention checks never treat it as private).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ResolvedSshBindIp {
+    pub ip: std::net::IpAddr,
+    pub is_public: bool,
+}
+
+pub fn resolve_ssh_published_bind_ip(
+    server_id: i32,
+    server_name: &str,
+    published_bind_ip: Option<&str>,
+    allow_public_port_bind: bool,
+    addresses: &[SocketAddr],
+) -> Result<ResolvedSshBindIp, SshServerError> {
+    if let Some(raw) = published_bind_ip.map(str::trim).filter(|s| !s.is_empty()) {
+        let validated = validate_published_bind_ip(raw)?;
+        let ip: std::net::IpAddr = validated.parse().map_err(|_| SshServerError::Validation {
+            field: "published_bind_ip",
+            reason: format!("Invalid published_bind_ip '{raw}'"),
+        })?;
+        return Ok(ResolvedSshBindIp {
+            ip,
+            is_public: false,
+        });
+    }
+
+    if let Some(private_addr) = addresses.iter().find(|addr| is_private_routable_ip(addr.ip())) {
+        return Ok(ResolvedSshBindIp {
+            ip: private_addr.ip(),
+            is_public: false,
+        });
+    }
+
+    if allow_public_port_bind {
+        return Ok(ResolvedSshBindIp {
+            ip: std::net::IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED),
+            is_public: true,
+        });
+    }
+
+    Err(SshServerError::Validation {
+        field: "published_bind_ip",
+        reason: format!(
+            "SSH server '{server_name}' (id {server_id}) resolves only to public IP address(es), \
+             and publishing Compose ports on a public interface can bypass Pingora TLS and access \
+             control. Configure a private/VPN published_bind_ip on this SSH server, or explicitly \
+             enable allow_public_port_bind after restricting host firewall ingress to the control plane."
+        ),
+    })
+}
+
 /// Resolve and validate ALL SSH target addresses for `host:port` against SSRF
 /// and DNS rebinding (IPv4 preferred first, followed by IPv6 for dual-stack
 /// fallback).
@@ -932,5 +1114,70 @@ services:
         assert!(validate_image_ref("ghcr.io/org/app:v1.2.3@sha256:abcdef0123").is_ok());
         assert!(validate_image_ref("-bad/image").is_err());
         assert!(validate_image_ref("nginx;id").is_err());
+    }
+
+    #[test]
+    fn published_bind_ip_and_compose_root_dir_policy() {
+        assert_eq!(
+            validate_published_bind_ip("10.10.0.5").unwrap(),
+            "10.10.0.5"
+        );
+        assert_eq!(
+            validate_published_bind_ip("100.64.1.2").unwrap(),
+            "100.64.1.2"
+        );
+        assert_eq!(
+            validate_published_bind_ip("fd12:3456:789a::1").unwrap(),
+            "fd12:3456:789a::1"
+        );
+        assert!(validate_published_bind_ip("0.0.0.0").is_err());
+        assert!(validate_published_bind_ip("127.0.0.1").is_err());
+        assert!(validate_published_bind_ip("203.0.113.10").is_err());
+        assert!(validate_published_bind_ip("::").is_err());
+
+        assert_eq!(
+            validate_compose_root_dir("/opt/webcasa-managed/compose/").unwrap(),
+            "/opt/webcasa-managed/compose"
+        );
+        assert_eq!(
+            validate_compose_root_dir("/srv/webcasa-compose").unwrap(),
+            "/srv/webcasa-compose"
+        );
+        assert!(validate_compose_root_dir("/etc/webcasa").is_err());
+        assert!(validate_compose_root_dir("/opt").is_err());
+        assert!(validate_compose_root_dir("/opt/foo/../bar").is_err());
+        assert!(validate_compose_root_dir("relative/path").is_err());
+        assert!(validate_compose_root_dir("/opt/foo;id").is_err());
+
+        let pub_addr: SocketAddr = "203.0.113.10:22".parse().unwrap();
+        let priv_addr: SocketAddr = "10.0.0.25:22".parse().unwrap();
+
+        // Explicit private bind IP wins over public SSH host IP
+        let explicit = resolve_ssh_published_bind_ip(
+            1,
+            "ssh-pub",
+            Some("100.64.2.9"),
+            false,
+            &[pub_addr],
+        )
+        .unwrap();
+        assert_eq!(explicit.ip.to_string(), "100.64.2.9");
+        assert!(!explicit.is_public);
+
+        // Private resolved SSH IP auto-selected
+        let auto_priv =
+            resolve_ssh_published_bind_ip(2, "ssh-lan", None, false, &[priv_addr]).unwrap();
+        assert_eq!(auto_priv.ip, priv_addr.ip());
+        assert!(!auto_priv.is_public);
+
+        // Public-only host fails closed by default
+        assert!(
+            resolve_ssh_published_bind_ip(3, "ssh-pub", None, false, &[pub_addr]).is_err()
+        );
+
+        // Public-only host succeeds when explicitly opted in, marked is_public=true
+        let opt_in =
+            resolve_ssh_published_bind_ip(4, "ssh-pub", None, true, &[pub_addr]).unwrap();
+        assert!(opt_in.is_public);
     }
 }

@@ -199,6 +199,65 @@ async fn start_alarm_monitoring(
     }
 }
 
+/// Thin adapter bridging `webcasa-ssh`'s batched container inspector into
+/// `temps-monitoring` without introducing a crate dependency between them.
+struct WebcasaSshHealthInspector {
+    ssh_service: Arc<webcasa_ssh::SshServerService>,
+}
+
+#[async_trait::async_trait]
+impl temps_monitoring::SshContainerHealthInspector for WebcasaSshHealthInspector {
+    async fn inspect_host_containers(
+        &self,
+        ssh_server_id: i32,
+        container_ids: &[String],
+    ) -> temps_monitoring::SshHostInspectResult {
+        match self
+            .ssh_service
+            .inspect_containers_batch(ssh_server_id, container_ids)
+            .await
+        {
+            webcasa_ssh::SshHostInspectResult::Reachable(outcomes) => {
+                let mapped = outcomes
+                    .into_iter()
+                    .map(|(cid, outcome)| {
+                        let mapped = match outcome {
+                            webcasa_ssh::SshContainerInspectOutcome::Found(info) => {
+                                temps_monitoring::SshContainerInspectOutcome::Found(info)
+                            }
+                            webcasa_ssh::SshContainerInspectOutcome::NotFound => {
+                                temps_monitoring::SshContainerInspectOutcome::NotFound
+                            }
+                            webcasa_ssh::SshContainerInspectOutcome::Unknown(reason) => {
+                                temps_monitoring::SshContainerInspectOutcome::Unknown(reason)
+                            }
+                        };
+                        (cid, mapped)
+                    })
+                    .collect();
+                temps_monitoring::SshHostInspectResult::Reachable(mapped)
+            }
+            webcasa_ssh::SshHostInspectResult::HostUnreachable {
+                reason,
+                is_host_key_mismatch,
+            } => temps_monitoring::SshHostInspectResult::HostUnreachable {
+                reason,
+                is_host_key_mismatch,
+            },
+        }
+    }
+
+    async fn collect_host_stats(
+        &self,
+        ssh_server_id: i32,
+        running_container_ids: &[String],
+    ) -> std::collections::HashMap<String, temps_deployer::ContainerStats> {
+        self.ssh_service
+            .collect_container_stats_batch(ssh_server_id, running_container_ids)
+            .await
+    }
+}
+
 /// Start the container health monitor, writing container resource metrics
 /// to the configured metrics store when there is one.
 async fn start_container_health_monitor(
@@ -227,12 +286,17 @@ async fn start_container_health_monitor(
         health_monitor = health_monitor.with_metrics_store(ms);
     }
 
+    if let Some(ssh_service) = service_context.get_service::<webcasa_ssh::SshServerService>() {
+        health_monitor = health_monitor
+            .with_ssh_inspector(Arc::new(WebcasaSshHealthInspector { ssh_service }));
+    }
+
     let health_monitor = Arc::new(health_monitor);
     tokio::spawn(async move {
         health_monitor.start().await;
     });
 
-    debug!("Container health monitor started (poll interval: 30s)");
+    debug!("Container health monitor started (poll interval: 30s, ssh poll interval: 60s)");
 }
 
 /// Register the metrics store and start the worker metrics collector, the
