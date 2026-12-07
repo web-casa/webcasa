@@ -181,5 +181,6 @@ jobs:
           cargo test -p temps-dns --test turso_prune_query_log
           cargo test -p temps-proxy --test turso_proxy_log_storage
           cargo test -p temps-monitoring --test turso_ssh_container_health
+          cargo test -p temps-monitoring --test turso_http_checks_reconcile
           cargo test -p temps-deployer --test compose_remote_bundle
           cargo test -p temps-nodes --test turso_compose_placement

@@ -1,7 +1,20 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 use super::*;
+use sea_orm::FromQueryResult;
 use temps_entities::env_var_history;
+
+#[derive(FromQueryResult)]
+struct VariableCandidate {
+    id: i32,
+    project_id: i32,
+    key: String,
+    value: String,
+    is_encrypted: bool,
+    /// Exact raw TEXT stored in `env_vars.updated_at` so equality checks against
+    /// `env_check_detection.observed_updated_at` are format-invariant.
+    updated_at: String,
+}
 
 #[derive(Debug, Default, Serialize, Deserialize, ToSchema)]
 #[serde(default)]
@@ -107,8 +120,14 @@ impl HttpChecksService {
             .map_err(|e| db_error(0, "begin automatic detection", e))?;
         let now = Utc::now();
         let retry_after = now + chrono::Duration::minutes(5);
-        let variables=env_vars::Entity::find().from_raw_sql(Statement::from_sql_and_values(DatabaseBackend::Sqlite,
-            "SELECT e.* FROM env_vars e LEFT JOIN env_check_detection d ON d.env_var_id=e.id WHERE d.env_var_id IS NULL OR d.retry_after <= $1 ORDER BY d.retry_after IS NOT NULL, d.retry_after, e.id LIMIT 20", [now.into()])).all(&tx).await.map_err(|e|db_error(0,"find unscanned variables",e))?;
+        let variables = VariableCandidate::find_by_statement(Statement::from_sql_and_values(
+            DatabaseBackend::Sqlite,
+            "SELECT e.id,e.project_id,e.key,e.value,e.is_encrypted,CAST(e.updated_at AS TEXT) AS updated_at FROM env_vars e LEFT JOIN env_check_detection d ON d.env_var_id=e.id WHERE d.env_var_id IS NULL OR d.observed_updated_at <> CAST(e.updated_at AS TEXT) OR d.retry_after <= $1 ORDER BY d.retry_after IS NOT NULL, d.retry_after, e.id LIMIT 20",
+            [now.into()],
+        ))
+        .all(&tx)
+        .await
+        .map_err(|e| db_error(0, "find unscanned variables", e))?;
         for variable in variables {
             let project_id = variable.project_id;
             let value = if variable.is_encrypted {
@@ -117,8 +136,26 @@ impl HttpChecksService {
                     Err(_) => {
                         // A corrupt credential must not block detection for other variables.
                         // History records the first failure only, not every retry.
-                        tx.execute_raw(Statement::from_sql_and_values(DatabaseBackend::Sqlite,"INSERT INTO env_var_history(project_id,env_var_id,kind) SELECT $1,$2,'detection_unavailable' WHERE NOT EXISTS(SELECT 1 FROM env_check_detection WHERE env_var_id=$2 AND retry_after IS NOT NULL)",[project_id.into(),variable.id.into()])).await.map_err(|e|db_error(project_id,"record unavailable detection",e))?;
-                        tx.execute_raw(Statement::from_sql_and_values(DatabaseBackend::Sqlite,"INSERT INTO env_check_detection(env_var_id,observed_updated_at,retry_after) VALUES($1,$2,$3) ON CONFLICT(env_var_id) DO UPDATE SET retry_after=EXCLUDED.retry_after",[variable.id.into(),variable.updated_at.into(),retry_after.into()])).await.map_err(|e|db_error(project_id,"record unavailable detection marker",e))?;
+                        tx.execute_raw(Statement::from_sql_and_values(
+                            DatabaseBackend::Sqlite,
+                            "INSERT INTO env_var_history(project_id,env_var_id,kind,details,created_at) SELECT $1,$2,'detection_unavailable','{}',$3 WHERE NOT EXISTS(SELECT 1 FROM env_check_detection WHERE env_var_id=$2 AND retry_after IS NOT NULL)",
+                            [project_id.into(), variable.id.into(), now.into()],
+                        ))
+                        .await
+                        .map_err(|e| db_error(project_id, "record unavailable detection", e))?;
+                        tx.execute_raw(Statement::from_sql_and_values(
+                            DatabaseBackend::Sqlite,
+                            "INSERT INTO env_check_detection(env_var_id,observed_updated_at,retry_after) VALUES($1,$2,$3) ON CONFLICT(env_var_id) DO UPDATE SET observed_updated_at=EXCLUDED.observed_updated_at,retry_after=EXCLUDED.retry_after",
+                            [
+                                variable.id.into(),
+                                variable.updated_at.clone().into(),
+                                retry_after.into(),
+                            ],
+                        ))
+                        .await
+                        .map_err(|e| {
+                            db_error(project_id, "record unavailable detection marker", e)
+                        })?;
                         tracing::warn!(
                             project_id,
                             env_var_id = variable.id,
@@ -139,7 +176,13 @@ impl HttpChecksService {
                 &value,
             )
             .await?;
-            tx.execute_raw(Statement::from_sql_and_values(DatabaseBackend::Sqlite,"INSERT INTO env_check_detection(env_var_id,observed_updated_at) VALUES($1,$2) ON CONFLICT(env_var_id) DO UPDATE SET observed_updated_at=EXCLUDED.observed_updated_at,retry_after=NULL",[variable.id.into(),variable.updated_at.into()])).await.map_err(|e|db_error(project_id,"record automatic detection",e))?;
+            tx.execute_raw(Statement::from_sql_and_values(
+                DatabaseBackend::Sqlite,
+                "INSERT INTO env_check_detection(env_var_id,observed_updated_at) VALUES($1,$2) ON CONFLICT(env_var_id) DO UPDATE SET observed_updated_at=EXCLUDED.observed_updated_at,retry_after=NULL",
+                [variable.id.into(), variable.updated_at.into()],
+            ))
+            .await
+            .map_err(|e| db_error(project_id, "record automatic detection", e))?;
         }
         tx.commit()
             .await

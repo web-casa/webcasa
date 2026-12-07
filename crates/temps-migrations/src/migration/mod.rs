@@ -8,6 +8,7 @@ mod m20261204_000002_webcasa_v01_runtime_health_and_builds;
 mod m20261204_000003_webcasa_ssh_and_ai_memory;
 mod m20261207_000001_ssh_deployment_targets;
 mod m20261207_000002_ssh_phase2_compose_and_settings;
+mod m20261208_000001_repair_legacy_automatic_http_checks;
 
 pub struct Migrator;
 
@@ -20,6 +21,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20261204_000003_webcasa_ssh_and_ai_memory::Migration),
             Box::new(m20261207_000001_ssh_deployment_targets::Migration),
             Box::new(m20261207_000002_ssh_phase2_compose_and_settings::Migration),
+            Box::new(m20261208_000001_repair_legacy_automatic_http_checks::Migration),
         ]
     }
 }
