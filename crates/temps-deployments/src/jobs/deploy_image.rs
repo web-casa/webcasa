@@ -4091,10 +4091,10 @@ impl DeployImageJob {
                         .tag_for_platform(platform.as_deref())
                         .to_string();
 
-                    let is_external = image_output
-                        .image_id
-                        .starts_with(EXTERNAL_IMAGE_ID_PREFIX)
-                        || matches!(self.image_source, Some(DeployImageSource::Registry));
+                    let is_external = matches!(
+                        self.resolved_image_source(&replica_image_tag),
+                        DeployImageSource::Registry
+                    );
 
                     if is_external {
                         let pull_ref = self
