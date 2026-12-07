@@ -1071,9 +1071,8 @@ impl WorkflowExecutionService {
         )
         .is_some()
         {
-            return Err(WorkflowExecutionError::JobCreationFailed(
-                "Docker Compose deployments are not supported on agentless SSH server targets yet; clear target_ssh_server_id or use a single-container project".to_string(),
-            ));
+            // Agentless SSH deployments bypass cluster node scheduling.
+            return Ok(());
         }
         let (target_nodes, target_labels) = resolve_placement_constraints(
             environment.deployment_config.as_ref(),
