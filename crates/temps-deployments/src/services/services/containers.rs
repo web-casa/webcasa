@@ -826,9 +826,33 @@ impl DeploymentService {
             .await
             .map_err(|e| DeploymentError::Other(format!("Failed to start container: {}", e)))?;
 
-        // Update container status in database
+        // Remote containers bound with dynamic host port `0` receive a new
+        // ephemeral port on every `docker start`. Re-inspect so the DB row
+        // and the subsequent ForceRouteReload carry the live host port.
+        let refreshed_host_port =
+            if container.ssh_server_id.is_some() || container.node_id.is_some() {
+                match deployer.get_container_info(&container.container_id).await {
+                    Ok(info) => {
+                        resolve_refreshed_host_port(&info.ports, container.container_port)
+                    }
+                    Err(e) => {
+                        warn!(
+                            "Failed to refresh host_port after starting remote container {}: {}",
+                            container.container_id, e
+                        );
+                        None
+                    }
+                }
+            } else {
+                None
+            };
+
+        // Update container status (and refreshed host_port) in database
         let mut active_container: deployment_containers::ActiveModel = container.into();
         active_container.status = Set(Some("running".to_string()));
+        if let Some(new_port) = refreshed_host_port {
+            active_container.host_port = Set(Some(new_port));
+        }
         active_container.update(self.db.as_ref()).await?;
 
         // Same reasoning as `resume_deployment`: this status UPDATE fires no
@@ -887,9 +911,33 @@ impl DeploymentService {
             .await
             .map_err(|e| DeploymentError::Other(format!("Failed to start container: {}", e)))?;
 
-        // Update container status in database
+        // Remote containers bound with dynamic host port `0` receive a new
+        // ephemeral port on every stop+start cycle. Refresh `host_port` before
+        // ForceRouteReload so Pingora does not keep routing to the stale port.
+        let refreshed_host_port =
+            if container.ssh_server_id.is_some() || container.node_id.is_some() {
+                match deployer.get_container_info(&container.container_id).await {
+                    Ok(info) => {
+                        resolve_refreshed_host_port(&info.ports, container.container_port)
+                    }
+                    Err(e) => {
+                        warn!(
+                            "Failed to refresh host_port after restarting remote container {}: {}",
+                            container.container_id, e
+                        );
+                        None
+                    }
+                }
+            } else {
+                None
+            };
+
+        // Update container status (and refreshed host_port) in database
         let mut active_container: deployment_containers::ActiveModel = container.into();
         active_container.status = Set(Some("running".to_string()));
+        if let Some(new_port) = refreshed_host_port {
+            active_container.host_port = Set(Some(new_port));
+        }
         active_container.update(self.db.as_ref()).await?;
 
         // Same reasoning as `pause_deployment`/`resume_deployment`: this
@@ -1060,5 +1108,52 @@ impl temps_monitoring::ContainerRuntimeResolver for DeploymentService {
                 reason: error.to_string(),
             }
         })
+    }
+}
+
+/// Extract the published host port for a container's primary `container_port`
+/// after a remote `docker start`/`restart` reallocates a dynamic host port.
+fn resolve_refreshed_host_port(
+    ports: &[temps_deployer::PortMapping],
+    container_port: Option<i32>,
+) -> Option<i32> {
+    if let Some(target_port) = container_port.and_then(|p| u16::try_from(p).ok()) {
+        if let Some(matched) = ports
+            .iter()
+            .find(|m| m.container_port == target_port && m.host_port > 0)
+        {
+            return Some(i32::from(matched.host_port));
+        }
+    }
+    ports
+        .iter()
+        .find(|m| m.host_port > 0)
+        .map(|m| i32::from(m.host_port))
+}
+
+#[cfg(test)]
+mod refreshed_port_tests {
+    use super::resolve_refreshed_host_port;
+    use temps_deployer::{PortMapping, Protocol};
+
+    #[test]
+    fn prefers_matching_container_port_over_first_port() {
+        let ports = vec![
+            PortMapping {
+                host_port: 32770,
+                container_port: 9090,
+                protocol: Protocol::Tcp,
+                host_ip: None,
+            },
+            PortMapping {
+                host_port: 32771,
+                container_port: 8080,
+                protocol: Protocol::Tcp,
+                host_ip: None,
+            },
+        ];
+        assert_eq!(resolve_refreshed_host_port(&ports, Some(8080)), Some(32771));
+        assert_eq!(resolve_refreshed_host_port(&ports, Some(3000)), Some(32770));
+        assert_eq!(resolve_refreshed_host_port(&[], Some(8080)), None);
     }
 }
