@@ -1,0 +1,134 @@
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+# Fast CI build for Web.Casa 2.0 (`v2` branch) on free GitHub-hosted runners.
+# Builds the embedded React console UI, compiles a stripped `--profile fast`
+# `webcasa` binary for linux-x86_64 with `mold` + `rust-cache`, and uploads
+# `webcasa-linux-x86_64.tar.gz` + `.sha256` as downloadable workflow artifacts.
+name: Web.Casa 2.0 CI Build
+
+on:
+  push:
+    branches:
+      - v2
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+  pull_request:
+    branches:
+      - v2
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+  workflow_dispatch:
+
+concurrency:
+  group: webcasa-v2-build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-web:
+    name: Build Console UI
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: oven-sh/setup-bun@735343b667d3e6f658f44d0eca948eb6282f2b76 # v2
+        with:
+          bun-version: "1.4.5"
+
+      - name: Install, typecheck, and build console assets
+        working-directory: web
+        env:
+          TEMPS_VERSION: v2-${{ github.sha }}
+        run: |
+          bun install --frozen-lockfile
+          bunx tsc --noEmit
+          RSBUILD_OUTPUT_PATH=../crates/temps-cli/dist bun run build
+
+      - name: Upload web-dist artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: web-dist-v2-${{ github.run_id }}
+          path: crates/temps-cli/dist
+          retention-days: 1
+
+  build-linux-x86_64:
+    name: Build webcasa (linux-x86_64, fast)
+    needs: build-web
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Free runner disk space
+        run: |
+          df -h /
+          sudo rm -rf \
+            /usr/share/dotnet \
+            /usr/local/lib/android \
+            /opt/ghc \
+            /opt/hostedtoolcache/CodeQL \
+            /usr/share/swift \
+            /usr/local/.ghcup
+          df -h /
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4
+        with:
+          # Keep in sync with rust-toolchain.toml.
+          toolchain: 1.100.1
+
+      - name: Install native build dependencies and mold linker
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential clang cmake libclang-dev libssl-dev mold perl pkg-config protobuf-compiler zlib1g-dev
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          key: webcasa-v2-fast-x86_64
+          cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/v2' }}
+
+      - name: Download web-dist artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: web-dist-v2-${{ github.run_id }}
+          path: crates/temps-cli/dist
+
+      - name: Build stripped webcasa binary (fast profile)
+        run: |
+          SHORT_SHA="${GITHUB_SHA::7}"
+          TEMPS_VERSION="v2-${SHORT_SHA}" \
+            cargo build --profile fast --bin webcasa --package temps-cli
+        env:
+          SKIP_WEB_BUILD: 1
+          CARGO_INCREMENTAL: 0
+          RUSTFLAGS: "-C linker=clang -C link-arg=-fuse-ld=mold"
+
+      - name: Package tarball and SHA-256 checksum
+        run: |
+          mkdir -p dist
+          cp target/fast/webcasa dist/webcasa
+          chmod +x dist/webcasa
+          ./dist/webcasa --version
+          tar -czf webcasa-linux-x86_64.tar.gz -C dist webcasa -C "${GITHUB_WORKSPACE}" LICENSE LICENSE-MIT NOTICE
+          sha256sum webcasa-linux-x86_64.tar.gz > webcasa-linux-x86_64.tar.gz.sha256
+          ls -lh webcasa-linux-x86_64.tar.gz
+          cat webcasa-linux-x86_64.tar.gz.sha256
+
+      - name: Upload webcasa binary artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: webcasa-v2-linux-x86_64
+          path: |
+            webcasa-linux-x86_64.tar.gz
+            webcasa-linux-x86_64.tar.gz.sha256
+          retention-days: 14
