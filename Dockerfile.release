@@ -1,9 +1,13 @@
 # SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
-# Minimal release image for pre-built Web.Casa 2.0 single binaries.
+# Minimal multi-arch release image for pre-built Web.Casa 2.0 single binaries.
 # Embedded Turso control plane requires zero external PostgreSQL client tools.
-FROM debian:bookworm-slim@sha256:3783cc01769c7b2b1b83a5c5ad96c815348e28ed7da68e2e3687004faa906251
+# Built on Debian 13 (Trixie, glibc 2.41) so binaries built on Ubuntu 24.04
+# (glibc 2.39) run natively on both linux/amd64 and linux/arm64.
+FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+
+ARG TARGETARCH
 
 RUN apt-get update && apt-get upgrade -y --no-install-recommends && \
     apt-get install -y --no-install-recommends \
@@ -20,7 +24,7 @@ RUN apt-get update && apt-get upgrade -y --no-install-recommends && \
 RUN groupadd --gid 1000 webcasa && \
     useradd --uid 1000 --gid webcasa --create-home --shell /usr/sbin/nologin webcasa
 
-COPY artifacts/webcasa /usr/local/bin/webcasa
+COPY artifacts/${TARGETARCH}/webcasa /usr/local/bin/webcasa
 COPY LICENSE LICENSE-MIT NOTICE /usr/share/licenses/webcasa/
 
 RUN chmod +x /usr/local/bin/webcasa && \
@@ -31,15 +35,16 @@ RUN chmod +x /usr/local/bin/webcasa && \
 USER webcasa
 WORKDIR /app
 
-EXPOSE 3000 8080 8443
+EXPOSE 3000 8080
 
 ENV TEMPS_DATA_DIR=/app/data
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD wget --no-verbose --tries=1 --spider http://127.0.0.1:3000/health || exit 1
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+    CMD wget --no-verbose --tries=1 --spider http://127.0.0.1:3000/readyz || exit 1
 
 ENTRYPOINT ["/usr/local/bin/webcasa"]
 # Defaults to `control-plane` so the container starts cleanly as non-root UID 1000
 # without requiring a mounted Docker socket; pass `--profile full` with Docker socket
-# GID (`--group-add`) when running local Docker workloads.
+# GID (`--group-add`) for single-container local Docker workloads, and add
+# `--tls-address 0.0.0.0:8443` when exposing HTTPS directly.
 CMD ["serve", "--profile", "control-plane", "--console-address", "0.0.0.0:3000", "--address", "0.0.0.0:8080", "--data-dir", "/app/data"]

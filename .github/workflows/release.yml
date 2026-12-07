@@ -1,10 +1,14 @@
 # SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
-# Web.Casa 2.0 single-binary & Docker release workflow.
-# Builds the React console UI, compiles the stripped `webcasa` binary for Linux,
-# packages `webcasa-linux-<arch>.tar.gz` + `.sha256` matching `scripts/install.sh`,
-# and builds the minimal `Dockerfile.release` image using `artifacts/webcasa`.
+# Web.Casa 2.0 single-binary & multi-arch Docker release workflow.
+# - Builds the React console UI with the release tag baked in.
+# - Compiles stripped `webcasa` release binaries on Ubuntu 24.04 (glibc <= 2.39)
+#   for linux-x86_64 and linux-aarch64 (compatible with Ubuntu 24.04/26.04,
+#   Debian 13 Trixie, and Dockerfile.release).
+# - Packages `webcasa-linux-<arch>.tar.gz` + `.sha256` matching `scripts/install.sh`.
+# - Verifies `Dockerfile.release` on both linux/amd64 and linux/arm64, and on
+#   `v2*` tag pushes publishes multi-arch images to GHCR and assets to GitHub Releases.
 name: Release Web.Casa 2.0
 
 on:
@@ -23,16 +27,21 @@ env:
 jobs:
   build-web:
     name: Build Embedded Console UI
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: oven-sh/setup-bun@735343b667d3e6f658f44d0eca948eb6282f2b76 # v2
         with:
           bun-version: "1.4.5"
-      - name: Build console static assets
+      - name: Typecheck, test, and build console static assets
         working-directory: web
+        env:
+          TEMPS_VERSION: ${{ github.ref_name }}
         run: |
           bun install --frozen-lockfile
+          bun test src/lib/compose-placement.test.ts src/lib/environment-placement.test.ts src/lib/support.test.ts
+          bunx tsc --noEmit
           RSBUILD_OUTPUT_PATH=../crates/temps-cli/dist bun run build
       - name: Upload web-dist artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -45,11 +54,12 @@ jobs:
     name: Build webcasa (${{ matrix.asset_arch }})
     needs: build-web
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 55
     strategy:
       fail-fast: false
       matrix:
         include:
-          - runner: ubuntu-latest
+          - runner: ubuntu-24.04
             asset_arch: linux-x86_64
           - runner: ubuntu-24.04-arm
             asset_arch: linux-aarch64
@@ -74,6 +84,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           key: webcasa-release-${{ matrix.asset_arch }}
+          cache-workspace-crates: true
           cache-on-failure: true
 
       - name: Install native build dependencies
@@ -96,14 +107,19 @@ jobs:
           RUSTFLAGS: "-C linker=clang -C link-arg=-fuse-ld=mold"
           TEMPS_VERSION: ${{ github.ref_name }}
 
-      - name: Package tarball and SHA-256 checksum
+      - name: Verify GLIBC bound, package tarball, and generate SHA-256
         run: |
           mkdir -p dist
           cp target/release/webcasa dist/webcasa
           chmod +x dist/webcasa
           ./dist/webcasa --version
+          ldd dist/webcasa
+          MAX_GLIBC="$(readelf -V dist/webcasa | grep -oE 'GLIBC_[0-9]+\.[0-9]+' | sort -uV | tail -n 1)"
+          echo "Max GLIBC symbol required: ${MAX_GLIBC}"
+          dpkg --compare-versions "${MAX_GLIBC#GLIBC_}" le "2.39"
           tar -czf "webcasa-${{ matrix.asset_arch }}.tar.gz" -C dist webcasa -C "${GITHUB_WORKSPACE}" LICENSE LICENSE-MIT NOTICE
           sha256sum "webcasa-${{ matrix.asset_arch }}.tar.gz" > "webcasa-${{ matrix.asset_arch }}.tar.gz.sha256"
+          ls -lh "webcasa-${{ matrix.asset_arch }}.tar.gz"
           cat "webcasa-${{ matrix.asset_arch }}.tar.gz.sha256"
 
       - name: Upload release archive
@@ -115,31 +131,97 @@ jobs:
             webcasa-${{ matrix.asset_arch }}.tar.gz.sha256
           retention-days: 7
 
-  verify-release-image:
-    name: Verify Dockerfile.release (linux/amd64)
+  publish-image:
+    name: Build & Publish Multi-Arch Release Image
     needs: build-linux
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Run release contract tests
+        run: |
+          bash scripts/test-release-dockerfile.sh
+          python3 scripts/test_release_attribution.py
+
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: release-linux-x86_64
+          pattern: release-*
           path: release-download
-      - name: Verify checksum and build release container image
+          merge-multiple: true
+
+      - name: Verify checksums and stage multi-arch binaries
         run: |
           cd release-download
           sha256sum -c webcasa-linux-x86_64.tar.gz.sha256
+          sha256sum -c webcasa-linux-aarch64.tar.gz.sha256
           cd ..
-          mkdir -p artifacts
-          tar -xzf release-download/webcasa-linux-x86_64.tar.gz -C artifacts webcasa
-          docker build -f Dockerfile.release -t webcasa:verify .
-          docker run --rm webcasa:verify --version
+          mkdir -p artifacts/amd64 artifacts/arm64
+          tar -xzf release-download/webcasa-linux-x86_64.tar.gz -C artifacts/amd64 webcasa
+          tar -xzf release-download/webcasa-linux-aarch64.tar.gz -C artifacts/arm64 webcasa
+
+      - name: Set up QEMU for arm64 container verification
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Verify Dockerfile.release on linux/amd64 and linux/arm64
+        run: |
+          docker buildx build \
+            --file Dockerfile.release \
+            --platform linux/amd64,linux/arm64 \
+            .
+          docker buildx build \
+            --file Dockerfile.release \
+            --platform linux/amd64 \
+            --load \
+            --tag webcasa:verify-amd64 \
+            .
+          docker run --rm webcasa:verify-amd64 --version
+
+      - name: Log in to GitHub Container Registry
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v2')
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Compute immutable version GHCR tag
+        id: meta
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v2')
+        run: |
+          IMAGE_REPO="ghcr.io/${GITHUB_REPOSITORY,,}"
+          TAG="${GITHUB_REF_NAME}"
+          echo "image_repo=${IMAGE_REPO}" >> "${GITHUB_OUTPUT}"
+          echo "version_tag=${IMAGE_REPO}:${TAG}" >> "${GITHUB_OUTPUT}"
+          echo "Will push immutable GHCR tag: ${IMAGE_REPO}:${TAG}"
+
+      - name: Push immutable multi-arch image to GHCR
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v2')
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.release
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.version_tag }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ github.ref_name }}
+            org.opencontainers.image.licenses=MIT OR Apache-2.0
 
   publish-release:
     name: Publish GitHub Release Assets
-    needs: [build-linux, verify-release-image]
+    needs: [build-linux, publish-image]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v2')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
@@ -156,6 +238,10 @@ jobs:
           cd release-assets
           sha256sum -c webcasa-linux-x86_64.tar.gz.sha256
           sha256sum -c webcasa-linux-aarch64.tar.gz.sha256
+          PRERELEASE_ARGS=()
+          if [[ "${GITHUB_REF_NAME}" == *-* ]]; then
+            PRERELEASE_ARGS=(--prerelease)
+          fi
           if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
             gh release upload "${GITHUB_REF_NAME}" \
               webcasa-linux-x86_64.tar.gz \
@@ -170,5 +256,53 @@ jobs:
               webcasa-linux-aarch64.tar.gz \
               webcasa-linux-aarch64.tar.gz.sha256 \
               --title "Web.Casa ${GITHUB_REF_NAME}" \
+              "${PRERELEASE_ARGS[@]}" \
               --generate-notes
           fi
+
+  promote-image-aliases:
+    name: Promote GHCR Floating Aliases (Stable v2 Only)
+    needs: [publish-image, publish-release]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v2') && !contains(github.ref_name, '-')
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: webcasa-ghcr-alias-promotion
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Promote :v2 and :latest only if this tag is the highest stable v2 release
+        run: |
+          set -euo pipefail
+          IMAGE_REPO="ghcr.io/${GITHUB_REPOSITORY,,}"
+          TAG="${GITHUB_REF_NAME}"
+          # Fail closed unless TAG is a strict v2.X.Y stable semver and >= all other stable v2.* tags.
+          if [[ ! "${TAG}" =~ ^v2\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Skipping alias promotion for non-semver tag: ${TAG}"
+            exit 0
+          fi
+          HIGHEST="$(git tag -l 'v2.*' | grep -E '^v2\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)"
+          if [[ -z "${HIGHEST}" ]]; then
+            echo "Failed to determine highest stable v2 tag" >&2
+            exit 1
+          fi
+          if [[ "${TAG}" != "${HIGHEST}" ]]; then
+            echo "Tag ${TAG} is behind highest stable v2 tag ${HIGHEST}; skipping :v2/:latest alias promotion."
+            exit 0
+          fi
+          echo "Promoting ${IMAGE_REPO}:${TAG} to :v2 and :latest"
+          docker buildx imagetools create \
+            -t "${IMAGE_REPO}:v2" \
+            -t "${IMAGE_REPO}:latest" \
+            "${IMAGE_REPO}:${TAG}"

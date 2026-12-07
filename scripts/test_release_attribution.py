@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
-"""Contract tests ensuring distributed Temps artifacts retain attribution."""
+"""Contract tests ensuring distributed Web.Casa 2.0 artifacts retain attribution."""
 
 from __future__ import annotations
 
@@ -16,28 +16,36 @@ REQUIRED_FILES = {"LICENSE", "LICENSE-MIT", "NOTICE"}
 
 
 class ReleaseAttributionTests(unittest.TestCase):
-    def test_every_binary_tarball_contains_license_and_notice_files(self) -> None:
+    def test_release_tarball_contains_binary_and_license_notice_files(self) -> None:
         workflow = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
-        commands = re.findall(r"tar -czf temps-[^\s]+\.tar\.gz ([^\n]+)", workflow)
-
-        self.assertEqual(len(commands), 4, "expected one tar command for each release target")
-        for members in commands:
-            included = set(members.split())
-            self.assertIn("temps", included)
-            self.assertTrue(REQUIRED_FILES.issubset(included), members)
-
-    def test_runtime_image_contains_license_and_notice_files(self) -> None:
-        dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
-
-        self.assertIn(
-            "COPY LICENSE LICENSE-MIT NOTICE /usr/share/licenses/temps/",
-            dockerfile,
+        commands = re.findall(
+            r'tar -czf "webcasa-\$\{\{ matrix\.asset_arch \}\}\.tar\.gz" ([^\n]+)',
+            workflow,
         )
 
-    def test_installer_extracts_only_the_binary_into_path(self) -> None:
-        installer = (ROOT / "scripts/install.sh").read_text(encoding="utf-8")
+        self.assertEqual(
+            len(commands), 1, "expected matrix tar command for release targets"
+        )
+        members = set(commands[0].split())
+        self.assertIn("webcasa", members)
+        self.assertTrue(REQUIRED_FILES.issubset(members), commands[0])
 
-        self.assertIn('tar -xzf "$tarball" -C "$bin_dir" temps', installer)
+    def test_release_images_contain_license_and_notice_files(self) -> None:
+        for name in ("Dockerfile", "Dockerfile.release"):
+            dockerfile = (ROOT / name).read_text(encoding="utf-8")
+            self.assertIn(
+                "COPY LICENSE LICENSE-MIT NOTICE /usr/share/licenses/webcasa/",
+                dockerfile,
+                f"{name} missing license attribution copy",
+            )
+
+    def test_installer_extracts_only_the_binary_and_verifies_sha256(self) -> None:
+        installer = (ROOT / "scripts/install.sh").read_text(encoding="utf-8")
+        self.assertIn(
+            'tar -xzf "${TMP_DIR}/${ASSET_NAME}" -C "${TMP_DIR}" webcasa',
+            installer,
+        )
+        self.assertIn("sha256sum -c -", installer)
 
 
 if __name__ == "__main__":

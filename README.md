@@ -1,266 +1,138 @@
 <div align="center">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/hero/stop-paying-dark.svg">
-  <img alt="Stop paying for 7 SaaS tools: Vercel, Sentry, PostHog, Pingdom, Resend, E2B and Datadog, replaced by one self-hosted Temps binary" src="assets/hero/stop-paying-light.svg" width="700">
-</picture>
+# Web.Casa 2.0
 
-[Website](https://temps.sh/?utm_source=github&utm_medium=repo&utm_content=header_en) · [Docs](https://temps.sh/docs?utm_source=github&utm_medium=repo&utm_content=header_en) · [Discussions](https://github.com/gotempsh/temps/discussions)
+**Single-binary self-hosted PaaS with an embedded Turso control plane, Pingora reverse proxy, agentless SSH multi-host deployments, and a built-in MCP AI Ops server.**
+
+[简体中文](README.zh-CN.md) · [Releases](https://github.com/web-casa/webcasa/releases) · [Issues](https://github.com/web-casa/webcasa/issues)
 
 </div>
 
 ---
 
-Temps is one self-hosted binary that deploys your apps and runs everything around them: databases, analytics, error tracking, traces, logs, uptime, email, AI sandboxes and an AI gateway. Open source, on your own server.
+Web.Casa 2.0 ships as **one stripped Rust binary (`webcasa`)** with an embedded web console and an embedded **Turso** database — **no external PostgreSQL, ClickHouse, or TimescaleDB required** to run the control plane.
 
-## Install on a VPS
+## Highlights
 
-```bash
-curl -fsSL https://temps.sh/deploy.sh | bash
-```
-
-Run it on a fresh Ubuntu 24.04 or 22.04 server. It installs Docker if it is missing, runs PostgreSQL, sets Temps up as a service with automatic HTTPS, and prints your console URL and admin password. No domain yet? Pick `quick` mode and you get `https://console.<server-ip>.sslip.io`.
-
-[Quickstart](https://temps.sh/docs/quickstart?utm_source=github&utm_medium=repo&utm_content=install_en) · [Choosing a server](https://temps.sh/docs/choosing-a-server?utm_source=github&utm_medium=repo&utm_content=install_en) · Rather not run a server? [Temps Cloud](https://temps.sh/pricing?utm_source=github&utm_medium=repo&utm_content=cloud_cta_en)
-
-<a href="assets/screenshots/dashboard-light.png">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/dashboard-dark.png">
-    <img alt="Temps projects dashboard — services grouped into projects, with traffic, status and latest deployment" src="assets/screenshots/dashboard-light.png">
-  </picture>
-</a><br>
-<sub>Full size: <a href="assets/screenshots/dashboard-light.png">light</a> · <a href="assets/screenshots/dashboard-dark.png">dark</a></sub>
-
-## Features
-
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <b>Git push to deploy</b><br>
-      Preview URLs and zero-downtime rollouts for any language, auto-detected or from your Dockerfile or Docker Compose file. <a href="https://temps.sh/docs/deployments">Docs</a><br><br>
-      <a href="assets/screenshots/deployments-light.png">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/deployments-dark.png">
-          <img alt="Temps deployments — production releases and preview branches with commit, author and build time, and a failed build with its cause" src="assets/screenshots/deployments-light.png">
-        </picture>
-      </a><br>
-      <sub>Full size: <a href="assets/screenshots/deployments-light.png">light</a> · <a href="assets/screenshots/deployments-dark.png">dark</a></sub>
-    </td>
-    <td width="50%" valign="top">
-      <b>Managed databases</b><br>
-      PostgreSQL, Redis, MongoDB, MariaDB and S3-compatible storage, with backups. <a href="https://temps.sh/docs/set-up-managed-services">Docs</a><br><br>
-      <a href="assets/screenshots/databases-light.png">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/databases-dark.png">
-          <img alt="Temps databases — running PostgreSQL, Redis, MongoDB, MariaDB and S3-compatible services with live CPU and memory" src="assets/screenshots/databases-light.png">
-        </picture>
-      </a><br>
-      <sub>Full size: <a href="assets/screenshots/databases-light.png">light</a> · <a href="assets/screenshots/databases-dark.png">dark</a></sub>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <b>Domains & TLS</b><br>
-      Custom and wildcard domains with automatic Let's Encrypt certificates. <a href="https://temps.sh/docs/domains-ssl">Docs</a><br><br>
-      <a href="assets/screenshots/domains-light.png">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/domains-dark.png">
-          <img alt="Temps domains — each domain with its HTTPS method and certificate expiry date" src="assets/screenshots/domains-light.png">
-        </picture>
-      </a><br>
-      <sub>Full size: <a href="assets/screenshots/domains-light.png">light</a> · <a href="assets/screenshots/domains-dark.png">dark</a></sub>
-    </td>
-    <td width="50%" valign="top">
-      <b>Web analytics</b><br>
-      Visitors, pages, sources, funnels and web performance, collected by your own server. <a href="https://temps.sh/docs/analytics">Docs</a><br><br>
-      <a href="assets/screenshots/analytics-light.png">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/analytics-dark.png">
-          <img alt="Temps web analytics — visitors, sessions and hourly traffic" src="assets/screenshots/analytics-light.png">
-        </picture>
-      </a><br>
-      <sub>Full size: <a href="assets/screenshots/analytics-light.png">light</a> · <a href="assets/screenshots/analytics-dark.png">dark</a></sub>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <b>Session replay</b><br>
-      Watch a visit as it happened, with form inputs masked by default. <a href="https://temps.sh/docs/session-replay">Docs</a><br><br>
-      <a href="assets/screenshots/session-replay-light.png">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/session-replay-dark.png">
-          <img alt="Temps session replay — a recorded storefront visit at checkout, with masked inputs and the event timeline" src="assets/screenshots/session-replay-light.png">
-        </picture>
-      </a><br>
-      <sub>Full size: <a href="assets/screenshots/session-replay-light.png">light</a> · <a href="assets/screenshots/session-replay-dark.png">dark</a></sub>
-    </td>
-    <td width="50%" valign="top">
-      <b>Error tracking</b><br>
-      Sentry-compatible: point your existing Sentry SDK at Temps, then hand an issue to your coding agent. <a href="https://temps.sh/docs/error-tracking">Docs</a><br><br>
-      <a href="assets/screenshots/errors-light.png">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/errors-dark.png">
-          <img alt="Temps error tracking — errors across services with status, event and user counts, and a Fix with agent button" src="assets/screenshots/errors-light.png">
-        </picture>
-      </a><br>
-      <sub>Full size: <a href="assets/screenshots/errors-light.png">light</a> · <a href="assets/screenshots/errors-dark.png">dark</a></sub>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <b>Distributed traces</b><br>
-      OpenTelemetry ingest, with traces that follow one request across services down to the failing span. <a href="https://temps.sh/docs/opentelemetry">Docs</a><br><br>
-      <a href="assets/screenshots/traces-light.png">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/traces-dark.png">
-          <img alt="Temps distributed trace — a checkout request across two services, with the failing span and its error" src="assets/screenshots/traces-light.png">
-        </picture>
-      </a><br>
-      <sub>Full size: <a href="assets/screenshots/traces-light.png">light</a> · <a href="assets/screenshots/traces-dark.png">dark</a></sub>
-    </td>
-    <td width="50%" valign="top">
-      <b>Logs</b><br>
-      Container and request logs from every service in one searchable view, with volume by level. <a href="https://temps.sh/docs/logs">Docs</a><br><br>
-      <a href="assets/screenshots/logs-light.png">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/logs-dark.png">
-          <img alt="Temps logs — log volume by level, a searchable list across services, and counts per level and service" src="assets/screenshots/logs-light.png">
-        </picture>
-      </a><br>
-      <sub>Full size: <a href="assets/screenshots/logs-light.png">light</a> · <a href="assets/screenshots/logs-dark.png">dark</a></sub>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <b>Uptime & alerts</b><br>
-      Health checks, status pages and alert rules. <a href="https://temps.sh/docs/monitoring">Docs</a><br><br>
-      <a href="assets/screenshots/uptime-light.png">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/uptime-dark.png">
-          <img alt="Temps uptime — current status, uptime percentage, average response time and an hourly status timeline" src="assets/screenshots/uptime-light.png">
-        </picture>
-      </a><br>
-      <sub>Full size: <a href="assets/screenshots/uptime-light.png">light</a> · <a href="assets/screenshots/uptime-dark.png">dark</a></sub>
-    </td>
-    <td width="50%" valign="top">
-      <b>Transactional email</b><br>
-      Send through SMTP or SES with DKIM, and see every message with its delivery, opens and clicks. <a href="https://temps.sh/docs/transactional-email">Docs</a><br><br>
-      <a href="assets/screenshots/email-light.png">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/email-dark.png">
-          <img alt="Temps email — sent and failed totals, and recent messages with their status, opens and clicks" src="assets/screenshots/email-light.png">
-        </picture>
-      </a><br>
-      <sub>Full size: <a href="assets/screenshots/email-light.png">light</a> · <a href="assets/screenshots/email-dark.png">dark</a></sub>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <b>AI sandboxes</b><br>
-      Isolated Docker or Firecracker sandboxes for running code, with a terminal and preview URLs. <a href="https://temps.sh/docs/sandboxes">Docs</a><br><br>
-      <a href="assets/screenshots/sandbox-detail-light.png">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/sandbox-detail-dark.png">
-          <img alt="Temps sandbox detail — a running Docker sandbox with a live in-browser terminal, time left and its preview URL template" src="assets/screenshots/sandbox-detail-light.png">
-        </picture>
-      </a><br>
-      <sub>Full size: <a href="assets/screenshots/sandbox-detail-light.png">light</a> · <a href="assets/screenshots/sandbox-detail-dark.png">dark</a></sub>
-    </td>
-    <td width="50%" valign="top">
-      <b>AI gateway</b><br>
-      One OpenAI-compatible endpoint for your own provider keys, with usage and cost per model. <a href="https://temps.sh/docs/ai-gateway">Docs</a><br><br>
-      <a href="assets/screenshots/ai-usage-light.png">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/ai-usage-dark.png">
-          <img alt="Temps AI gateway usage — requests, tokens, latency, error rate and estimated cost across providers" src="assets/screenshots/ai-usage-light.png">
-        </picture>
-      </a><br>
-      <sub>Full size: <a href="assets/screenshots/ai-usage-light.png">light</a> · <a href="assets/screenshots/ai-usage-dark.png">dark</a></sub>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <b>AI chat</b><br>
-      Ask about a project and get answers from its own errors, logs and traces. Read-only unless you allow changes.<br><br>
-      <a href="assets/screenshots/ai-chat-light.png">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/ai-chat-dark.png">
-          <img alt="Temps AI chat explaining failed checkouts from the project's own errors, request logs and traces, with suggested fixes" src="assets/screenshots/ai-chat-light.png">
-        </picture>
-      </a><br>
-      <sub>Full size: <a href="assets/screenshots/ai-chat-light.png">light</a> · <a href="assets/screenshots/ai-chat-dark.png">dark</a></sub>
-    </td>
-    <td width="50%" valign="top">
-      <b>Import</b><br>
-      Bring apps, databases with their data, domains and environment variables from Kubernetes, Coolify, Dokploy, CapRover, Portainer, Kamal or plain Docker containers, and from Vercel with <code>temps migrate</code>. <a href="https://temps.sh/docs/import-existing-platform">Docs</a><br><br>
-      <a href="assets/screenshots/import-light.png">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/import-dark.png">
-          <img alt="Temps import wizard — pick a source: Kubernetes, CapRover, Portainer, Kamal, Dokploy, Coolify or Docker containers" src="assets/screenshots/import-light.png">
-        </picture>
-      </a><br>
-      <sub>Full size: <a href="assets/screenshots/import-light.png">light</a> · <a href="assets/screenshots/import-dark.png">dark</a></sub>
-    </td>
-  </tr>
-</table>
-
-## Get started with AI
-
-Temps ships skills that teach coding agents (Claude Code, Codex, Cursor, OpenCode and others) to install Temps on a server, connect to it and run every console operation through the CLI. Add them to your agent:
-
-```bash
-bunx skills add gotempsh/temps --skill temps temps-platform-setup
-```
-
-**No server yet?** Give your agent a fresh Ubuntu server it can reach over SSH and ask:
-
-> Use the Temps skills to install Temps on root@203.0.113.10 in quick mode, connect the CLI to it, then deploy this repository and tell me its URL when it is live.
-
-It runs the official installer over SSH, leaves the generated admin password and API key on the server, and gives you a browser link to approve the CLI login, so no credential ever passes through the chat.
-
-**Already running Temps?** Connect the CLI to it, then ask your agent:
-
-```bash
-bunx @temps-sdk/cli@beta login https://console.your-server.example
-```
-
-> Use the Temps skill to verify my connection and list the services on this instance. Do not make any changes.
-
-> Use the Temps skill to deploy this repository to Temps and tell me its URL when it is live.
-
-For an agent that runs unattended, open **Connect your coding agent** in the console (`/setup/ai`): it creates a dedicated API key and checks that the agent's first request arrives.
-
-[Skills](https://temps.sh/docs/skills) · [CLI](https://temps.sh/docs/cli) · [MCP servers](https://temps.sh/docs/mcp-servers)
-
-## Documentation
-
-Everything else is in the docs at **[temps.sh/docs](https://temps.sh/docs?utm_source=github&utm_medium=repo&utm_content=docs_en)**:
-
-- [What Temps supports](https://temps.sh/docs/capabilities) — platforms and CPU architectures, worker and builder nodes, upgrades, backups
-- [Your first deployment](https://temps.sh/docs/your-first-deployment)
-- [Import from another platform](https://temps.sh/docs/import-existing-platform)
-- [SDKs](https://temps.sh/docs/sdks) — analytics, error tracking, KV and blob storage
-- [Production checklist](https://temps.sh/docs/production-checklist) and [upgrading](https://temps.sh/docs/upgrade-temps)
-- [How Temps compares](https://temps.sh/compare?utm_source=github&utm_medium=repo&utm_content=compare_en) to Vercel, Coolify, Dokploy and others
-
-## Telemetry
-
-Temps sends anonymous usage events (a random instance ID, event names such as `deploy_succeeded`, and counts) so the maintainers can see whether self-hosted installs work. It never sends emails, IPs, repository names, domains or anything you typed, and your application data never leaves your server. Turn it off in **Settings › Telemetry**, or for a whole host with `TEMPS_TELEMETRY=0`. [Details](https://temps.sh/docs/data-ownership-and-privacy#anonymous-telemetry)
-
-## Community & contributing
-
-Questions and ideas in [Discussions](https://github.com/gotempsh/temps/discussions), bugs in [Issues](https://github.com/gotempsh/temps/issues). Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
-
-## License
-
-Dual-licensed under [MIT](LICENSE-MIT) or [Apache 2.0](LICENSE). Forks and derivative works are welcome, including rebranded and commercial distributions, as long as they keep the copyright, license and attribution notices the chosen license requires. See [NOTICE](NOTICE).
+- **Single Binary, Zero External Control-Plane DB** — Runs on an embedded Turso database (`<data_dir>/data/webcasa.db`) with WAL persistence, designed to fit comfortably on a 1–2 vCPU / 2–4 GB VPS.
+- **Pingora Reverse Proxy & Automatic HTTPS** — High-performance Rust edge proxy with zero-downtime route reloads, custom & wildcard domains, and automated Let's Encrypt TLS.
+- **Git, Dockerfile & Docker Compose Deployments** — Deploy apps locally or across remote hosts, with preview environments, scoped `/run/secrets`, and one-click managed databases (PostgreSQL, Redis, MongoDB, MariaDB).
+- **Agentless SSH Multi-Host Deployments** — Connect any Linux Docker host over standard SSH (zero remote agent installed):
+  - Two-stage TOFU host-key pinning, SSRF protection, and AES-256-GCM encrypted credentials;
+  - First-class single-container and pure-`image:` Docker Compose stack deployments with per-service `/run/secrets` isolation and control-plane instance namespacing;
+  - Live in-browser **WebSocket PTY container terminal** (`russh` + `docker exec`) with concurrency & idle limits;
+  - Independent 60s batched SSH container health monitor with **automatic dynamic port drift self-healing** into Pingora.
+- **Built-in MCP AI Ops Server (`/mcp`)** — Connect Claude Code, Codex, Cursor, or any MCP client directly to your control plane:
+  - **8 native tools**: `webcasa_ssh_list_servers`, `webcasa_ssh_inspect_server`, `webcasa_ssh_request_action`, `webcasa_memory_record`, `webcasa_memory_search`, `webcasa_project_diagnose`, `webcasa_verify_production`, and `webcasa_deploy_plan`;
+  - Embedded Turso `F32_BLOB(384)` vector ops memory for semantic incident recall;
+  - Strict project-scoped RBAC, automatic secret redaction, and **human-in-the-loop independent approval** for high-risk SSH actions (MCP API keys cannot self-approve).
 
 ---
 
-<div align="center">
+## Quick Start
 
-[temps.sh](https://temps.sh/?utm_source=github&utm_medium=repo&utm_content=footer_en) | [Documentation](https://temps.sh/docs?utm_source=github&utm_medium=repo&utm_content=footer_en) | [GitHub](https://github.com/gotempsh/temps)
+### 1. One-Click Linux Install (`Ubuntu 24.04+` / `Debian 13+`, `x86_64` & `aarch64`)
 
-English | [简体中文](README.zh-CN.md) | [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [日本語](README.ja.md) | [Português](README.pt-BR.md) | [Türkçe](README.tr.md)
+The installer downloads the release tarball, enforces fail-closed **SHA-256 verification** before extraction, installs `/usr/local/bin/webcasa`, bootstraps the first admin on a fresh data directory, starts `webcasa.service`, and waits for `/readyz` before succeeding.
 
-</div>
+- **Default `full` profile** requires a running local Docker daemon (supports local single-container + local Docker Compose + agentless SSH hosts).
+- **Docker-free `control-plane` profile** requires no local Docker (manages remote Docker hosts over agentless SSH).
+
+```bash
+# Full profile (requires local Docker running)
+curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
+  | sudo WEBCASA_VERSION=v2.0.0-alpha.1 bash
+
+# Or Docker-free control-plane profile (agentless SSH management only)
+curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
+  | sudo WEBCASA_PROFILE=control-plane WEBCASA_VERSION=v2.0.0-alpha.1 bash
+```
+
+Optional environment variables:
+
+- `WEBCASA_DATA_DIR` — Data directory (default: `/var/lib/webcasa`)
+- `WEBCASA_PROFILE` — `full` (default) or `control-plane` (preserved automatically across upgrades)
+- `WEBCASA_CONSOLE_ADDRESS` — Console listen address (default: `127.0.0.1:3000`, preserved across upgrades)
+- `TEMPS_ADMIN_EMAIL` & `TEMPS_ADMIN_PASSWORD_FILE` — Optional first-boot admin credentials (otherwise the installer generates a strong one-time password on fresh install and prints it once)
+- `WEBCASA_SHA256` — Pin an explicit SHA-256 digest instead of fetching `<asset>.sha256`
+
+By default the admin console binds to **`127.0.0.1:3000`** so credentials are never sent over plaintext public HTTP. Open it locally over an SSH tunnel (or front it with HTTPS):
+
+```bash
+ssh -L 3000:127.0.0.1:3000 root@<your-server-ip>
+# Then open http://127.0.0.1:3000
+```
+
+### 2. Multi-Arch Docker Image (`linux/amd64` & `linux/arm64`)
+
+On a fresh empty volume, supply one-shot first-boot admin credentials (`TEMPS_ADMIN_EMAIL` and a read-only `TEMPS_ADMIN_PASSWORD_FILE` containing 8–128 chars with upper, lower, digit, and symbol). Remove the password file after first boot succeeds.
+
+**Control-plane mode** (non-root UID 1000, zero Docker socket mount — supports remote agentless SSH single-container & Docker Compose deployments out of the box):
+
+```bash
+# Prepare a one-shot first-boot admin password file (change after signing in)
+install -m 0444 /dev/null /tmp/webcasa-admin-password
+printf '%s\n' 'ChangeMe!2026Strong' > /tmp/webcasa-admin-password
+
+docker run -d --name webcasa --restart unless-stopped \
+  -p 127.0.0.1:3000:3000 -p 8080:8080 \
+  -v webcasa_data:/app/data \
+  -v /tmp/webcasa-admin-password:/run/secrets/admin-password:ro \
+  -e TEMPS_ADMIN_EMAIL=admin@example.com \
+  -e TEMPS_ADMIN_PASSWORD_FILE=/run/secrets/admin-password \
+  ghcr.io/web-casa/webcasa:v2.0.0-alpha.1
+```
+
+**Full mode** (with local Docker socket for single-container local workloads; note that the slim release image does not bundle the `docker`/`docker compose` CLI, so use the Linux binary install for local host Compose or use agentless SSH Compose):
+
+```bash
+docker run -d --name webcasa --restart unless-stopped \
+  -p 127.0.0.1:3000:3000 -p 8080:8080 \
+  -v webcasa_data:/app/data \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  --group-add "$(stat -c '%g' /var/run/docker.sock)" \
+  -v /tmp/webcasa-admin-password:/run/secrets/admin-password:ro \
+  -e TEMPS_ADMIN_EMAIL=admin@example.com \
+  -e TEMPS_ADMIN_PASSWORD_FILE=/run/secrets/admin-password \
+  ghcr.io/web-casa/webcasa:v2.0.0-alpha.1 \
+  serve --profile full --console-address 0.0.0.0:3000 --address 0.0.0.0:8080 --data-dir /app/data
+```
+
+> To serve HTTPS directly from Pingora inside Docker, also pass `--tls-address 0.0.0.0:8443` and publish `-p 8443:8443`.
+
+---
+
+## Architecture
+
+| Layer | Technology |
+| :--- | :--- |
+| Control Plane & API | Rust (`axum`, `tokio`, `utoipa`) + embedded React console (`web/`) |
+| Control-Plane Storage | Embedded **Turso** (`sea-orm` 2.x native Turso driver) + `F32_BLOB(384)` vectors |
+| Edge Reverse Proxy | **Pingora** (HTTP/HTTPS, SNI/ACME, dynamic route table reloads) |
+| Remote Execution | Pure-Rust **`russh`** (`crates/webcasa-ssh`) — zero remote agent |
+| AI Operations | Built-in **MCP** server (`crates/webcasa-mcp`) with project RBAC & approval workflow |
+
+---
+
+## Building from Source
+
+Requires Rust `1.100.1` (see `rust-toolchain.toml`), Bun `1.4.5`, and native build tools (`clang`, `cmake`, `libclang-dev`, `libssl-dev`, `protobuf-compiler`, `zlib1g-dev`):
+
+```bash
+# 1. Build embedded React console
+cd web && bun install --frozen-lockfile && RSBUILD_OUTPUT_PATH=../crates/temps-cli/dist bun run build && cd ..
+
+# 2. Build stripped webcasa binary
+SKIP_WEB_BUILD=1 cargo build --release --bin webcasa --package temps-cli
+
+# 3. Verify
+./target/release/webcasa --version
+```
+
+---
+
+## License & Attribution
+
+Dual-licensed under **[MIT](LICENSE-MIT)** or **[Apache 2.0](LICENSE)**.
+
+Web.Casa 2.0 builds on the open-source foundation of Temps and preserves all upstream copyright, license, and attribution notices. See [NOTICE](NOTICE) for details.
