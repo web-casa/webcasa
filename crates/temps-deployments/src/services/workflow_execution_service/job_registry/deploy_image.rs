@@ -254,6 +254,18 @@ impl FromJobRecord for DeployImageJob {
         // Inject image builder for transferring images to remote nodes
         builder = builder.image_builder(service.image_builder.clone());
 
+        // Inject agentless SSH target & service when configured on environment or project
+        if let Some(ssh_service) = service.ssh_service.get() {
+            builder = builder.ssh_service(ssh_service.clone());
+        }
+        if let Some(ssh_server_id) =
+            temps_entities::deployment_config::DeploymentConfig::resolve_target_ssh_server_id(
+                env_cfg, proj_cfg,
+            )
+        {
+            builder = builder.target_ssh_server_id(ssh_server_id);
+        }
+
         // Set target nodes if configured
         if let Some(nodes) = target_nodes {
             builder = builder.target_nodes(nodes);

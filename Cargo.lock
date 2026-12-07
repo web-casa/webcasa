@@ -10407,6 +10407,7 @@ dependencies = [
  "urlencoding",
  "utoipa",
  "uuid",
+ "webcasa-ssh",
  "yaml_serde",
  "zip",
 ]
@@ -13289,7 +13290,10 @@ version = "0.1.0-beta.67"
 dependencies = [
  "async-trait",
  "axum",
+ "bytes",
  "chrono",
+ "flate2",
+ "futures",
  "hex",
  "russh",
  "sea-orm",
@@ -13302,6 +13306,7 @@ dependencies = [
  "temps-authz",
  "temps-core",
  "temps-database",
+ "temps-deployer",
  "temps-entities",
  "temps-migrations",
  "temps-network",

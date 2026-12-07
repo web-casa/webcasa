@@ -18,20 +18,34 @@ fn unreachable_container_skip(
     container: &deployment_containers::Model,
     error: &DeploymentError,
 ) -> Option<String> {
-    (container.status.as_deref() == Some(CONTAINER_STATUS_REMOVED)).then(|| {
-        format!(
+    if container.status.as_deref() == Some(CONTAINER_STATUS_REMOVED) {
+        return Some(format!(
             "Skipping container already recorded as removed; its runtime cannot be checked: {error}"
-        )
-    })
+        ));
+    }
+    if let Some(ssh_id) = container.ssh_server_id {
+        if matches!(error, DeploymentError::NotFound(_)) {
+            return Some(format!(
+                "Skipping container '{}' on removed SSH server {ssh_id}: {error}",
+                container.container_name
+            ));
+        }
+    }
+    None
 }
 
 /// The reason a deletion stops on a container whose runtime cannot be
-/// resolved, with the remedy for the one case operators cannot infer: a row
-/// with no node on a process that has no Docker daemon.
+/// resolved, with an actionable remedy for operators.
 fn unreachable_container_reason(
     container: &deployment_containers::Model,
     error: &DeploymentError,
 ) -> String {
+    if let Some(ssh_id) = container.ssh_server_id {
+        return format!(
+            "{error}. Container '{}' (id {}) runs on agentless SSH server {ssh_id}; verify SSH connectivity or remove it on that host with `docker rm -f {}`",
+            container.container_name, container.container_id, container.container_id
+        );
+    }
     if container.node_id.is_none() && matches!(error, DeploymentError::DockerUnavailable(_)) {
         format!(
             "{error}. Container '{}' (status {}) records no node, so it is either a local \
@@ -388,7 +402,10 @@ impl DeploymentService {
             }
 
             // Resolve where the container lives before touching its row.
-            let deployer = match self.deployer_for_node(node_id).await {
+            let deployer = match self
+                .deployer_for_target(node_id, original.ssh_server_id)
+                .await
+            {
                 Ok(deployer) => deployer,
                 Err(error) => {
                     if let Some(skip) = unreachable_container_skip(&original, &error) {

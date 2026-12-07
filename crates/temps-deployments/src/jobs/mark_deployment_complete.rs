@@ -146,6 +146,7 @@ pub struct MarkDeploymentCompleteJob {
     /// binary without the ingress plugin.
     environment_addresses: Option<Arc<temps_core::environment_address::EnvironmentAddressSlot>>,
     workflow_control: Option<Arc<dyn temps_core::WorkflowControl>>,
+    ssh_service: Option<Arc<webcasa_ssh::SshServerService>>,
 }
 
 /// Longest the D5 reachability check may hold a finished deploy.
@@ -182,7 +183,13 @@ impl MarkDeploymentCompleteJob {
             workload_plane: None,
             environment_addresses: None,
             workflow_control: None,
+            ssh_service: None,
         }
+    }
+
+    pub fn with_ssh_service(mut self, service: Arc<webcasa_ssh::SshServerService>) -> Self {
+        self.ssh_service = Some(service);
+        self
     }
 
     pub fn with_environment_addresses(
@@ -670,12 +677,20 @@ impl MarkDeploymentCompleteJob {
                     .as_ref()
                     .and_then(|ports| ports.get(index).map(|&p| p as i32));
 
-                // Get node_id for this replica (from multi-node scheduler, if set)
+                // Get node_id / ssh_server_id for this replica
                 let node_ids = context
                     .get_output::<Vec<Option<i32>>>("deploy_container", "node_ids")
                     .ok()
                     .flatten();
                 let node_id = node_ids
+                    .as_ref()
+                    .and_then(|ids| ids.get(index).cloned())
+                    .flatten();
+                let ssh_server_ids = context
+                    .get_output::<Vec<Option<i32>>>("deploy_container", "ssh_server_ids")
+                    .ok()
+                    .flatten();
+                let ssh_server_id = ssh_server_ids
                     .as_ref()
                     .and_then(|ids| ids.get(index).cloned())
                     .flatten();
@@ -720,6 +735,7 @@ impl MarkDeploymentCompleteJob {
                     ready_at: Set(Some(now)),
                     deleted_at: Set(None),
                     node_id: Set(node_id),
+                    ssh_server_id: Set(ssh_server_id),
                     ..Default::default()
                 };
 
@@ -2307,10 +2323,26 @@ WHERE id = $2
         .await
         .map_err(|e| e.to_string())?;
 
-        // Determine which deployer to use based on node_id
-        let deployer: Option<Arc<dyn temps_deployer::ContainerDeployer>> = if let Some(node_id) =
-            container.node_id
-        {
+        // Determine which deployer to use based on ssh_server_id / node_id.
+        // Never fall back to the local daemon for remote worker or SSH containers.
+        let deployer: Option<Arc<dyn temps_deployer::ContainerDeployer>> =
+            if let Some(ssh_server_id) = container.ssh_server_id {
+                match self.ssh_service.as_ref() {
+                    Some(ssh_service) => {
+                        Some(Arc::new(ssh_service.deployer_for_server(ssh_server_id)))
+                    }
+                    None => {
+                        warn!(
+                            container_id = %container_id,
+                            ssh_server_id,
+                            "SSH server service unavailable to tear down superseded container; will retry on next sweep"
+                        );
+                        return Err(format!(
+                            "SSH server service unavailable to remove container {container_id} on SSH server {ssh_server_id}"
+                        ));
+                    }
+                }
+            } else if let Some(node_id) = container.node_id {
             match self.get_remote_deployer(node_id).await {
                 Ok(remote) => Some(remote),
                 // The plane retires its replica without this deployer; only
@@ -2943,6 +2975,7 @@ pub struct MarkDeploymentCompleteJobBuilder {
     workload_plane: Option<Arc<temps_workload_plane::WorkloadPlane>>,
     environment_addresses: Option<Arc<temps_core::environment_address::EnvironmentAddressSlot>>,
     workflow_control: Option<Arc<dyn temps_core::WorkflowControl>>,
+    ssh_service: Option<Arc<webcasa_ssh::SshServerService>>,
 }
 
 impl MarkDeploymentCompleteJobBuilder {
@@ -2960,7 +2993,13 @@ impl MarkDeploymentCompleteJobBuilder {
             workload_plane: None,
             environment_addresses: None,
             workflow_control: None,
+            ssh_service: None,
         }
+    }
+
+    pub fn ssh_service(mut self, service: Option<Arc<webcasa_ssh::SshServerService>>) -> Self {
+        self.ssh_service = service;
+        self
     }
 
     /// The workload plane, when this process runs one (see
@@ -3082,6 +3121,9 @@ impl MarkDeploymentCompleteJobBuilder {
         }
         if let Some(slot) = self.environment_addresses {
             job = job.with_environment_addresses(slot);
+        }
+        if let Some(ssh_service) = self.ssh_service {
+            job = job.with_ssh_service(ssh_service);
         }
 
         Ok(job)

@@ -388,6 +388,9 @@ impl DeploymentService {
         if let Some(scheduler) = self.node_scheduler.get() {
             builder = builder.node_scheduler(scheduler.clone());
         }
+        if let Some(ssh_service) = self.ssh_service.get() {
+            builder = builder.ssh_service(ssh_service.clone());
+        }
         builder = builder
             .encryption_service(self.encryption_service.clone())
             .config_service(self.config_service.clone())
@@ -404,6 +407,14 @@ impl DeploymentService {
                     }),
             ),
         );
+        if let Some(ssh_server_id) =
+            temps_entities::deployment_config::DeploymentConfig::resolve_target_ssh_server_id(
+                environment_config,
+                project_config,
+            )
+        {
+            builder = builder.target_ssh_server_id(ssh_server_id);
+        }
         if let Some(target_nodes) = environment_config
             .and_then(|config| config.configured_target_nodes().map(<[i32]>::to_vec))
             .or_else(|| {
@@ -591,6 +602,7 @@ impl DeploymentService {
             .config_service(self.config_service.clone())
             .encryption_service(self.encryption_service.clone())
             .workload_plane(self.workload_plane.get().cloned())
+            .ssh_service(self.ssh_service.get().cloned())
             .build()
             .map_err(|error| {
                 DeploymentError::Other(format!("Failed to create static completion job: {error}"))

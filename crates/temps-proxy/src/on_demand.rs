@@ -242,13 +242,15 @@ impl OnDemandManager {
             .filter(|activator| activator.is_registered(Self::activation_key(environment_id)))
     }
 
-    /// Whether a container with the given `node_id` lives on this proxy's node
-    /// and can therefore be started/stopped via the local Docker daemon.
+    /// Whether a container lives on this proxy's node and can therefore be
+    /// started/stopped via the local Docker daemon.
     ///
-    /// A `NULL` `node_id` is always local: the deploy pipeline only stamps a
-    /// `node_id` when scheduling onto a remote worker, so control-plane-local
-    /// containers carry no node. Otherwise it must match [`Self::local_node_id`].
-    fn is_local_container(&self, node_id: Option<i32>) -> bool {
+    /// Containers deployed to an agentless SSH server (`ssh_server_id.is_some()`)
+    /// are never local even though their `node_id` is `NULL`.
+    fn is_local_container(&self, node_id: Option<i32>, ssh_server_id: Option<i32>) -> bool {
+        if ssh_server_id.is_some() {
+            return false;
+        }
         match node_id {
             None => true,
             Some(id) => self.local_node_id == Some(id),
@@ -585,7 +587,7 @@ impl OnDemandManager {
         // the wake path's local/remote partition.)
         let remote_count = all_containers
             .iter()
-            .filter(|c| !self.is_local_container(c.node_id))
+            .filter(|c| !self.is_local_container(c.node_id, c.ssh_server_id))
             .count();
         if remote_count > 0 {
             warn!(
@@ -598,7 +600,7 @@ impl OnDemandManager {
         }
         let containers: Vec<_> = all_containers
             .into_iter()
-            .filter(|c| self.is_local_container(c.node_id))
+            .filter(|c| self.is_local_container(c.node_id, c.ssh_server_id))
             .collect();
 
         // Stop all local containers in parallel, tracking failures
@@ -878,7 +880,7 @@ impl OnDemandManager {
         // claiming a successful wake.
         let (containers, remote_containers): (Vec<_>, Vec<_>) = all_containers
             .into_iter()
-            .partition(|c| self.is_local_container(c.node_id));
+            .partition(|c| self.is_local_container(c.node_id, c.ssh_server_id));
 
         if !remote_containers.is_empty() {
             warn!(
@@ -1905,6 +1907,7 @@ mod tests {
                 ready_at: None,
                 deleted_at: None,
                 node_id: None,
+                ssh_server_id: None,
                 exit_code: None,
                 exit_reason: None,
                 oom_killed: None,
@@ -1993,6 +1996,7 @@ mod tests {
                 ready_at: None,
                 deleted_at: None,
                 node_id: None,
+                ssh_server_id: None,
                 exit_code: None,
                 exit_reason: None,
                 oom_killed: None,
@@ -2172,6 +2176,7 @@ mod tests {
                 ready_at: None,
                 deleted_at: None,
                 node_id: None,
+                ssh_server_id: None,
                 exit_code: None,
                 exit_reason: None,
                 oom_killed: None,
@@ -2337,6 +2342,7 @@ mod tests {
                     ready_at: None,
                     deleted_at: None,
                     node_id: None,
+                    ssh_server_id: None,
                     exit_code: None,
                     exit_reason: None,
                     oom_killed: None,
@@ -2364,6 +2370,7 @@ mod tests {
                     ready_at: None,
                     deleted_at: None,
                     node_id: Some(2),
+                    ssh_server_id: None,
                     exit_code: None,
                     exit_reason: None,
                     oom_killed: None,
@@ -2391,6 +2398,7 @@ mod tests {
                     ready_at: None,
                     deleted_at: None,
                     node_id: Some(3),
+                    ssh_server_id: None,
                     exit_code: None,
                     exit_reason: None,
                     oom_killed: None,
@@ -2732,6 +2740,7 @@ mod tests {
             status: Some("stopped".to_string()),
             service_name: None,
             node_id: None,
+            ssh_server_id: None,
             exit_code: None,
             exit_reason: None,
             oom_killed: None,
@@ -2847,6 +2856,7 @@ mod tests {
             status: Some("running".to_string()),
             service_name: None,
             node_id: None,
+            ssh_server_id: None,
             exit_code: None,
             exit_reason: None,
             oom_killed: None,
@@ -2874,6 +2884,7 @@ mod tests {
             status: Some("running".to_string()),
             service_name: None,
             node_id: None,
+            ssh_server_id: None,
             exit_code: None,
             exit_reason: None,
             oom_killed: None,
@@ -2978,6 +2989,7 @@ mod tests {
             status: Some("running".to_string()),
             service_name: None,
             node_id: None,
+            ssh_server_id: None,
             exit_code: None,
             exit_reason: None,
             oom_killed: None,
@@ -3099,6 +3111,7 @@ mod tests {
             ready_at: None,
             deleted_at: None,
             node_id,
+            ssh_server_id: None,
             exit_code: None,
             exit_reason: None,
             oom_killed: None,
@@ -4490,10 +4503,17 @@ mod tests {
         // Control-plane manager (no self node id): only NULL-node containers
         // are local.
         let cp = OnDemandManager::new_test(Arc::new(db), Arc::clone(&lifecycle) as _);
-        assert!(cp.is_local_container(None), "NULL node is always local");
         assert!(
-            !cp.is_local_container(Some(2)),
+            cp.is_local_container(None, None),
+            "NULL node and NULL ssh_server is always local"
+        );
+        assert!(
+            !cp.is_local_container(Some(2), None),
             "a remote-node container is not local on a control plane with no self node"
+        );
+        assert!(
+            !cp.is_local_container(None, Some(3)),
+            "an SSH-hosted container is never local"
         );
 
         // Manager bound to node 7: NULL is local, node 7 is local, node 8 is not.
@@ -4504,11 +4524,21 @@ mod tests {
             Arc::new(NoopQueue),
             Some(7),
         );
-        assert!(node7.is_local_container(None), "NULL node is always local");
-        assert!(node7.is_local_container(Some(7)), "own node id is local");
         assert!(
-            !node7.is_local_container(Some(8)),
+            node7.is_local_container(None, None),
+            "NULL node and NULL ssh_server is always local"
+        );
+        assert!(
+            node7.is_local_container(Some(7), None),
+            "own node id is local"
+        );
+        assert!(
+            !node7.is_local_container(Some(8), None),
             "a different node id is not local"
+        );
+        assert!(
+            !node7.is_local_container(Some(7), Some(3)),
+            "SSH-hosted container is never local even when node_id matches"
         );
     }
 

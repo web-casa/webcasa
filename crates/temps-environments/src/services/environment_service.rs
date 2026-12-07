@@ -47,6 +47,70 @@ fn normalize_target_nodes(target_nodes: Vec<i32>) -> Option<Vec<i32>> {
     (!target_nodes.is_empty()).then_some(target_nodes)
 }
 
+/// Normalize mutually exclusive placement targets (`target_ssh_server_id` vs
+/// `target_nodes`/`target_labels`) on a single scope.
+///
+/// - Rejects requests that simultaneously specify a non-empty SSH server ID and
+///   non-empty cluster `target_nodes` or `target_labels`.
+/// - When switching to an SSH server target, clears cluster `target_nodes` and
+///   `target_labels` on the same scope so no ambiguous placement remains.
+/// - When switching to cluster `target_nodes` or `target_labels`, clears
+///   `target_ssh_server_id` on the same scope.
+fn apply_placement_target_update(
+    deployment_config: &mut temps_entities::deployment_config::DeploymentConfig,
+    target_nodes: Option<Vec<i32>>,
+    target_labels: Option<serde_json::Value>,
+    target_ssh_server_id: Option<Option<i32>>,
+) -> Result<Option<i32>, EnvironmentError> {
+    let normalized_nodes = target_nodes.map(normalize_target_nodes);
+    let normalized_labels = target_labels.map(normalize_target_labels);
+
+    let incoming_has_nodes = normalized_nodes.as_ref().is_some_and(Option::is_some);
+    let incoming_has_labels = normalized_labels.as_ref().is_some_and(Option::is_some);
+    let incoming_ssh_id = match target_ssh_server_id {
+        Some(Some(id)) if id <= 0 => {
+            return Err(EnvironmentError::InvalidInput(format!(
+                "target_ssh_server_id must be a positive integer (got {id})"
+            )));
+        }
+        Some(Some(id)) => Some(id),
+        _ => None,
+    };
+
+    if incoming_ssh_id.is_some() && (incoming_has_nodes || incoming_has_labels) {
+        return Err(EnvironmentError::InvalidInput(
+            "Cannot set target_ssh_server_id together with target_nodes or target_labels on the same environment".to_string(),
+        ));
+    }
+
+    if let Some(nodes) = normalized_nodes {
+        deployment_config.target_nodes = nodes;
+        if deployment_config.target_nodes.is_some() {
+            deployment_config.target_ssh_server_id = None;
+        }
+    }
+    if let Some(labels) = normalized_labels {
+        deployment_config.target_labels = labels;
+        if deployment_config.target_labels.is_some() {
+            deployment_config.target_ssh_server_id = None;
+        }
+    }
+    if let Some(ssh_opt) = target_ssh_server_id {
+        match ssh_opt {
+            Some(id) => {
+                deployment_config.target_ssh_server_id = Some(id);
+                deployment_config.target_nodes = None;
+                deployment_config.target_labels = None;
+            }
+            None => {
+                deployment_config.target_ssh_server_id = None;
+            }
+        }
+    }
+
+    Ok(incoming_ssh_id)
+}
+
 /// An empty target-label object means "remove this environment override" so
 /// the environment inherits any project-level placement constraint.
 fn normalize_target_labels(target_labels: serde_json::Value) -> Option<serde_json::Value> {
@@ -994,6 +1058,35 @@ impl EnvironmentService {
         })
     }
 
+    /// Verify that `ssh_server_id` exists in `ssh_servers` and has a pinned,
+    /// non-mismatched host key before persisting it on an environment.
+    async fn ensure_target_ssh_server_deployable<C: ConnectionTrait>(
+        conn: &C,
+        environment_id: i32,
+        ssh_server_id: i32,
+    ) -> Result<(), EnvironmentError> {
+        let server = temps_entities::ssh_servers::Entity::find_by_id(ssh_server_id)
+            .one(conn)
+            .await
+            .map_err(|e| EnvironmentError::DatabaseError {
+                reason: format!(
+                    "Failed to look up SSH server {ssh_server_id} for environment {environment_id}: {e}"
+                ),
+            })?
+            .ok_or_else(|| {
+                EnvironmentError::InvalidInput(format!(
+                    "Environment {environment_id}: target_ssh_server_id {ssh_server_id} does not exist"
+                ))
+            })?;
+        if !server.is_host_key_deployable() {
+            return Err(EnvironmentError::InvalidInput(format!(
+                "Environment {environment_id}: SSH server '{}' (id={ssh_server_id}) is not ready for deployment (host key must be verified and not in host_key_mismatch state; current status: '{}')",
+                server.name, server.status
+            )));
+        }
+        Ok(())
+    }
+
     /// Update an environment's settings.
     ///
     /// `ceiling_enforcement` reflects the caller's `SettingsWrite` permission:
@@ -1199,12 +1292,16 @@ impl EnvironmentService {
         if let Some(policy) = settings.load_balancing {
             deployment_config.load_balancing = policy;
         }
-        if let Some(target_nodes) = settings.target_nodes {
-            Self::ensure_target_nodes_exist(&txn, env_id, &target_nodes).await?;
-            deployment_config.target_nodes = normalize_target_nodes(target_nodes);
+        if let Some(ref target_nodes) = settings.target_nodes {
+            Self::ensure_target_nodes_exist(&txn, env_id, target_nodes).await?;
         }
-        if let Some(target_labels) = settings.target_labels {
-            deployment_config.target_labels = normalize_target_labels(target_labels);
+        if let Some(ssh_server_id) = apply_placement_target_update(
+            &mut deployment_config,
+            settings.target_nodes,
+            settings.target_labels,
+            settings.target_ssh_server_id,
+        )? {
+            Self::ensure_target_ssh_server_deployable(&txn, env_id, ssh_server_id).await?;
         }
         if let Some(anti_affinity) = settings.anti_affinity {
             deployment_config.anti_affinity = anti_affinity;
@@ -1220,6 +1317,23 @@ impl EnvironmentService {
         }
         if let Some(on_demand) = settings.on_demand {
             deployment_config.on_demand = on_demand;
+        }
+        if deployment_config.on_demand {
+            let parent_project_config = projects::Entity::find_by_id(project_id_param)
+                .one(&txn)
+                .await?
+                .and_then(|p| p.deployment_config);
+            if temps_entities::deployment_config::DeploymentConfig::resolve_target_ssh_server_id(
+                Some(&deployment_config),
+                parent_project_config.as_ref(),
+            )
+            .is_some()
+            {
+                return Err(EnvironmentError::InvalidInput(
+                    "On-demand scale-to-zero is not supported for agentless SSH deployment targets yet"
+                        .to_string(),
+                ));
+            }
         }
         if let Some(idle_timeout_seconds) = settings.idle_timeout_seconds {
             deployment_config.idle_timeout_seconds = idle_timeout_seconds;
@@ -2203,6 +2317,40 @@ mod tests {
     }
 
     #[test]
+    fn placement_normalization_enforces_ssh_and_node_mutual_exclusion() {
+        let mut cfg = temps_entities::deployment_config::DeploymentConfig {
+            target_nodes: Some(vec![1, 2]),
+            ..Default::default()
+        };
+
+        // Simultaneously setting SSH and nodes is rejected.
+        let conflict = apply_placement_target_update(
+            &mut cfg,
+            Some(vec![1]),
+            None,
+            Some(Some(7)),
+        );
+        assert!(conflict.is_err());
+
+        // Switching to SSH clears target_nodes and target_labels.
+        let picked = apply_placement_target_update(&mut cfg, None, None, Some(Some(7))).unwrap();
+        assert_eq!(picked, Some(7));
+        assert_eq!(cfg.target_ssh_server_id, Some(7));
+        assert_eq!(cfg.target_nodes, None);
+
+        // Explicit null clears environment SSH override back to inherit.
+        let cleared = apply_placement_target_update(&mut cfg, None, None, Some(None)).unwrap();
+        assert_eq!(cleared, None);
+        assert_eq!(cfg.target_ssh_server_id, None);
+
+        // Re-set SSH then switch to target_nodes -> clears SSH.
+        apply_placement_target_update(&mut cfg, None, None, Some(Some(9))).unwrap();
+        apply_placement_target_update(&mut cfg, Some(vec![3]), None, None).unwrap();
+        assert_eq!(cfg.target_ssh_server_id, None);
+        assert_eq!(cfg.target_nodes, Some(vec![3]));
+    }
+
+    #[test]
     fn empty_target_labels_clear_environment_placement_override() {
         assert_eq!(normalize_target_labels(serde_json::json!({})), None);
         assert_eq!(
@@ -2566,6 +2714,7 @@ mod tests {
                     session_recording_enabled: None,
                     security: None,
                     target_nodes: None,
+                    target_ssh_server_id: None,
                     target_labels: None,
                     anti_affinity: None,
                     cross_architecture_builds: None,
@@ -2742,6 +2891,7 @@ mod tests {
                     session_recording_enabled: None,
                     security: None,
                     target_nodes: None,
+                    target_ssh_server_id: None,
                     target_labels: None,
                     anti_affinity: None,
                     cross_architecture_builds: None,
@@ -2805,6 +2955,7 @@ mod tests {
             session_recording_enabled: None,
             security: None,
             target_nodes: None,
+            target_ssh_server_id: None,
             target_labels: None,
             anti_affinity: None,
             cross_architecture_builds: None,
@@ -3911,6 +4062,7 @@ mod tests {
             session_recording_enabled: None,
             security: None,
             target_nodes: Some(target_nodes),
+            target_ssh_server_id: None,
             target_labels: None,
             anti_affinity: None,
             cross_architecture_builds: None,

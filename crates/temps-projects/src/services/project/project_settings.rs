@@ -1243,6 +1243,7 @@ impl ProjectService {
             || config.automatic_deploy.is_some()
             || config.health.is_some()
             || config.load_balancing.is_some()
+            || config.target_ssh_server_id.is_some()
         {
             self.guard_granted_project_write(
                 &project.slug,
@@ -1284,6 +1285,45 @@ impl ProjectService {
         }
         if let Some(security) = config.security {
             deployment_config.security = Some(security);
+        }
+        if let Some(ssh_opt) = config.target_ssh_server_id {
+            match ssh_opt {
+                Some(server_id) => {
+                    if server_id <= 0 {
+                        return Err(ProjectError::InvalidInput(format!(
+                            "target_ssh_server_id must be a positive integer (got {server_id})"
+                        )));
+                    }
+                    let server = temps_entities::ssh_servers::Entity::find_by_id(server_id)
+                        .one(&txn)
+                        .await?
+                        .ok_or_else(|| {
+                            ProjectError::InvalidInput(format!(
+                                "Project {project_id}: target_ssh_server_id {server_id} does not exist"
+                            ))
+                        })?;
+                    if !server.is_host_key_deployable() {
+                        return Err(ProjectError::InvalidInput(format!(
+                            "Project {project_id}: SSH server '{}' (id={server_id}) is not ready for deployment (host key must be verified and not in host_key_mismatch state; current status: '{}')",
+                            server.name, server.status
+                        )));
+                    }
+                    deployment_config.target_ssh_server_id = Some(server_id);
+                    deployment_config.target_nodes = None;
+                    deployment_config.target_labels = None;
+                }
+                None => {
+                    deployment_config.target_ssh_server_id = None;
+                }
+            }
+        }
+        if deployment_config.on_demand
+            && deployment_config.configured_target_ssh_server_id().is_some()
+        {
+            return Err(ProjectError::InvalidInput(
+                "On-demand scale-to-zero is not supported for agentless SSH deployment targets yet"
+                    .to_string(),
+            ));
         }
         // Absent leaves it unset (disabled, and inheritable); an explicit value
         // — including `false` — pins it for every environment that doesn't

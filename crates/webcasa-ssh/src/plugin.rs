@@ -56,6 +56,12 @@ impl TempsPlugin for WebcasaSshPlugin {
         let service = context.require_service::<SshServerService>();
         let audit_service = context.require_service::<dyn AuditLogger>();
 
+        if let Some(refresher) =
+            context.get_service::<dyn temps_core::route_table::RouteTableRefresher>()
+        {
+            service.set_route_refresher(refresher);
+        }
+
         // Recover any abandoned `'approved'` actions from a prior restart without replaying,
         // then periodically expire stale pending approvals and scrub their encrypted payloads.
         let sweeper = service.clone();

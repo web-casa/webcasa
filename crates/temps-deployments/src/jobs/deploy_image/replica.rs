@@ -78,6 +78,11 @@ fn replica_node_identity(assignment: &NodeAssignment) -> (String, String) {
         NodeAssignment::Remote {
             node_name, node_id, ..
         } => (node_name.clone(), node_id.to_string()),
+        NodeAssignment::SshServer {
+            server_name,
+            ssh_server_id,
+            ..
+        } => (server_name.clone(), format!("ssh-{ssh_server_id}")),
         NodeAssignment::Local => ("control-plane".to_string(), "0".to_string()),
     }
 }
@@ -126,12 +131,12 @@ fn replica_url(
     path: Option<&str>,
 ) -> String {
     if let Some(private_addr) = assignment.private_address() {
-        format!(
-            "http://{}:{}{}",
-            private_addr,
-            host_port,
-            path.unwrap_or("")
-        )
+        let host = if private_addr.contains(':') && !private_addr.starts_with('[') {
+            format!("[{private_addr}]")
+        } else {
+            private_addr.to_string()
+        };
+        format!("http://{}:{}{}", host, host_port, path.unwrap_or(""))
     } else {
         temps_core::DeploymentMode::build_container_url(
             container_name,
@@ -449,10 +454,15 @@ impl DeployImageJob {
         )
         .await?;
 
-        let host_ip = assignment
-            .private_address()
-            .map(private_remote_bind_address)
-            .transpose()?;
+        // Remote Temps worker agents bind published ports to their private mesh
+        // IP. Agentless SSH servers leave host_ip unset so remote Docker binds
+        // 0.0.0.0:0:<container_port> (reachable by Pingora over the SSH host IP).
+        let host_ip = match assignment {
+            NodeAssignment::Remote {
+                private_address, ..
+            } => Some(private_remote_bind_address(private_address)?),
+            NodeAssignment::Local | NodeAssignment::SshServer { .. } => None,
+        };
         Ok(container_port
             .map(|container_port| PortMapping {
                 host_port,
@@ -514,7 +524,7 @@ impl DeployImageJob {
                     *replica_node_id,
                     &self.config.cross_node_service_blockers,
                 ),
-                NodeAssignment::Local => None,
+                NodeAssignment::Local | NodeAssignment::SshServer { .. } => None,
             };
             if let Some(error) = unreachable {
                 tracing::error!("{}", error);
@@ -660,6 +670,7 @@ impl DeployImageJob {
                 host_port: replica.result.host_port,
                 image_name: image_tag.to_string(),
                 node_id: replica.assignment.node_id(),
+                ssh_server_id: replica.assignment.ssh_server_id(),
             });
         }
 
@@ -739,13 +750,16 @@ impl DeployImageJob {
         &self,
         replica: &CreatedReplica<'_>,
     ) -> Result<(), WorkflowError> {
-        let Some(expected_host_ip) = replica
-            .assignment
-            .private_address()
-            .filter(|_| replica.container_port.is_some())
+        let NodeAssignment::Remote {
+            private_address: expected_host_ip,
+            ..
+        } = replica.assignment
         else {
             return Ok(());
         };
+        if replica.container_port.is_none() {
+            return Ok(());
+        }
         let private_host_ip = private_remote_bind_address(expected_host_ip)?;
         let binding_is_private = replica
             .deployer

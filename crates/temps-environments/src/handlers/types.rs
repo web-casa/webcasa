@@ -539,6 +539,19 @@ pub struct UpdateEnvironmentSettingsRequest {
     /// Send an empty list to clear the environment-level override.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub target_nodes: Option<Vec<i32>>,
+    /// Optional agentless SSH server ID to deploy to (overrides project-level
+    /// setting). Tri-state:
+    /// - absent → leave unchanged
+    /// - JSON `null` → clear environment override (inherit project setting)
+    /// - positive integer → bind to that verified SSH server (mutually exclusive
+    ///   with `target_nodes`, `target_labels`, and `on_demand`)
+    #[serde(
+        default,
+        deserialize_with = "temps_entities::deployment_config::deserialize_double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schema(value_type = Option<i32>)]
+    pub target_ssh_server_id: Option<Option<i32>>,
     /// Label selector for node-based scheduling (overrides project-level setting).
     /// Send an empty object to clear the environment-level override.
     /// Same key with array value -> OR, different keys -> AND.

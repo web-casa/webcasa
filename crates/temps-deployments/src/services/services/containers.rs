@@ -39,6 +39,7 @@ pub struct EnvironmentContainer {
 #[derive(Debug, Clone)]
 pub struct ContainerPresentationContext {
     pub node_names: HashMap<i32, String>,
+    pub ssh_server_names: HashMap<i32, String>,
     pub app_settings: temps_config::AppSettings,
     pub environment_subdomain: String,
     pub public_ports: Vec<temps_entities::preset::ComposePublicPort>,
@@ -51,6 +52,7 @@ impl DeploymentService {
         project_id: i32,
         environment_id: i32,
         node_ids: &[i32],
+        ssh_server_ids: &[i32],
     ) -> Result<ContainerPresentationContext, DeploymentError> {
         let project = projects::Entity::find_by_id(project_id)
             .one(self.db.as_ref())
@@ -85,6 +87,17 @@ impl DeploymentService {
                 .map(|node| (node.id, node.name))
                 .collect()
         };
+        let ssh_server_names = if ssh_server_ids.is_empty() {
+            HashMap::new()
+        } else {
+            temps_entities::ssh_servers::Entity::find()
+                .filter(temps_entities::ssh_servers::Column::Id.is_in(ssh_server_ids.iter().copied()))
+                .all(self.db.as_ref())
+                .await?
+                .into_iter()
+                .map(|server| (server.id, server.name))
+                .collect()
+        };
         let public_ports = match project.preset_config.as_ref() {
             Some(temps_entities::preset::PresetConfig::DockerCompose(config)) => {
                 config.public_ports.clone()
@@ -102,6 +115,7 @@ impl DeploymentService {
 
         Ok(ContainerPresentationContext {
             node_names,
+            ssh_server_names,
             app_settings,
             environment_subdomain: environment.subdomain,
             public_ports,
@@ -167,7 +181,7 @@ impl DeploymentService {
         })?;
 
         let container_id = container.container_id;
-        self.container_operations_for_node(container.node_id)
+        self.container_operations_for_target(container.node_id, container.ssh_server_id)
             .await?
             .stream_logs(&container_id, params)
             .await
@@ -228,36 +242,62 @@ impl DeploymentService {
                 ))
             })?;
 
-        self.container_operations_for_node(container.node_id)
+        self.container_operations_for_target(container.node_id, container.ssh_server_id)
             .await?
             .stream_logs(&container_id, params)
             .await
     }
 
     /// Return the right `ContainerDeployer` for a container based on where it
-    /// runs: `None` → the local CP dockerd; `Some(node_id)` → a fresh
-    /// `RemoteNodeDeployer` pointing at that worker's agent.
-    ///
-    /// We construct the remote deployer per call (cheap — it's just a
-    /// reqwest Client + URL + token) so we don't have to keep a long-lived
-    /// per-node cache that would have to invalidate on token rotation or
-    /// node deletion.
-    pub(super) async fn deployer_for_node(
+    /// runs: `(None, Some(ssh_id))` → `SshContainerDeployer`; `(Some(node_id), None)` →
+    /// worker agent; `(None, None)` → local control-plane dockerd.
+    pub(super) async fn deployer_for_target(
         &self,
         node_id: Option<i32>,
+        ssh_server_id: Option<i32>,
     ) -> Result<Arc<dyn temps_deployer::ContainerDeployer>, DeploymentError> {
         Ok(self
-            .container_operations_for_node(node_id)
+            .container_operations_for_target(node_id, ssh_server_id)
             .await?
             .deployer())
     }
 
-    /// Resolve every operation for a container runtime once, based on the
-    /// persisted node placement. Callers do not need local/remote branches.
-    pub async fn container_operations_for_node(
+    /// Convenience wrapper for callers that only have a worker `node_id`.
+    pub(super) async fn deployer_for_node(
         &self,
         node_id: Option<i32>,
+    ) -> Result<Arc<dyn temps_deployer::ContainerDeployer>, DeploymentError> {
+        self.deployer_for_target(node_id, None).await
+    }
+
+    /// Resolve every operation for a container runtime once, based on persisted
+    /// placement `(node_id, ssh_server_id)`. Never falls back to local Docker
+    /// when `ssh_server_id.is_some()`.
+    pub async fn container_operations_for_target(
+        &self,
+        node_id: Option<i32>,
+        ssh_server_id: Option<i32>,
     ) -> Result<Arc<dyn ContainerOperations>, DeploymentError> {
+        if let Some(ssh_id) = ssh_server_id {
+            let ssh_service = self.ssh_service.get().ok_or_else(|| {
+                DeploymentError::Other(format!(
+                    "SSH server service is not initialized; cannot operate container on SSH server {ssh_id}"
+                ))
+            })?;
+            let server = temps_entities::ssh_servers::Entity::find_by_id(ssh_id)
+                .one(self.db.as_ref())
+                .await?
+                .ok_or_else(|| {
+                    DeploymentError::NotFound(format!("SSH server {ssh_id} not found"))
+                })?;
+            let deployer = Arc::new(ssh_service.deployer_for_server(ssh_id));
+            return Ok(Arc::new(SshContainerOperations::new(
+                ssh_id,
+                server.name,
+                deployer,
+            )));
+        }
+
         let Some(node_id) = node_id else {
             let docker = self.docker_handle.require()?;
             return Ok(Arc::new(
@@ -275,6 +315,14 @@ impl DeploymentService {
             .await?
             .ok_or_else(|| DeploymentError::NotFound(format!("Node {} not found", node_id)))?;
         self.remote_container_operations(node).await
+    }
+
+    /// Backwards-compatible wrapper for worker-only callers.
+    pub async fn container_operations_for_node(
+        &self,
+        node_id: Option<i32>,
+    ) -> Result<Arc<dyn ContainerOperations>, DeploymentError> {
+        self.container_operations_for_target(node_id, None).await
     }
 
     /// [`Self::container_operations_for_node`] for a worker whose row the
@@ -413,13 +461,14 @@ impl DeploymentService {
         let mut container_infos = Vec::new();
         for db_container in db_containers {
             let node_id = db_container.node_id;
+            let ssh_server_id = db_container.ssh_server_id;
 
-            let deployer = match self.deployer_for_node(node_id).await {
+            let deployer = match self.deployer_for_target(node_id, ssh_server_id).await {
                 Ok(d) => d,
                 Err(e) => {
                     warn!(
-                        "Failed to resolve deployer for container {} on node {:?}: {}",
-                        db_container.container_id, node_id, e
+                        "Failed to resolve deployer for container {} on node {:?} ssh {:?}: {}",
+                        db_container.container_id, node_id, ssh_server_id, e
                     );
                     continue;
                 }
@@ -711,7 +760,9 @@ impl DeploymentService {
         // Route to the worker that owns this container — calling the local
         // CP dockerd for a remote container would 404 silently, leaving the
         // container running while the UI thinks it stopped.
-        let deployer = self.deployer_for_node(container.node_id).await?;
+        let deployer = self
+            .deployer_for_target(container.node_id, container.ssh_server_id)
+            .await?;
         deployer
             .stop_container(&container.container_id)
             .await
@@ -767,7 +818,9 @@ impl DeploymentService {
         )
         .await?;
 
-        let deployer = self.deployer_for_node(container.node_id).await?;
+        let deployer = self
+            .deployer_for_target(container.node_id, container.ssh_server_id)
+            .await?;
         deployer
             .start_container(&container.container_id)
             .await
@@ -821,7 +874,9 @@ impl DeploymentService {
         )
         .await?;
 
-        let deployer = self.deployer_for_node(container.node_id).await?;
+        let deployer = self
+            .deployer_for_target(container.node_id, container.ssh_server_id)
+            .await?;
         deployer
             .stop_container(&container.container_id)
             .await
@@ -873,7 +928,9 @@ impl DeploymentService {
             .get_container_detail(project_id, environment_id, container_id.clone())
             .await?;
 
-        let deployer = self.deployer_for_node(container.node_id).await?;
+        let deployer = self
+            .deployer_for_target(container.node_id, container.ssh_server_id)
+            .await?;
         let container_info = deployer
             .get_container_info(&container.container_id)
             .await
@@ -975,7 +1032,9 @@ impl DeploymentService {
         // Route to the worker that owns this container so remote stats
         // come back via the agent's `/agent/containers/{id}/stats` endpoint
         // instead of hitting the CP's local dockerd.
-        let deployer = self.deployer_for_node(container.node_id).await?;
+        let deployer = self
+            .deployer_for_target(container.node_id, container.ssh_server_id)
+            .await?;
         let stats = deployer
             .get_container_stats(&container.container_id)
             .await

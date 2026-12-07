@@ -31,8 +31,12 @@ pub struct Model {
     pub deployed_at: DBDateTime,
     pub ready_at: Option<DBDateTime>,
     pub deleted_at: Option<DBDateTime>,
-    /// Node this container runs on. NULL = local node (single-node mode).
+    /// Node this container runs on. NULL = local node (single-node mode) or an
+    /// agentless SSH server when `ssh_server_id` is set.
     pub node_id: Option<i32>,
+    /// Agentless SSH server this container runs on. Mutually exclusive with
+    /// `node_id`. NULL when running locally or on an enrolled worker node.
+    pub ssh_server_id: Option<i32>,
     /// Process exit code from Docker (NULL if still running or never inspected post-exit).
     pub exit_code: Option<i32>,
     /// Human-readable reason the container exited, e.g. "OOMKilled",

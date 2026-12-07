@@ -6,6 +6,7 @@ pub use sea_orm_migration::prelude::*;
 mod m20261204_000001_webcasa_v01_baseline;
 mod m20261204_000002_webcasa_v01_runtime_health_and_builds;
 mod m20261204_000003_webcasa_ssh_and_ai_memory;
+mod m20261207_000001_ssh_deployment_targets;
 
 pub struct Migrator;
 
@@ -16,6 +17,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20261204_000001_webcasa_v01_baseline::Migration),
             Box::new(m20261204_000002_webcasa_v01_runtime_health_and_builds::Migration),
             Box::new(m20261204_000003_webcasa_ssh_and_ai_memory::Migration),
+            Box::new(m20261207_000001_ssh_deployment_targets::Migration),
         ]
     }
 }

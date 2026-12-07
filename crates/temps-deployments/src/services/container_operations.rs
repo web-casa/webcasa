@@ -630,6 +630,114 @@ struct TerminalControl {
     data: Option<String>,
 }
 
+/// Agentless SSH-backed container operations targeting a pinned SSH host.
+pub struct SshContainerOperations {
+    ssh_server_id: i32,
+    server_name: String,
+    deployer: Arc<webcasa_ssh::SshContainerDeployer>,
+}
+
+impl SshContainerOperations {
+    pub fn new(
+        ssh_server_id: i32,
+        server_name: String,
+        deployer: Arc<webcasa_ssh::SshContainerDeployer>,
+    ) -> Self {
+        Self {
+            ssh_server_id,
+            server_name,
+            deployer,
+        }
+    }
+
+    fn operation_error(
+        &self,
+        container_id: &str,
+        operation: &'static str,
+        reason: impl ToString,
+    ) -> DeploymentError {
+        DeploymentError::ContainerOperation {
+            container_id: container_id.to_string(),
+            operation,
+            location: format!("SSH server '{}' (id={})", self.server_name, self.ssh_server_id),
+            reason: reason.to_string(),
+        }
+    }
+}
+
+#[async_trait]
+impl ContainerOperations for SshContainerOperations {
+    fn deployer(&self) -> Arc<dyn temps_deployer::ContainerDeployer> {
+        self.deployer.clone()
+    }
+
+    async fn stream_logs(
+        &self,
+        container_id: &str,
+        params: ContainerLogParams,
+    ) -> Result<ContainerLogStream, DeploymentError> {
+        use temps_deployer::ContainerDeployer;
+        if params.follow {
+            let inner = self
+                .deployer
+                .stream_container_logs(container_id)
+                .await
+                .map_err(|e| self.operation_error(container_id, "log stream", e))?;
+            Ok(Box::pin(inner.map(Ok)))
+        } else {
+            let text = self
+                .deployer
+                .get_container_logs(container_id)
+                .await
+                .map_err(|e| self.operation_error(container_id, "logs", e))?;
+            let lines: Vec<Result<String, std::io::Error>> =
+                text.lines().map(|l| Ok(l.to_string())).collect();
+            Ok(Box::pin(futures::stream::iter(lines)))
+        }
+    }
+
+    async fn exec(
+        &self,
+        container_id: &str,
+        command: Vec<String>,
+        timeout_seconds: u64,
+    ) -> Result<ContainerExecResult, DeploymentError> {
+        use temps_deployer::ContainerDeployer;
+        let res = self
+            .deployer
+            .exec_in_container(
+                container_id,
+                command,
+                std::time::Duration::from_secs(timeout_seconds),
+            )
+            .await
+            .map_err(|err| match err {
+                temps_deployer::DeployerError::ExecTimeout {
+                    container_id,
+                    timeout_secs,
+                } => DeploymentError::ContainerExecTimeout {
+                    container_id,
+                    timeout_seconds: timeout_secs,
+                },
+                other => self.operation_error(container_id, "exec", other),
+            })?;
+        Ok(ContainerExecResult {
+            exit_code: Some(res.exit_code),
+            stdout: res.output,
+            stderr: String::new(),
+        })
+    }
+
+    async fn serve_terminal(&self, mut socket: WebSocket, container_id: String) {
+        let notice = format!(
+            "Interactive WebSocket PTY terminal is not supported for agentless SSH server '{}' (id={}, container {}). Use container exec or SSH directly.",
+            self.server_name, self.ssh_server_id, container_id
+        );
+        let _ = socket.send(Message::Text(notice.into())).await;
+        let _ = socket.close().await;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

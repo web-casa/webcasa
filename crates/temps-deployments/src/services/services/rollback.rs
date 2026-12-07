@@ -716,6 +716,7 @@ impl DeploymentService {
                 .config_service(self.config_service.clone())
                 .encryption_service(self.encryption_service.clone())
                 .workload_plane(self.workload_plane.get().cloned())
+                .ssh_service(self.ssh_service.get().cloned())
                 .build()
                 .map_err(|e| {
                     DeploymentError::Other(format!("Failed to create mark complete job: {}", e))

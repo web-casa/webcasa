@@ -8,12 +8,14 @@
 //! - Encrypted high-risk action approval queue with single-statement CAS execution
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::net::SocketAddr;
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
-use sea_orm::{ConnectionTrait, DatabaseBackend, DatabaseConnection, Statement};
+use sea_orm::{ConnectionTrait, DatabaseBackend, DatabaseConnection, Statement, TransactionTrait};
 use serde::{Deserialize, Serialize};
+use temps_core::route_table::RouteTableRefresher;
 use temps_core::EncryptionService;
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -23,11 +25,13 @@ use crate::client::{
     ProbedHostKey, RemoteCommandResult, RemoteDockerAction, ServerInspection, SshClientPool,
     SshCredentials,
 };
+use crate::deployer::SshContainerDeployer;
 use crate::error::SshServerError;
 use crate::policy::{
-    resolve_ssh_target, sha256_hex, validate_and_summarize_compose, validate_container_ref,
-    validate_fingerprint, validate_managed_slug, validate_server_name, validate_username,
-    SecretRedactor, DEFAULT_SSH_PORT,
+    is_host_key_deployable, resolve_ssh_target, resolve_ssh_targets, sha256_hex,
+    validate_and_summarize_compose, validate_container_ref, validate_fingerprint,
+    validate_managed_slug, validate_server_name, validate_username, SecretRedactor,
+    DEFAULT_SSH_PORT,
 };
 
 const APPROVAL_TTL_MINUTES: i64 = 15;
@@ -181,11 +185,26 @@ impl ProbeRateLimiter {
     }
 }
 
+/// Freshly resolved, fail-closed SSH deployment connection bundle.
+pub struct DeployableSshTarget {
+    pub server_id: i32,
+    pub server_name: String,
+    pub host: String,
+    pub port: u16,
+    pub username: String,
+    pub expected_fingerprint: String,
+    pub addresses: Vec<SocketAddr>,
+    pub credentials: SshCredentials,
+    pub redactor: SecretRedactor,
+    pub extra_secrets: Vec<String>,
+}
+
 pub struct SshServerService {
     db: Arc<DatabaseConnection>,
     encryption: Arc<EncryptionService>,
     ssh_pool: SshClientPool,
     probe_limiter: ProbeRateLimiter,
+    route_refresher: OnceLock<Arc<dyn RouteTableRefresher>>,
 }
 
 impl SshServerService {
@@ -195,7 +214,68 @@ impl SshServerService {
             encryption,
             ssh_pool: SshClientPool::default(),
             probe_limiter: ProbeRateLimiter::new(),
+            route_refresher: OnceLock::new(),
         }
+    }
+
+    /// Attach the proxy route table refresher once all plugins have registered.
+    pub fn set_route_refresher(&self, refresher: Arc<dyn RouteTableRefresher>) {
+        let _ = self.route_refresher.set(refresher);
+    }
+
+    pub fn ssh_pool(&self) -> &SshClientPool {
+        &self.ssh_pool
+    }
+
+    /// Create an agentless `ContainerDeployer` bound to `server_id`.
+    pub fn deployer_for_server(self: &Arc<Self>, server_id: i32) -> SshContainerDeployer {
+        SshContainerDeployer::new(Arc::clone(self), server_id)
+    }
+
+    async fn notify_routes_changed(&self, reason: &'static str, server_id: i32) {
+        if let Some(refresher) = self.route_refresher.get() {
+            if let Err(err) = refresher.refresh_routes().await {
+                tracing::warn!(
+                    server_id,
+                    reason,
+                    %err,
+                    "Failed to refresh proxy route table after SSH server change"
+                );
+            }
+        }
+    }
+
+    /// Re-load the latest server row, enforce fail-closed host-key pinning,
+    /// decrypt credentials, and freshly resolve SSRF-validated target addresses.
+    pub async fn load_deployable_connection(
+        &self,
+        server_id: i32,
+    ) -> Result<DeployableSshTarget, SshServerError> {
+        let stored = self.load_stored_server(server_id).await?;
+        let Some(expected_fp) = stored.view.host_key_fingerprint.clone() else {
+            return Err(SshServerError::HostKeyUnverified { server_id });
+        };
+        if !is_host_key_deployable(Some(&expected_fp), &stored.view.status) {
+            return Err(SshServerError::HostKeyMismatch {
+                server_id,
+                expected: expected_fp,
+                presented: "status=host_key_mismatch".to_string(),
+            });
+        }
+        let addresses = resolve_ssh_targets(&stored.view.host, stored.view.port).await?;
+        let (credentials, redactor, extra_secrets) = self.decrypt_credentials_with_list(&stored)?;
+        Ok(DeployableSshTarget {
+            server_id,
+            server_name: stored.view.name,
+            host: stored.view.host,
+            port: stored.view.port,
+            username: stored.view.username,
+            expected_fingerprint: expected_fp,
+            addresses,
+            credentials,
+            redactor,
+            extra_secrets,
+        })
     }
 
     /// Phase 1: Probe a target SSH host key without sending any credentials.
@@ -542,15 +622,121 @@ impl SshServerService {
             ))
             .await;
 
+        self.notify_routes_changed("ssh_server_updated", server_id)
+            .await;
         self.get_server(server_id).await
     }
 
-    /// Delete a managed SSH server (cascades its action approvals via FK).
+    /// Delete a managed SSH server inside a transaction after confirming no
+    /// active containers, projects, or environments still reference it.
     pub async fn delete_server(&self, server_id: i32) -> Result<(), SshServerError> {
-        let exec = self
+        let backend = self.db.get_database_backend();
+        let txn = self
             .db
+            .begin()
+            .await
+            .map_err(|e| SshServerError::Database {
+                operation: "begin_delete_ssh_server",
+                source: e,
+            })?;
+
+        let active_containers_row = txn
+            .query_one_raw(Statement::from_sql_and_values(
+                backend,
+                "SELECT COUNT(*) AS cnt FROM deployment_containers
+                 WHERE ssh_server_id = ?1 AND deleted_at IS NULL",
+                [server_id.into()],
+            ))
+            .await
+            .map_err(|e| SshServerError::Database {
+                operation: "check_ssh_server_container_refs",
+                source: e,
+            })?;
+        let active_containers: i64 = active_containers_row
+            .and_then(|r| r.try_get("", "cnt").ok())
+            .unwrap_or(0);
+
+        let project_rows = txn
+            .query_all_raw(Statement::from_sql_and_values(
+                backend,
+                "SELECT name, deployment_config FROM projects
+                 WHERE is_deleted = 0 AND deployment_config IS NOT NULL",
+                [],
+            ))
+            .await
+            .map_err(|e| SshServerError::Database {
+                operation: "check_ssh_server_project_refs",
+                source: e,
+            })?;
+        let mut referencing_projects: Vec<String> = Vec::new();
+        for row in project_rows {
+            let name: String = row.try_get("", "name").unwrap_or_default();
+            let raw_cfg: Option<String> = row.try_get("", "deployment_config").ok();
+            if let Some(cfg_str) = raw_cfg {
+                if let Ok(cfg) = serde_json::from_str::<temps_entities::deployment_config::DeploymentConfig>(&cfg_str) {
+                    if cfg.configured_target_ssh_server_id() == Some(server_id) {
+                        referencing_projects.push(name);
+                    }
+                }
+            }
+        }
+
+        let env_rows = txn
+            .query_all_raw(Statement::from_sql_and_values(
+                backend,
+                "SELECT name, deployment_config FROM environments
+                 WHERE deleted_at IS NULL AND deployment_config IS NOT NULL",
+                [],
+            ))
+            .await
+            .map_err(|e| SshServerError::Database {
+                operation: "check_ssh_server_environment_refs",
+                source: e,
+            })?;
+        let mut referencing_envs: Vec<String> = Vec::new();
+        for row in env_rows {
+            let name: String = row.try_get("", "name").unwrap_or_default();
+            let raw_cfg: Option<String> = row.try_get("", "deployment_config").ok();
+            if let Some(cfg_str) = raw_cfg {
+                if let Ok(cfg) = serde_json::from_str::<temps_entities::deployment_config::DeploymentConfig>(&cfg_str) {
+                    if cfg.configured_target_ssh_server_id() == Some(server_id) {
+                        referencing_envs.push(name);
+                    }
+                }
+            }
+        }
+
+        if active_containers > 0 || !referencing_projects.is_empty() || !referencing_envs.is_empty() {
+            let mut reasons = Vec::new();
+            if active_containers > 0 {
+                reasons.push(format!("{active_containers} active container(s)"));
+            }
+            if !referencing_projects.is_empty() {
+                reasons.push(format!(
+                    "{} project(s) [{}]",
+                    referencing_projects.len(),
+                    referencing_projects.join(", ")
+                ));
+            }
+            if !referencing_envs.is_empty() {
+                reasons.push(format!(
+                    "{} environment(s) [{}]",
+                    referencing_envs.len(),
+                    referencing_envs.join(", ")
+                ));
+            }
+            return Err(SshServerError::Conflict {
+                identifier: server_id.to_string(),
+                reason: format!(
+                    "Cannot delete SSH server {server_id}: still referenced by {}. Reassign or remove them first.",
+                    reasons.join("; ")
+                ),
+            });
+        }
+
+        let exec = txn
             .execute_raw(Statement::from_sql_and_values(
-                DatabaseBackend::Sqlite,
+                backend,
                 "DELETE FROM ssh_servers WHERE id = ?1",
                 [server_id.into()],
             ))
@@ -562,6 +748,14 @@ impl SshServerService {
         if exec.rows_affected() == 0 {
             return Err(SshServerError::NotFound { server_id });
         }
+        txn.commit()
+            .await
+            .map_err(|e| SshServerError::Database {
+                operation: "commit_delete_ssh_server",
+                source: e,
+            })?;
+        self.notify_routes_changed("ssh_server_deleted", server_id)
+            .await;
         Ok(())
     }
 
@@ -569,6 +763,14 @@ impl SshServerService {
         &self,
         stored: &StoredSshServer,
     ) -> Result<(SshCredentials, SecretRedactor), SshServerError> {
+        let (creds, redactor, _) = self.decrypt_credentials_with_list(stored)?;
+        Ok((creds, redactor))
+    }
+
+    fn decrypt_credentials_with_list(
+        &self,
+        stored: &StoredSshServer,
+    ) -> Result<(SshCredentials, SecretRedactor, Vec<String>), SshServerError> {
         let secret = Zeroizing::new(
             self.encryption
                 .decrypt_string(&stored.encrypted_credential)
@@ -602,7 +804,8 @@ impl SshServerService {
                 }
             }
         };
-        Ok((creds, SecretRedactor::new(secrets_to_redact)))
+        let redactor = SecretRedactor::new(secrets_to_redact.clone());
+        Ok((creds, redactor, secrets_to_redact))
     }
 
     /// Run read-only inspection against a host-key-verified SSH server and CAS-persist the snapshot.
@@ -683,6 +886,10 @@ impl SshServerService {
                         ],
                     ))
                     .await;
+                if status == "host_key_mismatch" {
+                    self.notify_routes_changed("ssh_server_host_key_mismatch", server_id)
+                        .await;
+                }
                 Err(err)
             }
         }
@@ -1112,6 +1319,10 @@ impl SshServerService {
                         [safe_err.into(), finished_at.into(), approval_id.into()],
                     ))
                     .await;
+                if let SshServerError::HostKeyMismatch { server_id, .. } = &err {
+                    self.notify_routes_changed("ssh_server_host_key_mismatch", *server_id)
+                        .await;
+                }
                 Err(err)
             }
         }
@@ -1648,5 +1859,62 @@ mod tests {
             .expect("row");
         let enc_after: Option<String> = scrubbed_row.try_get("", "encrypted_payload").expect("opt");
         assert!(enc_after.is_none());
+    }
+
+    #[tokio::test]
+    async fn delete_server_blocks_with_conflict_while_referenced_by_container_or_config() {
+        let (_dir, db, svc) = setup_service().await;
+        let fp = "SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU";
+        let created = svc
+            .create_server(CreateSshServerInput {
+                name: "prod-ssh-01".to_string(),
+                host: "10.0.1.25".to_string(),
+                port: Some(22),
+                username: "deploy".to_string(),
+                auth_type: SshAuthType::Password,
+                credential: Zeroizing::new("secret-pass".to_string()),
+                passphrase: None,
+                host_key_algorithm: Some("ssh-ed25519".to_string()),
+                host_key_fingerprint: Some(fp.to_string()),
+                tags: vec![],
+            })
+            .await
+            .expect("create server");
+
+        // Reference from a non-deleted project's deployment_config.
+        let now = Utc::now().to_rfc3339();
+        let cfg = serde_json::to_string(&temps_entities::deployment_config::DeploymentConfig {
+            target_ssh_server_id: Some(created.id),
+            ..Default::default()
+        })
+        .unwrap();
+        db.execute_raw(Statement::from_sql_and_values(
+            DatabaseBackend::Sqlite,
+            "INSERT INTO projects (name, slug, repo_name, repo_owner, directory, main_branch, preset, created_at, updated_at, is_deleted, deployment_config)
+             VALUES ('demo-ssh-proj', 'demo-ssh-proj', 'repo', 'owner', '.', 'main', 'dockerfile', ?1, ?1, 0, ?2)",
+            [now.clone().into(), cfg.into()],
+        ))
+        .await
+        .expect("insert project");
+
+        let err = svc
+            .delete_server(created.id)
+            .await
+            .expect_err("must block deletion while referenced by project");
+        assert!(matches!(err, SshServerError::Conflict { .. }), "{err:?}");
+        assert!(err.to_string().contains("demo-ssh-proj"));
+
+        // Clear project reference -> deletion now succeeds.
+        db.execute_raw(Statement::from_sql_and_values(
+            DatabaseBackend::Sqlite,
+            "UPDATE projects SET deployment_config = '{}' WHERE slug = 'demo-ssh-proj'",
+            [],
+        ))
+        .await
+        .expect("clear config");
+
+        svc.delete_server(created.id)
+            .await
+            .expect("delete succeeds once unreferenced");
     }
 }

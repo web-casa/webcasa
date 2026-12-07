@@ -311,9 +311,13 @@ pub struct DeploymentOutput {
     pub host_ports: Vec<u16>,
     /// The resolved container port (from image EXPOSE, config, or default)
     pub container_port: Option<u16>,
-    /// Node IDs for each replica (None = local node). Parallel to container_ids.
+    /// Node IDs for each replica (None = local node or SSH target). Parallel to container_ids.
     #[serde(default)]
     pub node_ids: Vec<Option<i32>>,
+    /// Agentless SSH server IDs for each replica (None = local or worker node).
+    /// Parallel to `container_ids`.
+    #[serde(default)]
+    pub ssh_server_ids: Vec<Option<i32>>,
     /// Image tag each replica actually runs. Parallel to `container_ids`.
     ///
     /// On a mixed-architecture deployment these differ per replica
@@ -559,6 +563,9 @@ pub struct DeploymentJobConfig {
     /// Optional list of node IDs to deploy to. When set, replicas are distributed
     /// only across these specific nodes. When None, all active nodes are eligible.
     pub target_nodes: Option<Vec<i32>>,
+    /// Optional agentless SSH server ID to deploy to (mutually exclusive with
+    /// `target_nodes` and `target_labels`).
+    pub target_ssh_server_id: Option<i32>,
     /// Label selector for node-based scheduling. Nodes whose labels match
     /// the selector are eligible. Applied after `target_nodes` filtering.
     pub target_labels: Option<serde_json::Value>,
@@ -674,6 +681,7 @@ impl Default for DeploymentJobConfig {
             health_check_timeout_secs: 300,
             health: None,
             target_nodes: None,
+            target_ssh_server_id: None,
             target_labels: None,
             project_slug: None,
             control_plane_grants_socket: false,
@@ -783,6 +791,8 @@ pub struct DeployImageJob {
     /// lookup is a registry request, and an unreachable registry must not be
     /// waited on again for every replica.
     registry_index_platforms: Arc<Mutex<HashMap<String, Option<Vec<String>>>>>,
+    /// Agentless SSH server service for SSH-targeted deployments.
+    ssh_service: Option<Arc<webcasa_ssh::SshServerService>>,
 }
 
 /// What the control plane's own Docker can tell a deploy job about an image.
@@ -807,6 +817,7 @@ struct FailedContainerCandidate {
     host_port: u16,
     image_name: String,
     node_id: Option<i32>,
+    ssh_server_id: Option<i32>,
 }
 
 /// Upper bound on any metadata file read from a `docker save` archive
@@ -1612,7 +1623,14 @@ impl DeployImageJob {
             image_builder: None,
             registry_credentials: None,
             registry_index_platforms: Arc::new(Mutex::new(HashMap::new())),
+            ssh_service: None,
         }
+    }
+
+    /// Attach the agentless SSH server service for SSH-targeted deployments.
+    pub fn with_ssh_service(mut self, service: Arc<webcasa_ssh::SshServerService>) -> Self {
+        self.ssh_service = Some(service);
+        self
     }
 
     fn with_failed_container_retention(
@@ -3452,6 +3470,7 @@ impl DeployImageJob {
                 ready_at: Set(None),
                 deleted_at: Set(None),
                 node_id: Set(candidate.node_id),
+                ssh_server_id: Set(candidate.ssh_server_id),
                 ..Default::default()
             })
             .exec_without_returning(&transaction)
@@ -3591,7 +3610,66 @@ impl DeployImageJob {
             }
         }
         let mut _in_flight: Option<temps_workload_plane::inventory::InFlightGuard> = None;
-        let (node_assignments, docker_socket_required) = if enforce {
+        let (node_assignments, docker_socket_required) =
+            if let Some(ssh_server_id) = self.config.target_ssh_server_id {
+                if !self.config.volume_mounts.is_empty() {
+                    let msg = "Attached local volumes are not supported for agentless SSH deployment targets".to_string();
+                    self.log(context, format!("ERROR: {msg}")).await?;
+                    return Err(WorkflowError::JobValidationFailed(msg));
+                }
+                let ssh_service = self.ssh_service.as_ref().ok_or_else(|| {
+                    WorkflowError::JobValidationFailed(format!(
+                        "SSH server service is not available; refusing to fall back to local deployment for target_ssh_server_id={ssh_server_id}"
+                    ))
+                })?;
+                let server = ssh_service.get_server(ssh_server_id).await.map_err(|e| {
+                    WorkflowError::JobValidationFailed(format!(
+                        "Failed to load target SSH server {ssh_server_id}: {e}"
+                    ))
+                })?;
+                if !webcasa_ssh::is_host_key_deployable(
+                    server.host_key_fingerprint.as_deref(),
+                    &server.status,
+                ) {
+                    let msg = format!(
+                        "Target SSH server '{}' (id={ssh_server_id}) is not deployable: host key must be verified and not in host_key_mismatch state (status='{}')",
+                        server.name, server.status
+                    );
+                    self.log(context, format!("ERROR: {msg}")).await?;
+                    return Err(WorkflowError::JobValidationFailed(msg));
+                }
+                let ssh_deployer = ssh_service.deployer_for_server(ssh_server_id);
+                let remote_platform = ssh_deployer.remote_platform().await.map_err(|e| {
+                    WorkflowError::JobExecutionFailed(format!(
+                        "Failed to inspect Docker platform on SSH server '{}' (id={ssh_server_id}): {e}",
+                        server.name
+                    ))
+                })?;
+                self.log(
+                    context,
+                    format!(
+                        "Scheduling {} replica(s) on agentless SSH server '{}' (id={}, host={}, platform={})",
+                        self.config.replicas,
+                        server.name,
+                        ssh_server_id,
+                        server.host,
+                        remote_platform.as_deref().unwrap_or("unknown")
+                    ),
+                )
+                .await?;
+                (
+                    vec![
+                        crate::services::NodeAssignment::SshServer {
+                            ssh_server_id,
+                            server_name: server.name,
+                            host: server.host,
+                            platform: remote_platform,
+                        };
+                        self.config.replicas as usize
+                    ],
+                    false,
+                )
+            } else if enforce {
             let (assignments, socket_required, guard) =
                 self.enforced_placement(image_output, context).await?;
             _in_flight = Some(guard);
@@ -3671,6 +3749,22 @@ impl DeployImageJob {
                                         i + 1,
                                         node_name,
                                         node_id
+                                    ),
+                                )
+                                .await?;
+                            }
+                            crate::services::NodeAssignment::SshServer {
+                                server_name,
+                                ssh_server_id,
+                                ..
+                            } => {
+                                self.log(
+                                    context,
+                                    format!(
+                                        "Replica {} scheduled on SSH server '{}' (id={})",
+                                        i + 1,
+                                        server_name,
+                                        ssh_server_id
                                     ),
                                 )
                                 .await?;
@@ -3807,6 +3901,7 @@ impl DeployImageJob {
         let mut all_container_ids = Vec::new();
         let mut all_host_ports = Vec::new();
         let mut all_node_ids: Vec<Option<i32>> = Vec::new();
+        let mut all_ssh_server_ids: Vec<Option<i32>> = Vec::new();
         let mut all_image_names: Vec<String> = Vec::new();
         let mut resolved_container_port: Option<u16> = None;
         let mut deployment_error: Option<WorkflowError> = None;
@@ -3980,6 +4075,82 @@ impl DeployImageJob {
                         remote
                     }
                 }
+                crate::services::NodeAssignment::SshServer {
+                    ssh_server_id,
+                    server_name,
+                    platform,
+                    ..
+                } => {
+                    let ssh_service = self.ssh_service.as_ref().ok_or_else(|| {
+                        WorkflowError::JobExecutionFailed(format!(
+                            "SSH server service unavailable while deploying replica to SSH server '{server_name}' (id={ssh_server_id})"
+                        ))
+                    })?;
+                    let ssh_deployer = Arc::new(ssh_service.deployer_for_server(*ssh_server_id));
+                    replica_image_tag = image_output
+                        .tag_for_platform(platform.as_deref())
+                        .to_string();
+
+                    let is_external = image_output
+                        .image_id
+                        .starts_with(EXTERNAL_IMAGE_ID_PREFIX)
+                        || matches!(self.image_source, Some(DeployImageSource::Registry));
+
+                    if is_external {
+                        let pull_ref = self
+                            .external_image_tag
+                            .as_deref()
+                            .unwrap_or(&replica_image_tag);
+                        self.log(
+                            context,
+                            format!(
+                                "📥 Pulling image '{}' directly on SSH server '{}' (id={})...",
+                                pull_ref, server_name, ssh_server_id
+                            ),
+                        )
+                        .await?;
+                        ssh_deployer
+                            .pull_external_image(
+                                pull_ref,
+                                &replica_image_tag,
+                                self.registry_credentials.as_ref(),
+                            )
+                            .await
+                            .map_err(|e| {
+                                WorkflowError::JobExecutionFailed(format!(
+                                    "Failed to pull image '{pull_ref}' on SSH server '{server_name}' (id={ssh_server_id}): {e}"
+                                ))
+                            })?;
+                    } else {
+                        let builder = self.image_builder.as_ref().ok_or_else(|| {
+                            WorkflowError::JobExecutionFailed(format!(
+                                "Local image builder unavailable to stream image '{replica_image_tag}' to SSH server '{server_name}' (id={ssh_server_id})"
+                            ))
+                        })?;
+                        self.log(
+                            context,
+                            format!(
+                                "📦 Streaming image '{}' over SSH to '{}' (id={})...",
+                                replica_image_tag, server_name, ssh_server_id
+                            ),
+                        )
+                        .await?;
+                        ssh_deployer
+                            .stream_load_image_from_builder(
+                                builder.as_ref(),
+                                &replica_image_tag,
+                                image_output.expected_image_id_for_tag(&replica_image_tag),
+                            )
+                            .await
+                            .map_err(|e| {
+                                WorkflowError::JobExecutionFailed(format!(
+                                    "Failed to stream image '{replica_image_tag}' to SSH server '{server_name}' (id={ssh_server_id}): {e}"
+                                ))
+                            })?;
+                    }
+
+                    ssh_deployer
+                }
             };
 
             match self
@@ -4000,6 +4171,7 @@ impl DeployImageJob {
                     all_container_ids.push(container_id);
                     all_host_ports.push(host_port);
                     all_node_ids.push(assignment.node_id());
+                    all_ssh_server_ids.push(assignment.ssh_server_id());
                     all_image_names.push(replica_image_tag.clone());
                     // All replicas share the same container port
                     resolved_container_port = container_port;
@@ -4057,6 +4229,7 @@ impl DeployImageJob {
             host_ports: all_host_ports,
             container_port: resolved_container_port,
             node_ids: all_node_ids,
+            ssh_server_ids: all_ssh_server_ids,
             image_names: all_image_names,
         })
     }
@@ -4078,9 +4251,12 @@ impl DeployImageJob {
         assignment: &crate::services::NodeAssignment,
     ) -> Result<(temps_entities::nodes::Model, String), WorkflowError> {
         match assignment {
-            crate::services::NodeAssignment::Local => Err(WorkflowError::JobExecutionFailed(
-                "Cannot get token for local node assignment".to_string(),
-            )),
+            crate::services::NodeAssignment::Local
+            | crate::services::NodeAssignment::SshServer { .. } => {
+                Err(WorkflowError::JobExecutionFailed(
+                    "Cannot get worker agent token for non-worker assignment".to_string(),
+                ))
+            }
             crate::services::NodeAssignment::Remote {
                 node_id, node_name, ..
             } => {
@@ -4376,6 +4552,11 @@ impl WorkflowTask for DeployImageJob {
         )?;
         context.set_output(&self.job_id, "host_ports", &deployment_output.host_ports)?;
         context.set_output(&self.job_id, "node_ids", &deployment_output.node_ids)?;
+        context.set_output(
+            &self.job_id,
+            "ssh_server_ids",
+            &deployment_output.ssh_server_ids,
+        )?;
         // Consumed by MarkDeploymentCompleteJob to record what each container
         // actually runs; without it every replica of a mixed-architecture
         // deployment is stored under the primary tag.
@@ -4790,6 +4971,16 @@ impl DeployImageJob {
                     node_name,
                     node_id
                 ),
+                crate::services::NodeAssignment::SshServer {
+                    server_name,
+                    ssh_server_id,
+                    ..
+                } => format!(
+                    "Replica {} scheduled on SSH server '{}' (id={})",
+                    i + 1,
+                    server_name,
+                    ssh_server_id
+                ),
             };
             self.log(context, line).await?;
         }
@@ -4854,6 +5045,7 @@ pub struct DeployImageJobBuilder {
     failed_container_db: Option<Arc<DbConnection>>,
     deployment_id: Option<i32>,
     audit_logger: Option<Arc<dyn temps_core::AuditLogger>>,
+    ssh_service: Option<Arc<webcasa_ssh::SshServerService>>,
     caller: temps_core::docker_socket_grant::DeployCaller,
 }
 
@@ -4949,6 +5141,7 @@ impl DeployImageJobBuilder {
             failed_container_db: None,
             deployment_id: None,
             audit_logger: None,
+            ssh_service: None,
         }
     }
 
@@ -5122,6 +5315,18 @@ impl DeployImageJobBuilder {
     /// Set the target node IDs for this deployment
     pub fn target_nodes(mut self, node_ids: Vec<i32>) -> Self {
         self.config.target_nodes = Some(node_ids);
+        self
+    }
+
+    /// Set the target agentless SSH server ID for this deployment
+    pub fn target_ssh_server_id(mut self, ssh_server_id: i32) -> Self {
+        self.config.target_ssh_server_id = Some(ssh_server_id);
+        self
+    }
+
+    /// Inject the agentless SSH server service for SSH-targeted deployments
+    pub fn ssh_service(mut self, service: Arc<webcasa_ssh::SshServerService>) -> Self {
+        self.ssh_service = Some(service);
         self
     }
 
@@ -5305,6 +5510,9 @@ impl DeployImageJobBuilder {
         }
         if let (Some(db), Some(deployment_id)) = (self.failed_container_db, self.deployment_id) {
             job = job.with_failed_container_retention(db, deployment_id);
+        }
+        if let Some(ssh_service) = self.ssh_service {
+            job = job.with_ssh_service(ssh_service);
         }
         job.audit_logger = self.audit_logger;
 

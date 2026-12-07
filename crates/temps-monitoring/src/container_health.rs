@@ -500,9 +500,12 @@ impl ContainerHealthMonitor {
     async fn check_all_containers(&self) -> Result<(), String> {
         self.sweep_removed_container_alarms().await;
 
-        // Find all non-deleted deployment containers
+        // Find all non-deleted deployment containers managed by local Docker
+        // or Temps worker agents. Agentless SSH containers (`ssh_server_id IS NOT NULL`)
+        // are excluded here so local dockerd never treats them as missing/crashed.
         let containers = deployment_containers::Entity::find()
             .filter(deployment_containers::Column::DeletedAt.is_null())
+            .filter(deployment_containers::Column::SshServerId.is_null())
             .all(self.db.as_ref())
             .await
             .map_err(|e| format!("Failed to query deployment_containers: {}", e))?;

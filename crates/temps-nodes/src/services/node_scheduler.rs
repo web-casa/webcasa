@@ -95,6 +95,15 @@ pub enum NodeAssignment {
         /// agent's health endpoint before transferring an image.
         platform: Option<String>,
     },
+    /// Deploy to an agentless SSH server managed by `webcasa-ssh`.
+    SshServer {
+        ssh_server_id: i32,
+        server_name: String,
+        /// Hostname or IP where published ports are reached by Pingora.
+        host: String,
+        /// Container platform reported by remote `docker info`, if discovered.
+        platform: Option<String>,
+    },
 }
 
 impl NodeAssignment {
@@ -103,15 +112,23 @@ impl NodeAssignment {
         matches!(self, NodeAssignment::Local)
     }
 
-    /// Get the node_id if this is a remote assignment, None if local.
+    /// Get the node_id if this is a remote worker assignment, None if local or SSH.
     pub fn node_id(&self) -> Option<i32> {
         match self {
-            NodeAssignment::Local => None,
+            NodeAssignment::Local | NodeAssignment::SshServer { .. } => None,
             NodeAssignment::Remote { node_id, .. } => Some(*node_id),
         }
     }
 
-    /// Get the private address for cross-node networking.
+    /// Get the ssh_server_id if this is an agentless SSH server assignment.
+    pub fn ssh_server_id(&self) -> Option<i32> {
+        match self {
+            NodeAssignment::SshServer { ssh_server_id, .. } => Some(*ssh_server_id),
+            NodeAssignment::Local | NodeAssignment::Remote { .. } => None,
+        }
+    }
+
+    /// Get the remote host/private address for cross-node networking.
     /// Returns None for local assignments.
     pub fn private_address(&self) -> Option<&str> {
         match self {
@@ -119,17 +136,19 @@ impl NodeAssignment {
             NodeAssignment::Remote {
                 private_address, ..
             } => Some(private_address),
+            NodeAssignment::SshServer { host, .. } => Some(host),
         }
     }
 
     /// Container platform of the target, when known.
     ///
     /// `None` for `Local` (the caller knows the control plane's own platform)
-    /// and for a remote node that hasn't reported one.
+    /// and for a remote node/SSH server that hasn't reported one.
     pub fn platform(&self) -> Option<&str> {
         match self {
             NodeAssignment::Local => None,
-            NodeAssignment::Remote { platform, .. } => platform.as_deref(),
+            NodeAssignment::Remote { platform, .. }
+            | NodeAssignment::SshServer { platform, .. } => platform.as_deref(),
         }
     }
 }
@@ -1496,7 +1515,7 @@ impl NodeScheduler {
                     // Local node is excluded if exclude_node_ids contains a sentinel
                     // value (not applicable — Local has no node_id), so always keep it.
                     match &e.assignment {
-                        NodeAssignment::Local => true,
+                        NodeAssignment::Local | NodeAssignment::SshServer { .. } => true,
                         NodeAssignment::Remote { node_id, .. } => {
                             !exclude_node_ids.contains(node_id)
                         }
@@ -1657,7 +1676,7 @@ fn anti_affinity_warnings(anti_affinity: bool, assignments: &[NodeAssignment]) -
     let distinct: std::collections::HashSet<Option<i32>> = assignments
         .iter()
         .map(|assignment| match assignment {
-            NodeAssignment::Local => None,
+            NodeAssignment::Local | NodeAssignment::SshServer { .. } => None,
             NodeAssignment::Remote { node_id, .. } => Some(*node_id),
         })
         .collect();
@@ -1766,7 +1785,7 @@ impl PoolEntry {
     /// plane's are stored without one, counted as [`CONTROL_PLANE_NODE_ID`]).
     fn node_id(&self) -> i32 {
         match &self.assignment {
-            NodeAssignment::Local => CONTROL_PLANE_NODE_ID,
+            NodeAssignment::Local | NodeAssignment::SshServer { .. } => CONTROL_PLANE_NODE_ID,
             NodeAssignment::Remote { node_id, .. } => *node_id,
         }
     }

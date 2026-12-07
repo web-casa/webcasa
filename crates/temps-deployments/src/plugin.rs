@@ -347,6 +347,9 @@ impl TempsPlugin for DeploymentsPlugin {
                 image_builder.clone(),
                 encryption_service.clone(),
             ));
+            if let Some(ssh_service) = context.get_service::<webcasa_ssh::SshServerService>() {
+                deployment_service.set_ssh_service(ssh_service);
+            }
             // Wire telemetry for deploy-funnel events (rollback_triggered).
             deployment_service.set_telemetry(telemetry.clone());
             let environment_addresses =
@@ -672,6 +675,9 @@ impl TempsPlugin for DeploymentsPlugin {
                     ),
             );
             workflow_execution_service.set_node_scheduler(node_scheduler.clone());
+            if let Some(ssh_service) = context.get_service::<webcasa_ssh::SshServerService>() {
+                workflow_execution_service.set_ssh_service(ssh_service);
+            }
 
             // ADR-055 Phase 5: the unified scheduler's view of the nodes,
             // built from the same settings as NodeScheduler so a shadow run

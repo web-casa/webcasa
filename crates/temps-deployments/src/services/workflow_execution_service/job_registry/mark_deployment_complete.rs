@@ -34,7 +34,8 @@ impl FromJobRecord for MarkDeploymentCompleteJob {
             .queue(service.queue.clone())
             .config_service(service.config_service.clone())
             // Superseded `enforce` replicas are retired through it.
-            .workload_plane(service.workload_plane.get().cloned());
+            .workload_plane(service.workload_plane.get().cloned())
+            .ssh_service(service.ssh_service.get().cloned());
 
         if let Some(enc_service) = service.encryption_service.get() {
             builder = builder.encryption_service(enc_service.clone());

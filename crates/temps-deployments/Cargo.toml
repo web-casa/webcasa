@@ -38,6 +38,7 @@ temps-workload-docker = { path = "../temps-workload-docker" }
 temps-workload-env = { path = "../temps-workload-env" }
 temps-workload-plane = { path = "../temps-workload-plane" }
 temps-workload-volumes = { path = "../temps-workload-volumes" }
+webcasa-ssh = { path = "../webcasa-ssh" }
 serde = { workspace = true }
 tokio = { workspace = true }
 serde_json = { workspace = true }

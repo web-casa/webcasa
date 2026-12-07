@@ -269,15 +269,29 @@ impl DeploymentConfigExt for DeploymentConfig {
             },
             // A non-empty environment selector overrides the project. Empty
             // selectors mean "clear this override", so inherit the project
-            // selector instead of erasing its placement boundary.
-            target_nodes: other
-                .configured_target_nodes()
-                .map(<[i32]>::to_vec)
-                .or_else(|| self.configured_target_nodes().map(<[i32]>::to_vec)),
-            target_labels: other
-                .configured_target_labels()
-                .cloned()
-                .or_else(|| self.configured_target_labels().cloned()),
+            // selector instead of erasing its placement boundary. If the
+            // environment explicitly selects an agentless SSH server, it
+            // overrides any project-level cluster node/label placement.
+            target_nodes: if other.configured_target_ssh_server_id().is_some() {
+                None
+            } else {
+                other
+                    .configured_target_nodes()
+                    .map(<[i32]>::to_vec)
+                    .or_else(|| self.configured_target_nodes().map(<[i32]>::to_vec))
+            },
+            target_ssh_server_id: DeploymentConfig::resolve_target_ssh_server_id(
+                Some(other),
+                Some(self),
+            ),
+            target_labels: if other.configured_target_ssh_server_id().is_some() {
+                None
+            } else {
+                other
+                    .configured_target_labels()
+                    .cloned()
+                    .or_else(|| self.configured_target_labels().cloned())
+            },
             anti_affinity: other.anti_affinity,
             // Env-wins, inheriting the project when unset — same semantics as
             // `automatic_deploy`. Deliberately not `||`: an environment must be

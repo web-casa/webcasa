@@ -189,7 +189,7 @@ pub async fn exec_command(
     let timeout = std::cmp::min(request.timeout_seconds.unwrap_or(30), 300);
     let operations = state
         .deployment_service
-        .container_operations_for_node(container_record.node_id)
+        .container_operations_for_target(container_record.node_id, container_record.ssh_server_id)
         .await
         .map_err(Problem::from)?;
     let result = operations
@@ -257,17 +257,19 @@ pub async fn container_terminal(
     // Use the verified container ID from the database record
     let verified_container_id = container_record.container_id;
     let node_id = container_record.node_id;
+    let ssh_server_id = container_record.ssh_server_id;
 
     info!(
         container_id = %verified_container_id,
         user = %auth.user_id(),
         node_id = ?node_id,
+        ssh_server_id = ?ssh_server_id,
         "Terminal session requested"
     );
 
     let operations = state
         .deployment_service
-        .container_operations_for_node(node_id)
+        .container_operations_for_target(node_id, ssh_server_id)
         .await
         .map_err(Problem::from)?;
 

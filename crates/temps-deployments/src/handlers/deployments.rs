@@ -1345,17 +1345,23 @@ pub async fn list_containers(
         .list_environment_containers(project_id, environment_id)
         .await?;
 
-    // Collect unique node_ids to resolve names in a single batch
+    // Collect unique node_ids and ssh_server_ids to resolve names in a single batch
     let node_ids: Vec<i32> = containers
         .iter()
         .filter_map(|container| container.row.node_id)
         .collect::<std::collections::HashSet<i32>>()
         .into_iter()
         .collect();
+    let ssh_server_ids: Vec<i32> = containers
+        .iter()
+        .filter_map(|container| container.row.ssh_server_id)
+        .collect::<std::collections::HashSet<i32>>()
+        .into_iter()
+        .collect();
 
     let presentation = state
         .deployment_service
-        .container_presentation_context(project_id, environment_id, &node_ids)
+        .container_presentation_context(project_id, environment_id, &node_ids, &ssh_server_ids)
         .await?;
 
     // Resolve the hostname strategy for this instance's preview domain once,
@@ -1372,7 +1378,16 @@ pub async fn list_containers(
             let row = container.row;
             let node_id = row.node_id;
             let service_name = row.service_name.clone();
-            let node_name = node_id.and_then(|id| presentation.node_names.get(&id).cloned());
+            let node_name = node_id
+                .and_then(|id| presentation.node_names.get(&id).cloned())
+                .or_else(|| {
+                    row.ssh_server_id.and_then(|id| {
+                        presentation
+                            .ssh_server_names
+                            .get(&id)
+                            .map(|name| format!("SSH: {name}"))
+                    })
+                });
             // Build URLs only for services with a configured public port.
             // The first public route uses the canonical environment URL;
             // every other route uses its per-route hostname.
@@ -2262,6 +2277,7 @@ pub async fn get_container_detail(
             project_id,
             environment_id,
             &container.node_id.into_iter().collect::<Vec<_>>(),
+            &container.ssh_server_id.into_iter().collect::<Vec<_>>(),
         )
         .await?;
     let limits = &presentation.resource_limits;

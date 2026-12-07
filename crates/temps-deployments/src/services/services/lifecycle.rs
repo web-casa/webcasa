@@ -130,7 +130,7 @@ impl DeploymentService {
             );
             return Ok(());
         }
-        self.deployer_for_node(container.node_id)
+        self.deployer_for_target(container.node_id, container.ssh_server_id)
             .await?
             .stop_container(&container.container_id)
             .await
@@ -149,7 +149,7 @@ impl DeploymentService {
         container: &temps_entities::deployment_containers::Model,
         operation: &'static str,
     ) -> Result<Arc<dyn temps_deployer::ContainerDeployer>, DeploymentError> {
-        self.deployer_for_node(container.node_id)
+        self.deployer_for_target(container.node_id, container.ssh_server_id)
             .await
             .map_err(|error| DeploymentError::ContainerOperation {
                 container_id: container.container_id.clone(),

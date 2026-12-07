@@ -503,6 +503,8 @@ pub struct WorkflowExecutionService {
     /// auditing being wired, and a missing sink degrades to a log line rather
     /// than failing a deployment.
     audit_logger: OnceCell<Arc<dyn temps_core::AuditLogger>>,
+    /// Agentless SSH server service (late-bound, optional).
+    ssh_service: OnceCell<Arc<webcasa_ssh::SshServerService>>,
 }
 
 /// The platform's stop grace period, for containers that never served traffic.
@@ -553,7 +555,14 @@ impl WorkflowExecutionService {
             environment_addresses: OnceCell::new(),
             workflow_control: OnceCell::new(),
             audit_logger: OnceCell::new(),
+            ssh_service: OnceCell::new(),
         }
+    }
+
+    /// Late-bind the agentless SSH server service for SSH-targeted deployments
+    /// and retained-container teardown.
+    pub fn set_ssh_service(&self, service: Arc<webcasa_ssh::SshServerService>) {
+        let _ = self.ssh_service.set(service);
     }
 
     /// Set the audit sink used for deploy-path security events (ADR 045).
@@ -1056,6 +1065,16 @@ impl WorkflowExecutionService {
         let Some(scheduler) = self.node_scheduler.get() else {
             return Ok(());
         };
+        if temps_entities::deployment_config::DeploymentConfig::resolve_target_ssh_server_id(
+            environment.deployment_config.as_ref(),
+            project.deployment_config.as_ref(),
+        )
+        .is_some()
+        {
+            return Err(WorkflowExecutionError::JobCreationFailed(
+                "Docker Compose deployments are not supported on agentless SSH server targets yet; clear target_ssh_server_id or use a single-container project".to_string(),
+            ));
+        }
         let (target_nodes, target_labels) = resolve_placement_constraints(
             environment.deployment_config.as_ref(),
             project.deployment_config.as_ref(),
@@ -1851,10 +1870,19 @@ impl WorkflowExecutionService {
         Ok(())
     }
 
-    async fn teardown_deployer_for_node(
+    async fn teardown_deployer_for_target(
         &self,
         node_id: Option<i32>,
+        ssh_server_id: Option<i32>,
     ) -> Result<Arc<dyn ContainerDeployer>, WorkflowExecutionError> {
+        if let Some(ssh_server_id) = ssh_server_id {
+            let ssh_service = self.ssh_service.get().ok_or_else(|| {
+                WorkflowExecutionError::JobCreationFailed(format!(
+                    "SSH server service is unavailable to remove container on SSH server {ssh_server_id}"
+                ))
+            })?;
+            return Ok(Arc::new(ssh_service.deployer_for_server(ssh_server_id)));
+        }
         let Some(node_id) = node_id else {
             return Ok(self.container_deployer.clone());
         };
@@ -1940,6 +1968,16 @@ impl WorkflowExecutionService {
         ),
         WorkflowExecutionError,
     > {
+        if temps_entities::deployment_config::DeploymentConfig::resolve_target_ssh_server_id(
+            environment.deployment_config.as_ref(),
+            project.deployment_config.as_ref(),
+        )
+        .is_some()
+        {
+            return Err(WorkflowExecutionError::JobCreationFailed(
+                "Docker Compose deployments are not supported on agentless SSH server targets yet; clear target_ssh_server_id or use a single-container project".to_string(),
+            ));
+        }
         let (target_nodes, target_labels) = resolve_placement_constraints(
             environment.deployment_config.as_ref(),
             project.deployment_config.as_ref(),
@@ -2063,7 +2101,7 @@ impl WorkflowExecutionService {
         {
             Ok(Some(workload)) => Ok(TeardownPath::Plane(workload)),
             Ok(None) => self
-                .teardown_deployer_for_node(container.node_id)
+                .teardown_deployer_for_target(container.node_id, container.ssh_server_id)
                 .await
                 .map(TeardownPath::Deployer),
             Err(error) => Err(WorkflowExecutionError::ReplicaRetire(error)),
@@ -2124,7 +2162,10 @@ impl WorkflowExecutionService {
                 // like the deployer path below. An unreachable node only loses
                 // the grace period; the replica is still retired.
                 if workload.container && !workload.retired {
-                    match self.teardown_deployer_for_node(container.node_id).await {
+                    match self
+                        .teardown_deployer_for_target(container.node_id, container.ssh_server_id)
+                        .await
+                    {
                         Ok(deployer) => {
                             let budget = crate::jobs::mark_deployment_complete::teardown_budget(
                                 self.container_teardown_timeout,
@@ -2625,7 +2666,10 @@ impl WorkflowExecutionService {
 
         let mut removed = 0;
         for (container, _) in retired {
-            let outcome = match self.teardown_deployer_for_node(container.node_id).await {
+            let outcome = match self
+                .teardown_deployer_for_target(container.node_id, container.ssh_server_id)
+                .await
+            {
                 Ok(deployer) => remove_retired_container(
                     self.db.as_ref(),
                     deployer.as_ref(),

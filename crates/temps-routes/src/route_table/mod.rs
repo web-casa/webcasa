@@ -44,6 +44,148 @@ mod pinned_upstream;
 mod private_view;
 pub use pinned_upstream::{PinnedUpstream, UpstreamAddresses, REFRESH_INTERVAL};
 
+/// Cached SSH route target metadata with host-key verification state so the
+/// route builder always enforces fail-closed trust checks even on cache hits.
+#[derive(Debug, Clone)]
+struct ResolvedSshRouteTarget {
+    host: String,
+    host_key_fingerprint: Option<String>,
+    status: String,
+}
+
+impl ResolvedSshRouteTarget {
+    fn is_deployable(&self) -> bool {
+        temps_entities::ssh_servers::is_host_key_deployable(
+            self.host_key_fingerprint.as_deref(),
+            &self.status,
+        )
+    }
+}
+
+/// Explicit backend placement model so SSH containers can never fail-open to
+/// local Docker container names or `127.0.0.1` when host resolution fails.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum BackendPlacement<'a> {
+    Local,
+    Node { addr: &'a str },
+    Ssh { host: &'a str },
+}
+
+/// Look up an SSH server's host for routing, caching both hits and misses
+/// (`Option<ResolvedSshRouteTarget>`). Returns `None` (fail-closed) if the
+/// server does not exist, has no pinned host key, or is in `host_key_mismatch`.
+async fn resolve_ssh_server_route_host(
+    ssh_server_id: Option<i32>,
+    ssh_servers_cache: &mut HashMap<i32, Option<ResolvedSshRouteTarget>>,
+    db: &sea_orm::DatabaseConnection,
+) -> Option<String> {
+    let ssh_server_id = ssh_server_id?;
+    if let Some(cached) = ssh_servers_cache.get(&ssh_server_id) {
+        return cached
+            .as_ref()
+            .filter(|t| t.is_deployable())
+            .map(|t| t.host.clone());
+    }
+    match temps_entities::ssh_servers::Entity::find_by_id(ssh_server_id)
+        .one(db)
+        .await
+    {
+        Ok(Some(server)) => {
+            let target = ResolvedSshRouteTarget {
+                host: server.host,
+                host_key_fingerprint: server.host_key_fingerprint,
+                status: server.status,
+            };
+            let allowed = target.is_deployable();
+            let host = allowed.then(|| target.host.clone());
+            if !allowed {
+                warn!(
+                    ssh_server_id,
+                    status = %target.status,
+                    "SSH server is unverified or in host_key_mismatch; skipping remote backend (fail-closed)"
+                );
+            }
+            ssh_servers_cache.insert(ssh_server_id, Some(target));
+            host
+        }
+        Ok(None) => {
+            warn!(
+                ssh_server_id,
+                "SSH server not found for container routing; remote backend will be skipped"
+            );
+            ssh_servers_cache.insert(ssh_server_id, None);
+            None
+        }
+        Err(error) => {
+            warn!(
+                ssh_server_id,
+                %error,
+                "Failed to query SSH server for container routing; remote backend will be skipped"
+            );
+            ssh_servers_cache.insert(ssh_server_id, None);
+            None
+        }
+    }
+}
+
+/// Format and SSRF-check an agentless SSH container upstream address.
+///
+/// Refuses loopback (`127.0.0.0/8`, `::1`), link-local / cloud metadata
+/// (`169.254.0.0/16`, `fe80::/10`), multicast, unspecified, `localhost`, and
+/// invalid ports. Properly brackets IPv6 literals via `SocketAddr`.
+fn format_ssh_backend_addr(host: &str, host_port: i32) -> Option<String> {
+    let port = u16::try_from(host_port).ok().filter(|p| *p > 0)?;
+    let trimmed = host.trim();
+    if trimmed.is_empty() || trimmed.chars().any(char::is_control) {
+        return None;
+    }
+    let bare = trimmed
+        .strip_prefix('[')
+        .and_then(|s| s.strip_suffix(']'))
+        .unwrap_or(trimmed);
+    if bare.is_empty() {
+        return None;
+    }
+    if let Ok(ip) = bare.parse::<std::net::IpAddr>() {
+        let canonical = ip.to_canonical();
+        let blocked = match canonical {
+            std::net::IpAddr::V4(v4) => {
+                v4.is_loopback()
+                    || v4.is_unspecified()
+                    || v4.is_link_local()
+                    || v4.is_multicast()
+                    || v4.is_broadcast()
+            }
+            std::net::IpAddr::V6(v6) => {
+                v6.is_loopback()
+                    || v6.is_unspecified()
+                    || v6.is_multicast()
+                    || v6.is_unicast_link_local()
+            }
+        };
+        if blocked {
+            return None;
+        }
+        return Some(std::net::SocketAddr::new(canonical, port).to_string());
+    }
+
+    // Reject bracketed non-IPs, embedded ports/colons, zone IDs, and localhost.
+    if bare.contains(':') || bare.contains('%') || bare.contains('/') || bare.contains(' ') {
+        return None;
+    }
+    let lower = bare.to_ascii_lowercase();
+    if lower == "localhost" || lower.ends_with(".localhost") {
+        return None;
+    }
+    let valid_hostname = (1..=253).contains(&bare.len())
+        && bare
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'))
+        && !bare.starts_with('-')
+        && !bare.ends_with('-');
+    valid_hostname.then(|| format!("{bare}:{port}"))
+}
+
 /// Look up the address a container's node publishes its ports on (see
 /// `nodes::Model::data_address`: the mesh address for a node that joined with
 /// a public one), caching results. Returns None for local containers
@@ -75,27 +217,55 @@ async fn resolve_node_private_address(
 fn build_backend_entry(
     container: &temps_entities::deployment_containers::Model,
     node_private_address: Option<&str>,
+    ssh_host: Option<&str>,
     runtime_context: &RuntimeContext,
 ) -> Option<BackendEntry> {
-    if container.node_id.is_some() && node_private_address.is_none() {
-        return None;
-    }
-    // Host-routed and remote containers are reachable only through a live,
-    // Docker-discovered published port. Falling back to container_port could
-    // dial an unrelated process after the old binding was released.
-    if (node_private_address.is_some()
-        || runtime_context.execution_environment() == ExecutionEnvironment::Host)
-        && container.host_port.is_none()
-    {
-        return None;
-    }
-    let address = build_container_backend_addr(
-        &container.container_name,
-        container.container_port?,
-        container.host_port,
-        node_private_address,
-        runtime_context,
-    );
+    let placement = if container.ssh_server_id.is_some() {
+        BackendPlacement::Ssh { host: ssh_host? }
+    } else if container.node_id.is_some() {
+        BackendPlacement::Node {
+            addr: node_private_address?,
+        }
+    } else if let Some(addr) = node_private_address {
+        BackendPlacement::Node { addr }
+    } else {
+        BackendPlacement::Local
+    };
+
+    let address = match placement {
+        BackendPlacement::Ssh { host } => {
+            // Validate the container exposes an app port and has a live host port.
+            let _ = container.container_port?;
+            let host_port = container.host_port?;
+            format_ssh_backend_addr(host, host_port)?
+        }
+        BackendPlacement::Node { addr } => {
+            if container.host_port.is_none() {
+                return None;
+            }
+            build_container_backend_addr(
+                &container.container_name,
+                container.container_port?,
+                container.host_port,
+                Some(addr),
+                runtime_context,
+            )
+        }
+        BackendPlacement::Local => {
+            if runtime_context.execution_environment() == ExecutionEnvironment::Host
+                && container.host_port.is_none()
+            {
+                return None;
+            }
+            build_container_backend_addr(
+                &container.container_name,
+                container.container_port?,
+                container.host_port,
+                None,
+                runtime_context,
+            )
+        }
+    };
     Some(BackendEntry {
         compose_service: container.service_name.clone().zip(container.container_port),
         node_id: container.node_id,
@@ -4601,6 +4771,7 @@ mod tests {
             ready_at: Some(now),
             deleted_at: None,
             node_id: None,
+            ssh_server_id: None,
             exit_code: None,
             exit_reason: None,
             oom_killed: None,
@@ -4768,8 +4939,8 @@ mod tests {
         container.container_port = None;
         container.host_port = Some(31000); // Even stale metadata cannot make a worker routable.
         for runtime in [RuntimeContext::host(), RuntimeContext::docker()] {
-            assert!(build_backend_entry(&container, None, &runtime).is_none());
-            assert!(build_backend_entry(&container, Some("192.0.2.10"), &runtime).is_none());
+            assert!(build_backend_entry(&container, None, None, &runtime).is_none());
+            assert!(build_backend_entry(&container, Some("192.0.2.10"), None, &runtime).is_none());
         }
     }
 
@@ -4778,7 +4949,7 @@ mod tests {
         let mut container = route_test_container(1, None, 5432);
         container.host_port = None;
 
-        let entry = build_backend_entry(&container, Some("10.100.0.5"), &RuntimeContext::docker());
+        let entry = build_backend_entry(&container, Some("10.100.0.5"), None, &RuntimeContext::docker());
 
         assert!(entry.is_none());
     }
@@ -4788,7 +4959,7 @@ mod tests {
         let mut container = route_test_container(1, None, 3000);
         container.node_id = Some(42);
 
-        assert!(build_backend_entry(&container, None, &RuntimeContext::docker()).is_none());
+        assert!(build_backend_entry(&container, None, None, &RuntimeContext::docker()).is_none());
     }
 
     #[test]
@@ -4816,7 +4987,7 @@ mod tests {
         let mut container = route_test_container(1, None, 5432);
         container.host_port = None;
 
-        assert!(build_backend_entry(&container, None, &RuntimeContext::host()).is_none());
+        assert!(build_backend_entry(&container, None, None, &RuntimeContext::host()).is_none());
     }
 
     #[test]
@@ -4824,10 +4995,59 @@ mod tests {
         let mut container = route_test_container(1, None, 3000);
         container.host_port = None;
 
-        let entry = build_backend_entry(&container, None, &RuntimeContext::docker())
+        let entry = build_backend_entry(&container, None, None, &RuntimeContext::docker())
             .expect("Docker-network-local containers use their internal address");
 
         assert_eq!(entry.address, "container-1:3000");
+    }
+
+    #[test]
+    fn ssh_route_fails_closed_in_both_docker_and_host_modes_and_blocks_ssrf() {
+        let mut container = route_test_container(1, None, 3000);
+        container.ssh_server_id = Some(9);
+        container.host_port = Some(32768);
+
+        // Missing/unverified SSH host MUST NOT fall back to local container name in Docker mode.
+        for runtime in [RuntimeContext::docker(), RuntimeContext::host()] {
+            assert!(build_backend_entry(&container, None, None, &runtime).is_none());
+        }
+
+        // Valid LAN IPv4 and IPv6 (bare or bracketed) route cleanly.
+        let ipv4 = build_backend_entry(&container, None, Some("10.0.1.25"), &RuntimeContext::docker())
+            .expect("valid IPv4 SSH backend");
+        assert_eq!(ipv4.address, "10.0.1.25:32768");
+
+        let ipv6_bare = build_backend_entry(&container, None, Some("fc00::10"), &RuntimeContext::host())
+            .expect("valid bare IPv6 SSH backend");
+        assert_eq!(ipv6_bare.address, "[fc00::10]:32768");
+
+        let ipv6_bracketed =
+            build_backend_entry(&container, None, Some("[fc00::10]"), &RuntimeContext::docker())
+                .expect("valid bracketed IPv6 SSH backend");
+        assert_eq!(ipv6_bracketed.address, "[fc00::10]:32768");
+
+        // Loopback, metadata, link-local, and localhost are rejected fail-closed.
+        for blocked in [
+            "127.0.0.1",
+            "::1",
+            "[::1]",
+            "169.254.169.254",
+            "fe80::1%eth0",
+            "localhost",
+        ] {
+            assert!(
+                build_backend_entry(&container, None, Some(blocked), &RuntimeContext::docker())
+                    .is_none(),
+                "expected {blocked} to be rejected fail-closed"
+            );
+        }
+
+        // Missing host_port fails closed even with a valid SSH host.
+        container.host_port = None;
+        assert!(
+            build_backend_entry(&container, None, Some("10.0.1.25"), &RuntimeContext::docker())
+                .is_none()
+        );
     }
 
     #[test]

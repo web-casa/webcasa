@@ -60,6 +60,8 @@ struct RouteLoadState {
     deployments_cache: HashMap<i32, Arc<deployments::Model>>,
     /// node_id -> private address, for multi-node routing.
     nodes_cache: HashMap<i32, String>,
+    /// ssh_server_id -> cached host + verification state (negative-cached).
+    ssh_servers_cache: HashMap<i32, Option<ResolvedSshRouteTarget>>,
     /// ADR 065 D6: who each `tailnet_users` address admits, read once.
     principals: Option<HashMap<String, Vec<temps_core::tailnet::TailnetPrincipal>>>,
     /// ADR 068 D3: the hosts a tunnel generated for each environment (phase
@@ -218,6 +220,7 @@ impl CachedPeerTable {
         let deployments_cache: HashMap<i32, Arc<deployments::Model>> = HashMap::new();
         // Node cache: maps node_id -> private_address for multi-node routing
         let nodes_cache: HashMap<i32, String> = HashMap::new();
+        let ssh_servers_cache: HashMap<i32, Option<ResolvedSshRouteTarget>> = HashMap::new();
 
         // Fetch preview-domain and hostname settings once per rebuild.
         let app_settings = settings::Entity::find()
@@ -270,6 +273,7 @@ impl CachedPeerTable {
             environments_cache,
             deployments_cache,
             nodes_cache,
+            ssh_servers_cache,
             principals,
             tunnel_environment_hosts: HashMap::new(),
             generated_hosts: HashSet::new(),
@@ -475,6 +479,7 @@ impl CachedPeerTable {
             environments_cache,
             deployments_cache,
             nodes_cache,
+            ssh_servers_cache,
             principals,
             tunnel_environment_hosts,
             generated_hosts,
@@ -654,6 +659,12 @@ impl CachedPeerTable {
                                             self.db.as_ref(),
                                         )
                                         .await;
+                                        let ssh_host = resolve_ssh_server_route_host(
+                                            c.ssh_server_id,
+                                            ssh_servers_cache,
+                                            self.db.as_ref(),
+                                        )
+                                        .await;
                                         let entry = match public_port {
                                             Some(port) => build_public_compose_backend_entry(
                                                 c,
@@ -664,6 +675,7 @@ impl CachedPeerTable {
                                             None => build_backend_entry(
                                                 c,
                                                 node_addr.as_deref(),
+                                                ssh_host.as_deref(),
                                                 self.runtime_context.as_ref(),
                                             ),
                                         };
@@ -976,6 +988,7 @@ impl CachedPeerTable {
             environments_cache,
             deployments_cache,
             nodes_cache,
+            ssh_servers_cache,
             principals,
             generated_hosts,
             project_custom_domain_hosts,
@@ -1154,9 +1167,16 @@ impl CachedPeerTable {
                                     self.db.as_ref(),
                                 )
                                 .await;
+                                let ssh_host = resolve_ssh_server_route_host(
+                                    c.ssh_server_id,
+                                    ssh_servers_cache,
+                                    self.db.as_ref(),
+                                )
+                                .await;
                                 if let Some(entry) = build_backend_entry(
                                     c,
                                     node_addr.as_deref(),
+                                    ssh_host.as_deref(),
                                     self.runtime_context.as_ref(),
                                 ) {
                                     backend_entries.push(entry);
@@ -1272,6 +1292,7 @@ impl CachedPeerTable {
             environments_cache,
             deployments_cache,
             nodes_cache,
+            ssh_servers_cache,
             tunnel_environment_hosts,
             taken_aliases,
             ..
@@ -1470,6 +1491,12 @@ impl CachedPeerTable {
                                 self.db.as_ref(),
                             )
                             .await;
+                            let ssh_host = resolve_ssh_server_route_host(
+                                c.ssh_server_id,
+                                ssh_servers_cache,
+                                self.db.as_ref(),
+                            )
+                            .await;
                             let entry = match public_port.as_ref() {
                                 Some(port) => build_public_compose_backend_entry(
                                     c,
@@ -1480,6 +1507,7 @@ impl CachedPeerTable {
                                 None => build_backend_entry(
                                     c,
                                     node_addr.as_deref(),
+                                    ssh_host.as_deref(),
                                     self.runtime_context.as_ref(),
                                 ),
                             };
@@ -1841,6 +1869,7 @@ impl CachedPeerTable {
             environments_cache,
             deployments_cache,
             nodes_cache,
+            ssh_servers_cache,
             ..
         } = state;
 
@@ -1935,6 +1964,12 @@ impl CachedPeerTable {
                                         self.db.as_ref(),
                                     )
                                     .await;
+                                    let ssh_host = resolve_ssh_server_route_host(
+                                        c.ssh_server_id,
+                                        ssh_servers_cache,
+                                        self.db.as_ref(),
+                                    )
+                                    .await;
                                     let entry = match public_port {
                                         Some(port) => build_public_compose_backend_entry(
                                             c,
@@ -1945,6 +1980,7 @@ impl CachedPeerTable {
                                         None => build_backend_entry(
                                             c,
                                             node_addr.as_deref(),
+                                            ssh_host.as_deref(),
                                             self.runtime_context.as_ref(),
                                         ),
                                     };

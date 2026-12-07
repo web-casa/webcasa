@@ -714,6 +714,10 @@ impl ProjectResponse {
                     .deployment_config
                     .clone()
                     .and_then(|c| c.target_nodes),
+                target_ssh_server_id: project
+                    .deployment_config
+                    .clone()
+                    .and_then(|c| c.target_ssh_server_id),
                 target_labels: project
                     .deployment_config
                     .clone()
@@ -937,6 +941,15 @@ pub struct UpdateDeploymentConfigRequest {
     pub session_recording_enabled: Option<bool>,
     pub replicas: Option<i32>,
     pub security: Option<temps_entities::deployment_config::SecurityConfig>,
+    /// Optional agentless SSH server ID to deploy this project to by default.
+    /// Tri-state: absent leaves unchanged, JSON `null` clears, positive ID sets.
+    #[serde(
+        default,
+        deserialize_with = "temps_entities::deployment_config::deserialize_double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schema(value_type = Option<i32>)]
+    pub target_ssh_server_id: Option<Option<i32>>,
     /// Build one image per architecture the eligible nodes run. Off by
     /// default; environments inherit this and may override it. Cross-builds
     /// are emulated on the control plane and substantially slower, so they are

@@ -173,6 +173,7 @@ pub mod events;
 pub mod session_replay_events;
 pub mod session_replay_sessions;
 pub mod settings;
+pub mod ssh_servers;
 pub mod visitor;
 pub mod visitor_identity_source;
 

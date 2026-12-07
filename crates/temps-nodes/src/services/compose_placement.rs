@@ -382,6 +382,15 @@ impl ComposePlacementService {
                 vacate: None,
                 drift: None,
             }),
+            Some(NodeAssignment::SshServer { server_name, .. }) => {
+                Err(ComposePlacementError::NoPlacement {
+                    environment_id: environment.id,
+                    environment_name: environment.name.clone(),
+                    reason: format!(
+                        "Docker Compose stacks are not supported on agentless SSH server '{server_name}'"
+                    ),
+                })
+            }
             None => Err(ComposePlacementError::NoPlacement {
                 environment_id: environment.id,
                 environment_name: environment.name.clone(),

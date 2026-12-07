@@ -6221,6 +6221,11 @@ export type DeploymentConfig = {
      */
     targetNodes?: Array<number> | null;
     /**
+     * Optional agentless SSH server ID to deploy to. Mutually exclusive with
+     * `targetNodes`, `targetLabels`, and `onDemand`.
+     */
+    targetSshServerId?: number | null;
+    /**
      * Max seconds to wait for containers to start when waking from on-demand sleep.
      * Requests return 503 if exceeded. Default: 30.
      */
@@ -21245,6 +21250,11 @@ export type UpdateDeploymentConfigRequest = {
      */
     stopTimeoutSeconds?: number | null;
     /**
+     * Optional agentless SSH server ID to deploy to for this project.
+     * Absent leaves unchanged; `null` clears the target.
+     */
+    targetSshServerId?: number | null;
+    /**
      * Project-level default idle timeout for WebSocket connections, in
      * seconds (0 = no timeout, or 1-86400). Environments may override this;
      * always clamped to the operator's global hard ceiling. Absent leaves
@@ -21438,6 +21448,11 @@ export type UpdateEnvironmentSettingsRequest = {
      * Send an empty list to clear the environment-level override.
      */
     target_nodes?: Array<number> | null;
+    /**
+     * Optional agentless SSH server ID to deploy to (overrides project-level setting).
+     * Absent leaves unchanged; `null` clears the environment-level override.
+     */
+    target_ssh_server_id?: number | null;
     /**
      * Max seconds to wait for containers to start on wake (5-120). Default: 30.
      */

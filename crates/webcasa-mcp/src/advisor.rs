@@ -101,6 +101,8 @@ pub struct DiagnosedContainer {
     pub id: i32,
     pub container_name: String,
     pub service_name: Option<String>,
+    pub ssh_server_id: Option<i32>,
+    pub ssh_server_name: Option<String>,
     pub status: Option<String>,
     pub health_state: String,
     pub health_detail: Option<String>,
@@ -214,14 +216,20 @@ pub struct MissingServiceRecommendation {
 pub struct TargetServerAssessment {
     pub server_id: i32,
     pub server_name: String,
+    /// Masked host summary to avoid exposing raw internal topology to LLM logs.
     pub host: String,
     pub port: u16,
     pub status: String,
+    pub configured_on_environment: bool,
     pub host_key_verified: bool,
+    pub host_key_fingerprint_present: bool,
+    pub host_key_mismatch: bool,
+    pub deployable: bool,
     pub cpu_cores: Option<u32>,
     pub memory_available_mb: Option<u64>,
     pub disk_available_gb: Option<f64>,
     pub docker_version: Option<String>,
+    pub blockers: Vec<String>,
     pub warnings: Vec<String>,
 }
 
@@ -486,6 +494,25 @@ impl OpsAdvisorService {
                 });
             }
 
+            let ssh_ids: Vec<i32> = containers
+                .iter()
+                .filter_map(|c| c.ssh_server_id)
+                .collect::<HashSet<i32>>()
+                .into_iter()
+                .collect();
+            let ssh_server_names: HashMap<i32, String> = if ssh_ids.is_empty() {
+                HashMap::new()
+            } else {
+                temps_entities::ssh_servers::Entity::find()
+                    .filter(temps_entities::ssh_servers::Column::Id.is_in(ssh_ids))
+                    .all(self.db.as_ref())
+                    .await
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|s| (s.id, s.name))
+                    .collect()
+            };
+
             for c in containers {
                 let redacted_err = c.error_message.as_deref().map(|e| redactor.redact(e));
                 let redacted_health = c.health_detail.as_deref().map(|e| redactor.redact(e));
@@ -522,10 +549,15 @@ impl OpsAdvisorService {
                     failure_signals.push(format!("container '{}' error: {err}", c.container_name));
                 }
 
+                let ssh_server_name = c
+                    .ssh_server_id
+                    .and_then(|id| ssh_server_names.get(&id).cloned());
                 diagnosed_containers.push(DiagnosedContainer {
                     id: c.id,
                     container_name: c.container_name,
                     service_name: c.service_name,
+                    ssh_server_id: c.ssh_server_id,
+                    ssh_server_name,
                     status: c.status,
                     health_state: c.health_state,
                     health_detail: redacted_health,
@@ -833,9 +865,18 @@ impl OpsAdvisorService {
         let (envs, environments_truncated) = self
             .load_project_environments(project.id, input.confined_environment_id)
             .await?;
-        if let Some(env_id) = input.environment_id {
-            let _ = select_environment(&envs, project.id, Some(env_id))?;
-        }
+        let selected_env = if let Some(env_id) = input.environment_id {
+            select_environment(&envs, project.id, Some(env_id))?
+        } else {
+            envs.iter()
+                .find(|e| !e.is_preview && e.slug.eq_ignore_ascii_case("production"))
+                .or_else(|| envs.first())
+        };
+        let configured_ssh_server_id =
+            temps_entities::deployment_config::DeploymentConfig::resolve_target_ssh_server_id(
+                selected_env.and_then(|e| e.deployment_config.as_ref()),
+                project.deployment_config.as_ref(),
+            );
 
         // Bounded batched load of project_services + external_services (O(1) HashMap lookup).
         let mut links = project_services::Entity::find()
@@ -946,64 +987,129 @@ impl OpsAdvisorService {
             }
         }
 
-        let target_server_assessment = if let Some(server_id) = input.target_ssh_server_id {
-            let srv = self.ssh_service.get_server(server_id).await?;
-            let mut warnings = Vec::new();
-            if srv.host_key_verified_at.is_none() {
-                warnings.push("SSH host key is not verified yet; complete two-phase host key verification first.".to_string());
-            }
-            if srv.status != "online" {
-                warnings.push(format!(
-                    "SSH server status is '{}' (expected 'online'); run webcasa_ssh_inspect_server first.",
-                    srv.status
-                ));
-            }
-            let (cpu_cores, mem_avail_mb, disk_avail_gb, docker_version) =
-                if let Some(insp) = &srv.inspection {
-                    if insp.memory_available_bytes < LOW_FREE_RAM_BYTES {
-                        warnings.push(format!(
-                            "Low available memory ({} MB < 512 MB); container builds or databases may OOM.",
-                            insp.memory_available_bytes / (1024 * 1024)
-                        ));
-                    }
-                    if insp.disk_available_bytes < LOW_FREE_DISK_BYTES {
-                        warnings.push(format!(
-                            "Low available disk ({:.1} GB < 5.0 GB); clean unused images before deploying.",
-                            insp.disk_available_bytes as f64 / (1024.0 * 1024.0 * 1024.0)
-                        ));
-                    }
-                    if insp.docker_version.is_none() {
-                        warnings.push("Docker was not detected on this SSH server.".to_string());
-                    }
-                    (
-                        Some(insp.cpu_cores),
-                        Some(insp.memory_available_bytes / (1024 * 1024)),
-                        Some(
-                            ((insp.disk_available_bytes as f64 / (1024.0 * 1024.0 * 1024.0))
-                                * 10.0)
-                                .round()
-                                / 10.0,
-                        ),
-                        insp.docker_version.clone(),
-                    )
-                } else {
-                    warnings.push("No inspection snapshot recorded yet; call webcasa_ssh_inspect_server to collect live CPU/RAM/disk headroom.".to_string());
-                    (None, None, None, None)
-                };
+        let effective_ssh_server_id = input.target_ssh_server_id.or(configured_ssh_server_id);
+        let configured_on_environment = effective_ssh_server_id.is_some()
+            && effective_ssh_server_id == configured_ssh_server_id;
 
-            Some(TargetServerAssessment {
-                server_id: srv.id,
-                server_name: srv.name,
-                host: srv.host,
-                port: srv.port,
-                status: srv.status,
-                host_key_verified: srv.host_key_verified_at.is_some(),
-                cpu_cores,
-                memory_available_mb: mem_avail_mb,
-                disk_available_gb: disk_avail_gb,
-                docker_version,
-                warnings,
-            })
+        let target_server_assessment = if let Some(server_id) = effective_ssh_server_id {
+            match self.ssh_service.get_server(server_id).await {
+                Ok(srv) => {
+                    let mut blockers = Vec::new();
+                    let mut warnings = Vec::new();
+                    let fp_present = srv
+                        .host_key_fingerprint
+                        .as_deref()
+                        .map(str::trim)
+                        .is_some_and(|fp| !fp.is_empty());
+                    let host_key_mismatch = srv.status == "host_key_mismatch";
+                    let deployable = webcasa_ssh::is_host_key_deployable(
+                        srv.host_key_fingerprint.as_deref(),
+                        &srv.status,
+                    );
+
+                    if !fp_present {
+                        blockers.push(
+                            "SSH host key fingerprint is not pinned yet; complete two-phase host key verification before deploying.".to_string(),
+                        );
+                    }
+                    if host_key_mismatch {
+                        blockers.push(
+                            "SSH server status is 'host_key_mismatch'; deployments and Pingora routing fail closed until the host key is re-verified.".to_string(),
+                        );
+                    }
+                    if srv.status != "online" && !host_key_mismatch {
+                        warnings.push(format!(
+                            "SSH server status is '{}' (expected 'online'); run webcasa_ssh_inspect_server first.",
+                            srv.status
+                        ));
+                    }
+                    if let (Some(req_id), Some(cfg_id)) =
+                        (input.target_ssh_server_id, configured_ssh_server_id)
+                    {
+                        if req_id != cfg_id {
+                            warnings.push(format!(
+                                "Requested target_ssh_server_id ({req_id}) differs from the environment/project configured SSH server ({cfg_id})."
+                            ));
+                        }
+                    }
+
+                    let (cpu_cores, mem_avail_mb, disk_avail_gb, docker_version) =
+                        if let Some(insp) = &srv.inspection {
+                            if insp.memory_available_bytes < LOW_FREE_RAM_BYTES {
+                                warnings.push(format!(
+                                    "Low available memory ({} MB < 512 MB); container builds or databases may OOM.",
+                                    insp.memory_available_bytes / (1024 * 1024)
+                                ));
+                            }
+                            if insp.disk_available_bytes < LOW_FREE_DISK_BYTES {
+                                warnings.push(format!(
+                                    "Low available disk ({:.1} GB < 5.0 GB); clean unused images before deploying.",
+                                    insp.disk_available_bytes as f64 / (1024.0 * 1024.0 * 1024.0)
+                                ));
+                            }
+                            if insp.docker_version.is_none() {
+                                blockers.push(
+                                    "Docker was not detected on this SSH server; install Docker before deploying.".to_string(),
+                                );
+                            }
+                            (
+                                Some(insp.cpu_cores),
+                                Some(insp.memory_available_bytes / (1024 * 1024)),
+                                Some(
+                                    ((insp.disk_available_bytes as f64
+                                        / (1024.0 * 1024.0 * 1024.0))
+                                        * 10.0)
+                                        .round()
+                                        / 10.0,
+                                ),
+                                insp.docker_version.clone(),
+                            )
+                        } else {
+                            warnings.push("No inspection snapshot recorded yet; call webcasa_ssh_inspect_server to collect live CPU/RAM/disk headroom.".to_string());
+                            (None, None, None, None)
+                        };
+
+                    Some(TargetServerAssessment {
+                        server_id: srv.id,
+                        server_name: srv.name,
+                        host: mask_host_for_llm(&srv.host),
+                        port: srv.port,
+                        status: srv.status,
+                        configured_on_environment,
+                        host_key_verified: srv.host_key_verified_at.is_some() && fp_present,
+                        host_key_fingerprint_present: fp_present,
+                        host_key_mismatch,
+                        deployable: deployable && blockers.is_empty(),
+                        cpu_cores,
+                        memory_available_mb: mem_avail_mb,
+                        disk_available_gb: disk_avail_gb,
+                        docker_version,
+                        blockers,
+                        warnings,
+                    })
+                }
+                Err(webcasa_ssh::SshServerError::NotFound { .. }) => Some(TargetServerAssessment {
+                    server_id,
+                    server_name: format!("missing-ssh-server-{server_id}"),
+                    host: "[missing]".to_string(),
+                    port: 0,
+                    status: "missing".to_string(),
+                    configured_on_environment,
+                    host_key_verified: false,
+                    host_key_fingerprint_present: false,
+                    host_key_mismatch: false,
+                    deployable: false,
+                    cpu_cores: None,
+                    memory_available_mb: None,
+                    disk_available_gb: None,
+                    docker_version: None,
+                    blockers: vec![format!(
+                        "Target SSH server {server_id} does not exist; update target_ssh_server_id in project/environment settings."
+                    )],
+                    warnings: Vec::new(),
+                }),
+                Err(err) => return Err(err.into()),
+            }
         } else {
             None
         };
@@ -1024,15 +1130,22 @@ impl OpsAdvisorService {
             ));
         }
         if let Some(assess) = &target_server_assessment {
+            if !assess.blockers.is_empty() {
+                recommended_steps.push(format!(
+                    "Resolve {} blocking issue(s) on target SSH server '{}' before deploying.",
+                    assess.blockers.len(),
+                    assess.server_name
+                ));
+            }
             if !assess.warnings.is_empty() {
                 recommended_steps.push(format!(
-                    "Resolve {} warning(s) on target SSH server '{}' before proposing remote Compose deployment.",
+                    "Review {} warning(s) on target SSH server '{}' before deploying.",
                     assess.warnings.len(),
                     assess.server_name
                 ));
             }
             recommended_steps.push(
-                "For remote Docker/Compose changes on an SSH server, submit a proposal via webcasa_ssh_request_action — a human administrator must approve it in the Web.Casa console.".to_string(),
+                "For ad-hoc remote Docker/Compose actions on an SSH server, submit a proposal via webcasa_ssh_request_action — a human administrator must approve it in the Web.Casa console.".to_string(),
             );
         }
         recommended_steps.push(format!(
@@ -1543,6 +1656,32 @@ fn truncate_chars(s: &str, max_chars: usize) -> String {
         out.push(ch);
     }
     out
+}
+
+/// Mask an internal IP or hostname before returning it to LLM tool outputs.
+fn mask_host_for_llm(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if let Ok(ip) = trimmed.parse::<std::net::IpAddr>() {
+        return match ip {
+            std::net::IpAddr::V4(v4) => {
+                let o = v4.octets();
+                format!("{}.***.***.{}", o[0], o[3])
+            }
+            std::net::IpAddr::V6(v6) => {
+                let seg = v6.segments();
+                format!("{:x}:***:{:x}", seg[0], seg[7])
+            }
+        };
+    }
+    if let Some((_, tld)) = trimmed.rsplit_once('.') {
+        let prefix: String = trimmed.chars().take(2).collect();
+        format!("{prefix}***.{tld}")
+    } else if trimmed.len() > 2 {
+        let prefix: String = trimmed.chars().take(2).collect();
+        format!("{prefix}***")
+    } else {
+        "***".to_string()
+    }
 }
 
 #[cfg(test)]
@@ -2108,5 +2247,48 @@ mod tests {
         assert!(plan.existing_env_var_keys.contains(&"API_SECRET_KEY".to_string()));
         let serialized = serde_json::to_string(&plan).expect("serialize plan");
         assert!(!serialized.contains("super-secret-do-not-leak-value-999"));
+    }
+
+    #[tokio::test]
+    async fn deploy_plan_converts_missing_configured_ssh_server_to_blocker_and_masks_host() {
+        use sea_orm::{ConnectionTrait, DatabaseBackend, Statement};
+        let (_dir, db, _enc, _log, _mem, _ssh, advisor) =
+            setup_test_advisor("http://127.0.0.1:18080").await;
+        let (proj_id, env_id, _) = seed_project_env_dep(&db, "ssh-plan-app", "completed").await;
+
+        // Point environment at a non-existent SSH server -> must return a blocker, not an error.
+        let cfg = serde_json::to_string(&temps_entities::deployment_config::DeploymentConfig {
+            target_ssh_server_id: Some(999),
+            ..Default::default()
+        })
+        .unwrap();
+        db.execute_raw(Statement::from_sql_and_values(
+            DatabaseBackend::Sqlite,
+            "UPDATE environments SET deployment_config = ?1 WHERE id = ?2",
+            [cfg.into(), env_id.into()],
+        ))
+        .await
+        .expect("set env ssh target");
+
+        let plan = advisor
+            .plan_deployment(DeployPlanInput {
+                project_id: proj_id,
+                environment_id: Some(env_id),
+                confined_environment_id: Some(env_id),
+                target_ssh_server_id: None,
+                required_services: vec![],
+            })
+            .await
+            .expect("missing SSH target should return structured blocker");
+        let assess = plan
+            .target_server_assessment
+            .expect("configured SSH target must be assessed");
+        assert_eq!(assess.server_id, 999);
+        assert!(assess.configured_on_environment);
+        assert!(!assess.deployable);
+        assert!(!assess.blockers.is_empty());
+
+        assert_eq!(mask_host_for_llm("10.0.1.25"), "10.***.***.25");
+        assert_eq!(mask_host_for_llm("edge-01.internal.corp"), "ed***.corp");
     }
 }

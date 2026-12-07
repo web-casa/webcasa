@@ -269,6 +269,15 @@ pub struct DeploymentConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target_nodes: Option<Vec<i32>>,
 
+    /// Optional agentless SSH server ID to deploy to.
+    ///
+    /// Inheritance: environment overrides project (`None` on an environment
+    /// inherits the project's `target_ssh_server_id`). Mutually exclusive with
+    /// `target_nodes`, `target_labels`, and `on_demand` at the same effective
+    /// deployment scope.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_ssh_server_id: Option<i32>,
+
     /// Label selector for node-based scheduling. Replicas are only deployed to
     /// nodes whose labels match the selector.
     ///
@@ -512,6 +521,7 @@ impl Default for DeploymentConfig {
             replicas: 1,
             security: None,
             target_nodes: None,
+            target_ssh_server_id: None,
             target_labels: None,
             anti_affinity: true,
             cross_architecture_builds: None,
@@ -554,6 +564,53 @@ impl DeploymentConfig {
     pub fn new() -> Self {
         Self::default()
     }
+
+    /// Validated `target_ssh_server_id` configured directly on this scope.
+    pub fn configured_target_ssh_server_id(&self) -> Option<i32> {
+        self.target_ssh_server_id.filter(|id| *id > 0)
+    }
+
+    /// Resolve effective `target_ssh_server_id` (environment overrides project).
+    ///
+    /// If the environment explicitly configures `target_nodes` or
+    /// `target_labels`, it overrides a project-level `target_ssh_server_id` so
+    /// an environment can opt out of a project-wide SSH target back to cluster
+    /// nodes.
+    pub fn resolve_target_ssh_server_id(
+        env_config: Option<&DeploymentConfig>,
+        project_config: Option<&DeploymentConfig>,
+    ) -> Option<i32> {
+        if let Some(env) = env_config {
+            if let Some(id) = env.configured_target_ssh_server_id() {
+                return Some(id);
+            }
+            let env_has_nodes = env
+                .target_nodes
+                .as_ref()
+                .is_some_and(|nodes| !nodes.is_empty());
+            let env_has_labels = env
+                .target_labels
+                .as_ref()
+                .and_then(|v| v.as_object())
+                .is_some_and(|obj| !obj.is_empty());
+            if env_has_nodes || env_has_labels {
+                return None;
+            }
+        }
+        project_config.and_then(DeploymentConfig::configured_target_ssh_server_id)
+    }
+}
+
+/// Deserialize a tri-state JSON field (`Option<Option<T>>`):
+/// - field absent → `None` (leave current value unchanged)
+/// - field present as `null` → `Some(None)` (explicitly clear override)
+/// - field present as value → `Some(Some(val))` (set new value)
+pub fn deserialize_double_option<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    T: Deserialize<'de>,
+    D: serde::Deserializer<'de>,
+{
+    Deserialize::deserialize(deserializer).map(Some)
 }
 
 impl DeploymentConfigSnapshot {
@@ -838,6 +895,7 @@ mod tests {
             replicas: 3,
             security: None,
             target_nodes: None,
+            target_ssh_server_id: None,
             target_labels: None,
             anti_affinity: true,
             ..Default::default()
@@ -863,6 +921,7 @@ mod tests {
             replicas: 2,
             security: None,
             target_nodes: None,
+            target_ssh_server_id: None,
             target_labels: None,
             anti_affinity: true,
             ..Default::default()
@@ -890,5 +949,59 @@ mod tests {
         );
         assert!(snapshot.automatic_deploy);
         assert_eq!(snapshot.replicas, 2);
+    }
+
+    #[test]
+    fn target_ssh_server_id_round_trips_and_inherits() {
+        let project = DeploymentConfig {
+            target_ssh_server_id: Some(7),
+            ..Default::default()
+        };
+        let json = serde_json::to_value(&project).unwrap();
+        assert_eq!(json["targetSshServerId"], serde_json::json!(7));
+        let parsed: DeploymentConfig = serde_json::from_value(json).unwrap();
+        assert_eq!(parsed.target_ssh_server_id, Some(7));
+
+        let empty_env = DeploymentConfig::default();
+        assert_eq!(
+            DeploymentConfig::resolve_target_ssh_server_id(Some(&empty_env), Some(&project)),
+            Some(7)
+        );
+
+        let override_env = DeploymentConfig {
+            target_ssh_server_id: Some(9),
+            ..Default::default()
+        };
+        assert_eq!(
+            DeploymentConfig::resolve_target_ssh_server_id(Some(&override_env), Some(&project)),
+            Some(9)
+        );
+
+        let cluster_env = DeploymentConfig {
+            target_nodes: Some(vec![2]),
+            ..Default::default()
+        };
+        assert_eq!(
+            DeploymentConfig::resolve_target_ssh_server_id(Some(&cluster_env), Some(&project)),
+            None
+        );
+    }
+
+    #[test]
+    fn deserialize_double_option_distinguishes_absent_null_and_value() {
+        #[derive(Deserialize)]
+        struct Patch {
+            #[serde(default, deserialize_with = "deserialize_double_option")]
+            target_ssh_server_id: Option<Option<i32>>,
+        }
+
+        let absent: Patch = serde_json::from_str("{}").unwrap();
+        assert_eq!(absent.target_ssh_server_id, None);
+
+        let cleared: Patch = serde_json::from_str(r#"{"target_ssh_server_id": null}"#).unwrap();
+        assert_eq!(cleared.target_ssh_server_id, Some(None));
+
+        let set: Patch = serde_json::from_str(r#"{"target_ssh_server_id": 5}"#).unwrap();
+        assert_eq!(set.target_ssh_server_id, Some(Some(5)));
     }
 }

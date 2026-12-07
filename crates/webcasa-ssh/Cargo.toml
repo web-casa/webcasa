@@ -13,7 +13,10 @@ description = "Agentless SSH server inventory, two-phase host-key verification, 
 [dependencies]
 async-trait.workspace = true
 axum.workspace = true
+bytes.workspace = true
 chrono.workspace = true
+flate2.workspace = true
+futures.workspace = true
 hex.workspace = true
 russh.workspace = true
 sea-orm.workspace = true
@@ -23,6 +26,8 @@ sha2.workspace = true
 temps-auth = { path = "../temps-auth" }
 temps-authz = { path = "../temps-authz" }
 temps-core = { path = "../temps-core" }
+temps-deployer = { path = "../temps-deployer" }
+temps-entities = { path = "../temps-entities" }
 temps-network = { path = "../temps-network" }
 thiserror.workspace = true
 tokio.workspace = true
@@ -35,7 +40,6 @@ zeroize.workspace = true
 [dev-dependencies]
 tempfile.workspace = true
 temps-database = { path = "../temps-database" }
-temps-entities = { path = "../temps-entities" }
 temps-migrations = { path = "../temps-migrations" }
 sea-orm-migration.workspace = true
 tower.workspace = true

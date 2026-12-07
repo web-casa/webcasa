@@ -879,6 +879,9 @@ impl AttemptPlacement for NodeWorkloadPlacement {
         };
         match assignment {
             NodeAssignment::Local => Ok(Placed::ControlPlane),
+            NodeAssignment::SshServer { server_name, .. } => Err(format!(
+                "Managed workload placement via node state stream is not supported for agentless SSH server '{server_name}'"
+            )),
             NodeAssignment::Remote {
                 node_id, node_name, ..
             } => {

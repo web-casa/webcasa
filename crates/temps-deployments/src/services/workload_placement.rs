@@ -322,7 +322,9 @@ impl ShadowOutcome {
                     .assignments
                     .iter()
                     .map(|assignment| match assignment {
-                        NodeAssignment::Local => CONTROL_PLANE_NODE_ID,
+                        NodeAssignment::Local | NodeAssignment::SshServer { .. } => {
+                            CONTROL_PLANE_NODE_ID
+                        }
                         NodeAssignment::Remote { node_id, .. } => *node_id,
                     })
                     .collect(),

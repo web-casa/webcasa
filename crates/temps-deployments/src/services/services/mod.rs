@@ -52,6 +52,7 @@ use tracing::{debug, error, info, warn};
 
 use super::container_operations::{
     ContainerOperations, LocalContainerOperations, RemoteContainerOperations,
+    SshContainerOperations,
 };
 use crate::services::node_service::{CONTAINER_STATUS_ORPHANED, CONTAINER_STATUS_REMOVED};
 use crate::services::types::{
@@ -206,6 +207,8 @@ pub struct DeploymentService {
     /// through it; unset, those replicas are left for a later sweep rather
     /// than removed behind the plane's back.
     workload_plane: std::sync::OnceLock<Arc<temps_workload_plane::WorkloadPlane>>,
+    /// Agentless SSH server inventory & deployer factory (late-bound).
+    ssh_service: std::sync::OnceLock<Arc<webcasa_ssh::SshServerService>>,
 }
 
 impl DeploymentService {
@@ -239,7 +242,14 @@ impl DeploymentService {
             node_scheduler: std::sync::OnceLock::new(),
             workflow_planner: std::sync::OnceLock::new(),
             workload_plane: std::sync::OnceLock::new(),
+            ssh_service: std::sync::OnceLock::new(),
         }
+    }
+
+    /// Late-bind the agentless SSH server service for SSH-targeted deployments
+    /// and container operations.
+    pub fn set_ssh_service(&self, service: Arc<webcasa_ssh::SshServerService>) {
+        let _ = self.ssh_service.set(service);
     }
 
     /// Late-bind the environment-variable resolver (see the field docs). Called

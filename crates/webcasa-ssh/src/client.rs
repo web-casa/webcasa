@@ -18,7 +18,8 @@ use zeroize::Zeroizing;
 
 use crate::error::SshServerError;
 use crate::policy::{
-    validate_container_ref, validate_managed_slug, SecretRedactor, MAX_COMMAND_OUTPUT_BYTES,
+    normalize_fingerprint, validate_container_ref, validate_managed_slug, SecretRedactor,
+    MAX_COMMAND_OUTPUT_BYTES, MAX_CONTROL_STDIN_BYTES,
 };
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
@@ -26,7 +27,13 @@ const AUTH_TIMEOUT: Duration = Duration::from_secs(30);
 const CHANNEL_TIMEOUT: Duration = Duration::from_secs(15);
 const INSPECT_TIMEOUT: Duration = Duration::from_secs(60);
 const ACTION_TIMEOUT: Duration = Duration::from_secs(120);
+const SHORT_QUEUE_WAIT: Duration = Duration::from_secs(10);
+const TRANSFER_QUEUE_WAIT: Duration = Duration::from_secs(30);
+const STREAM_CHUNK_IDLE_TIMEOUT: Duration = Duration::from_secs(60);
+const STREAM_TOTAL_TIMEOUT: Duration = Duration::from_secs(15 * 60);
+const SSH_STDIN_CHUNK_BYTES: usize = 32 * 1024;
 pub const MAX_CONCURRENT_SSH_SESSIONS: usize = 8;
+pub const MAX_CONCURRENT_SSH_TRANSFERS: usize = 2;
 
 /// Fixed, non-interpolated read-only inspection script executed over SSH.
 /// Outputs structured key=value lines and a JSON-safe container list.
@@ -173,12 +180,12 @@ impl client::Handler for PinningHandler {
         let key = server_key.public_key();
         let probed = ProbedHostKey {
             algorithm: key.algorithm().as_str().to_string(),
-            fingerprint: key.fingerprint(HashAlg::Sha256).to_string(),
+            fingerprint: normalize_fingerprint(&key.fingerprint(HashAlg::Sha256).to_string()),
         };
         let accepted = self
             .expected_fingerprint
             .as_deref()
-            .is_none_or(|expected| expected == probed.fingerprint);
+            .is_none_or(|expected| normalize_fingerprint(expected) == probed.fingerprint);
         if let Ok(mut guard) = self.presented.lock() {
             *guard = Some(probed);
         }
@@ -186,10 +193,13 @@ impl client::Handler for PinningHandler {
     }
 }
 
-/// Bounded concurrent `russh` client wrapper.
+/// Bounded concurrent `russh` client wrapper with isolated concurrency pools
+/// for short control/inspection operations versus long image transfer/deploy
+/// operations.
 #[derive(Clone)]
 pub struct SshClientPool {
-    semaphore: Arc<Semaphore>,
+    short_ops: Arc<Semaphore>,
+    transfers: Arc<Semaphore>,
 }
 
 impl Default for SshClientPool {
@@ -201,24 +211,48 @@ impl Default for SshClientPool {
 impl SshClientPool {
     pub fn new(max_concurrent: usize) -> Self {
         Self {
-            semaphore: Arc::new(Semaphore::new(max_concurrent.max(1))),
+            short_ops: Arc::new(Semaphore::new(max_concurrent.max(1))),
+            transfers: Arc::new(Semaphore::new(MAX_CONCURRENT_SSH_TRANSFERS)),
         }
     }
 
     fn client_config() -> Arc<client::Config> {
         Arc::new(client::Config {
-            inactivity_timeout: Some(Duration::from_secs(90)),
+            inactivity_timeout: Some(Duration::from_secs(120)),
             keepalive_interval: Some(Duration::from_secs(15)),
             ..Default::default()
         })
     }
 
-    async fn acquire_slot(&self) -> Result<tokio::sync::OwnedSemaphorePermit, SshServerError> {
-        self.semaphore
-            .clone()
-            .try_acquire_owned()
+    fn transfer_client_config() -> Arc<client::Config> {
+        Arc::new(client::Config {
+            inactivity_timeout: Some(Duration::from_secs(180)),
+            keepalive_interval: Some(Duration::from_secs(15)),
+            ..Default::default()
+        })
+    }
+
+    async fn acquire_short_slot(&self) -> Result<tokio::sync::OwnedSemaphorePermit, SshServerError> {
+        tokio::time::timeout(SHORT_QUEUE_WAIT, self.short_ops.clone().acquire_owned())
+            .await
             .map_err(|_| SshServerError::ConcurrencyLimited {
                 limit: MAX_CONCURRENT_SSH_SESSIONS,
+            })?
+            .map_err(|_| SshServerError::ConcurrencyLimited {
+                limit: MAX_CONCURRENT_SSH_SESSIONS,
+            })
+    }
+
+    async fn acquire_transfer_slot(
+        &self,
+    ) -> Result<tokio::sync::OwnedSemaphorePermit, SshServerError> {
+        tokio::time::timeout(TRANSFER_QUEUE_WAIT, self.transfers.clone().acquire_owned())
+            .await
+            .map_err(|_| SshServerError::ConcurrencyLimited {
+                limit: MAX_CONCURRENT_SSH_TRANSFERS,
+            })?
+            .map_err(|_| SshServerError::ConcurrencyLimited {
+                limit: MAX_CONCURRENT_SSH_TRANSFERS,
             })
     }
 
@@ -226,26 +260,26 @@ impl SshClientPool {
         address: SocketAddr,
         server_id: Option<i32>,
         expected_fingerprint: Option<&str>,
+        config: Arc<client::Config>,
     ) -> Result<(client::Handle<PinningHandler>, ProbedHostKey), SshServerError> {
         let presented = Arc::new(Mutex::new(None));
+        let normalized_expected = expected_fingerprint.map(normalize_fingerprint);
         let handler = PinningHandler {
-            expected_fingerprint: expected_fingerprint.map(str::to_string),
+            expected_fingerprint: normalized_expected.clone(),
             presented: presented.clone(),
         };
         let target = address.to_string();
-        let connected = tokio::time::timeout(
-            CONNECT_TIMEOUT,
-            client::connect(Self::client_config(), address, handler),
-        )
-        .await
-        .map_err(|_| SshServerError::TimedOut {
-            target: target.clone(),
-            operation: "ssh_connect",
-            secs: CONNECT_TIMEOUT.as_secs(),
-        })?;
+        let connected =
+            tokio::time::timeout(CONNECT_TIMEOUT, client::connect(config, address, handler))
+                .await
+                .map_err(|_| SshServerError::TimedOut {
+                    target: target.clone(),
+                    operation: "ssh_connect",
+                    secs: CONNECT_TIMEOUT.as_secs(),
+                })?;
 
         let seen = presented.lock().ok().and_then(|g| g.clone());
-        match (connected, seen, expected_fingerprint) {
+        match (connected, seen, normalized_expected.as_deref()) {
             (Ok(handle), Some(key), _) => Ok((handle, key)),
             (Err(_), Some(key), Some(expected)) if key.fingerprint != expected => {
                 Err(SshServerError::HostKeyMismatch {
@@ -265,10 +299,34 @@ impl SshClientPool {
         }
     }
 
+    /// Connect to the first reachable address in a validated dual-stack list.
+    /// Immediately fails closed on `HostKeyMismatch` without trying other IPs.
+    async fn connect_any(
+        addresses: &[SocketAddr],
+        server_id: Option<i32>,
+        expected_fingerprint: Option<&str>,
+        config: Arc<client::Config>,
+    ) -> Result<(client::Handle<PinningHandler>, SocketAddr, ProbedHostKey), SshServerError> {
+        let mut last_err: Option<SshServerError> = None;
+        for &addr in addresses {
+            match Self::connect_raw(addr, server_id, expected_fingerprint, config.clone()).await {
+                Ok((handle, key)) => return Ok((handle, addr, key)),
+                Err(err @ SshServerError::HostKeyMismatch { .. }) => return Err(err),
+                Err(err) => {
+                    last_err = Some(err);
+                }
+            }
+        }
+        Err(last_err.unwrap_or_else(|| SshServerError::ConnectionFailed {
+            target: "<empty>".to_string(),
+            reason: "No validated target addresses available".to_string(),
+        }))
+    }
+
     /// Phase 1: Probe host key without transmitting any login credentials.
     pub async fn probe_host_key(&self, address: SocketAddr) -> Result<ProbedHostKey, SshServerError> {
-        let _permit = self.acquire_slot().await?;
-        let (handle, key) = Self::connect_raw(address, None, None).await?;
+        let _permit = self.acquire_short_slot().await?;
+        let (handle, key) = Self::connect_raw(address, None, None, Self::client_config()).await?;
         let _ = handle
             .disconnect(russh::Disconnect::ByApplication, "", "en")
             .await;
@@ -371,18 +429,52 @@ impl SshClientPool {
             })?;
 
         if let Some(input) = stdin_payload {
-            tokio::time::timeout(CHANNEL_TIMEOUT, channel.data(input))
+            if input.len() > MAX_CONTROL_STDIN_BYTES {
+                let _ = channel.close().await;
+                return Err(SshServerError::Validation {
+                    field: "stdin",
+                    reason: format!(
+                        "Control command stdin payload ({} bytes) exceeds maximum ({MAX_CONTROL_STDIN_BYTES} bytes)",
+                        input.len()
+                    ),
+                });
+            }
+            for chunk in input.chunks(SSH_STDIN_CHUNK_BYTES) {
+                if let Err(err) = tokio::time::timeout(CHANNEL_TIMEOUT, channel.data(chunk))
+                    .await
+                    .map_err(|_| SshServerError::TimedOut {
+                        target: target.to_string(),
+                        operation: "ssh_stdin",
+                        secs: CHANNEL_TIMEOUT.as_secs(),
+                    })
+                    .and_then(|r| {
+                        r.map_err(|e| SshServerError::ConnectionFailed {
+                            target: target.to_string(),
+                            reason: e.to_string(),
+                        })
+                    })
+                {
+                    let _ = channel.close().await;
+                    return Err(err);
+                }
+            }
+            if let Err(err) = tokio::time::timeout(CHANNEL_TIMEOUT, channel.eof())
                 .await
                 .map_err(|_| SshServerError::TimedOut {
                     target: target.to_string(),
-                    operation: "ssh_stdin",
+                    operation: "ssh_stdin_eof",
                     secs: CHANNEL_TIMEOUT.as_secs(),
-                })?
-                .map_err(|e| SshServerError::ConnectionFailed {
-                    target: target.to_string(),
-                    reason: e.to_string(),
-                })?;
-            let _ = tokio::time::timeout(CHANNEL_TIMEOUT, channel.eof()).await;
+                })
+                .and_then(|r| {
+                    r.map_err(|e| SshServerError::ConnectionFailed {
+                        target: target.to_string(),
+                        reason: e.to_string(),
+                    })
+                })
+            {
+                let _ = channel.close().await;
+                return Err(err);
+            }
         }
 
         let mut stdout_buf: Vec<u8> = Vec::new();
@@ -408,13 +500,14 @@ impl SshClientPool {
             }
         };
 
-        tokio::time::timeout(timeout, read_fut)
-            .await
-            .map_err(|_| SshServerError::TimedOut {
+        if tokio::time::timeout(timeout, read_fut).await.is_err() {
+            let _ = channel.close().await;
+            return Err(SshServerError::TimedOut {
                 target: target.to_string(),
                 operation: "ssh_command",
                 secs: timeout.as_secs(),
-            })?;
+            });
+        }
 
         let stdout = redactor.redact(&String::from_utf8_lossy(&stdout_buf));
         let stderr = redactor.redact(&String::from_utf8_lossy(&stderr_buf));
@@ -427,6 +520,380 @@ impl SshClientPool {
         })
     }
 
+    /// Execute a validated short-lived remote command using the short-ops pool.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn run_short_command(
+        &self,
+        server_id: i32,
+        addresses: &[SocketAddr],
+        expected_fingerprint: &str,
+        username: &str,
+        credentials: &SshCredentials,
+        command: &str,
+        stdin_payload: Option<&[u8]>,
+        timeout: Duration,
+        redactor: &SecretRedactor,
+    ) -> Result<RemoteCommandResult, SshServerError> {
+        let _permit = self.acquire_short_slot().await?;
+        let (mut handle, addr, _) = Self::connect_any(
+            addresses,
+            Some(server_id),
+            Some(expected_fingerprint),
+            Self::client_config(),
+        )
+        .await?;
+        let target = addr.to_string();
+        Self::authenticate(&mut handle, &target, username, credentials).await?;
+
+        let result =
+            Self::exec_command(&handle, &target, command, stdin_payload, timeout, redactor).await;
+        let _ = handle
+            .disconnect(russh::Disconnect::ByApplication, "", "en")
+            .await;
+        result
+    }
+
+    /// Execute a longer remote command (e.g. `docker pull` / `docker run`) using
+    /// the isolated transfer semaphore so routine inspections are never starved.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn run_transfer_command(
+        &self,
+        server_id: i32,
+        addresses: &[SocketAddr],
+        expected_fingerprint: &str,
+        username: &str,
+        credentials: &SshCredentials,
+        command: &str,
+        stdin_payload: Option<&[u8]>,
+        timeout: Duration,
+        redactor: &SecretRedactor,
+    ) -> Result<RemoteCommandResult, SshServerError> {
+        let _permit = self.acquire_transfer_slot().await?;
+        let (mut handle, addr, _) = Self::connect_any(
+            addresses,
+            Some(server_id),
+            Some(expected_fingerprint),
+            Self::transfer_client_config(),
+        )
+        .await?;
+        let target = addr.to_string();
+        Self::authenticate(&mut handle, &target, username, credentials).await?;
+
+        let result =
+            Self::exec_command(&handle, &target, command, stdin_payload, timeout, redactor).await;
+        let _ = handle
+            .disconnect(russh::Disconnect::ByApplication, "", "en")
+            .await;
+        result
+    }
+
+    /// Stream bounded chunks into a remote command's stdin while concurrently
+    /// draining remote stdout/stderr so SSH flow-control windows never deadlock.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn run_streaming_stdin_command(
+        &self,
+        server_id: i32,
+        addresses: &[SocketAddr],
+        expected_fingerprint: &str,
+        username: &str,
+        credentials: &SshCredentials,
+        command: &str,
+        mut stdin_rx: tokio::sync::mpsc::Receiver<Result<Vec<u8>, String>>,
+        redactor: &SecretRedactor,
+    ) -> Result<RemoteCommandResult, SshServerError> {
+        let _permit = self.acquire_transfer_slot().await?;
+        let (mut handle, addr, _) = Self::connect_any(
+            addresses,
+            Some(server_id),
+            Some(expected_fingerprint),
+            Self::transfer_client_config(),
+        )
+        .await?;
+        let target = addr.to_string();
+        Self::authenticate(&mut handle, &target, username, credentials).await?;
+
+        let mut channel = tokio::time::timeout(CHANNEL_TIMEOUT, handle.channel_open_session())
+            .await
+            .map_err(|_| SshServerError::TimedOut {
+                target: target.clone(),
+                operation: "ssh_channel_open",
+                secs: CHANNEL_TIMEOUT.as_secs(),
+            })?
+            .map_err(|e| SshServerError::ConnectionFailed {
+                target: target.clone(),
+                reason: e.to_string(),
+            })?;
+
+        tokio::time::timeout(CHANNEL_TIMEOUT, channel.exec(true, command))
+            .await
+            .map_err(|_| SshServerError::TimedOut {
+                target: target.clone(),
+                operation: "ssh_exec",
+                secs: CHANNEL_TIMEOUT.as_secs(),
+            })?
+            .map_err(|e| SshServerError::ConnectionFailed {
+                target: target.clone(),
+                reason: e.to_string(),
+            })?;
+
+        let mut stdout_buf: Vec<u8> = Vec::new();
+        let mut stderr_buf: Vec<u8> = Vec::new();
+        let mut truncated = false;
+        let mut exit_code: Option<u32> = None;
+
+        let deadline = tokio::time::Instant::now() + STREAM_TOTAL_TIMEOUT;
+        let mut stdin_done = false;
+        let mut channel_closed = false;
+        let mut stream_err: Option<SshServerError> = None;
+
+        while !channel_closed {
+            let now = tokio::time::Instant::now();
+            if now >= deadline {
+                stream_err = Some(SshServerError::TimedOut {
+                    target: target.clone(),
+                    operation: "ssh_stream_transfer",
+                    secs: STREAM_TOTAL_TIMEOUT.as_secs(),
+                });
+                break;
+            }
+            let remaining = deadline.saturating_duration_since(now);
+            let step_timeout = remaining.min(STREAM_CHUNK_IDLE_TIMEOUT);
+
+            if !stdin_done {
+                tokio::select! {
+                    biased;
+                    msg = channel.wait() => {
+                        match msg {
+                            Some(ChannelMsg::Data { data }) => {
+                                append_capped(&mut stdout_buf, &data, &mut truncated);
+                            }
+                            Some(ChannelMsg::ExtendedData { data, .. }) => {
+                                append_capped(&mut stderr_buf, &data, &mut truncated);
+                            }
+                            Some(ChannelMsg::ExitStatus { exit_status }) => {
+                                exit_code = Some(exit_status);
+                            }
+                            Some(ChannelMsg::Close) | None => {
+                                channel_closed = true;
+                            }
+                            Some(_) => {}
+                        }
+                    }
+                    chunk = tokio::time::timeout(step_timeout, stdin_rx.recv()) => {
+                        match chunk {
+                            Ok(Some(Ok(bytes))) => {
+                                for piece in bytes.chunks(SSH_STDIN_CHUNK_BYTES) {
+                                    match tokio::time::timeout(STREAM_CHUNK_IDLE_TIMEOUT, channel.data(piece)).await {
+                                        Ok(Ok(())) => {}
+                                        Ok(Err(e)) => {
+                                            stream_err = Some(SshServerError::ConnectionFailed {
+                                                target: target.clone(),
+                                                reason: format!("SSH stdin stream write failed: {e}"),
+                                            });
+                                            break;
+                                        }
+                                        Err(_) => {
+                                            stream_err = Some(SshServerError::TimedOut {
+                                                target: target.clone(),
+                                                operation: "ssh_stream_stdin_write",
+                                                secs: STREAM_CHUNK_IDLE_TIMEOUT.as_secs(),
+                                            });
+                                            break;
+                                        }
+                                    }
+                                }
+                                if stream_err.is_some() {
+                                    break;
+                                }
+                            }
+                            Ok(Some(Err(err_msg))) => {
+                                stream_err = Some(SshServerError::ConnectionFailed {
+                                    target: target.clone(),
+                                    reason: format!("Local image stream failed: {err_msg}"),
+                                });
+                                break;
+                            }
+                            Ok(None) => {
+                                stdin_done = true;
+                                match tokio::time::timeout(CHANNEL_TIMEOUT, channel.eof()).await {
+                                    Ok(Ok(())) => {}
+                                    Ok(Err(e)) => {
+                                        stream_err = Some(SshServerError::ConnectionFailed {
+                                            target: target.clone(),
+                                            reason: format!("Failed to send SSH EOF after image stream: {e}"),
+                                        });
+                                        break;
+                                    }
+                                    Err(_) => {
+                                        stream_err = Some(SshServerError::TimedOut {
+                                            target: target.clone(),
+                                            operation: "ssh_stream_eof",
+                                            secs: CHANNEL_TIMEOUT.as_secs(),
+                                        });
+                                        break;
+                                    }
+                                }
+                            }
+                            Err(_) => {
+                                stream_err = Some(SshServerError::TimedOut {
+                                    target: target.clone(),
+                                    operation: "ssh_stream_idle",
+                                    secs: STREAM_CHUNK_IDLE_TIMEOUT.as_secs(),
+                                });
+                                break;
+                            }
+                        }
+                    }
+                }
+            } else {
+                match tokio::time::timeout(remaining, channel.wait()).await {
+                    Ok(Some(ChannelMsg::Data { data })) => {
+                        append_capped(&mut stdout_buf, &data, &mut truncated);
+                    }
+                    Ok(Some(ChannelMsg::ExtendedData { data, .. })) => {
+                        append_capped(&mut stderr_buf, &data, &mut truncated);
+                    }
+                    Ok(Some(ChannelMsg::ExitStatus { exit_status })) => {
+                        exit_code = Some(exit_status);
+                    }
+                    Ok(Some(ChannelMsg::Close)) | Ok(None) => {
+                        channel_closed = true;
+                    }
+                    Ok(Some(_)) => {}
+                    Err(_) => {
+                        stream_err = Some(SshServerError::TimedOut {
+                            target: target.clone(),
+                            operation: "ssh_stream_exit",
+                            secs: STREAM_TOTAL_TIMEOUT.as_secs(),
+                        });
+                        break;
+                    }
+                }
+            }
+        }
+
+        if let Some(err) = stream_err {
+            let _ = channel.close().await;
+            let _ = handle
+                .disconnect(russh::Disconnect::ByApplication, "", "en")
+                .await;
+            return Err(err);
+        }
+
+        let _ = handle
+            .disconnect(russh::Disconnect::ByApplication, "", "en")
+            .await;
+
+        let stdout = redactor.redact(&String::from_utf8_lossy(&stdout_buf));
+        let stderr = redactor.redact(&String::from_utf8_lossy(&stderr_buf));
+        Ok(RemoteCommandResult {
+            exit_code: exit_code.unwrap_or(1),
+            stdout,
+            stderr,
+            truncated,
+        })
+    }
+
+    /// Open a bounded streaming line reader over SSH (e.g. `docker logs -f`).
+    /// Dropping the returned receiver terminates the remote SSH channel cleanly.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn open_line_stream(
+        &self,
+        server_id: i32,
+        addresses: &[SocketAddr],
+        expected_fingerprint: &str,
+        username: &str,
+        credentials: &SshCredentials,
+        command: &str,
+        max_duration: Duration,
+        redactor: SecretRedactor,
+    ) -> Result<tokio::sync::mpsc::Receiver<String>, SshServerError> {
+        let permit = self.acquire_short_slot().await?;
+        let (mut handle, addr, _) = Self::connect_any(
+            addresses,
+            Some(server_id),
+            Some(expected_fingerprint),
+            Self::client_config(),
+        )
+        .await?;
+        let target = addr.to_string();
+        Self::authenticate(&mut handle, &target, username, credentials).await?;
+
+        let mut channel = tokio::time::timeout(CHANNEL_TIMEOUT, handle.channel_open_session())
+            .await
+            .map_err(|_| SshServerError::TimedOut {
+                target: target.clone(),
+                operation: "ssh_channel_open",
+                secs: CHANNEL_TIMEOUT.as_secs(),
+            })?
+            .map_err(|e| SshServerError::ConnectionFailed {
+                target: target.clone(),
+                reason: e.to_string(),
+            })?;
+
+        tokio::time::timeout(CHANNEL_TIMEOUT, channel.exec(true, command))
+            .await
+            .map_err(|_| SshServerError::TimedOut {
+                target: target.clone(),
+                operation: "ssh_exec",
+                secs: CHANNEL_TIMEOUT.as_secs(),
+            })?
+            .map_err(|e| SshServerError::ConnectionFailed {
+                target: target.clone(),
+                reason: e.to_string(),
+            })?;
+
+        let (tx, rx) = tokio::sync::mpsc::channel::<String>(128);
+        tokio::spawn(async move {
+            let _permit = permit;
+            let mut partial = String::new();
+            let deadline = tokio::time::Instant::now() + max_duration;
+
+            loop {
+                let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+                if remaining.is_zero() {
+                    break;
+                }
+                match tokio::time::timeout(remaining, channel.wait()).await {
+                    Ok(Some(ChannelMsg::Data { data }))
+                    | Ok(Some(ChannelMsg::ExtendedData { data, .. })) => {
+                        let text = String::from_utf8_lossy(&data);
+                        partial.push_str(&text);
+                        while let Some(pos) = partial.find('\n') {
+                            let line: String = partial.drain(..=pos).collect();
+                            let clean = redactor.redact(line.trim_end_matches(&['\r', '\n'][..]));
+                            if tx.send(clean).await.is_err() {
+                                let _ = channel.close().await;
+                                let _ = handle
+                                    .disconnect(russh::Disconnect::ByApplication, "", "en")
+                                    .await;
+                                return;
+                            }
+                        }
+                        // Prevent unbounded growth on a single line without newline.
+                        if partial.len() > 16 * 1024 {
+                            let chunk = std::mem::take(&mut partial);
+                            if tx.send(redactor.redact(&chunk)).await.is_err() {
+                                break;
+                            }
+                        }
+                    }
+                    Ok(Some(ChannelMsg::Close)) | Ok(None) | Err(_) => break,
+                    Ok(Some(_)) => {}
+                }
+            }
+            if !partial.is_empty() {
+                let _ = tx.send(redactor.redact(&partial)).await;
+            }
+            let _ = channel.close().await;
+            let _ = handle
+                .disconnect(russh::Disconnect::ByApplication, "", "en")
+                .await;
+        });
+
+        Ok(rx)
+    }
+
     /// Run the fixed read-only inspection script against a pinned SSH server.
     pub async fn inspect_host(
         &self,
@@ -437,31 +904,27 @@ impl SshClientPool {
         credentials: &SshCredentials,
         redactor: &SecretRedactor,
     ) -> Result<ServerInspection, SshServerError> {
-        let _permit = self.acquire_slot().await?;
-        let target = address.to_string();
-        let (mut handle, _) =
-            Self::connect_raw(address, Some(server_id), Some(expected_fingerprint)).await?;
-        Self::authenticate(&mut handle, &target, username, credentials).await?;
-
-        let result = Self::exec_command(
-            &handle,
-            &target,
-            READ_ONLY_INSPECT_SCRIPT,
-            None,
-            INSPECT_TIMEOUT,
-            redactor,
-        )
-        .await;
-
-        let _ = handle
-            .disconnect(russh::Disconnect::ByApplication, "", "en")
-            .await;
-
-        let output = result?;
+        let output = self
+            .run_short_command(
+                server_id,
+                &[address],
+                expected_fingerprint,
+                username,
+                credentials,
+                READ_ONLY_INSPECT_SCRIPT,
+                None,
+                INSPECT_TIMEOUT,
+                redactor,
+            )
+            .await?;
         Ok(parse_inspection_output(&output.stdout))
     }
 
     /// Execute a validated, human-approved remote Docker / Compose action on a pinned SSH server.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "Explicit pinned connection parameters avoid wrapping transient credentials in extra structs"
+    )]
     pub async fn execute_docker_action(
         &self,
         server_id: i32,
@@ -495,9 +958,9 @@ impl SshClientPool {
                      TMP=$(mktemp \"$DIR/compose.yml.tmp.XXXXXX\"); \
                      chmod 600 \"$TMP\"; \
                      trap \"rm -f \\\"$TMP\\\"\" EXIT; \
-                     cat > \"$TMP\"; \
-                     mv -f \"$TMP\" \"$DIR/compose.yml\"; \
-                     chmod 600 \"$DIR/compose.yml\"; \
+                     cat > \"$TMP\" && \
+                     mv -f \"$TMP\" \"$DIR/compose.yml\" && \
+                     chmod 600 \"$DIR/compose.yml\" && \
                      docker compose -p \"webcasa-{slug}\" -f \"$DIR/compose.yml\" up -d --remove-orphans'"
                 );
                 (cmd, Some(compose_yaml.as_bytes().to_vec()))
@@ -507,7 +970,7 @@ impl SshClientPool {
                 let cmd = format!(
                     "sh -euc '\
                      DIR=/opt/webcasa-managed/{slug}; \
-                     test -f \"$DIR/compose.yml\"; \
+                     test -f \"$DIR/compose.yml\" && \
                      docker compose -p \"webcasa-{slug}\" -f \"$DIR/compose.yml\" down'"
                 );
                 (cmd, None)
@@ -525,36 +988,27 @@ impl SshClientPool {
                      TMP=$(mktemp \"$DIR/compose.yml.tmp.XXXXXX\"); \
                      chmod 600 \"$TMP\"; \
                      trap \"rm -f \\\"$TMP\\\"\" EXIT; \
-                     cat > \"$TMP\"; \
-                     mv -f \"$TMP\" \"$DIR/compose.yml\"; \
-                     chmod 600 \"$DIR/compose.yml\"; \
+                     cat > \"$TMP\" && \
+                     mv -f \"$TMP\" \"$DIR/compose.yml\" && \
+                     chmod 600 \"$DIR/compose.yml\" && \
                      docker compose -p \"webcasa-{slug}\" -f \"$DIR/compose.yml\" pull'"
                 );
                 (cmd, Some(compose_yaml.as_bytes().to_vec()))
             }
         };
 
-        let _permit = self.acquire_slot().await?;
-        let target = address.to_string();
-        let (mut handle, _) =
-            Self::connect_raw(address, Some(server_id), Some(expected_fingerprint)).await?;
-        Self::authenticate(&mut handle, &target, username, credentials).await?;
-
-        let result = Self::exec_command(
-            &handle,
-            &target,
+        self.run_transfer_command(
+            server_id,
+            &[address],
+            expected_fingerprint,
+            username,
+            credentials,
             &command,
             stdin_bytes.as_deref(),
             ACTION_TIMEOUT,
             redactor,
         )
-        .await;
-
-        let _ = handle
-            .disconnect(russh::Disconnect::ByApplication, "", "en")
-            .await;
-
-        result
+        .await
     }
 }
 

@@ -7,18 +7,25 @@
 //! - Compose YAML validation, size capping, and redacted approval summary extraction
 //! - Multi-line / chunk-aware `SecretRedactor` for logs, errors, and command output
 
+use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
+use zeroize::Zeroizing;
+
+pub use temps_entities::ssh_servers::is_host_key_deployable;
 
 use crate::error::SshServerError;
 
 pub const DEFAULT_SSH_PORT: u16 = 22;
 pub const MAX_COMPOSE_YAML_BYTES: usize = 256 * 1024;
 pub const MAX_COMMAND_OUTPUT_BYTES: usize = 64 * 1024;
+pub const MAX_CONTROL_STDIN_BYTES: usize = 1024 * 1024;
+pub const MAX_ENV_VARS_COUNT: usize = 500;
+pub const MAX_ENV_FILE_BYTES: usize = 512 * 1024;
 const DNS_LOOKUP_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Validate a human-friendly server name.
@@ -62,26 +69,172 @@ pub fn validate_username(raw: &str) -> Result<String, SshServerError> {
     Ok(trimmed.to_string())
 }
 
-/// Validate a `SHA256:<base64>` SSH host-key fingerprint.
-pub fn validate_fingerprint(raw: &str) -> Result<String, SshServerError> {
+/// Canonicalize a `SHA256:<base64>` host-key fingerprint by trimming whitespace
+/// and stripping trailing `=` base64 padding so stored fingerprints always match
+/// `russh`'s canonical SHA-256 fingerprint output.
+pub fn normalize_fingerprint(raw: &str) -> String {
     let trimmed = raw.trim();
-    let Some(body) = trimmed.strip_prefix("SHA256:") else {
+    if let Some(body) = trimmed.strip_prefix("SHA256:") {
+        format!("SHA256:{}", body.trim_end_matches('='))
+    } else {
+        trimmed.to_string()
+    }
+}
+
+/// Validate and normalize a `SHA256:<base64>` SSH host-key fingerprint.
+pub fn validate_fingerprint(raw: &str) -> Result<String, SshServerError> {
+    let normalized = normalize_fingerprint(raw);
+    let Some(body) = normalized.strip_prefix("SHA256:") else {
         return Err(SshServerError::Validation {
             field: "host_key_fingerprint",
             reason: "Fingerprint must start with 'SHA256:'".to_string(),
         });
     };
-    let valid = (43..=44).contains(&body.len())
+    let valid = body.len() == 43
         && body
             .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'=' | b'-' | b'_'));
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'-' | b'_'));
     if !valid {
         return Err(SshServerError::Validation {
             field: "host_key_fingerprint",
             reason: "Fingerprint must be a valid SHA-256 base64 digest".to_string(),
         });
     }
+    Ok(normalized)
+}
+
+/// POSIX single-quote an arbitrary string for safe shell invocation.
+pub fn shell_escape_single_quoted(arg: &str) -> String {
+    let mut escaped = String::with_capacity(arg.len() + 2);
+    escaped.push('\'');
+    for ch in arg.chars() {
+        if ch == '\'' {
+            escaped.push_str("'\\''");
+        } else {
+            escaped.push(ch);
+        }
+    }
+    escaped.push('\'');
+    escaped
+}
+
+/// Validate a POSIX/Docker environment variable name (`^[A-Za-z_][A-Za-z0-9_]*$`).
+pub fn validate_env_key(raw: &str) -> Result<&str, SshServerError> {
+    if raw.is_empty() || raw.len() > 256 {
+        return Err(SshServerError::Validation {
+            field: "environment_vars",
+            reason: format!("Environment variable key '{raw}' must be 1..=256 characters"),
+        });
+    }
+    let bytes = raw.as_bytes();
+    let first_ok = bytes[0].is_ascii_alphabetic() || bytes[0] == b'_';
+    let rest_ok = bytes[1..]
+        .iter()
+        .all(|b| b.is_ascii_alphanumeric() || *b == b'_');
+    if !first_ok || !rest_ok {
+        return Err(SshServerError::Validation {
+            field: "environment_vars",
+            reason: format!(
+                "Environment variable key '{raw}' must match ^[A-Za-z_][A-Za-z0-9_]*$"
+            ),
+        });
+    }
+    Ok(raw)
+}
+
+/// Validate a Docker `--env-file` value so it cannot inject newlines or NUL bytes.
+pub fn validate_env_value(key: &str, value: &str) -> Result<(), SshServerError> {
+    if value.bytes().any(|b| matches!(b, b'\n' | b'\r' | b'\0')) {
+        return Err(SshServerError::Validation {
+            field: "environment_vars",
+            reason: format!(
+                "Environment variable '{key}' contains a newline or NUL byte, which is not permitted in SSH --env-file delivery"
+            ),
+        });
+    }
+    Ok(())
+}
+
+/// Serialize validated environment variables into a line-delimited Docker
+/// `--env-file` buffer wrapped in `Zeroizing`.
+pub fn build_env_file_bytes(
+    vars: &HashMap<String, String>,
+) -> Result<Zeroizing<Vec<u8>>, SshServerError> {
+    if vars.len() > MAX_ENV_VARS_COUNT {
+        return Err(SshServerError::Validation {
+            field: "environment_vars",
+            reason: format!(
+                "Too many environment variables ({}; maximum is {MAX_ENV_VARS_COUNT})",
+                vars.len()
+            ),
+        });
+    }
+    let mut keys: Vec<&String> = vars.keys().collect();
+    keys.sort_unstable();
+    let mut buf = Vec::new();
+    for key in keys {
+        validate_env_key(key)?;
+        let value = vars.get(key).map(String::as_str).unwrap_or("");
+        validate_env_value(key, value)?;
+        buf.extend_from_slice(key.as_bytes());
+        buf.push(b'=');
+        buf.extend_from_slice(value.as_bytes());
+        buf.push(b'\n');
+        if buf.len() > MAX_ENV_FILE_BYTES {
+            return Err(SshServerError::Validation {
+                field: "environment_vars",
+                reason: format!(
+                    "Serialized environment file exceeds maximum allowed size ({MAX_ENV_FILE_BYTES} bytes)"
+                ),
+            });
+        }
+    }
+    Ok(Zeroizing::new(buf))
+}
+
+/// Validate a Docker image reference (`repo[:tag][@sha256:...]`).
+pub fn validate_image_ref(raw: &str) -> Result<String, SshServerError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.len() > 256 || trimmed.starts_with('-') {
+        return Err(SshServerError::Validation {
+            field: "image_name",
+            reason: "Docker image reference must be 1..=256 characters and not start with '-'"
+                .to_string(),
+        });
+    }
+    let valid = trimmed.bytes().all(|b| {
+        b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b':' | b'/' | b'@' | b'-')
+    });
+    if !valid {
+        return Err(SshServerError::Validation {
+            field: "image_name",
+            reason: format!("Docker image reference '{trimmed}' contains disallowed characters"),
+        });
+    }
     Ok(trimmed.to_string())
+}
+
+/// Validate a Docker label key/value pair (rejects control characters and NUL).
+pub fn validate_label(key: &str, value: &str) -> Result<(), SshServerError> {
+    if key.is_empty()
+        || key.len() > 128
+        || key.starts_with('-')
+        || !key
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_' | b'/'))
+    {
+        return Err(SshServerError::Validation {
+            field: "labels",
+            reason: format!("Docker label key '{key}' contains disallowed characters"),
+        });
+    }
+    if value.len() > 1024 || value.chars().any(|c| c.is_control()) {
+        return Err(SshServerError::Validation {
+            field: "labels",
+            reason: format!("Docker label '{key}' value contains control characters or exceeds 1024 bytes"),
+        });
+    }
+    Ok(())
 }
 
 /// Validate a Docker container name/ID without allowing shell metacharacters.
@@ -130,16 +283,13 @@ pub fn validate_managed_slug(raw: &str) -> Result<String, SshServerError> {
     Ok(trimmed.to_string())
 }
 
-/// Resolve and validate an SSH target host & port against SSRF and DNS rebinding.
-///
-/// Reuses `temps_network::mesh::parse_endpoint` so loopback (`127.0.0.0/8`, `::1`),
-/// link-local (`169.254.0.0/16`, `fe80::/10`), cloud metadata, multicast, unspecified,
-/// and Temps-reserved mesh addresses are refused consistently across the control plane,
-/// while legitimate LAN/VPC private and public hosts are allowed.
-///
-/// Callers MUST dial the returned `SocketAddr` directly (never re-resolve the hostname)
-/// to close TOCTOU DNS-rebinding windows.
-pub async fn resolve_ssh_target(host: &str, port: u16) -> Result<SocketAddr, SshServerError> {
+/// Resolve and validate ALL SSH target addresses for `host:port` against SSRF
+/// and DNS rebinding (IPv4 preferred first, followed by IPv6 for dual-stack
+/// fallback).
+pub async fn resolve_ssh_targets(
+    host: &str,
+    port: u16,
+) -> Result<Vec<SocketAddr>, SshServerError> {
     if port == 0 {
         return Err(SshServerError::Validation {
             field: "port",
@@ -189,12 +339,21 @@ pub async fn resolve_ssh_target(host: &str, port: u16) -> Result<SocketAddr, Ssh
         addrs.into_iter().map(|a| a.ip()).collect()
     };
 
-    let mut validated: Vec<SocketAddr> = Vec::with_capacity(candidate_ips.len());
+    let mut ipv4: Vec<SocketAddr> = Vec::new();
+    let mut ipv6: Vec<SocketAddr> = Vec::new();
     for ip in candidate_ips {
         let canonical = ip.to_canonical();
         let addr_str = SocketAddr::new(canonical, port).to_string();
         match temps_network::mesh::parse_endpoint(&addr_str) {
-            Ok(parsed) => validated.push(parsed),
+            Ok(parsed) => {
+                if parsed.is_ipv4() {
+                    if !ipv4.contains(&parsed) {
+                        ipv4.push(parsed);
+                    }
+                } else if !ipv6.contains(&parsed) {
+                    ipv6.push(parsed);
+                }
+            }
             Err(error) => {
                 tracing::warn!(
                     host = bare,
@@ -209,13 +368,24 @@ pub async fn resolve_ssh_target(host: &str, port: u16) -> Result<SocketAddr, Ssh
         }
     }
 
-    validated
-        .iter()
-        .find(|addr| addr.is_ipv4())
-        .or_else(|| validated.first())
-        .copied()
-        .ok_or_else(|| SshServerError::BlockedTarget {
+    ipv4.extend(ipv6);
+    if ipv4.is_empty() {
+        return Err(SshServerError::BlockedTarget {
             host: bare.to_string(),
+        });
+    }
+    Ok(ipv4)
+}
+
+/// Resolve and validate an SSH target host & port against SSRF and DNS rebinding,
+/// returning the primary validated address.
+pub async fn resolve_ssh_target(host: &str, port: u16) -> Result<SocketAddr, SshServerError> {
+    resolve_ssh_targets(host, port)
+        .await?
+        .into_iter()
+        .next()
+        .ok_or_else(|| SshServerError::BlockedTarget {
+            host: host.trim().to_string(),
         })
 }
 
@@ -294,7 +464,7 @@ fn redact_compose_value(val: &yaml_serde::Value, in_environment: bool) -> yaml_s
 }
 
 fn collect_compose_risk_flags(svc_name: &str, svc_map: &yaml_serde::Mapping, out: &mut Vec<String>) {
-    let get_str = |k: &str| svc_map.get(&yaml_serde::Value::String(k.to_string()));
+    let get_str = |k: &str| svc_map.get(yaml_serde::Value::String(k.to_string()));
     if get_str("privileged").and_then(|v| v.as_bool()) == Some(true) {
         out.push(format!("{svc_name}: privileged=true"));
     }
@@ -322,11 +492,11 @@ fn collect_compose_risk_flags(svc_name: &str, svc_map: &yaml_serde::Mapping, out
                 }
             } else if let Some(m) = vol.as_mapping() {
                 let kind = m
-                    .get(&yaml_serde::Value::String("type".to_string()))
+                    .get(yaml_serde::Value::String("type".to_string()))
                     .and_then(|v| v.as_str());
                 if kind == Some("bind") {
                     let src = m
-                        .get(&yaml_serde::Value::String("source".to_string()))
+                        .get(yaml_serde::Value::String("source".to_string()))
                         .and_then(|v| v.as_str())
                         .unwrap_or("?");
                     out.push(format!("{svc_name}: bind_mount={src}"));
@@ -467,7 +637,7 @@ impl SecretRedactor {
             .filter(|s| s.len() >= 4)
             .collect();
         // Replace longest secrets first so substrings do not leave fragments behind.
-        exact_secrets.sort_by(|a, b| b.len().cmp(&a.len()));
+        exact_secrets.sort_by_key(|a| std::cmp::Reverse(a.len()));
         exact_secrets.dedup();
         Self { exact_secrets }
     }
@@ -729,5 +899,38 @@ services:
 
         let huge = "a".repeat(MAX_COMPOSE_YAML_BYTES + 1);
         assert!(validate_and_summarize_compose("demo-app", &huge).is_err());
+    }
+
+    #[test]
+    fn fingerprint_normalization_strips_base64_padding() {
+        let unpadded = "SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU";
+        let padded = format!("{unpadded}=");
+        assert_eq!(validate_fingerprint(&padded).unwrap(), unpadded);
+        assert_eq!(validate_fingerprint(unpadded).unwrap(), unpadded);
+        assert!(validate_fingerprint("MD5:aa:bb").is_err());
+    }
+
+    #[test]
+    fn shell_escape_and_env_file_block_injection() {
+        assert_eq!(shell_escape_single_quoted("a'b;rm -rf /"), "'a'\\''b;rm -rf /'");
+
+        let mut ok = HashMap::new();
+        ok.insert("APP_PORT".to_string(), "3000".to_string());
+        ok.insert("TOKEN".to_string(), "a=b c'd$e".to_string());
+        let bytes = build_env_file_bytes(&ok).unwrap();
+        let text = String::from_utf8(bytes.to_vec()).unwrap();
+        assert_eq!(text, "APP_PORT=3000\nTOKEN=a=b c'd$e\n");
+
+        let mut newline_inject = HashMap::new();
+        newline_inject.insert("SAFE".to_string(), "1\nDOCKER_HOST=evil".to_string());
+        assert!(build_env_file_bytes(&newline_inject).is_err());
+
+        let mut bad_key = HashMap::new();
+        bad_key.insert("1BAD".to_string(), "val".to_string());
+        assert!(build_env_file_bytes(&bad_key).is_err());
+
+        assert!(validate_image_ref("ghcr.io/org/app:v1.2.3@sha256:abcdef0123").is_ok());
+        assert!(validate_image_ref("-bad/image").is_err());
+        assert!(validate_image_ref("nginx;id").is_err());
     }
 }

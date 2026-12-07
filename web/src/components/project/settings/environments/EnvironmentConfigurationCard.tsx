@@ -17,8 +17,12 @@ import {
 import {
   updateEnvironmentSettingsMutation,
   adminListNodesOptions,
+  listSshServersOptions,
 } from '@/api/client/@tanstack/react-query.gen'
-import type { NodeInfoResponse } from '@/api/client/types.gen'
+import type {
+  NodeInfoResponse,
+  SshServerView,
+} from '@/api/client/types.gen'
 import { BranchSelector } from '@/components/deployments/BranchSelector'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -29,8 +33,10 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import {
-  targetLabelsToPayload,
-  targetNodesToPayload,
+  buildPlacementPayload,
+  isSshServerDeployable,
+  targetSshServerIdToSelect,
+  type TargetSshServerSelect,
 } from '@/lib/environment-placement'
 import { ComposePlacementPanel } from './ComposePlacementPanel'
 import { projectHasGitRepo } from '@/lib/project-git'
@@ -73,6 +79,7 @@ import {
   Moon,
   Network,
   Plus,
+  Server,
   Shield,
   X,
 } from 'lucide-react'
@@ -203,6 +210,12 @@ export function EnvironmentConfigurationCard({
   const activeNodes: NodeInfoResponse[] =
     nodesQuery.data?.nodes?.filter((n) => n.status === 'active') ?? []
 
+  const sshServersQuery = useQuery({
+    ...listSshServersOptions({ query: { page: 1, page_size: 100 } }),
+  })
+  const sshServers: SshServerView[] = sshServersQuery.data?.items ?? []
+  const deployableSshServers = sshServers.filter(isSshServerDeployable)
+
   // CPU is stored as microcores in the API/DB (1_000_000 = 1 core).
   // Convert to cores for display so users can type "1", "0.5", "2".
   const microToCores = (u?: number | null): string =>
@@ -234,6 +247,9 @@ export function EnvironmentConfigurationCard({
     ),
     target_nodes: (environment.deployment_config?.targetNodes ??
       []) as number[],
+    target_ssh_server_id: targetSshServerIdToSelect(
+      environment.deployment_config?.targetSshServerId
+    ),
     target_labels: (environment.deployment_config?.targetLabels ??
       {}) as Record<string, string>,
     automatic_deploy: environment.deployment_config?.automaticDeploy ?? true,
@@ -346,6 +362,9 @@ export function EnvironmentConfigurationCard({
       ),
       target_nodes: (environment.deployment_config?.targetNodes ??
         []) as number[],
+      target_ssh_server_id: targetSshServerIdToSelect(
+        environment.deployment_config?.targetSshServerId
+      ),
       target_labels: (environment.deployment_config?.targetLabels ??
         {}) as Record<string, string>,
       automatic_deploy: environment.deployment_config?.automaticDeploy ?? true,
@@ -529,8 +548,11 @@ export function EnvironmentConfigurationCard({
         anti_affinity: formData.anti_affinity,
         // Tri-state: null clears the override (follow the project).
         build_location: buildLocationToPayload(formData.build_location),
-        target_nodes: targetNodesToPayload(formData.target_nodes),
-        target_labels: targetLabelsToPayload(formData.target_labels),
+        ...buildPlacementPayload({
+          targetSshServer: formData.target_ssh_server_id,
+          targetNodes: formData.target_nodes,
+          targetLabels: formData.target_labels,
+        }),
         on_demand: formData.on_demand,
         idle_timeout_seconds: formData.idle_timeout_seconds
           ? parseInt(formData.idle_timeout_seconds)
@@ -1144,6 +1166,147 @@ export function EnvironmentConfigurationCard({
           </SettingsSection>
         )}
 
+        {/* Agentless SSH server target — visible for non-Compose services even
+            when no cluster worker node is joined, so operators discover remote
+            SSH deployment without needing to install a cluster agent. */}
+        {!isComposeProject && (
+          <SettingsSection
+            id="setting-environment-ssh-target"
+            title="Agentless SSH target"
+            icon={Server}
+          >
+            <div className="space-y-3">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                <div className="flex-1 min-w-0">
+                  <Label className="text-sm font-medium">
+                    Target SSH server
+                  </Label>
+                  <p className="text-xs text-muted-foreground">
+                    Deploy this environment&apos;s containers directly over SSH
+                    onto a verified Docker host with no worker agent installed.
+                    Mutually exclusive with cluster node targeting and on-demand
+                    scale-to-zero.
+                  </p>
+                </div>
+                {sshServers.length > 0 && (
+                  <Select
+                    value={formData.target_ssh_server_id}
+                    onValueChange={(value) => {
+                      const next = value as TargetSshServerSelect
+                      setFormData((prev) => ({
+                        ...prev,
+                        target_ssh_server_id: next,
+                        ...(next !== 'inherit'
+                          ? { target_nodes: [], target_labels: {} }
+                          : {}),
+                      }))
+                    }}
+                  >
+                    <SelectTrigger className="w-full sm:w-[260px]">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="inherit">
+                        {project.deployment_config?.targetSshServerId
+                          ? `Inherit from project (SSH #${project.deployment_config.targetSshServerId})`
+                          : 'Local / cluster scheduling'}
+                      </SelectItem>
+                      {sshServers.map((server) => {
+                        const deployable = isSshServerDeployable(server)
+                        const isCurrentlySelected =
+                          formData.target_ssh_server_id === `${server.id}`
+                        return (
+                          <SelectItem
+                            key={server.id}
+                            value={`${server.id}`}
+                            disabled={!deployable && !isCurrentlySelected}
+                          >
+                            {server.name} ({server.host})
+                            {!deployable
+                              ? server.status === 'host_key_mismatch'
+                                ? ' — host key mismatch'
+                                : ' — unverified host key'
+                              : ''}
+                          </SelectItem>
+                        )
+                      })}
+                    </SelectContent>
+                  </Select>
+                )}
+              </div>
+
+              {sshServersQuery.isSuccess && sshServers.length === 0 && (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-lg border border-dashed bg-muted/30">
+                  <div className="space-y-1">
+                    <p className="text-sm font-medium">
+                      No SSH servers configured yet
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Add any Linux server with Docker and SSH access (for
+                      example, an edge VPS or dedicated GPU host) to deploy
+                      containers and route HTTPS traffic without installing an
+                      agent.
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    asChild
+                    className="shrink-0"
+                  >
+                    <Link to="/servers/ssh">Configure SSH servers</Link>
+                  </Button>
+                </div>
+              )}
+
+              {sshServersQuery.isSuccess &&
+                sshServers.length > 0 &&
+                deployableSshServers.length === 0 && (
+                  <p className="text-xs text-muted-foreground">
+                    None of your SSH servers have a verified host key yet.
+                    Inspect a server first on{' '}
+                    <Link
+                      to="/servers/ssh"
+                      className="underline underline-offset-2"
+                    >
+                      SSH servers
+                    </Link>{' '}
+                    to pin its host key before selecting it as a deployment
+                    target.
+                  </p>
+                )}
+
+              {sshServersQuery.isSuccess && deployableSshServers.length > 0 && (
+                <p className="text-xs text-muted-foreground">
+                  Manage host keys, credentials, and connectivity on{' '}
+                  <Link
+                    to="/servers/ssh"
+                    className="underline underline-offset-2"
+                  >
+                    SSH servers
+                  </Link>
+                  .
+                </p>
+              )}
+
+              {formData.target_ssh_server_id !== 'inherit' &&
+                formData.on_demand && (
+                  <Alert>
+                    <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+                    <AlertTitle>
+                      On-demand sleep is not supported on SSH targets
+                    </AlertTitle>
+                    <AlertDescription>
+                      Disable Scale to zero above before saving an agentless SSH
+                      server target.
+                    </AlertDescription>
+                  </Alert>
+                )}
+            </div>
+          </SettingsSection>
+        )}
+
         {/* Outside node scheduling, which is hidden with no active worker: a
             single-node install, or a failed node list, still needs this. */}
         {environment.placement_warning && (
@@ -1238,6 +1401,9 @@ export function EnvironmentConfigurationCard({
                           onCheckedChange={(checked) => {
                             setFormData((prev) => ({
                               ...prev,
+                              target_ssh_server_id: checked
+                                ? 'inherit'
+                                : prev.target_ssh_server_id,
                               target_nodes: checked
                                 ? [...prev.target_nodes, node.id]
                                 : prev.target_nodes.filter(
