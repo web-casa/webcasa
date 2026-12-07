@@ -229,7 +229,7 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
     setUpdatingServer(true)
     try {
       const res = await fetch(`${apiBase}/ssh-servers/${editingServer.id}`, {
-        method: 'PUT',
+        method: 'PATCH',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

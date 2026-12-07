@@ -1041,32 +1041,7 @@ done' _ {} {}",
         scoped_project_name: &str,
         expected_labels: &HashMap<String, String>,
     ) -> Result<Vec<DiscoveredRemoteContainer>, ComposeError> {
-        let mut filter_flags = format!(
-            "--filter {}",
-            shell_escape_single_quoted(&format!(
-                "label=com.docker.compose.project={scoped_project_name}"
-            ))
-        );
-        for key in [
-            "sh.temps.managed",
-            "sh.temps.project_id",
-            "sh.temps.environment",
-            WEBCASA_INSTANCE_LABEL,
-        ] {
-            if let Some(val) = expected_labels.get(key) {
-                validate_label(key, val).map_err(|err| {
-                    map_ssh_compose_err(scoped_project_name, "validate discovery label", err)
-                })?;
-                filter_flags.push_str(" --filter ");
-                filter_flags.push_str(&shell_escape_single_quoted(&format!("label={key}={val}")));
-            }
-        }
-        let cmd = format!(
-            "sh -c '\
-CIDS=$(docker ps -aq --no-trunc {filter_flags} 2>/dev/null || true); \
-[ -n \"$CIDS\" ] || exit 0; \
-docker inspect --format \"{{{{.Id}}}}\t{{{{.Name}}}}\t{{{{.Config.Image}}}}\t{{{{index .Config.Labels \\\"com.docker.compose.service\\\"}}}}\t{{{{.State.Status}}}}\t{{{{.State.ExitCode}}}}\t{{{{if .State.Health}}}}{{{{.State.Health.Status}}}}{{{{else}}}}none{{{{end}}}}\t{{{{json .NetworkSettings.Ports}}}}\" $CIDS'"
-        );
+        let cmd = build_discover_containers_command(scoped_project_name, expected_labels)?;
         // Never apply application env-value redaction to structured `docker inspect`
         // output (which contains no env vars) so an env value like "running"
         // cannot corrupt container status parsing.
@@ -1089,6 +1064,16 @@ docker inspect --format \"{{{{.Id}}}}\t{{{{.Name}}}}\t{{{{.Config.Image}}}}\t{{{
             .await
             .map_err(|err| map_ssh_compose_err(scoped_project_name, "discover SSH containers", err))?;
 
+        if out.exit_code != 0 {
+            return Err(ComposeError::DiscoveryFailed {
+                project: scoped_project_name.to_string(),
+                reason: format!(
+                    "SSH container discovery exited with status {}: {}",
+                    out.exit_code,
+                    nonempty_tail(&out.stderr, &out.stdout)
+                ),
+            });
+        }
         if out.truncated {
             return Err(ComposeError::DiscoveryFailed {
                 project: scoped_project_name.to_string(),
@@ -1185,6 +1170,60 @@ struct RemotePortJson {
     host_port: Option<String>,
 }
 
+#[derive(Debug, Deserialize)]
+struct RemoteHealthJson {
+    #[serde(rename = "Status")]
+    status: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RemoteStateJson {
+    #[serde(rename = "Status")]
+    status: Option<String>,
+    #[serde(rename = "ExitCode")]
+    exit_code: Option<i32>,
+    #[serde(rename = "Health")]
+    health: Option<RemoteHealthJson>,
+}
+
+/// Build the positional-argument discovery command (`docker ps` + `docker inspect`).
+///
+/// Filter flags are passed as positional shell arguments (`"$@"`) rather than
+/// interpolated inside single quotes, and container state is emitted as
+/// `{{json .State}}` so containers without a `HEALTHCHECK` do not trigger
+/// Docker's Go template `missingkey=error` failure on `.State.Health`.
+fn build_discover_containers_command(
+    scoped_project_name: &str,
+    expected_labels: &HashMap<String, String>,
+) -> Result<String, ComposeError> {
+    let mut filter_args = format!(
+        " --filter {}",
+        shell_escape_single_quoted(&format!(
+            "label=com.docker.compose.project={scoped_project_name}"
+        ))
+    );
+    for key in [
+        "sh.temps.managed",
+        "sh.temps.project_id",
+        "sh.temps.environment",
+        WEBCASA_INSTANCE_LABEL,
+    ] {
+        if let Some(val) = expected_labels.get(key) {
+            validate_label(key, val).map_err(|err| {
+                map_ssh_compose_err(scoped_project_name, "validate discovery label", err)
+            })?;
+            filter_args.push_str(" --filter ");
+            filter_args.push_str(&shell_escape_single_quoted(&format!("label={key}={val}")));
+        }
+    }
+    Ok(format!(
+        "sh -euc '\
+CIDS=$(docker ps -aq --no-trunc \"$@\"); \
+[ -n \"$CIDS\" ] || exit 0; \
+docker inspect --format \"{{{{.Id}}}}\t{{{{.Name}}}}\t{{{{.Config.Image}}}}\t{{{{index .Config.Labels \\\"com.docker.compose.service\\\"}}}}\t{{{{json .State}}}}\t{{{{json .NetworkSettings.Ports}}}}\" $CIDS' _{filter_args}"
+    ))
+}
+
 fn parse_discovered_containers(stdout: &str) -> Result<Vec<DiscoveredRemoteContainer>, ComposeError> {
     let mut out = Vec::new();
     for line in stdout.lines() {
@@ -1192,18 +1231,33 @@ fn parse_discovered_containers(stdout: &str) -> Result<Vec<DiscoveredRemoteConta
         if trimmed.is_empty() {
             continue;
         }
-        let cols: Vec<&str> = trimmed.splitn(8, '\t').collect();
-        if cols.len() < 8 {
+        let cols: Vec<&str> = trimmed.splitn(6, '\t').collect();
+        if cols.len() < 6 {
             continue;
         }
         let container_id = cols[0].trim().to_string();
         let container_name = cols[1].trim().trim_start_matches('/').to_string();
         let image_name = cols[2].trim().to_string();
-        let service_name = cols[3].trim().to_string();
-        let status = cols[4].trim().to_string();
-        let exit_code = cols[5].trim().parse::<i32>().ok();
-        let health_status = cols[6].trim().to_string();
-        let ports = parse_remote_compose_ports(cols[7]);
+        let raw_service = cols[3].trim();
+        let service_name = if raw_service == "<no value>" {
+            String::new()
+        } else {
+            raw_service.to_string()
+        };
+        let state: RemoteStateJson = serde_json::from_str(cols[4].trim()).map_err(|e| {
+            ComposeError::DiscoveryFailed {
+                project: container_name.clone(),
+                reason: format!("failed to parse remote container state JSON: {e}"),
+            }
+        })?;
+        let status = state.status.unwrap_or_default();
+        let exit_code = state.exit_code;
+        let health_status = state
+            .health
+            .and_then(|h| h.status)
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| "none".to_string());
+        let ports = parse_remote_compose_ports(cols[5]);
         if !container_id.is_empty() {
             out.push(DiscoveredRemoteContainer {
                 container_id,
@@ -1671,5 +1725,34 @@ mod tests {
             false
         )
         .is_some());
+    }
+
+    #[test]
+    fn discover_command_passes_filters_positionally_and_parses_state_json_with_or_without_health() {
+        let mut labels = HashMap::new();
+        labels.insert("sh.temps.managed".to_string(), "true".to_string());
+        labels.insert("sh.temps.project_id".to_string(), "18".to_string());
+        labels.insert("sh.webcasa.instance".to_string(), "470a06ce1017".to_string());
+        let cmd = build_discover_containers_command("temps-18-18-i470a06ce1017", &labels)
+            .expect("build discover cmd");
+        assert!(cmd.contains("docker ps -aq --no-trunc \"$@\""));
+        assert!(cmd.contains("' _ --filter 'label=com.docker.compose.project=temps-18-18-i470a06ce1017'"));
+        assert!(cmd.contains("{{json .State}}"));
+        assert!(!cmd.contains(".State.Health"));
+
+        let sample_stdout = concat!(
+            "cid-no-hc\t/temps-18-18-web-1\tnginxinc/nginx-unprivileged:alpine\tweb\t{\"Status\":\"running\",\"ExitCode\":0}\t{\"8080/tcp\":[{\"HostIp\":\"10.0.0.5\",\"HostPort\":\"32768\"}]}\n",
+            "cid-with-hc\t/temps-18-18-db-1\tpostgres:16\tdb\t{\"Status\":\"running\",\"ExitCode\":0,\"Health\":{\"Status\":\"healthy\"}}\t{}\n",
+        );
+        let parsed = parse_discovered_containers(sample_stdout).expect("parse");
+        assert_eq!(parsed.len(), 2);
+        assert_eq!(parsed[0].service_name, "web");
+        assert_eq!(parsed[0].health_status, "none");
+        assert!(parsed[0].is_ready());
+        assert_eq!(parsed[0].ports[0].1.host_port, 32768);
+        assert_eq!(parsed[0].ports[0].1.host_ip.as_deref(), Some("10.0.0.5"));
+        assert_eq!(parsed[1].service_name, "db");
+        assert_eq!(parsed[1].health_status, "healthy");
+        assert!(parsed[1].is_ready());
     }
 }
