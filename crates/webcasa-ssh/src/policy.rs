@@ -873,25 +873,7 @@ impl SecretRedactor {
             }
             l = redact_url_credentials(&l);
             l = redact_json_secret_fields(&l);
-            if let Some(eq_idx) = l.find('=') {
-                let key_part = l[..eq_idx].trim().to_ascii_uppercase();
-                let is_sensitive_key = [
-                    "PASSWORD",
-                    "PASSWD",
-                    "SECRET",
-                    "TOKEN",
-                    "API_KEY",
-                    "APIKEY",
-                    "PRIVATE_KEY",
-                    "ACCESS_KEY",
-                    "CLIENT_SECRET",
-                ]
-                .iter()
-                .any(|kw| key_part.ends_with(kw) || key_part.contains(&format!("_{kw}")));
-                if is_sensitive_key && eq_idx + 1 < l.len() {
-                    l.replace_range(eq_idx + 1.., "[REDACTED]");
-                }
-            }
+            l = redact_key_value_assignments(&l);
             redacted_lines.push(l);
         }
 
@@ -901,6 +883,57 @@ impl SecretRedactor {
         }
         result
     }
+}
+
+fn redact_key_value_assignments(line: &str) -> String {
+    const SENSITIVE_KEYWORDS: &[&str] = &[
+        "PASSWORD",
+        "PASSWD",
+        "SECRET",
+        "TOKEN",
+        "API_KEY",
+        "APIKEY",
+        "PRIVATE_KEY",
+        "ACCESS_KEY",
+        "CLIENT_SECRET",
+    ];
+    let mut out = line.to_string();
+    let mut search_from = 0usize;
+    while search_from < out.len() {
+        let Some(rel_eq) = out[search_from..].find('=') else {
+            break;
+        };
+        let eq_idx = search_from + rel_eq;
+        // Extract only the identifier token immediately preceding `=`.
+        let key_start = out[..eq_idx]
+            .rfind(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-'))
+            .map(|i| i + 1)
+            .unwrap_or(0);
+        let key_upper = out[key_start..eq_idx].to_ascii_uppercase();
+        let is_sensitive = !key_upper.is_empty()
+            && SENSITIVE_KEYWORDS
+                .iter()
+                .any(|kw| key_upper.ends_with(kw) || key_upper.contains(&format!("_{kw}")));
+        let val_start = eq_idx + 1;
+        if is_sensitive && val_start < out.len() {
+            // Stop before JSON/shell delimiters so single-line structured JSON
+            // (e.g. `docker inspect --format '{{json .}}'`) stays valid JSON
+            // while still redacting the secret value in place.
+            let val_end = out[val_start..]
+                .find(|c: char| {
+                    c.is_whitespace() || matches!(c, '"' | '\'' | ',' | '}' | ']' | ';')
+                })
+                .map(|rel| val_start + rel)
+                .unwrap_or(out.len());
+            if val_end > val_start {
+                out.replace_range(val_start..val_end, "[REDACTED]");
+                search_from = val_start + "[REDACTED]".len();
+                continue;
+            }
+        }
+        search_from = val_start;
+    }
+    out
 }
 
 fn redact_url_credentials(line: &str) -> String {
@@ -1039,6 +1072,19 @@ mod tests {
         assert!(clean.contains("\"ok\": \"visible\""));
         assert!(clean.contains("[REDACTED_PRIVATE_KEY]"));
         assert!(clean.contains("DB_PASSWORD=[REDACTED]"));
+
+        // Single-line `docker inspect --format '{{json .}}'` containing sensitive
+        // env vars MUST keep valid JSON structure while still redacting values.
+        let json_line = r#"{"Id":"abc123","Config":{"Env":["TEMPS_PLUGIN_SECRET=369a900bc3c0","API_TOKEN=tok_xyz","PATH=/usr/bin"],"Image":"nginx:alpine"}}"#;
+        let redacted_json = redactor.redact(json_line);
+        assert!(!redacted_json.contains("369a900bc3c0"));
+        assert!(!redacted_json.contains("tok_xyz"));
+        assert!(redacted_json.contains("TEMPS_PLUGIN_SECRET=[REDACTED]"));
+        assert!(redacted_json.contains("API_TOKEN=[REDACTED]"));
+        let parsed: serde_json::Value =
+            serde_json::from_str(&redacted_json).expect("redacted inspect JSON must remain valid");
+        assert_eq!(parsed["Id"], "abc123");
+        assert_eq!(parsed["Config"]["Image"], "nginx:alpine");
     }
 
     #[test]
