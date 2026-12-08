@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import { WebCasaMark } from '@/components/brand/WebCasaMark'
 import { Button } from '@/components/ui/button'
 import {
   Card,
@@ -82,16 +83,13 @@ export const ResetPassword = () => {
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-background p-4">
-      <div className="w-full max-w-sm space-y-6">
-        <div className="flex flex-col items-center space-y-6">
-          <div className="flex items-center gap-3">
-            <img
-              src="/svg/temps-icon.svg"
-              alt="Temps logo"
-              className="size-12"
-            />
-            <span className="text-2xl font-bold">Temps</span>
+    <div className="wc-auth-stage relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-background p-4">
+      <div className="wc-bg-grid" aria-hidden="true" />
+      <div className="wc-enter relative z-10 w-full max-w-sm space-y-6">
+        <div className="flex flex-col items-center space-y-4">
+          <div className="flex items-center gap-2.5">
+            <WebCasaMark className="size-10 rounded-xl" />
+            <span className="text-xl font-bold tracking-tight">Web.Casa</span>
           </div>
         </div>
 

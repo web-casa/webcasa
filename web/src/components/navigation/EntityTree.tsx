@@ -69,7 +69,8 @@ import { useRecentProjects } from './use-recent-projects'
 import { useTreeDatabases, type ProjectDatabases } from './use-tree-databases'
 import { useTreeFold } from './use-tree-fold'
 
-const ACTIVE = 'bg-sidebar-accent text-sidebar-accent-foreground'
+const ACTIVE =
+  'wc-nav-active bg-sidebar-accent text-sidebar-accent-foreground'
 const QUERY = { staleTime: 60_000, retry: false } as const
 /**
  * The tree's own reads. Each failure is shown in its row (with a retry), and

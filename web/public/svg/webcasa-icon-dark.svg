@@ -1,0 +1,12 @@
+<!-- SPDX-FileCopyrightText: 2024-2026 Temps Contributors -->
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
+  <rect x="2" y="2" width="28" height="28" rx="8" fill="#1b1f18" stroke="#31372c" stroke-width="1.5" />
+  <path
+    d="M7.5 14.75L16 8L24.5 14.75V22.5C24.5 23.33 23.83 24 23 24H9C8.17 24 7.5 23.33 7.5 22.5V14.75Z"
+    stroke="#f0f2eb"
+    stroke-width="2"
+    stroke-linejoin="round"
+  />
+  <rect x="12.5" y="15.5" width="7" height="5.5" rx="1.5" fill="#86b868" />
+</svg>

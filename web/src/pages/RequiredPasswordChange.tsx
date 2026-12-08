@@ -6,6 +6,7 @@ import {
   verifyMfaChallengeMutation,
 } from '@/api/client/@tanstack/react-query.gen'
 import type { MfaSetupResponse } from '@/api/client'
+import { WebCasaMark } from '@/components/brand/WebCasaMark'
 import { Button } from '@/components/ui/button'
 import {
   Card,
@@ -205,11 +206,12 @@ export function RequiredPasswordChange() {
   }
 
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center bg-background p-4">
-      <div className="w-full max-w-md space-y-6">
-        <div className="flex items-center justify-center gap-3">
-          <img src="/svg/temps-icon.svg" alt="Temps logo" className="size-12" />
-          <div className="text-2xl font-semibold">Temps</div>
+    <div className="wc-auth-stage relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-background p-4">
+      <div className="wc-bg-grid" aria-hidden="true" />
+      <div className="wc-enter relative z-10 w-full max-w-md space-y-6">
+        <div className="flex items-center justify-center gap-2.5">
+          <WebCasaMark className="size-10 rounded-xl" />
+          <div className="text-xl font-bold tracking-tight">Web.Casa</div>
         </div>
 
         <Card>
@@ -219,7 +221,7 @@ export function RequiredPasswordChange() {
             </CardTitle>
             <CardDescription className="text-pretty text-base sm:text-sm">
               Your administrator requires you to replace the temporary password
-              before accessing Temps.
+              before accessing Web.Casa.
             </CardDescription>
           </CardHeader>
           <CardContent>

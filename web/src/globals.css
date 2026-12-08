@@ -1,9 +1,41 @@
 /* SPDX-FileCopyrightText: 2024-2026 Temps Contributors */
 /* SPDX-License-Identifier: MIT OR Apache-2.0 */
 
-/* Import Google Fonts - Geist (Vercel's font family) */
-@import url('https://fonts.googleapis.com/css2?family=Geist:wght@100..900&display=swap');
-@import url('https://fonts.googleapis.com/css2?family=Geist+Mono:wght@100..900&display=swap');
+/* Self-hosted fonts (zero external CDN requests for offline / domestic hosts) */
+@font-face {
+  font-family: 'Inter';
+  src: url('../public/fonts/Inter/Inter-VariableFont_opsz,wght.ttf')
+    format('truetype');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Inter';
+  src: url('../public/fonts/Inter/Inter-Italic-VariableFont_opsz,wght.ttf')
+    format('truetype');
+  font-weight: 100 900;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Space Mono';
+  src: url('../public/fonts/Space_Mono/SpaceMono-Regular.ttf')
+    format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Space Mono';
+  src: url('../public/fonts/Space_Mono/SpaceMono-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
 
 @import 'tailwindcss';
 @plugin '@tailwindcss/typography';
@@ -18,192 +50,172 @@
      index.html declares `light dark` so the browser never recolours the page,
      and these rules pick the one that matches the active theme class. */
   color-scheme: light;
-  /* Vercel-inspired light palette (Geist design system) */
-  /* Main background is pure white, cards sit on subtle gray-50 */
-  --background: oklch(1 0 0); /* #ffffff — geist background */
-  --foreground: oklch(0.145 0 0); /* #0a0a0a — geist foreground */
-  /* Cards pure white, borders provide separation */
-  --card: oklch(1 0 0); /* #ffffff */
-  --card-foreground: oklch(0.145 0 0);
+  /* Web.Casa Olive Studio light palette:
+     Warm stone-paper canvas (#f6f6f1), crisp white cards, natural olive CTA,
+     paired with a high-contrast deep olive-charcoal navigation rail (#22261e). */
+  --background: oklch(0.972 0.006 105);
+  --foreground: oklch(0.205 0.012 125);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.205 0.012 125);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  /* Primary: near-black CTAs like Vercel's "Add New…" button */
-  --primary: oklch(0.145 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  /* gray-50 (#fafafa) — subtle secondary surface */
-  --secondary: oklch(0.985 0 0);
-  --secondary-foreground: oklch(0.145 0 0);
-  /* gray-100 (#f5f5f5) — muted surface for sidebar and inset areas */
-  --muted: oklch(0.97 0 0);
-  /* #696969. Darker than Geist's gray-700 (#737373), which fell just short of
-     4.5:1 (WCAG 1.4.3) on the muted and accent surfaces it often sits on. */
-  --muted-foreground: oklch(0.52 0 0);
-  /* gray-100 (#f2f2f2) — accent hover */
-  --accent: oklch(0.955 0 0);
-  --accent-foreground: oklch(0.145 0 0);
-  /* #d00021. Dark enough for 4.5:1 (WCAG 1.4.3) both as text on white or a
-     destructive/10 tint and behind white text in a filled badge or button;
-     the brighter chart red (#f03744) managed only 3.8:1. */
+  --popover-foreground: oklch(0.205 0.012 125);
+  /* Natural olive primary CTA (6.8:1 behind ivory-white text) */
+  --primary: oklch(0.455 0.088 134);
+  --primary-foreground: oklch(0.985 0.004 105);
+  --secondary: oklch(0.945 0.01 108);
+  --secondary-foreground: oklch(0.205 0.012 125);
+  --muted: oklch(0.935 0.011 108);
+  /* Clears 5:1 WCAG AA on both canvas and muted surfaces */
+  --muted-foreground: oklch(0.46 0.016 125);
+  --accent: oklch(0.925 0.018 118);
+  --accent-foreground: oklch(0.205 0.012 125);
   --destructive: oklch(0.54 0.22 25);
-  --destructive-foreground: oklch(0.985 0 0);
-  /* Status semantics — success (green) + warning (amber), matching the chart
-     tones. Used by AlertStateBadge (ok/warn) and the metrics health surfaces. */
-  /* #0f813d. White text on the previous, brighter green (#0da34d) measured
-     3.16:1, below the 4.5:1 WCAG 1.4.3 floor for badges and buttons; this
-     reaches 4.74:1 and, used as text on white, 4.95:1. */
-  --success: oklch(0.53 0.14 150.31); /* green — solid fill paired with white text */
-  --success-foreground: oklch(0.985 0 0);
-  /* Green *text* on light surfaces. --success is a fill colour: as text it
-     falls short of 4.5:1 (WCAG 1.4.3), and Tailwind's green-700 on a green
-     tint measured 4.32:1. This (#197037) reaches 6.2:1 on white and 5.5:1 on
-     a success/10 tint. */
+  --destructive-foreground: oklch(0.985 0.004 105);
+  --success: oklch(0.53 0.14 150.31);
+  --success-foreground: oklch(0.985 0.004 105);
   --success-strong: oklch(0.48 0.12 150);
-  --warning: oklch(0.773 0.1776 69.61); /* amber */
-  --warning-foreground: oklch(0.145 0 0);
-  /* Amber *text* on light surfaces. --warning is a fill colour: as text on
-     white or a warning/10 tint it reaches only ~2:1. This darker amber
-     (#994a00) clears 4.5:1 on both (WCAG 1.4.3). */
+  --warning: oklch(0.773 0.1776 69.61);
+  --warning-foreground: oklch(0.205 0.012 125);
   --warning-strong: oklch(0.5 0.13 55);
-  /* gray-200 borders (#eaeaea) — Vercel's signature subtle border */
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  /* Vercel blue ring (#0070f3) for focus */
-  --ring: oklch(0.59 0.2032 256.82);
-  /* Vercel signature accent colors for charts */
-  --chart-1: oklch(0.59 0.2032 256.82); /* blue #0070f3 */
-  --chart-2: oklch(0.723 0.1844 150.31); /* green */
-  --chart-3: oklch(0.773 0.1776 69.61); /* amber */
-  --chart-4: oklch(0.627 0.2193 23.03); /* red */
-  --chart-5: oklch(0.645 0.2253 296.37); /* purple */
-  /* Sidebar uses gray-50 — slightly darker than main canvas like Vercel nav rail */
-  --sidebar: oklch(0.985 0 0); /* #fafafa */
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.145 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.955 0 0); /* #f2f2f2 — hovered nav items */
-  --sidebar-accent-foreground: oklch(0.145 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.59 0.2032 256.82);
+  --border: oklch(0.895 0.012 108);
+  --input: oklch(0.895 0.012 108);
+  --ring: oklch(0.56 0.095 134);
+  --chart-1: oklch(0.56 0.095 134);
+  --chart-2: oklch(0.64 0.12 182);
+  --chart-3: oklch(0.773 0.1776 69.61);
+  --chart-4: oklch(0.627 0.2193 23.03);
+  --chart-5: oklch(0.6 0.14 252);
+  /* Olive Studio signature: deep moss-charcoal sidebar on warm paper canvas */
+  --sidebar: oklch(0.235 0.015 128);
+  --sidebar-foreground: oklch(0.95 0.008 110);
+  --sidebar-muted-foreground: oklch(0.71 0.018 122);
+  --sidebar-primary: oklch(0.72 0.115 134);
+  --sidebar-primary-foreground: oklch(0.175 0.011 128);
+  --sidebar-accent: oklch(0.3 0.019 128);
+  --sidebar-accent-foreground: oklch(0.985 0.004 105);
+  --sidebar-border: oklch(0.31 0.016 128);
+  --sidebar-ring: oklch(0.72 0.115 134);
+  /* Olive Studio brand helpers */
+  --brand-accent-bright: oklch(0.72 0.115 134);
+  --brand-tint: oklch(0.935 0.032 132);
+  --brand-highlight: oklch(0.9 0.06 130);
+  --grid-line: oklch(0.455 0.088 134 / 0.055);
   --font-sans:
-    'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen,
-    Ubuntu, Cantarell, sans-serif;
-  --font-serif: 'Geist', -apple-system, BlinkMacSystemFont, sans-serif;
+    'Inter', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC',
+    'Microsoft YaHei', -apple-system, BlinkMacSystemFont, system-ui,
+    sans-serif;
+  --font-serif: 'Inter', 'PingFang SC', 'Noto Sans SC', Georgia, serif;
   --font-mono:
-    'Geist Mono', ui-monospace, 'Cascadia Code', 'SF Mono', 'Consolas',
+    'SF Mono', 'Space Mono', ui-monospace, 'Cascadia Code', Menlo, Consolas,
     monospace;
-  --radius: 0.5rem;
-  --shadow-2xs: 0px 4px 10px 0px hsl(0 0% 0% / 0.05);
-  --shadow-xs: 0px 4px 10px 0px hsl(0 0% 0% / 0.05);
+  --radius: 0.625rem;
+  --shadow-2xs: 0px 1px 2px 0px hsl(90 12% 12% / 0.04);
+  --shadow-xs: 0px 1px 3px 0px hsl(90 12% 12% / 0.05);
   --shadow-sm:
-    0px 4px 10px 0px hsl(0 0% 0% / 0.1), 0px 1px 2px -1px hsl(0 0% 0% / 0.1);
+    0px 2px 6px 0px hsl(90 12% 12% / 0.06),
+    0px 1px 2px -1px hsl(90 12% 12% / 0.05);
   --shadow:
-    0px 4px 10px 0px hsl(0 0% 0% / 0.1), 0px 1px 2px -1px hsl(0 0% 0% / 0.1);
+    0px 2px 8px 0px hsl(90 12% 12% / 0.07),
+    0px 1px 2px -1px hsl(90 12% 12% / 0.05);
   --shadow-md:
-    0px 4px 10px 0px hsl(0 0% 0% / 0.1), 0px 2px 4px -1px hsl(0 0% 0% / 0.1);
+    0px 4px 12px 0px hsl(90 12% 12% / 0.08),
+    0px 2px 4px -1px hsl(90 12% 12% / 0.06);
   --shadow-lg:
-    0px 4px 10px 0px hsl(0 0% 0% / 0.1), 0px 4px 6px -1px hsl(0 0% 0% / 0.1);
+    0px 8px 20px 0px hsl(90 12% 12% / 0.09),
+    0px 4px 6px -1px hsl(90 12% 12% / 0.06);
   --shadow-xl:
-    0px 4px 10px 0px hsl(0 0% 0% / 0.1), 0px 8px 10px -1px hsl(0 0% 0% / 0.1);
-  --shadow-2xl: 0px 4px 10px 0px hsl(0 0% 0% / 0.25);
+    0px 12px 28px 0px hsl(90 12% 12% / 0.11),
+    0px 6px 10px -2px hsl(90 12% 12% / 0.07);
+  --shadow-2xl: 0px 18px 40px 0px hsl(90 12% 12% / 0.18);
   --tracking-normal: 0rem;
   --spacing: 0.25rem;
-  --shadow-color: #000000;
-  --shadow-opacity: 0.1;
+  --shadow-color: #1c2018;
+  --shadow-opacity: 0.08;
   --shadow-blur: 10px;
   --shadow-spread: 0px;
   --shadow-offset-x: 0px;
-  --shadow-offset-y: 4px;
+  --shadow-offset-y: 2px;
   --letter-spacing: 0rem;
 }
 
 .dark {
   color-scheme: dark;
-  /* Vercel-inspired dark palette (Geist design system) */
-  /* background-0 (#0a0a0a), background-100 (#0a0a0a), background-200 (#000) */
-  --background: oklch(0.145 0 0); /* #0a0a0a — geist background */
-  --foreground: oklch(0.985 0 0); /* #ededed — geist foreground */
-  /* gray-100 (#1a1a1a) for cards and surfaces */
-  --card: oklch(0.205 0 0); /* #1a1a1a */
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0); /* #1a1a1a */
-  --popover-foreground: oklch(0.985 0 0);
-  /* Primary is near-white, used for CTAs like Vercel */
-  --primary: oklch(0.985 0 0);
-  --primary-foreground: oklch(0.145 0 0);
-  /* gray-200 (#2b2b2b) — subtle hover/secondary */
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  /* gray-50 (#111) — muted surface */
-  --muted: oklch(0.178 0 0);
-  --muted-foreground: oklch(0.708 0 0); /* #a1a1a1 — geist gray-700 */
-  /* gray-300 (#3a3a3a) — accent hover */
-  --accent: oklch(0.322 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  /* #f45055. As text it is 5.2:1 on the card colour and 4.7:1 on a
-     destructive/10 tint (the previous #f03744 managed 4.2:1 there). White
-     text on a red this light is only 3.3:1, so the foreground is the same
-     near-black as --warning-foreground (5.8:1). */
+  /* Web.Casa Olive Studio dark palette:
+     Deep forest-charcoal surfaces paired with calm sage-olive highlights. */
+  --background: oklch(0.175 0.011 128);
+  --foreground: oklch(0.95 0.008 110);
+  --card: oklch(0.215 0.013 128);
+  --card-foreground: oklch(0.95 0.008 110);
+  --popover: oklch(0.215 0.013 128);
+  --popover-foreground: oklch(0.95 0.008 110);
+  /* Sage-olive primary CTA (8.7:1 behind deep forest charcoal) */
+  --primary: oklch(0.72 0.115 134);
+  --primary-foreground: oklch(0.175 0.011 128);
+  --secondary: oklch(0.26 0.015 128);
+  --secondary-foreground: oklch(0.95 0.008 110);
+  --muted: oklch(0.24 0.013 128);
+  --muted-foreground: oklch(0.73 0.016 120);
+  --accent: oklch(0.295 0.025 130);
+  --accent-foreground: oklch(0.95 0.008 110);
   --destructive: oklch(0.66 0.2 23);
-  --destructive-foreground: oklch(0.145 0 0);
-  /* Status semantics — same green/amber as light (chart tones are mode-stable);
-     dark foreground reads well on both. */
-  /* Bright green fill: white text on it is 3.16:1, so the foreground is the
-     near-black used by --warning-foreground (6.0:1). */
-  --success: oklch(0.627 0.1684 150.31); /* green — solid fill paired with dark text */
-  --success-foreground: oklch(0.145 0 0);
-  /* Green text on dark surfaces: ~9.9:1 on the card colour. */
+  --destructive-foreground: oklch(0.175 0.011 128);
+  --success: oklch(0.627 0.1684 150.31);
+  --success-foreground: oklch(0.175 0.011 128);
   --success-strong: oklch(0.79 0.17 150);
-  --warning: oklch(0.773 0.1776 69.61); /* amber */
-  --warning-foreground: oklch(0.145 0 0);
-  /* On dark surfaces the fill amber already reads at ~9:1. */
+  --warning: oklch(0.773 0.1776 69.61);
+  --warning-foreground: oklch(0.175 0.011 128);
   --warning-strong: oklch(0.773 0.1776 69.61);
-  /* gray-300 (#3a3a3a) — matches --accent; restores the pre-Geist-palette
-     border/input contrast against --card (0.205) that the Vercel rewrite
-     (6b4859637) collapsed from a 0.144 lightness delta down to 0.064,
-     washing out unchecked switches and outlined/disabled buttons */
-  --border: oklch(0.322 0 0);
-  --input: oklch(0.322 0 0);
-  /* Vercel blue ring (#0070f3) */
-  --ring: oklch(0.59 0.2032 256.82);
-  /* Vercel signature accent colors for charts */
-  --chart-1: oklch(0.59 0.2032 256.82); /* blue #0070f3 */
-  --chart-2: oklch(0.723 0.1844 150.31); /* green #50e3c2 */
-  --chart-3: oklch(0.773 0.1776 69.61); /* amber #f5a623 */
-  --chart-4: oklch(0.627 0.2193 23.03); /* red #e5484d */
-  --chart-5: oklch(0.645 0.2253 296.37); /* purple #8a63d2 */
-  /* Sidebar uses pure black like Vercel's nav rail */
-  --sidebar: oklch(0.145 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.985 0 0);
-  --sidebar-primary-foreground: oklch(0.145 0 0);
-  --sidebar-accent: oklch(0.205 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(0.269 0 0);
-  --sidebar-ring: oklch(0.59 0.2032 256.82);
+  --border: oklch(0.29 0.015 128);
+  --input: oklch(0.29 0.015 128);
+  --ring: oklch(0.72 0.115 134);
+  --chart-1: oklch(0.72 0.115 134);
+  --chart-2: oklch(0.64 0.12 182);
+  --chart-3: oklch(0.773 0.1776 69.61);
+  --chart-4: oklch(0.627 0.2193 23.03);
+  --chart-5: oklch(0.6 0.14 252);
+  --sidebar: oklch(0.145 0.01 128);
+  --sidebar-foreground: oklch(0.95 0.008 110);
+  --sidebar-muted-foreground: oklch(0.69 0.018 122);
+  --sidebar-primary: oklch(0.72 0.115 134);
+  --sidebar-primary-foreground: oklch(0.175 0.011 128);
+  --sidebar-accent: oklch(0.24 0.028 132);
+  --sidebar-accent-foreground: oklch(0.95 0.008 110);
+  --sidebar-border: oklch(0.25 0.014 128);
+  --sidebar-ring: oklch(0.72 0.115 134);
+  --brand-accent-bright: oklch(0.74 0.12 134);
+  --brand-tint: oklch(0.25 0.036 132);
+  --brand-highlight: oklch(0.72 0.115 134 / 0.26);
+  --grid-line: oklch(0.72 0.115 134 / 0.06);
   --font-sans:
-    'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen,
-    Ubuntu, Cantarell, sans-serif;
-  --font-serif: 'Geist', -apple-system, BlinkMacSystemFont, sans-serif;
+    'Inter', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC',
+    'Microsoft YaHei', -apple-system, BlinkMacSystemFont, system-ui,
+    sans-serif;
+  --font-serif: 'Inter', 'PingFang SC', 'Noto Sans SC', Georgia, serif;
   --font-mono:
-    'Geist Mono', ui-monospace, 'Cascadia Code', 'SF Mono', 'Consolas',
+    'SF Mono', 'Space Mono', ui-monospace, 'Cascadia Code', Menlo, Consolas,
     monospace;
-  --radius: 0.5rem;
-  --shadow-2xs: 0px 4px 15px 0px hsl(0 0% 0% / 0.2);
-  --shadow-xs: 0px 4px 15px 0px hsl(0 0% 0% / 0.2);
+  --radius: 0.625rem;
+  --shadow-2xs: 0px 2px 8px 0px hsl(0 0% 0% / 0.2);
+  --shadow-xs: 0px 2px 10px 0px hsl(0 0% 0% / 0.24);
   --shadow-sm:
-    0px 4px 15px 0px hsl(0 0% 0% / 0.4), 0px 1px 2px -1px hsl(0 0% 0% / 0.4);
+    0px 3px 12px 0px hsl(0 0% 0% / 0.34),
+    0px 1px 2px -1px hsl(0 0% 0% / 0.32);
   --shadow:
-    0px 4px 15px 0px hsl(0 0% 0% / 0.4), 0px 1px 2px -1px hsl(0 0% 0% / 0.4);
+    0px 4px 14px 0px hsl(0 0% 0% / 0.38),
+    0px 1px 2px -1px hsl(0 0% 0% / 0.34);
   --shadow-md:
-    0px 4px 15px 0px hsl(0 0% 0% / 0.4), 0px 2px 4px -1px hsl(0 0% 0% / 0.4);
+    0px 6px 18px 0px hsl(0 0% 0% / 0.42),
+    0px 2px 4px -1px hsl(0 0% 0% / 0.36);
   --shadow-lg:
-    0px 4px 15px 0px hsl(0 0% 0% / 0.4), 0px 4px 6px -1px hsl(0 0% 0% / 0.4);
+    0px 10px 24px 0px hsl(0 0% 0% / 0.46),
+    0px 4px 6px -1px hsl(0 0% 0% / 0.38);
   --shadow-xl:
-    0px 4px 15px 0px hsl(0 0% 0% / 0.4), 0px 8px 10px -1px hsl(0 0% 0% / 0.4);
-  --shadow-2xl: 0px 4px 15px 0px hsl(0 0% 0% / 1);
+    0px 14px 32px 0px hsl(0 0% 0% / 0.5),
+    0px 8px 10px -1px hsl(0 0% 0% / 0.4);
+  --shadow-2xl: 0px 20px 44px 0px hsl(0 0% 0% / 0.65);
   --shadow-color: #000000;
   --shadow-opacity: 0.4;
-  --shadow-blur: 15px;
+  --shadow-blur: 14px;
   --shadow-spread: 0px;
   --shadow-offset-x: 0px;
   --shadow-offset-y: 4px;
@@ -251,12 +263,9 @@
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
 
-  --font-sans:
-    'Noto Sans Mono', ui-monospace, 'Cascadia Code', 'SF Mono', monospace,
-    system-ui;
-  --font-mono:
-    'Noto Sans Mono', 'Cascadia Code', 'SF Mono', 'Consolas', monospace;
-  --font-serif: 'Courier Prime', 'IBM Plex Mono', 'Georgia', serif;
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+  --font-serif: var(--font-serif);
 
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
@@ -278,7 +287,7 @@
   --tracking-wide: calc(var(--tracking-normal) + 0.025em);
   --tracking-wider: calc(var(--tracking-normal) + 0.05em);
   --tracking-widest: calc(var(--tracking-normal) + 0.1em);
-  --radius: 0.5rem;
+  --radius: var(--radius);
   --spacing: var(--spacing);
   --letter-spacing: var(--letter-spacing);
   --shadow-offset-y: var(--shadow-offset-y);
@@ -614,9 +623,109 @@ body {
   .ai-activity-shimmer,
   .ai-trace-row,
   .ai-trace-fade,
-  .ai-trace-sparkle {
+  .ai-trace-sparkle,
+  .wc-enter {
     animation: none;
   }
+
+  .wc-card-interactive {
+    transition: none;
+  }
+}
+
+/* ============================================================================
+   Web.Casa Olive Studio — Dark Sidebar Scoping, Surface Texture & Micro-motion
+   ============================================================================ */
+
+/* Scope semantic tokens inside the dark olive-charcoal navigation rail so every
+   nested component (EntityTree, NavUser, Search trigger, kbd, badges) reads with
+   high contrast in Light mode without leaking into portaled popovers on <body>. */
+[data-sidebar='sidebar'] {
+  color-scheme: dark;
+  --foreground: var(--sidebar-foreground);
+  --muted: var(--sidebar-accent);
+  --muted-foreground: var(--sidebar-muted-foreground);
+  --accent: var(--sidebar-accent);
+  --accent-foreground: var(--sidebar-accent-foreground);
+  --border: var(--sidebar-border);
+  --input: var(--sidebar-border);
+  --ring: var(--sidebar-ring);
+}
+
+/* Olive Studio active navigation rail indicator bar */
+[data-sidebar='sidebar'] .wc-nav-active {
+  position: relative;
+  background-color: var(--sidebar-accent);
+  color: var(--sidebar-accent-foreground);
+  font-weight: 500;
+}
+
+[data-sidebar='sidebar'] .wc-nav-active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.35rem;
+  bottom: 0.35rem;
+  width: 3px;
+  border-radius: 9999px;
+  background-color: var(--sidebar-primary);
+}
+
+/* Restrained oil-html inspired 28px grid texture for auth & onboarding stages */
+.wc-bg-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+  background-size: 28px 28px;
+  mask-image: radial-gradient(
+    ellipse 85% 65% at 50% 25%,
+    black 15%,
+    transparent 78%
+  );
+  -webkit-mask-image: radial-gradient(
+    ellipse 85% 65% at 50% 25%,
+    black 15%,
+    transparent 78%
+  );
+}
+
+.wc-highlight {
+  background: linear-gradient(
+    transparent 62%,
+    var(--brand-highlight) 62%,
+    var(--brand-highlight) 94%,
+    transparent 94%
+  );
+  padding: 0 2px;
+}
+
+/* Explicit-property micro-motion (never transition: all) */
+.wc-card-interactive {
+  transition-property: transform, border-color, box-shadow, background-color;
+  transition-duration: 160ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.wc-card-interactive:hover {
+  transform: translateY(-1px);
+}
+
+@keyframes wc-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.wc-enter {
+  animation: wc-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 /* Shiki syntax highlighting.

@@ -310,7 +310,7 @@ export function ProjectCard({
     return (
       <Link
         to={`/projects/${project.slug}/project`}
-        className="group flex min-w-0 flex-col gap-4 rounded-xl border bg-card p-4 transition-colors sm:min-h-44 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="wc-card-interactive group flex min-w-0 flex-col gap-4 rounded-xl border border-border/90 bg-card p-4 shadow-xs sm:min-h-44 hover:border-primary/40 hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
           <span className="truncate font-semibold">{project.name}</span>
@@ -432,7 +432,7 @@ export function ProjectCard({
     return (
       <Link
         to={`/projects/${project.slug}`}
-        className="group grid gap-3 px-3 py-2.5 transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring md:grid-cols-[minmax(12rem,1fr)_minmax(12rem,1fr)_minmax(13rem,1fr)_minmax(10rem,0.8fr)_auto] md:items-center"
+        className="group grid gap-3 px-3 py-2.5 transition-colors hover:bg-accent/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring md:grid-cols-[minmax(12rem,1fr)_minmax(12rem,1fr)_minmax(13rem,1fr)_minmax(10rem,0.8fr)_auto] md:items-center"
       >
         <div className="flex min-w-0 items-center gap-2.5">
           <ProjectCardMedia
@@ -502,7 +502,7 @@ export function ProjectCard({
   return (
     <Link
       to={`/projects/${project.slug}`}
-      className="group grid gap-4 px-4 py-3.5 transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring lg:grid-cols-[minmax(14rem,0.8fr)_minmax(30rem,1.7fr)_minmax(11rem,0.65fr)] lg:items-center"
+      className="group grid gap-4 px-4 py-3.5 transition-colors hover:bg-accent/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring lg:grid-cols-[minmax(14rem,0.8fr)_minmax(30rem,1.7fr)_minmax(11rem,0.65fr)] lg:items-center"
     >
       <div className="flex min-w-0 items-center gap-3">
         <ProjectCardMedia

@@ -97,8 +97,9 @@ export function CliLogin() {
   // No code in the URL — show a small entry form.
   if (!userCode) {
     return (
-      <div className="fixed inset-0 z-50 flex min-h-dvh items-center justify-center overflow-y-auto bg-background p-4 sm:p-8">
-        <Card className="w-full max-w-lg shadow-lg">
+      <div className="wc-auth-stage fixed inset-0 z-50 flex min-h-dvh items-center justify-center overflow-y-auto bg-background p-4 sm:p-8">
+        <div className="wc-bg-grid" aria-hidden="true" />
+        <Card className="wc-enter relative z-10 w-full max-w-lg shadow-lg">
           <CardHeader className="space-y-4 pb-5 text-center">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border bg-muted/50">
               <Terminal className="h-6 w-6" />
@@ -160,14 +161,15 @@ export function CliLogin() {
   const lookupErrorKind = cliDeviceLookupErrorKind(lookup.error)
 
   return (
-    <div className="fixed inset-0 z-50 flex min-h-dvh items-center justify-center overflow-y-auto bg-background p-4 sm:p-8">
+    <div className="wc-auth-stage fixed inset-0 z-50 flex min-h-dvh items-center justify-center overflow-y-auto bg-background p-4 sm:p-8">
+      <div className="wc-bg-grid" aria-hidden="true" />
       {verificationDialog}
-      <Card className="w-full max-w-lg shadow-lg">
+      <Card className="wc-enter relative z-10 w-full max-w-lg shadow-lg">
         <CardHeader className="space-y-4 pb-5 text-center">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border bg-muted/50">
             <Terminal className="h-6 w-6" />
           </div>
-          <CardTitle className="text-2xl">Authorize the Temps CLI?</CardTitle>
+          <CardTitle className="text-2xl">Authorize the Web.Casa CLI?</CardTitle>
           <CardDescription>
             A device is requesting access to your account. Verify the details
             below match what is shown in your terminal.

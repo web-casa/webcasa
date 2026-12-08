@@ -138,7 +138,7 @@ export function Header() {
   const featureKey = featureKeyForPath(location.pathname)
 
   return (
-    <header className="flex h-16 shrink-0 items-center gap-2 border-b px-4">
+    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b border-border/80 bg-background/85 px-4 backdrop-blur-sm">
       <div className="flex w-full min-w-0 items-center justify-between gap-2">
         <div className="flex min-w-0 items-center overflow-hidden">
           <SidebarTrigger className="-ml-1 shrink-0" />

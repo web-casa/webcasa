@@ -31,6 +31,7 @@ import {
   Sun,
 } from 'lucide-react'
 
+import { WebCasaMark } from '@/components/brand/WebCasaMark'
 import { useAuth } from '@/contexts/AuthContext'
 import { useGettingStarted } from '@/hooks/useGettingStarted'
 import { SIDEBAR_HELP_LINKS } from '@/lib/support'
@@ -104,7 +105,8 @@ function NavPlugins({
                 className={cn(
                   'justify-center',
                   (!isMinimal || isMobile) && 'justify-start',
-                  isActive && 'bg-sidebar-accent text-sidebar-accent-foreground'
+                  isActive &&
+                    'wc-nav-active bg-sidebar-accent text-sidebar-accent-foreground'
                 )}
               >
                 <Link to={item.url}>
@@ -153,11 +155,11 @@ function NavCommandTrigger() {
       <button
         type="button"
         onClick={triggerCommand}
-        className="flex h-8 w-full items-center gap-2 rounded-md border border-sidebar-border bg-transparent px-2 text-sm text-muted-foreground transition-colors hover:border-sidebar-border/80 hover:bg-sidebar-accent/40 hover:text-foreground"
+        className="flex min-h-8 w-full items-center gap-2 rounded-md border border-sidebar-border bg-white/[0.04] px-2.5 py-1 text-sm text-muted-foreground transition-colors hover:border-sidebar-ring/50 hover:bg-sidebar-accent/70 hover:text-foreground"
       >
-        <Search className="size-4 shrink-0" />
-        <span className="flex-1 text-left">Find…</span>
-        <kbd className="rounded border border-sidebar-border bg-sidebar/60 px-1.5 py-0.5 text-[10px] tabular-nums text-muted-foreground">
+        <Search className="size-3.5 shrink-0" />
+        <span className="min-w-0 flex-1 truncate text-left">Find…</span>
+        <kbd className="shrink-0 rounded border border-sidebar-border bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-sidebar-foreground/80">
           ⌘K
         </kbd>
       </button>
@@ -204,31 +206,32 @@ export default function AppSidebar() {
             <Link
               to="/"
               className={cn(
-                'flex items-center gap-2 rounded-md transition-colors hover:bg-sidebar-accent/40',
-                compact && 'justify-center'
+                'flex items-center gap-2.5 rounded-lg px-1.5 py-1 transition-colors hover:bg-sidebar-accent/60',
+                compact && 'justify-center px-0'
               )}
             >
               <div
                 className={cn(
-                  'flex aspect-square size-8 items-center justify-center rounded-lg',
-                  compact && 'w-6 h-6'
+                  'flex aspect-square size-8 shrink-0 items-center justify-center rounded-lg',
+                  compact && 'size-7'
                 )}
               >
                 {logoIcon ?? (
-                  <img
-                    src="/svg/temps-icon.svg"
-                    alt="logo"
-                    className="size-full"
+                  <WebCasaMark
+                    className={cn(
+                      'size-8 border-white/15 bg-white/[0.08] shadow-none',
+                      compact && 'size-7'
+                    )}
                   />
                 )}
               </div>
               {!compact && (
-                <div className="grid flex-1 text-left text-sm leading-tight">
-                  <span className="flex items-center gap-1.5 truncate font-semibold">
+                <div className="grid min-w-0 flex-1 text-left text-sm leading-tight">
+                  <span className="flex items-center gap-1.5 truncate font-semibold tracking-tight text-sidebar-foreground">
                     {logoText ?? 'Web.Casa'}
                     {logoBadge}
                   </span>
-                  <span className="truncate text-xs">
+                  <span className="truncate font-mono text-[11px] tabular-nums text-muted-foreground">
                     {import.meta.env.TEMPS_VERSION}
                   </span>
                 </div>
@@ -343,7 +346,8 @@ function NavSection({
                 tooltip={compact ? item.title : undefined}
                 className={cn(
                   compact ? 'justify-center' : 'justify-start',
-                  isActive && 'bg-sidebar-accent text-sidebar-accent-foreground'
+                  isActive &&
+                    'wc-nav-active bg-sidebar-accent text-sidebar-accent-foreground'
                 )}
               >
                 <Link to={item.url}>
@@ -590,7 +594,7 @@ function ExtensionNav({ items }: { items?: ConsoleNavItem[] }) {
                       'justify-center',
                       !compact && 'justify-start',
                       isActive &&
-                        'bg-sidebar-accent text-sidebar-accent-foreground'
+                        'wc-nav-active bg-sidebar-accent text-sidebar-accent-foreground'
                     )}
                   >
                     <Link to={item.path}>
@@ -628,7 +632,7 @@ function DefaultNav({ pluginItems }: NavProps) {
               className={cn(
                 compact ? 'justify-center' : 'justify-start',
                 isSettingsSidebarRoute(location.pathname) &&
-                  'bg-sidebar-accent text-sidebar-accent-foreground'
+                  'wc-nav-active bg-sidebar-accent text-sidebar-accent-foreground'
               )}
             >
               <Link to={SETTINGS_OVERVIEW_URL}>

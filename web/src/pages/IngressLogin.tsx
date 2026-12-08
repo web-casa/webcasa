@@ -56,16 +56,17 @@ export function IngressLogin() {
   })
 
   return (
-    <div className="fixed inset-0 z-50 flex min-h-dvh items-center justify-center overflow-y-auto bg-background p-4 sm:p-8">
-      <Card className="w-full max-w-lg shadow-lg">
+    <div className="wc-auth-stage fixed inset-0 z-50 flex min-h-dvh items-center justify-center overflow-y-auto bg-background p-4 sm:p-8">
+      <div className="wc-bg-grid" aria-hidden="true" />
+      <Card className="wc-enter relative z-10 w-full max-w-lg shadow-lg">
         <CardHeader className="space-y-4 pb-5 text-center">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border bg-muted/50">
             <Globe className="h-6 w-6" />
           </div>
           <CardTitle className="text-2xl">Open this site?</CardTitle>
           <CardDescription>
-            This site only admits people signed in to Temps. Continue to open it
-            as {user?.email ?? 'your account'}.
+            This site only admits people signed in to Web.Casa. Continue to open
+            it as {user?.email ?? 'your account'}.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">

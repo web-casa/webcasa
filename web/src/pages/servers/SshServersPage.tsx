@@ -468,10 +468,18 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
     <PageContainer>
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight">
-              SSH Servers
-            </h1>
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="text-2xl font-semibold tracking-tight">
+                SSH Servers
+              </h1>
+              <Badge
+                variant="outline"
+                className="border-primary/25 bg-[var(--brand-tint)] font-mono text-[11px] font-medium text-primary"
+              >
+                Agentless SSH
+              </Badge>
+            </div>
             <p className="text-sm text-muted-foreground">
               Manage Linux hosts without installing an agent. Host keys are
               verified before credentials are sent, and high-risk remote Docker
@@ -581,9 +589,12 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
         )}
 
         {!loading && servers.length === 0 ? (
-          <Card>
-            <CardContent className="flex flex-col items-center justify-center py-12 text-center space-y-3">
-              <Terminal className="h-10 w-10 text-muted-foreground" />
+          <Card className="relative overflow-hidden">
+            <div className="wc-bg-grid" aria-hidden="true" />
+            <CardContent className="relative z-10 flex flex-col items-center justify-center space-y-3.5 py-12 text-center">
+              <div className="flex size-12 items-center justify-center rounded-xl border border-primary/20 bg-[var(--brand-tint)] text-primary">
+                <Terminal className="h-6 w-6" />
+              </div>
               <div className="space-y-1">
                 <h2 className="text-lg font-medium">No SSH servers yet</h2>
                 <p className="max-w-md text-sm text-muted-foreground">
@@ -600,15 +611,18 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
         ) : (
           <div className="grid gap-4 md:grid-cols-2">
             {servers.map((server) => (
-              <Card key={server.id}>
+              <Card
+                key={server.id}
+                className="wc-card-interactive hover:border-primary/40"
+              >
                 <CardHeader className="pb-3">
                   <div className="flex items-start justify-between gap-2">
                     <div className="space-y-1 min-w-0">
                       <CardTitle className="flex items-center gap-2 text-base">
-                        <Server className="h-4 w-4 shrink-0" />
+                        <Server className="h-4 w-4 shrink-0 text-primary" />
                         <span className="truncate">{server.name}</span>
                       </CardTitle>
-                      <CardDescription className="font-mono text-xs break-all">
+                      <CardDescription className="font-mono text-xs tabular-nums break-all">
                         {server.username}@{server.host}:{server.port}
                       </CardDescription>
                     </div>
@@ -619,8 +633,8 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                 </CardHeader>
                 <CardContent className="space-y-3 text-sm">
                   {server.host_key_fingerprint ? (
-                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground font-mono break-all">
-                      <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                    <div className="flex items-center gap-2 rounded-md border border-border/70 bg-muted/50 px-2.5 py-1.5 font-mono text-xs text-muted-foreground break-all">
+                      <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-success-strong" />
                       <span>{server.host_key_fingerprint}</span>
                     </div>
                   ) : (

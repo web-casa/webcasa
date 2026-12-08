@@ -25,14 +25,19 @@ export interface PluginsContextType {
   getPlugin: (name: string) => PluginManifest | undefined
 }
 
-export const PluginsContext = createContext<PluginsContextType | undefined>(
-  undefined
+const EMPTY_PLUGINS_CONTEXT: PluginsContextType = {
+  plugins: [],
+  isLoading: false,
+  platformNavEntries: [],
+  settingsNavEntries: [],
+  projectNavEntries: [],
+  getPlugin: () => undefined,
+}
+
+export const PluginsContext = createContext<PluginsContextType>(
+  EMPTY_PLUGINS_CONTEXT
 )
 
 export function usePluginsContext() {
-  const context = useContext(PluginsContext)
-  if (context === undefined) {
-    throw new Error('usePluginsContext must be used within a PluginsProvider')
-  }
-  return context
+  return useContext(PluginsContext)
 }

@@ -74,7 +74,7 @@ function buildRecommendations(
       icon: Sparkles,
       tone: 'default',
       title: 'Enable built-in AI',
-      body: 'Separately connect a model provider for Temps chat, autofix, and AI summaries.',
+      body: 'Separately connect a model provider for Web.Casa chat, autofix, and AI summaries.',
       href: '/ai-gateway',
       cta: 'Choose provider',
     })
@@ -265,8 +265,9 @@ export function Setup() {
                             'flex items-center gap-4 rounded-lg px-3 py-3.5 transition-colors',
                             item.done
                               ? 'cursor-default'
-                              : 'hover:bg-muted/50 cursor-pointer',
-                            isNext && 'bg-primary/5'
+                              : 'hover:bg-accent/60 cursor-pointer',
+                            isNext &&
+                              'border-l-2 border-l-primary bg-primary/[0.06]'
                           )}
                         >
                           <div
@@ -274,7 +275,9 @@ export function Setup() {
                               'flex size-9 shrink-0 items-center justify-center rounded-lg border',
                               item.done
                                 ? 'border-success/30 bg-success/10 text-success-strong'
-                                : 'bg-muted text-muted-foreground'
+                                : isNext
+                                  ? 'border-primary/25 bg-[var(--brand-tint)] text-primary'
+                                  : 'bg-muted text-muted-foreground'
                             )}
                           >
                             {item.done ? (
