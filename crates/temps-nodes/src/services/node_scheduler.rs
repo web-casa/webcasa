@@ -2319,6 +2319,9 @@ mod tests {
                     NodeAssignment::Local => {
                         panic!("this control plane runs no workloads")
                     }
+                    NodeAssignment::SshServer { .. } => {
+                        panic!("unexpected SSH assignment in cluster node test")
+                    }
                 }
             }
 
@@ -3956,6 +3959,9 @@ mod tests {
                 NodeAssignment::Local => {
                     panic!("explicit target IDs must never schedule on the control plane")
                 }
+                NodeAssignment::SshServer { .. } => {
+                    panic!("explicit node target IDs must never schedule on an SSH server")
+                }
             }
         }
     }
@@ -4424,6 +4430,9 @@ mod tests {
                 ),
                 NodeAssignment::Local => {
                     panic!("explicit labels must never schedule on the control plane")
+                }
+                NodeAssignment::SshServer { .. } => {
+                    panic!("explicit node labels must never schedule on an SSH server")
                 }
             }
         }

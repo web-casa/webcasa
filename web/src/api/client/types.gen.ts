@@ -3284,8 +3284,7 @@ export type ComposeOverrideRedundancy = 'identical' | 'superset';
  */
 export type ComposePlacementResponse = {
     /**
-     * Why the environment's Target Nodes / Label Selectors no longer
-     * describe the home, when they do not.
+     * Why the environment's scheduling settings no longer describe the home.
      */
     drift?: string | null;
     environment_id: number;
@@ -3294,7 +3293,8 @@ export type ComposePlacementResponse = {
      */
     home_kind?: string | null;
     /**
-     * The home node: `0` is the control plane. `None` when not pinned or on SSH.
+     * The home node: `0` is the control plane, `Some(id)` a worker, `None`
+     * when unpinned or pinned to an agentless SSH server.
      */
     home_node_id?: number | null;
     home_node_name?: string | null;
@@ -3304,7 +3304,7 @@ export type ComposePlacementResponse = {
      */
     home_node_status?: string | null;
     /**
-     * The home agentless SSH server ID when `home_kind === 'ssh_server'`.
+     * The home agentless SSH server ID when `home_kind == "ssh_server"`.
      */
     home_ssh_server_id?: number | null;
     /**
@@ -3313,7 +3313,7 @@ export type ComposePlacementResponse = {
     moving_from_kind?: string | null;
     /**
      * A move is pending: the node the next deployment stops the stack on
-     * (`0` is the control plane, `None` when moving off an SSH server).
+     * (`0` is the control plane, `None` if moving off an SSH server).
      */
     moving_from_node_id?: number | null;
     moving_from_node_name?: string | null;
@@ -3322,7 +3322,7 @@ export type ComposePlacementResponse = {
      */
     moving_from_node_status?: string | null;
     /**
-     * The old agentless SSH server pending vacate when `moving_from_kind === 'ssh_server'`.
+     * The old agentless SSH server pending vacate when `moving_from_kind == "ssh_server"`.
      */
     moving_from_ssh_server_id?: number | null;
     /**
@@ -5307,7 +5307,7 @@ export type CreateSlackProviderRequest = {
 };
 
 export type CreateSshServerRequest = {
-    allow_public_port_bind?: boolean | null;
+    allow_public_port_bind?: boolean;
     auth_type: SshAuthType;
     compose_root_dir?: string | null;
     credential: SecretString;
@@ -6239,8 +6239,12 @@ export type DeploymentConfig = {
      */
     targetNodes?: Array<number> | null;
     /**
-     * Optional agentless SSH server ID to deploy to. Mutually exclusive with
-     * `targetNodes`, `targetLabels`, and `onDemand`.
+     * Optional agentless SSH server ID to deploy to.
+     *
+     * Inheritance: environment overrides project (`None` on an environment
+     * inherits the project's `target_ssh_server_id`). Mutually exclusive with
+     * `target_nodes`, `target_labels`, and `on_demand` at the same effective
+     * deployment scope.
      */
     targetSshServerId?: number | null;
     /**
@@ -11961,7 +11965,7 @@ export type MonitoringSettingsMasked = {
 };
 
 /**
- * Move a Compose stack to another node.
+ * Move a Compose stack to another host (control plane, worker node, or agentless SSH server).
  */
 export type MoveComposeStackRequest = {
     /**
@@ -11971,13 +11975,13 @@ export type MoveComposeStackRequest = {
      */
     acknowledge_data_loss?: boolean;
     /**
-     * The node to move the stack to; `0` is the control plane.
+     * The worker node to move the stack to (`0` is the control plane).
      * Mutually exclusive with `ssh_server_id`.
      */
     node_id?: number | null;
     /**
      * The agentless SSH server to move the stack to.
-     * Mutually exclusive with `node_id`.
+     * Mutually exclusive with a non-zero `node_id`.
      */
     ssh_server_id?: number | null;
 };
@@ -16274,6 +16278,10 @@ export type RegisterWireguardMeshResponse = {
 };
 
 export type ReindexOpsMemoryRequest = {
+    /**
+     * Optional cursor from a previous `ReindexSummary.next_cursor_id` to advance past failed rows.
+     */
+    after_id?: number | null;
     batch_size?: number;
 };
 
@@ -16282,6 +16290,12 @@ export type ReindexOpsMemoryRequest = {
  */
 export type ReindexSummary = {
     failed: number;
+    failed_ids: Array<number>;
+    /**
+     * Cursor ID of the last inspected row in this batch; pass as `after_id` on the
+     * next request to avoid starving later records if an earlier row fails repeatedly.
+     */
+    next_cursor_id?: number | null;
     reindexed: number;
     remaining: number;
     target_embedding_space: string;
@@ -19563,7 +19577,7 @@ export type SshServerListResponse = {
  * Public masked view of a managed SSH server (never exposes stored credentials).
  */
 export type SshServerView = {
-    allow_public_port_bind?: boolean;
+    allow_public_port_bind: boolean;
     auth_type: SshAuthType;
     compose_root_dir?: string | null;
     config_version: number;
@@ -21282,8 +21296,8 @@ export type UpdateDeploymentConfigRequest = {
      */
     stopTimeoutSeconds?: number | null;
     /**
-     * Optional agentless SSH server ID to deploy to for this project.
-     * Absent leaves unchanged; `null` clears the target.
+     * Optional agentless SSH server ID to deploy this project to by default.
+     * Tri-state: absent leaves unchanged, JSON `null` clears, positive ID sets.
      */
     targetSshServerId?: number | null;
     /**
@@ -21481,8 +21495,12 @@ export type UpdateEnvironmentSettingsRequest = {
      */
     target_nodes?: Array<number> | null;
     /**
-     * Optional agentless SSH server ID to deploy to (overrides project-level setting).
-     * Absent leaves unchanged; `null` clears the environment-level override.
+     * Optional agentless SSH server ID to deploy to (overrides project-level
+     * setting). Tri-state:
+     * - absent → leave unchanged
+     * - JSON `null` → clear environment override (inherit project setting)
+     * - positive integer → bind to that verified SSH server (mutually exclusive
+     * with `target_nodes`, `target_labels`, and `on_demand`)
      */
     target_ssh_server_id?: number | null;
     /**

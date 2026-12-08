@@ -4926,9 +4926,11 @@ mod tests {
             compose_placements::ActiveModel {
                 environment_id: Set(environment_id),
                 node_id: Set(node_id),
+                ssh_server_id: Set(None),
                 pinned_at: Set(chrono::Utc::now()),
                 vacate_pending: Set(vacate_node_id.is_some()),
                 vacate_node_id: Set(vacate_node_id),
+                vacate_ssh_server_id: Set(None),
                 updated_at: Set(chrono::Utc::now()),
             }
         };
@@ -5020,9 +5022,11 @@ mod tests {
             compose_placements::ActiveModel {
                 environment_id: Set(environment_id),
                 node_id: Set(node_id),
+                ssh_server_id: Set(None),
                 pinned_at: Set(chrono::Utc::now()),
                 vacate_pending: Set(vacate_pending),
                 vacate_node_id: Set(vacate_node_id),
+                vacate_ssh_server_id: Set(None),
                 updated_at: Set(chrono::Utc::now()),
             }
             .insert(db.as_ref())
@@ -5335,11 +5339,10 @@ mod tests {
         assert_eq!(stored_targets(&blog), Some(vec![0, a]), "not targeting it");
     }
 
-    /// ADR-055 phase 6: the sandbox driver mode columns are gone from the
-    /// real schema, nodes register and load without them, and the drop
-    /// migration's `down` and `up` are both real.
+    /// Sandbox driver mode columns do not exist in the v2 baseline schema
+    /// and nodes register and load cleanly without them.
     #[tokio::test]
-    async fn sandbox_driver_mode_columns_are_dropped_and_down_restores_them() {
+    async fn sandbox_driver_mode_columns_are_absent_in_v2_schema() {
         use sea_orm::ConnectionTrait;
         let Some(test_db) = migrated_test_db().await else {
             return;
@@ -5360,30 +5363,6 @@ mod tests {
                 "column still exists: {sql}"
             );
         }
-
-        db.execute_unprepared(temps_migrations::DROP_SANDBOX_DRIVER_MODE_DOWN_SQL)
-            .await
-            .expect("down");
-        for sql in [
-            "SELECT sandbox_driver_mode FROM nodes WHERE sandbox_driver_mode = 'legacy'",
-            "SELECT control_plane_sandbox_driver_mode FROM network_config \
-             WHERE control_plane_sandbox_driver_mode = 'legacy'",
-        ] {
-            db.execute_unprepared(sql)
-                .await
-                .unwrap_or_else(|e| panic!("down restores the column ({sql}): {e}"));
-        }
-        // The entity ignores the restored column, so a rolled-back schema
-        // still loads nodes.
-        assert_eq!(service.get_by_id(worker.id).await.unwrap().name, "worker-1");
-
-        db.execute_unprepared(temps_migrations::DROP_SANDBOX_DRIVER_MODE_UP_SQL)
-            .await
-            .expect("up again");
-        assert!(db
-            .execute_unprepared("SELECT sandbox_driver_mode FROM nodes")
-            .await
-            .is_err());
     }
 
     /// Emptying a pinned placement would let it run on any node, so the
@@ -6350,6 +6329,7 @@ mod tests {
             ready_at: Some(chrono::Utc::now()),
             deleted_at: None,
             node_id: Some(node_id),
+            ssh_server_id: None,
             exit_code: None,
             exit_reason: None,
             oom_killed: None,
@@ -8187,13 +8167,11 @@ mod tests {
             }
         };
         let conn = db.db.clone();
-        let schema = sea_orm::Schema::new(sea_orm::DatabaseBackend::Postgres);
-        conn.execute(
-            conn.get_database_backend()
-                .build(&schema.create_table_from_entity(nodes::Entity)),
-        )
-        .await
-        .unwrap();
+        let backend = conn.get_database_backend();
+        let schema = sea_orm::Schema::new(backend);
+        conn.execute_raw(backend.build(&schema.create_table_from_entity(nodes::Entity)))
+            .await
+            .unwrap();
         let active: nodes::ActiveModel = sample_node().into();
         active.insert(conn.as_ref()).await.unwrap();
         let service = NodeService::new(conn.clone());
@@ -8231,13 +8209,11 @@ mod tests {
             }
         };
         let conn = db.db.clone();
-        let schema = sea_orm::Schema::new(sea_orm::DatabaseBackend::Postgres);
-        conn.execute(
-            conn.get_database_backend()
-                .build(&schema.create_table_from_entity(nodes::Entity)),
-        )
-        .await
-        .unwrap();
+        let backend = conn.get_database_backend();
+        let schema = sea_orm::Schema::new(backend);
+        conn.execute_raw(backend.build(&schema.create_table_from_entity(nodes::Entity)))
+            .await
+            .unwrap();
         let active: nodes::ActiveModel = sample_node().into();
         active.insert(conn.as_ref()).await.unwrap();
         let service = NodeService::new(conn.clone());

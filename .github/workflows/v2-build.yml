@@ -50,9 +50,26 @@ jobs:
           TEMPS_VERSION: v2-${{ github.sha }}
         run: |
           bun install --frozen-lockfile
-          bun test src/lib/compose-placement.test.ts src/lib/environment-placement.test.ts
+          bun test src/lib/compose-placement.test.ts src/lib/environment-placement.test.ts src/lib/support.test.ts
           bunx tsc --noEmit
           RSBUILD_OUTPUT_PATH=../crates/temps-cli/dist bun run build
+
+      - name: Verify CLI TypeScript types, catalog tests, and build
+        working-directory: apps/temps-cli
+        run: |
+          bun install --frozen-lockfile
+          bunx tsc --noEmit
+          bun test \
+            src/lib/endpoint.test.ts \
+            src/lib/terminal-session.test.ts \
+            src/commands/docs.test.ts \
+            src/commands/get-by-id.test.ts \
+            src/commands/monitors/ \
+            src/commands/analytics/
+          bun run build
+
+      - name: Verify SPDX source attribution
+        run: python3 scripts/source_attribution.py check
 
       - name: Upload web-dist artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -170,13 +187,34 @@ jobs:
           cache-on-failure: true
           save-if: ${{ github.ref == 'refs/heads/v2' }}
 
+      - name: Verify workspace crate map
+        run: python3 scripts/crate_map.py --check
+
       - name: Run core unit and embedded Turso regression tests
         env:
           SKIP_WEB_BUILD: 1
           CARGO_INCREMENTAL: 0
           RUSTFLAGS: "-C linker=clang -C link-arg=-fuse-ld=mold"
         run: |
-          cargo test --lib -p temps-entities -p webcasa-ssh -p webcasa-mcp
+          cargo test --lib \
+            -p temps-entities \
+            -p temps-database \
+            -p temps-test-utils \
+            -p temps-queue \
+            -p temps-credential-checks \
+            -p temps-signatures \
+            -p temps-webhooks \
+            -p temps-mcp-server \
+            -p webcasa-ssh \
+            -p webcasa-mcp
+          cargo test --no-run --lib \
+            -p temps-environments \
+            -p temps-routes \
+            -p temps-proxy \
+            -p temps-monitoring \
+            -p temps-nodes \
+            -p temps-config \
+            -p temps-alarms
           cargo test -p temps-projects --test turso_data_purge
           cargo test -p temps-dns --test turso_prune_query_log
           cargo test -p temps-proxy --test turso_proxy_log_storage

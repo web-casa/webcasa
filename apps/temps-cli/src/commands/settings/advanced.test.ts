@@ -222,47 +222,13 @@ describe('temps settings (advanced)', () => {
     expect(run.requests).toEqual(['GET /admin/gate-settings'])
   })
 
-  test('telemetry reads, enables and disables', async () => {
-    const status = { enabled: true, can_manage: true, default_enabled: true, admin_preference: null, anonymous_id: null }
-    const routes = { 'GET /settings/telemetry': status, 'PATCH /settings/telemetry': { ...status, enabled: false } }
-    const read = await runWithApi(registerSettingsCommands, ['settings', 'telemetry', '--json'], routes)
-    expect(read.requests).toEqual(['GET /settings/telemetry'])
-    const off = await runWithApi(registerSettingsCommands, ['settings', 'telemetry', '--disable'], routes)
-    expect(off.bodies[0]?.body).toEqual({ enabled: false })
-  })
-
-  test('ci-builder set merges assignments onto the saved settings and takes the token from stdin', async () => {
-    const saved = { owner: 'acme', repository: 'builder', limits: { concurrency: 1 } }
-    const run = await runWithApi(
-      registerSettingsCommands,
-      ['settings', 'ci-builder', 'set', 'limits.concurrency=3', '--dispatch-token-stdin'],
-      {
-        'GET /settings/ci-builder': { configured: true, setup_path: '/settings/ci', settings: saved },
-        'PUT /settings/ci-builder': { configured: true, setup_path: '/settings/ci' },
-      },
-      { stdin: 'tok' },
-    )
-    expect(run.error).toBeUndefined()
-    expect(run.bodies[0]?.body).toEqual({ ...saved, limits: { concurrency: 3 }, dispatch_token: 'tok' })
-  })
-
-  test('ci-builder set refuses an unknown field', async () => {
-    const run = await runWithApi(registerSettingsCommands, ['settings', 'ci-builder', 'set', 'ownr=acme'], {})
-    expect(run.error?.message).toMatch(/Unknown CI builder field "ownr"/)
-  })
-
-  test('ci-builder provision asks first; disk-status, public-ingress, refresh-routes and weekly-digest call their endpoint', async () => {
+  test('disk-status, public-ingress, refresh-routes and weekly-digest call their endpoint', async () => {
     const routes = {
-      'POST /settings/ci-builder/provision': new Response(null, { status: 204 }),
       'GET /settings/disk-status': { used_percent: 40 },
       'GET /settings/public-ingress': { url: 'https://temps.example' },
       'POST /settings/routes/refresh': { routes: 3 },
       'POST /weekly-digest/trigger': { success: true },
     }
-    const refused = await runWithApi(registerSettingsCommands, ['settings', 'ci-builder', 'provision'], routes, { stdin: '' })
-    expect(refused.requests).toEqual([])
-    const provision = await runWithApi(registerSettingsCommands, ['settings', 'ci-builder', 'provision', '--yes'], routes)
-    expect(provision.requests).toEqual(['POST /settings/ci-builder/provision'])
     for (const [argv, request] of [
       ['disk-status', 'GET /settings/disk-status'],
       ['public-ingress', 'GET /settings/public-ingress'],

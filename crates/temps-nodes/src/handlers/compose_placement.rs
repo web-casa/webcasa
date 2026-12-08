@@ -338,7 +338,8 @@ mod tests {
     #[test]
     fn a_move_request_defaults_to_not_acknowledging_data_loss() {
         let request: MoveComposeStackRequest = serde_json::from_str(r#"{ "node_id": 3 }"#).unwrap();
-        assert_eq!(request.node_id, 3);
+        assert_eq!(request.node_id, Some(3));
+        assert_eq!(request.ssh_server_id, None);
         assert!(!request.acknowledge_data_loss);
     }
 }

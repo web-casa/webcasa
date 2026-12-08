@@ -2663,6 +2663,7 @@ mod tests {
             ready_at: None,
             deleted_at: None,
             node_id: None,
+            ssh_server_id: None,
             exit_code: None,
             exit_reason: None,
             oom_killed: None,

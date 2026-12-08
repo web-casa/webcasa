@@ -16,7 +16,6 @@
  */
 
 import { Command } from 'commander'
-import { registerDurableWorkflowCommands } from '../src/commands/workflows/index.js'
 import { registerProjectsCommands } from '../src/commands/projects/index.js'
 import { registerDeployCommands } from '../src/commands/deploy/index.js'
 import { registerDomainsCommands } from '../src/commands/domains/index.js'
@@ -31,13 +30,11 @@ import { registerSettingsCommands } from '../src/commands/settings/index.js'
 import { registerPlatformCommands } from '../src/commands/platform/index.js'
 import { registerUsersCommands } from '../src/commands/users/index.js'
 import { registerApiKeysCommands } from '../src/commands/apikeys/index.js'
-import { registerMonitorsCommands } from '../src/commands/monitors/index.js'
 import { registerWebhooksCommands } from '../src/commands/webhooks/index.js'
 import { registerContainersCommands } from '../src/commands/containers/index.js'
-import { registerFlagsCommands } from '../src/commands/flags/index.js'
 import { registerDataCommands } from '../src/commands/data/index.js'
 import { registerAnalyticsCommands } from '../src/commands/analytics/index.js'
-import { registerPluginCommands } from '../src/commands/plugin/index.js'
+import { registerMonitorsEndpoints } from '../src/commands/monitors/endpoints.js'
 
 interface CommandInfo {
   name: string
@@ -360,8 +357,7 @@ async function main() {
     .version('0.0.0')
 
   // Register all commands
-  registerDurableWorkflowCommands(program)
-registerProjectsCommands(program)
+  registerProjectsCommands(program)
   registerDeployCommands(program)
   registerDomainsCommands(program)
   registerEnvironmentsCommands(program)
@@ -375,13 +371,11 @@ registerProjectsCommands(program)
   registerPlatformCommands(program)
   registerUsersCommands(program)
   registerApiKeysCommands(program)
-  registerMonitorsCommands(program)
   registerWebhooksCommands(program)
   registerContainersCommands(program)
-  registerFlagsCommands(program)
   registerDataCommands(program)
   registerAnalyticsCommands(program)
-  registerPluginCommands(program)
+  registerMonitorsEndpoints(program)
 
   // Guard: this file keeps its own hand-maintained registration list rather
   // than auto-discovering, so a new command group is silently absent from the

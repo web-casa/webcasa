@@ -60,6 +60,7 @@ reqwest = { workspace = true }
 futures.workspace = true
 
 [dev-dependencies]
+temps-test-utils = { path = "../temps-test-utils" }
 
 [lints]
 workspace = true

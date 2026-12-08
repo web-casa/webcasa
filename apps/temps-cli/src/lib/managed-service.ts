@@ -7,9 +7,16 @@
  * and the container-name setting.
  */
 
-import type { ManagedContainerNameSettings } from '../api/types.gen.js'
 import { newline, header, icons, colors, info, keyValue } from '../ui/output.js'
 import { ValidationError } from '../utils/errors.js'
+
+export interface ManagedContainerNameSettings {
+  container_name: string
+  default_container_name: string
+  custom: boolean
+  required_prefix: string
+  in_use: boolean
+}
 
 export interface ManagedServiceStatus {
   enabled: boolean

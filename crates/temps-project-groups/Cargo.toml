@@ -35,6 +35,7 @@ utoipa = { workspace = true, features = ["chrono"] }
 uuid = { workspace = true }
 
 [dev-dependencies]
+temps-test-utils = { path = "../temps-test-utils" }
 # The default sensitive-action authorizer in the instantiation tests.
 temps-auth = { path = "../temps-auth" }
 temps-environments = { path = "../temps-environments" }

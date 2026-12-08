@@ -8,8 +8,6 @@ import { requireProjectSlug } from '../../config/resolve-project.js'
 import {
   aggregateApiTraffic,
   getProjectBySlug,
-  getApiTimeseries,
-  getApiSummary,
 } from '../../api/sdk.gen.js'
 import type {
   TrafficAggregationRequest,
@@ -29,7 +27,6 @@ interface ApiTrafficOptions {
   project?: string
   period?: string
   environmentId?: string
-  refresh?: boolean
   json?: boolean
 }
 
@@ -261,80 +258,6 @@ async function resolveProjectId(
   }
 
   return { slug: resolved.slug, id: projectData.id }
-}
-
-export async function apiOverview(options: ApiTrafficOptions): Promise<void> {
-  await requireAuth()
-  await setupClient()
-
-  const period = options.period ?? '24h'
-  const environmentId = parseNonNegativeInteger(
-    options.environmentId,
-    'Environment ID',
-  )
-  const { startDate, endDate, label } = parsePeriod(period)
-  const { slug, id: projectId } = await resolveProjectId(options.project)
-
-  const data = await withSpinner('Fetching API traffic...', async () => {
-    const { data, error } = await getApiTimeseries({
-      client,
-      path: { project_id: projectId },
-      query: {
-        environment_id: environmentId,
-        start_date: startDate,
-        end_date: endDate,
-      },
-    })
-    if (error) throw new Error(getErrorMessage(error))
-    return data
-  })
-
-  if (options.json) {
-    jsonOut({ project: slug, period, ...data })
-    return
-  }
-
-  const line = chalk.cyan('━'.repeat(64))
-
-  newline()
-  console.log(line)
-  console.log(
-    `   ${chalk.bold.white('API Traffic:')} ${chalk.bold.cyan(slug)} ${chalk.gray(`(${label})`)}`,
-  )
-  console.log(line)
-  newline()
-
-  console.log(
-    `  ${chalk.white('Total Requests')}${' '.repeat(8)}${chalk.bold.green(formatNumber(data?.total_requests ?? 0))}`,
-  )
-  console.log(
-    `  ${chalk.white('Total Errors')}${' '.repeat(10)}${chalk.bold.green(formatNumber(data?.total_errors ?? 0))} ${chalk.gray(`(${formatPercent(data?.overall_error_rate ?? 0)})`)}`,
-  )
-  console.log(
-    `  ${chalk.white('Avg Latency')}${' '.repeat(11)}${chalk.bold.green(formatMs(data?.overall_avg_latency_ms))}`,
-  )
-  console.log(
-    `  ${chalk.white('Bucket Interval')}${' '.repeat(7)}${chalk.gray(data?.bucket_interval ?? 'n/a')}`,
-  )
-
-  const points = data?.points ?? []
-  if (points.length > 0) {
-    newline()
-    console.log(`  ${chalk.bold.white('Timeseries')}`)
-    console.log(`  ${chalk.gray('─'.repeat(76))}`)
-    console.log(
-      `  ${chalk.gray('Time'.padEnd(22))}${chalk.gray('Requests'.padStart(10))}${chalk.gray('Errors'.padStart(9))}${chalk.gray('Error %'.padStart(9))}${chalk.gray('p95'.padStart(9))}${chalk.gray('p99'.padStart(9))}`,
-    )
-    points.forEach((p) => {
-      console.log(
-        `  ${p.timestamp.padEnd(22)}${formatNumber(p.request_count).padStart(10)}${formatNumber(p.error_count).padStart(9)}${formatPercent(p.error_rate).padStart(9)}${formatMs(p.p95_latency_ms).padStart(9)}${formatMs(p.p99_latency_ms).padStart(9)}`,
-      )
-    })
-  }
-
-  newline()
-  console.log(line)
-  newline()
 }
 
 export async function apiRoutes(
@@ -725,91 +648,4 @@ export async function apiQuery(options: ApiTrafficQueryOptions): Promise<void> {
     options.order,
     'API traffic query:',
   )
-}
-
-export async function apiSummary(options: ApiTrafficOptions): Promise<void> {
-  await requireAuth()
-  await setupClient()
-
-  const period = options.period ?? '24h'
-  const environmentId = parseNonNegativeInteger(
-    options.environmentId,
-    'Environment ID',
-  )
-  const { startDate, endDate, label } = parsePeriod(period)
-  const { slug, id: projectId } = await resolveProjectId(options.project)
-
-  const data = await withSpinner('Generating AI summary...', async () => {
-    const { data, error } = await getApiSummary({
-      client,
-      path: { project_id: projectId },
-      query: {
-        environment_id: environmentId,
-        start_date: startDate,
-        end_date: endDate,
-        ...(options.refresh && { refresh: true }),
-      },
-    })
-    if (error) throw new Error(getErrorMessage(error))
-    return data
-  })
-
-  if (options.json) {
-    jsonOut({ project: slug, period, ...data })
-    return
-  }
-
-  const line = chalk.cyan('━'.repeat(64))
-
-  newline()
-  console.log(line)
-  console.log(
-    `   ${chalk.bold.white('AI Traffic Summary:')} ${chalk.bold.cyan(slug)} ${chalk.gray(`(${label})`)}`,
-  )
-  console.log(line)
-  newline()
-
-  if (!data?.summary) {
-    console.log(`  ${chalk.yellow('No summary available.')}`)
-    if (data?.unavailable_reason) {
-      console.log(`  ${chalk.gray(data.unavailable_reason)}`)
-    }
-    if (!data?.enabled) {
-      console.log(
-        `  ${chalk.gray('Enable it in project settings (AI Assistance) to generate summaries here.')}`,
-      )
-    }
-    newline()
-    console.log(line)
-    newline()
-    return
-  }
-
-  console.log(`  ${chalk.bold.white(data.summary.headline)}`)
-
-  if (data.summary.findings.length > 0) {
-    newline()
-    console.log(`  ${chalk.bold.white('Findings')}`)
-    data.summary.findings.forEach((f) =>
-      console.log(`  ${chalk.gray('•')} ${f}`),
-    )
-  }
-
-  if (data.summary.anomalies.length > 0) {
-    newline()
-    console.log(`  ${chalk.bold.yellow('Anomalies')}`)
-    data.summary.anomalies.forEach((a) =>
-      console.log(`  ${chalk.yellow('•')} ${a}`),
-    )
-  }
-
-  if (data.summary.recommendation) {
-    newline()
-    console.log(`  ${chalk.bold.white('Recommendation')}`)
-    console.log(`  ${data.summary.recommendation}`)
-  }
-
-  newline()
-  console.log(line)
-  newline()
 }

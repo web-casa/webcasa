@@ -55,6 +55,7 @@ docker-tests = []
 test-support = ["dep:anyhow"]
 
 [dev-dependencies]
+temps-test-utils = { path = "../temps-test-utils" }
 anyhow = { workspace = true }
 mongodb = { workspace = true, features = ["default"] }
 redis = { workspace = true }

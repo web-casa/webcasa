@@ -6,13 +6,11 @@ import { requireAuth } from '../../config/store.js'
 import { setupClient, client, getErrorMessage } from '../../lib/api-client.js'
 import { settingsWriteBody, settingsWriteError } from '../../lib/settings-revision.js'
 import {
-  getGeoDatabaseStatus,
   getSettings,
   updateSettings,
 } from '../../api/sdk.gen.js'
 import type {
   AppSettings,
-  GeoDatabaseStatusResponse,
   GeoSettingsMasked,
 } from '../../api/types.gen.js'
 import { withSpinner } from '../../ui/spinner.js'
@@ -220,75 +218,6 @@ export function buildAutomationSettingsUpdate(
   return { updates }
 }
 
-/**
- * Slice of `GET /geo/status` this command actually reads, kept structural so
- * the formatter can be unit-tested without constructing the whole response.
- */
-export type GeoStatusSnapshot = Pick<
-  GeoDatabaseStatusResponse,
-  'license_key_configured' | 'refresh_interval_hours' | 'is_stale'
-> &
-  Partial<
-    Pick<
-      GeoDatabaseStatusResponse,
-      'last_check_status' | 'last_check_at' | 'last_error' | 'age_days' | 'source'
-    >
-  >
-
-/**
- * One-line answer to "is my geolocation data current, and if not, why?".
- *
- * Every branch names the next action, because the three reasons a database
- * goes stale are indistinguishable from the raw fields: a failing download, a
- * refresh that is not licensed to run at all, and an instance that has simply
- * never checked. `level` maps to how the caller renders it, so an unlicensed
- * instance is a warning with a fix rather than a silent blank.
- */
-export function describeGeoRefreshState(status: GeoStatusSnapshot): {
-  level: 'ok' | 'warn'
-  headline: string
-  detail: string
-} {
-  const cadence = `every ${status.refresh_interval_hours} hours`
-
-  if (status.last_check_status === 'skipped_no_license_key') {
-    return {
-      level: 'warn',
-      headline: 'Automatic refreshes are not running',
-      detail: `No MaxMind license key is configured, so the scheduled check (${cadence}) downloads nothing. Lookups keep using the database already on disk. Set a key with: temps settings update --setting geo`,
-    }
-  }
-  if (status.last_check_status === 'error') {
-    return {
-      level: 'warn',
-      headline: 'Last refresh check failed',
-      detail: `${status.last_error ?? 'No reason was recorded'}. Retried ${cadence}; the previously loaded database stays in use until a check succeeds.`,
-    }
-  }
-  if (!status.last_check_at) {
-    return {
-      level: status.license_key_configured ? 'ok' : 'warn',
-      headline: 'No refresh has run yet on this instance',
-      detail: status.license_key_configured
-        ? `The scheduled job checks ${cadence}. Until then, lookups use whatever database is on disk.`
-        : `No MaxMind license key is configured, so the scheduled job will not download anything. Set one with: temps settings update --setting geo`,
-    }
-  }
-  if (status.is_stale) {
-    return {
-      level: 'warn',
-      headline: 'Geolocation data is stale',
-      detail: `The loaded database is ${status.age_days ?? 'an unknown number of'} days old. Checks run ${cadence}; a license key makes them fetch MaxMind's latest build.`,
-    }
-  }
-
-  return {
-    level: 'ok',
-    headline: 'Geolocation data is current',
-    detail: `${status.age_days ?? 0} days old, checked ${cadence} from ${status.source ?? 'an unknown source'}.`,
-  }
-}
-
 export function registerSettingsCommands(program: Command): void {
   const settings = program
     .command('settings')
@@ -325,16 +254,6 @@ export function registerSettingsCommands(program: Command): void {
     .option('-y, --yes', 'Skip confirmation prompts (for automation)')
     .action(updateSettingsAction)
 
-  // Parity for GET /api/geo/status. Its own subcommand rather than more
-  // output on `settings show`, because it reports the *live* freshness of the
-  // loaded database (build epoch of what is answering lookups right now),
-  // which is what an operator checks when a country column looks wrong.
-  settings
-    .command('geo-status')
-    .description('Show the freshness of the geolocation (GeoLite2) database')
-    .option('--json', 'Output in JSON format')
-    .action(showGeoStatus)
-
   settings
     .command('set-external-url')
     .description('Set the external URL for the platform')
@@ -348,64 +267,6 @@ export function registerSettingsCommands(program: Command): void {
     .action(setPreviewDomain)
 
   registerAdvancedSettingsCommands(settings)
-}
-
-async function showGeoStatus(options: { json?: boolean }): Promise<void> {
-  await requireAuth()
-  await setupClient()
-
-  const status = await withSpinner('Fetching geolocation database status...', async () => {
-    const { data, error } = await getGeoDatabaseStatus({ client })
-    if (error) {
-      throw new Error(getErrorMessage(error))
-    }
-    return data
-  })
-
-  if (!status) {
-    warning('The server did not report a geolocation database status')
-    return
-  }
-
-  if (options.json) {
-    json(status)
-    return
-  }
-
-  const state = describeGeoRefreshState(status)
-
-  newline()
-  header(`${icons.info} Geolocation Database`)
-  if (state.level === 'warn') {
-    warning(state.headline)
-  } else {
-    success(state.headline)
-  }
-  info(state.detail)
-  newline()
-
-  keyValue('Source', status.source || colors.muted('Unknown (never downloaded here)'))
-  keyValue(
-    'MaxMind License Key',
-    status.license_key_configured
-      ? colors.success('Configured')
-      : colors.muted('Not set'),
-  )
-  keyValue('Data Built', status.build_time || colors.muted('Unknown'))
-  keyValue(
-    'Data Age',
-    status.age_days === null || status.age_days === undefined
-      ? colors.muted('Unknown')
-      : `${status.age_days} days`,
-  )
-  keyValue('Stale After', `${status.stale_after_days} days`)
-  keyValue('Refresh Interval', `${status.refresh_interval_hours} hours`)
-  keyValue('Last Refreshed', status.last_refreshed_at || colors.muted('Never'))
-  keyValue('Last Check', status.last_check_at || colors.muted('Never run'))
-  keyValue('Last Check Status', status.last_check_status || colors.muted('None recorded'))
-  if (status.last_error) {
-    keyValue('Last Error', colors.warning(status.last_error))
-  }
 }
 
 async function showSettings(options: { json?: boolean }): Promise<void> {

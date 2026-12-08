@@ -29,6 +29,7 @@ hex = { workspace = true }
 tracing = { workspace = true }
 
 [dev-dependencies]
+temps-test-utils = { path = "../temps-test-utils" }
 temps-entities = { path = "../temps-entities" }
 tower = { workspace = true }
 async-trait = { workspace = true }

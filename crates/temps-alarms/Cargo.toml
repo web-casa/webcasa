@@ -25,6 +25,7 @@ tracing = { workspace = true }
 uuid = { workspace = true }
 
 [dev-dependencies]
+temps-test-utils = { path = "../temps-test-utils" }
 async-trait = { workspace = true }
 maplit = { workspace = true }
 tokio = { workspace = true }

@@ -45,6 +45,7 @@ openidconnect = { workspace = true }
 reqwest = { workspace = true }
 
 [dev-dependencies]
+temps-test-utils = { path = "../temps-test-utils" }
 # Real RS256 keys for the Cloud logout token tests.
 rsa = { workspace = true, features = ["pem"] }
 # Paused-clock tests (`start_paused`, `time::advance`).

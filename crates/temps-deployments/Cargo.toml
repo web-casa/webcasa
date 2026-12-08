@@ -78,6 +78,7 @@ rustls = { workspace = true }
 rustls-pemfile = { workspace = true }
 
 [dev-dependencies]
+temps-test-utils = { path = "../temps-test-utils" }
 temps-nodes = { path = "../temps-nodes", features = ["test-support"] }
 # The recording capability a node reports, faked in the egress recording tests.
 sea-orm-migration = { workspace = true }

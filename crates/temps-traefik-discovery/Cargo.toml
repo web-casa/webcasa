@@ -37,6 +37,7 @@ rustls-pki-types = { workspace = true }
 base64 = { workspace = true }
 
 [dev-dependencies]
+temps-test-utils = { path = "../temps-test-utils" }
 testcontainers = { workspace = true }
 # ADR-041 tests: generate self-signed certs for cert_validator unit tests.
 rcgen = { workspace = true }

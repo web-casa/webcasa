@@ -190,11 +190,12 @@ export function registerDeployEndpoints(program: Command): void {
 
   endpoint(group, moveComposeStack, {
     name: "compose move-stack",
-    description: "Move this environment's Compose stack to another node",
+    description: "Move this environment's Compose stack to another host (node or SSH server)",
     path: { project_id: 'project', environment_id: 'int' },
     body: {
       acknowledge_data_loss: { kind: 'bool', help: "The stack starts on the new node with empty volumes; the data on its current home is kept there but not copied" },
-      node_id: { kind: 'int!', help: "The node to move the stack to; '0' is the control plane" },
+      node_id: { kind: 'int', help: "The node to move the stack to; '0' is the control plane (mutually exclusive with --ssh-server-id)" },
+      ssh_server_id: { kind: 'int', help: "The agentless SSH server to move the stack to (mutually exclusive with a non-zero --node-id)" },
     },
   })
 

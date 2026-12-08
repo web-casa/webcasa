@@ -41,6 +41,7 @@ hyper = { workspace = true }
 hyper-util = { workspace = true, features = ["default"] }
 
 [dev-dependencies]
+temps-test-utils = { path = "../temps-test-utils" }
 tempfile = { workspace = true }
 tower = { workspace = true }
 

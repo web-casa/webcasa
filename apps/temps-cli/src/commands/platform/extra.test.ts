@@ -27,7 +27,6 @@ describe('platform extras', () => {
   test.each([
     [['operations', '--status', 'all'], 'GET /operations?status=all', { operations: [], total: 0, running_count: 0, page: 1, page_size: 20 }],
     [['maturity'], 'GET /v1/platform/feature-maturity', []],
-    [['geo', '192.0.2.1'], 'GET /geo/192.0.2.1', { ip: '192.0.2.1', is_eu: false }],
   ])('platform %p', async (argv, request, body) => {
     const run = await runWithApi(registerPlatformCommands, ['platform', ...argv, '--json'], { [request.split('?')[0] as string]: body })
     expect(run.error).toBeUndefined()

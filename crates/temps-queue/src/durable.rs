@@ -419,8 +419,8 @@ mod tests {
         database
             .db
             .execute_raw(Statement::from_string(
-                DbBackend::Postgres,
-                "CREATE TABLE durable_jobs (id UUID PRIMARY KEY, job_type TEXT NOT NULL, payload JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now())"
+                DbBackend::Sqlite,
+                "CREATE TABLE IF NOT EXISTS durable_jobs (id TEXT PRIMARY KEY, job_type TEXT NOT NULL, payload TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"
                     .to_string(),
             ))
             .await
@@ -428,8 +428,8 @@ mod tests {
         database
             .db
             .execute_raw(Statement::from_string(
-                DbBackend::Postgres,
-                "CREATE TABLE durable_job_deliveries (job_id UUID NOT NULL REFERENCES durable_jobs(id) ON DELETE CASCADE, consumer TEXT NOT NULL, claimed_at TIMESTAMPTZ, completed_at TIMESTAMPTZ, attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT, PRIMARY KEY(job_id, consumer))"
+                DbBackend::Sqlite,
+                "CREATE TABLE IF NOT EXISTS durable_job_deliveries (job_id TEXT NOT NULL REFERENCES durable_jobs(id) ON DELETE CASCADE, consumer TEXT NOT NULL, claimed_at TEXT, completed_at TEXT, attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT, PRIMARY KEY(job_id, consumer))"
                     .to_string(),
             ))
             .await
@@ -499,8 +499,8 @@ mod tests {
         let remaining = database
             .db
             .query_one_raw(Statement::from_string(
-                DbBackend::Postgres,
-                "SELECT COUNT(*)::BIGINT AS count FROM durable_jobs".to_string(),
+                DbBackend::Sqlite,
+                "SELECT COUNT(*) AS count FROM durable_jobs".to_string(),
             ))
             .await
             .expect("count durable jobs")
@@ -592,7 +592,7 @@ mod tests {
             Err(error) => panic!("terminal retention test database failed: {error}"),
         };
         create_durable_tables(&database).await;
-        database.db.execute_unprepared("INSERT INTO durable_jobs (id, job_type, payload) SELECT md5(n::TEXT)::UUID, 'failed', '{}'::JSONB FROM generate_series(1, 10000) n; INSERT INTO durable_job_deliveries (job_id, consumer, attempts, completed_at, last_error) SELECT id, 'deployments', 5, now(), 'terminal fixture' FROM durable_jobs").await.expect("seed full terminal history");
+        database.db.execute_unprepared("WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < 10000) INSERT INTO durable_jobs (id, job_type, payload) SELECT printf('00000000-0000-0000-0000-%012d', n), 'failed', '{}' FROM seq; INSERT INTO durable_job_deliveries (job_id, consumer, attempts, completed_at, last_error) SELECT id, 'deployments', 5, CURRENT_TIMESTAMP, 'terminal fixture' FROM durable_jobs").await.expect("seed full terminal history");
         let queue = DurableBroadcastQueue::create(database.db.clone(), 8)
             .await
             .expect("create queue");
@@ -611,8 +611,8 @@ mod tests {
         let count = database
             .db
             .query_one_raw(Statement::from_string(
-                DbBackend::Postgres,
-                "SELECT COUNT(*)::BIGINT AS count FROM durable_jobs",
+                DbBackend::Sqlite,
+                "SELECT COUNT(*) AS count FROM durable_jobs",
             ))
             .await
             .expect("count retained jobs")
@@ -645,8 +645,8 @@ mod tests {
         database
             .db
             .execute_raw(Statement::from_sql_and_values(
-                DbBackend::Postgres,
-                "INSERT INTO durable_jobs (id, job_type, payload) VALUES ($1, 'malformed-test', $2)",
+                DbBackend::Sqlite,
+                "INSERT INTO durable_jobs (id, job_type, payload, created_at) VALUES ($1, 'malformed-test', $2, '2020-01-01 00:00:00')",
                 [
                     malformed_id.into(),
                     serde_json::json!({"unknown_job": true}).into(),

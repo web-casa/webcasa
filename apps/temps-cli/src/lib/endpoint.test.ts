@@ -7,20 +7,34 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
-  createProviderKey,
+  createGitlabOauthProvider,
   createShieldToken,
-  downloadAutofixPatch,
+  getChallengeToken,
   listShieldEvents,
   revokeShieldToken,
-  streamEvents,
   tailDeploymentJobLogs,
 } from '../api/sdk.gen.js'
+import type { Options } from '../api/sdk.gen.js'
+import { client } from '../api/client.gen.js'
 import { endpoint, flagName, topGroup } from './endpoint.js'
 import { runWithApi } from './mock-api.js'
 import { createProgram } from '../cli.js'
 
 const dir = mkdtempSync(join(tmpdir(), 'temps-endpoint-test-'))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
+
+type TestStreamData = {
+  body?: never
+  path: { project_id: number; run_id: number }
+  query?: never
+  url: '/projects/{project_id}/runs/{run_id}/stream'
+}
+
+const testStreamEvents = <ThrowOnError extends boolean = false>(options: Options<TestStreamData, ThrowOnError>) =>
+  (options.client ?? client).sse.get({
+    url: '/projects/{project_id}/runs/{run_id}/stream',
+    ...options,
+  })
 
 function register(program: Command): void {
   const group = topGroup(program, 'demo', 'Demo')
@@ -42,26 +56,24 @@ function register(program: Command): void {
     path: { project_id: 'project', environment_id: 'int', token_id: 'int' },
     confirm: 'This will revoke a bypass token.',
   })
-  endpoint(group, createProviderKey, {
-    name: 'provider-key',
-    description: 'Create provider key',
+  endpoint(group, createGitlabOauthProvider, {
+    name: 'gitlab-oauth',
+    description: 'Create GitLab OAuth provider',
     body: {
-      api_key: 'secret',
       base_url: 'string',
-      capabilities: 'json',
-      default_model: 'string',
-      display_name: 'string!',
-      provider: 'string!',
-      trust_private_address: 'bool',
+      client_id: 'string!',
+      client_secret: 'secret!',
+      name: 'string!',
+      redirect_uri: 'string!',
     },
   })
-  endpoint(group, downloadAutofixPatch, {
-    name: 'patch',
-    description: 'The fix as a unified diff',
-    path: { project_id: 'project', incident_id: 'string' },
+  endpoint(group, getChallengeToken, {
+    name: 'challenge-token',
+    description: 'Get challenge token for a domain',
+    path: { domain: 'string' },
     output: 'bytes',
   })
-  endpoint(group, streamEvents, {
+  endpoint(group, testStreamEvents, {
     name: 'run-events',
     description: 'Stream run events',
     path: { project_id: 'project', run_id: 'int' },
@@ -135,15 +147,31 @@ describe('endpoint()', () => {
   test('a secret is read from stdin, never from an argument', async () => {
     const run = await runWithApi(
       register,
-      ['demo', 'provider-key', '--provider', 'openai', '--display-name', 'main', '--api-key-stdin', '--capabilities', '{"vision":true}', '--json'],
-      { 'POST /ai/providers': { id: 1, api_key: '***' } },
+      [
+        'demo',
+        'gitlab-oauth',
+        '--name',
+        'main',
+        '--client-id',
+        'cid-1',
+        '--redirect-uri',
+        'https://temps.example/cb',
+        '--client-secret-stdin',
+        '--json',
+      ],
+      { 'POST /git-providers/gitlab/oauth': { id: 1, client_secret: '***' } },
       { stdin: 'sk-test\n' },
     )
     expect(run.error).toBeUndefined()
-    expect(run.bodies[0]?.body).toEqual({ provider: 'openai', display_name: 'main', api_key: 'sk-test', capabilities: { vision: true } })
-    const help = createHelp(register, ['demo', 'provider-key'])
-    expect(help).toContain('--api-key-stdin')
-    expect(help).not.toMatch(/--api-key </)
+    expect(run.bodies[0]?.body).toEqual({
+      name: 'main',
+      client_id: 'cid-1',
+      redirect_uri: 'https://temps.example/cb',
+      client_secret: 'sk-test',
+    })
+    const help = createHelp(register, ['demo', 'gitlab-oauth'])
+    expect(help).toContain('--client-secret-stdin')
+    expect(help).not.toMatch(/--client-secret </)
   })
 
   test('the API error names the operation', async () => {
@@ -154,17 +182,17 @@ describe('endpoint()', () => {
   })
 
   test('a download is written to -o', async () => {
-    const out = join(dir, 'fix.diff')
-    const run = await runWithApi(register, ['demo', 'patch', 'inc_1', '-p', '7', '-o', out], {
-      'GET /projects/7/autofix/incidents/inc_1/patch': new Response('--- a\n+++ b\n', { headers: { 'content-type': 'text/x-diff' } }),
+    const out = join(dir, 'token.txt')
+    const run = await runWithApi(register, ['demo', 'challenge-token', 'app.example.com', '-o', out], {
+      'GET /domains/app.example.com/challenge-token': new Response('token-value\n', { headers: { 'content-type': 'text/plain' } }),
     })
     expect(run.error).toBeUndefined()
-    expect(readFileSync(out, 'utf8')).toBe('--- a\n+++ b\n')
+    expect(readFileSync(out, 'utf8')).toBe('token-value\n')
   })
 
   test('server-sent events print one JSON line each', async () => {
     const run = await runWithApi(register, ['demo', 'run-events', '4', '-p', '7'], {
-      'GET /projects/7/autofixer/runs/4/stream': new Response('event: log\ndata: {"line":"one"}\n\nevent: done\ndata: {"ok":true}\n\n', {
+      'GET /projects/7/runs/4/stream': new Response('event: log\ndata: {"line":"one"}\n\nevent: done\ndata: {"ok":true}\n\n', {
         headers: { 'content-type': 'text/event-stream' },
       }),
     })
@@ -223,8 +251,8 @@ describe('the whole CLI', () => {
     const program = createProgram()
     const walk = (command: Command): Command[] => command.commands.flatMap((c) => [c, ...walk(c)])
     const leaves = walk(program).filter((c) => c.commands.length === 0)
-    expect(leaves.length).toBeGreaterThan(1500)
-    for (const name of ['shield', 'vault', 'agents']) {
+    expect(leaves.length).toBeGreaterThan(500)
+    for (const name of ['shield', 'monitors']) {
       const group = program.commands.find((c) => c.name() === name)
       expect(group).toBeDefined()
       for (const leaf of walk(group as Command).filter((c) => c.commands.length === 0)) {

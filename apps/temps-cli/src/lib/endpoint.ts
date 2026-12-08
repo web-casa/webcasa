@@ -37,7 +37,7 @@ import { trimOneTrailingNewline } from './value-source.js'
 import { ValidationError } from '../utils/errors.js'
 import WebSocket from 'ws'
 import { credentials } from '../config/store.js'
-import { readRejectionBody, runSession, terminalSize } from '../commands/sandbox/shell.js'
+import { readRejectionBody, runSession, terminalSize } from './terminal-session.js'
 import { isQuietMode, setQuietMode } from '../ui/spinner.js'
 import { success } from '../ui/output.js'
 

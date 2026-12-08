@@ -3,9 +3,9 @@
 
 /**
  * Settings beyond the curated `settings update` flags: any instance setting
- * by field path, the admin listener gate, anonymous telemetry, the CI
- * builder, and the read-only checks and maintenance actions under
- * `/settings` (disk status, public ingress, route table, weekly digest).
+ * by field path, the admin listener gate, and the read-only checks and
+ * maintenance actions under `/settings` (disk status, public ingress, route
+ * table, weekly digest).
  */
 
 import type { Command } from 'commander'
@@ -13,20 +13,15 @@ import { requireAuth } from '../../config/store.js'
 import { setupClient, client, getErrorMessage } from '../../lib/api-client.js'
 import {
   getAdminGate,
-  getCiBuilder,
   getDiskStatus,
   getPublicIngressStatus,
   getSettings,
-  getTelemetrySettings,
   patchAdminGate,
-  provisionCiBuilder,
   refreshRouteTable,
-  setCiBuilder,
   triggerWeeklyDigest,
   updateSettings,
-  updateTelemetrySettings,
 } from '../../api/sdk.gen.js'
-import type { AppSettings, CiExecutorSettings, CiExecutorSettingsWritable, UpdateAdminGateRequest } from '../../api/types.gen.js'
+import type { AppSettings, UpdateAdminGateRequest } from '../../api/types.gen.js'
 import { withSpinner } from '../../ui/spinner.js'
 import { promptConfirm } from '../../ui/prompts.js'
 import { newline, header, icons, json, success, info, warning, keyValue } from '../../ui/output.js'
@@ -34,7 +29,6 @@ import { ValidationError } from '../../utils/errors.js'
 import { resolveValueSource } from '../../lib/value-source.js'
 import { isStaleRevision, settingsWriteError } from '../../lib/settings-revision.js'
 import {
-  applyAssignments,
   collect,
   getAtPath,
   isJsonObject,
@@ -208,30 +202,6 @@ export function registerAdvancedSettingsCommands(settings: Command): void {
     .option('-y, --yes', 'Do not ask before saving a gate that may lock you out')
     .option('--json', 'Output in JSON format')
   gate.action(adminGateAction)
-
-  settings
-    .command('telemetry')
-    .description('Show anonymous telemetry status, or turn it on/off with --enable/--disable')
-    .option('--enable', 'Send anonymous telemetry')
-    .option('--disable', 'Stop sending anonymous telemetry')
-    .option('--json', 'Output in JSON format')
-    .action(telemetryAction)
-
-  const ci = settings.command('ci-builder').description('Configure the external CI builder that runs builds off the control plane')
-  ci.command('show')
-    .description('Show whether the CI builder is configured, and its settings (credentials are never returned)')
-    .option('--json', 'Output in JSON format')
-    .action(ciShowAction)
-  ci.command('set [assignments...]')
-    .description('Save CI builder settings from --from-file and/or field=value assignments (e.g. limits.concurrency=2)')
-    .option('--from-file <path>', 'JSON object of CI builder settings (- for stdin)')
-    .option('--dispatch-token-stdin', 'Read the dispatch token from stdin')
-    .option('--json', 'Output in JSON format')
-    .action(ciSetAction)
-  ci.command('provision')
-    .description('Create the builder repository and its pinned runner shim at the configured provider')
-    .option('-y, --yes', 'Do not ask for confirmation')
-    .action(ciProvisionAction)
 
   settings
     .command('disk-status')
@@ -443,109 +413,4 @@ async function adminGateAction(options: AdminGateOptions): Promise<void> {
   })
   if (options.json) json(saved)
   else success('Admin gate saved')
-}
-
-async function telemetryAction(options: JsonOptions & { enable?: boolean; disable?: boolean }): Promise<void> {
-  if (options.enable && options.disable) throw new ValidationError('Pass --enable or --disable, not both')
-  await requireAuth()
-  await setupClient()
-  const change = options.enable ? true : options.disable ? false : undefined
-  const status = await withSpinner('Telemetry...', async () => {
-    const { data, error } =
-      change === undefined
-        ? await getTelemetrySettings({ client })
-        : await updateTelemetrySettings({ client, body: { enabled: change } })
-    if (error || !data) fail('Could not read or save the telemetry setting', error)
-    return data
-  })
-  if (options.json) {
-    json(status)
-    return
-  }
-  if (change !== undefined) success(`Anonymous telemetry ${change ? 'enabled' : 'disabled'}`)
-  printFields(status)
-}
-
-/** Every CI builder setting; a field added to the API fails the typecheck until listed. */
-export const CI_BUILDER_FIELDS = {
-  control_plane_url: 'URL the runner reaches this control plane on',
-  dispatch_token: 'Token used to dispatch builds (write-only; use --dispatch-token-stdin)',
-  git_ref: 'Git ref of the builder workflow',
-  identity: 'Trusted OIDC identity issuer (issuer, jwks_url, audience, subject)',
-  image_repository: 'Repository built images are pushed to',
-  limits: 'Build limits (build_timeout_seconds, concurrency, queue_wait_seconds)',
-  organization: 'Whether owner is an organization',
-  owner: 'Owner of the builder repository',
-  registry_credentials: 'Registry push/pull credentials (write-only)',
-  repository: 'Builder repository name',
-  runner_archive_sha256: 'SHA-256 of the runner archive',
-  runner_archive_url: 'URL of the runner archive',
-} as const satisfies Record<keyof CiExecutorSettingsWritable, string>
-
-async function ciShowAction(options: JsonOptions): Promise<void> {
-  await requireAuth()
-  await setupClient()
-  const { data, error } = await getCiBuilder({ client })
-  if (error || !data) fail('Could not read the CI builder status', error)
-  if (options.json) {
-    json(data)
-    return
-  }
-  newline()
-  header(`${icons.info} CI builder`)
-  keyValue('Configured', data.configured)
-  if (data.reason) keyValue('Reason', data.reason)
-  if (data.settings) for (const [k, v] of Object.entries(data.settings)) keyValue(k, typeof v === 'object' ? JSON.stringify(v) : v)
-  if (!data.configured) info(`Configure it with: temps settings ci-builder set --from-file builder.json   (console: ${data.setup_path})`)
-  newline()
-}
-
-async function ciSetAction(raw: string[] | undefined, options: JsonOptions & { fromFile?: string; dispatchTokenStdin?: boolean }): Promise<void> {
-  if (options.fromFile === '-' && options.dispatchTokenStdin) {
-    throw new ValidationError('--from-file - and --dispatch-token-stdin both read stdin; use one')
-  }
-  const assignments = (raw ?? []).map(parseAssignment)
-  const fromFile = options.fromFile ? await readJsonObject(options.fromFile, 'The CI builder file') : undefined
-  if (fromFile) rejectUnknownFields(fromFile, CI_BUILDER_FIELDS, 'The CI builder file')
-  for (const a of assignments) {
-    if (!((a.path[0] as string) in CI_BUILDER_FIELDS)) {
-      throw new ValidationError(`Unknown CI builder field "${a.path[0]}". Known: ${Object.keys(CI_BUILDER_FIELDS).join(', ')}`)
-    }
-  }
-  const token = options.dispatchTokenStdin
-    ? (await resolveValueSource({ stdin: true }, { subject: 'the dispatch token', flags: { inline: '', file: '', stdin: '--dispatch-token-stdin' }, rejectEmpty: true, newlineHint: true }))?.value
-    : undefined
-  if (!assignments.length && !fromFile && token === undefined) {
-    throw new ValidationError('Nothing to save: pass --from-file, field=value assignments or --dispatch-token-stdin')
-  }
-  await requireAuth()
-  await setupClient()
-  const { data: status, error: readError } = await getCiBuilder({ client })
-  if (readError || !status) fail('Could not read the CI builder settings', readError)
-  const base: JsonObject = { ...((status.settings ?? {}) as unknown as JsonObject), ...(fromFile ?? {}) }
-  let body = applyAssignments(base, assignments, { allowNew: true })
-  if (token !== undefined) body = { ...body, dispatch_token: token }
-  const saved = await withSpinner('Saving the CI builder...', async () => {
-    const { data, error } = await setCiBuilder({ client, body: body as unknown as CiExecutorSettings })
-    if (error || !data) fail('Could not save the CI builder settings', error)
-    return data
-  })
-  if (options.json) json(saved)
-  else success(saved.configured ? 'CI builder saved and configured' : `CI builder saved; not ready: ${saved.reason ?? 'see status'}`)
-}
-
-async function ciProvisionAction(options: { yes?: boolean }): Promise<void> {
-  await requireAuth()
-  await setupClient()
-  const confirmed = await confirmRisk(
-    ['Provisioning creates or updates the builder repository and its runner shim at your provider.'],
-    'Provision the CI builder?',
-    options.yes,
-  )
-  if (!confirmed) return
-  await withSpinner('Provisioning the CI builder...', async () => {
-    const { error } = await provisionCiBuilder({ client })
-    if (error) fail('Could not provision the CI builder', error)
-  })
-  success('CI builder provisioned')
 }

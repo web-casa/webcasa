@@ -5617,7 +5617,7 @@
         "description": "Where a Compose environment's stack lives, for the console.",
         "properties": {
           "drift": {
-            "description": "Why the environment's Target Nodes / Label Selectors no longer\ndescribe the home, when they do not.",
+            "description": "Why the environment's scheduling settings no longer describe the home.",
             "type": [
               "string",
               "null"
@@ -5627,8 +5627,15 @@
             "format": "int32",
             "type": "integer"
           },
+          "home_kind": {
+            "description": "Kind of home host: `\"control_plane\"`, `\"worker\"`, or `\"ssh_server\"`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "home_node_id": {
-            "description": "The home node: `0` is the control plane. `None` when not pinned.",
+            "description": "The home node: `0` is the control plane, `Some(id)` a worker, `None`\nwhen unpinned or pinned to an agentless SSH server.",
             "format": "int32",
             "type": [
               "integer",
@@ -5642,14 +5649,29 @@
             ]
           },
           "home_node_status": {
-            "description": "The home's state (`active`, `offline`, `draining`, ...). Deployments\nfail rather than move while the home is not active.",
+            "description": "The home's state (`active`, `offline`, `online`, `host_key_mismatch`, ...).\nDeployments fail rather than move while the home is unavailable.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "home_ssh_server_id": {
+            "description": "The home agentless SSH server ID when `home_kind == \"ssh_server\"`.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "moving_from_kind": {
+            "description": "Kind of old host pending vacate: `\"control_plane\"`, `\"worker\"`, or `\"ssh_server\"`.",
             "type": [
               "string",
               "null"
             ]
           },
           "moving_from_node_id": {
-            "description": "A move is pending: the node the next deployment stops the stack on\n(`0` is the control plane).",
+            "description": "A move is pending: the node the next deployment stops the stack on\n(`0` is the control plane, `None` if moving off an SSH server).",
             "format": "int32",
             "type": [
               "integer",
@@ -5663,9 +5685,17 @@
             ]
           },
           "moving_from_node_status": {
-            "description": "That node's state. The stack's volumes are there, but it only runs\nthere while the node is `active`.",
+            "description": "That host's state. The stack's volumes are there.",
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "moving_from_ssh_server_id": {
+            "description": "The old agentless SSH server pending vacate when `moving_from_kind == \"ssh_server\"`.",
+            "format": "int32",
+            "type": [
+              "integer",
               "null"
             ]
           },
@@ -9451,8 +9481,17 @@
       },
       "CreateSshServerRequest": {
         "properties": {
+          "allow_public_port_bind": {
+            "type": "boolean"
+          },
           "auth_type": {
             "$ref": "#/components/schemas/SshAuthType"
+          },
+          "compose_root_dir": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "credential": {
             "$ref": "#/components/schemas/SecretString"
@@ -9490,6 +9529,12 @@
             "minimum": 0,
             "type": [
               "integer",
+              "null"
+            ]
+          },
+          "published_bind_ip": {
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -11420,6 +11465,14 @@
             },
             "type": [
               "array",
+              "null"
+            ]
+          },
+          "targetSshServerId": {
+            "description": "Optional agentless SSH server ID to deploy to.\n\nInheritance: environment overrides project (`None` on an environment\ninherits the project's `target_ssh_server_id`). Mutually exclusive with\n`target_nodes`, `target_labels`, and `on_demand` at the same effective\ndeployment scope.",
+            "format": "int32",
+            "type": [
+              "integer",
               "null"
             ]
           },
@@ -23173,21 +23226,29 @@
         "type": "object"
       },
       "MoveComposeStackRequest": {
-        "description": "Move a Compose stack to another node.",
+        "description": "Move a Compose stack to another host (control plane, worker node, or agentless SSH server).",
         "properties": {
           "acknowledge_data_loss": {
-            "description": "The stack starts on the new node with empty volumes; the data on its\ncurrent home is kept there but not copied. Must be `true` to move a\nstack that already has a home.",
+            "description": "The stack starts on the new host with empty volumes; the data on its\ncurrent home is kept there but not copied. Must be `true` to move a\nstack that already has a home.",
             "type": "boolean"
           },
           "node_id": {
-            "description": "The node to move the stack to; `0` is the control plane.",
+            "description": "The worker node to move the stack to (`0` is the control plane).\nMutually exclusive with `ssh_server_id`.",
             "format": "int32",
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "ssh_server_id": {
+            "description": "The agentless SSH server to move the stack to.\nMutually exclusive with a non-zero `node_id`.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
-        "required": [
-          "node_id"
-        ],
         "type": "object"
       },
       "MultiNodeSettings": {
@@ -31611,6 +31672,14 @@
       },
       "ReindexOpsMemoryRequest": {
         "properties": {
+          "after_id": {
+            "description": "Optional cursor from a previous `ReindexSummary.next_cursor_id` to advance past failed rows.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "batch_size": {
             "format": "int64",
             "minimum": 0,
@@ -31626,6 +31695,21 @@
             "format": "int64",
             "minimum": 0,
             "type": "integer"
+          },
+          "failed_ids": {
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "next_cursor_id": {
+            "description": "Cursor ID of the last inspected row in this batch; pass as `after_id` on the\nnext request to avoid starving later records if an earlier row fails repeatedly.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "reindexed": {
             "format": "int64",
@@ -31645,7 +31729,8 @@
           "target_embedding_space",
           "reindexed",
           "failed",
-          "remaining"
+          "remaining",
+          "failed_ids"
         ],
         "type": "object"
       },
@@ -38121,8 +38206,17 @@
       "SshServerView": {
         "description": "Public masked view of a managed SSH server (never exposes stored credentials).",
         "properties": {
+          "allow_public_port_bind": {
+            "type": "boolean"
+          },
           "auth_type": {
             "$ref": "#/components/schemas/SshAuthType"
+          },
+          "compose_root_dir": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "config_version": {
             "format": "int64",
@@ -38195,6 +38289,12 @@
             "minimum": 0,
             "type": "integer"
           },
+          "published_bind_ip": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "status": {
             "type": "string"
           },
@@ -38224,6 +38324,7 @@
           "config_version",
           "status",
           "tags",
+          "allow_public_port_bind",
           "created_at",
           "updated_at"
         ],
@@ -41490,6 +41591,13 @@
               }
             ]
           },
+          "containerExecEnabled": {
+            "description": "Enable interactive container exec and WebSocket PTY terminal access for\nthis project's environments. Defaults to `false`.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "cpuLimit": {
             "format": "int32",
             "type": [
@@ -41616,6 +41724,14 @@
           },
           "stopTimeoutSeconds": {
             "description": "How long, in seconds (1-3600), the previous deployment's containers get\nto finish in-flight requests after SIGTERM, once a new deployment is\nlive, before they are killed. Absent leaves the current value\nunchanged; the platform default is 10 seconds.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "targetSshServerId": {
+            "description": "Optional agentless SSH server ID to deploy this project to by default.\nTri-state: absent leaves unchanged, JSON `null` clears, positive ID sets.",
             "format": "int32",
             "type": [
               "integer",
@@ -41963,6 +42079,14 @@
             },
             "type": [
               "array",
+              "null"
+            ]
+          },
+          "target_ssh_server_id": {
+            "description": "Optional agentless SSH server ID to deploy to (overrides project-level\nsetting). Tri-state:\n- absent → leave unchanged\n- JSON `null` → clear environment override (inherit project setting)\n- positive integer → bind to that verified SSH server (mutually exclusive\n  with `target_nodes`, `target_labels`, and `on_demand`)",
+            "format": "int32",
+            "type": [
+              "integer",
               "null"
             ]
           },
@@ -43247,6 +43371,12 @@
       },
       "UpdateSshServerRequest": {
         "properties": {
+          "allow_public_port_bind": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "auth_type": {
             "oneOf": [
               {
@@ -43255,6 +43385,12 @@
               {
                 "type": "null"
               }
+            ]
+          },
+          "compose_root_dir": {
+            "type": [
+              "string",
+              "null"
             ]
           },
           "credential": {
@@ -43306,6 +43442,12 @@
             "minimum": 0,
             "type": [
               "integer",
+              "null"
+            ]
+          },
+          "published_bind_ip": {
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -92915,6 +93057,10 @@
       "name": "Custom Domains"
     },
     {
+      "description": "Agentless SSH server management and human-approved remote Docker actions",
+      "name": "SSH Servers"
+    },
+    {
       "description": "Cron jobs management API",
       "name": "Crons"
     },
@@ -92929,10 +93075,6 @@
     {
       "description": "ADR-055 opt-in volumes for single-container deployments",
       "name": "Workload Volumes"
-    },
-    {
-      "description": "Agentless SSH server management and human-approved remote Docker actions",
-      "name": "SSH Servers"
     },
     {
       "description": "Web.Casa AI Ops Memory (Turso F32_BLOB vector store) and embedding settings",

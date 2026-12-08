@@ -76,6 +76,8 @@ members = [
     "crates/temps-mcp-server",
     "crates/webcasa-ssh",
     "crates/webcasa-mcp",
+    # Test support
+    "crates/temps-test-utils",
 ]
 
 [workspace.package]

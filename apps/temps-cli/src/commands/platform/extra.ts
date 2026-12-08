@@ -3,16 +3,16 @@
 
 /**
  * Platform-wide reads: the operations feed (deployments, rollbacks,
- * restores, backups in flight), feature maturity, an IP geolocation lookup,
+ * restores, backups in flight), feature maturity,
  * the control plane's machine, and a file from the server's static directory.
  */
 
 import type { Command } from 'commander'
 import { client } from '../../lib/api-client.js'
-import { getFeatureMaturity, getHostFacts, getIpGeolocation, listOperations } from '../../api/sdk.gen.js'
+import { getFeatureMaturity, getHostFacts, listOperations } from '../../api/sdk.gen.js'
 import { endpoint } from '../../lib/endpoint.js'
 import type { OperationKind, OperationStatusFilter } from '../../api/types.gen.js'
-import { call, connect, fail, output, parseIntegerFlag, type JsonOption } from '../../lib/command-kit.js'
+import { call, connect, fail, parseIntegerFlag, type JsonOption } from '../../lib/command-kit.js'
 import { json, newline, header, icons, keyValue } from '../../ui/output.js'
 import { ValidationError } from '../../utils/errors.js'
 
@@ -96,15 +96,6 @@ export function registerPlatformExtraCommands(platform: Command): void {
       header(`${icons.info} Feature maturity`)
       for (const f of features) keyValue(f.key, `${f.maturity}: ${f.reason} (${f.docs_path})`)
       newline()
-    })
-
-  platform
-    .command('geo <ip>')
-    .description('Look up the location of an IP address in the server\'s geolocation database')
-    .option('--json', 'Output in JSON format')
-    .action(async (ip: string, options: JsonOption) => {
-      await connect()
-      output(await call(`Could not geolocate ${ip}`, () => getIpGeolocation({ client, path: { ip } })), options, ip)
     })
 
   platform
