@@ -19,6 +19,7 @@ import {
 } from '@/api/client/@tanstack/react-query.gen'
 import type { TeamResponse } from '@/api/client/types.gen'
 import { PageHeader } from '@/components/layout/PageContainer'
+import { useI18n } from '@/i18n'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { ConfirmDeleteDialog } from '@/components/ui/confirm-delete-dialog'
@@ -81,6 +82,7 @@ interface CreateTeamDialogProps {
 }
 
 function CreateTeamDialog({ open, onOpenChange }: CreateTeamDialogProps) {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const [name, setName] = useState('')
   const [slug, setSlug] = useState('')
@@ -93,7 +95,7 @@ function CreateTeamDialog({ open, onOpenChange }: CreateTeamDialogProps) {
     ...createTeamMutation(),
     onSuccess: (team) => {
       queryClient.invalidateQueries({ queryKey: listTeamsQueryKey() })
-      toast.success(`Team "${team?.name}" created`)
+      toast.success(t('teams.toast.created', { name: team?.name ?? '' }))
       onOpenChange(false)
       setName('')
       setSlug('')
@@ -101,7 +103,7 @@ function CreateTeamDialog({ open, onOpenChange }: CreateTeamDialogProps) {
       setDescription('')
     },
     onError: (err: Error) => {
-      toast.error(err.message || 'Failed to create team')
+      toast.error(err.message || t('teams.toast.createFailed'))
     },
   })
 
@@ -121,15 +123,12 @@ function CreateTeamDialog({ open, onOpenChange }: CreateTeamDialogProps) {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Create team</DialogTitle>
-          <DialogDescription>
-            Teams group users. Once created, grant the team access to the
-            services its members should reach.
-          </DialogDescription>
+          <DialogTitle>{t('teams.createTeam')}</DialogTitle>
+          <DialogDescription>{t('teams.createDesc')}</DialogDescription>
         </DialogHeader>
         <div className="space-y-4 py-2">
           <div className="space-y-2">
-            <Label htmlFor="team-name">Name</Label>
+            <Label htmlFor="team-name">{t('teams.field.name')}</Label>
             <Input
               id="team-name"
               value={name}
@@ -139,7 +138,7 @@ function CreateTeamDialog({ open, onOpenChange }: CreateTeamDialogProps) {
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="team-slug">Slug</Label>
+            <Label htmlFor="team-slug">{t('teams.field.slug')}</Label>
             <Input
               id="team-slug"
               value={effectiveSlug}
@@ -150,12 +149,13 @@ function CreateTeamDialog({ open, onOpenChange }: CreateTeamDialogProps) {
               placeholder="platform-engineering"
             />
             <p className="text-xs text-muted-foreground">
-              Lowercase letters, numbers and hyphens. Auto-derived from the name
-              until edited.
+              {t('teams.field.slugHelp')}
             </p>
           </div>
           <div className="space-y-2">
-            <Label htmlFor="team-description">Description (optional)</Label>
+            <Label htmlFor="team-description">
+              {t('teams.field.description')}
+            </Label>
             <Input
               id="team-description"
               value={description}
@@ -170,13 +170,15 @@ function CreateTeamDialog({ open, onOpenChange }: CreateTeamDialogProps) {
             onClick={() => onOpenChange(false)}
             disabled={createMutation.isPending}
           >
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button
             onClick={handleSubmit}
             disabled={!canSubmit || createMutation.isPending}
           >
-            {createMutation.isPending ? 'Creating…' : 'Create team'}
+            {createMutation.isPending
+              ? t('teams.creating')
+              : t('teams.createTeam')}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -222,6 +224,7 @@ function TeamsTableSkeleton() {
 }
 
 export function Teams() {
+  const { t } = useI18n()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { setBreadcrumbs } = useBreadcrumbs()
@@ -234,10 +237,10 @@ export function Teams() {
   const { handleSensitiveActionError, verificationDialog } =
     useSensitiveActionVerification()
 
-  usePageTitle('Teams')
+  usePageTitle(t('teams.title'))
 
   useEffect(() => {
-    setBreadcrumbs([{ label: 'Teams' }])
+    setBreadcrumbs([{ label: 'Teams', kind: 'static' }])
   }, [setBreadcrumbs])
 
   // The URL owns the dialog, so the command palette (and any deep link) can
@@ -261,7 +264,9 @@ export function Teams() {
     ...deleteTeamMutation(),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: listTeamsQueryKey() })
-      toast.success(`Team "${teamToDelete?.name}" deleted`)
+      toast.success(
+        t('teams.toast.deleted', { name: teamToDelete?.name ?? '' })
+      )
       setTeamToDelete(null)
     },
     onError: (error, variables) => {
@@ -274,7 +279,9 @@ export function Teams() {
         return
       }
       const problem = error as { detail?: string; message?: string }
-      toast.error(problem.detail || problem.message || 'Failed to delete team')
+      toast.error(
+        problem.detail || problem.message || t('teams.toast.deleteFailed')
+      )
     },
   })
 
@@ -283,13 +290,13 @@ export function Teams() {
   return (
     <div className="w-full min-w-0 space-y-6">
       <PageHeader
-        title="Teams"
-        description="Group users, then grant each team access to the services it should reach. Services with no grants stay open to everyone."
+        title={t('teams.title')}
+        description={t('teams.description')}
         actions={
           canManageTeams ? (
             <CreateActionButton
               onClick={() => setCreateOpen(true)}
-              label="Create team"
+              label={t('teams.createTeam')}
             />
           ) : undefined
         }
@@ -317,13 +324,13 @@ export function Teams() {
             <EmptyState
               size="compact"
               icon={Users}
-              title="No teams yet"
-              description="Create a team, add members, then grant it access to a service from that service's Access tab."
+              title={t('teams.emptyTitle')}
+              description={t('teams.emptyDesc')}
               action={
                 canManageTeams ? (
                   <Button onClick={() => setCreateOpen(true)}>
                     <Plus className="mr-2 h-4 w-4" />
-                    Create team
+                    {t('teams.createTeam')}
                   </Button>
                 ) : undefined
               }

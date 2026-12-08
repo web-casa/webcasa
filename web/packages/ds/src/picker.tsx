@@ -12,6 +12,7 @@ import {
   CommandList,
 } from '@temps-sdk/ui'
 import { cn } from './lib/cn'
+import { useDsMessages } from './locale'
 
 export interface PickerItem<T extends string = string> {
   value: T
@@ -38,18 +39,28 @@ export function Picker<T extends string = string>({
   items,
   value,
   onValueChange,
-  placeholder = 'Search…',
-  emptyMessage = 'No matches.',
+  placeholder,
+  emptyMessage,
   className,
   inputProps,
 }: PickerProps<T>) {
+  const messages = useDsMessages()
+  const resolvedPlaceholder = placeholder ?? messages.searchPlaceholder
+  const resolvedEmptyMessage = emptyMessage ?? messages.noMatches
   return (
-    <Command label="Search options" className={cn('rounded-md border', className)}>
-      <CommandInput asChild placeholder={placeholder} className="aria-invalid:text-destructive">
+    <Command
+      label={messages.searchOptions}
+      className={cn('rounded-md border', className)}
+    >
+      <CommandInput
+        asChild
+        placeholder={resolvedPlaceholder}
+        className="aria-invalid:text-destructive"
+      >
         <input {...inputProps} />
       </CommandInput>
       <CommandList>
-        <CommandEmpty>{emptyMessage}</CommandEmpty>
+        <CommandEmpty>{resolvedEmptyMessage}</CommandEmpty>
         <CommandGroup>
           {items.map((item) => (
             <CommandItem
@@ -68,7 +79,7 @@ export function Picker<T extends string = string>({
                   </span>
                 ) : null}
               </div>
-              {value === item.value ? <span className="ml-auto shrink-0"><Check className="size-4" aria-hidden /><span className="sr-only">Selected</span></span> : null}
+              {value === item.value ? <span className="ml-auto shrink-0"><Check className="size-4" aria-hidden /><span className="sr-only">{messages.selected}</span></span> : null}
             </CommandItem>
           ))}
         </CommandGroup>

@@ -3,16 +3,25 @@
 
 import { afterEach, describe, expect, test } from 'bun:test'
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
+import { ResponsivePagination, SaveRow } from '@temps-sdk/ds'
 import { settingsNavigationGroups } from '@/components/settings/settings-navigation'
+import { AdminOnlyNote } from '@/components/ui/admin-only-note'
+import { ConfirmDeleteDialog } from '@/components/ui/confirm-delete-dialog'
+import { ReadFailure } from '@/components/ui/read-failure'
+import { TimeAgo } from '@/components/utils/TimeAgo'
 import { installBrowserWindow } from '@/test/dom'
 import {
   I18nProvider,
   LOCALE_STORAGE_KEY,
   en,
+  formatLocalizedDate,
+  formatLocalizedNumber,
+  formatLocalizedRelativeTime,
   formatMessage,
   loadLocalePreference,
   resolveLocale,
   saveLocalePreference,
+  selectPluralKey,
   translate,
   translateDisplayLabel,
   useI18n,
@@ -201,5 +210,169 @@ describe('I18nProvider', () => {
     })
     expect(view.getByTestId('locale').textContent).toBe('zh-CN')
     expect(document.documentElement.lang).toBe('zh-CN')
+  })
+
+  test('bridges DsLocaleProvider and localizes SaveRow, ResponsivePagination, and TimeAgo in zh-CN', () => {
+    const recent = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString()
+    const view = render(
+      <I18nProvider initialPreference="zh-CN">
+        <SaveRow dirty={false} />
+        <ResponsivePagination
+          page={1}
+          pageSize={20}
+          total={100}
+          totalPages={5}
+          onPageChange={() => {}}
+        />
+        <TimeAgo date={recent} />
+      </I18nProvider>
+    )
+
+    expect(view.container.textContent).toContain('所有更改已保存')
+    expect(view.container.textContent).toContain('保存')
+    expect(view.container.textContent).toContain('显示第 1–20 条，共 100 条')
+    expect(view.container.textContent).toContain('上一页')
+    expect(view.container.textContent).toContain('下一页')
+    expect(view.container.textContent).not.toContain('All changes saved')
+    expect(view.container.textContent).not.toContain('Showing 1–20 of 100')
+    expect(view.container.textContent).not.toContain('hours ago')
+  })
+
+  test('updates DS components live when language preference switches at runtime', () => {
+    const view = render(
+      <I18nProvider initialPreference="en">
+        <Probe />
+        <SaveRow dirty={false} />
+        <ResponsivePagination
+          page={1}
+          pageSize={20}
+          total={40}
+          totalPages={2}
+          onPageChange={() => {}}
+        />
+      </I18nProvider>
+    )
+
+    expect(view.container.textContent).toContain('All changes saved')
+    expect(view.container.textContent).toContain('Showing 1–20 of 40')
+
+    fireEvent.click(view.getByText('to-zh'))
+
+    expect(view.container.textContent).toContain('所有更改已保存')
+    expect(view.container.textContent).toContain('显示第 1–20 条，共 40 条')
+    expect(view.container.textContent).not.toContain('All changes saved')
+  })
+
+  test('renders ConfirmDeleteDialog, ReadFailure, AdminOnlyNote, and invalid TimeAgo cleanly in zh-CN', () => {
+    const view = render(
+      <I18nProvider initialPreference="zh-CN">
+        <ConfirmDeleteDialog
+          open
+          onOpenChange={() => {}}
+          verb="Remove"
+          resourceType="S3 source"
+          resourceName="   "
+          confirmLabel="Delete source"
+          onConfirm={() => {}}
+        />
+        <ReadFailure
+          resource="Node"
+          error={{ title: 'Forbidden', status: 403 }}
+          onRetry={() => {}}
+        />
+        <AdminOnlyNote action="add, test or delete DNS providers" role="viewer" />
+        <TimeAgo date="not-a-date" />
+      </I18nProvider>
+    )
+
+    const dialog = document.body.querySelector('[role="alertdialog"]')
+    expect(dialog?.textContent).toContain('确认移除「此项」（S3 存储源）？')
+    expect(dialog?.textContent).toContain('删除存储源')
+    expect(dialog?.textContent).not.toContain('this item')
+    expect(dialog?.textContent).not.toContain('Delete source')
+
+    expect(view.container.textContent).toContain('节点：无访问权限')
+    expect(view.container.textContent).toContain('你没有权限读取此资源')
+    expect(view.container.textContent).not.toContain('permission to read')
+
+    expect(view.container.textContent).toContain('新增、测试或删除 DNS 服务商')
+    expect(view.container.textContent).toContain('只读成员')
+    expect(view.container.textContent).not.toContain('DNS providers')
+
+    const timeEl = view.container.querySelector('span[title="not-a-date"]')
+    expect(timeEl?.textContent).toBe('—')
+  })
+})
+
+describe('Intl formatting & plural helpers', () => {
+  test('formatLocalizedDate matches Intl output and handles invalid values without throwing', () => {
+    const sample = '2026-09-17T15:04:00Z'
+    const expectedEn = new Intl.DateTimeFormat('en', {
+      dateStyle: 'medium',
+    }).format(new Date(sample))
+    const expectedZh = new Intl.DateTimeFormat('zh-CN', {
+      dateStyle: 'medium',
+    }).format(new Date(sample))
+
+    expect(formatLocalizedDate('en', sample, 'date')).toBe(expectedEn)
+    expect(formatLocalizedDate('zh-CN', sample, 'date')).toBe(expectedZh)
+    expect(formatLocalizedDate('zh-CN', 'not-a-date', 'date')).toBe('')
+    expect(formatLocalizedDate('en', null, 'dateTime')).toBe('')
+    expect(formatLocalizedDate('en', undefined, 'dateTime')).toBe('')
+  })
+
+  test('formatLocalizedNumber and formatLocalizedRelativeTime handle normal and edge inputs', () => {
+    expect(formatLocalizedNumber('en', 12345)).toBe(
+      new Intl.NumberFormat('en').format(12345)
+    )
+    expect(formatLocalizedNumber('zh-CN', Number.NaN)).toBe('—')
+
+    const now = Date.UTC(2026, 8, 17, 12, 0, 0)
+    const threeHoursAgo = now - 3 * 60 * 60 * 1000
+    expect(formatLocalizedRelativeTime('en', threeHoursAgo, now)).toBe(
+      new Intl.RelativeTimeFormat('en', { numeric: 'auto' }).format(-3, 'hour')
+    )
+    expect(formatLocalizedRelativeTime('zh-CN', threeHoursAgo, now)).toBe(
+      new Intl.RelativeTimeFormat('zh-CN', { numeric: 'auto' }).format(
+        -3,
+        'hour'
+      )
+    )
+    expect(formatLocalizedRelativeTime('zh-CN', 'bad-date', now)).toBe('')
+    expect(formatLocalizedRelativeTime('zh-CN', threeHoursAgo, Number.NaN)).toBe('')
+    expect(
+      formatLocalizedRelativeTime('zh-CN', threeHoursAgo, new Date('bad-now'))
+    ).toBe('')
+  })
+
+  test('selectPluralKey follows Intl.PluralRules for en and zh-CN', () => {
+    expect(
+      selectPluralKey('en', 1, 'domains.tunnelFail.one', 'domains.tunnelFail.other')
+    ).toBe('domains.tunnelFail.one')
+    expect(
+      selectPluralKey('en', 3, 'domains.tunnelFail.one', 'domains.tunnelFail.other')
+    ).toBe('domains.tunnelFail.other')
+    expect(
+      selectPluralKey(
+        'zh-CN',
+        1,
+        'domains.tunnelFail.one',
+        'domains.tunnelFail.other'
+      )
+    ).toBe('domains.tunnelFail.other')
+  })
+
+  test('every built-in settings navigation item with description has a localized descriptionKey aligned with en', () => {
+    for (const group of settingsNavigationGroups) {
+      for (const item of group.items) {
+        if (item.description) {
+          expect(item.descriptionKey).toBeDefined()
+          if (item.descriptionKey) {
+            expect(String(en[item.descriptionKey])).toBe(item.description)
+            expect(zhCN[item.descriptionKey]).not.toBe(en[item.descriptionKey])
+          }
+        }
+      }
+    }
   })
 })

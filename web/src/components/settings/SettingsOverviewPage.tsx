@@ -71,9 +71,11 @@ export function SettingsOverviewPage() {
                       compact
                     />
                   </div>
-                  {item.description && (
+                  {(item.descriptionKey || item.description) && (
                     <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-                      {item.description}
+                      {item.descriptionKey
+                        ? t(item.descriptionKey)
+                        : item.description}
                     </p>
                   )}
                 </div>

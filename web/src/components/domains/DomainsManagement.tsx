@@ -4,6 +4,7 @@
 'use client'
 
 import { PageHeader } from '@/components/layout/PageContainer'
+import { useI18n } from '@/i18n'
 
 import {
   deleteDomainMutation,
@@ -124,16 +125,17 @@ export function DomainsManagement({
     onSearchChange
   )
   const navigate = useNavigate()
+  const { t, tPlural } = useI18n()
   const { handleSensitiveActionError, verificationDialog } =
     useSensitiveActionVerification()
 
   const deleteDomain = useMutation({
     ...deleteDomainMutation(),
     meta: {
-      errorTitle: 'Failed to delete domain',
+      errorTitle: t('domains.toast.deleteFailed'),
     },
     onSuccess: () => {
-      toast.success('Domain deleted successfully')
+      toast.success(t('domains.toast.deleted'))
       setDomainToDelete(null)
       reloadDomains()
     },
@@ -146,7 +148,7 @@ export function DomainsManagement({
       }
       const problem = error as { detail?: string; message?: string }
       toast.error(
-        problem.detail || problem.message || 'Failed to delete domain'
+        problem.detail || problem.message || t('domains.toast.deleteFailed')
       )
       setDomainToDelete(null)
     },
@@ -155,7 +157,7 @@ export function DomainsManagement({
   const renewDomain = useMutation({
     ...renewDomainMutation(),
     meta: {
-      errorTitle: 'Failed to renew domain certificate',
+      errorTitle: t('domains.toast.renewFailed'),
     },
   })
 
@@ -175,10 +177,10 @@ export function DomainsManagement({
         },
       }),
       {
-        loading: `Renewing ${domainName}...`,
+        loading: t('domains.toast.renewing', { domain: domainName }),
         success: () => {
           reloadDomains()
-          return `${domainName} renewed successfully`
+          return t('domains.toast.renewed', { domain: domainName })
         },
       }
     )
@@ -231,14 +233,14 @@ export function DomainsManagement({
   })
   const columns: DataTableColumn<DomainRow>[] = [
     {
-      ...sortable('domain', 'Domain'),
+      ...sortable('domain', t('domains.col.domain')),
       render: (row) => (
         // The row follows this link (RecordRow, DESIGN.md).
         <RecordLink to={domainRowHref(row)}>{row.name}</RecordLink>
       ),
     },
     {
-      ...sortable('status', 'Status'),
+      ...sortable('status', t('domains.col.status')),
       render: (row) =>
         row.kind === 'certificate' ? (
           <DomainStatusBadge status={row.domain.status} />
@@ -250,11 +252,11 @@ export function DomainsManagement({
     },
     {
       key: 'https',
-      header: 'HTTPS',
+      header: t('domains.col.https'),
       render: (row) => <HttpsSource row={row} />,
     },
     {
-      ...sortable('expiration', 'Certificate expires'),
+      ...sortable('expiration', t('domains.col.expires')),
       render: (row) =>
         row.kind === 'certificate' ? (
           <DomainExpiration domain={row.domain} />
@@ -301,8 +303,8 @@ export function DomainsManagement({
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Domains"
-        description="Every domain this install serves, and how each gets HTTPS: its own certificate or a tunnel"
+        title={t('domains.title')}
+        description={t('domains.description')}
         actions={
           <>
             <RefreshButton
@@ -315,7 +317,7 @@ export function DomainsManagement({
                 other domain can get a Temps certificate (ADR 058 D10). */}
             <CreateActionButton
               to="/domains/add"
-              label="Add domain"
+              label={t('domains.addDomain')}
               icon={<Globe className="h-4 w-4" />}
             />
           </>
@@ -329,7 +331,7 @@ export function DomainsManagement({
       >
         <CollapsibleTrigger className="group inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
           <ChevronRight className="h-4 w-4 transition-transform group-data-[state=open]:rotate-90" />
-          Pointing DNS at this server
+          {t('domains.pointingDns')}
         </CollapsibleTrigger>
         <CollapsibleContent className="mt-3">
           <DNSConfigurationHelper />
@@ -342,10 +344,13 @@ export function DomainsManagement({
         <Alert variant="destructive">
           <AlertTriangle className="h-4 w-4" />
           <AlertTitle>
-            {failingTunnels} domain{failingTunnels > 1 ? 's' : ''} could not be
-            published through a tunnel
+            {tPlural(
+              failingTunnels,
+              'domains.tunnelFail.one',
+              'domains.tunnelFail.other'
+            )}
           </AlertTitle>
-          <AlertDescription>Open one to see why.</AlertDescription>
+          <AlertDescription>{t('domains.tunnelFailHint')}</AlertDescription>
         </Alert>
       )}
 
@@ -353,14 +358,15 @@ export function DomainsManagement({
         <Alert className="border-yellow-200 dark:border-yellow-900 bg-yellow-50/50 dark:bg-yellow-950/10">
           <AlertTriangle className="h-4 w-4 text-yellow-600" />
           <AlertTitle className="flex items-center gap-2">
-            <span>TLS Certificates Pending</span>
+            <span>{t('domains.tlsPendingTitle')}</span>
             <Badge variant="secondary">{pendingProvisioningCount}</Badge>
           </AlertTitle>
           <AlertDescription>
-            {pendingProvisioningCount} domain
-            {pendingProvisioningCount > 1 ? 's' : ''} require
-            {pendingProvisioningCount === 1 ? 's' : ''} TLS certificate
-            provisioning or DNS verification.
+            {tPlural(
+              pendingProvisioningCount,
+              'domains.tlsPending.one',
+              'domains.tlsPending.other'
+            )}
           </AlertDescription>
         </Alert>
       )}
@@ -370,8 +376,8 @@ export function DomainsManagement({
         <Input
           value={searchText}
           onChange={(e) => setSearchText(e.target.value)}
-          aria-label="Search domains"
-          placeholder="Search domains..."
+          aria-label={t('domains.searchAria')}
+          placeholder={t('domains.searchPlaceholder')}
           className="pl-9 pr-10"
         />
         {isSearching && (
@@ -390,7 +396,7 @@ export function DomainsManagement({
         }}
         resourceType="domain"
         resourceName={domainToDelete?.domain ?? ''}
-        consequences="All TLS certificates issued for this domain are removed with it."
+        consequences={t('domains.deleteConsequences')}
         isPending={deleteDomain.isPending}
         onConfirm={() => {
           if (domainToDelete) handleDeleteDomain(domainToDelete.domain)
@@ -400,11 +406,11 @@ export function DomainsManagement({
       {isError ? (
         <EmptyState
           icon={AlertTriangle}
-          title="Could not load domains"
-          description="Try loading the domain list again."
+          title={t('domains.loadFailedTitle')}
+          description={t('domains.loadFailedDesc')}
           action={
             <Button variant="outline" onClick={reloadDomains}>
-              Retry
+              {t('common.retry')}
             </Button>
           }
         />

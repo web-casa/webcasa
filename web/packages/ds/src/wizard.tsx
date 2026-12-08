@@ -3,6 +3,7 @@
 
 import { Confetti } from '@temps-sdk/ui'
 import { cn } from './lib/cn'
+import { useDsMessages } from './locale'
 import { Check } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { PageHeader } from './page-header'
@@ -44,6 +45,7 @@ export function Wizard({
   headerActions,
   footer,
 }: WizardProps) {
+  const messages = useDsMessages()
   const currentIndex = steps.findIndex((step) => step.id === currentStep)
 
   return (
@@ -68,7 +70,7 @@ export function Wizard({
           each item's label. */}
       <div className="@container">
         <ol
-          aria-label="Setup progress"
+          aria-label={messages.setupProgress}
           className="flex items-center gap-2 sm:gap-3"
         >
           {steps.map((step, index) => {
@@ -79,7 +81,7 @@ export function Wizard({
               <li
                 key={step.id}
                 aria-current={isActive ? 'step' : undefined}
-                aria-label={`${step.label}${isDone ? ', completed' : ''}`}
+                aria-label={`${step.label}${isDone ? messages.completedSuffix : ''}`}
                 className={cn(
                   'flex min-w-0 items-center gap-2 sm:gap-3',
                   !isLast && 'flex-1',

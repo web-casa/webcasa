@@ -53,7 +53,38 @@ export function fmtDuration(ms: number): string {
   return `${numberFormat({ maximumFractionDigits: 1 }).format(hours)}h`
 }
 
-const relativeFormat = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' })
+const relativeFormatCache = new Map<string, Intl.RelativeTimeFormat>()
+const dateTimeFormatCache = new Map<string, Intl.DateTimeFormat>()
+
+function getRelativeFormat(locale?: string): Intl.RelativeTimeFormat {
+  const key = locale ?? ''
+  let formatter = relativeFormatCache.get(key)
+  if (!formatter) {
+    formatter = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' })
+    relativeFormatCache.set(key, formatter)
+  }
+  return formatter
+}
+
+function getDateTimeFormat(
+  style: 'dateTime' | 'date' | 'time',
+  locale?: string
+): Intl.DateTimeFormat {
+  const key = `${locale ?? ''}:${style}`
+  let formatter = dateTimeFormatCache.get(key)
+  if (!formatter) {
+    const options: Intl.DateTimeFormatOptions =
+      style === 'dateTime'
+        ? { dateStyle: 'medium', timeStyle: 'short' }
+        : style === 'date'
+          ? { dateStyle: 'medium' }
+          : { timeStyle: 'short' }
+    formatter = new Intl.DateTimeFormat(locale, options)
+    dateTimeFormatCache.set(key, formatter)
+  }
+  return formatter
+}
+
 const RELATIVE_UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
   ['year', 60 * 60 * 24 * 365],
   ['month', 60 * 60 * 24 * 30],
@@ -64,35 +95,55 @@ const RELATIVE_UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
   ['second', 1],
 ]
 
-/** `Date` -> "3 hours ago" / "in 2 days". */
-export function fmtRelativeTime(date: Date | string | number, now: Date | number = Date.now()): string {
+/** `Date` -> "3 hours ago" / "in 2 days". Returns "" for invalid dates. */
+export function fmtRelativeTime(
+  date: Date | string | number,
+  now: Date | number = Date.now(),
+  locale?: string
+): string {
   const then = new Date(date).getTime()
+  if (Number.isNaN(then)) return ''
   const nowMs = typeof now === 'number' ? now : now.getTime()
+  if (!Number.isFinite(nowMs)) return ''
   const deltaSeconds = (then - nowMs) / 1000
+  const relativeFormat = getRelativeFormat(locale)
   for (const [unit, secondsInUnit] of RELATIVE_UNITS) {
     if (Math.abs(deltaSeconds) >= secondsInUnit || unit === 'second') {
-      return relativeFormat.format(Math.round(deltaSeconds / secondsInUnit), unit)
+      return relativeFormat.format(
+        Math.round(deltaSeconds / secondsInUnit),
+        unit
+      )
     }
   }
   return relativeFormat.format(0, 'second')
 }
 
-/** `Date` -> "Sep 17, 2026, 3:04 PM" (locale date + time, no seconds). */
-export function fmtDateTime(date: Date | string | number): string {
-  return new Intl.DateTimeFormat(undefined, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  }).format(new Date(date))
+/** `Date` -> "Sep 17, 2026, 3:04 PM" (locale date + time, no seconds). Returns "" for invalid dates. */
+export function fmtDateTime(
+  date: Date | string | number,
+  locale?: string
+): string {
+  const parsed = new Date(date)
+  if (Number.isNaN(parsed.getTime())) return ''
+  return getDateTimeFormat('dateTime', locale).format(parsed)
 }
 
-/** `Date` -> "Sep 17, 2026". */
-export function fmtDate(date: Date | string | number): string {
-  return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(date))
+/** `Date` -> "Sep 17, 2026". Returns "" for invalid dates. */
+export function fmtDate(
+  date: Date | string | number,
+  locale?: string
+): string {
+  const parsed = new Date(date)
+  if (Number.isNaN(parsed.getTime())) return ''
+  return getDateTimeFormat('date', locale).format(parsed)
 }
 
-/** Time of day in the browser's locale and timezone. */
-export function fmtTime(date: Date | string | number): string {
-  return new Intl.DateTimeFormat(undefined, { timeStyle: 'short' }).format(
-    new Date(date)
-  )
+/** Time of day in the requested or browser locale and timezone. Returns "" for invalid dates. */
+export function fmtTime(
+  date: Date | string | number,
+  locale?: string
+): string {
+  const parsed = new Date(date)
+  if (Number.isNaN(parsed.getTime())) return ''
+  return getDateTimeFormat('time', locale).format(parsed)
 }

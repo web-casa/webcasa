@@ -28,6 +28,7 @@ import { RefreshButton } from '@/components/ui/refresh-button'
 import { queryKeyPrefix } from '@/lib/refresh'
 import { ServiceLogo } from '@/components/ui/service-logo'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
+import { useI18n } from '@/i18n'
 import { useKeyboardShortcut } from '@/hooks/useKeyboardShortcut'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useQuery } from '@tanstack/react-query'
@@ -91,7 +92,7 @@ export function Storage() {
   })
 
   useEffect(() => {
-    setBreadcrumbs([{ label: 'Databases', href: '/storage' }])
+    setBreadcrumbs([{ label: 'Databases', href: '/storage', kind: 'static' }])
   }, [setBreadcrumbs])
 
   // Keyboard shortcut: N to open the create service dropdown
@@ -101,7 +102,8 @@ export function Storage() {
     enabled: activeTab === 'external' && Boolean(services?.length),
   })
 
-  usePageTitle('Databases')
+  const { t } = useI18n()
+  usePageTitle(t('storage.title'))
 
   // Render external services content based on loading/error/empty state
   const renderExternalServicesContent = () => {
@@ -135,11 +137,11 @@ export function Storage() {
       return (
         <div className="flex flex-col items-center justify-center py-12 text-center">
           <p className="text-sm text-muted-foreground mb-4">
-            Failed to load services
+            {t('storage.loadFailed')}
           </p>
           <Button variant="outline" onClick={() => refetch()} className="gap-2">
             <RefreshCcw className="h-4 w-4" />
-            Try again
+            {t('storage.tryAgain')}
           </Button>
         </div>
       )
@@ -148,15 +150,15 @@ export function Storage() {
     // Shown over an empty list too: the latest read failing says nothing
     // about whether there are services now.
     const refreshFailed = error ? (
-      <Callout tone="error" title="Couldn't refresh services">
-        Showing the last loaded services.{' '}
+      <Callout tone="error" title={t('storage.refreshFailedTitle')}>
+        {t('storage.refreshFailedBody')}{' '}
         <Button
           variant="outline"
           size="sm"
           onClick={() => void refetch()}
           disabled={isFetching}
         >
-          Retry services
+          {t('storage.retryServices')}
         </Button>
       </Callout>
     ) : null
@@ -191,11 +193,9 @@ export function Storage() {
     <div className="flex-1 overflow-auto">
       <PageContainer innerClassName="space-y-6">
         <PageHeader
-          title="Databases"
+          title={t('storage.title')}
           description={
-            activeTab === 'platform'
-              ? 'Shared by every deployed service, with each service’s data isolated by namespace. Enable one to make it available everywhere.'
-              : undefined
+            activeTab === 'platform' ? t('storage.platformDesc') : undefined
           }
           actions={
             activeTab === 'external' ? (
@@ -228,10 +228,10 @@ export function Storage() {
         <Tabs value={activeTab} onValueChange={handleTabChange}>
           <TabsList className="w-full lg:w-auto">
             <TabsTrigger value="external" icon={Database}>
-              Databases
+              {t('storage.tab.databases')}
             </TabsTrigger>
             <TabsTrigger value="platform" icon={Layers}>
-              Platform services
+              {t('storage.tab.platform')}
             </TabsTrigger>
           </TabsList>
           <TabsContent value="external" className="mt-6">

@@ -24,6 +24,7 @@
 import { HelpPopover } from '@temps-sdk/ds'
 
 import { PageHeader } from '@temps-sdk/ds'
+import { useI18n } from '@/i18n'
 import { nodeDockerDiskUsageGetOptions } from '@/api/client/@tanstack/react-query.gen'
 import {
   NodeReportingNotice,
@@ -770,6 +771,7 @@ export function ServerMonitoring({
       />
     ) : null
 
+  const { t } = useI18n()
   const bucketCaption = `${step >= 3600 ? `${step / 3600} h` : `${step / 60} min`} buckets · last ${range} · kept ${retentionDays} days`
   const seriesError = (q: { isError: boolean }) =>
     q.isError ? 'Failed to load node metrics' : null
@@ -777,7 +779,7 @@ export function ServerMonitoring({
   if (!canReadNodeMetrics) {
     return (
       <div className="space-y-6">
-        {embedded ? null : <PageHeader title="Server" />}
+        {embedded ? null : <PageHeader title={t('server.title')} />}
         <NodeMetricsAccessDenied />
       </div>
     )
@@ -1109,6 +1111,7 @@ function SectionIntro({
       ))}
     </div>
   )
+  const { t } = useI18n()
   if (embedded) {
     return (
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1117,5 +1120,5 @@ function SectionIntro({
       </div>
     )
   }
-  return <PageHeader title="Server" actions={toolbar} />
+  return <PageHeader title={t('server.title')} actions={toolbar} />
 }

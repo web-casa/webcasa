@@ -2,43 +2,81 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { z } from 'zod'
+import type { TranslationKey } from '@/i18n'
 
 export const PASSWORD_REQUIREMENTS = [
   {
     id: 'length',
     label: '8–128 characters',
+    labelKey: 'password.req.length' as TranslationKey,
     test: (password: string) => password.length >= 8 && password.length <= 128,
   },
   {
     id: 'uppercase',
     label: 'One uppercase letter',
+    labelKey: 'password.req.uppercase' as TranslationKey,
     test: (password: string) => /[A-Z]/.test(password),
   },
   {
     id: 'lowercase',
     label: 'One lowercase letter',
+    labelKey: 'password.req.lowercase' as TranslationKey,
     test: (password: string) => /[a-z]/.test(password),
   },
   {
     id: 'number',
     label: 'One number',
+    labelKey: 'password.req.number' as TranslationKey,
     test: (password: string) => /[0-9]/.test(password),
   },
   {
     id: 'special',
     label: 'One special character',
+    labelKey: 'password.req.special' as TranslationKey,
     test: (password: string) => /[^a-zA-Z0-9]/.test(password),
   },
 ] as const
 
-export const passwordSchema = z
-  .string()
-  .min(8, 'Password must be at least 8 characters long')
-  .max(128, 'Password must not exceed 128 characters')
-  .regex(/[A-Z]/, 'Password must contain at least one uppercase letter')
-  .regex(/[a-z]/, 'Password must contain at least one lowercase letter')
-  .regex(/[0-9]/, 'Password must contain at least one digit')
-  .regex(/[^a-zA-Z0-9]/, 'Password must contain at least one special character')
+export function createPasswordSchema(
+  t?: (key: TranslationKey) => string
+) {
+  return z
+    .string()
+    .min(
+      8,
+      t ? t('password.err.min') : 'Password must be at least 8 characters long'
+    )
+    .max(
+      128,
+      t ? t('password.err.max') : 'Password must not exceed 128 characters'
+    )
+    .regex(
+      /[A-Z]/,
+      t
+        ? t('password.err.uppercase')
+        : 'Password must contain at least one uppercase letter'
+    )
+    .regex(
+      /[a-z]/,
+      t
+        ? t('password.err.lowercase')
+        : 'Password must contain at least one lowercase letter'
+    )
+    .regex(
+      /[0-9]/,
+      t
+        ? t('password.err.number')
+        : 'Password must contain at least one digit'
+    )
+    .regex(
+      /[^a-zA-Z0-9]/,
+      t
+        ? t('password.err.special')
+        : 'Password must contain at least one special character'
+    )
+}
+
+export const passwordSchema = createPasswordSchema()
 
 export function passwordRequirementResults(password: string) {
   return PASSWORD_REQUIREMENTS.map((requirement) => ({

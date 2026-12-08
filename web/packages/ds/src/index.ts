@@ -2,6 +2,13 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 export { cn } from './lib/cn'
+export {
+  DsLocaleProvider,
+  useDsLocale,
+  useDsMessages,
+  type DsLocale,
+  type DsMessages,
+} from './locale'
 
 export {
   PageContainer,

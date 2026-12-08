@@ -4,6 +4,7 @@
 'use client'
 
 import { PageHeader } from '@/components/layout/PageContainer'
+import { useI18n } from '@/i18n'
 
 import {
   assignRoleMutation,
@@ -112,13 +113,14 @@ export function UsersManagement({
   // the operator there are no users and invite them to create one.
   const readFailed = error != null
 
+  const { t } = useI18n()
   const deleteUser = useMutation({
     ...deleteUserMutation(),
     meta: {
-      errorTitle: 'Failed to delete user',
+      errorTitle: t('users.toast.deleteFailed'),
     },
     onSuccess: () => {
-      toast.success('User deleted successfully')
+      toast.success(t('users.toast.deleted'))
       setUserToDelete(null)
       reloadUsers()
     },
@@ -127,10 +129,10 @@ export function UsersManagement({
   const assignRole = useMutation({
     ...assignRoleMutation(),
     meta: {
-      errorTitle: 'Failed to assign role',
+      errorTitle: t('users.toast.roleAssignFailed'),
     },
     onSuccess: (_, variables) => {
-      toast.success('Role updated successfully')
+      toast.success(t('users.toast.roleUpdated'))
       // Update local state to reflect the change
       if (userToManageRoles) {
         setUserToManageRoles((prev) => {
@@ -158,14 +160,16 @@ export function UsersManagement({
         return
       }
       const problem = error as { detail?: string; message?: string }
-      toast.error(problem.detail || problem.message || 'Failed to assign role')
+      toast.error(
+        problem.detail || problem.message || t('users.toast.roleAssignFailed')
+      )
     },
   })
 
   const removeRole = useMutation({
     ...removeRoleMutation(),
     meta: {
-      errorTitle: 'Failed to remove role',
+      errorTitle: t('users.toast.roleRemoveFailed'),
     },
     onSuccess: (_, variables) => {
       // Update local state to reflect the change
@@ -235,15 +239,15 @@ export function UsersManagement({
         onClose={() => setUserToResetMfa(null)}
       />
       <PageHeader
-        title="Users"
-        description="Manage user access and roles"
+        title={t('users.title')}
+        description={t('users.description')}
         actions={
           // Not rendered at all for a role that cannot use it: a disabled
           // administrative action only invites the question why.
           canManageUsers ? (
             <CreateActionButton
               onClick={() => navigate('/settings/users/new')}
-              label="Add user"
+              label={t('users.addUser')}
               icon={<UserPlus className="h-4 w-4" />}
             />
           ) : undefined
@@ -287,7 +291,7 @@ export function UsersManagement({
       >
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Manage user role</DialogTitle>
+            <DialogTitle>{t('users.manageRoleTitle')}</DialogTitle>
             <p className="text-sm text-muted-foreground">
               Select a role for{' '}
               {userToManageRoles?.user.name || userToManageRoles?.user.username}

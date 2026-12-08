@@ -39,14 +39,14 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog'
 import { LanguagePreferenceControl } from '@/components/i18n/LanguageSwitcher'
-import { useI18n } from '@/i18n'
+import { useI18n, type TranslationKey } from '@/i18n'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { useSensitiveActionVerification } from '@/hooks/useSensitiveActionVerification'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Circle, Loader2, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { SaveRow } from '@temps-sdk/ds'
 import { toast } from 'sonner'
@@ -56,8 +56,8 @@ import { useAuth } from '@/contexts/AuthContext'
 import { cn } from '@/lib/utils'
 import {
   PASSWORD_REQUIREMENTS,
+  createPasswordSchema,
   passwordRequirementResults,
-  passwordSchema as passwordPolicySchema,
 } from '@/lib/password-policy'
 
 const formSchema = z.object({
@@ -71,30 +71,38 @@ type FormValues = z.infer<typeof formSchema>
 // Server enforces complexity (>=8 chars, etc.) so we only do the obvious
 // client-side checks: non-empty current, min-8 new, confirm matches, MFA
 // is exactly 6 digits when provided.
-const passwordSchema = z
-  .object({
-    current_password: z.string().min(1, 'Current password is required'),
-    new_password: passwordPolicySchema,
-    confirm_password: z.string().min(1, 'Please confirm your new password'),
-    mfa_code: z
-      .string()
-      .optional()
-      .refine(
-        (v) => !v || /^\d{6}$/.test(v) || v.length >= 8,
-        'Enter a 6-digit TOTP code or a recovery code'
-      ),
-    revoke_other_sessions: z.boolean(),
-  })
-  .refine((data) => data.new_password === data.confirm_password, {
-    message: 'Passwords do not match',
-    path: ['confirm_password'],
-  })
-  .refine((data) => data.new_password !== data.current_password, {
-    message: 'New password must differ from the current one',
-    path: ['new_password'],
-  })
+function createChangePasswordSchema(t: (key: TranslationKey) => string) {
+  return z
+    .object({
+      current_password: z.string().min(1, t('password.err.currentRequired')),
+      new_password: createPasswordSchema(t),
+      confirm_password: z.string().min(1, t('password.err.confirmRequired')),
+      mfa_code: z
+        .string()
+        .optional()
+        .refine(
+          (v) => !v || /^\d{6}$/.test(v) || v.length >= 8,
+          t('auth.mfaCodeError')
+        ),
+      revoke_other_sessions: z.boolean(),
+    })
+    .refine((data) => data.new_password === data.confirm_password, {
+      message: t('password.err.mismatch'),
+      path: ['confirm_password'],
+    })
+    .refine((data) => data.new_password !== data.current_password, {
+      message: t('password.err.sameAsCurrent'),
+      path: ['new_password'],
+    })
+}
 
-type PasswordValues = z.infer<typeof passwordSchema>
+type PasswordValues = {
+  current_password: string
+  new_password: string
+  confirm_password: string
+  mfa_code?: string
+  revoke_other_sessions: boolean
+}
 
 const mfaVerifySchema = z.object({
   code: z.string().length(6, 'Code must be 6 digits'),
@@ -184,6 +192,7 @@ export function Account() {
   // that with a conditional field below). revoke_other_sessions defaults to
   // false to match the backend default — checking it kicks every other
   // session on submit.
+  const passwordSchema = useMemo(() => createChangePasswordSchema(t), [t])
   const passwordForm = useForm<PasswordValues>({
     resolver: zodResolver(passwordSchema),
     defaultValues: {
@@ -194,6 +203,9 @@ export function Account() {
       revoke_other_sessions: false,
     },
   })
+  useEffect(() => {
+    if (passwordForm.formState.isSubmitted) void passwordForm.trigger()
+  }, [t, passwordForm])
   const newPassword = useWatch({
     control: passwordForm.control,
     name: 'new_password',
@@ -478,7 +490,7 @@ export function Account() {
                             ) : (
                               <Circle className="h-3.5 w-3.5 shrink-0 stroke-[2]" />
                             )}
-                            <span>{requirement.label}</span>
+                            <span>{t(requirement.labelKey)}</span>
                           </li>
                         )
                       })}
@@ -693,7 +705,7 @@ export function Account() {
             <div className="text-sm text-muted-foreground text-center">
               If you can&apos;t scan the QR code, enter this code manually:
               <br />
-              <code className="font-mono bg-muted px-2 py-1 rounded">
+              <code className="inline-block max-w-full break-all font-mono bg-muted px-2 py-1 rounded">
                 {mfaSetupData?.secret_key}
               </code>
             </div>

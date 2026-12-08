@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react'
 import { Button } from './button'
 import { cn } from './lib/cn'
+import { useDsMessages } from './locale'
 
 /**
  * The row that ends every group of settings: a rule, a hint on the left and
@@ -21,7 +22,7 @@ export function SaveRow({
   dirty,
   saving = false,
   hint,
-  label = 'Save',
+  label,
   sticky = false,
   disabled = false,
   onSave,
@@ -40,6 +41,8 @@ export function SaveRow({
   onSave?: () => void
   className?: string
 }) {
+  const messages = useDsMessages()
+  const resolvedLabel = label ?? messages.save
   return (
     <div
       className={cn(
@@ -48,16 +51,18 @@ export function SaveRow({
         className
       )}
     >
-      <p>{hint ?? (dirty ? 'You have unsaved changes' : 'All changes saved')}</p>
+      <p>
+        {hint ?? (dirty ? messages.unsavedChanges : messages.allChangesSaved)}
+      </p>
       <Button
         type={onSave ? 'button' : 'submit'}
         size="sm"
         onClick={onSave}
         busy={saving}
-        busyLabel="Saving…"
+        busyLabel={messages.saving}
         disabled={!saving && (!dirty || disabled)}
       >
-        {label}
+        {resolvedLabel}
       </Button>
     </div>
   )

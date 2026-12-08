@@ -40,12 +40,13 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
+import { useI18n, type TranslationKey } from '@/i18n'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import {
   PASSWORD_REQUIREMENTS,
+  createPasswordSchema,
   generateCompliantPassword,
   passwordRequirementResults,
-  passwordSchema,
 } from '@/lib/password-policy'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -58,24 +59,34 @@ import {
   Loader2,
   WandSparkles,
 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { z } from 'zod'
 import { reportSubmitFailure } from '@/lib/unhandled-rejections'
 
-const createUserSchema = z.object({
-  name: z.string().min(3, 'Name must be at least 3 characters'),
-  email: z.email('Enter a valid email address'),
-  password: passwordSchema,
-  role: z.enum(['user', 'admin']),
-  mustChangePassword: z.boolean(),
-  teamId: z.string(),
-  teamRole: z.enum(['owner', 'admin', 'deployer', 'viewer']),
-})
+function createCreateUserSchema(t: (key: TranslationKey) => string) {
+  return z.object({
+    name: z.string().min(3, t('users.err.nameMin')),
+    email: z.email(t('users.err.invalidEmail')),
+    password: createPasswordSchema(t),
+    role: z.enum(['user', 'admin']),
+    mustChangePassword: z.boolean(),
+    teamId: z.string(),
+    teamRole: z.enum(['owner', 'admin', 'deployer', 'viewer']),
+  })
+}
 
-type CreateUserFormData = z.infer<typeof createUserSchema>
+type CreateUserFormData = {
+  name: string
+  email: string
+  password: string
+  role: 'user' | 'admin'
+  mustChangePassword: boolean
+  teamId: string
+  teamRole: 'owner' | 'admin' | 'deployer' | 'viewer'
+}
 
 const ROLE_OPTIONS = [
   {
@@ -116,6 +127,7 @@ const TEAM_ROLE_OPTIONS: Array<{
 ]
 
 export function CreateUser() {
+  const { t } = useI18n()
   usePageTitle('Create user')
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -153,6 +165,8 @@ export function CreateUser() {
         ? 'available'
         : 'empty'
 
+  const createUserSchema = useMemo(() => createCreateUserSchema(t), [t])
+
   const form = useForm<CreateUserFormData>({
     resolver: zodResolver(createUserSchema),
     defaultValues: {
@@ -165,6 +179,9 @@ export function CreateUser() {
       teamRole: 'viewer',
     },
   })
+  useEffect(() => {
+    if (form.formState.isSubmitted) void form.trigger()
+  }, [t, form])
 
   const password = useWatch({ control: form.control, name: 'password' })
   const selectedRole = useWatch({ control: form.control, name: 'role' })
@@ -399,7 +416,7 @@ export function CreateUser() {
                               ) : (
                                 <Circle className="size-4 h-lh shrink-0 stroke-muted-foreground" />
                               )}
-                              <div>{requirement.label}</div>
+                              <div>{t(requirement.labelKey)}</div>
                             </li>
                           )
                         })}

@@ -9,7 +9,7 @@ import type { MfaSetupResponse } from '@/api/client'
 import { WebCasaMark } from '@/components/brand/WebCasaMark'
 import { LanguageTogglePill } from '@/components/i18n/LanguageSwitcher'
 import { Button } from '@/components/ui/button'
-import { useI18n } from '@/i18n'
+import { useI18n, type TranslationKey } from '@/i18n'
 import {
   Card,
   CardContent,
@@ -31,37 +31,46 @@ import { ScrollRegion } from '@/components/ui/scroll-region'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import {
   PASSWORD_REQUIREMENTS,
+  createPasswordSchema,
   passwordRequirementResults,
-  passwordSchema,
 } from '@/lib/password-policy'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation } from '@tanstack/react-query'
 import { Check, Circle, Loader2 } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { z } from 'zod'
 
-const requiredPasswordChangeSchema = z
-  .object({
-    newPassword: passwordSchema,
-    confirmPassword: z.string(),
+function createRequiredPasswordChangeSchema(
+  t: (key: TranslationKey) => string
+) {
+  return z
+    .object({
+      newPassword: createPasswordSchema(t),
+      confirmPassword: z.string(),
+    })
+    .refine((data) => data.newPassword === data.confirmPassword, {
+      message: t('password.err.mismatch'),
+      path: ['confirmPassword'],
+    })
+}
+
+type RequiredPasswordChangeFormData = {
+  newPassword: string
+  confirmPassword: string
+}
+
+function createMfaCodeSchema(t: (key: TranslationKey) => string) {
+  return z.object({
+    code: z.string().regex(/^\d{6}$/, t('auth.mfaSixDigitError')),
   })
-  .refine((data) => data.newPassword === data.confirmPassword, {
-    message: 'Passwords do not match',
-    path: ['confirmPassword'],
-  })
+}
 
-type RequiredPasswordChangeFormData = z.infer<
-  typeof requiredPasswordChangeSchema
->
-
-const mfaCodeSchema = z.object({
-  code: z.string().regex(/^\d{6}$/, 'Enter the 6-digit code'),
-})
-
-type MfaCodeFormData = z.infer<typeof mfaCodeSchema>
+type MfaCodeFormData = {
+  code: string
+}
 
 export function RequiredPasswordChange() {
   usePageTitle('Choose a new password')
@@ -74,6 +83,11 @@ export function RequiredPasswordChange() {
   const [mfaSetup, setMfaSetup] = useState<MfaSetupResponse | null>(
     resumedSetup ?? null
   )
+  const requiredPasswordChangeSchema = useMemo(
+    () => createRequiredPasswordChangeSchema(t),
+    [t]
+  )
+  const mfaCodeSchema = useMemo(() => createMfaCodeSchema(t), [t])
   const form = useForm<RequiredPasswordChangeFormData>({
     resolver: zodResolver(requiredPasswordChangeSchema),
     defaultValues: { newPassword: '', confirmPassword: '' },
@@ -84,6 +98,10 @@ export function RequiredPasswordChange() {
     resolver: zodResolver(mfaCodeSchema),
     defaultValues: { code: '' },
   })
+  useEffect(() => {
+    if (form.formState.isSubmitted) void form.trigger()
+    if (mfaForm.formState.isSubmitted) void mfaForm.trigger()
+  }, [t, form, mfaForm])
 
   const changePassword = useMutation({
     ...changeRequiredPasswordMutation(),
@@ -262,7 +280,7 @@ export function RequiredPasswordChange() {
                         />
                       </FormControl>
                       <FormDescription>
-                        Meet every requirement below.
+                        {t('password.meetEveryReq')}
                       </FormDescription>
                       <FormMessage />
                       <ul role="list" className="grid gap-2 sm:grid-cols-2">
@@ -278,7 +296,7 @@ export function RequiredPasswordChange() {
                               ) : (
                                 <Circle className="size-4 h-lh shrink-0 stroke-muted-foreground" />
                               )}
-                              <div>{requirement.label}</div>
+                              <div>{t(requirement.labelKey)}</div>
                             </li>
                           )
                         })}

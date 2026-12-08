@@ -5,21 +5,26 @@
 
 import type { ProblemDetails } from '@/api/client'
 import { verifyMfaChallengeMutation } from '@/api/client/@tanstack/react-query.gen'
+import { WebCasaMark } from '@/components/brand/WebCasaMark'
+import { LanguageTogglePill } from '@/components/i18n/LanguageSwitcher'
 import { Button } from '@/components/ui/button'
 import {
   Form,
   FormControl,
   FormField,
   FormItem,
+  FormLabel,
   FormMessage,
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useMemo } from 'react'
 import { useForm } from 'react-hook-form'
 import { useNavigate, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { useAuth } from '@/contexts/AuthContext'
+import { useI18n, type TranslationKey } from '@/i18n'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { isMfaChallengeEnded } from '@/lib/mfaChallengeProblem'
 import { announceMutationFailure } from '@/lib/mutation-error-toast'
@@ -30,20 +35,20 @@ import {
 } from '@/lib/return-to'
 import * as z from 'zod'
 
-const formSchema = z.object({
-  // A 6-digit authenticator code, or a recovery code (current codes are
-  // `XXXXX-XXXXX`; codes issued by older versions are 6 digits).
-  code: z
-    .string()
-    .trim()
-    .min(6, 'Enter a 6-digit code or a recovery code')
-    .max(32, 'Enter a 6-digit code or a recovery code'),
-})
+function createMfaFormSchema(t: (key: TranslationKey) => string) {
+  const err = t('auth.mfaCodeError')
+  return z.object({
+    // A 6-digit authenticator code, or a recovery code (current codes are
+    // `XXXXX-XXXXX`; codes issued by older versions are 6 digits).
+    code: z.string().trim().min(6, err).max(32, err),
+  })
+}
 
-type FormValues = z.infer<typeof formSchema>
+type FormValues = { code: string }
 
 export const MfaVerify = () => {
-  usePageTitle('Verify MFA')
+  const { t } = useI18n()
+  usePageTitle(t('auth.mfaPageTitle'))
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const queryClient = useQueryClient()
@@ -57,17 +62,22 @@ export const MfaVerify = () => {
   // a fallback for the same-tab login flow.
   const queryReturnTo = searchParams.get('return_to')
 
+  const formSchema = useMemo(() => createMfaFormSchema(t), [t])
+
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: {
       code: '',
     },
   })
+  useEffect(() => {
+    if (form.formState.isSubmitted) void form.trigger()
+  }, [t, form])
 
   const verifyMfaChallenge = useMutation({
     ...verifyMfaChallengeMutation(),
     meta: {
-      errorTitle: 'MFA verification failed',
+      errorTitle: t('auth.mfaFailed'),
     },
     onError: (error, _variables, _onMutateResult, context) => {
       // A per-mutation onError replaces the app-wide default one, so announce
@@ -85,7 +95,7 @@ export const MfaVerify = () => {
       }
     },
     onSuccess: async () => {
-      toast.success('MFA verified successfully')
+      toast.success(t('auth.mfaSuccess'))
       // Invalidate and refetch user data
       await queryClient.invalidateQueries({ queryKey: ['getCurrentUser'] })
       await refetch()
@@ -113,16 +123,25 @@ export const MfaVerify = () => {
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-background">
-      <div className="mx-auto flex w-full flex-col justify-center space-y-6 sm:w-[350px]">
-        <div className="flex flex-col space-y-2 text-center">
-          <h1 className="text-2xl font-semibold tracking-tight">
-            Two-factor authentication
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Enter the 6-digit code from your authenticator app, or one of
-            your recovery codes
-          </p>
+    <div className="wc-auth-stage relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-background p-4">
+      <div className="wc-bg-grid" aria-hidden="true" />
+      <div className="fixed right-4 top-4 z-20">
+        <LanguageTogglePill />
+      </div>
+      <div className="wc-enter relative z-10 mx-auto flex w-full flex-col justify-center space-y-6 sm:w-[350px]">
+        <div className="flex flex-col items-center space-y-4 text-center">
+          <div className="flex items-center gap-2.5">
+            <WebCasaMark className="size-10 rounded-xl" />
+            <span className="text-xl font-bold tracking-tight">Web.Casa</span>
+          </div>
+          <div className="flex flex-col space-y-2">
+            <h1 className="text-2xl font-semibold tracking-tight">
+              {t('auth.mfaTitle')}
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              {t('auth.mfaDescription')}
+            </p>
+          </div>
         </div>
 
         <Form {...form}>
@@ -132,6 +151,9 @@ export const MfaVerify = () => {
               name="code"
               render={({ field }) => (
                 <FormItem>
+                  <FormLabel className="sr-only">
+                    {t('auth.mfaCodeLabel')}
+                  </FormLabel>
                   <FormControl>
                     <Input
                       {...field}
@@ -153,20 +175,23 @@ export const MfaVerify = () => {
               className="w-full"
               disabled={verifyMfaChallenge.isPending}
             >
-              {verifyMfaChallenge.isPending ? 'Verifying...' : 'Verify'}
+              {verifyMfaChallenge.isPending
+                ? t('auth.mfaVerifying')
+                : t('auth.mfaVerify')}
             </Button>
           </form>
         </Form>
 
         <p className="px-8 text-center text-sm text-muted-foreground">
-          Didn&apos;t receive a code?{' '}
+          {t('auth.mfaNoCode')}{' '}
           <button
+            type="button"
             onClick={() => {
               navigate('/')
             }}
             className="underline underline-offset-4 hover:text-primary"
           >
-            Go back to login
+            {t('auth.mfaGoBack')}
           </button>
         </p>
       </div>

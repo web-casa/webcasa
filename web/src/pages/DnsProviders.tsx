@@ -24,6 +24,7 @@ import {
 import { TimeAgo } from '@/components/utils/TimeAgo'
 import { AdminOnlyNote } from '@/components/ui/admin-only-note'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
+import { useI18n } from '@/i18n'
 import { useCurrentUserRole } from '@/hooks/useCurrentUserRole'
 import { useIsInstanceAdmin } from '@/hooks/useIsInstanceAdmin'
 import { PageHeader } from '@/components/layout/PageContainer'
@@ -82,6 +83,7 @@ function formatProviderType(type: string): string {
 }
 
 export function DnsProviders() {
+  const { t } = useI18n()
   const { setBreadcrumbs } = useBreadcrumbs()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -124,12 +126,12 @@ export function DnsProviders() {
       return response.data
     },
     onSuccess: () => {
-      toast.success('DNS provider deleted successfully')
+      toast.success(t('dns.toast.deleted'))
       queryClient.invalidateQueries({ queryKey: DNS_PROVIDERS_QUERY_KEY })
       setProviderToDelete(null)
     },
     onError: (error: Error) => {
-      toast.error('Failed to delete DNS provider', {
+      toast.error(t('dns.toast.deleteFailed'), {
         description: error.message,
       })
     },
@@ -142,27 +144,27 @@ export function DnsProviders() {
     },
     onSuccess: (result) => {
       if (result?.success) {
-        toast.success('Connection test successful', {
+        toast.success(t('dns.toast.testOk'), {
           description: result.message,
         })
       } else {
-        toast.error('Connection test failed', {
+        toast.error(t('dns.toast.testFailed'), {
           description: result?.message,
         })
       }
     },
     onError: (error: Error) => {
-      toast.error('Connection test failed', {
+      toast.error(t('dns.toast.testFailed'), {
         description: error.message,
       })
     },
   })
 
   useEffect(() => {
-    setBreadcrumbs([{ label: 'DNS providers' }])
+    setBreadcrumbs([{ label: 'DNS providers', kind: 'static' }])
   }, [setBreadcrumbs])
 
-  usePageTitle('DNS providers')
+  usePageTitle(t('dns.title'))
 
   const handleDeleteProvider = () => {
     // The role can change under a cached list; never fire a refused write.
@@ -178,8 +180,8 @@ export function DnsProviders() {
     <div className="flex-1 overflow-auto">
       <div className="space-y-6 p-4 sm:p-6">
         <PageHeader
-          title="DNS providers"
-          description="Manage your DNS providers for automatic DNS record configuration"
+          title={t('dns.title')}
+          description={t('dns.description')}
           actions={
             <>
               <Button

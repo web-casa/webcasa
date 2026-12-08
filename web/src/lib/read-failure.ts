@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import type { InterpolationValues, TranslationKey } from '@/i18n'
 import { extractProblemDetails } from '@/utils/errorHandling'
 import { httpStatusOf } from './http-error-status'
 
@@ -57,9 +58,14 @@ export function readFailureKind(error: unknown): ReadFailureKind {
   return 'failed'
 }
 
-export function readFailureExplanation(error: unknown): string {
+export function readFailureExplanation(
+  error: unknown,
+  t?: (key: TranslationKey, values?: InterpolationValues) => string
+): string {
   if (isForbiddenRead(error)) {
-    return 'You do not have permission to read this resource. Sign in with an authorized account or ask an administrator for access.'
+    return t
+      ? t('ui.readFailure.explainForbidden')
+      : 'You do not have permission to read this resource. Sign in with an authorized account or ask an administrator for access.'
   }
   // A 4xx that is neither "missing" nor "refused" (a 413 from a proxy, say)
   // is an answer: Temps, or whatever sits in front of it, was reached and
@@ -68,14 +74,25 @@ export function readFailureExplanation(error: unknown): string {
   // A timeout or a rate limit is a passing condition: the retry policy treats
   // it as retryable, so telling the user a retry cannot help would be wrong.
   if (status === 408 || status === 429) {
+    if (t) {
+      const reason =
+        status === 429
+          ? t('ui.readFailure.reasonRateLimit')
+          : t('ui.readFailure.reasonTimeout')
+      return t('ui.readFailure.explainTransient', { status, reason })
+    }
     return `Temps or a proxy in front of it answered HTTP ${status} (${
       status === 429 ? 'too many requests' : 'request timeout'
     }). This is usually temporary: wait a moment, then retry.`
   }
   if (status !== undefined && status >= 400 && status < 500) {
-    return `The request was rejected with HTTP ${status} by Temps or a proxy in front of it. Retrying the same request will not help.`
+    return t
+      ? t('ui.readFailure.explainClientError', { status })
+      : `The request was rejected with HTTP ${status} by Temps or a proxy in front of it. Retrying the same request will not help.`
   }
-  return 'Could not contact Temps or the server could not complete the request. Retry to check its current state.'
+  return t
+    ? t('ui.readFailure.explainNetwork')
+    : 'Could not contact Temps or the server could not complete the request. Retry to check its current state.'
 }
 
 /**

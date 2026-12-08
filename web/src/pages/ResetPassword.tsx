@@ -4,7 +4,7 @@
 import { WebCasaMark } from '@/components/brand/WebCasaMark'
 import { LanguageTogglePill } from '@/components/i18n/LanguageSwitcher'
 import { Button } from '@/components/ui/button'
-import { useI18n } from '@/i18n'
+import { useI18n, type TranslationKey } from '@/i18n'
 import {
   Card,
   CardContent,
@@ -27,6 +27,7 @@ import { resetPasswordMutation } from '@/api/client/@tanstack/react-query.gen'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation } from '@tanstack/react-query'
 import { AlertCircle, ArrowLeft, Check, Circle, Loader2, X } from 'lucide-react'
+import { useEffect, useMemo } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
@@ -35,21 +36,26 @@ import { usePageTitle } from '@/hooks/usePageTitle'
 import { cn } from '@/lib/utils'
 import {
   PASSWORD_REQUIREMENTS,
+  createPasswordSchema,
   passwordRequirementResults,
-  passwordSchema,
 } from '@/lib/password-policy'
 
-const resetPasswordSchema = z
-  .object({
-    newPassword: passwordSchema,
-    confirmPassword: z.string(),
-  })
-  .refine((data) => data.newPassword === data.confirmPassword, {
-    message: 'Passwords do not match',
-    path: ['confirmPassword'],
-  })
+function createResetPasswordSchema(t: (key: TranslationKey) => string) {
+  return z
+    .object({
+      newPassword: createPasswordSchema(t),
+      confirmPassword: z.string(),
+    })
+    .refine((data) => data.newPassword === data.confirmPassword, {
+      message: t('password.err.mismatch'),
+      path: ['confirmPassword'],
+    })
+}
 
-type ResetPasswordFormData = z.infer<typeof resetPasswordSchema>
+type ResetPasswordFormData = {
+  newPassword: string
+  confirmPassword: string
+}
 
 export const ResetPassword = () => {
   usePageTitle('Reset password')
@@ -58,10 +64,15 @@ export const ResetPassword = () => {
   const [searchParams] = useSearchParams()
   const token = searchParams.get('token') ?? ''
 
+  const resetPasswordSchema = useMemo(() => createResetPasswordSchema(t), [t])
+
   const form = useForm<ResetPasswordFormData>({
     resolver: zodResolver(resetPasswordSchema),
     defaultValues: { newPassword: '', confirmPassword: '' },
   })
+  useEffect(() => {
+    if (form.formState.isSubmitted) void form.trigger()
+  }, [t, form])
   const newPassword = useWatch({ control: form.control, name: 'newPassword' })
   const passwordStarted = newPassword.length > 0
   const requirementResults = passwordRequirementResults(newPassword)
@@ -170,13 +181,13 @@ export const ResetPassword = () => {
                                     className="h-3.5 w-3.5 shrink-0 stroke-[2]"
                                   />
                                 )}
-                                <span>{requirement.label}</span>
+                                <span>{t(requirement.labelKey)}</span>
                                 <span className="sr-only">
                                   {met
-                                    ? '(Requirement met)'
+                                    ? t('password.reqMetSr')
                                     : passwordStarted
-                                      ? '(Requirement not met)'
-                                      : '(Requirement not checked)'}
+                                      ? t('password.reqNotMetSr')
+                                      : t('password.reqUncheckedSr')}
                                 </span>
                               </li>
                             )

@@ -19,10 +19,12 @@ import { listApiKeysOptions } from '@/api/client/@tanstack/react-query.gen'
 import { invalidateApiKeyQueries } from '@/lib/api-key-queries'
 import { ApiKeyTable } from '@/components/api-keys'
 import { ConfirmDeleteDialog } from '@/components/ui/confirm-delete-dialog'
+import { useI18n } from '@/i18n'
 import { usePageTitle } from '@/hooks/usePageTitle'
 
 export default function ApiKeys() {
-  usePageTitle('API keys')
+  const { t } = useI18n()
+  usePageTitle(t('apiKeys.title'))
   const navigate = useNavigate()
   const [keyToDelete, setKeyToDelete] = useState<ApiKeyResponse | null>(null)
   const queryClient = useQueryClient()
@@ -42,12 +44,12 @@ export default function ApiKeys() {
     mutationFn: (id: number) =>
       deleteApiKey({ path: { id }, throwOnError: true }),
     meta: {
-      errorTitle: 'Failed to delete API key',
+      errorTitle: t('apiKeys.toast.deleteFailed'),
     },
     onSuccess: () => {
       invalidateApiKeyQueries(queryClient)
       setKeyToDelete(null)
-      toast.success('API key deleted successfully')
+      toast.success(t('apiKeys.toast.deleted'))
     },
   })
 
@@ -56,11 +58,11 @@ export default function ApiKeys() {
     mutationFn: (id: number) =>
       activateApiKey({ path: { id }, throwOnError: true }),
     meta: {
-      errorTitle: 'Failed to activate API key',
+      errorTitle: t('apiKeys.toast.activateFailed'),
     },
     onSuccess: () => {
       invalidateApiKeyQueries(queryClient)
-      toast.success('API key activated')
+      toast.success(t('apiKeys.toast.activated'))
     },
   })
 
@@ -69,11 +71,11 @@ export default function ApiKeys() {
     mutationFn: (id: number) =>
       deactivateApiKey({ path: { id }, throwOnError: true }),
     meta: {
-      errorTitle: 'Failed to deactivate API key',
+      errorTitle: t('apiKeys.toast.deactivateFailed'),
     },
     onSuccess: () => {
       invalidateApiKeyQueries(queryClient)
-      toast.success('API key deactivated')
+      toast.success(t('apiKeys.toast.deactivated'))
     },
   })
 
@@ -97,12 +99,12 @@ export default function ApiKeys() {
   return (
     <div className="w-full min-w-0 space-y-6">
       <PageHeader
-        title="API keys"
-        description="Manage your API keys for programmatic access"
+        title={t('apiKeys.title')}
+        description={t('apiKeys.description')}
         actions={
           <CreateActionButton
             onClick={handleCreateClick}
-            label="Create API key"
+            label={t('apiKeys.create')}
           />
         }
       />
@@ -112,28 +114,36 @@ export default function ApiKeys() {
         <div className="grid gap-3 grid-cols-1 sm:grid-cols-3 sm:gap-4">
           <Card>
             <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-medium">Total keys</CardTitle>
+              <CardTitle className="text-sm font-medium">
+                {t('apiKeys.stat.total')}
+              </CardTitle>
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">{apiKeys.length}</div>
-              <p className="text-xs text-muted-foreground">API keys created</p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-medium">Active keys</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">
-                {apiKeys.filter((k: ApiKeyResponse) => k.is_active).length}
-              </div>
-              <p className="text-xs text-muted-foreground">Currently active</p>
+              <p className="text-xs text-muted-foreground">
+                {t('apiKeys.stat.totalSub')}
+              </p>
             </CardContent>
           </Card>
           <Card>
             <CardHeader className="pb-3">
               <CardTitle className="text-sm font-medium">
-                Expiring soon
+                {t('apiKeys.stat.active')}
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">
+                {apiKeys.filter((k: ApiKeyResponse) => k.is_active).length}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {t('apiKeys.stat.activeSub')}
+              </p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-sm font-medium">
+                {t('apiKeys.stat.expiring')}
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -150,7 +160,9 @@ export default function ApiKeys() {
                   }).length
                 }
               </div>
-              <p className="text-xs text-muted-foreground">Within 30 days</p>
+              <p className="text-xs text-muted-foreground">
+                {t('apiKeys.stat.expiringSub')}
+              </p>
             </CardContent>
           </Card>
         </div>

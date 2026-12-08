@@ -178,7 +178,7 @@ async function readProblemDetail(res: Response): Promise<string> {
 
 export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
   const { setBreadcrumbs } = useBreadcrumbs()
-  const { t } = useI18n()
+  const { t, formatDate } = useI18n()
   const [searchParams] = useSearchParams()
   const highlightedApprovalId = searchParams.get('approval')
 
@@ -601,7 +601,10 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                         </Badge>
                       </div>
                       <span className="text-xs text-muted-foreground">
-                        Expires: {new Date(item.expires_at).toLocaleString()}
+                        {t('ssh.expiresAt', {
+                          time:
+                            formatDate(item.expires_at, 'dateTime') || '—',
+                        })}
                       </span>
                     </div>
                     <div className="text-xs font-mono text-muted-foreground break-all">
@@ -851,7 +854,7 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
           <div className="space-y-4">
             <div className="grid grid-cols-3 gap-3">
               <div className="col-span-2 space-y-1.5">
-                <Label htmlFor="ssh-host">Host or IP</Label>
+                <Label htmlFor="ssh-host">{t('ssh.field.host')}</Label>
                 <Input
                   id="ssh-host"
                   placeholder="10.0.1.10"
@@ -863,7 +866,7 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="ssh-port">Port</Label>
+                <Label htmlFor="ssh-port">{t('ssh.field.port')}</Label>
                 <Input
                   id="ssh-port"
                   type="number"
@@ -897,7 +900,7 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
             {probedKey && (
               <div className="rounded-md border bg-muted/40 p-3 space-y-2">
                 <div className="text-xs font-medium">
-                  Presented SSH Host Key Fingerprint
+                  {t('ssh.field.fingerprintTitle')}
                 </div>
                 <div className="font-mono text-xs break-all">
                   {probedKey.fingerprint}
@@ -914,7 +917,7 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                     htmlFor="ssh-host-key-confirm"
                     className="text-xs font-normal cursor-pointer"
                   >
-                    I have verified this fingerprint matches the target server
+                    {t('ssh.field.fingerprintConfirm')}
                   </Label>
                 </div>
               </div>
@@ -922,7 +925,7 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="ssh-name">Display name</Label>
+                <Label htmlFor="ssh-name">{t('ssh.field.displayName')}</Label>
                 <Input
                   id="ssh-name"
                   placeholder="edge-eu-01"
@@ -931,7 +934,7 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="ssh-username">SSH username</Label>
+                <Label htmlFor="ssh-username">{t('ssh.field.username')}</Label>
                 <Input
                   id="ssh-username"
                   placeholder="ops"
@@ -942,7 +945,9 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
             </div>
 
             <div className="space-y-1.5">
-              <Label id="ssh-auth-method-label">Authentication method</Label>
+              <Label id="ssh-auth-method-label">
+                {t('ssh.field.authMethod')}
+              </Label>
               <div
                 role="radiogroup"
                 aria-labelledby="ssh-auth-method-label"
@@ -956,7 +961,7 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                   variant={authType === 'private_key' ? 'default' : 'outline'}
                   onClick={() => setAuthType('private_key')}
                 >
-                  Private key
+                  {t('ssh.field.privateKey')}
                 </Button>
                 <Button
                   type="button"
@@ -966,7 +971,7 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                   variant={authType === 'password' ? 'default' : 'outline'}
                   onClick={() => setAuthType('password')}
                 >
-                  Password
+                  {t('ssh.field.password')}
                 </Button>
               </div>
             </div>
@@ -974,8 +979,8 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
             <div className="space-y-1.5">
               <Label htmlFor="ssh-credential">
                 {authType === 'private_key'
-                  ? 'PEM / OpenSSH Private Key'
-                  : 'SSH Password'}
+                  ? t('ssh.field.privateKeyLabel')
+                  : t('ssh.field.passwordLabel')}
               </Label>
               {authType === 'private_key' ? (
                 <Textarea
@@ -1105,13 +1110,18 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
         <DialogContent className="max-w-2xl">
           <DialogHeader>
             <DialogTitle>
-              {selectedServer?.name} — Remote Containers
+              {t('ssh.containersTitle', { name: selectedServer?.name ?? '' })}
             </DialogTitle>
             <DialogDescription>
-              Read-only snapshot from{' '}
               {selectedServer?.last_inspected_at
-                ? new Date(selectedServer.last_inspected_at).toLocaleString()
-                : 'latest inspection'}
+                ? t('ssh.containersSnapshotFrom', {
+                    time:
+                      formatDate(
+                        selectedServer.last_inspected_at,
+                        'dateTime'
+                      ) || '—',
+                  })
+                : t('ssh.containersSnapshotLatest')}
             </DialogDescription>
           </DialogHeader>
           <div className="max-h-96 overflow-auto space-y-2">
@@ -1139,7 +1149,7 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
               ))
             ) : (
               <p className="text-sm text-muted-foreground">
-                No containers reported on this host.
+                {t('ssh.containersEmpty')}
               </p>
             )}
           </div>

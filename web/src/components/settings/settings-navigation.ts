@@ -26,6 +26,7 @@ import {
 import type { ComponentType, ReactNode } from 'react'
 import { createElement, Fragment } from 'react'
 import type { ConsoleSettingsNavItem } from '@temps-sdk/console-kit'
+import type { TranslationKey } from '@/i18n'
 import { SETTINGS_AREA_GROUPS, areaOwnsPath } from '@/lib/server-navigation'
 import { AUDIT_LOGS_URL } from '@/components/dashboard/primary-navigation'
 
@@ -51,6 +52,8 @@ export interface SettingsNavigationItem {
   icon: SettingsNavigationIcon
   /** One line on what is set here, shown on the Settings overview. */
   description?: string
+  /** Optional typed translation key for the overview description (keeps English `description` intact for search & tests). */
+  descriptionKey?: TranslationKey
   featureKey?: string
   /** Extra Cmd+K search terms. */
   keywords?: string[]
@@ -84,6 +87,12 @@ export interface SettingsNavigationGroup {
  * `/settings/...` URLs but are not listed: servers are a branch of the
  * tree, and channels are a tab of Alerts.
  */
+const AREA_DESCRIPTION_KEYS: Record<string, TranslationKey> = {
+  git: 'settings.desc.git',
+  proxy: 'settings.desc.proxy',
+  connect: 'settings.desc.aiConnect',
+}
+
 export const settingsNavigationGroups: SettingsNavigationGroup[] = [
   ...SETTINGS_AREA_GROUPS.map((group) => ({
     label: group.label,
@@ -93,6 +102,7 @@ export const settingsNavigationGroups: SettingsNavigationGroup[] = [
       url: area.url,
       icon: area.icon,
       description: area.description,
+      descriptionKey: AREA_DESCRIPTION_KEYS[area.id],
       featureKey: area.featureKey,
       keywords: area.keywords,
       ownsPath: (pathname) => areaOwnsPath(area, pathname),
@@ -106,12 +116,14 @@ export const settingsNavigationGroups: SettingsNavigationGroup[] = [
         url: '/settings/users',
         icon: Users,
         description: 'Who can sign in, and with which role.',
+        descriptionKey: 'settings.desc.users',
       },
       {
         title: 'Teams',
         url: '/settings/teams',
         icon: UsersRound,
         description: 'Group users and scope them to projects.',
+        descriptionKey: 'settings.desc.teams',
         featureKey: 'teams',
       },
       {
@@ -119,6 +131,7 @@ export const settingsNavigationGroups: SettingsNavigationGroup[] = [
         url: '/settings/auth',
         icon: KeyRound,
         description: 'Passwords, single sign-on and identity providers.',
+        descriptionKey: 'settings.desc.auth',
         keywords: ['authentication', 'oidc', 'sso', 'login', 'identity'],
       },
       {
@@ -126,6 +139,7 @@ export const settingsNavigationGroups: SettingsNavigationGroup[] = [
         url: '/settings/keys',
         icon: Key,
         description: 'Keys for the CLI, CI and scripts.',
+        descriptionKey: 'settings.desc.apiKeys',
         keywords: ['tokens', 'cli', 'automation'],
       },
       {
@@ -133,6 +147,7 @@ export const settingsNavigationGroups: SettingsNavigationGroup[] = [
         url: AUDIT_LOGS_URL,
         icon: ScrollText,
         description: 'Who changed what, and when.',
+        descriptionKey: 'settings.desc.auditLog',
         keywords: ['audit logs', 'security', 'activity', 'history'],
       },
     ],
@@ -145,12 +160,14 @@ export const settingsNavigationGroups: SettingsNavigationGroup[] = [
         url: '/settings/security',
         icon: Shield,
         description: 'Who can reach the console, and what Shield blocks.',
+        descriptionKey: 'settings.desc.security',
       },
       {
         title: 'Shield proposals',
         url: '/settings/shield-proposals',
         icon: ShieldCheck,
         description: 'Approve what Shield learned from attacks.',
+        descriptionKey: 'settings.desc.shieldProposals',
         keywords: ['learning', 'attackers', 'approve', 'block', 'review'],
       },
       {
@@ -158,12 +175,14 @@ export const settingsNavigationGroups: SettingsNavigationGroup[] = [
         url: '/settings/rate-limiting',
         icon: Gauge,
         description: 'Request limits per IP, and IP access control.',
+        descriptionKey: 'settings.desc.rateLimiting',
       },
       {
         title: 'On-demand TLS',
         url: '/settings/on-demand-tls',
         icon: LockKeyhole,
         description: 'Issue a certificate when a hostname is first requested.',
+        descriptionKey: 'settings.desc.onDemandTls',
         keywords: ['certificates', 'https', 'ssl', "let's encrypt", 'acme'],
       },
     ],
@@ -176,6 +195,7 @@ export const settingsNavigationGroups: SettingsNavigationGroup[] = [
         url: '/settings',
         icon: Settings2,
         description: 'The address of this server and its preview domain.',
+        descriptionKey: 'settings.desc.instance',
         keywords: ['platform', 'general', 'external url', 'preview domain'],
       },
       {
@@ -183,6 +203,7 @@ export const settingsNavigationGroups: SettingsNavigationGroup[] = [
         url: '/settings/version',
         icon: ArrowUpCircle,
         description: 'The running version and available updates.',
+        descriptionKey: 'settings.desc.version',
         keywords: ['update', 'upgrade', 'release'],
       },
       {
@@ -190,18 +211,21 @@ export const settingsNavigationGroups: SettingsNavigationGroup[] = [
         url: '/settings/load-balancer',
         icon: Server,
         description: 'Custom routes served by the proxy.',
+        descriptionKey: 'settings.desc.loadBalancer',
       },
       {
         title: 'Docker registry',
         url: '/settings/docker-registry',
         icon: Boxes,
         description: 'The registry built images are pushed to.',
+        descriptionKey: 'settings.desc.dockerRegistry',
       },
       {
         title: 'DNS',
         url: '/settings/dns',
         icon: Globe,
         description: 'Name resolution for services, and its queries.',
+        descriptionKey: 'settings.desc.dns',
         keywords: [
           'cluster dns',
           'resolver',
@@ -216,12 +240,14 @@ export const settingsNavigationGroups: SettingsNavigationGroup[] = [
         url: '/settings/traefik-discovery',
         icon: Waypoints,
         description: 'Route containers that carry Traefik labels.',
+        descriptionKey: 'settings.desc.traefikDiscovery',
       },
       {
         title: 'Limits',
         url: '/settings/build-limits',
         icon: Gauge,
         description: 'Build resources, request timeouts and health checks.',
+        descriptionKey: 'settings.desc.limits',
         keywords: [
           'build limits',
           'request timeouts',
@@ -255,6 +281,7 @@ export const settingsNavigationGroups: SettingsNavigationGroup[] = [
         url: '/settings/metrics-monitoring',
         icon: BarChart3,
         description: 'How metrics are sampled and retained in embedded Turso.',
+        descriptionKey: 'settings.desc.metricsCollection',
         keywords: ['metrics monitoring', 'retention', 'sampling'],
       },
       {
@@ -262,6 +289,7 @@ export const settingsNavigationGroups: SettingsNavigationGroup[] = [
         url: '/settings/disk-monitoring',
         icon: HardDrive,
         description: 'Warn before a disk fills up.',
+        descriptionKey: 'settings.desc.diskMonitoring',
       },
     ],
   },

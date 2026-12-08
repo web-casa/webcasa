@@ -8,6 +8,7 @@ import { listDomainsOptions } from '@/api/client/@tanstack/react-query.gen'
 import type { DomainSort } from '@/components/domains/domain-sort'
 import { DomainsManagement } from '@/components/domains/DomainsManagement'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
+import { useI18n } from '@/i18n'
 import { useKeyboardShortcut } from '@/hooks/useKeyboardShortcut'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useDebounce } from '@/hooks/useDebounce'
@@ -17,6 +18,7 @@ import { useComposedSearchParams } from '@temps-sdk/ds'
 const PAGE_SIZE = 20
 
 export function Domains() {
+  const { t } = useI18n()
   const { setBreadcrumbs } = useBreadcrumbs()
   const [params, updateParams] = useComposedSearchParams()
   const searchQuery = params.get('search') ?? ''
@@ -57,13 +59,13 @@ export function Domains() {
     })
 
   useEffect(() => {
-    setBreadcrumbs([{ label: 'Domains' }])
+    setBreadcrumbs([{ label: 'Domains', kind: 'static' }])
   }, [setBreadcrumbs])
 
   // Keyboard shortcut: N to add new domain
   useKeyboardShortcut({ key: 'n', path: '/domains/add' })
 
-  usePageTitle('Domains')
+  usePageTitle(t('domains.title'))
 
   const total = data?.total ?? 0
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))

@@ -5,14 +5,13 @@ import { AlertTriangle, ShieldAlert } from 'lucide-react'
 import { useEffect } from 'react'
 import { Alert, AlertDescription, AlertTitle } from './alert'
 import { Button } from './button'
+import { useI18n } from '@/i18n'
 import {
   isForbiddenRead,
   readFailureExplanation,
   readFailureServerDetail,
 } from '@/lib/read-failure'
 import { markReadFailureHandled } from '@/lib/route-query-failures'
-
-const CACHED_NOTE = 'Showing last-known data. It is stale and may have changed.'
 
 /**
  * Inline read recovery. Retry only replays a query, never a mutation.
@@ -44,15 +43,18 @@ export function ReadFailure({
    */
   routeLevel?: boolean
 }) {
+  const { t, tLabel } = useI18n()
   useEffect(() => {
     if (!routeLevel) markReadFailureHandled(error)
   }, [error, routeLevel])
   const forbidden = isForbiddenRead(error)
   const serverDetail = readFailureServerDetail(error)
   const Icon = forbidden ? ShieldAlert : AlertTriangle
+  const displayResource = tLabel(resource)
+  const cachedNote = t('ui.readFailure.cachedNote')
   const title = forbidden
-    ? `${resource}: access denied`
-    : `${resource} unavailable`
+    ? t('ui.readFailure.accessDenied', { resource: displayResource })
+    : t('ui.readFailure.unavailable', { resource: displayResource })
   const retryButton = onRetry && (
     <Button
       // Often rendered inside a form: a default submit button would
@@ -66,16 +68,17 @@ export function ReadFailure({
         if (!retrying) onRetry()
       }}
     >
-      {retrying ? 'Retrying…' : 'Retry'}
+      {retrying ? t('ui.readFailure.retrying') : t('common.retry')}
     </Button>
   )
+  const baseExplanation = readFailureExplanation(error, t)
   if (routeLevel) {
     // Shown above whatever page is open, so it takes one line: the page under
     // it is still the thing the user came for. The server's reason is the
     // most specific thing to show; the full explanation is on hover.
     const explanation = cached
-      ? `${readFailureExplanation(error)} ${CACHED_NOTE}`
-      : readFailureExplanation(error)
+      ? `${baseExplanation} ${cachedNote}`
+      : baseExplanation
     const full = serverDetail ? `${explanation} ${serverDetail}` : explanation
     return (
       <div
@@ -106,13 +109,16 @@ export function ReadFailure({
       {!embedded && <Icon className="size-4" />}
       <AlertTitle>{title}</AlertTitle>
       <AlertDescription className="space-y-2">
-        <p>{readFailureExplanation(error)}</p>
+        <p>{baseExplanation}</p>
         {serverDetail && (
           <p className="break-words">
-            <span className="font-medium">Server response:</span> {serverDetail}
+            <span className="font-medium">
+              {t('ui.readFailure.serverResponse')}
+            </span>{' '}
+            {serverDetail}
           </p>
         )}
-        {cached && <p>{CACHED_NOTE}</p>}
+        {cached && <p>{cachedNote}</p>}
         {retryButton}
       </AlertDescription>
     </Alert>

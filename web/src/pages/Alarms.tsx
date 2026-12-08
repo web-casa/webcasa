@@ -31,7 +31,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { PageHeader } from '@/components/layout/PageContainer'
-import { useI18n } from '@/i18n'
+import { useI18n, type TranslationKey } from '@/i18n'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ReadFailure } from '@/components/ui/read-failure'
@@ -155,36 +155,44 @@ function humanizeType(alarmType: string): string {
     .join(' ')
 }
 
-function severityBadge(severity: string) {
+function severityBadge(
+  severity: string,
+  t: (key: TranslationKey) => string
+) {
   switch (severity) {
     case 'critical':
-      return <Badge variant="destructive">Critical</Badge>
+      return <Badge variant="destructive">{t('alarms.severity.critical')}</Badge>
     case 'warning':
       return (
         <Badge className="border-transparent bg-amber-500/15 text-amber-800 hover:bg-amber-500/25 dark:text-amber-400">
-          Warning
+          {t('alarms.severity.warning')}
         </Badge>
       )
     default:
-      return <Badge variant="outline">Info</Badge>
+      return <Badge variant="outline">{t('alarms.severity.info')}</Badge>
   }
 }
 
-function statusBadge(status: string) {
+function statusBadge(
+  status: string,
+  t: (key: TranslationKey) => string
+) {
   switch (status) {
     case 'firing':
       return (
         <Badge className="border-transparent bg-destructive/10 text-destructive hover:bg-destructive/20">
           <span className="mr-1 inline-block size-1.5 rounded-full bg-destructive" />
-          Firing
+          {t('alarms.status.firing')}
         </Badge>
       )
     case 'acknowledged':
-      return <Badge variant="secondary">Acknowledged</Badge>
+      return (
+        <Badge variant="secondary">{t('alarms.status.acknowledged')}</Badge>
+      )
     default:
       return (
         <Badge variant="outline" className="text-muted-foreground">
-          Resolved
+          {t('alarms.status.resolved')}
         </Badge>
       )
   }
@@ -688,14 +696,23 @@ export function Alarms({ embedded = false }: { embedded?: boolean } = {}) {
                 onValueChange={selectStatus}
                 disabled={bulk.isPending}
               >
-                <SelectTrigger className="w-full sm:w-[180px]">
-                  <SelectValue placeholder="Status" />
+                <SelectTrigger
+                  className="w-full sm:w-[180px]"
+                  aria-label={t('alarms.filterStatus')}
+                >
+                  <SelectValue placeholder={t('alarms.filterStatus')} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={ALL}>All statuses</SelectItem>
-                  <SelectItem value="firing">Firing</SelectItem>
-                  <SelectItem value="acknowledged">Acknowledged</SelectItem>
-                  <SelectItem value="resolved">Resolved</SelectItem>
+                  <SelectItem value={ALL}>{t('alarms.allStatuses')}</SelectItem>
+                  <SelectItem value="firing">
+                    {t('alarms.status.firing')}
+                  </SelectItem>
+                  <SelectItem value="acknowledged">
+                    {t('alarms.status.acknowledged')}
+                  </SelectItem>
+                  <SelectItem value="resolved">
+                    {t('alarms.status.resolved')}
+                  </SelectItem>
                 </SelectContent>
               </Select>
 
@@ -704,14 +721,25 @@ export function Alarms({ embedded = false }: { embedded?: boolean } = {}) {
                 onValueChange={selectSeverity}
                 disabled={bulk.isPending}
               >
-                <SelectTrigger className="w-full sm:w-[180px]">
-                  <SelectValue placeholder="Severity" />
+                <SelectTrigger
+                  className="w-full sm:w-[180px]"
+                  aria-label={t('alarms.filterSeverity')}
+                >
+                  <SelectValue placeholder={t('alarms.filterSeverity')} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={ALL}>All severities</SelectItem>
-                  <SelectItem value="critical">Critical</SelectItem>
-                  <SelectItem value="warning">Warning</SelectItem>
-                  <SelectItem value="info">Info</SelectItem>
+                  <SelectItem value={ALL}>
+                    {t('alarms.allSeverities')}
+                  </SelectItem>
+                  <SelectItem value="critical">
+                    {t('alarms.severity.critical')}
+                  </SelectItem>
+                  <SelectItem value="warning">
+                    {t('alarms.severity.warning')}
+                  </SelectItem>
+                  <SelectItem value="info">
+                    {t('alarms.severity.info')}
+                  </SelectItem>
                 </SelectContent>
               </Select>
 
@@ -720,14 +748,17 @@ export function Alarms({ embedded = false }: { embedded?: boolean } = {}) {
                 onValueChange={selectAlarmType}
                 disabled={typeOptions.length === 0 || bulk.isPending}
               >
-                <SelectTrigger className="w-full sm:w-[200px]">
-                  <SelectValue placeholder="Type" />
+                <SelectTrigger
+                  className="w-full sm:w-[200px]"
+                  aria-label={t('alarms.filterType')}
+                >
+                  <SelectValue placeholder={t('alarms.filterType')} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={ALL}>All types</SelectItem>
-                  {typeOptions.map((t) => (
-                    <SelectItem key={t} value={t}>
-                      {humanizeType(t)}
+                  <SelectItem value={ALL}>{t('alarms.allTypes')}</SelectItem>
+                  {typeOptions.map((itemType) => (
+                    <SelectItem key={itemType} value={itemType}>
+                      {humanizeType(itemType)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -742,7 +773,7 @@ export function Alarms({ embedded = false }: { embedded?: boolean } = {}) {
                   className="ml-auto"
                 >
                   <X className="mr-1 h-4 w-4" />
-                  Clear
+                  {t('alarms.clearFilters')}
                 </Button>
               )}
             </div>
@@ -930,7 +961,7 @@ export function Alarms({ embedded = false }: { embedded?: boolean } = {}) {
                         }
                       />
                     </TableCell>
-                    <TableCell>{severityBadge(alarm.severity)}</TableCell>
+                    <TableCell>{severityBadge(alarm.severity, t)}</TableCell>
                     <TableCell>
                       <div className="font-medium">{alarm.title}</div>
                       {alarm.message && (
@@ -950,7 +981,7 @@ export function Alarms({ embedded = false }: { embedded?: boolean } = {}) {
                     </TableCell>
                     <TableCell>
                       <div className="flex flex-col gap-1">
-                        {statusBadge(alarm.status)}
+                        {statusBadge(alarm.status, t)}
                         {isSilenced(alarm) && (
                           <span
                             className="flex items-center gap-1 text-[11px] text-muted-foreground"

@@ -9,7 +9,7 @@ import { expect, test } from 'bun:test'
  * `<code>`, `<span>` or `<strong>` there is the copy button forgotten.
  */
 const PLAIN_NAME_PROMPT =
-  /(?:^|>)\s*Type(?:\{' '\}|\s)+<(?!ConfirmNameBadge\b)(?:code|span|strong|kbd|b|em)\b[^>]*>/gm
+  /(?:^|>)\s*(?:Type|请输入|输入)(?:\{' '\}|\s)+<(?!ConfirmNameBadge\b)(?:code|span|strong|kbd|b|em)\b[^>]*>/gm
 
 export function plainNamePrompts(source: string): string[] {
   return Array.from(source.matchAll(PLAIN_NAME_PROMPT), (m) => m[0].trim())

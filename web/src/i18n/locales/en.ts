@@ -249,6 +249,332 @@ export const en = {
   'account.preferencesTitle': 'Console preferences',
   'account.preferencesDesc':
     'Display language and interface settings stored in this browser.',
+
+  // Shared UI primitives (ReadFailure, AdminOnlyNote, ConfirmDeleteDialog)
+  'ui.readFailure.cachedNote':
+    'Showing last-known data. It is stale and may have changed.',
+  'ui.readFailure.accessDenied': '{{resource}}: access denied',
+  'ui.readFailure.unavailable': '{{resource}} unavailable',
+  'ui.readFailure.retrying': 'Retrying…',
+  'ui.readFailure.serverResponse': 'Server response:',
+  'ui.readFailure.explainForbidden':
+    'You do not have permission to read this resource. Sign in with an authorized account or ask an administrator for access.',
+  'ui.readFailure.explainTransient':
+    'Temps or a proxy in front of it answered HTTP {{status}} ({{reason}}). This is usually temporary: wait a moment, then retry.',
+  'ui.readFailure.reasonRateLimit': 'too many requests',
+  'ui.readFailure.reasonTimeout': 'request timeout',
+  'ui.readFailure.explainClientError':
+    'The request was rejected with HTTP {{status}} by Temps or a proxy in front of it. Retrying the same request will not help.',
+  'ui.readFailure.explainNetwork':
+    'Could not contact Temps or the server could not complete the request. Retry to check its current state.',
+  'ui.adminOnly.withoutRole':
+    'Only administrators can {{action}}. Ask an administrator if you need this access.',
+  'ui.adminOnly.withRole':
+    'Only administrators can {{action}}. Your role is "{{role}}". Ask an administrator if you need this access.',
+  'ui.confirmDelete.title': '{{verb}} {{resourceType}} {{name}}?',
+  'ui.confirmDelete.bodyPrefix': '{{verb}} {{resourceType}}',
+  'ui.confirmDelete.bodySuffix': '.',
+  'ui.confirmDelete.unnamed': 'this item',
+  'ui.confirmDelete.irreversible': 'This cannot be undone.',
+  'ui.confirmDelete.typePrefix': 'Type',
+  'ui.confirmDelete.typeSuffix': 'to confirm',
+  'ui.confirmDelete.working': 'Working…',
+
+  // Password policy & MFA verification
+  'password.req.length': '8–128 characters',
+  'password.req.uppercase': 'One uppercase letter',
+  'password.req.lowercase': 'One lowercase letter',
+  'password.req.number': 'One number',
+  'password.req.special': 'One special character',
+  'password.err.min': 'Password must be at least 8 characters long',
+  'password.err.max': 'Password must not exceed 128 characters',
+  'password.err.uppercase':
+    'Password must contain at least one uppercase letter',
+  'password.err.lowercase':
+    'Password must contain at least one lowercase letter',
+  'password.err.number': 'Password must contain at least one digit',
+  'password.err.special':
+    'Password must contain at least one special character',
+  'password.err.mismatch': 'Passwords do not match',
+  'password.err.currentRequired': 'Current password is required',
+  'password.err.confirmRequired': 'Please confirm your new password',
+  'password.err.sameAsCurrent':
+    'New password must differ from the current one',
+  'password.reqMetSr': '(Requirement met)',
+  'password.reqNotMetSr': '(Requirement not met)',
+  'password.reqUncheckedSr': '(Requirement not checked)',
+  'password.meetEveryReq': 'Meet every requirement below.',
+
+  'auth.mfaTitle': 'Two-factor authentication',
+  'auth.mfaPageTitle': 'Verify MFA',
+  'auth.mfaDescription':
+    'Enter the 6-digit code from your authenticator app, or one of your recovery codes',
+  'auth.mfaCodeLabel': 'Verification code',
+  'auth.mfaCodeError': 'Enter a 6-digit code or a recovery code',
+  'auth.mfaSixDigitError': 'Enter the 6-digit code',
+  'auth.mfaVerify': 'Verify',
+  'auth.mfaVerifying': 'Verifying…',
+  'auth.mfaFailed': 'MFA verification failed',
+  'auth.mfaSuccess': 'MFA verified successfully',
+  'auth.mfaNoCode': "Didn't receive a code?",
+  'auth.mfaGoBack': 'Go back to login',
+
+  // Entity tree navigation
+  'tree.hide': 'Hide',
+  'tree.show': 'Show',
+  'tree.hideNamed': 'Hide {{name}}',
+  'tree.showNamed': 'Show {{name}}',
+  'tree.addToProject': 'Add to {{name}}',
+  'tree.addToThisProject': 'Add to this project',
+  'tree.service': 'Service',
+  'tree.database': 'Database',
+  'tree.allProjects': 'All projects',
+  'tree.allProjectsCount': 'All projects ({{count}})',
+  'tree.allDatabases': 'All databases',
+  'tree.moreCount': '{{count}} more',
+  'tree.databasesLoadFailed': 'Databases could not be loaded',
+  'tree.loadFailed': 'Could not be loaded',
+  'tree.loadingNamed': 'Loading {{name}}',
+  'tree.yourServer': 'Your server',
+
+  // Settings overview descriptions
+  'settings.desc.users': 'Who can sign in, and with which role.',
+  'settings.desc.teams': 'Group users and scope them to projects.',
+  'settings.desc.auth': 'Passwords, single sign-on and identity providers.',
+  'settings.desc.apiKeys': 'Keys for the CLI, CI and scripts.',
+  'settings.desc.auditLog': 'Who changed what, and when.',
+  'settings.desc.security':
+    'Who can reach the console, and what Shield blocks.',
+  'settings.desc.shieldProposals': 'Approve what Shield learned from attacks.',
+  'settings.desc.rateLimiting':
+    'Request limits per IP, and IP access control.',
+  'settings.desc.onDemandTls':
+    'Issue a certificate when a hostname is first requested.',
+  'settings.desc.instance':
+    'The address of this server and its preview domain.',
+  'settings.desc.version': 'The running version and available updates.',
+  'settings.desc.loadBalancer': 'Custom routes served by the proxy.',
+  'settings.desc.dockerRegistry': 'The registry built images are pushed to.',
+  'settings.desc.dns': 'Name resolution for services, and its queries.',
+  'settings.desc.traefikDiscovery':
+    'Route containers that carry Traefik labels.',
+  'settings.desc.limits': 'Build resources, request timeouts and health checks.',
+  'settings.desc.metricsCollection':
+    'How metrics are sampled and retained in embedded Turso.',
+  'settings.desc.diskMonitoring': 'Warn before a disk fills up.',
+  'settings.desc.git': 'The source providers services deploy from.',
+  'settings.desc.proxy':
+    'Traffic through the reverse proxy, request by request.',
+  'settings.desc.aiConnect':
+    'Let your own coding agent operate this server via MCP.',
+
+  // Setup & Alarms & SSH deeper UI
+  'setup.allSetTitle': "You're all set",
+  'setup.allSetDesc':
+    'Every setup step is complete. Your platform is production-ready.',
+  'setup.goToProjects': 'Go to projects',
+  'setup.allSteps': 'All setup steps',
+  'alarms.filterStatus': 'Status',
+  'alarms.filterSeverity': 'Severity',
+  'alarms.filterType': 'Type',
+  'alarms.allStatuses': 'All statuses',
+  'alarms.allSeverities': 'All severities',
+  'alarms.allTypes': 'All types',
+  'alarms.status.firing': 'Firing',
+  'alarms.status.acknowledged': 'Acknowledged',
+  'alarms.status.resolved': 'Resolved',
+  'alarms.severity.critical': 'Critical',
+  'alarms.severity.warning': 'Warning',
+  'alarms.severity.info': 'Info',
+  'alarms.clearFilters': 'Clear',
+  'ssh.field.host': 'Host or IP',
+  'ssh.field.port': 'Port',
+  'ssh.field.displayName': 'Display name',
+  'ssh.field.username': 'SSH username',
+  'ssh.field.authMethod': 'Authentication method',
+  'ssh.field.privateKey': 'Private key',
+  'ssh.field.password': 'Password',
+  'ssh.field.privateKeyLabel': 'PEM / OpenSSH Private Key',
+  'ssh.field.passwordLabel': 'SSH Password',
+  'ssh.field.fingerprintTitle': 'Presented SSH Host Key Fingerprint',
+  'ssh.field.fingerprintConfirm':
+    'I have verified this fingerprint matches the target server',
+  'ssh.containersTitle': '{{name}} — Remote Containers',
+  'ssh.containersSnapshotFrom': 'Read-only snapshot from {{time}}',
+  'ssh.containersSnapshotLatest': 'Latest inspection',
+  'ssh.containersEmpty': 'No containers reported on this host.',
+  'ssh.expiresAt': 'Expires: {{time}}',
+
+  // Domains, Certificates, DNS Providers (Stage 3)
+  'domains.description':
+    'Every domain this install serves, and how each gets HTTPS: its own certificate or a tunnel',
+  'domains.pointingDns': 'Pointing DNS at this server',
+  'domains.searchPlaceholder': 'Search domains...',
+  'domains.searchAria': 'Search domains',
+  'domains.col.domain': 'Domain',
+  'domains.col.status': 'Status',
+  'domains.col.https': 'HTTPS',
+  'domains.col.expires': 'Certificate expires',
+  'domains.tunnelFail.one':
+    '{{count}} domain could not be published through a tunnel',
+  'domains.tunnelFail.other':
+    '{{count}} domains could not be published through a tunnel',
+  'domains.tunnelFailHint': 'Open one to see why.',
+  'domains.tlsPendingTitle': 'TLS Certificates Pending',
+  'domains.tlsPending.one':
+    '{{count}} domain requires TLS certificate provisioning or DNS verification.',
+  'domains.tlsPending.other':
+    '{{count}} domains require TLS certificate provisioning or DNS verification.',
+  'domains.deleteConsequences':
+    'All TLS certificates issued for this domain are removed with it.',
+  'domains.loadFailedTitle': 'Could not load domains',
+  'domains.loadFailedDesc': 'Try loading the domain list again.',
+  'domains.toast.deleted': 'Domain deleted successfully',
+  'domains.toast.deleteFailed': 'Failed to delete domain',
+  'domains.toast.renewing': 'Renewing {{domain}}…',
+  'domains.toast.renewed': '{{domain}} renewed successfully',
+  'domains.toast.renewFailed': 'Failed to renew domain certificate',
+
+  'certs.title': 'Certificates',
+  'certs.description':
+    "On-demand TLS certificate issuance attempts. Each hostname routed through the proxy that needs HTTPS is certified on first request via Let's Encrypt HTTP-01; every attempt — successful or not — is recorded here.",
+  'certs.col.hostname': 'Hostname',
+  'certs.col.status': 'Status',
+  'certs.col.outcome': 'Outcome',
+  'certs.col.lastAttempt': 'Last attempt',
+
+  'dns.title': 'DNS providers',
+  'dns.description':
+    'Manage your DNS providers for automatic DNS record configuration',
+  'dns.toast.deleted': 'DNS provider deleted successfully',
+  'dns.toast.deleteFailed': 'Failed to delete DNS provider',
+  'dns.toast.testOk': 'Connection test successful',
+  'dns.toast.testFailed': 'Connection test failed',
+
+  // Databases (Storage) & Backups (S3 Sources)
+  'storage.title': 'Databases',
+  'storage.tab.databases': 'Databases',
+  'storage.tab.platform': 'Platform services',
+  'storage.platformDesc':
+    'Shared by every deployed service, with each service’s data isolated by namespace. Enable one to make it available everywhere.',
+  'storage.loadFailed': 'Failed to load services',
+  'storage.tryAgain': 'Try again',
+  'storage.refreshFailedTitle': "Couldn't refresh services",
+  'storage.refreshFailedBody': 'Showing the last loaded services.',
+  'storage.retryServices': 'Retry services',
+
+  'backups.description':
+    'Configure where backups and WAL archives are stored',
+  'backups.addS3Source': 'Add S3 source',
+  'backups.editS3Source': 'Edit S3 source',
+  'backups.makeDefaultTitle': 'Make this the default S3 source?',
+  'backups.setAsDefault': 'Set as default',
+  'backups.updating': 'Updating…',
+  'backups.emptyTitle': 'No S3 sources configured',
+  'backups.toast.defaultUpdated': 'Default S3 source updated',
+  'backups.toast.defaultFailed': 'Failed to set default S3 source',
+  'backups.toast.testOk': 'Connection successful',
+  'backups.toast.testFailed': 'Connection failed',
+  'backups.toast.testErrorTitle': 'Failed to test S3 connection',
+  'backups.toast.deleted': 'S3 source deleted successfully',
+  'backups.toast.deleteFailed': 'Failed to delete S3 source',
+  'backups.toast.started': 'Backup started successfully',
+  'backups.toast.starting': 'Starting backup…',
+  'backups.toast.startFailed': 'Failed to start backup',
+  'backups.toast.updated': 'S3 source updated successfully',
+  'backups.toast.updateFailed': 'Failed to update S3 source',
+
+  // Server & Worker Nodes
+  'server.title': 'Server',
+  'server.refreshDockerDiskAria': 'Refresh Docker disk usage',
+  'nodes.title': 'Worker nodes',
+  'nodes.descriptionShort':
+    'Distribute container deployments across multiple servers.',
+  'nodes.description':
+    'Distribute container deployments across multiple servers. Worker nodes run the Temps agent and receive containers from the control plane.',
+
+  // Users, Teams, API Keys, Audit Logs (Stage 4)
+  'users.title': 'Users',
+  'users.description': 'Manage user access and roles',
+  'users.addUser': 'Add user',
+  'users.manageRoleTitle': 'Manage user role',
+  'users.toast.deleted': 'User deleted successfully',
+  'users.toast.deleteFailed': 'Failed to delete user',
+  'users.toast.roleUpdated': 'Role updated successfully',
+  'users.toast.roleAssignFailed': 'Failed to assign role',
+  'users.toast.roleRemoveFailed': 'Failed to remove role',
+  'users.err.nameMin': 'Name must be at least 3 characters',
+  'users.err.invalidEmail': 'Enter a valid email address',
+
+  'teams.title': 'Teams',
+  'teams.description':
+    'Group users, then grant each team access to the services it should reach. Services with no grants stay open to everyone.',
+  'teams.createTeam': 'Create team',
+  'teams.creating': 'Creating…',
+  'teams.createDesc':
+    'Teams group users. Once created, grant the team access to the services its members should reach.',
+  'teams.field.name': 'Name',
+  'teams.field.slug': 'Slug',
+  'teams.field.slugHelp':
+    'Lowercase letters, numbers and hyphens. Auto-derived from the name until edited.',
+  'teams.field.description': 'Description (optional)',
+  'teams.emptyTitle': 'No teams yet',
+  'teams.emptyDesc':
+    "Create a team, add members, then grant it access to a service from that service's Access tab.",
+  'teams.toast.created': 'Team "{{name}}" created',
+  'teams.toast.createFailed': 'Failed to create team',
+  'teams.toast.deleted': 'Team "{{name}}" deleted',
+  'teams.toast.deleteFailed': 'Failed to delete team',
+
+  'apiKeys.title': 'API keys',
+  'apiKeys.description': 'Manage your API keys for programmatic access',
+  'apiKeys.create': 'Create API key',
+  'apiKeys.stat.total': 'Total keys',
+  'apiKeys.stat.totalSub': 'API keys created',
+  'apiKeys.stat.active': 'Active keys',
+  'apiKeys.stat.activeSub': 'Currently active',
+  'apiKeys.stat.expiring': 'Expiring soon',
+  'apiKeys.stat.expiringSub': 'Within 30 days',
+  'apiKeys.toast.deleted': 'API key deleted successfully',
+  'apiKeys.toast.deleteFailed': 'Failed to delete API key',
+  'apiKeys.toast.activated': 'API key activated',
+  'apiKeys.toast.activateFailed': 'Failed to activate API key',
+  'apiKeys.toast.deactivated': 'API key deactivated',
+  'apiKeys.toast.deactivateFailed': 'Failed to deactivate API key',
+
+  'audit.title': 'Audit logs',
+  'audit.description':
+    'Activity across the platform — authentication, service changes, settings, and more.',
+  'audit.filtersAria': 'Audit log filters',
+  'audit.col.expand': 'Expand',
+  'audit.col.type': 'Type',
+  'audit.col.operation': 'Operation',
+  'audit.col.actor': 'Actor',
+  'audit.col.origin': 'Origin',
+  'audit.col.when': 'When',
+  'audit.col.details': 'Details',
+  'audit.filter.opType': 'Operation type',
+  'audit.filter.opTitle': 'Filter by operation type',
+  'audit.filter.opPlaceholder': 'Filter by type',
+  'audit.filter.opSearch': 'Search types...',
+  'audit.filter.opEmpty': 'No matching types.',
+  'audit.filter.user': 'User',
+  'audit.filter.userTitle': 'Filter by user',
+  'audit.filter.userPlaceholder': 'Filter by user',
+  'audit.filter.userSearch': 'Search users...',
+  'audit.filter.userEmpty': 'No matching users.',
+  'audit.chooseTimeRange': 'Choose time range',
+  'audit.allTime': 'All time',
+  'audit.allUsers': 'All users',
+  'audit.emptyTitle': 'No audit logs in this selection',
+  'audit.emptyNoMore': 'There are no more records on this page.',
+  'audit.emptyWider': 'Choose a wider time range or reset the filters.',
+  'audit.prevPage': 'Previous page',
+  'audit.resetFilters': 'Reset filters',
+  'audit.previous': 'Previous',
+  'audit.next': 'Next',
+  'audit.pageSummary.one': 'Page {{page}} · {{count}} result on this page',
+  'audit.pageSummary.other': 'Page {{page}} · {{count}} results on this page',
 } as const
 
 export type TranslationKey = keyof typeof en

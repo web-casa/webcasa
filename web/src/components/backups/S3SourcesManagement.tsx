@@ -9,6 +9,7 @@ import {
   S3PathStyleField,
 } from '@/components/backups/S3EndpointHints'
 import { PageHeader } from '@/components/layout/PageContainer'
+import { useI18n } from '@/i18n'
 
 import {
   deleteS3SourceMutation,
@@ -259,11 +260,12 @@ export function S3SourcesManagement() {
   // sources are configured and invite the operator to add one.
   const readFailed = isError
 
+  const { t } = useI18n()
   const setDefaultMutation = useMutation({
     mutationFn: (id: number) => setDefaultS3Source(id),
-    meta: { errorTitle: 'Failed to set default S3 source' },
+    meta: { errorTitle: t('backups.toast.defaultFailed') },
     onSuccess: () => {
-      toast.success('Default S3 source updated')
+      toast.success(t('backups.toast.defaultUpdated'))
       setPendingDefault(null)
       refetch()
     },
@@ -272,12 +274,12 @@ export function S3SourcesManagement() {
 
   const testConnectionMutation = useMutation({
     mutationFn: (id: number) => testS3SourceConnection(id),
-    meta: { errorTitle: 'Failed to test S3 connection' },
+    meta: { errorTitle: t('backups.toast.testErrorTitle') },
     onSuccess: (result) => {
       if (result.ok) {
-        toast.success(result.message || 'Connection successful')
+        toast.success(result.message || t('backups.toast.testOk'))
       } else {
-        toast.error(result.message || 'Connection failed')
+        toast.error(result.message || t('backups.toast.testFailed'))
       }
     },
     onError: (e: Error) => toast.error(e.message),
@@ -286,11 +288,11 @@ export function S3SourcesManagement() {
   const deleteMutation = useMutation({
     ...deleteS3SourceMutation(),
     meta: {
-      errorTitle: 'Failed to delete S3 source',
+      errorTitle: t('backups.toast.deleteFailed'),
     },
     onSuccess: () => {
       refetch()
-      toast.success('S3 source deleted successfully')
+      toast.success(t('backups.toast.deleted'))
     },
     onSettled: () => {
       setSourceToDelete(null)
@@ -300,23 +302,23 @@ export function S3SourcesManagement() {
   const runBackupMutation = useMutation({
     ...runBackupForSourceMutation(),
     meta: {
-      errorTitle: 'Failed to start backup',
+      errorTitle: t('backups.toast.startFailed'),
     },
     onSuccess: () => {
-      toast.success('Backup started successfully')
+      toast.success(t('backups.toast.started'))
     },
   })
 
   const updateMutation = useMutation({
     ...updateS3SourceMutation(),
     meta: {
-      errorTitle: 'Failed to update S3 source',
+      errorTitle: t('backups.toast.updateFailed'),
     },
     onSuccess: () => {
       refetch()
       setSelectedSource(null)
       setIsEditDialogOpen(false)
-      toast.success('S3 source updated successfully')
+      toast.success(t('backups.toast.updated'))
     },
   })
 
@@ -336,7 +338,7 @@ export function S3SourcesManagement() {
         },
       }),
       {
-        loading: 'Starting backup...',
+        loading: t('backups.toast.starting'),
       }
     )
   }
@@ -371,8 +373,8 @@ export function S3SourcesManagement() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Backups"
-        description="Configure where backups and WAL archives are stored"
+        title={t('backups.title')}
+        description={t('backups.description')}
         actions={
           <>
             <RefreshButton
@@ -381,7 +383,7 @@ export function S3SourcesManagement() {
             {shouldShowS3SourceHeaderAction(isLoading, sources.length) ? (
               <CreateActionButton
                 to="/backups/s3-sources/new"
-                label="Add S3 source"
+                label={t('backups.addS3Source')}
                 className="w-full sm:w-auto"
               />
             ) : null}
@@ -392,13 +394,13 @@ export function S3SourcesManagement() {
       <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Edit S3 source</DialogTitle>
+            <DialogTitle>{t('backups.editS3Source')}</DialogTitle>
           </DialogHeader>
           <S3SourceForm
             source={selectedSource || {}}
             onSubmit={handleUpdateSource}
             isSubmitting={updateMutation.isPending}
-            submitLabel="Save"
+            submitLabel={t('common.save')}
           />
         </DialogContent>
       </Dialog>
@@ -409,7 +411,7 @@ export function S3SourcesManagement() {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Make this the default S3 source?</DialogTitle>
+            <DialogTitle>{t('backups.makeDefaultTitle')}</DialogTitle>
           </DialogHeader>
           {pendingDefault ? (
             <div className="space-y-3 text-sm">
@@ -433,7 +435,7 @@ export function S3SourcesManagement() {
               onClick={() => setPendingDefault(null)}
               disabled={setDefaultMutation.isPending}
             >
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               onClick={() =>
@@ -441,7 +443,9 @@ export function S3SourcesManagement() {
               }
               disabled={setDefaultMutation.isPending}
             >
-              {setDefaultMutation.isPending ? 'Updating...' : 'Set as default'}
+              {setDefaultMutation.isPending
+                ? t('backups.updating')
+                : t('backups.setAsDefault')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -482,13 +486,13 @@ export function S3SourcesManagement() {
       ) : sources.length === 0 ? (
         <EmptyState
           icon={Database}
-          title="No S3 sources configured"
+          title={t('backups.emptyTitle')}
           description="Add an S3 source to store your backups"
           action={
             <Button asChild>
               <Link to="/backups/s3-sources/new">
                 <Plus className="mr-2 h-4 w-4" />
-                Add S3 source
+                {t('backups.addS3Source')}
               </Link>
             </Button>
           }

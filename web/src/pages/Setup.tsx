@@ -195,13 +195,13 @@ export function Setup() {
               <PartyPopper className="h-7 w-7 text-emerald-500" />
             </div>
             <div>
-              <p className="text-lg font-semibold">You&apos;re all set</p>
+              <p className="text-lg font-semibold">{t('setup.allSetTitle')}</p>
               <p className="text-sm text-muted-foreground mt-1 max-w-sm">
-                Every setup step is complete. Your platform is production-ready.
+                {t('setup.allSetDesc')}
               </p>
             </div>
             <Button asChild className="mt-2">
-              <Link to="/projects">Go to projects</Link>
+              <Link to="/projects">{t('setup.goToProjects')}</Link>
             </Button>
           </CardContent>
         </Card>
@@ -240,7 +240,7 @@ export function Setup() {
             {/* All steps */}
             <section className="lg:col-span-2 space-y-3">
               <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">
-                All setup steps
+                {t('setup.allSteps')}
               </h2>
               <Card>
                 <CardContent className="p-2">
@@ -313,7 +313,9 @@ export function Setup() {
                             )}
                             {!item.done && item.laterReason && (
                               <p className="mt-0.5 text-xs text-muted-foreground">
-                                Left for later: {item.laterReason}
+                                {t('setup.leftForLater', {
+                                  reason: item.laterReason,
+                                })}
                               </p>
                             )}
                           </div>
@@ -340,7 +342,7 @@ export function Setup() {
             <aside className="space-y-3">
               <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide flex items-center gap-1.5">
                 <Sparkles className="h-3.5 w-3.5" />
-                Recommendations
+                {t('setup.recommendations')}
               </h2>
               {recommendations.length > 0 ? (
                 <div className="space-y-3">

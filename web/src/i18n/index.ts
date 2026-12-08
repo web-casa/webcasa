@@ -3,6 +3,14 @@
 
 export { I18nProvider, useI18n, type I18nContextValue } from './context'
 export {
+  formatLocalizedDate,
+  formatLocalizedNumber,
+  formatLocalizedRelativeTime,
+  selectPluralKey,
+  type DateFormatStyle,
+  type NumberFormatStyle,
+} from './format'
+export {
   LOCALE_STORAGE_KEY,
   en,
   formatMessage,

@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 
 import { PageHeader } from '@/components/layout/PageContainer'
+import { useI18n } from '@/i18n'
 import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
 import { CopyButton } from '@/components/ui/copy-button'
@@ -97,15 +98,16 @@ function boolLabel(value: boolean | null | undefined): string {
 }
 
 export function Certificates() {
+  const { t } = useI18n()
   const { setBreadcrumbs } = useBreadcrumbs()
   const [page, setPage] = useState(1)
   const [selected, setSelected] = useState<OnDemandCertRow | null>(null)
 
   useEffect(() => {
-    setBreadcrumbs([{ label: 'Certificates' }])
+    setBreadcrumbs([{ label: 'Certificates', kind: 'static' }])
   }, [setBreadcrumbs])
 
-  usePageTitle('Certificates')
+  usePageTitle(t('certs.title'))
 
   const { data, isLoading } = useQuery(
     listOnDemandCertsOptions({ page, page_size: PAGE_SIZE })
@@ -127,15 +129,8 @@ export function Certificates() {
   return (
     <div className="space-y-4 px-4 sm:px-0">
       <PageHeader
-        title="Certificates"
-        description={
-          <>
-            On-demand TLS certificate issuance attempts. Each hostname routed
-            through the proxy that needs HTTPS is certified on first request via
-            Let&apos;s Encrypt HTTP-01; every attempt — successful or not — is
-            recorded here.
-          </>
-        }
+        title={t('certs.title')}
+        description={t('certs.description')}
         actions={<RefreshButton queryKeys={[['listOnDemandCerts']]} />}
       />
 
@@ -145,13 +140,15 @@ export function Certificates() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Hostname</TableHead>
-                <TableHead className="w-[120px]">Status</TableHead>
+                <TableHead>{t('certs.col.hostname')}</TableHead>
+                <TableHead className="w-[120px]">
+                  {t('certs.col.status')}
+                </TableHead>
                 <TableHead className="hidden md:table-cell w-[120px]">
-                  Outcome
+                  {t('certs.col.outcome')}
                 </TableHead>
                 <TableHead className="hidden lg:table-cell text-right w-[200px]">
-                  Last attempt
+                  {t('certs.col.lastAttempt')}
                 </TableHead>
               </TableRow>
             </TableHeader>

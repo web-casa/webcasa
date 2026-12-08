@@ -16,6 +16,7 @@ import {
   type ResponsivePaginationProps,
 } from '../responsive-pagination'
 import { cn } from '../lib/cn'
+import { useDsMessages } from '../locale'
 import { RecordRow } from '../record-link'
 
 export interface DataTableColumn<T> {
@@ -61,11 +62,12 @@ export function DataTable<T>({
   pagination,
   className,
 }: DataTableProps<T>) {
+  const messages = useDsMessages()
   return (
     <div className={cn('space-y-6', className)}>
       {isLoading ? (
         <p role="status" className="sr-only">
-          Loading rows…
+          {messages.loadingRows}
         </p>
       ) : null}
       {/* A query container: columns use `hidden @xl:table-cell` and show by

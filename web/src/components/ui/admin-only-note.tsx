@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { ShieldAlert } from 'lucide-react'
+import { useI18n } from '@/i18n'
 
 /**
  * Explains why a write control next to it is disabled.
@@ -20,6 +21,9 @@ export function AdminOnlyNote({
   /** The signed-in user's role, named so the message is concrete. */
   role?: string | null
 }) {
+  const { t, tLabel } = useI18n()
+  const displayAction = tLabel(action)
+  const displayRole = role ? tLabel(role) : null
   return (
     <p
       role="note"
@@ -28,9 +32,12 @@ export function AdminOnlyNote({
     >
       <ShieldAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
       <span>
-        Only administrators can {action}.
-        {role ? ` Your role is "${role}".` : ''} Ask an administrator if you
-        need this access.
+        {displayRole
+          ? t('ui.adminOnly.withRole', {
+              action: displayAction,
+              role: displayRole,
+            })
+          : t('ui.adminOnly.withoutRole', { action: displayAction })}
       </span>
     </p>
   )

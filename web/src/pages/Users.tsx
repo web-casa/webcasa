@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query'
 import { listUsersOptions } from '@/api/client/@tanstack/react-query.gen'
 import { UsersManagement } from '@/components/users/UsersManagement'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
+import { useI18n } from '@/i18n'
 import { useKeyboardShortcut } from '@/hooks/useKeyboardShortcut'
 import { useIsInstanceAdmin } from '@/hooks/useIsInstanceAdmin'
 import { usePageTitle } from '@/hooks/usePageTitle'
@@ -13,6 +14,7 @@ import { UserEditDialog } from '@/components/users/UserEditDialog'
 import { useNavigate } from 'react-router'
 
 export function Users() {
+  const { t } = useI18n()
   const { setBreadcrumbs } = useBreadcrumbs()
   const [selectedUser, setSelectedUser] = useState<{
     id: number
@@ -38,7 +40,7 @@ export function Users() {
   })
 
   useEffect(() => {
-    setBreadcrumbs([{ label: 'Users' }])
+    setBreadcrumbs([{ label: 'Users', kind: 'static' }])
   }, [setBreadcrumbs])
 
   useKeyboardShortcut({
@@ -47,7 +49,7 @@ export function Users() {
     enabled: canAddUsers,
   })
 
-  usePageTitle('Users')
+  usePageTitle(t('users.title'))
 
   return (
     <div className="w-full min-w-0 space-y-6">

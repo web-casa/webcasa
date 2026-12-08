@@ -29,6 +29,7 @@ import {
 } from '@/components/ui/searchable-select'
 
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
+import { useI18n } from '@/i18n'
 import { useCanViewAuditLogs } from '@/hooks/useAuditAccess'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { ALL_FILTER, buildOperationOptions } from './AuditLogs-shared'
@@ -41,16 +42,17 @@ import { useWindowQuery } from '@/hooks/useWindowQuery'
 const ITEMS_PER_PAGE = 20
 
 export function AuditLogs() {
+  const { t } = useI18n()
   const { setBreadcrumbs } = useBreadcrumbs()
   useEffect(() => {
-    setBreadcrumbs([{ label: 'Audit logs' }])
+    setBreadcrumbs([{ label: 'Audit logs', kind: 'static' }])
   }, [setBreadcrumbs])
-  usePageTitle('Audit logs')
+  usePageTitle(t('audit.title'))
   return (
     <PageContainer innerClassName="space-y-6">
       <PageHeader
-        title="Audit logs"
-        description="Activity across the platform — authentication, service changes, settings, and more."
+        title={t('audit.title')}
+        description={t('audit.description')}
       />
       <AuditLogView />
     </PageContainer>
@@ -127,9 +129,11 @@ export function AuditLogView({
 
   const operationOptions = useMemo(() => buildOperationOptions(), [])
 
+  const { t, tPlural } = useI18n()
+
   const userOptions = useMemo<SearchableSelectOption[]>(() => {
     const opts: SearchableSelectOption[] = [
-      { value: ALL_FILTER, label: 'All users' },
+      { value: ALL_FILTER, label: t('audit.allUsers') },
     ]
     for (const u of users ?? []) {
       opts.push({
@@ -139,40 +143,45 @@ export function AuditLogView({
       })
     }
     return opts
-  }, [users])
+  }, [users, t])
 
   const resetFilters = () =>
     patch({ range: null, operation: null, user: null, page: null })
   const columns: DataTableColumn<AuditLogResponse>[] = [
     {
       key: 'expand',
-      header: <span className="sr-only">Expand</span>,
+      header: <span className="sr-only">{t('audit.col.expand')}</span>,
       className: 'w-8',
       render: () => null,
     },
-    { key: 'type', header: 'Type', className: 'w-28', render: () => null },
-    { key: 'operation', header: 'Operation', render: () => null },
+    {
+      key: 'type',
+      header: t('audit.col.type'),
+      className: 'w-28',
+      render: () => null,
+    },
+    { key: 'operation', header: t('audit.col.operation'), render: () => null },
     {
       key: 'actor',
-      header: 'Actor',
+      header: t('audit.col.actor'),
       className: 'hidden md:table-cell',
       render: () => null,
     },
     {
       key: 'origin',
-      header: 'Origin',
+      header: t('audit.col.origin'),
       className: 'hidden lg:table-cell',
       render: () => null,
     },
     {
       key: 'when',
-      header: 'When',
+      header: t('audit.col.when'),
       className: 'text-right',
       render: () => null,
     },
     {
       key: 'details',
-      header: <span className="sr-only">Details</span>,
+      header: <span className="sr-only">{t('audit.col.details')}</span>,
       className: 'w-8',
       render: () => null,
     },
@@ -189,28 +198,28 @@ export function AuditLogView({
       <div
         className="flex flex-wrap items-center gap-2"
         role="group"
-        aria-label="Audit log filters"
+        aria-label={t('audit.filtersAria')}
       >
         <SearchableSelect
-          label="Operation type"
+          label={t('audit.filter.opType')}
           value={operation}
           onValueChange={(operation) => patch({ operation, page: null })}
           options={operationOptions}
-          title="Filter by operation type"
-          placeholder="Filter by type"
-          searchPlaceholder="Search types..."
-          emptyText="No matching types."
+          title={t('audit.filter.opTitle')}
+          placeholder={t('audit.filter.opPlaceholder')}
+          searchPlaceholder={t('audit.filter.opSearch')}
+          emptyText={t('audit.filter.opEmpty')}
           className="w-full sm:w-56"
         />
         <SearchableSelect
-          label="User"
+          label={t('audit.filter.user')}
           value={selectedUserId}
           onValueChange={(user) => patch({ user, page: null })}
           options={userOptions}
-          title="Filter by user"
-          placeholder="Filter by user"
-          searchPlaceholder="Search users..."
-          emptyText="No matching users."
+          title={t('audit.filter.userTitle')}
+          placeholder={t('audit.filter.userPlaceholder')}
+          searchPlaceholder={t('audit.filter.userSearch')}
+          emptyText={t('audit.filter.userEmpty')}
           disabled={isLoadingUsers || usersFailed}
           className="w-full sm:w-56"
         />
@@ -219,7 +228,7 @@ export function AuditLogView({
             variant="outline"
             onClick={() => patch({ range: '24h', page: null })}
           >
-            Choose time range
+            {t('audit.chooseTimeRange')}
           </Button>
         ) : (
           <TimeRangeFilter
@@ -234,11 +243,11 @@ export function AuditLogView({
           aria-pressed={range === 'all'}
           onClick={() => patch({ range: 'all', page: null })}
         >
-          All time
+          {t('audit.allTime')}
         </Button>
         {hasFilters && (
           <Button variant="ghost" size="sm" onClick={resetFilters}>
-            <X className="size-4" /> Reset filters
+            <X className="size-4" /> {t('audit.resetFilters')}
           </Button>
         )}
         <RefreshButton
@@ -293,11 +302,9 @@ export function AuditLogView({
           variant="empty"
           size="compact"
           icon={ScrollText}
-          title="No audit logs in this selection"
+          title={t('audit.emptyTitle')}
           description={
-            page > 1
-              ? 'There are no more records on this page.'
-              : 'Choose a wider time range or reset the filters.'
+            page > 1 ? t('audit.emptyNoMore') : t('audit.emptyWider')
           }
           action={
             <Button
@@ -306,13 +313,13 @@ export function AuditLogView({
                 page > 1 ? () => patch({ page: page - 1 }) : resetFilters
               }
             >
-              {page > 1 ? 'Previous page' : 'Reset filters'}
+              {page > 1 ? t('audit.prevPage') : t('audit.resetFilters')}
             </Button>
           }
         />
       ) : (
         <DataTable
-          aria-label="Audit logs"
+          aria-label={t('audit.title')}
           columns={columns}
           rows={data ?? []}
           rowKey={(log) => log.id}
@@ -332,8 +339,12 @@ export function AuditLogView({
       {data !== undefined && !showEmptyState && (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm text-muted-foreground">
-            Page {page} · {data.length} result{data.length === 1 ? '' : 's'} on
-            this page
+            {tPlural(
+              data.length,
+              'audit.pageSummary.one',
+              'audit.pageSummary.other',
+              { page }
+            )}
           </p>
           <div className="flex gap-2">
             <Button
@@ -342,7 +353,7 @@ export function AuditLogView({
               onClick={() => patch({ page: Math.max(1, page - 1) })}
               disabled={page === 1 || isFetching}
             >
-              Previous
+              {t('audit.previous')}
             </Button>
             <Button
               variant="outline"
@@ -350,7 +361,7 @@ export function AuditLogView({
               onClick={() => patch({ page: page + 1 })}
               disabled={!hasMore || isFetching || isError}
             >
-              Next
+              {t('audit.next')}
             </Button>
           </div>
         </div>

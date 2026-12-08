@@ -20,6 +20,7 @@ import {
 } from '@temps-sdk/ui'
 import { clampPage } from './lib/pagination'
 import { cn } from './lib/cn'
+import { useDsMessages } from './locale'
 
 export interface ResponsivePaginationProps {
   page: number
@@ -42,10 +43,14 @@ export function ResponsivePagination({
   onPageChange,
   onPageSizeChange,
   pageSizeOptions = [],
-  ariaLabel = 'Pagination',
-  pageSizeAriaLabel = 'Items per page',
+  ariaLabel,
+  pageSizeAriaLabel,
   className,
 }: ResponsivePaginationProps) {
+  const messages = useDsMessages()
+  const resolvedAriaLabel = ariaLabel ?? messages.paginationAria
+  const resolvedPageSizeAriaLabel =
+    pageSizeAriaLabel ?? messages.itemsPerPageAria
   const pageInputId = useId()
   const pageInput = useRef<HTMLInputElement>(null)
 
@@ -74,7 +79,10 @@ export function ResponsivePagination({
   return (
     // By its own width: a pager in a narrow card has no more room than one on
     // a phone, whatever the window's size.
-    <nav aria-label={ariaLabel} className={cn('@container w-full', className)}>
+    <nav
+      aria-label={resolvedAriaLabel}
+      className={cn('@container w-full', className)}
+    >
       <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 @xl:hidden">
         <Button
           type="button"
@@ -83,14 +91,14 @@ export function ResponsivePagination({
           className="justify-self-start"
           onClick={() => onPageChange(page - 1)}
           disabled={page <= 1}
-          aria-label="Previous page"
+          aria-label={messages.previousPage}
         >
           <ChevronLeft />
-          Previous
+          {messages.previous}
         </Button>
         <span
           className="text-sm tabular-nums text-muted-foreground"
-          aria-label={`Page ${page} of ${totalPages}`}
+          aria-label={messages.pageOfTotal(page, totalPages)}
           aria-current="page"
         >
           {page} / {totalPages}
@@ -102,28 +110,26 @@ export function ResponsivePagination({
           className="justify-self-end"
           onClick={() => onPageChange(page + 1)}
           disabled={page >= totalPages}
-          aria-label="Next page"
+          aria-label={messages.nextPage}
         >
-          Next
+          {messages.next}
           <ChevronRight />
         </Button>
       </div>
 
       <div className="hidden flex-col gap-3 @xl:flex @2xl:flex-row @2xl:items-center @2xl:justify-between">
         <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
-          <span>
-            Showing {firstItem}–{lastItem} of {total}
-          </span>
+          <span>{messages.showingRange(firstItem, lastItem, total)}</span>
           {canChangePageSize && (
             <div className="flex items-center gap-2">
-              <span>Per page</span>
+              <span>{messages.perPage}</span>
               <Select
                 value={String(pageSize)}
                 onValueChange={(value) => onPageSizeChange(Number(value))}
               >
                 <SelectTrigger
                   className="h-9 w-20"
-                  aria-label={pageSizeAriaLabel}
+                  aria-label={resolvedPageSizeAriaLabel}
                 >
                   <SelectValue />
                 </SelectTrigger>
@@ -146,8 +152,8 @@ export function ResponsivePagination({
             size="sm"
             onClick={() => onPageChange(1)}
             disabled={page <= 1}
-            aria-label="Go to first page"
-            title="First page"
+            aria-label={messages.goToFirstPage}
+            title={messages.firstPage}
           >
             <ChevronsLeft />
           </Button>
@@ -157,8 +163,8 @@ export function ResponsivePagination({
             size="sm"
             onClick={() => onPageChange(page - 1)}
             disabled={page <= 1}
-            aria-label="Go to previous page"
-            title="Previous page"
+            aria-label={messages.goToPreviousPage}
+            title={messages.previousPage}
           >
             <ChevronLeft />
           </Button>
@@ -166,11 +172,11 @@ export function ResponsivePagination({
           <div
             key={page}
             role="group"
-            aria-label="Go to page"
+            aria-label={messages.goToPage}
             className="flex items-center gap-2"
           >
             <label htmlFor={pageInputId} className="text-sm">
-              Page
+              {messages.page}
             </label>
             <Input
               ref={pageInput}
@@ -182,11 +188,11 @@ export function ResponsivePagination({
               max={totalPages}
               defaultValue={page}
               className="h-9 w-20"
-              aria-label="Page number"
+              aria-label={messages.pageNumber}
               onKeyDown={goOnEnter}
             />
             <span className="text-sm text-muted-foreground">
-              of {totalPages}
+              {messages.ofTotal(totalPages)}
             </span>
             <Button
               type="button"
@@ -194,7 +200,7 @@ export function ResponsivePagination({
               size="sm"
               onClick={goToRequestedPage}
             >
-              Go
+              {messages.go}
             </Button>
           </div>
 
@@ -204,8 +210,8 @@ export function ResponsivePagination({
             size="sm"
             onClick={() => onPageChange(page + 1)}
             disabled={page >= totalPages}
-            aria-label="Go to next page"
-            title="Next page"
+            aria-label={messages.goToNextPage}
+            title={messages.nextPage}
           >
             <ChevronRight />
           </Button>
@@ -215,8 +221,8 @@ export function ResponsivePagination({
             size="sm"
             onClick={() => onPageChange(totalPages)}
             disabled={page >= totalPages}
-            aria-label="Go to last page"
-            title="Last page"
+            aria-label={messages.goToLastPage}
+            title={messages.lastPage}
           >
             <ChevronsRight />
           </Button>

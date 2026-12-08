@@ -84,6 +84,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
+import { useI18n } from '@/i18n'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useSensitiveActionVerification } from '@/hooks/useSensitiveActionVerification'
 import {
@@ -1822,11 +1823,12 @@ export function NodesPage() {
     invalidateCapability()
   }, [nodeCount, invalidateCapability])
 
+  const { t } = useI18n()
   useEffect(() => {
-    setBreadcrumbs([{ label: 'Worker nodes' }])
+    setBreadcrumbs([{ label: 'Worker nodes', kind: 'static' }])
   }, [setBreadcrumbs])
 
-  usePageTitle('Worker nodes')
+  usePageTitle(t('nodes.title'))
 
   // A link to one of the advanced cards (search, other pages) opens the
   // section and brings the card into view. A toggle by hand wins until the
@@ -1860,10 +1862,8 @@ export function NodesPage() {
       <SettingsSurface>
         <div className="space-y-6">
           <PageHeader
-            title="Worker nodes"
-            description={
-              <>Distribute container deployments across multiple servers.</>
-            }
+            title={t('nodes.title')}
+            description={<>{t('nodes.descriptionShort')}</>}
           />
           <Card>
             <CardContent>
@@ -1886,14 +1886,8 @@ export function NodesPage() {
     <SettingsSurface>
       <div className="space-y-6">
         <PageHeader
-          title="Worker nodes"
-          description={
-            <>
-              Distribute container deployments across multiple servers. Worker
-              nodes run the Temps agent and receive containers from the control
-              plane.
-            </>
-          }
+          title={t('nodes.title')}
+          description={<>{t('nodes.description')}</>}
           actions={
             <RefreshButton
               queryKeys={[

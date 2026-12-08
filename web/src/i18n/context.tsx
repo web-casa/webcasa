@@ -10,6 +10,15 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { DsLocaleProvider } from '@temps-sdk/ds'
+import {
+  formatLocalizedDate,
+  formatLocalizedNumber,
+  formatLocalizedRelativeTime,
+  selectPluralKey,
+  type DateFormatStyle,
+  type NumberFormatStyle,
+} from './format'
 import {
   LOCALE_STORAGE_KEY,
   loadLocalePreference,
@@ -32,8 +41,27 @@ export interface I18nContextValue {
   setPreference: (preference: LocalePreference) => void
   /** Look up a strongly typed message with optional `{{var}}` interpolation. */
   t: (key: TranslationKey, values?: InterpolationValues) => string
-  /** Translate a static English registry or breadcrumb label for display. */
+  /** Pick singular vs plural message via `Intl.PluralRules(locale)`. */
+  tPlural: (
+    count: number,
+    oneKey: TranslationKey,
+    otherKey: TranslationKey,
+    values?: InterpolationValues
+  ) => string
+  /** Translate a static English registry or navigation label for display. */
   tLabel: (label: string) => string
+  /** Format a date/timestamp using cached `Intl.DateTimeFormat(locale)`. */
+  formatDate: (
+    value: Date | string | number | null | undefined,
+    style?: DateFormatStyle
+  ) => string
+  /** Format a number using cached `Intl.NumberFormat(locale)`. */
+  formatNumber: (value: number, style?: NumberFormatStyle) => string
+  /** Format a relative timestamp ("3 hours ago" / "3小时前") in `locale`. */
+  formatRelativeTime: (
+    value: Date | string | number | null | undefined,
+    now?: Date | number
+  ) => string
 }
 
 const DEFAULT_I18N_VALUE: I18nContextValue = {
@@ -41,7 +69,16 @@ const DEFAULT_I18N_VALUE: I18nContextValue = {
   preference: 'auto',
   setPreference: () => {},
   t: (key, values) => translate('en', key, values),
+  tPlural: (count, oneKey, otherKey, values) =>
+    translate('en', selectPluralKey('en', count, oneKey, otherKey), {
+      count,
+      ...values,
+    }),
   tLabel: (label) => label,
+  formatDate: (value, style) => formatLocalizedDate('en', value, style),
+  formatNumber: (value, style) => formatLocalizedNumber('en', value, style),
+  formatRelativeTime: (value, now) =>
+    formatLocalizedRelativeTime('en', value, now),
 }
 
 const I18nContext = createContext<I18nContextValue>(DEFAULT_I18N_VALUE)
@@ -98,18 +135,80 @@ export function I18nProvider({
     return () => window.removeEventListener('storage', onStorage)
   }, [])
 
+  // Stabilize formatter & translator identities on `locale` alone so switching
+  // between `auto` and `en` (same resolved locale) never rebuilds memos/indexes.
+  const t = useCallback(
+    (key: TranslationKey, values?: InterpolationValues) =>
+      translate(locale, key, values),
+    [locale]
+  )
+  const tPlural = useCallback(
+    (
+      count: number,
+      oneKey: TranslationKey,
+      otherKey: TranslationKey,
+      values?: InterpolationValues
+    ) =>
+      translate(locale, selectPluralKey(locale, count, oneKey, otherKey), {
+        count,
+        ...values,
+      }),
+    [locale]
+  )
+  const tLabel = useCallback(
+    (label: string) => translateDisplayLabel(locale, label),
+    [locale]
+  )
+  const formatDate = useCallback(
+    (
+      value: Date | string | number | null | undefined,
+      style?: DateFormatStyle
+    ) => formatLocalizedDate(locale, value, style),
+    [locale]
+  )
+  const formatNumber = useCallback(
+    (value: number, style?: NumberFormatStyle) =>
+      formatLocalizedNumber(locale, value, style),
+    [locale]
+  )
+  const formatRelativeTime = useCallback(
+    (
+      value: Date | string | number | null | undefined,
+      now?: Date | number
+    ) => formatLocalizedRelativeTime(locale, value, now),
+    [locale]
+  )
+
   const value = useMemo<I18nContextValue>(
     () => ({
       locale,
       preference,
       setPreference,
-      t: (key, values) => translate(locale, key, values),
-      tLabel: (label) => translateDisplayLabel(locale, label),
+      t,
+      tPlural,
+      tLabel,
+      formatDate,
+      formatNumber,
+      formatRelativeTime,
     }),
-    [locale, preference, setPreference]
+    [
+      locale,
+      preference,
+      setPreference,
+      t,
+      tPlural,
+      tLabel,
+      formatDate,
+      formatNumber,
+      formatRelativeTime,
+    ]
   )
 
-  return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>
+  return (
+    <I18nContext.Provider value={value}>
+      <DsLocaleProvider locale={locale}>{children}</DsLocaleProvider>
+    </I18nContext.Provider>
+  )
 }
 
 export function useI18n(): I18nContextValue {

@@ -106,11 +106,14 @@ function Fold({
   onToggle: (open: boolean) => void
   nested?: boolean
 }) {
+  const { t } = useI18n()
   return (
     <SidebarMenuAction
       aria-expanded={open}
-      aria-label={open ? `Hide ${name}` : `Show ${name}`}
-      title={open ? 'Hide' : 'Show'}
+      aria-label={
+        open ? t('tree.hideNamed', { name }) : t('tree.showNamed', { name })
+      }
+      title={open ? t('tree.hide') : t('tree.show')}
       onClick={() => onToggle(!open)}
       className={cn(nested && 'top-1')}
     >
@@ -205,6 +208,7 @@ function RetryRow({
   label: string
   onRetry: () => unknown
 }) {
+  const { t } = useI18n()
   return (
     <SidebarMenuSubItem className="flex h-7 items-center gap-2 px-2 text-xs text-muted-foreground">
       <span className="min-w-0 flex-1 truncate">{label}</span>
@@ -213,7 +217,7 @@ function RetryRow({
         onClick={() => void onRetry()}
         className="shrink-0 rounded-sm font-medium text-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
       >
-        Retry
+        {t('common.retry')}
       </button>
     </SidebarMenuSubItem>
   )
@@ -227,6 +231,7 @@ function AddToProject({
   node: Extract<ProjectNode, { kind: 'project' }>
   onNavigate: () => void
 }) {
+  const { t } = useI18n()
   return (
     <SidebarMenuSubItem>
       <DropdownMenu>
@@ -237,11 +242,11 @@ function AddToProject({
           >
             <button
               type="button"
-              aria-label={`Add to ${node.name}`}
-              title="Add to this project"
+              aria-label={t('tree.addToProject', { name: node.name })}
+              title={t('tree.addToThisProject')}
             >
               <Plus aria-hidden="true" />
-              <span>Add</span>
+              <span>{t('common.add')}</span>
             </button>
           </SidebarMenuSubButton>
         </DropdownMenuTrigger>
@@ -256,7 +261,7 @@ function AddToProject({
                 className="size-4 shrink-0 text-muted-foreground"
                 aria-hidden="true"
               />
-              Service
+              {t('tree.service')}
             </Link>
           </DropdownMenuItem>
           <DropdownMenuItem asChild>
@@ -269,7 +274,7 @@ function AddToProject({
                 className="size-4 shrink-0 text-muted-foreground"
                 aria-hidden="true"
               />
-              Database
+              {t('tree.database')}
             </Link>
           </DropdownMenuItem>
         </DropdownMenuContent>
@@ -295,7 +300,7 @@ const isCurrentNode = (node: ProjectNode, location: TreeLocation) =>
 export function EntityTree() {
   const { pathname } = useLocation()
   const { isMinimal, isMobile, setOpenMobile } = useSidebar()
-  const { tLabel } = useI18n()
+  const { t, tLabel } = useI18n()
   const compact = isMinimal && !isMobile
   const closeOnMobile = () => {
     if (isMobile) setOpenMobile(false)
@@ -428,7 +433,7 @@ export function EntityTree() {
   if (compact)
     return (
       <SidebarGroup className="py-2">
-        <SidebarMenu aria-label="Your server">
+        <SidebarMenu aria-label={t('tree.yourServer')}>
           {[
             {
               ...SERVER_HOME,
@@ -479,7 +484,7 @@ export function EntityTree() {
 
   return (
     <SidebarGroup className="py-2">
-      <SidebarMenu aria-label="Your server">
+      <SidebarMenu aria-label={t('tree.yourServer')}>
         <SidebarMenuItem data-branch="projects">
           <SidebarMenuButton
             asChild
@@ -495,12 +500,12 @@ export function EntityTree() {
             </Link>
           </SidebarMenuButton>
           <Fold
-            name={SERVER_HOME.title}
+            name={tLabel(SERVER_HOME.title)}
             open={projectsOpen}
             onToggle={(next) => fold.setOpen('tree:projects', next)}
           />
           {projectsOpen && (
-            <SidebarMenuSub aria-label={SERVER_HOME.title}>
+            <SidebarMenuSub aria-label={tLabel(SERVER_HOME.title)}>
               <ProjectRows
                 query={
                   // Projects and the services in none are two lists; both
@@ -513,8 +518,8 @@ export function EntityTree() {
                 all={
                   unlisted
                     ? exactTotal
-                      ? `All projects (${nodes.length})`
-                      : 'All projects'
+                      ? t('tree.allProjectsCount', { count: nodes.length })
+                      : t('tree.allProjects')
                     : undefined
                 }
                 location={location}
@@ -580,6 +585,7 @@ function ProjectChildren({
   leafOf: (service: ServiceNode) => Leaf
   onNavigate: () => void
 }) {
+  const { t } = useI18n()
   const url = groupHref(node.slug)
   const services = capRows(
     node.services,
@@ -598,7 +604,7 @@ function ProjectChildren({
       ))}
       {services.more > 0 && (
         <NoteRow to={url} onNavigate={onNavigate}>
-          <span>{`${services.more} more`}</span>
+          <span>{t('tree.moreCount', { count: services.more })}</span>
         </NoteRow>
       )}
       {databases?.databases.map((database) => (
@@ -625,13 +631,13 @@ function ProjectChildren({
       ))}
       {databases?.failed && (
         <RetryRow
-          label="Databases could not be loaded"
+          label={t('tree.databasesLoadFailed')}
           onRetry={databases.refetch}
         />
       )}
       {databases?.truncated && (
         <NoteRow to={`${url}/databases`} onNavigate={onNavigate}>
-          <span>All databases</span>
+          <span>{t('tree.allDatabases')}</span>
         </NoteRow>
       )}
       <AddToProject node={node} onNavigate={onNavigate} />
@@ -666,11 +672,15 @@ function ProjectRows({
   stateOf: (service: ServiceNode) => TreeState | undefined
   onNavigate: () => void
 }) {
+  const { t, tLabel } = useI18n()
   if (query.isError)
-    return <RetryRow label="Could not be loaded" onRetry={query.refetch} />
+    return <RetryRow label={t('tree.loadFailed')} onRetry={query.refetch} />
   if (query.isPending)
     return (
-      <li aria-busy="true" aria-label={`Loading ${SERVER_HOME.title}`}>
+      <li
+        aria-busy="true"
+        aria-label={t('tree.loadingNamed', { name: tLabel(SERVER_HOME.title) })}
+      >
         <SidebarMenuSkeleton className="h-7" />
         <SidebarMenuSkeleton className="h-7" />
       </li>
@@ -679,7 +689,7 @@ function ProjectRows({
     return SERVER_HOME.add ? (
       <NoteRow to={SERVER_HOME.add.href} onNavigate={onNavigate}>
         <Plus />
-        <span>{SERVER_HOME.add.label}</span>
+        <span>{tLabel(SERVER_HOME.add.label)}</span>
       </NoteRow>
     ) : null
   return (

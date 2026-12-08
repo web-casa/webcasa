@@ -23,6 +23,7 @@ import { ConfirmNameBadge } from '@/components/ui/confirm-name-badge'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
+import { useI18n } from '@/i18n'
 
 export interface ConfirmDeleteDialogProps {
   open: boolean
@@ -65,9 +66,6 @@ export interface ConfirmDeleteDialogProps {
   returnFocusRef?: RefObject<HTMLElement | null>
   onConfirm: () => void
 }
-
-/** Text shown for a record whose name is missing, so the title never reads "Delete ?". */
-const UNNAMED = 'this item'
 
 /**
  * Confirmation for removing something, always naming what is removed.
@@ -133,27 +131,39 @@ function ConfirmDeleteBody({
   isPending,
   onConfirm,
 }: ConfirmDeleteDialogProps) {
+  const { t, tLabel } = useI18n()
   const [typed, setTyped] = useState('')
   const name = resourceName.trim()
   const named = name.length > 0
   const typedMatches = !requireTypedName || (named && typed === name)
   const holdOpen = isPending !== undefined
   const busy = isPending === true
+  const displayVerb = tLabel(verb)
+  const displayType = tLabel(resourceType)
+  const displayName = named ? name : t('ui.confirmDelete.unnamed')
+  const displayConfirmLabel = confirmLabel ? tLabel(confirmLabel) : displayVerb
 
   return (
     <>
       <AlertDialogHeader>
         <AlertDialogTitle className="[overflow-wrap:anywhere]">
-          {`${verb} ${resourceType} ${named ? name : UNNAMED}?`}
+          {t('ui.confirmDelete.title', {
+            verb: displayVerb,
+            resourceType: displayType,
+            name: displayName,
+          })}
         </AlertDialogTitle>
         <AlertDialogDescription asChild>
           <div className="space-y-2">
             <p>
-              {verb} {resourceType}{' '}
+              {t('ui.confirmDelete.bodyPrefix', {
+                verb: displayVerb,
+                resourceType: displayType,
+              })}{' '}
               <span className="font-medium text-foreground break-all">
-                {named ? name : UNNAMED}
+                {displayName}
               </span>
-              .
+              {t('ui.confirmDelete.bodySuffix')}
             </p>
             {consequences ? (
               // Focusable so keyboard users can scroll long lists: Radix's
@@ -162,14 +172,16 @@ function ConfirmDeleteBody({
                 {consequences}
               </div>
             ) : null}
-            {irreversible ? <p>This cannot be undone.</p> : null}
+            {irreversible ? <p>{t('ui.confirmDelete.irreversible')}</p> : null}
           </div>
         </AlertDialogDescription>
       </AlertDialogHeader>
       {requireTypedName && named ? (
         <div className="space-y-2">
           <Label htmlFor="confirm-delete-name" className="text-sm">
-            Type <ConfirmNameBadge value={name} /> to confirm
+            {t('ui.confirmDelete.typePrefix')}{' '}
+            <ConfirmNameBadge value={name} />{' '}
+            {t('ui.confirmDelete.typeSuffix')}
           </Label>
           <Input
             id="confirm-delete-name"
@@ -181,7 +193,9 @@ function ConfirmDeleteBody({
         </div>
       ) : null}
       <AlertDialogFooter>
-        <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
+        <AlertDialogCancel disabled={busy}>
+          {t('common.cancel')}
+        </AlertDialogCancel>
         <AlertDialogAction
           className={cn(buttonVariants({ variant: 'destructive' }))}
           disabled={busy || !typedMatches}
@@ -191,7 +205,7 @@ function ConfirmDeleteBody({
             onConfirm()
           }}
         >
-          {busy ? 'Working…' : (confirmLabel ?? verb)}
+          {busy ? t('ui.confirmDelete.working') : displayConfirmLabel}
         </AlertDialogAction>
       </AlertDialogFooter>
     </>

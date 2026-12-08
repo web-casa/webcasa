@@ -3,18 +3,20 @@
 
 import { S3SourcesManagement } from '@/components/backups/S3SourcesManagement'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
+import { useI18n } from '@/i18n'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useEffect } from 'react'
 import { PageContainer } from '@/components/layout/PageContainer'
 
 export function Backups() {
+  const { t } = useI18n()
   const { setBreadcrumbs } = useBreadcrumbs()
 
   useEffect(() => {
-    setBreadcrumbs([{ label: 'Backups' }])
+    setBreadcrumbs([{ label: 'Backups', kind: 'static' }])
   }, [setBreadcrumbs])
 
-  usePageTitle('Backups')
+  usePageTitle(t('backups.title'))
 
   // Backup alerts are surfaced globally via the header's `BackupAlertsButton`
   // so operators see overdue schedules / stalled jobs from any page.
