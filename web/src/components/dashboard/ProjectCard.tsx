@@ -233,7 +233,7 @@ export function ProjectCard({
     project.source_type === 'external' || project.hosting === 'external'
   // Temps never deploys an app that runs elsewhere, so "Not deployed" would
   // read as something to fix.
-  const notDeployed = monitored ? 'Runs outside Temps' : 'Not deployed'
+  const notDeployed = monitored ? t('projects.external') : t('projects.notDeployed')
   const totalVisitors = analytics?.unique_visitors ?? 0
   const apiRequests = health?.total_requests ?? 0
   const healthIndicator = projectHealthIndicator({
@@ -578,7 +578,7 @@ export function ProjectCard({
         <MetadataCell label="Activity · 24h">{activityContent}</MetadataCell>
       </div>
 
-      <MetadataCell label="Latest deployment">
+      <MetadataCell label={t('projects.latestDeployment')}>
         {project.last_deployment ? (
           <div className="min-w-0">
             {deploymentBadge}

@@ -86,7 +86,7 @@ export const ResetPassword = () => {
   }
 
   return (
-    <div className="wc-auth-stage relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-background p-4">
+    <div className="wc-auth-stage relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-background p-4">
       <div className="wc-bg-grid" aria-hidden="true" />
       <div className="fixed right-4 top-4 z-20">
         <LanguageTogglePill />
@@ -116,11 +116,11 @@ export const ResetPassword = () => {
                     name="newPassword"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>New password</FormLabel>
+                        <FormLabel>{t('auth.newPassword')}</FormLabel>
                         <FormControl>
                           <Input
                             type="password"
-                            placeholder="Enter a new password"
+                            placeholder={t('auth.passwordPlaceholder')}
                             autoComplete="new-password"
                             disabled={
                               resetPassword.isPending ||
@@ -190,11 +190,11 @@ export const ResetPassword = () => {
                     name="confirmPassword"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Confirm password</FormLabel>
+                        <FormLabel>{t('auth.confirmPassword')}</FormLabel>
                         <FormControl>
                           <Input
                             type="password"
-                            placeholder="Re-enter your new password"
+                            placeholder={t('auth.confirmPassword')}
                             autoComplete="new-password"
                             disabled={
                               resetPassword.isPending ||
@@ -217,10 +217,10 @@ export const ResetPassword = () => {
                     {resetPassword.isPending || form.formState.isSubmitting ? (
                       <>
                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                        Resetting...
+                        {t('auth.resettingPassword')}
                       </>
                     ) : (
-                      'Reset password'
+                      t('auth.resetTitle')
                     )}
                   </Button>
                 </form>
@@ -230,19 +230,20 @@ export const ResetPassword = () => {
         ) : (
           <Card className="w-full max-w-sm">
             <CardHeader>
-              <CardTitle className="text-2xl">Invalid reset link</CardTitle>
+              <CardTitle className="text-2xl">
+                {t('auth.invalidResetLinkTitle')}
+              </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               <Alert variant="destructive">
                 <AlertCircle className="h-4 w-4" />
-                <AlertTitle>Missing token</AlertTitle>
+                <AlertTitle>{t('auth.invalidResetLinkTitle')}</AlertTitle>
                 <AlertDescription>
-                  This reset link is missing its token. Request a new link and
-                  try again.
+                  {t('auth.invalidResetLinkDesc')}
                 </AlertDescription>
               </Alert>
               <Button asChild variant="outline" className="w-full">
-                <Link to="/forgot-password">Request a new link</Link>
+                <Link to="/forgot-password">{t('auth.requestNewLink')}</Link>
               </Button>
             </CardContent>
           </Card>
@@ -251,7 +252,7 @@ export const ResetPassword = () => {
         <Button asChild variant="ghost" className="w-full">
           <Link to="/">
             <ArrowLeft className="mr-2 h-4 w-4" />
-            Back to login
+            {t('auth.backToLogin')}
           </Link>
         </Button>
       </div>

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { Skeleton } from '@/components/ui/skeleton'
+import { useI18n } from '@/i18n'
 import { useConsoleExtensions } from '@temps-sdk/console-kit'
 
 const NAV_ROWS = [0, 1, 2, 3, 4, 5, 6]
@@ -12,13 +13,16 @@ const CONTENT_ROWS = [0, 1, 2]
  * toolbar and a few cards. Sized like the real pages so nothing jumps when
  * they replace it.
  */
-export function PageSkeleton() {
+export function PageSkeleton({ standalone = true }: { standalone?: boolean }) {
+  const { t } = useI18n()
+  const label = t('common.loading')
   return (
     <div
-      role="status"
-      aria-label="Loading page"
+      role={standalone ? 'status' : undefined}
+      aria-label={standalone ? label : undefined}
       className="space-y-6 px-4 py-2 sm:px-0"
     >
+      {standalone && <span className="sr-only">{label}</span>}
       <div className="flex items-center justify-between gap-4">
         <div className="space-y-2">
           <Skeleton className="h-7 w-48" />
@@ -42,12 +46,15 @@ export function PageSkeleton() {
  */
 export function AppLoadingScreen() {
   const { logoIcon, logoText } = useConsoleExtensions()
+  const { t } = useI18n()
+  const label = t('nav.loadingConsole')
   return (
     <div
       role="status"
-      aria-label="Loading Web.Casa"
+      aria-label={label}
       className="flex h-dvh w-full bg-background"
     >
+      <span className="sr-only">{label}</span>
       <aside
         data-sidebar="sidebar"
         className="hidden w-64 shrink-0 flex-col gap-6 border-r border-sidebar-border bg-sidebar p-3 text-sidebar-foreground md:flex"
@@ -89,7 +96,7 @@ export function AppLoadingScreen() {
           <Skeleton className="h-4 w-32" />
         </header>
         <main className="min-h-0 flex-1 overflow-hidden p-4">
-          <PageSkeleton />
+          <PageSkeleton standalone={false} />
         </main>
       </div>
     </div>

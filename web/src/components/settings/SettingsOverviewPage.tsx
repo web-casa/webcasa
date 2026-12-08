@@ -20,23 +20,28 @@ export function SettingsOverviewPage() {
   const groups = useSettingsGroups()
   const { setBreadcrumbs } = useBreadcrumbs()
   useEffect(() => {
-    setBreadcrumbs([{ label: 'Settings' }])
+    setBreadcrumbs([{ label: 'Settings', kind: 'static' }])
   }, [setBreadcrumbs])
-  usePageTitle('Settings')
+  usePageTitle(t('settings.overviewTitle'))
   return (
     <>
       <PageHeader
         title={t('settings.overviewTitle')}
         description={t('settings.overviewSubtitle')}
       />
-      {groups.map((group) => (
+      {groups.map((group, groupIndex) => {
+        const groupId = `settings-group-${group.label
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '') || groupIndex}-${groupIndex}`
+        return (
         <section
-          key={group.label}
-          aria-labelledby={`settings-group-${group.label}`}
+          key={`${group.label}-${groupIndex}`}
+          aria-labelledby={groupId}
           className="space-y-3"
         >
           <h2
-            id={`settings-group-${group.label}`}
+            id={groupId}
             className="text-sm font-medium text-muted-foreground"
           >
             {tLabel(group.label)}
@@ -80,7 +85,8 @@ export function SettingsOverviewPage() {
             ))}
           </ul>
         </section>
-      ))}
+        )
+      })}
     </>
   )
 }

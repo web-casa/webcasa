@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { Check, Globe } from 'lucide-react'
+import { Globe } from 'lucide-react'
 import {
-  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
@@ -14,10 +15,11 @@ import { cn } from '@/lib/utils'
 const PREFERENCE_OPTIONS: Array<{
   value: LocalePreference
   labelKey: 'language.auto' | 'language.zhCN' | 'language.en'
+  lang?: string
 }> = [
   { value: 'auto', labelKey: 'language.auto' },
-  { value: 'zh-CN', labelKey: 'language.zhCN' },
-  { value: 'en', labelKey: 'language.en' },
+  { value: 'zh-CN', labelKey: 'language.zhCN', lang: 'zh-CN' },
+  { value: 'en', labelKey: 'language.en', lang: 'en' },
 ]
 
 /**
@@ -32,15 +34,20 @@ export function LanguageMenuSub() {
         <span>{t('language.label')}</span>
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent>
-        {PREFERENCE_OPTIONS.map((opt) => (
-          <DropdownMenuItem
-            key={opt.value}
-            onClick={() => setPreference(opt.value)}
-          >
-            <span className="flex-1">{t(opt.labelKey)}</span>
-            {preference === opt.value && <Check className="ml-2 h-4 w-4" />}
-          </DropdownMenuItem>
-        ))}
+        <DropdownMenuRadioGroup
+          value={preference}
+          onValueChange={(value) => {
+            if (value === 'auto' || value === 'en' || value === 'zh-CN') {
+              setPreference(value)
+            }
+          }}
+        >
+          {PREFERENCE_OPTIONS.map((opt) => (
+            <DropdownMenuRadioItem key={opt.value} value={opt.value}>
+              <span lang={opt.lang}>{t(opt.labelKey)}</span>
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
       </DropdownMenuSubContent>
     </DropdownMenuSub>
   )
@@ -52,18 +59,19 @@ export function LanguageMenuSub() {
 export function LanguageTogglePill({ className }: { className?: string }) {
   const { locale, setPreference, t } = useI18n()
   const nextLocale = locale === 'zh-CN' ? 'en' : 'zh-CN'
+  const targetLabel = locale === 'zh-CN' ? 'English' : '简体中文'
   return (
     <button
       type="button"
       onClick={() => setPreference(nextLocale)}
-      aria-label={t('language.switchAria')}
+      aria-label={t('language.switchTo', { target: targetLabel })}
       className={cn(
         'inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-card/85 px-3 py-1.5 text-xs font-medium text-foreground shadow-2xs backdrop-blur-xs transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
         className
       )}
     >
-      <Globe className="size-3.5 shrink-0 text-muted-foreground" />
-      <span>{locale === 'zh-CN' ? 'English' : '简体中文'}</span>
+      <Globe className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+      <span lang={nextLocale}>{targetLabel}</span>
     </button>
   )
 }
@@ -79,7 +87,7 @@ export function LanguagePreferenceControl({
   const { preference, setPreference, t } = useI18n()
   return (
     <div
-      role="group"
+      role="radiogroup"
       aria-label={t('language.label')}
       className={cn(
         'inline-flex flex-wrap items-center gap-1 rounded-lg border border-border bg-muted/60 p-1',
@@ -92,7 +100,8 @@ export function LanguagePreferenceControl({
           <button
             key={opt.value}
             type="button"
-            aria-pressed={active}
+            role="radio"
+            aria-checked={active}
             onClick={() => setPreference(opt.value)}
             className={cn(
               'rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
@@ -101,7 +110,7 @@ export function LanguagePreferenceControl({
                 : 'text-muted-foreground hover:text-foreground'
             )}
           >
-            {t(opt.labelKey)}
+            <span lang={opt.lang}>{t(opt.labelKey)}</span>
           </button>
         )
       })}

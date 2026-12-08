@@ -285,10 +285,10 @@ export function Account() {
   })
 
   useEffect(() => {
-    setBreadcrumbs([{ label: 'Account' }])
+    setBreadcrumbs([{ label: 'Account', kind: 'static' }])
   }, [setBreadcrumbs])
 
-  usePageTitle('Account')
+  usePageTitle(t('account.title'))
 
   function onSubmit(data: FormValues) {
     updateUser({

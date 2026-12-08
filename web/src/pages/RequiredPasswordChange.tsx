@@ -39,7 +39,7 @@ import { useMutation } from '@tanstack/react-query'
 import { Check, Circle, Loader2 } from 'lucide-react'
 import { useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
-import { useLocation, useNavigate } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { z } from 'zod'
 
@@ -116,8 +116,12 @@ export function RequiredPasswordChange() {
 
   if (mfaSetup) {
     return (
-      <div className="flex min-h-dvh flex-col items-center justify-center bg-background p-4">
-        <Card className="w-full max-w-lg">
+      <div className="wc-auth-stage relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-background p-4">
+        <div className="wc-bg-grid" aria-hidden="true" />
+        <div className="fixed right-4 top-4 z-20">
+          <LanguageTogglePill />
+        </div>
+        <Card className="wc-enter relative z-10 w-full max-w-lg">
           <CardHeader>
             <CardTitle>Secure your administrator account</CardTitle>
             <CardDescription>
@@ -157,10 +161,14 @@ export function RequiredPasswordChange() {
                 </div>
               </div>
             ) : (
-              <p className="text-sm text-destructive">
-                Recovery codes could not be prepared. Log in again to restart
-                MFA setup before enabling it.
-              </p>
+              <div className="space-y-3 rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm">
+                <p className="text-destructive">
+                  {t('auth.mfaRecoveryMissing')}
+                </p>
+                <Button asChild variant="outline" size="sm">
+                  <Link to="/login">{t('auth.backToLogin')}</Link>
+                </Button>
+              </div>
             )}
             <Form {...mfaForm}>
               <form
@@ -202,6 +210,9 @@ export function RequiredPasswordChange() {
                 </Button>
               </form>
             </Form>
+            <Button asChild variant="ghost" className="w-full">
+              <Link to="/login">{t('auth.backToLogin')}</Link>
+            </Button>
           </CardContent>
         </Card>
       </div>
@@ -240,12 +251,12 @@ export function RequiredPasswordChange() {
                   name="newPassword"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>New password</FormLabel>
+                      <FormLabel>{t('auth.newPassword')}</FormLabel>
                       <FormControl>
                         <Input
                           type="password"
                           autoComplete="new-password"
-                          placeholder="Enter a new password"
+                          placeholder={t('auth.passwordPlaceholder')}
                           disabled={changePassword.isPending}
                           {...field}
                         />
@@ -280,12 +291,12 @@ export function RequiredPasswordChange() {
                   name="confirmPassword"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Confirm new password</FormLabel>
+                      <FormLabel>{t('auth.confirmPassword')}</FormLabel>
                       <FormControl>
                         <Input
                           type="password"
                           autoComplete="new-password"
-                          placeholder="Re-enter the new password"
+                          placeholder={t('auth.confirmPassword')}
                           disabled={changePassword.isPending}
                           {...field}
                         />
@@ -303,11 +314,14 @@ export function RequiredPasswordChange() {
                     <Loader2 className="size-4 shrink-0 animate-spin" />
                   )}
                   {changePassword.isPending
-                    ? 'Changing password…'
-                    : 'Change password'}
+                    ? t('auth.updatingPassword')
+                    : t('auth.updatePassword')}
                 </Button>
               </form>
             </Form>
+            <Button asChild variant="ghost" className="w-full">
+              <Link to="/login">{t('auth.backToLogin')}</Link>
+            </Button>
           </CardContent>
         </Card>
       </div>

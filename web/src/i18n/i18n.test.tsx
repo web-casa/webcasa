@@ -3,6 +3,7 @@
 
 import { afterEach, describe, expect, test } from 'bun:test'
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
+import { settingsNavigationGroups } from '@/components/settings/settings-navigation'
 import { installBrowserWindow } from '@/test/dom'
 import {
   I18nProvider,
@@ -57,8 +58,10 @@ describe('resolveLocale', () => {
     expect(resolveLocale('zh-CN', ['en-US'])).toBe('zh-CN')
   })
 
-  test('auto detects Chinese language variants and defaults others to English', () => {
+  test('auto respects browser language preference order and defaults others to English', () => {
     expect(resolveLocale('auto', ['zh-CN', 'en-US'])).toBe('zh-CN')
+    expect(resolveLocale('auto', ['en-US', 'zh-CN'])).toBe('en')
+    expect(resolveLocale('auto', ['fr-FR', 'zh-TW', 'en-US'])).toBe('zh-CN')
     expect(resolveLocale('auto', ['zh-Hans'])).toBe('zh-CN')
     expect(resolveLocale('auto', ['zh-TW'])).toBe('zh-CN')
     expect(resolveLocale('auto', ['zh'])).toBe('zh-CN')
@@ -84,18 +87,55 @@ describe('locale persistence and interpolation', () => {
     expect(loadLocalePreference()).toBe('auto')
   })
 
-  test('formats interpolation variables cleanly', () => {
+  test('formats interpolation variables cleanly and ignores missing/undefined values', () => {
     expect(
       formatMessage('Pending ({{count}}) on {{host}}', {
         count: 3,
         host: 'edge-01',
       })
     ).toBe('Pending (3) on edge-01')
+    expect(
+      formatMessage('Pending ({{count}})', {
+        count: undefined as unknown as number,
+      })
+    ).toBe('Pending ({{count}})')
     expect(translate('zh-CN', 'ssh.pendingApprovals', { count: 2 })).toBe(
       '待审批远端操作（2）'
     )
     expect(translateDisplayLabel('zh-CN', 'SSH Servers')).toBe('SSH 服务器')
+    expect(translateDisplayLabel('zh-CN', 'api keys')).toBe('API 密钥')
     expect(translateDisplayLabel('en', 'SSH Servers')).toBe('SSH Servers')
+  })
+
+  test('translateDisplayLabel is safe against Object.prototype keys', () => {
+    expect(translateDisplayLabel('zh-CN', 'constructor')).toBe('constructor')
+    expect(translateDisplayLabel('zh-CN', 'toString')).toBe('toString')
+    expect(translateDisplayLabel('zh-CN', '__proto__')).toBe('__proto__')
+  })
+
+  test('translateDisplayLabel covers every settings navigation group, item, and tab', () => {
+    const allowedUntranslated = new Set(['Webhook'])
+    for (const group of settingsNavigationGroups) {
+      if (!allowedUntranslated.has(group.label)) {
+        expect(translateDisplayLabel('zh-CN', group.label)).not.toBe(
+          group.label
+        )
+      }
+      for (const item of group.items) {
+        if (!allowedUntranslated.has(item.title)) {
+          expect(translateDisplayLabel('zh-CN', item.title)).not.toBe(
+            item.title
+          )
+        }
+        for (const tab of item.tabs ?? []) {
+          if (!allowedUntranslated.has(tab.title)) {
+            expect(translateDisplayLabel('zh-CN', tab.title)).not.toBe(
+              tab.title
+            )
+          }
+        }
+      }
+    }
   })
 })
 
@@ -140,5 +180,26 @@ describe('I18nProvider', () => {
     })
     expect(view.getByTestId('locale').textContent).toBe('en')
     expect(document.documentElement.lang).toBe('en')
+  })
+
+  test('syncs language preference across tabs via storage events', () => {
+    const view = render(
+      <I18nProvider initialPreference="en">
+        <Probe />
+      </I18nProvider>
+    )
+    expect(view.getByTestId('locale').textContent).toBe('en')
+
+    act(() => {
+      window.localStorage.setItem(LOCALE_STORAGE_KEY, 'zh-CN')
+      window.dispatchEvent(
+        new window.StorageEvent('storage', {
+          key: LOCALE_STORAGE_KEY,
+          newValue: 'zh-CN',
+        })
+      )
+    })
+    expect(view.getByTestId('locale').textContent).toBe('zh-CN')
+    expect(document.documentElement.lang).toBe('zh-CN')
   })
 })

@@ -1,11 +1,10 @@
 /* SPDX-FileCopyrightText: 2024-2026 Temps Contributors */
 /* SPDX-License-Identifier: MIT OR Apache-2.0 */
 
-/* Self-hosted fonts (zero external CDN requests for offline / domestic hosts) */
+/* Self-hosted WOFF2 fonts (zero external CDN requests for offline / domestic hosts) */
 @font-face {
   font-family: 'Inter';
-  src: url('../public/fonts/Inter/Inter-VariableFont_opsz,wght.ttf')
-    format('truetype');
+  src: url('./assets/fonts/Inter-Variable.woff2') format('woff2');
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;
@@ -13,8 +12,7 @@
 
 @font-face {
   font-family: 'Inter';
-  src: url('../public/fonts/Inter/Inter-Italic-VariableFont_opsz,wght.ttf')
-    format('truetype');
+  src: url('./assets/fonts/Inter-Italic-Variable.woff2') format('woff2');
   font-weight: 100 900;
   font-style: italic;
   font-display: swap;
@@ -22,8 +20,7 @@
 
 @font-face {
   font-family: 'Space Mono';
-  src: url('../public/fonts/Space_Mono/SpaceMono-Regular.ttf')
-    format('truetype');
+  src: url('./assets/fonts/SpaceMono-Regular.woff2') format('woff2');
   font-weight: 400;
   font-style: normal;
   font-display: swap;
@@ -31,7 +28,7 @@
 
 @font-face {
   font-family: 'Space Mono';
-  src: url('../public/fonts/Space_Mono/SpaceMono-Bold.ttf') format('truetype');
+  src: url('./assets/fonts/SpaceMono-Bold.woff2') format('woff2');
   font-weight: 700;
   font-style: normal;
   font-display: swap;
@@ -100,6 +97,10 @@
   --brand-tint: oklch(0.935 0.032 132);
   --brand-highlight: oklch(0.9 0.06 130);
   --grid-line: oklch(0.455 0.088 134 / 0.055);
+  /* Surface-scoped status text tokens (overridden inside dark sidebar) */
+  --status-warn-fg: oklch(0.555 0.163 49);
+  --status-info-fg: oklch(0.546 0.245 263);
+  --status-bad-fg: oklch(0.505 0.213 28);
   --font-sans:
     'Inter', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC',
     'Microsoft YaHei', -apple-system, BlinkMacSystemFont, system-ui,
@@ -186,6 +187,9 @@
   --brand-tint: oklch(0.25 0.036 132);
   --brand-highlight: oklch(0.72 0.115 134 / 0.26);
   --grid-line: oklch(0.72 0.115 134 / 0.06);
+  --status-warn-fg: oklch(0.828 0.189 84);
+  --status-info-fg: oklch(0.707 0.165 255);
+  --status-bad-fg: oklch(0.704 0.191 22);
   --font-sans:
     'Inter', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC',
     'Microsoft YaHei', -apple-system, BlinkMacSystemFont, system-ui,
@@ -623,13 +627,8 @@ body {
   .ai-activity-shimmer,
   .ai-trace-row,
   .ai-trace-fade,
-  .ai-trace-sparkle,
-  .wc-enter {
+  .ai-trace-sparkle {
     animation: none;
-  }
-
-  .wc-card-interactive {
-    transition: none;
   }
 }
 
@@ -638,11 +637,19 @@ body {
    ============================================================================ */
 
 /* Scope semantic tokens inside the dark olive-charcoal navigation rail so every
-   nested component (EntityTree, NavUser, Search trigger, kbd, badges) reads with
-   high contrast in Light mode without leaking into portaled popovers on <body>. */
+   nested component (EntityTree, NavUser, Search trigger, kbd, badges, inputs)
+   reads with high contrast in Light mode without leaking into portaled popovers
+   on <body>. */
 [data-sidebar='sidebar'] {
   color-scheme: dark;
+  --background: var(--sidebar);
   --foreground: var(--sidebar-foreground);
+  --card: var(--sidebar-accent);
+  --card-foreground: var(--sidebar-foreground);
+  --popover: var(--sidebar);
+  --popover-foreground: var(--sidebar-foreground);
+  --secondary: var(--sidebar-accent);
+  --secondary-foreground: var(--sidebar-foreground);
   --muted: var(--sidebar-accent);
   --muted-foreground: var(--sidebar-muted-foreground);
   --accent: var(--sidebar-accent);
@@ -650,6 +657,9 @@ body {
   --border: var(--sidebar-border);
   --input: var(--sidebar-border);
   --ring: var(--sidebar-ring);
+  --status-warn-fg: oklch(0.85 0.16 84);
+  --status-info-fg: oklch(0.76 0.14 248);
+  --status-bad-fg: oklch(0.74 0.18 24);
 }
 
 /* Olive Studio active navigation rail indicator bar */
@@ -726,6 +736,20 @@ body {
 
 .wc-enter {
   animation: wc-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wc-enter {
+    animation: none;
+  }
+
+  .wc-card-interactive {
+    transition: none;
+  }
+
+  .wc-card-interactive:hover {
+    transform: none;
+  }
 }
 
 /* Shiki syntax highlighting.

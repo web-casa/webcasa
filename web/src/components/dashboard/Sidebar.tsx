@@ -74,7 +74,7 @@ function NavPlugins({
   items: { title: string; url: string; icon: LucideIcon }[]
 }) {
   const location = useLocation()
-  const { isMinimal, isMobile } = useSidebar()
+  const { isMinimal, isMobile, setOpenMobile } = useSidebar()
   const { t } = useI18n()
 
   if (items.length === 0) return null
@@ -112,7 +112,7 @@ function NavPlugins({
                     'wc-nav-active bg-sidebar-accent text-sidebar-accent-foreground'
                 )}
               >
-                <Link to={item.url}>
+                <Link to={item.url} onClick={() => setOpenMobile(false)}>
                   <item.icon />
                   {(!isMinimal || isMobile) && <span>{item.title}</span>}
                 </Link>
@@ -175,7 +175,7 @@ function NavCommandTrigger() {
 
 export default function AppSidebar() {
   const { isMinimal, isMobile, setOpenMobile } = useSidebar()
-  const { tLabel } = useI18n()
+  const { t, tLabel } = useI18n()
   const location = useLocation()
 
   // The phone sidebar is a sheet over the page. Only a few links close it
@@ -212,6 +212,8 @@ export default function AppSidebar() {
           <SidebarMenuItem>
             <Link
               to="/"
+              aria-label={compact ? t('nav.homeAria') : undefined}
+              onClick={() => setOpenMobile(false)}
               className={cn(
                 'flex items-center gap-2.5 rounded-lg px-1.5 py-1 transition-colors hover:bg-sidebar-accent/60',
                 compact && 'justify-center px-0'
@@ -270,7 +272,7 @@ export default function AppSidebar() {
                     href={link.href}
                     target="_blank"
                     rel="noopener noreferrer"
-                    aria-label={`${label} (opens in a new tab)`}
+                    aria-label={t('nav.opensInNewTab', { label })}
                   >
                     <link.icon aria-hidden="true" />
                     {!compact && <span>{label}</span>}
@@ -313,7 +315,7 @@ function NavSection({
   siblingUrls?: string[]
 }) {
   const location = useLocation()
-  const { isMinimal, isMobile } = useSidebar()
+  const { isMinimal, isMobile, setOpenMobile } = useSidebar()
   const { tLabel } = useI18n()
   const compact = isMinimal && !isMobile
   const allUrls = useMemo(
@@ -362,11 +364,11 @@ function NavSection({
                     'wc-nav-active bg-sidebar-accent text-sidebar-accent-foreground'
                 )}
               >
-                <Link to={item.url}>
+                <Link to={item.url} onClick={() => setOpenMobile(false)}>
                   <item.icon />
-                  {!compact && <span>{title}</span>}
+                  {!compact && <span className="min-w-0 flex-1 truncate">{title}</span>}
                   {!compact && item.detail && (
-                    <span className="ml-auto text-xs tabular-nums text-muted-foreground">
+                    <span className="ml-auto shrink-0 text-xs tabular-nums text-muted-foreground">
                       {item.detail}
                     </span>
                   )}
@@ -438,7 +440,7 @@ function NavUser() {
               className="flex-1"
               onClick={() => setOpenMobile(false)}
             >
-              <Link to="/account" aria-label="Open account settings">
+              <Link to="/account" aria-label={t('nav.openAccountAria')}>
                 <Avatar className="h-8 w-8 rounded-lg">
                   <AvatarImage
                     src={user.avatar_url || ''}
@@ -462,8 +464,8 @@ function NavUser() {
                 await logout()
               }}
               className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-              aria-label="Log out"
-              title="Log out"
+              aria-label={t('nav.logout')}
+              title={t('nav.logout')}
             >
               <LogOut className="h-4 w-4" />
             </button>
@@ -567,7 +569,7 @@ interface NavProps {
 
 function ExtensionNav({ items }: { items?: ConsoleNavItem[] }) {
   const location = useLocation()
-  const { isMinimal, isMobile } = useSidebar()
+  const { isMinimal, isMobile, setOpenMobile } = useSidebar()
   const compact = isMinimal && !isMobile
 
   if (!items || items.length === 0) return null
@@ -610,7 +612,7 @@ function ExtensionNav({ items }: { items?: ConsoleNavItem[] }) {
                         'wc-nav-active bg-sidebar-accent text-sidebar-accent-foreground'
                     )}
                   >
-                    <Link to={item.path}>
+                    <Link to={item.path} onClick={() => setOpenMobile(false)}>
                       {item.icon}
                       {!compact && <span>{item.label}</span>}
                     </Link>
@@ -626,7 +628,7 @@ function ExtensionNav({ items }: { items?: ConsoleNavItem[] }) {
 }
 
 function DefaultNav({ pluginItems }: NavProps) {
-  const { isMinimal, isMobile } = useSidebar()
+  const { isMinimal, isMobile, setOpenMobile } = useSidebar()
   const { t } = useI18n()
   const compact = isMinimal && !isMobile
   const location = useLocation()
@@ -649,7 +651,7 @@ function DefaultNav({ pluginItems }: NavProps) {
                   'wc-nav-active bg-sidebar-accent text-sidebar-accent-foreground'
               )}
             >
-              <Link to={SETTINGS_OVERVIEW_URL}>
+              <Link to={SETTINGS_OVERVIEW_URL} onClick={() => setOpenMobile(false)}>
                 <Settings />
                 {!compact && <span>{t('nav.settings')}</span>}
               </Link>
@@ -747,13 +749,15 @@ function SettingsNav({ onBack }: { onBack: () => void }) {
 function SwapHeader({
   title,
   onBack,
-  backLabel = 'Back',
+  backLabel,
 }: {
   title: string
   onBack: () => void
   backLabel?: string
 }) {
   const { isMinimal, isMobile } = useSidebar()
+  const { t } = useI18n()
+  const resolvedBackLabel = backLabel ?? t('common.back')
   const compact = isMinimal && !isMobile
   // Collapsed, this used to render nothing at all — leaving a second-level nav
   // (e.g. a project's Analytics sub-items) with no way back out except
@@ -764,8 +768,8 @@ function SwapHeader({
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton
-              tooltip={backLabel}
-              aria-label={backLabel}
+              tooltip={resolvedBackLabel}
+              aria-label={resolvedBackLabel}
               onClick={onBack}
               className="justify-center text-muted-foreground hover:text-foreground"
             >
@@ -781,6 +785,7 @@ function SwapHeader({
       <button
         type="button"
         onClick={onBack}
+        aria-label={`${title} — ${resolvedBackLabel}`}
         className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground"
       >
         <ArrowLeft className="size-4" />

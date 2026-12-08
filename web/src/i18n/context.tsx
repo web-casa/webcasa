@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from 'react'
 import {
+  LOCALE_STORAGE_KEY,
   loadLocalePreference,
   resolveLocale,
   saveLocalePreference,
@@ -37,7 +38,7 @@ export interface I18nContextValue {
 
 const DEFAULT_I18N_VALUE: I18nContextValue = {
   locale: 'en',
-  preference: 'en',
+  preference: 'auto',
   setPreference: () => {},
   t: (key, values) => translate('en', key, values),
   tLabel: (label) => label,
@@ -69,8 +70,11 @@ export function I18nProvider({
 
   // Keep `<html lang>` synchronized for CJK font selection and assistive tech.
   useEffect(() => {
-    if (typeof document !== 'undefined') {
-      document.documentElement.lang = locale
+    if (typeof document === 'undefined') return
+    const previousLang = document.documentElement.lang
+    document.documentElement.lang = locale
+    return () => {
+      document.documentElement.lang = previousLang
     }
   }, [locale])
 
@@ -81,6 +85,18 @@ export function I18nProvider({
     window.addEventListener('languagechange', onLanguageChange)
     return () => window.removeEventListener('languagechange', onLanguageChange)
   }, [preference])
+
+  // Sync language preference across open browser tabs when localStorage updates.
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === LOCALE_STORAGE_KEY || event.key === null) {
+        setPreferenceState(loadLocalePreference())
+      }
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [])
 
   const value = useMemo<I18nContextValue>(
     () => ({

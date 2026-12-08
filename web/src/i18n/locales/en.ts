@@ -29,6 +29,7 @@ export const en = {
   'language.en': 'English',
   'language.zhCN': '简体中文',
   'language.switchAria': 'Switch display language',
+  'language.switchTo': 'Switch language to {{target}}',
   'language.description': 'Choose the display language for the Web.Casa console.',
 
   // Theme
@@ -67,10 +68,21 @@ export const en = {
   'nav.monitors': 'Monitors',
   'nav.auditLogs': 'Audit Log',
   'nav.loadingConsole': 'Loading Web.Casa',
+  'nav.homeAria': 'Web.Casa home',
+  'nav.openAccountAria': 'Open account settings',
+  'nav.opensInNewTab': '{{label}} (opens in a new tab)',
+  'server.viewsAria': '{{name}} views',
+  'server.pagesAria': '{{name}} pages',
 
   // Command palette
   'command.placeholder': 'Type a command or search…',
   'command.empty': 'No results found.',
+  'command.suggested': 'Suggested searches',
+  'command.results': 'Results',
+  'command.recent': 'Recent',
+  'command.instanceMatches': 'Instance-wide matches',
+  'command.toggleTheme': 'Toggle theme',
+  'command.operations': 'Operations',
   'command.group.navigation': 'Navigation',
   'command.group.projects': 'Projects',
   'command.group.settings': 'Settings',
@@ -96,12 +108,23 @@ export const en = {
   'auth.signingIn': 'Signing in…',
   'auth.orContinueWith': 'Or continue with',
   'auth.continueWith': 'Continue with {{provider}}',
+  'auth.continueWithCloud': 'Continue with Web.Casa Cloud',
+  'auth.passwordRequired': 'Password is required',
+  'auth.passwordLoginDisabled':
+    'Password sign-in is disabled. Use an SSO provider above.',
   'auth.ssoFailed': 'SSO sign-in failed',
   'auth.loggedInSuccess': 'Logged in successfully',
+  'auth.mfaVerifyPrompt': 'Enter your verification code to finish signing in.',
+  'auth.mfaSetupPrompt': 'Set up multi-factor authentication to continue.',
   'auth.forgotTitle': 'Reset your password',
   'auth.forgotDescription':
     'Enter your account email and we will send you a password reset link.',
   'auth.sendResetLink': 'Send reset link',
+  'auth.sendingResetLink': 'Sending reset link…',
+  'auth.resetUnavailable':
+    'Password reset by email is not available on this instance.',
+  'auth.resetUnavailableHint':
+    'Ask your administrator to configure an email provider in Settings, or reset your password on the server.',
   'auth.checkEmailTitle': 'Check your email',
   'auth.backToLogin': 'Back to login',
   'auth.resetTitle': 'Set a new password',
@@ -109,17 +132,32 @@ export const en = {
     "Choose a strong password you haven't used before.",
   'auth.newPassword': 'New password',
   'auth.confirmPassword': 'Confirm password',
+  'auth.resettingPassword': 'Resetting password…',
+  'auth.invalidResetLinkTitle': 'Invalid reset link',
+  'auth.invalidResetLinkDesc':
+    'This password reset link is missing a valid token or has expired.',
+  'auth.requestNewLink': 'Request a new reset link',
   'auth.chooseNewPassword': 'Choose a new password',
   'auth.tempPasswordDescription':
     'Your administrator requires you to replace the temporary password before accessing Web.Casa.',
+  'auth.updatePassword': 'Update password',
+  'auth.updatingPassword': 'Updating password…',
+  'auth.mfaRecoveryMissing':
+    'Recovery codes could not be prepared. Sign in again to restart MFA setup before enabling it.',
   'auth.cliTitle': 'Authorize CLI',
   'auth.cliQuestion': 'Authorize the Web.Casa CLI?',
   'auth.cliEnterCode': 'Enter the code shown in your terminal.',
   'auth.cliRequestDescription':
     'A device is requesting access to your account. Verify the details below match what is shown in your terminal.',
+  'auth.cliLookupError': 'Could not load authorization request.',
   'auth.ingressTitle': 'Open this site?',
   'auth.ingressDescription':
     'This site only admits people signed in to Web.Casa. Continue to open it as {{account}}.',
+  'auth.yourAccount': 'your account',
+  'auth.siteLabel': 'Site',
+  'auth.siteFallback': 'site',
+  'auth.ingressLinkIncomplete':
+    'This sign-in link is incomplete. Open the site again to get a new one.',
   'auth.continueToSite': 'Continue to {{site}}',
 
   // Setup onboarding
@@ -185,6 +223,12 @@ export const en = {
   'ssh.fetchHostKey': 'Fetch host key',
   'ssh.saveServer': 'Save SSH server',
   'ssh.editDialogTitle': 'Configure SSH Server',
+  'ssh.deleteConfirmTitle': 'Remove SSH server "{{name}}"?',
+  'ssh.deleteConfirmDesc':
+    'This permanently deletes {{target}} and its pinned host key fingerprint. You will need to re-probe and verify the fingerprint if you add it again.',
+  'ssh.deleting': 'Removing…',
+  'ssh.hostChangedReprobe':
+    'Host or port changed — fetch the host key again before saving.',
 
   // Domains, Backups, Alarms, Settings, Account
   'domains.title': 'Domains',
@@ -194,9 +238,9 @@ export const en = {
   'backups.title': 'Backups',
   'backups.subtitle':
     'Schedule and restore encrypted backups for your databases and volumes.',
-  'alarms.title': 'Alerts',
+  'alarms.title': 'Alarms',
   'alarms.subtitle':
-    'Monitor uptime incidents, metric thresholds, and notification channels.',
+    'Review and triage active alarms across your services.',
   'settings.overviewTitle': 'Settings',
   'settings.overviewSubtitle':
     'Configure instance security, access control, networking, and integrations.',

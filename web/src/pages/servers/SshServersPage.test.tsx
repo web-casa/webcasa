@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { afterEach, describe, expect, it, mock } from 'bun:test'
-import { cleanup, render, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { BreadcrumbProvider } from '@/contexts/BreadcrumbContext'
 import { SshServersPage } from './SshServersPage'
@@ -139,5 +139,105 @@ describe('SshServersPage', () => {
     expect(view.container.querySelector('script')).toBeNull()
     expect(view.container.querySelector('img[onerror]')).toBeNull()
     expect(view.container.textContent).toContain(xssPayload)
+  })
+
+  it('requires confirmation before deleting an SSH server', async () => {
+    const deleteCalls: string[] = []
+    globalThis.fetch = mock(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        if (init?.method === 'DELETE') {
+          deleteCalls.push(url)
+          return new Response(null, { status: 204 })
+        }
+        if (url.includes('/ssh-servers/approvals')) {
+          return new Response(JSON.stringify({ items: [], total: 0 }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        }
+        return new Response(
+          JSON.stringify({
+            items: [
+              {
+                id: 9,
+                name: 'edge-del-test',
+                host: '10.0.1.99',
+                port: 22,
+                username: 'ops',
+                auth_type: 'private_key',
+                has_credential: true,
+                has_passphrase: false,
+                host_key_algorithm: 'ssh-ed25519',
+                host_key_fingerprint: 'SHA256:test',
+                host_key_verified_at: new Date().toISOString(),
+                config_version: 1,
+                status: 'online',
+                last_error: null,
+                last_inspected_at: null,
+                inspection: null,
+                tags: [],
+                created_at: new Date().toISOString(),
+                updated_at: new Date().toISOString(),
+              },
+            ],
+            total: 1,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      }
+    ) as unknown as typeof fetch
+
+    const view = render(
+      <MemoryRouter initialEntries={['/servers/ssh']}>
+        <BreadcrumbProvider>
+          <SshServersPage />
+        </BreadcrumbProvider>
+      </MemoryRouter>
+    )
+
+    await waitFor(() => {
+      expect(view.getByText('edge-del-test')).toBeTruthy()
+    })
+
+    // Clicking Delete opens confirmation dialog without firing DELETE yet.
+    fireEvent.click(view.getByRole('button', { name: /Delete/i }))
+    expect(deleteCalls).toHaveLength(0)
+
+    await waitFor(() => {
+      expect(
+        view.getByText('Remove SSH server "edge-del-test"?')
+      ).toBeTruthy()
+    })
+
+    // Confirming inside the dialog sends the DELETE request.
+    const deleteButtons = view.getAllByRole('button', { name: /^Delete$/i })
+    fireEvent.click(deleteButtons[deleteButtons.length - 1])
+
+    await waitFor(() => {
+      expect(deleteCalls).toEqual(['/api/ssh-servers/9'])
+    })
+  })
+
+  it('does not render empty-state onboarding when initial load fails', async () => {
+    globalThis.fetch = mock(async () => {
+      return new Response(
+        JSON.stringify({ detail: 'Internal database unavailable' }),
+        { status: 500, headers: { 'Content-Type': 'application/json' } }
+      )
+    }) as unknown as typeof fetch
+
+    const view = render(
+      <MemoryRouter initialEntries={['/servers/ssh']}>
+        <BreadcrumbProvider>
+          <SshServersPage />
+        </BreadcrumbProvider>
+      </MemoryRouter>
+    )
+
+    await waitFor(() => {
+      expect(view.getByText('Internal database unavailable')).toBeTruthy()
+    })
+    expect(view.queryByText('No SSH servers yet')).toBeNull()
   })
 })

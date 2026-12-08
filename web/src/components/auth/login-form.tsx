@@ -97,11 +97,16 @@ function providerIcon(
  * so the button reads as the console-access handoff it actually is,
  * not an ordinary corporate-IdP SSO button.
  */
-export function providerButtonLabel(provider: OidcProviderOption): string {
+export function providerButtonLabel(
+  provider: OidcProviderOption,
+  t?: ReturnType<typeof useI18n>['t']
+): string {
   if (provider.template === 'temps_cloud') {
-    return 'Continue with Temps Cloud'
+    return t ? t('auth.continueWithCloud') : 'Continue with Temps Cloud'
   }
-  return `Sign in with ${provider.name}`
+  return t
+    ? t('auth.continueWith', { provider: provider.name })
+    : `Sign in with ${provider.name}`
 }
 
 interface LoginFormProps {
@@ -177,14 +182,14 @@ export function LoginForm({
                       with the same label would make screen readers
                       say "Keycloak Sign in with Keycloak". */}
                   <Icon className="mr-2 h-4 w-4" aria-hidden="true" />
-                  {providerButtonLabel(provider)}
+                  {providerButtonLabel(provider, t)}
                 </Button>
               )
             })}
             {passwordLoginEnabled && (
               <div className="flex items-center gap-2 text-xs text-muted-foreground">
                 <div className="h-px flex-1 bg-border" />
-                or
+                {t('auth.orContinueWith')}
                 <div className="h-px flex-1 bg-border" />
               </div>
             )}
@@ -193,8 +198,7 @@ export function LoginForm({
 
         {!passwordLoginEnabled && oidcProviders.length === 0 && (
           <p className="text-sm text-muted-foreground">
-            Password sign-in is disabled and no SSO provider is configured on
-            this server. Contact your administrator.
+            {t('auth.passwordLoginDisabled')}
           </p>
         )}
 

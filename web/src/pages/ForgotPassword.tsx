@@ -42,15 +42,19 @@ const forgotPasswordSchema = z.object({
 type ForgotPasswordFormData = z.infer<typeof forgotPasswordSchema>
 
 export const ForgotPassword = () => {
-  usePageTitle('Forgot password')
   const { t } = useI18n()
+  usePageTitle(t('auth.forgotTitle'))
 
   // The server only offers password reset when an email provider is
   // configured (request_password_reset returns 503 otherwise). Surface
   // that up front so the user isn't told "check your inbox" for an email
   // that will never arrive.
-  const { data: emailStatus } = useQuery(emailStatusOptions())
-  const resetAvailable = emailStatus?.password_reset_available ?? true
+  const { data: emailStatus, isPending: isCheckingEmailStatus } =
+    useQuery(emailStatusOptions())
+  const resetUnavailable =
+    !isCheckingEmailStatus && emailStatus?.password_reset_available === false
+  const canSubmit =
+    !isCheckingEmailStatus && (emailStatus?.password_reset_available ?? false)
 
   const form = useForm<ForgotPasswordFormData>({
     resolver: zodResolver(forgotPasswordSchema),
@@ -71,7 +75,7 @@ export const ForgotPassword = () => {
   }
 
   return (
-    <div className="wc-auth-stage relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-background p-4">
+    <div className="wc-auth-stage relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-background p-4">
       <div className="wc-bg-grid" aria-hidden="true" />
       <div className="fixed right-4 top-4 z-20">
         <LanguageTogglePill />
@@ -114,20 +118,18 @@ export const ForgotPassword = () => {
         ) : (
           <Card className="w-full max-w-sm">
             <CardHeader>
-              <CardTitle className="text-2xl">Forgot password?</CardTitle>
-              <CardDescription>
-                Enter your email and we&apos;ll send you a link to reset your
-                password.
-              </CardDescription>
+              <CardTitle className="text-2xl">
+                {t('auth.forgotTitle')}
+              </CardTitle>
+              <CardDescription>{t('auth.forgotDescription')}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              {!resetAvailable && (
+              {resetUnavailable && (
                 <Alert variant="destructive">
                   <AlertCircle className="h-4 w-4" />
-                  <AlertTitle>Password reset unavailable</AlertTitle>
+                  <AlertTitle>{t('auth.resetUnavailable')}</AlertTitle>
                   <AlertDescription>
-                    No email provider is configured on this server, so reset
-                    links can&apos;t be sent. Contact your administrator.
+                    {t('auth.resetUnavailableHint')}
                   </AlertDescription>
                 </Alert>
               )}
@@ -142,13 +144,13 @@ export const ForgotPassword = () => {
                     name="email"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Email</FormLabel>
+                        <FormLabel>{t('auth.email')}</FormLabel>
                         <FormControl>
                           <Input
                             type="email"
-                            placeholder="you@example.com"
+                            placeholder={t('auth.emailPlaceholder')}
                             autoComplete="email"
-                            disabled={requestReset.isPending || !resetAvailable}
+                            disabled={requestReset.isPending || !canSubmit}
                             {...field}
                           />
                         </FormControl>
@@ -159,15 +161,20 @@ export const ForgotPassword = () => {
                   <Button
                     type="submit"
                     className="w-full"
-                    disabled={requestReset.isPending || !resetAvailable}
+                    disabled={requestReset.isPending || !canSubmit}
                   >
                     {requestReset.isPending ? (
                       <>
                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                        Sending...
+                        {t('auth.sendingResetLink')}
+                      </>
+                    ) : isCheckingEmailStatus ? (
+                      <>
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        {t('common.loading')}
                       </>
                     ) : (
-                      'Send reset link'
+                      t('auth.sendResetLink')
                     )}
                   </Button>
                 </form>
@@ -176,7 +183,7 @@ export const ForgotPassword = () => {
               <Button asChild variant="ghost" className="w-full">
                 <Link to="/">
                   <ArrowLeft className="mr-2 h-4 w-4" />
-                  Back to login
+                  {t('auth.backToLogin')}
                 </Link>
               </Button>
             </CardContent>

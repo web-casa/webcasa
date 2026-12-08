@@ -6,6 +6,12 @@ import { createContext, useContext } from 'react'
 export type BreadcrumbItem = {
   label: string
   href?: string
+  /**
+   * Mark a breadcrumb as a static console navigation label so display-layer
+   * translation applies safely without ever translating user resource names
+   * (project slugs, group names, team names, service names).
+   */
+  kind?: 'static' | 'resource'
 }
 
 export type BreadcrumbContextType = {

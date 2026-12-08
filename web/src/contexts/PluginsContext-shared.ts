@@ -25,14 +25,17 @@ export interface PluginsContextType {
   getPlugin: (name: string) => PluginManifest | undefined
 }
 
-const EMPTY_PLUGINS_CONTEXT: PluginsContextType = {
-  plugins: [],
+const EMPTY_PLUGINS_LIST = Object.freeze([]) as unknown as PluginManifest[]
+const EMPTY_NAV_ENTRIES = Object.freeze([]) as unknown as ResolvedNavEntry[]
+
+const EMPTY_PLUGINS_CONTEXT: PluginsContextType = Object.freeze({
+  plugins: EMPTY_PLUGINS_LIST,
   isLoading: false,
-  platformNavEntries: [],
-  settingsNavEntries: [],
-  projectNavEntries: [],
+  platformNavEntries: EMPTY_NAV_ENTRIES,
+  settingsNavEntries: EMPTY_NAV_ENTRIES,
+  projectNavEntries: EMPTY_NAV_ENTRIES,
   getPlugin: () => undefined,
-}
+})
 
 export const PluginsContext = createContext<PluginsContextType>(
   EMPTY_PLUGINS_CONTEXT

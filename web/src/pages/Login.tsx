@@ -72,8 +72,8 @@ function oidcErrorMessage(reason: string | null): string {
 }
 
 export const Login = () => {
-  usePageTitle('Login')
   const { t } = useI18n()
+  usePageTitle(t('auth.loginCardTitle'))
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { refetch } = useAuth()
@@ -106,13 +106,13 @@ export const Login = () => {
       }
 
       if (data.mfa_required) {
-        toast.success('Please complete MFA verification')
+        toast.info(t('auth.mfaVerifyPrompt'))
         navigate('/mfa-verify')
         return
       }
 
       if (data.mfa_enrollment_required && data.mfa_setup) {
-        toast.success('Set up multi-factor authentication to continue')
+        toast.info(t('auth.mfaSetupPrompt'))
         navigate('/auth/change-password', {
           replace: true,
           state: { mfaSetup: data.mfa_setup },
@@ -135,7 +135,7 @@ export const Login = () => {
   }
 
   return (
-    <div className="wc-auth-stage relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-background p-4">
+    <div className="wc-auth-stage relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-background p-4">
       <div className="wc-bg-grid" aria-hidden="true" />
       <div className="fixed right-4 top-4 z-20">
         <LanguageTogglePill />

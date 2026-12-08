@@ -5,7 +5,7 @@ import { getProjectsOptions } from '@/api/client/@tanstack/react-query.gen'
 import { BackupAlertsButton } from '@/components/dashboard/BackupAlertsButton'
 import { FeatureMaturityBadge } from '@/components/feature-maturity/FeatureMaturityBadge'
 import { ServiceIcon } from '@/components/project/ServiceIcon'
-import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
+import { useBreadcrumbs, type BreadcrumbItem as CrumbItem } from '@/contexts/BreadcrumbContext'
 import { useI18n } from '@/i18n'
 import { featureKeyForPath } from '@/lib/feature-maturity'
 import { useConsoleExtensions } from '@temps-sdk/console-kit'
@@ -124,6 +124,44 @@ function ProjectSwitcher({
   )
 }
 
+const STATIC_BREADCRUMB_ROUTES = new Set([
+  '/',
+  '/projects',
+  '/settings',
+  '/settings/overview',
+  '/settings/nodes',
+  '/servers/ssh',
+  '/monitoring',
+  '/monitoring/alarms',
+  '/monitoring/alerts',
+  '/monitoring/rules',
+  '/monitoring/server',
+  '/storage',
+  '/domains',
+  '/certificates',
+  '/dns-providers',
+  '/backups',
+  '/delivery-profiles',
+  '/account',
+  '/setup',
+  '/proxy',
+  '/proxy-logs',
+  '/audit-logs',
+  '/users',
+  '/teams',
+])
+
+function isStaticBreadcrumb(item: CrumbItem): boolean {
+  if (item.kind === 'resource') return false
+  if (item.kind === 'static') return true
+  if (!item.href) return false
+  const normalized = item.href.split(/[?#]/)[0]
+  return (
+    STATIC_BREADCRUMB_ROUTES.has(normalized) ||
+    normalized.startsWith('/settings/')
+  )
+}
+
 export function Header() {
   const { breadcrumbs } = useBreadcrumbs()
   const { tLabel } = useI18n()
@@ -154,6 +192,9 @@ export function Header() {
                   projectSlug !== null &&
                   (item.label === projectSlug ||
                     item.href === `/projects/${projectSlug}`)
+                const displayLabel = isStaticBreadcrumb(item)
+                  ? tLabel(item.label)
+                  : item.label
                 return (
                   <React.Fragment key={index}>
                     <BreadcrumbItem className="min-w-0">
@@ -162,18 +203,22 @@ export function Header() {
                           currentSlug={projectSlug}
                           label={item.label}
                         />
-                      ) : !isLast ? (
-                        <BreadcrumbLink asChild href={item.href ?? '#'}>
+                      ) : !isLast && item.href ? (
+                        <BreadcrumbLink asChild href={item.href}>
                           <Link
-                            to={item.href ?? '#'}
+                            to={item.href}
                             className="block max-w-[120px] truncate sm:max-w-[200px] lg:max-w-[260px]"
                           >
-                            {tLabel(item.label)}
+                            {displayLabel}
                           </Link>
                         </BreadcrumbLink>
+                      ) : !isLast ? (
+                        <span className="block max-w-[120px] truncate text-muted-foreground sm:max-w-[200px] lg:max-w-[260px]">
+                          {displayLabel}
+                        </span>
                       ) : (
                         <BreadcrumbPage className="block max-w-[160px] truncate sm:max-w-[280px] lg:max-w-[360px]">
-                          {tLabel(item.label)}
+                          {displayLabel}
                         </BreadcrumbPage>
                       )}
                     </BreadcrumbItem>

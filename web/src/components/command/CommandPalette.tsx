@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import { useTheme } from 'next-themes'
 import { useIsInstanceAdmin } from '@/hooks/useIsInstanceAdmin'
 import {
   getProjectsInfiniteOptions,
@@ -140,8 +141,9 @@ export function CommandPaletteSuggestions({
   queries: string[]
   onSelect: (query: string) => void
 }) {
+  const { t } = useI18n()
   return (
-    <CommandGroup heading="Suggested searches">
+    <CommandGroup heading={t('command.suggested')}>
       {queries.map((query) => (
         <CommandItem
           key={query}
@@ -224,34 +226,6 @@ function titleBoost(title: string, query: string): number {
   if (t.includes(q)) return 0.15
   return 0
 }
-
-const commandActions: CommandAction[] = [
-  {
-    id: 'toggle-theme',
-    title: 'Toggle theme',
-    icon: SunMoon,
-    keywords: ['toggle', 'theme', 'dark', 'light', 'mode'],
-    run: () => document.body.classList.toggle('dark'),
-  },
-  {
-    // The top bar shows its button only while work is running; this opens
-    // the same list, history included, at any time.
-    id: 'operations',
-    title: 'Operations',
-    icon: Activity,
-    keywords: [
-      'operations',
-      'running',
-      'in progress',
-      'deployments',
-      'backups',
-      'restores',
-      'history',
-      'activity',
-    ],
-    run: () => openOperationsTray(),
-  },
-]
 
 const mainNavItems: NavigationItem[] = [
   {
@@ -1008,8 +982,17 @@ export function projectNavItemsFor(project: {
   )
 }
 
+function readShowFullCommandCatalog(): boolean {
+  try {
+    return localStorage.getItem('temps:show-full-command-catalog') === 'true'
+  } catch {
+    return false
+  }
+}
+
 export function CommandPalette() {
   const isAdmin = useIsInstanceAdmin()
+  const { resolvedTheme, setTheme } = useTheme()
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
   // The highlighted row, controlled so it always matches the ranked list.
@@ -1019,8 +1002,51 @@ export function CommandPalette() {
   const { t, tLabel } = useI18n()
   const { platformNavEntries, settingsNavEntries, projectNavEntries, plugins } =
     usePluginsContext()
-  const showFullBrowseCatalog =
-    localStorage.getItem('temps:show-full-command-catalog') === 'true'
+  const showFullBrowseCatalog = useMemo(() => readShowFullCommandCatalog(), [])
+
+  const commandActions = useMemo<CommandAction[]>(
+    () => [
+      {
+        id: 'toggle-theme',
+        title: t('command.toggleTheme'),
+        icon: SunMoon,
+        keywords: [
+          'toggle',
+          'theme',
+          'dark',
+          'light',
+          'mode',
+          'Toggle theme',
+          '切换主题',
+          '浅色',
+          '深色',
+        ],
+        run: () => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark'),
+      },
+      {
+        // The top bar shows its button only while work is running; this opens
+        // the same list, history included, at any time.
+        id: 'operations',
+        title: t('command.operations'),
+        icon: Activity,
+        keywords: [
+          'operations',
+          'Operations',
+          'running',
+          'in progress',
+          'deploying',
+          'backups',
+          'jobs',
+          'tasks',
+          'history',
+          '后台任务',
+          '运行中',
+        ],
+        run: () => openOperationsTray(),
+      },
+    ],
+    [resolvedTheme, setTheme, t]
+  )
 
   const {
     data: projectResponse,
@@ -1229,23 +1255,32 @@ export function CommandPalette() {
     [canViewAuditLogs]
   )
 
-  // Create Fuse instances for fuzzy search
+  // Create Fuse instances for fuzzy search (indexing both localized display
+  // labels and English aliases so queries in either language find destinations)
   const navFuse = useMemo(() => {
+    const localizeNav = <T extends NavigationItem>(item: T, category: string) => {
+      const displayTitle = tLabel(item.title)
+      const keywords = Array.from(
+        new Set([
+          ...(item.keywords ?? []),
+          item.title,
+          ...(displayTitle !== item.title ? [displayTitle] : []),
+        ])
+      )
+      return {
+        ...item,
+        title: displayTitle,
+        keywords,
+        category: tLabel(category),
+      }
+    }
+
     const allNavItems = [
-      ...indexedMainNavItems.map((item) => ({
-        ...item,
-        category: 'Navigation',
-      })),
-      ...visibleSettingsNavItems.map((item) => ({
-        ...item,
-        category: 'Settings',
-      })),
-      ...extensionSettingsNavItems.map((item) => ({
-        ...item,
-        category: 'Settings',
-      })),
-      ...accountNavItems.map((item) => ({ ...item, category: 'Account' })),
-      ...pluginNavItems.map((item) => ({ ...item, category: 'Plugins' })),
+      ...indexedMainNavItems.map((item) => localizeNav(item, 'Navigation')),
+      ...visibleSettingsNavItems.map((item) => localizeNav(item, 'Settings')),
+      ...extensionSettingsNavItems.map((item) => localizeNav(item, 'Settings')),
+      ...accountNavItems.map((item) => localizeNav(item, 'Account')),
+      ...pluginNavItems.map((item) => localizeNav(item, 'Plugins')),
     ]
 
     // Add project-specific navigation if we're on a project page
@@ -1253,12 +1288,16 @@ export function CommandPalette() {
       const projectSpecificItems = [
         ...projectNavItemsFor(currentProject),
         ...projectPluginNavItems,
-      ].map((item) => ({
-        ...item,
-        // Prepend project slug to URL for absolute navigation
-        url: `/projects/${currentProjectSlug}/${item.url}`,
-        category: TERMS.service.singular,
-      }))
+      ].map((item) =>
+        localizeNav(
+          {
+            ...item,
+            // Prepend project slug to URL for absolute navigation
+            url: `/projects/${currentProjectSlug}/${item.url}`,
+          },
+          TERMS.service.singular
+        )
+      )
       allNavItems.push(...projectSpecificItems)
     }
 
@@ -1270,6 +1309,7 @@ export function CommandPalette() {
     projectPluginNavItems,
     visibleSettingsNavItems,
     extensionSettingsNavItems,
+    tLabel,
   ])
 
   const projectsFuse = useMemo(() => {
@@ -1308,19 +1348,22 @@ export function CommandPalette() {
     return projects.flatMap((project) =>
       pages
         .filter((page) => projectHasPage(project, page.url))
-        .map((page) => ({
-          title: page.title,
-          projectName: project.name,
-          url: `/projects/${project.slug}/${page.url}`,
-          icon: page.icon,
-          // One field so a two-word query ("demo deploy") can match the project
-          // and the page at once.
-          searchText: `${project.name} ${project.slug} ${page.title} ${(
-            page.keywords ?? []
-          ).join(' ')}`,
-        }))
+        .map((page) => {
+          const localizedTitle = tLabel(page.title)
+          return {
+            title: localizedTitle,
+            projectName: project.name,
+            url: `/projects/${project.slug}/${page.url}`,
+            icon: page.icon,
+            // One field so a two-word query ("demo deploy") can match the project
+            // and the page at once in either English or Chinese.
+            searchText: `${project.name} ${project.slug} ${page.title} ${localizedTitle} ${(
+              page.keywords ?? []
+            ).join(' ')}`,
+          }
+        })
     )
-  }, [projects])
+  }, [projects, tLabel])
 
   const crossProjectFuse = useMemo(() => {
     return new Fuse(crossProjectItems, {
@@ -1368,6 +1411,7 @@ export function CommandPalette() {
     currentProject,
     visibleSettingsNavItems,
     extensionSettingsNavItems,
+    commandActions,
   ])
 
   const commandDestinations = useMemo(() => {
@@ -1376,14 +1420,23 @@ export function CommandPalette() {
       item: NavigationItem,
       category: string,
       description: string = `Open ${item.title}`
-    ): CommandDestination => ({
-      id,
-      title: item.title,
-      description,
-      url: item.url,
-      category,
-      keywords: item.keywords ?? [],
-    })
+    ): CommandDestination => {
+      const localizedTitle = tLabel(item.title)
+      return {
+        id,
+        title: localizedTitle,
+        description,
+        url: item.url,
+        category: tLabel(category),
+        keywords: Array.from(
+          new Set([
+            ...(item.keywords ?? []),
+            item.title,
+            ...(localizedTitle !== item.title ? [localizedTitle] : []),
+          ])
+        ),
+      }
+    }
 
     const instancePages = [
       ...browseResults.navigation.map((item) =>
@@ -1487,7 +1540,7 @@ export function CommandPalette() {
       ...projectPages,
       ...servicePages,
     ])
-  }, [browseResults, currentProject, groups, projects, services])
+  }, [browseResults, currentProject, groups, projects, services, tLabel])
 
   const commandDestinationFuse = useMemo(
     () =>
@@ -1592,14 +1645,14 @@ export function CommandPalette() {
       const hit = actionFuse.search(search)[0]
       if (!hit) continue
       const Icon = action.icon
-      out.push({
-        key: `action:${action.id}`,
-        title: action.title,
-        category: 'Action',
-        icon: <Icon className="h-4 w-4" />,
-        score: rank(`action:${action.id}`, action.title, hit.score),
-        run: action.run,
-      })
+        out.push({
+          key: `action:${action.id}`,
+          title: action.title,
+          category: t('command.group.actions'),
+          icon: <Icon className="h-4 w-4" />,
+          score: rank(`action:${action.id}`, action.title, hit.score),
+          run: action.run,
+        })
     }
 
     // The current project's pages are indexed by both navFuse and the
@@ -1622,6 +1675,8 @@ export function CommandPalette() {
     currentProject,
     rank,
     navigate,
+    commandActions,
+    t,
   ])
 
   const localMatches = useMemo(() => {
@@ -1772,7 +1827,7 @@ export function CommandPalette() {
         const Icon = nav.icon
         out.push({
           key,
-          title: nav.title,
+          title: tLabel(nav.title),
           icon: <Icon className="h-4 w-4" />,
           run: () => navigate(nav.url),
         })
@@ -1792,6 +1847,8 @@ export function CommandPalette() {
     visibleSettingsNavItems,
     extensionSettingsNavItems,
     navigate,
+    commandActions,
+    tLabel,
   ])
 
   const groupResultsGroup = browseResults.groups.length > 0 && (
@@ -1884,7 +1941,7 @@ export function CommandPalette() {
               section name rides along as a right-aligned label so you can
               still tell a project page from a settings page. */}
           {search && visibleResults.length > 0 && (
-            <CommandGroup heading="Results">
+            <CommandGroup heading={t('command.results')}>
               {visibleResults.slice(0, 30).map((entry) => (
                 <CommandItem
                   key={entry.key}
@@ -1908,7 +1965,7 @@ export function CommandPalette() {
           )}
 
           {search && visibleLocalMatches.length > 0 && (
-            <CommandGroup heading="Instance-wide matches">
+            <CommandGroup heading={t('command.instanceMatches')}>
               {visibleLocalMatches.map(({ item }) => (
                 <CommandItem
                   key={item.id}
@@ -1933,7 +1990,7 @@ export function CommandPalette() {
           {/* Recent (frecency-ranked, only when input is empty) */}
           {showFullBrowseCatalog && !search && recentItems.length > 0 && (
             <>
-              <CommandGroup heading="Recent">
+              <CommandGroup heading={t('command.recent')}>
                 {recentItems.map((entry) => (
                   <CommandItem
                     key={`recent-${entry.key}`}
@@ -2034,7 +2091,7 @@ export function CommandPalette() {
             !search &&
             browseResults.plugins.length > 0 && (
               <>
-                <CommandGroup heading="Plugins">
+                <CommandGroup heading={tLabel('Plugins')}>
                   {browseResults.plugins.map((item) => (
                     <CommandItem
                       key={item.url}

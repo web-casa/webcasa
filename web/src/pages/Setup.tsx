@@ -150,12 +150,12 @@ export function Setup() {
   } = useGettingStarted()
   const signals = useActivationSignals()
 
+  const { t } = useI18n()
   useEffect(() => {
-    setBreadcrumbs([{ label: 'Finish setting up' }])
+    setBreadcrumbs([{ label: 'Setup', kind: 'static' }])
   }, [setBreadcrumbs])
 
-  usePageTitle('Finish setting up')
-  const { t } = useI18n()
+  usePageTitle(t('setup.title'))
 
   const pct = Math.round((completedCount / totalCount) * 100)
   const nextStep = nextIncompleteGettingStartedItem(items)

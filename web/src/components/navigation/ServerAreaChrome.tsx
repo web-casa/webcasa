@@ -98,7 +98,7 @@ function Chrome({
  */
 export function ServerAreaChrome({ children }: { children: ReactNode }) {
   const { pathname } = useLocation()
-  const { tLabel } = useI18n()
+  const { t, tLabel } = useI18n()
   const { area, tab } = resolveServerLocation(pathname)
   if (!area) return <>{children}</>
   const ownPage = pathname === area.url || tab !== undefined
@@ -106,7 +106,7 @@ export function ServerAreaChrome({ children }: { children: ReactNode }) {
     return (
       <Chrome
         width={tab?.width ?? 'full'}
-        label="Projects views"
+        label={t('server.viewsAria', { name: t('nav.projects') })}
         tabs={viewTabs([SERVER_HOME, ...SERVER_VIEWS], area, tab, tLabel)}
       >
         {children}
@@ -116,7 +116,7 @@ export function ServerAreaChrome({ children }: { children: ReactNode }) {
     return (
       <Chrome
         width={tab?.width ?? 'full'}
-        label="Server views"
+        label={t('server.viewsAria', { name: t('nav.server') })}
         tabs={viewTabs(SERVER_ENTITIES, area, tab, tLabel)}
       >
         {children}
@@ -126,7 +126,7 @@ export function ServerAreaChrome({ children }: { children: ReactNode }) {
   return (
     <Chrome
       width={tab.width ?? 'full'}
-      label={`${tLabel(area.title)} pages`}
+      label={t('server.pagesAria', { name: tLabel(area.title) })}
       tabs={tabsOf(area, tab, tLabel)}
     >
       {children}

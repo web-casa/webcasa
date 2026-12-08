@@ -5,8 +5,8 @@ import type { TreeState } from '@/lib/entity-tree'
 import { cn } from '@/lib/utils'
 
 const TROUBLE_TEXT = {
-  warn: 'text-amber-700 dark:text-amber-400',
-  bad: 'text-red-700 dark:text-red-400',
+  warn: 'text-[color:var(--status-warn-fg)]',
+  bad: 'text-[color:var(--status-bad-fg)]',
 } as const
 
 /**

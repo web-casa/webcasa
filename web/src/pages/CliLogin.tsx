@@ -16,6 +16,7 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
+import { LanguageTogglePill } from '@/components/i18n/LanguageSwitcher'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/i18n'
 import { usePageTitle } from '@/hooks/usePageTitle'
@@ -40,8 +41,8 @@ import { Check, X, AlertTriangle, Terminal } from 'lucide-react'
  * users; we just have to render device metadata + approve/deny.
  */
 export function CliLogin() {
-  usePageTitle('Authorize CLI')
   const { t } = useI18n()
+  usePageTitle(t('auth.cliTitle'))
   const { userCode: routeCode } = useParams<{ userCode?: string }>()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -97,10 +98,22 @@ export function CliLogin() {
   })
 
   // No code in the URL — show a small entry form.
+  const goToCode = (raw: string) => {
+    const cleaned = raw.trim().toUpperCase().replace(/\s+/g, '')
+    if (!/^[A-Z0-9-]{4,32}$/.test(cleaned)) {
+      toast.error(t('auth.cliEnterCode'))
+      return
+    }
+    navigate(`/cli-login/${encodeURIComponent(cleaned)}`)
+  }
+
   if (!userCode) {
     return (
       <div className="wc-auth-stage fixed inset-0 z-50 flex min-h-dvh items-center justify-center overflow-y-auto bg-background p-4 sm:p-8">
         <div className="wc-bg-grid" aria-hidden="true" />
+        <div className="fixed right-4 top-4 z-20">
+          <LanguageTogglePill />
+        </div>
         <Card className="wc-enter relative z-10 w-full max-w-lg shadow-lg">
           <CardHeader className="space-y-4 pb-5 text-center">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border bg-muted/50">
@@ -113,13 +126,7 @@ export function CliLogin() {
             <form
               onSubmit={(e) => {
                 e.preventDefault()
-                const cleaned = pastedCode
-                  .trim()
-                  .toUpperCase()
-                  .replace(/\s+/g, '')
-                if (cleaned.length > 0) {
-                  navigate(`/cli-login/${cleaned}`)
-                }
+                goToCode(pastedCode)
               }}
             >
               <input
@@ -137,15 +144,9 @@ export function CliLogin() {
               type="button"
               className="w-full"
               disabled={pastedCode.trim().length === 0}
-              onClick={() => {
-                const cleaned = pastedCode
-                  .trim()
-                  .toUpperCase()
-                  .replace(/\s+/g, '')
-                navigate(`/cli-login/${cleaned}`)
-              }}
+              onClick={() => goToCode(pastedCode)}
             >
-              Continue
+              {t('common.continue')}
             </Button>
           </CardFooter>
         </Card>
@@ -163,6 +164,9 @@ export function CliLogin() {
   return (
     <div className="wc-auth-stage fixed inset-0 z-50 flex min-h-dvh items-center justify-center overflow-y-auto bg-background p-4 sm:p-8">
       <div className="wc-bg-grid" aria-hidden="true" />
+      <div className="fixed right-4 top-4 z-20">
+        <LanguageTogglePill />
+      </div>
       {verificationDialog}
       <Card className="wc-enter relative z-10 w-full max-w-lg shadow-lg">
         <CardHeader className="space-y-4 pb-5 text-center">
@@ -199,6 +203,25 @@ export function CliLogin() {
               title="Code expired"
               detail="Run the login command again in your terminal to get a fresh code."
             />
+          ) : lookup.isError ? (
+            <div className="space-y-3">
+              <ErrorRow
+                title={t('auth.cliLookupError')}
+                detail={
+                  lookup.error instanceof Error
+                    ? lookup.error.message
+                    : t('auth.cliLookupError')
+                }
+              />
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full"
+                onClick={() => void lookup.refetch()}
+              >
+                {t('common.retry')}
+              </Button>
+            </div>
           ) : status === 'approved' ? (
             <StatusRow
               icon={<Check className="h-5 w-5 text-emerald-500" />}

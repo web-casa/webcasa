@@ -7,6 +7,7 @@ import { useLocation } from 'react-router'
 import { toast } from 'sonner'
 import { AlertTriangle, Globe, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { LanguageTogglePill } from '@/components/i18n/LanguageSwitcher'
 import {
   Card,
   CardContent,
@@ -36,8 +37,8 @@ import {
  * grant that the proxy exchanges for a session cookie.
  */
 export function IngressLogin() {
-  usePageTitle('Open site')
   const { t } = useI18n()
+  usePageTitle(t('auth.ingressTitle'))
   const location = useLocation()
   const { user } = useAuth()
   const request = useMemo(
@@ -60,6 +61,9 @@ export function IngressLogin() {
   return (
     <div className="wc-auth-stage fixed inset-0 z-50 flex min-h-dvh items-center justify-center overflow-y-auto bg-background p-4 sm:p-8">
       <div className="wc-bg-grid" aria-hidden="true" />
+      <div className="fixed right-4 top-4 z-20">
+        <LanguageTogglePill />
+      </div>
       <Card className="wc-enter relative z-10 w-full max-w-lg shadow-lg">
         <CardHeader className="space-y-4 pb-5 text-center">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border bg-muted/50">
@@ -68,7 +72,7 @@ export function IngressLogin() {
           <CardTitle className="text-2xl">{t('auth.ingressTitle')}</CardTitle>
           <CardDescription>
             {t('auth.ingressDescription', {
-              account: user?.email ?? 'your account',
+              account: user?.email ?? t('auth.yourAccount'),
             })}
           </CardDescription>
         </CardHeader>
@@ -76,14 +80,14 @@ export function IngressLogin() {
           {request ? (
             <div className="rounded-lg border bg-muted/30 px-4 py-5 text-center">
               <div className="text-xs uppercase tracking-wider text-muted-foreground">
-                Site
+                {t('auth.siteLabel')}
               </div>
               <div className="mt-1 break-all font-mono text-lg font-semibold">
                 {site}
               </div>
             </div>
           ) : (
-            <ErrorRow detail="This sign-in link is incomplete. Open the site again to get a new one." />
+            <ErrorRow detail={t('auth.ingressLinkIncomplete')} />
           )}
           {grant.isError ? (
             <ErrorRow
@@ -103,7 +107,7 @@ export function IngressLogin() {
             {grant.isPending || grant.isSuccess ? (
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
             ) : null}
-            {t('auth.continueToSite', { site: site ?? 'site' })}
+            {t('auth.continueToSite', { site: site ?? t('auth.siteFallback') })}
           </Button>
         </CardFooter>
       </Card>

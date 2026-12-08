@@ -76,6 +76,7 @@ function groupMatches(group: ProjectGroupResponse, needle: string): boolean {
 }
 
 export function Projects() {
+  const { t } = useI18n()
   const { setBreadcrumbs } = useBreadcrumbs()
   const [searchParams, updateSearchParams] = useComposedSearchParams()
   const { page, pageSize } = readProjectPagination(searchParams)
@@ -262,10 +263,10 @@ export function Projects() {
     (groupsQuery.isError || (groupsLoaded && visibleAllGroups.length === 0))
 
   useEffect(() => {
-    setBreadcrumbs([{ label: 'Projects' }])
+    setBreadcrumbs([{ label: 'Projects', kind: 'static' }])
   }, [setBreadcrumbs])
 
-  usePageTitle('Projects')
+  usePageTitle(t('projects.title'))
 
   // Batch fetch analytics for the services shown as their own card.
   const { startDate, endDate } = useMemo(() => {

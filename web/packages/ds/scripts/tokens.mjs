@@ -132,12 +132,34 @@ function checkAgainstGlobalsCss(tokens) {
   const rootVars = parseCssVarBlock(css, /:root\s*\{/g)
   const darkVars = parseCssVarBlock(css, /\.dark\s*\{/g)
 
+  // Non-semantic structural/helper CSS variables emitted from base tokens or
+  // shadcn shadow composition that do not belong in semantic.light/dark.
+  const ALLOWED_UNMODELED_VARS = new Set([
+    '--font-sans',
+    '--font-serif',
+    '--font-mono',
+    '--radius',
+    '--spacing',
+    '--tracking-normal',
+    '--letter-spacing',
+    '--shadow-color',
+    '--shadow-opacity',
+    '--shadow-blur',
+    '--shadow-spread',
+    '--shadow-offset-x',
+    '--shadow-offset-y',
+    '--shadow-x',
+    '--shadow-y',
+  ])
+
   const problems = []
   for (const [layerName, layer, cssVars] of [
     ['light', tokens.semantic.light, rootVars],
     ['dark', tokens.semantic.dark, darkVars],
   ]) {
+    const modeledVars = new Set()
     for (const t of flattenLayer(tokens, layer)) {
+      modeledVars.add(t.cssVar)
       const cssValue = cssVars.get(t.cssVar)
       if (cssValue === undefined) {
         problems.push(
@@ -148,6 +170,13 @@ function checkAgainstGlobalsCss(tokens) {
       if (normalize(cssValue) !== normalize(t.value)) {
         problems.push(
           `semantic.${layerName}.${t.group}.${t.name} (${t.cssVar}): tokens.json says "${t.value}", globals.css says "${cssValue}"`,
+        )
+      }
+    }
+    for (const cssVar of cssVars.keys()) {
+      if (!modeledVars.has(cssVar) && !ALLOWED_UNMODELED_VARS.has(cssVar)) {
+        problems.push(
+          `globals.css (${layerName}) defines ${cssVar}, which is missing from tokens.json semantic.${layerName}`,
         )
       }
     }

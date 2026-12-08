@@ -1,10 +1,21 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { PageContainer } from '@temps-sdk/ds'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Skeleton } from '@/components/ui/skeleton'
 import {
   Badge,
   Button,
@@ -171,11 +182,11 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
   const [searchParams] = useSearchParams()
   const highlightedApprovalId = searchParams.get('approval')
 
-  usePageTitle('SSH Servers')
+  usePageTitle(t('ssh.title'))
   useEffect(() => {
     setBreadcrumbs([
-      { label: 'Server', href: '/settings/nodes' },
-      { label: 'SSH Servers', href: '/servers/ssh' },
+      { label: 'Server', href: '/settings/nodes', kind: 'static' },
+      { label: 'SSH Servers', href: '/servers/ssh', kind: 'static' },
     ])
   }, [setBreadcrumbs])
 
@@ -184,6 +195,10 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [inspectingId, setInspectingId] = useState<number | null>(null)
+  const [deletingServer, setDeletingServer] = useState<SshServerView | null>(
+    null
+  )
+  const [deletingId, setDeletingId] = useState<number | null>(null)
   const [selectedServer, setSelectedServer] = useState<SshServerView | null>(
     null
   )
@@ -207,8 +222,36 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
   const [composeRootDir, setComposeRootDir] = useState('')
   const [probing, setProbing] = useState(false)
   const [probedKey, setProbedKey] = useState<ProbedHostKey | null>(null)
+  const [probedTarget, setProbedTarget] = useState<{
+    host: string
+    port: number
+  } | null>(null)
   const [keyConfirmed, setKeyConfirmed] = useState(false)
   const [saving, setSaving] = useState(false)
+  const probeSeqRef = useRef(0)
+  const probeAbortRef = useRef<AbortController | null>(null)
+
+  const invalidatePendingProbe = useCallback(() => {
+    probeSeqRef.current += 1
+    probeAbortRef.current?.abort()
+    probeAbortRef.current = null
+    setProbing(false)
+    setProbedKey(null)
+    setProbedTarget(null)
+    setKeyConfirmed(false)
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      probeAbortRef.current?.abort()
+    }
+  }, [])
+
+  const probedTargetMatches =
+    probedKey !== null &&
+    probedTarget !== null &&
+    probedTarget.host === host.trim() &&
+    probedTarget.port === (Number(port) || 22)
 
   // Edit registered SSH server Compose & port binding settings modal state
   const [editingServer, setEditingServer] = useState<SshServerView | null>(null)
@@ -295,6 +338,7 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
   }, [loadAll])
 
   const resetAddForm = () => {
+    invalidatePendingProbe()
     setName('')
     setHost('')
     setPort('22')
@@ -305,44 +349,57 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
     setPublishedBindIp('')
     setAllowPublicPortBind(false)
     setComposeRootDir('')
-    setProbedKey(null)
-    setKeyConfirmed(false)
   }
 
   const handleProbeHostKey = async () => {
-    const parsedPort = Number(port) || 22
-    if (!host.trim()) {
+    const targetHost = host.trim()
+    const targetPort = Number(port) || 22
+    if (!targetHost) {
       toast.error('Enter a hostname or IP address first')
       return
     }
+    invalidatePendingProbe()
+    const seq = probeSeqRef.current
+    const controller = new AbortController()
+    probeAbortRef.current = controller
     setProbing(true)
-    setProbedKey(null)
-    setKeyConfirmed(false)
     try {
       const res = await fetch(`${apiBase}/ssh-servers/probe-host-key`, {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ host: host.trim(), port: parsedPort }),
+        signal: controller.signal,
+        body: JSON.stringify({ host: targetHost, port: targetPort }),
       })
       if (!res.ok) {
         throw new Error(await readProblemDetail(res))
       }
       const key = (await res.json()) as ProbedHostKey
+      if (probeSeqRef.current !== seq) return
       setProbedKey(key)
+      setProbedTarget({ host: targetHost, port: targetPort })
       toast.success('Fetched SSH host key fingerprint')
     } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return
+      if (probeSeqRef.current !== seq) return
       toast.error(
         err instanceof Error ? err.message : 'Failed to fetch SSH host key'
       )
     } finally {
-      setProbing(false)
+      if (probeSeqRef.current === seq) {
+        probeAbortRef.current = null
+        setProbing(false)
+      }
     }
   }
 
   const handleCreateServer = async () => {
     if (!probedKey || !keyConfirmed) {
       toast.error('Fetch and confirm the SSH host key fingerprint first')
+      return
+    }
+    if (!probedTargetMatches || !probedTarget) {
+      toast.error(t('ssh.hostChangedReprobe'))
       return
     }
     setSaving(true)
@@ -353,8 +410,8 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: name.trim(),
-          host: host.trim(),
-          port: Number(port) || 22,
+          host: probedTarget.host,
+          port: probedTarget.port,
           username: username.trim(),
           auth_type: authType,
           credential,
@@ -410,6 +467,8 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
   }
 
   const handleDelete = async (server: SshServerView) => {
+    if (deletingId === server.id) return
+    setDeletingId(server.id)
     try {
       const res = await fetch(`${apiBase}/ssh-servers/${server.id}`, {
         method: 'DELETE',
@@ -421,12 +480,15 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
       if (selectedServer?.id === server.id) {
         setSelectedServer(null)
       }
+      setDeletingServer(null)
       toast.success(`Removed ${server.name}`)
       await loadAll()
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : 'Failed to delete SSH server'
       )
+    } finally {
+      setDeletingId(null)
     }
   }
 
@@ -582,7 +644,16 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
           </Card>
         )}
 
-        {!loading && servers.length === 0 ? (
+        {loading && servers.length === 0 ? (
+          <div
+            role="status"
+            aria-label={t('common.loading')}
+            className="grid gap-4 md:grid-cols-2"
+          >
+            <Skeleton className="h-48 w-full rounded-xl" />
+            <Skeleton className="h-48 w-full rounded-xl" />
+          </div>
+        ) : !loading && !error && servers.length === 0 ? (
           <Card className="relative overflow-hidden">
             <div className="wc-bg-grid" aria-hidden="true" />
             <CardContent className="relative z-10 flex flex-col items-center justify-center space-y-3.5 py-12 text-center">
@@ -740,17 +811,20 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                         onClick={() => openEditServer(server)}
                       >
                         <Settings2 className="mr-1.5 h-3.5 w-3.5" />
-                        Settings
+                        {t('ssh.configure')}
                       </Button>
                     </div>
                     <Button
                       size="sm"
                       variant="ghost"
                       className="text-destructive hover:text-destructive"
-                      onClick={() => void handleDelete(server)}
+                      disabled={deletingId === server.id}
+                      onClick={() => setDeletingServer(server)}
                     >
-                      <Trash2 className="mr-1 h-3.5 w-3.5" />
-                      Delete
+                      <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+                      {deletingId === server.id
+                        ? t('ssh.deleting')
+                        : t('common.delete')}
                     </Button>
                   </div>
                 </CardContent>
@@ -770,12 +844,8 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
       >
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>Add SSH Server</DialogTitle>
-            <DialogDescription>
-              Step 1 fetches the remote SSH host key without sending any
-              credentials. Verify the fingerprint before saving credentials in
-              Step 2.
-            </DialogDescription>
+            <DialogTitle>{t('ssh.addDialogTitle')}</DialogTitle>
+            <DialogDescription>{t('ssh.addDialogDesc')}</DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4">
@@ -788,8 +858,7 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                   value={host}
                   onChange={(e) => {
                     setHost(e.target.value)
-                    setProbedKey(null)
-                    setKeyConfirmed(false)
+                    invalidatePendingProbe()
                   }}
                 />
               </div>
@@ -803,8 +872,7 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                   value={port}
                   onChange={(e) => {
                     setPort(e.target.value)
-                    setProbedKey(null)
-                    setKeyConfirmed(false)
+                    invalidatePendingProbe()
                   }}
                 />
               </div>
@@ -819,7 +887,7 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                 disabled={probing || !host.trim()}
               >
                 <KeyRound className="mr-1.5 h-4 w-4" />
-                {probing ? 'Fetching host key...' : 'Fetch host key'}
+                {probing ? t('common.loading') : t('ssh.fetchHostKey')}
               </Button>
               {probedKey && (
                 <Badge variant="secondary">{probedKey.algorithm}</Badge>
@@ -874,10 +942,16 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
             </div>
 
             <div className="space-y-1.5">
-              <Label>Authentication method</Label>
-              <div className="flex gap-2">
+              <Label id="ssh-auth-method-label">Authentication method</Label>
+              <div
+                role="radiogroup"
+                aria-labelledby="ssh-auth-method-label"
+                className="flex gap-2"
+              >
                 <Button
                   type="button"
+                  role="radio"
+                  aria-checked={authType === 'private_key'}
                   size="sm"
                   variant={authType === 'private_key' ? 'default' : 'outline'}
                   onClick={() => setAuthType('private_key')}
@@ -886,6 +960,8 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                 </Button>
                 <Button
                   type="button"
+                  role="radio"
+                  aria-checked={authType === 'password'}
                   size="sm"
                   variant={authType === 'password' ? 'default' : 'outline'}
                   onClick={() => setAuthType('password')}
@@ -999,13 +1075,13 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
               variant="outline"
               onClick={() => setAddOpen(false)}
             >
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               type="button"
               disabled={
                 saving ||
-                !probedKey ||
+                !probedTargetMatches ||
                 !keyConfirmed ||
                 !name.trim() ||
                 !username.trim() ||
@@ -1013,7 +1089,7 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
               }
               onClick={() => void handleCreateServer()}
             >
-              {saving ? 'Saving...' : 'Save SSH server'}
+              {saving ? t('common.loading') : t('ssh.saveServer')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1080,7 +1156,7 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle>
-              SSH Server Settings — {editingServer?.name}
+              {t('ssh.editDialogTitle')} — {editingServer?.name}
             </DialogTitle>
             <DialogDescription>
               Configure private/VPN port binding, remote Compose root directory,
@@ -1156,18 +1232,58 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
               variant="outline"
               onClick={() => setEditingServer(null)}
             >
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               type="button"
               disabled={updatingServer || !editName.trim()}
               onClick={() => void handleUpdateServer()}
             >
-              {updatingServer ? 'Saving...' : 'Save settings'}
+              {updatingServer ? t('common.loading') : t('common.save')}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Destructive SSH Server Removal Confirmation */}
+      <AlertDialog
+        open={deletingServer !== null}
+        onOpenChange={(open) => {
+          if (!open && deletingId === null) setDeletingServer(null)
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t('ssh.deleteConfirmTitle', {
+                name: deletingServer?.name ?? '',
+              })}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {t('ssh.deleteConfirmDesc', {
+                target: deletingServer
+                  ? `${deletingServer.username}@${deletingServer.host}:${deletingServer.port}`
+                  : '',
+              })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deletingId !== null}>
+              {t('common.cancel')}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              disabled={deletingId !== null}
+              onClick={(e) => {
+                e.preventDefault()
+                if (deletingServer) void handleDelete(deletingServer)
+              }}
+            >
+              {deletingId !== null ? t('ssh.deleting') : t('common.delete')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </PageContainer>
   )
 }

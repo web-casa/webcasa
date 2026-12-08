@@ -286,10 +286,13 @@ export function Alarms({ embedded = false }: { embedded?: boolean } = {}) {
   const { setBreadcrumbs } = useBreadcrumbs()
   const { t } = useI18n()
   const queryClient = useQueryClient()
-  usePageTitle('Alarms')
+  usePageTitle(t('alarms.title'))
 
   useEffect(() => {
-    setBreadcrumbs([{ label: 'Monitoring & alerts' }, { label: 'Alarms' }])
+    setBreadcrumbs([
+      { label: 'Alerts', href: '/monitoring/alarms', kind: 'static' },
+      { label: 'Alarms', kind: 'static' },
+    ])
   }, [setBreadcrumbs])
 
   // Deep-link support (e.g. from an alert rule's per-series "View" link):

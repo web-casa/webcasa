@@ -159,6 +159,17 @@ export default defineConfig({
   html: {
     title: 'Web.Casa',
     favicon: './public/svg/webcasa-icon.svg',
+    tags: [
+      {
+        tag: 'link',
+        attrs: {
+          rel: 'icon',
+          type: 'image/svg+xml',
+          media: '(prefers-color-scheme: dark)',
+          href: '/svg/webcasa-icon-dark.svg',
+        },
+      },
+    ],
     // Rsbuild's built-in shell is a bare `<html>`; this one declares the
     // document language so assistive technology reads it correctly
     // (WCAG 3.1.1).
