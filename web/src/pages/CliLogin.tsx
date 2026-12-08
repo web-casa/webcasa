@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/contexts/AuthContext'
+import { useI18n } from '@/i18n'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useSensitiveActionVerification } from '@/hooks/useSensitiveActionVerification'
 import { cliDeviceLookupErrorKind } from '@/lib/cliDeviceProblem'
@@ -40,6 +41,7 @@ import { Check, X, AlertTriangle, Terminal } from 'lucide-react'
  */
 export function CliLogin() {
   usePageTitle('Authorize CLI')
+  const { t } = useI18n()
   const { userCode: routeCode } = useParams<{ userCode?: string }>()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -104,10 +106,8 @@ export function CliLogin() {
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border bg-muted/50">
               <Terminal className="h-6 w-6" />
             </div>
-            <CardTitle className="text-2xl">Authorize CLI</CardTitle>
-            <CardDescription>
-              Enter the code shown in your terminal.
-            </CardDescription>
+            <CardTitle className="text-2xl">{t('auth.cliTitle')}</CardTitle>
+            <CardDescription>{t('auth.cliEnterCode')}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-2">
             <form
@@ -169,11 +169,8 @@ export function CliLogin() {
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border bg-muted/50">
             <Terminal className="h-6 w-6" />
           </div>
-          <CardTitle className="text-2xl">Authorize the Web.Casa CLI?</CardTitle>
-          <CardDescription>
-            A device is requesting access to your account. Verify the details
-            below match what is shown in your terminal.
-          </CardDescription>
+          <CardTitle className="text-2xl">{t('auth.cliQuestion')}</CardTitle>
+          <CardDescription>{t('auth.cliRequestDescription')}</CardDescription>
         </CardHeader>
 
         <CardContent className="space-y-5">

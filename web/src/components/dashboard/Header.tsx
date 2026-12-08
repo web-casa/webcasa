@@ -6,6 +6,7 @@ import { BackupAlertsButton } from '@/components/dashboard/BackupAlertsButton'
 import { FeatureMaturityBadge } from '@/components/feature-maturity/FeatureMaturityBadge'
 import { ServiceIcon } from '@/components/project/ServiceIcon'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
+import { useI18n } from '@/i18n'
 import { featureKeyForPath } from '@/lib/feature-maturity'
 import { useConsoleExtensions } from '@temps-sdk/console-kit'
 import { useQuery } from '@tanstack/react-query'
@@ -41,6 +42,7 @@ function ProjectSwitcher({
   label: string
 }) {
   const navigate = useNavigate()
+  const { t } = useI18n()
   const [open, setOpen] = useState(false)
   const { data } = useQuery({
     ...getProjectsOptions({ query: { page: 1, per_page: 100 } }),
@@ -61,7 +63,7 @@ function ProjectSwitcher({
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label={`${label}: switch service`}
+          aria-label={t('nav.switchServiceAria', { label })}
           className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-md px-1.5 py-0.5 text-sm font-normal text-foreground transition-colors hover:bg-accent"
         >
           <span className="max-w-[120px] truncate sm:max-w-[200px] lg:max-w-[280px]">
@@ -77,9 +79,9 @@ function ProjectSwitcher({
         sideOffset={6}
       >
         <Command>
-          <CommandInput placeholder="Find service…" />
+          <CommandInput placeholder={t('nav.findService')} />
           <CommandList>
-            <CommandEmpty>No services found.</CommandEmpty>
+            <CommandEmpty>{t('nav.noServicesFound')}</CommandEmpty>
             <CommandGroup>
               {projects.map((p) => {
                 const isCurrent = p.slug === currentSlug
@@ -112,7 +114,7 @@ function ProjectSwitcher({
                 }}
               >
                 <Plus className="size-4" />
-                <span>New service</span>
+                <span>{t('nav.newService')}</span>
               </CommandItem>
             </CommandGroup>
           </CommandList>
@@ -124,6 +126,7 @@ function ProjectSwitcher({
 
 export function Header() {
   const { breadcrumbs } = useBreadcrumbs()
+  const { tLabel } = useI18n()
   const location = useLocation()
   // Extension-provided header actions (e.g. EE's SRE Copilot), rendered
   // leftmost in the top-right control cluster.
@@ -165,12 +168,12 @@ export function Header() {
                             to={item.href ?? '#'}
                             className="block max-w-[120px] truncate sm:max-w-[200px] lg:max-w-[260px]"
                           >
-                            {item.label}
+                            {tLabel(item.label)}
                           </Link>
                         </BreadcrumbLink>
                       ) : (
                         <BreadcrumbPage className="block max-w-[160px] truncate sm:max-w-[280px] lg:max-w-[360px]">
-                          {item.label}
+                          {tLabel(item.label)}
                         </BreadcrumbPage>
                       )}
                     </BreadcrumbItem>

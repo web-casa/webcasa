@@ -39,6 +39,7 @@ import {
 import { toast } from 'sonner'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useI18n } from '@/i18n'
 
 export interface RemoteContainerSummary {
   id: string
@@ -166,6 +167,7 @@ async function readProblemDetail(res: Response): Promise<string> {
 
 export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
   const { setBreadcrumbs } = useBreadcrumbs()
+  const { t } = useI18n()
   const [searchParams] = useSearchParams()
   const highlightedApprovalId = searchParams.get('approval')
 
@@ -471,20 +473,16 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2.5">
               <h1 className="text-2xl font-semibold tracking-tight">
-                SSH Servers
+                {t('ssh.title')}
               </h1>
               <Badge
                 variant="outline"
                 className="border-primary/25 bg-[var(--brand-tint)] font-mono text-[11px] font-medium text-primary"
               >
-                Agentless SSH
+                {t('ssh.badgeAgentless')}
               </Badge>
             </div>
-            <p className="text-sm text-muted-foreground">
-              Manage Linux hosts without installing an agent. Host keys are
-              verified before credentials are sent, and high-risk remote Docker
-              actions require interactive browser approval.
-            </p>
+            <p className="text-sm text-muted-foreground">{t('ssh.subtitle')}</p>
           </div>
           <div className="flex items-center gap-2">
             <Button
@@ -494,11 +492,11 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
               disabled={loading}
             >
               <RefreshCw className="mr-2 h-4 w-4" />
-              Refresh
+              {t('common.refresh')}
             </Button>
             <Button size="sm" onClick={() => setAddOpen(true)}>
               <Plus className="mr-2 h-4 w-4" />
-              Add SSH server
+              {t('ssh.addServer')}
             </Button>
           </div>
         </div>
@@ -516,13 +514,9 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
                 <ShieldAlert className="h-4 w-4 text-amber-500" />
-                Pending Remote Action Approvals ({pendingApprovals.length})
+                {t('ssh.pendingApprovals', { count: pendingApprovals.length })}
               </CardTitle>
-              <CardDescription>
-                AI agents and API clients can propose remote Docker or Compose
-                actions, but only an administrator in an interactive browser
-                session can approve and run them.
-              </CardDescription>
+              <CardDescription>{t('ssh.pendingApprovalsDesc')}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
               {pendingApprovals.map((item) => {
@@ -567,7 +561,7 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                         }
                       >
                         <CheckCircle2 className="mr-1.5 h-4 w-4" />
-                        Approve and run
+                        {t('ssh.approveAndRun')}
                       </Button>
                       <Button
                         size="sm"
@@ -578,7 +572,7 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                         }
                       >
                         <XCircle className="mr-1.5 h-4 w-4" />
-                        Reject action
+                        {t('ssh.rejectAction')}
                       </Button>
                     </div>
                   </div>
@@ -596,15 +590,14 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                 <Terminal className="h-6 w-6" />
               </div>
               <div className="space-y-1">
-                <h2 className="text-lg font-medium">No SSH servers yet</h2>
+                <h2 className="text-lg font-medium">{t('ssh.emptyTitle')}</h2>
                 <p className="max-w-md text-sm text-muted-foreground">
-                  Connect any remote Linux host over SSH to inspect CPU, memory,
-                  disk, and Docker containers with zero remote agents installed.
+                  {t('ssh.emptyDescription')}
                 </p>
               </div>
               <Button onClick={() => setAddOpen(true)}>
                 <Plus className="mr-2 h-4 w-4" />
-                Add SSH server
+                {t('ssh.addServer')}
               </Button>
             </CardContent>
           </Card>
@@ -639,8 +632,7 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                     </div>
                   ) : (
                     <div className="text-xs text-amber-700 dark:text-amber-400">
-                      Host key unverified — probe and pin fingerprint before
-                      inspecting.
+                      {t('ssh.hostKeyUnverified')}
                     </div>
                   )}
 
@@ -729,7 +721,9 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                             inspectingId === server.id ? 'animate-spin' : ''
                           }`}
                         />
-                        Inspect server
+                        {inspectingId === server.id
+                          ? t('ssh.inspecting')
+                          : t('ssh.inspect')}
                       </Button>
                       {server.inspection && (
                         <Button

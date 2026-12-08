@@ -8,6 +8,7 @@ import { FeatureMaturityBadge } from '@/components/feature-maturity/FeatureMatur
 import { PageHeader } from '@/components/layout/PageContainer'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useI18n } from '@/i18n'
 import { useSettingsGroups } from './use-settings-groups'
 
 /**
@@ -15,6 +16,7 @@ import { useSettingsGroups } from './use-settings-groups'
  * line on what is set there. An index, like the other parents' overviews.
  */
 export function SettingsOverviewPage() {
+  const { t, tLabel } = useI18n()
   const groups = useSettingsGroups()
   const { setBreadcrumbs } = useBreadcrumbs()
   useEffect(() => {
@@ -23,7 +25,10 @@ export function SettingsOverviewPage() {
   usePageTitle('Settings')
   return (
     <>
-      <PageHeader title="Settings" />
+      <PageHeader
+        title={t('settings.overviewTitle')}
+        description={t('settings.overviewSubtitle')}
+      />
       {groups.map((group) => (
         <section
           key={group.label}
@@ -34,13 +39,13 @@ export function SettingsOverviewPage() {
             id={`settings-group-${group.label}`}
             className="text-sm font-medium text-muted-foreground"
           >
-            {group.label}
+            {tLabel(group.label)}
           </h2>
           <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
             {group.items.map((item) => (
               <li
                 key={item.id ?? item.url}
-                className="group relative flex min-w-0 items-start gap-3 rounded-xl border bg-card p-4 transition-colors focus-within:border-foreground/20 hover:border-foreground/20"
+                className="wc-card-interactive group relative flex min-w-0 items-start gap-3 rounded-xl border bg-card p-4 focus-within:border-primary/40 hover:border-primary/40"
               >
                 <span className="grid size-9 shrink-0 place-items-center rounded-lg border bg-muted/40 text-muted-foreground [&>svg]:size-4">
                   <item.icon />
@@ -53,7 +58,7 @@ export function SettingsOverviewPage() {
                         to={item.url}
                         className="rounded-sm after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
                       >
-                        {item.title}
+                        {tLabel(item.title)}
                       </Link>
                     </h3>
                     <FeatureMaturityBadge

@@ -27,6 +27,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
+import { useI18n } from '@/i18n'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import {
   useGettingStarted,
@@ -154,6 +155,7 @@ export function Setup() {
   }, [setBreadcrumbs])
 
   usePageTitle('Finish setting up')
+  const { t } = useI18n()
 
   const pct = Math.round((completedCount / totalCount) * 100)
   const nextStep = nextIncompleteGettingStartedItem(items)
@@ -167,8 +169,8 @@ export function Setup() {
   return (
     <PageContainer innerClassName="space-y-6">
       <PageHeader
-        title="Finish setting up"
-        description="A few one-time steps to get your platform production-ready."
+        title={t('setup.title')}
+        description={t('setup.subtitle')}
         actions={
           welcomeOpen ? (
             <Button asChild variant="outline" size="sm">
@@ -300,7 +302,7 @@ export function Setup() {
                               </p>
                               {isNext && (
                                 <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
-                                  Up next
+                                  {t('setup.upNext')}
                                 </span>
                               )}
                             </div>
@@ -318,7 +320,7 @@ export function Setup() {
 
                           {item.done ? (
                             <span className="shrink-0 text-xs font-medium text-success-strong">
-                              Done
+                              {t('setup.done')}
                             </span>
                           ) : (
                             <span className="shrink-0 text-xs text-muted-foreground flex items-center gap-0.5">

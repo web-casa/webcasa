@@ -16,6 +16,7 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { useAuth } from '@/contexts/AuthContext'
+import { useI18n } from '@/i18n'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { problemDetail } from '@/lib/api-problem'
 import {
@@ -36,6 +37,7 @@ import {
  */
 export function IngressLogin() {
   usePageTitle('Open site')
+  const { t } = useI18n()
   const location = useLocation()
   const { user } = useAuth()
   const request = useMemo(
@@ -63,10 +65,11 @@ export function IngressLogin() {
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border bg-muted/50">
             <Globe className="h-6 w-6" />
           </div>
-          <CardTitle className="text-2xl">Open this site?</CardTitle>
+          <CardTitle className="text-2xl">{t('auth.ingressTitle')}</CardTitle>
           <CardDescription>
-            This site only admits people signed in to Web.Casa. Continue to open
-            it as {user?.email ?? 'your account'}.
+            {t('auth.ingressDescription', {
+              account: user?.email ?? 'your account',
+            })}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -100,7 +103,7 @@ export function IngressLogin() {
             {grant.isPending || grant.isSuccess ? (
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
             ) : null}
-            Continue to {site ?? 'site'}
+            {t('auth.continueToSite', { site: site ?? 'site' })}
           </Button>
         </CardFooter>
       </Card>

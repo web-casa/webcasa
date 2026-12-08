@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { Button } from '@/components/ui/button'
+import { useI18n } from '@/i18n'
 import {
   Card,
   CardContent,
@@ -134,6 +135,7 @@ export function LoginForm({
   passwordLoginEnabled = true,
   passwordResetAvailable = false,
 }: LoginFormProps) {
+  const { t } = useI18n()
   const form = useForm<LoginFormData>({
     resolver: zodResolver(loginSchema),
     defaultValues: {
@@ -153,10 +155,8 @@ export function LoginForm({
   return (
     <Card className="w-full max-w-sm">
       <CardHeader>
-        <CardTitle className="text-2xl">Login</CardTitle>
-        <CardDescription>
-          Enter your email and password to access your account
-        </CardDescription>
+        <CardTitle className="text-2xl">{t('auth.loginCardTitle')}</CardTitle>
+        <CardDescription>{t('auth.loginCardDescription')}</CardDescription>
       </CardHeader>
       <CardContent>
         {oidcProviders.length > 0 && (
@@ -209,11 +209,11 @@ export function LoginForm({
                 name="email"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Email</FormLabel>
+                    <FormLabel>{t('auth.email')}</FormLabel>
                     <FormControl>
                       <Input
                         type="email"
-                        placeholder="you@example.com"
+                        placeholder={t('auth.emailPlaceholder')}
                         disabled={isLoading}
                         {...field}
                       />
@@ -228,20 +228,20 @@ export function LoginForm({
                 render={({ field }) => (
                   <FormItem>
                     <div className="flex items-center justify-between">
-                      <FormLabel>Password</FormLabel>
+                      <FormLabel>{t('auth.password')}</FormLabel>
                       {passwordResetAvailable && (
                         <Link
                           to="/forgot-password"
                           className="text-sm font-medium text-muted-foreground hover:text-foreground"
                         >
-                          Forgot password?
+                          {t('auth.forgotPassword')}
                         </Link>
                       )}
                     </div>
                     <FormControl>
                       <Input
                         type="password"
-                        placeholder="Enter your password"
+                        placeholder={t('auth.passwordPlaceholder')}
                         disabled={isLoading}
                         {...field}
                       />
@@ -254,10 +254,10 @@ export function LoginForm({
                 {isLoading ? (
                   <>
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Signing in...
+                    {t('auth.signingIn')}
                   </>
                 ) : (
-                  'Sign in'
+                  t('auth.signIn')
                 )}
               </Button>
             </form>

@@ -7,7 +7,9 @@ import {
 } from '@/api/client/@tanstack/react-query.gen'
 import type { MfaSetupResponse } from '@/api/client'
 import { WebCasaMark } from '@/components/brand/WebCasaMark'
+import { LanguageTogglePill } from '@/components/i18n/LanguageSwitcher'
 import { Button } from '@/components/ui/button'
+import { useI18n } from '@/i18n'
 import {
   Card,
   CardContent,
@@ -63,6 +65,7 @@ type MfaCodeFormData = z.infer<typeof mfaCodeSchema>
 
 export function RequiredPasswordChange() {
   usePageTitle('Choose a new password')
+  const { t } = useI18n()
   const navigate = useNavigate()
   const location = useLocation()
   const resumedSetup = (
@@ -208,6 +211,9 @@ export function RequiredPasswordChange() {
   return (
     <div className="wc-auth-stage relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-background p-4">
       <div className="wc-bg-grid" aria-hidden="true" />
+      <div className="fixed right-4 top-4 z-20">
+        <LanguageTogglePill />
+      </div>
       <div className="wc-enter relative z-10 w-full max-w-md space-y-6">
         <div className="flex items-center justify-center gap-2.5">
           <WebCasaMark className="size-10 rounded-xl" />
@@ -217,11 +223,10 @@ export function RequiredPasswordChange() {
         <Card>
           <CardHeader>
             <CardTitle className="text-balance text-2xl font-semibold tracking-tight">
-              Choose a new password
+              {t('auth.chooseNewPassword')}
             </CardTitle>
             <CardDescription className="text-pretty text-base sm:text-sm">
-              Your administrator requires you to replace the temporary password
-              before accessing Web.Casa.
+              {t('auth.tempPasswordDescription')}
             </CardDescription>
           </CardHeader>
           <CardContent>

@@ -62,6 +62,7 @@ import { DEFAULT_PROJECT_PAGE_SIZE } from '@/lib/project-list-pagination'
 import { projectRoot } from '@/lib/project-navigation'
 import { SERVER_HOME, SERVER_PAGE } from '@/lib/server-navigation'
 import { groupHref } from '@/lib/terminology'
+import { useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
 import { RowState } from './RowState'
 import { CompactServiceViews, ServiceViewRows } from './ServiceViewRows'
@@ -294,6 +295,7 @@ const isCurrentNode = (node: ProjectNode, location: TreeLocation) =>
 export function EntityTree() {
   const { pathname } = useLocation()
   const { isMinimal, isMobile, setOpenMobile } = useSidebar()
+  const { tLabel } = useI18n()
   const compact = isMinimal && !isMobile
   const closeOnMobile = () => {
     if (isMobile) setOpenMobile(false)
@@ -433,23 +435,26 @@ export function EntityTree() {
               marked: location.branch === 'projects',
             },
             { ...SERVER_PAGE, marked: onServer },
-          ].map((row) => (
-            <SidebarMenuItem key={row.url}>
-              <SidebarMenuButton
-                asChild
-                tooltip={row.title}
-                className={cn('justify-center', row.marked && ACTIVE)}
-              >
-                <Link
-                  to={row.url}
-                  aria-label={row.title}
-                  aria-current={pathname === row.url ? 'page' : undefined}
+          ].map((row) => {
+            const title = tLabel(row.title)
+            return (
+              <SidebarMenuItem key={row.url}>
+                <SidebarMenuButton
+                  asChild
+                  tooltip={title}
+                  className={cn('justify-center', row.marked && ACTIVE)}
                 >
-                  <row.icon />
-                </Link>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-          ))}
+                  <Link
+                    to={row.url}
+                    aria-label={title}
+                    aria-current={pathname === row.url ? 'page' : undefined}
+                  >
+                    <row.icon />
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            )
+          })}
         </SidebarMenu>
         {location.serviceSlug && (
           <CompactServiceViews slug={location.serviceSlug} />
@@ -486,7 +491,7 @@ export function EntityTree() {
               onClick={closeOnMobile}
             >
               <SERVER_HOME.icon />
-              <span>{SERVER_HOME.title}</span>
+              <span>{tLabel(SERVER_HOME.title)}</span>
             </Link>
           </SidebarMenuButton>
           <Fold
@@ -540,7 +545,7 @@ export function EntityTree() {
               onClick={closeOnMobile}
             >
               <SERVER_PAGE.icon />
-              <span>{SERVER_PAGE.title}</span>
+              <span>{tLabel(SERVER_PAGE.title)}</span>
               <RowState
                 state={countedState([
                   ...(serverNodes.data?.nodes ?? []).map((node) =>

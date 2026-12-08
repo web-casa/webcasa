@@ -20,6 +20,7 @@ import {
   CommandSeparator,
 } from '@/components/ui/command'
 import { usePluginsContext } from '@/contexts/PluginsContext'
+import { useI18n } from '@/i18n'
 import { useCanViewAuditLogs } from '@/hooks/useAuditAccess'
 import { useFrecency } from '@/hooks/useFrecency'
 import { normalizeFrecency } from '@/lib/frecency'
@@ -1015,6 +1016,7 @@ export function CommandPalette() {
   const [activeValue, setActiveValue] = useState('')
   const navigate = useNavigate()
   const location = useLocation()
+  const { t, tLabel } = useI18n()
   const { platformNavEntries, settingsNavEntries, projectNavEntries, plugins } =
     usePluginsContext()
   const showFullBrowseCatalog =
@@ -1862,14 +1864,14 @@ export function CommandPalette() {
         onValueChange={setActiveValue}
       >
         <CommandInput
-          aria-label="Search this Temps instance"
-          placeholder="Search projects, services, settings, and tools…"
+          aria-label={t('command.placeholder')}
+          placeholder={t('command.placeholder')}
           value={search}
           onValueChange={setSearch}
           className="h-12 pr-10 text-base sm:text-sm"
         />
         <CommandList className="max-h-[calc(100dvh-7rem)] min-h-0 p-2 sm:max-h-[28rem] sm:min-h-72">
-          {search && <CommandEmpty>No results found.</CommandEmpty>}
+          {search && <CommandEmpty>{t('command.empty')}</CommandEmpty>}
 
           {!search && (
             <CommandPaletteSuggestions
@@ -1984,7 +1986,7 @@ export function CommandPalette() {
             !search &&
             browseResults.navigation.length > 0 && (
               <>
-                <CommandGroup heading="Navigation">
+                <CommandGroup heading={t('command.group.navigation')}>
                   {browseResults.navigation.map((item) => (
                     <CommandItem
                       key={item.url}
@@ -1995,7 +1997,7 @@ export function CommandPalette() {
                       className="flex items-center gap-2"
                     >
                       <item.icon className="h-4 w-4" />
-                      <span>{item.title}</span>
+                      <span>{tLabel(item.title)}</span>
                     </CommandItem>
                   ))}
                 </CommandGroup>
@@ -2008,7 +2010,7 @@ export function CommandPalette() {
             !search &&
             browseResults.settings.length > 0 && (
               <>
-                <CommandGroup heading="Settings">
+                <CommandGroup heading={t('command.group.settings')}>
                   {browseResults.settings.map((item) => (
                     <CommandItem
                       key={item.url}
@@ -2019,7 +2021,7 @@ export function CommandPalette() {
                       className="flex items-center gap-2"
                     >
                       <item.icon className="h-4 w-4" />
-                      <span>{item.title}</span>
+                      <span>{tLabel(item.title)}</span>
                     </CommandItem>
                   ))}
                 </CommandGroup>
@@ -2056,7 +2058,7 @@ export function CommandPalette() {
             !search &&
             browseResults.account.length > 0 && (
               <>
-                <CommandGroup heading="Account">
+                <CommandGroup heading={t('nav.account')}>
                   {browseResults.account.map((item) => (
                     <CommandItem
                       key={item.url}
@@ -2067,7 +2069,7 @@ export function CommandPalette() {
                       className="flex items-center gap-2"
                     >
                       <item.icon className="h-4 w-4" />
-                      <span>{item.title}</span>
+                      <span>{tLabel(item.title)}</span>
                     </CommandItem>
                   ))}
                 </CommandGroup>
@@ -2083,7 +2085,7 @@ export function CommandPalette() {
           {showFullBrowseCatalog &&
             !search &&
             browseResults.actions.length > 0 && (
-              <CommandGroup heading="Actions">
+              <CommandGroup heading={t('command.group.actions')}>
                 {browseResults.actions.map((action) => (
                   <CommandItem
                     key={action.id}

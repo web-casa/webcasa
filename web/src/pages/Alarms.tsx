@@ -31,6 +31,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { PageHeader } from '@/components/layout/PageContainer'
+import { useI18n } from '@/i18n'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ReadFailure } from '@/components/ui/read-failure'
@@ -283,6 +284,7 @@ function QuickActionButton({
 
 export function Alarms({ embedded = false }: { embedded?: boolean } = {}) {
   const { setBreadcrumbs } = useBreadcrumbs()
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   usePageTitle('Alarms')
 
@@ -642,8 +644,8 @@ export function Alarms({ embedded = false }: { embedded?: boolean } = {}) {
         </div>
       ) : (
         <PageHeader
-          title="Alarms"
-          description="Firing history across metrics, containers, uptime, and databases — acknowledge or resolve from one place, one at a time or in bulk by selecting rows."
+          title={t('alarms.title')}
+          description={t('alarms.subtitle')}
           actions={
             <>
               {refresh}

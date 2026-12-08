@@ -19,6 +19,7 @@ import { ListToolbar } from '@/components/layout/ListToolbar'
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert'
 import { ResponsivePagination } from '@/components/ui/responsive-pagination'
 import { PageContainer, PageHeader } from '@/components/layout/PageContainer'
+import { useI18n } from '@/i18n'
 import { getProjectsOptions } from '@/api/client/@tanstack/react-query.gen'
 import { useQueries, type UseQueryResult } from '@tanstack/react-query'
 import { subDays } from 'date-fns'
@@ -597,15 +598,16 @@ function ProjectsHeader({
   actions?: React.ReactNode
   firstProject?: boolean
 }) {
+  const { t } = useI18n()
   return (
     <PageHeader
       // The description can wrap; the actions stay on one row beside it.
       className="sm:[&>:last-child]:shrink-0"
-      title={firstProject ? 'Deploy your first application' : 'Projects'}
+      title={firstProject ? 'Deploy your first application' : t('projects.title')}
       description={
         firstProject
           ? 'Bring your code. Add a database if you need one. Get a working URL.'
-          : 'Your services, grouped into the projects they ship as'
+          : t('projects.subtitle')
       }
       actions={actions}
     />

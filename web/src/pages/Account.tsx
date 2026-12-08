@@ -38,6 +38,8 @@ import {
   DialogTitle,
   DialogDescription,
 } from '@/components/ui/dialog'
+import { LanguagePreferenceControl } from '@/components/i18n/LanguageSwitcher'
+import { useI18n } from '@/i18n'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { useSensitiveActionVerification } from '@/hooks/useSensitiveActionVerification'
 import { usePageTitle } from '@/hooks/usePageTitle'
@@ -124,6 +126,7 @@ type MfaSetupPasswordValues = z.infer<typeof mfaSetupPasswordSchema>
 
 export function Account() {
   const { setBreadcrumbs } = useBreadcrumbs()
+  const { t } = useI18n()
   const queryClient = useQueryClient()
 
   const { data: user, isLoading } = useQuery({
@@ -328,8 +331,23 @@ export function Account() {
       {verificationDialog}
       <Card>
         <CardHeader>
-          <CardTitle>Account settings</CardTitle>
-          <CardDescription>Manage your account information</CardDescription>
+          <CardTitle>{t('account.preferencesTitle')}</CardTitle>
+          <CardDescription>{t('account.preferencesDesc')}</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-0.5">
+            <div className="text-sm font-medium">{t('language.label')}</div>
+            <div className="text-xs text-muted-foreground">
+              {t('language.description')}
+            </div>
+          </div>
+          <LanguagePreferenceControl />
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>{t('account.title')}</CardTitle>
+          <CardDescription>{t('account.subtitle')}</CardDescription>
         </CardHeader>
         <CardContent>
           <Form {...form}>

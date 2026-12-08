@@ -6,6 +6,7 @@ import type {
   ProjectResponse,
 } from '@/api/client'
 import { PresetIcon } from '@/components/presets/PresetIcon'
+import { useI18n } from '@/i18n'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { TimeAgo } from '@/components/utils/TimeAgo'
@@ -227,6 +228,7 @@ export function ProjectCard({
   const buildSource = projectBuildSource(project)
   // A monitored service runs elsewhere: no build, preset or deployment. In
   // the dense list it stays one row like its siblings, saying so.
+  const { t } = useI18n()
   const monitored =
     project.source_type === 'external' || project.hosting === 'external'
   // Temps never deploys an app that runs elsewhere, so "Not deployed" would
@@ -278,7 +280,9 @@ export function ProjectCard({
               <strong className="font-semibold tabular-nums">
                 {healthLoading ? '…' : apiRequests.toLocaleString()}
               </strong>
-              <span className="text-muted-foreground">API requests</span>
+              <span className="text-muted-foreground">
+                {t('projects.apiRequests')}
+              </span>
             </span>
           )}
           {!analyticsError && (
@@ -287,7 +291,9 @@ export function ProjectCard({
               <strong className="font-semibold tabular-nums">
                 {analyticsLoading ? '…' : totalVisitors.toLocaleString()}
               </strong>
-              <span className="text-muted-foreground">visitors</span>
+              <span className="text-muted-foreground">
+                {t('projects.visitors')}
+              </span>
             </span>
           )}
         </div>
@@ -524,7 +530,7 @@ export function ProjectCard({
       </div>
 
       <div className="grid grid-cols-2 gap-x-6 gap-y-4 xl:grid-cols-3">
-        <MetadataCell label="Source">
+        <MetadataCell label={t('projects.source')}>
           <div
             className="flex min-w-0 items-center gap-2 text-sm"
             title={
@@ -549,7 +555,7 @@ export function ProjectCard({
           </div>
         </MetadataCell>
 
-        <MetadataCell label="Preset">
+        <MetadataCell label={t('projects.preset')}>
           <div className="flex min-w-0 items-center gap-2 text-sm">
             {project.preset ? (
               <PresetIcon

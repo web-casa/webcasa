@@ -5,6 +5,7 @@ import { PageNamedByChromeContext, type PageWidth } from '@temps-sdk/ds'
 import type { ReactNode } from 'react'
 import { useLocation } from 'react-router'
 import { PageContainer } from '@/components/layout/PageContainer'
+import { useI18n } from '@/i18n'
 import {
   SERVER_ENTITIES,
   SERVER_HOME,
@@ -24,18 +25,19 @@ import { PageTabStrip, type PageTab } from './PageTabStrip'
 function viewTabs(
   views: readonly ServerNavArea[],
   area: ServerNavArea,
-  tab: ServerNavTab | undefined
+  tab: ServerNavTab | undefined,
+  tLabel: (label: string) => string
 ): PageTab[] {
   return views.map((view) => ({
     key: view.id,
-    title: view.title,
+    title: tLabel(view.title),
     icon: view.icon,
     to: view.url,
     active: view.id === area.id,
     featureKey: view.featureKey,
     pages: view.tabs?.map((page) => ({
       key: page.url,
-      title: page.title,
+      title: tLabel(page.title),
       icon: page.icon,
       to: page.url,
       active: view.id === area.id && page.url === tab?.url,
@@ -43,10 +45,14 @@ function viewTabs(
   }))
 }
 
-const tabsOf = (area: ServerNavArea, current: ServerNavTab): PageTab[] =>
+const tabsOf = (
+  area: ServerNavArea,
+  current: ServerNavTab,
+  tLabel: (label: string) => string
+): PageTab[] =>
   (area.tabs ?? []).map((item) => ({
     key: item.url,
-    title: item.title,
+    title: tLabel(item.title),
     icon: item.icon,
     to: item.url,
     active: item.url === current.url,
@@ -92,6 +98,7 @@ function Chrome({
  */
 export function ServerAreaChrome({ children }: { children: ReactNode }) {
   const { pathname } = useLocation()
+  const { tLabel } = useI18n()
   const { area, tab } = resolveServerLocation(pathname)
   if (!area) return <>{children}</>
   const ownPage = pathname === area.url || tab !== undefined
@@ -100,7 +107,7 @@ export function ServerAreaChrome({ children }: { children: ReactNode }) {
       <Chrome
         width={tab?.width ?? 'full'}
         label="Projects views"
-        tabs={viewTabs([SERVER_HOME, ...SERVER_VIEWS], area, tab)}
+        tabs={viewTabs([SERVER_HOME, ...SERVER_VIEWS], area, tab, tLabel)}
       >
         {children}
       </Chrome>
@@ -110,7 +117,7 @@ export function ServerAreaChrome({ children }: { children: ReactNode }) {
       <Chrome
         width={tab?.width ?? 'full'}
         label="Server views"
-        tabs={viewTabs(SERVER_ENTITIES, area, tab)}
+        tabs={viewTabs(SERVER_ENTITIES, area, tab, tLabel)}
       >
         {children}
       </Chrome>
@@ -119,8 +126,8 @@ export function ServerAreaChrome({ children }: { children: ReactNode }) {
   return (
     <Chrome
       width={tab.width ?? 'full'}
-      label={`${area.title} pages`}
-      tabs={tabsOf(area, tab)}
+      label={`${tLabel(area.title)} pages`}
+      tabs={tabsOf(area, tab, tLabel)}
     >
       {children}
     </Chrome>

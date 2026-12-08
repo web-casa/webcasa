@@ -3,7 +3,9 @@
 
 import { LoginForm } from '@/components/auth/login-form'
 import { WebCasaMark } from '@/components/brand/WebCasaMark'
+import { LanguageTogglePill } from '@/components/i18n/LanguageSwitcher'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { useI18n } from '@/i18n'
 import {
   emailStatusOptions,
   loginMutation,
@@ -71,6 +73,7 @@ function oidcErrorMessage(reason: string | null): string {
 
 export const Login = () => {
   usePageTitle('Login')
+  const { t } = useI18n()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { refetch } = useAuth()
@@ -117,7 +120,7 @@ export const Login = () => {
         return
       }
 
-      toast.success('Logged in successfully')
+      toast.success(t('auth.loggedInSuccess'))
       await queryClient.invalidateQueries({ queryKey: ['getCurrentUser'] })
       await refetch()
       goToReturnTo(navigate, consumeReturnTo('/dashboard'))
@@ -134,6 +137,9 @@ export const Login = () => {
   return (
     <div className="wc-auth-stage relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-background p-4">
       <div className="wc-bg-grid" aria-hidden="true" />
+      <div className="fixed right-4 top-4 z-20">
+        <LanguageTogglePill />
+      </div>
       <div className="wc-enter relative z-10 w-full max-w-sm space-y-6">
         <div className="flex flex-col items-center space-y-4">
           <div className="flex items-center gap-2.5">
@@ -143,16 +149,16 @@ export const Login = () => {
                 Web.Casa
               </span>
               <span className="font-mono text-[11px] text-muted-foreground">
-                Control Plane
+                {t('auth.controlPlane')}
               </span>
             </div>
           </div>
           <div className="flex flex-col space-y-1 text-center">
             <h1 className="text-2xl font-semibold tracking-tight">
-              Welcome back
+              {t('auth.welcomeBack')}
             </h1>
             <p className="text-sm text-muted-foreground">
-              Sign in to your account to continue
+              {t('auth.signInSubtitle')}
             </p>
           </div>
         </div>
@@ -160,7 +166,7 @@ export const Login = () => {
         {oidcError && (
           <Alert variant="destructive">
             <AlertCircle className="h-4 w-4" />
-            <AlertTitle>SSO sign-in failed</AlertTitle>
+            <AlertTitle>{t('auth.ssoFailed')}</AlertTitle>
             <AlertDescription>{oidcError}</AlertDescription>
           </Alert>
         )}

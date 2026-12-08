@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { WebCasaMark } from '@/components/brand/WebCasaMark'
+import { LanguageTogglePill } from '@/components/i18n/LanguageSwitcher'
 import { Button } from '@/components/ui/button'
+import { useI18n } from '@/i18n'
 import {
   Card,
   CardContent,
@@ -41,6 +43,7 @@ type ForgotPasswordFormData = z.infer<typeof forgotPasswordSchema>
 
 export const ForgotPassword = () => {
   usePageTitle('Forgot password')
+  const { t } = useI18n()
 
   // The server only offers password reset when an email provider is
   // configured (request_password_reset returns 503 otherwise). Surface
@@ -70,6 +73,9 @@ export const ForgotPassword = () => {
   return (
     <div className="wc-auth-stage relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-background p-4">
       <div className="wc-bg-grid" aria-hidden="true" />
+      <div className="fixed right-4 top-4 z-20">
+        <LanguageTogglePill />
+      </div>
       <div className="wc-enter relative z-10 w-full max-w-sm space-y-6">
         <div className="flex flex-col items-center space-y-4">
           <div className="flex items-center gap-2.5">
@@ -84,7 +90,9 @@ export const ForgotPassword = () => {
               <div className="mb-2 flex size-10 items-center justify-center rounded-full bg-primary/10">
                 <MailCheck className="size-5 text-primary" />
               </div>
-              <CardTitle className="text-2xl">Check your email</CardTitle>
+              <CardTitle className="text-2xl">
+                {t('auth.checkEmailTitle')}
+              </CardTitle>
               <CardDescription>
                 If an account exists for{' '}
                 <span className="font-medium text-foreground">
@@ -98,7 +106,7 @@ export const ForgotPassword = () => {
               <Button asChild variant="outline" className="w-full">
                 <Link to="/">
                   <ArrowLeft className="mr-2 h-4 w-4" />
-                  Back to login
+                  {t('auth.backToLogin')}
                 </Link>
               </Button>
             </CardContent>

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import { I18nProvider } from '@/i18n'
 import { RedirectWithQuery } from '@/components/routing/RedirectWithQuery'
 import { CommandPalette } from '@/components/command/CommandPalette'
 import {
@@ -1129,12 +1130,8 @@ export const TempsConsole = ({
 }: TempsConsoleProps) => {
   client.setConfig({ baseUrl })
 
-  // Our own HTML shell declares `lang="en"`; an edition that mounts the
-  // console in its own shell may not. The console's text is English, so
-  // declare it unless the host page already chose a language (WCAG 3.1.1).
-  useEffect(() => {
-    if (!document.documentElement.lang) document.documentElement.lang = 'en'
-  }, [])
+  // `<I18nProvider>` manages `<html lang>` dynamically based on the active
+  // locale (`en` / `zh-CN`).
 
   // An API failure nobody awaited with a `catch` would otherwise end as an
   // "uncaught exception: Object" with nothing on screen.
@@ -1147,16 +1144,18 @@ export const TempsConsole = ({
   )
 
   return (
-    <ThemeProvider defaultTheme="system" enableSystem attribute="class">
-      <ThemeWrapper>
-        <QueryClientProvider client={queryClient}>
-          <ConsoleExtensionsProvider extensions={extensions}>
-            <AppContent />
-          </ConsoleExtensionsProvider>
-        </QueryClientProvider>
-        <Toaster position="top-center" />
-      </ThemeWrapper>
-    </ThemeProvider>
+    <I18nProvider>
+      <ThemeProvider defaultTheme="system" enableSystem attribute="class">
+        <ThemeWrapper>
+          <QueryClientProvider client={queryClient}>
+            <ConsoleExtensionsProvider extensions={extensions}>
+              <AppContent />
+            </ConsoleExtensionsProvider>
+          </QueryClientProvider>
+          <Toaster position="top-center" />
+        </ThemeWrapper>
+      </ThemeProvider>
+    </I18nProvider>
   )
 }
 
