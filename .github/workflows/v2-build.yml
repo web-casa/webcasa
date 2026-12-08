@@ -207,7 +207,7 @@ jobs:
             -p temps-mcp-server \
             -p webcasa-ssh \
             -p webcasa-mcp
-          cargo test --no-run --lib \
+          cargo check --tests --lib \
             -p temps-environments \
             -p temps-routes \
             -p temps-proxy \
