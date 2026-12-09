@@ -37,6 +37,8 @@ import {
 import {
   CheckCircle2,
   KeyRound,
+  Network,
+  PlugZap,
   Plus,
   RefreshCw,
   Server,
@@ -60,6 +62,52 @@ export interface RemoteContainerSummary {
   status: string
 }
 
+export interface ListeningPortSummary {
+  protocol: string
+  address: string
+  port: number
+}
+
+export type ListeningPortsStatus = 'ok' | 'truncated' | 'unavailable'
+
+export interface SshConnectionTestOutcome {
+  reachable: boolean
+  host_key_matched: boolean
+  auth_ok: boolean
+  hostname: string | null
+  os: string | null
+  docker_version: string | null
+  error_code:
+    | 'host_key_mismatch'
+    | 'auth_failed'
+    | 'unreachable'
+    | 'timeout'
+    | 'policy_rejected'
+    | 'invalid_input'
+    | 'connection_error'
+    | null
+  error_summary: string | null
+}
+
+export interface SshServerDeletionPreview {
+  server_id: number
+  server_name: string
+  active_container_count: number
+  active_compose_placement_count: number
+  bound_project_count: number
+  bound_projects: Array<{ id: number; name: string; slug: string }>
+  bound_environment_count: number
+  bound_environments: Array<{
+    project_id: number
+    environment_id: number
+    name: string
+  }>
+  pending_approval_count: number
+  truncated: boolean
+  can_delete: boolean
+  blocking_reasons: string[]
+}
+
 export interface ServerInspection {
   hostname: string
   os: string
@@ -76,6 +124,8 @@ export interface ServerInspection {
   disk_available_bytes: number
   docker_version: string | null
   containers: RemoteContainerSummary[]
+  listening_tcp_ports?: ListeningPortSummary[]
+  listening_ports_status?: ListeningPortsStatus
 }
 
 export interface SshServerView {
@@ -198,6 +248,13 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
   const [deletingServer, setDeletingServer] = useState<SshServerView | null>(
     null
   )
+  const [deletePreview, setDeletePreview] =
+    useState<SshServerDeletionPreview | null>(null)
+  const [deletePreviewLoading, setDeletePreviewLoading] = useState(false)
+  const [deletePreviewError, setDeletePreviewError] = useState<string | null>(
+    null
+  )
+  const [deletePreviewRetryNonce, setDeletePreviewRetryNonce] = useState(0)
   const [deletingId, setDeletingId] = useState<number | null>(null)
   const [selectedServer, setSelectedServer] = useState<SshServerView | null>(
     null
@@ -227,9 +284,26 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
     port: number
   } | null>(null)
   const [keyConfirmed, setKeyConfirmed] = useState(false)
+  const [testingConnection, setTestingConnection] = useState(false)
+  const [connectionTestResult, setConnectionTestResult] =
+    useState<SshConnectionTestOutcome | null>(null)
+  const [connectionTestError, setConnectionTestError] = useState<string | null>(
+    null
+  )
   const [saving, setSaving] = useState(false)
   const probeSeqRef = useRef(0)
   const probeAbortRef = useRef<AbortController | null>(null)
+  const testSeqRef = useRef(0)
+  const testAbortRef = useRef<AbortController | null>(null)
+
+  const invalidateConnectionTest = useCallback(() => {
+    testSeqRef.current += 1
+    testAbortRef.current?.abort()
+    testAbortRef.current = null
+    setTestingConnection(false)
+    setConnectionTestResult(null)
+    setConnectionTestError(null)
+  }, [])
 
   const invalidatePendingProbe = useCallback(() => {
     probeSeqRef.current += 1
@@ -239,13 +313,70 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
     setProbedKey(null)
     setProbedTarget(null)
     setKeyConfirmed(false)
-  }, [])
+    invalidateConnectionTest()
+  }, [invalidateConnectionTest])
 
   useEffect(() => {
     return () => {
       probeAbortRef.current?.abort()
+      testAbortRef.current?.abort()
     }
   }, [])
+
+  // Fetch point-in-time deletion impact preview whenever the delete dialog opens.
+  useEffect(() => {
+    if (!deletingServer) {
+      setDeletePreview(null)
+      setDeletePreviewLoading(false)
+      setDeletePreviewError(null)
+      return
+    }
+    const controller = new AbortController()
+    setDeletePreview(null)
+    setDeletePreviewLoading(true)
+    setDeletePreviewError(null)
+    void (async () => {
+      try {
+        const res = await fetch(
+          `${apiBase}/ssh-servers/${deletingServer.id}/deletion-preview`,
+          {
+            credentials: 'include',
+            signal: controller.signal,
+          }
+        )
+        if (!res.ok) {
+          throw new Error(await readProblemDetail(res))
+        }
+        const preview = (await res.json()) as SshServerDeletionPreview
+        if (!controller.signal.aborted) {
+          setDeletePreview(preview)
+        }
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return
+        if (!controller.signal.aborted) {
+          setDeletePreviewError(
+            err instanceof Error ? err.message : t('ssh.deletePreviewError')
+          )
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setDeletePreviewLoading(false)
+        }
+      }
+    })()
+    return () => {
+      controller.abort()
+    }
+  }, [apiBase, deletingServer, deletePreviewRetryNonce, t])
+
+  const deleteConfirmReady =
+    deletingServer !== null &&
+    deletingId === null &&
+    !deletePreviewLoading &&
+    !deletePreviewError &&
+    deletePreview !== null &&
+    deletePreview.server_id === deletingServer.id &&
+    deletePreview.can_delete === true
 
   const probedTargetMatches =
     probedKey !== null &&
@@ -389,6 +520,56 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
       if (probeSeqRef.current === seq) {
         probeAbortRef.current = null
         setProbing(false)
+      }
+    }
+  }
+
+  const handleTestConnection = async () => {
+    if (!probedKey || !keyConfirmed || !probedTargetMatches || !probedTarget) {
+      toast.error(t('ssh.testRequiresHostKey'))
+      return
+    }
+    if (!username.trim() || !credential.trim()) {
+      return
+    }
+    invalidateConnectionTest()
+    const seq = testSeqRef.current
+    const controller = new AbortController()
+    testAbortRef.current = controller
+    setTestingConnection(true)
+    try {
+      const res = await fetch(`${apiBase}/ssh-servers/test-connection`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          host: probedTarget.host,
+          port: probedTarget.port,
+          username: username.trim(),
+          auth_type: authType,
+          credential,
+          passphrase:
+            authType === 'private_key' && passphrase ? passphrase : undefined,
+          expected_host_key_fingerprint: probedKey.fingerprint,
+        }),
+      })
+      if (!res.ok) {
+        throw new Error(await readProblemDetail(res))
+      }
+      const outcome = (await res.json()) as SshConnectionTestOutcome
+      if (testSeqRef.current !== seq) return
+      setConnectionTestResult(outcome)
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return
+      if (testSeqRef.current !== seq) return
+      setConnectionTestError(
+        err instanceof Error ? err.message : t('ssh.testFailedTitle')
+      )
+    } finally {
+      if (testSeqRef.current === seq) {
+        testAbortRef.current = null
+        setTestingConnection(false)
       }
     }
   }
@@ -767,6 +948,63 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                             : 'Not installed'}
                         </span>
                       </div>
+                      <div className="col-span-2 border-t border-border/60 pt-2">
+                        {server.inspection.listening_ports_status ===
+                          'unavailable' ||
+                        server.inspection.listening_ports_status ===
+                          undefined ? (
+                          <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                            <Network className="h-3.5 w-3.5 shrink-0" />
+                            <span>{t('ssh.portsUnavailable')}</span>
+                          </div>
+                        ) : (
+                          <details className="group">
+                            <summary className="flex cursor-pointer items-center justify-between gap-2 text-[11px] font-medium text-foreground">
+                              <span className="inline-flex items-center gap-1.5">
+                                <Network className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                                {t('ssh.portsSectionTitle', {
+                                  count:
+                                    server.inspection.listening_tcp_ports
+                                      ?.length ?? 0,
+                                })}
+                              </span>
+                              {server.inspection.listening_ports_status ===
+                                'truncated' && (
+                                <Badge
+                                  variant="secondary"
+                                  className="px-1.5 py-0 text-[10px]"
+                                >
+                                  {t('ssh.portsTruncatedBadge')}
+                                </Badge>
+                              )}
+                            </summary>
+                            <div className="mt-2">
+                              {server.inspection.listening_tcp_ports &&
+                              server.inspection.listening_tcp_ports.length >
+                                0 ? (
+                                <div className="flex flex-wrap gap-1.5">
+                                  {server.inspection.listening_tcp_ports.map(
+                                    (entry) => (
+                                      <Badge
+                                        key={`${entry.protocol}-${entry.address}-${entry.port}`}
+                                        variant="outline"
+                                        className="font-mono text-[11px] tabular-nums"
+                                      >
+                                        {entry.protocol} {entry.address}:
+                                        {entry.port}
+                                      </Badge>
+                                    )
+                                  )}
+                                </div>
+                              ) : (
+                                <p className="text-[11px] text-muted-foreground">
+                                  {t('ssh.portsEmpty')}
+                                </p>
+                              )}
+                            </div>
+                          </details>
+                        )}
+                      </div>
                     </div>
                   )}
 
@@ -909,9 +1147,10 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                   <Checkbox
                     id="ssh-host-key-confirm"
                     checked={keyConfirmed}
-                    onCheckedChange={(checked) =>
+                    onCheckedChange={(checked) => {
                       setKeyConfirmed(checked === true)
-                    }
+                      invalidateConnectionTest()
+                    }}
                   />
                   <Label
                     htmlFor="ssh-host-key-confirm"
@@ -939,7 +1178,10 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                   id="ssh-username"
                   placeholder="ops"
                   value={username}
-                  onChange={(e) => setUsername(e.target.value)}
+                  onChange={(e) => {
+                    setUsername(e.target.value)
+                    invalidateConnectionTest()
+                  }}
                 />
               </div>
             </div>
@@ -959,7 +1201,10 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                   aria-checked={authType === 'private_key'}
                   size="sm"
                   variant={authType === 'private_key' ? 'default' : 'outline'}
-                  onClick={() => setAuthType('private_key')}
+                  onClick={() => {
+                    setAuthType('private_key')
+                    invalidateConnectionTest()
+                  }}
                 >
                   {t('ssh.field.privateKey')}
                 </Button>
@@ -969,7 +1214,10 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                   aria-checked={authType === 'password'}
                   size="sm"
                   variant={authType === 'password' ? 'default' : 'outline'}
-                  onClick={() => setAuthType('password')}
+                  onClick={() => {
+                    setAuthType('password')
+                    invalidateConnectionTest()
+                  }}
                 >
                   {t('ssh.field.password')}
                 </Button>
@@ -988,14 +1236,20 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                   rows={4}
                   placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"
                   value={credential}
-                  onChange={(e) => setCredential(e.target.value)}
+                  onChange={(e) => {
+                    setCredential(e.target.value)
+                    invalidateConnectionTest()
+                  }}
                 />
               ) : (
                 <Input
                   id="ssh-credential"
                   type="password"
                   value={credential}
-                  onChange={(e) => setCredential(e.target.value)}
+                  onChange={(e) => {
+                    setCredential(e.target.value)
+                    invalidateConnectionTest()
+                  }}
                 />
               )}
             </div>
@@ -1009,8 +1263,83 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                   id="ssh-passphrase"
                   type="password"
                   value={passphrase}
-                  onChange={(e) => setPassphrase(e.target.value)}
+                  onChange={(e) => {
+                    setPassphrase(e.target.value)
+                    invalidateConnectionTest()
+                  }}
                 />
+              </div>
+            )}
+
+            {(connectionTestResult || connectionTestError) && (
+              <div
+                role="status"
+                className={`rounded-md border p-3 text-xs space-y-1 ${
+                  connectionTestResult &&
+                  connectionTestResult.reachable &&
+                  connectionTestResult.host_key_matched &&
+                  connectionTestResult.auth_ok
+                    ? 'border-emerald-500/40 bg-emerald-500/5'
+                    : 'border-destructive/50 bg-destructive/10 text-destructive'
+                }`}
+              >
+                {connectionTestError ? (
+                  <>
+                    <div className="font-medium">
+                      {t('ssh.testFailedTitle')}
+                    </div>
+                    <p>{connectionTestError}</p>
+                  </>
+                ) : connectionTestResult &&
+                  connectionTestResult.reachable &&
+                  connectionTestResult.host_key_matched &&
+                  connectionTestResult.auth_ok ? (
+                  <>
+                    <div className="flex items-center gap-1.5 font-medium text-emerald-700 dark:text-emerald-400">
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                      <span>{t('ssh.testSuccessTitle')}</span>
+                    </div>
+                    <div className="text-muted-foreground space-y-0.5">
+                      {(connectionTestResult.hostname ||
+                        connectionTestResult.os) && (
+                        <div className="font-mono">
+                          {[
+                            connectionTestResult.hostname,
+                            connectionTestResult.os,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </div>
+                      )}
+                      <div>
+                        {connectionTestResult.docker_version
+                          ? t('ssh.testDockerDetected', {
+                              version: connectionTestResult.docker_version,
+                            })
+                          : t('ssh.testDockerUnavailable')}
+                      </div>
+                      <div>{t('ssh.testSuccessHint')}</div>
+                    </div>
+                  </>
+                ) : connectionTestResult ? (
+                  <>
+                    <div className="flex items-center gap-2 font-medium">
+                      <XCircle className="h-3.5 w-3.5 shrink-0" />
+                      <span>{t('ssh.testFailedTitle')}</span>
+                      {connectionTestResult.error_code && (
+                        <Badge
+                          variant="outline"
+                          className="font-mono text-[10px]"
+                        >
+                          {connectionTestResult.error_code}
+                        </Badge>
+                      )}
+                    </div>
+                    {connectionTestResult.error_summary && (
+                      <p>{connectionTestResult.error_summary}</p>
+                    )}
+                  </>
+                ) : null}
               </div>
             )}
 
@@ -1074,7 +1403,25 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
             </details>
           </div>
 
-          <DialogFooter>
+          <DialogFooter className="flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={
+                testingConnection ||
+                saving ||
+                !probedTargetMatches ||
+                !keyConfirmed ||
+                !username.trim() ||
+                !credential.trim()
+              }
+              onClick={() => void handleTestConnection()}
+            >
+              <PlugZap className="mr-1.5 h-4 w-4" />
+              {testingConnection
+                ? t('ssh.testingConnection')
+                : t('ssh.testConnection')}
+            </Button>
             <Button
               type="button"
               variant="outline"
@@ -1269,12 +1616,110 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                 name: deletingServer?.name ?? '',
               })}
             </AlertDialogTitle>
-            <AlertDialogDescription>
-              {t('ssh.deleteConfirmDesc', {
-                target: deletingServer
-                  ? `${deletingServer.username}@${deletingServer.host}:${deletingServer.port}`
-                  : '',
-              })}
+            <AlertDialogDescription asChild>
+              <div className="space-y-3">
+                <p>
+                  {t('ssh.deleteConfirmDesc', {
+                    target: deletingServer
+                      ? `${deletingServer.username}@${deletingServer.host}:${deletingServer.port}`
+                      : '',
+                  })}
+                </p>
+
+                {deletePreviewLoading ? (
+                  <div className="space-y-1.5 text-xs" role="status">
+                    <p>{t('ssh.deletePreviewLoading')}</p>
+                    <Skeleton className="h-4 w-2/3" />
+                  </div>
+                ) : deletePreviewError ? (
+                  <div className="space-y-2 rounded-md border border-amber-500/30 bg-amber-500/5 p-2.5 text-xs text-foreground">
+                    <p>{deletePreviewError}</p>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-7"
+                      onClick={() =>
+                        setDeletePreviewRetryNonce((prev) => prev + 1)
+                      }
+                    >
+                      <RefreshCw className="mr-1.5 h-3 w-3" />
+                      {t('common.retry')}
+                    </Button>
+                  </div>
+                ) : deletePreview &&
+                  deletePreview.server_id === deletingServer?.id ? (
+                  <div className="space-y-2 text-xs">
+                    {!deletePreview.can_delete ? (
+                      <div className="rounded-md border border-destructive/50 bg-destructive/10 p-2.5 text-destructive space-y-1.5">
+                        <div className="font-semibold">
+                          {t('ssh.deleteBlockedTitle')}
+                        </div>
+                        <ul className="list-disc pl-4 space-y-0.5">
+                          {deletePreview.blocking_reasons.map((reason) => (
+                            <li key={reason}>{reason}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : (
+                      <div className="rounded-md border bg-muted/40 p-2.5 text-muted-foreground">
+                        {t('ssh.deleteSafeHint')}
+                      </div>
+                    )}
+
+                    <dl className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-md border bg-muted/30 p-2.5">
+                      <dt className="text-muted-foreground">
+                        {t('ssh.deleteActiveContainers')}
+                      </dt>
+                      <dd className="text-right font-mono tabular-nums text-foreground">
+                        {deletePreview.active_container_count}
+                      </dd>
+                      <dt className="text-muted-foreground">
+                        {t('ssh.deleteComposePlacements')}
+                      </dt>
+                      <dd className="text-right font-mono tabular-nums text-foreground">
+                        {deletePreview.active_compose_placement_count}
+                      </dd>
+                      <dt className="text-muted-foreground">
+                        {t('ssh.deleteBoundProjects')}
+                      </dt>
+                      <dd className="text-right font-mono tabular-nums text-foreground">
+                        {deletePreview.bound_project_count}
+                      </dd>
+                      {deletePreview.bound_projects.length > 0 && (
+                        <dd className="col-span-2 text-muted-foreground break-words">
+                          {deletePreview.bound_projects
+                            .map((p) => p.name)
+                            .join(', ')}
+                        </dd>
+                      )}
+                      <dt className="text-muted-foreground">
+                        {t('ssh.deleteBoundEnvironments')}
+                      </dt>
+                      <dd className="text-right font-mono tabular-nums text-foreground">
+                        {deletePreview.bound_environment_count}
+                      </dd>
+                      {deletePreview.bound_environments.length > 0 && (
+                        <dd className="col-span-2 text-muted-foreground break-words">
+                          {deletePreview.bound_environments
+                            .map((e) => e.name)
+                            .join(', ')}
+                        </dd>
+                      )}
+                      <dt className="text-muted-foreground">
+                        {t('ssh.deletePendingApprovals')}
+                      </dt>
+                      <dd className="text-right font-mono tabular-nums text-foreground">
+                        {deletePreview.pending_approval_count}
+                      </dd>
+                    </dl>
+
+                    <p className="text-[11px] text-muted-foreground">
+                      {t('ssh.deletePreviewSnapshot')}
+                    </p>
+                  </div>
+                ) : null}
+              </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -1283,10 +1728,12 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
             </AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              disabled={deletingId !== null}
+              disabled={!deleteConfirmReady}
               onClick={(e) => {
                 e.preventDefault()
-                if (deletingServer) void handleDelete(deletingServer)
+                if (deletingServer && deleteConfirmReady) {
+                  void handleDelete(deletingServer)
+                }
               }}
             >
               {deletingId !== null ? t('ssh.deleting') : t('common.delete')}

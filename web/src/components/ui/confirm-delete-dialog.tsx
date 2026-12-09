@@ -64,6 +64,11 @@ export interface ConfirmDeleteDialogProps {
    * to. Defaults to whatever had focus when the dialog opened.
    */
   returnFocusRef?: RefObject<HTMLElement | null>
+  /**
+   * Additional disable guard for the confirm button (for example, when a
+   * deletion preview reports an active hard blocker).
+   */
+  confirmDisabled?: boolean
   onConfirm: () => void
 }
 
@@ -129,6 +134,7 @@ function ConfirmDeleteBody({
   irreversible = true,
   requireTypedName = false,
   isPending,
+  confirmDisabled = false,
   onConfirm,
 }: ConfirmDeleteDialogProps) {
   const { t, tLabel } = useI18n()
@@ -198,10 +204,10 @@ function ConfirmDeleteBody({
         </AlertDialogCancel>
         <AlertDialogAction
           className={cn(buttonVariants({ variant: 'destructive' }))}
-          disabled={busy || !typedMatches}
+          disabled={busy || !typedMatches || confirmDisabled}
           onClick={(e) => {
             if (holdOpen) e.preventDefault()
-            if (!typedMatches) return
+            if (!typedMatches || confirmDisabled) return
             onConfirm()
           }}
         >

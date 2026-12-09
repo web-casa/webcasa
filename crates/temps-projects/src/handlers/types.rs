@@ -1828,6 +1828,69 @@ pub struct ReinstallWebhookResponse {
     pub message: String,
 }
 
+/// Point-in-time impact summary for `GET /projects/{id}/deletion-preview`.
+#[derive(Serialize, ToSchema)]
+pub struct ProjectDeletionPreviewResponse {
+    pub project_id: i32,
+    pub project_name: String,
+    pub project_slug: String,
+    /// Active environments that will be deleted with the project.
+    pub environment_count: u64,
+    /// Non-deleted deployment containers that will be stopped and removed.
+    pub active_container_count: u64,
+    /// Custom domains attached to this project that will be unlinked.
+    pub custom_domain_count: u64,
+    /// Managed databases/external services linked to this project (unlinked, not deleted).
+    pub linked_service_count: u64,
+    /// Names of linked external services when the caller has `external_services:read`.
+    pub linked_service_names: Vec<String>,
+    /// True when linked services exist but names were withheld for missing permission.
+    pub linked_services_redacted: bool,
+    /// True when more than 50 linked service names exist.
+    pub linked_services_truncated: bool,
+    /// Distinct SSH servers configured as deployment targets on this project or its environments.
+    pub target_ssh_server_count: u64,
+    /// Names of target SSH servers when the caller has `system:read`.
+    pub target_ssh_server_names: Vec<String>,
+    /// True when target SSH servers exist but names were withheld for missing permission.
+    pub target_ssh_servers_redacted: bool,
+    /// Active CDN delivery bindings that must be removed before deletion can proceed.
+    pub delivery_binding_count: u64,
+    /// Hostnames of blocking CDN delivery bindings.
+    pub delivery_binding_hostnames: Vec<String>,
+    /// True when more than 50 delivery binding hostnames exist.
+    pub delivery_bindings_truncated: bool,
+    /// True when no known hard blocker prevents deletion at snapshot time.
+    pub can_delete: bool,
+    /// Human-readable reasons that currently block deletion.
+    pub blocking_reasons: Vec<String>,
+}
+
+impl From<crate::services::ProjectDeletionPreview> for ProjectDeletionPreviewResponse {
+    fn from(p: crate::services::ProjectDeletionPreview) -> Self {
+        Self {
+            project_id: p.project_id,
+            project_name: p.project_name,
+            project_slug: p.project_slug,
+            environment_count: p.environment_count,
+            active_container_count: p.active_container_count,
+            custom_domain_count: p.custom_domain_count,
+            linked_service_count: p.linked_service_count,
+            linked_service_names: p.linked_service_names,
+            linked_services_redacted: p.linked_services_redacted,
+            linked_services_truncated: p.linked_services_truncated,
+            target_ssh_server_count: p.target_ssh_server_count,
+            target_ssh_server_names: p.target_ssh_server_names,
+            target_ssh_servers_redacted: p.target_ssh_servers_redacted,
+            delivery_binding_count: p.delivery_binding_count,
+            delivery_binding_hostnames: p.delivery_binding_hostnames,
+            delivery_bindings_truncated: p.delivery_bindings_truncated,
+            can_delete: p.can_delete,
+            blocking_reasons: p.blocking_reasons,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

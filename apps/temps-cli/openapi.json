@@ -3364,6 +3364,49 @@
         },
         "type": "object"
       },
+      "BoundEnvironmentSummary": {
+        "description": "Environment currently overriding its deployment target onto a given SSH server.",
+        "properties": {
+          "environment_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "project_id": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "project_id",
+          "environment_id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "BoundProjectSummary": {
+        "description": "Project currently configured to deploy onto a given SSH server.",
+        "properties": {
+          "id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug"
+        ],
+        "type": "object"
+      },
       "BranchInfo": {
         "properties": {
           "commit_sha": {
@@ -22026,6 +22069,40 @@
         ],
         "type": "object"
       },
+      "ListeningPortSummary": {
+        "description": "Bounded read-only TCP listening endpoint observed during host inspection.",
+        "properties": {
+          "address": {
+            "description": "Bound interface address (e.g. `\"0.0.0.0\"`, `\"127.0.0.1\"`, `\"::\"`).",
+            "type": "string"
+          },
+          "port": {
+            "description": "Listening TCP port number.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "protocol": {
+            "description": "Transport protocol (`\"tcp\"`).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "protocol",
+          "address",
+          "port"
+        ],
+        "type": "object"
+      },
+      "ListeningPortsStatus": {
+        "description": "Collection completeness of [`ServerInspection::listening_tcp_ports`].",
+        "enum": [
+          "ok",
+          "truncated",
+          "unavailable"
+        ],
+        "type": "string"
+      },
       "LoadBalancingConfig": {
         "properties": {
           "healthCheck": {
@@ -28276,6 +28353,126 @@
           "slug",
           "project_type",
           "is_web_app"
+        ],
+        "type": "object"
+      },
+      "ProjectDeletionPreviewResponse": {
+        "description": "Point-in-time impact summary for `GET /projects/{id}/deletion-preview`.",
+        "properties": {
+          "active_container_count": {
+            "description": "Non-deleted deployment containers that will be stopped and removed.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "blocking_reasons": {
+            "description": "Human-readable reasons that currently block deletion.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "can_delete": {
+            "description": "True when no known hard blocker prevents deletion at snapshot time.",
+            "type": "boolean"
+          },
+          "custom_domain_count": {
+            "description": "Custom domains attached to this project that will be unlinked.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "delivery_binding_count": {
+            "description": "Active CDN delivery bindings that must be removed before deletion can proceed.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "delivery_binding_hostnames": {
+            "description": "Hostnames of blocking CDN delivery bindings.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "delivery_bindings_truncated": {
+            "description": "True when more than 50 delivery binding hostnames exist.",
+            "type": "boolean"
+          },
+          "environment_count": {
+            "description": "Active environments that will be deleted with the project.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "linked_service_count": {
+            "description": "Managed databases/external services linked to this project (unlinked, not deleted).",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "linked_service_names": {
+            "description": "Names of linked external services when the caller has `external_services:read`.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "linked_services_redacted": {
+            "description": "True when linked services exist but names were withheld for missing permission.",
+            "type": "boolean"
+          },
+          "linked_services_truncated": {
+            "description": "True when more than 50 linked service names exist.",
+            "type": "boolean"
+          },
+          "project_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "project_name": {
+            "type": "string"
+          },
+          "project_slug": {
+            "type": "string"
+          },
+          "target_ssh_server_count": {
+            "description": "Distinct SSH servers configured as deployment targets on this project or its environments.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "target_ssh_server_names": {
+            "description": "Names of target SSH servers when the caller has `system:read`.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "target_ssh_servers_redacted": {
+            "description": "True when target SSH servers exist but names were withheld for missing permission.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "project_id",
+          "project_name",
+          "project_slug",
+          "environment_count",
+          "active_container_count",
+          "custom_domain_count",
+          "linked_service_count",
+          "linked_service_names",
+          "linked_services_redacted",
+          "linked_services_truncated",
+          "target_ssh_server_count",
+          "target_ssh_server_names",
+          "target_ssh_servers_redacted",
+          "delivery_binding_count",
+          "delivery_binding_hostnames",
+          "delivery_bindings_truncated",
+          "can_delete",
+          "blocking_reasons"
         ],
         "type": "object"
       },
@@ -35232,6 +35429,15 @@
           "kernel": {
             "type": "string"
           },
+          "listening_ports_status": {
+            "$ref": "#/components/schemas/ListeningPortsStatus"
+          },
+          "listening_tcp_ports": {
+            "items": {
+              "$ref": "#/components/schemas/ListeningPortSummary"
+            },
+            "type": "array"
+          },
           "load_average": {
             "type": "string"
           },
@@ -38171,6 +38377,149 @@
         ],
         "type": "string"
       },
+      "SshConnectionErrorCode": {
+        "description": "Finite, redacted error classification returned by [`SshServerService::test_connection`].",
+        "enum": [
+          "host_key_mismatch",
+          "auth_failed",
+          "unreachable",
+          "timeout",
+          "policy_rejected",
+          "invalid_input",
+          "connection_error"
+        ],
+        "type": "string"
+      },
+      "SshConnectionTestOutcome": {
+        "description": "Sanitized outcome of a draft SSH connection test (never echoes credentials or raw stderr).",
+        "properties": {
+          "auth_ok": {
+            "type": "boolean"
+          },
+          "docker_version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error_code": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SshConnectionErrorCode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error_summary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "host_key_matched": {
+            "type": "boolean"
+          },
+          "hostname": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "os": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reachable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "reachable",
+          "host_key_matched",
+          "auth_ok"
+        ],
+        "type": "object"
+      },
+      "SshServerDeletionPreview": {
+        "description": "Point-in-time impact & blocker summary returned before deleting an SSH server.",
+        "properties": {
+          "active_compose_placement_count": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "active_container_count": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "blocking_reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "bound_environment_count": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "bound_environments": {
+            "items": {
+              "$ref": "#/components/schemas/BoundEnvironmentSummary"
+            },
+            "type": "array"
+          },
+          "bound_project_count": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "bound_projects": {
+            "items": {
+              "$ref": "#/components/schemas/BoundProjectSummary"
+            },
+            "type": "array"
+          },
+          "can_delete": {
+            "type": "boolean"
+          },
+          "pending_approval_count": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "server_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "server_name": {
+            "type": "string"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "server_id",
+          "server_name",
+          "active_container_count",
+          "active_compose_placement_count",
+          "bound_project_count",
+          "bound_projects",
+          "bound_environment_count",
+          "bound_environments",
+          "pending_approval_count",
+          "truncated",
+          "can_delete",
+          "blocking_reasons"
+        ],
+        "type": "object"
+      },
       "SshServerListResponse": {
         "properties": {
           "items": {
@@ -39935,6 +40284,51 @@
         },
         "required": [
           "success"
+        ],
+        "type": "object"
+      },
+      "TestSshConnectionRequest": {
+        "properties": {
+          "auth_type": {
+            "$ref": "#/components/schemas/SshAuthType"
+          },
+          "credential": {
+            "$ref": "#/components/schemas/SecretString"
+          },
+          "expected_host_key_fingerprint": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "passphrase": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SecretString"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "port": {
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "host",
+          "username",
+          "auth_type",
+          "credential",
+          "expected_host_key_fingerprint"
         ],
         "type": "object"
       },
@@ -72103,6 +72497,55 @@
         ]
       }
     },
+    "/projects/{id}/deletion-preview": {
+      "get": {
+        "operationId": "get_project_deletion_preview",
+        "parameters": [
+          {
+            "description": "Project ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectDeletionPreviewResponse"
+                }
+              }
+            },
+            "description": "Point-in-time impact summary for deleting this project"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Project not found"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ],
+        "tags": [
+          "Projects"
+        ]
+      }
+    },
     "/projects/{id}/deployments": {
       "get": {
         "operationId": "get_project_deployments",
@@ -90071,6 +90514,53 @@
         ]
       }
     },
+    "/ssh-servers/test-connection": {
+      "post": {
+        "operationId": "test_ssh_server_connection",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestSshConnectionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SshConnectionTestOutcome"
+                }
+              }
+            },
+            "description": "Sanitized draft SSH connection test outcome"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ],
+        "tags": [
+          "SSH Servers"
+        ]
+      }
+    },
     "/ssh-servers/{id}": {
       "delete": {
         "operationId": "delete_ssh_server",
@@ -90264,6 +90754,52 @@
           },
           "409": {
             "description": "Host key unverified or duplicate pending approval"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ],
+        "tags": [
+          "SSH Servers"
+        ]
+      }
+    },
+    "/ssh-servers/{id}/deletion-preview": {
+      "get": {
+        "operationId": "get_ssh_server_deletion_preview",
+        "parameters": [
+          {
+            "description": "SSH server ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SshServerDeletionPreview"
+                }
+              }
+            },
+            "description": "Point-in-time impact and blockers for deleting this SSH server"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Server not found"
           }
         },
         "security": [

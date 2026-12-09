@@ -8,9 +8,11 @@ import { Card } from '@/components/ui/card'
 import { useQuery } from '@tanstack/react-query'
 import { AlertCircle, ArrowRight, Database } from 'lucide-react'
 import { useNavigate } from 'react-router'
+import { useI18n } from '@/i18n'
 
 export default function EmptyStateStorage() {
   const navigate = useNavigate()
+  const { t } = useI18n()
   const {
     data: providers,
     isLoading,
@@ -25,10 +27,11 @@ export default function EmptyStateStorage() {
         <div className="mb-4 rounded-lg bg-muted p-3">
           <Database className="size-8" />
         </div>
-        <h1 className="mb-2 text-2xl font-semibold">Create a database</h1>
+        <h1 className="mb-2 text-2xl font-semibold">
+          {t('storageEmpty.title')}
+        </h1>
         <p className="max-w-prose text-base text-muted-foreground sm:text-sm">
-          Pick a provider to spin up a managed database or store you can connect
-          to your team&apos;s services.
+          {t('storageEmpty.description')}
         </p>
       </div>
 
@@ -52,9 +55,7 @@ export default function EmptyStateStorage() {
       {isError && (
         <Alert variant="destructive">
           <AlertCircle className="size-4" />
-          <AlertDescription>
-            Failed to load available providers. Please try again later.
-          </AlertDescription>
+          <AlertDescription>{t('storageEmpty.loadError')}</AlertDescription>
         </Alert>
       )}
 

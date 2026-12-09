@@ -575,6 +575,211 @@ export const en = {
   'audit.next': 'Next',
   'audit.pageSummary.one': 'Page {{page}} · {{count}} result on this page',
   'audit.pageSummary.other': 'Page {{page}} · {{count}} results on this page',
+
+  // Batch 1 UX: New service shell & source tabs
+  'newService.title': 'New service',
+  'newService.description':
+    'Deploy your code or monitor an application hosted elsewhere.',
+  'newService.tabsAria': 'Service setup',
+  'newService.tab.code': 'Code repository',
+  'newService.tab.templates': 'Templates',
+  'newService.tab.imageOrStatic': 'Image & static',
+  'newService.subtab.connectedRepos': 'Connected repos',
+  'newService.subtab.publicGitUrl': 'Public Git URL',
+  'newService.subtab.starterTemplates': 'App templates',
+  'newService.subtab.curatedServices': 'Curated services',
+  'newService.subtab.dockerImage': 'Docker image',
+  'newService.subtab.dropFiles': 'Static files',
+  'newService.monitorExternal': 'Monitor external app',
+  'newService.gitUnavailable': 'Git connections unavailable',
+  'newService.gitConnected': 'Connected',
+  'newService.noGitConnected': 'No Git provider connected',
+  'newService.manageGit': 'Manage',
+  'newService.targetGroupLoadError':
+    'The project this service should join could not be loaded. The service is still created; if adding it to the project fails, you can retry or add it later from the project page.',
+  'newService.targetGroupNotice': 'The new service is added to',
+  'newService.backToTemplates': 'Back to Templates',
+  'newService.backToServices': 'Back to Services',
+  'newService.backToGitUrl': 'Back to Git URL',
+  'newService.backToNewService': 'Back to New service',
+  'newService.curatedServicesTitle': 'Curated services',
+  'newService.curatedServicesDesc':
+    'Reviewed, version-pinned applications that integrate with Temps-managed databases and storage.',
+  'newService.noGitDesc':
+    'Connect GitHub or GitLab to browse your repositories, or paste a public Git URL instead.',
+  'newService.connectProvider': 'Connect provider',
+  'newService.useGitUrl': 'Use a Git URL',
+  'newService.publicRepoUrl': 'Public repository URL',
+  'newService.supported': 'supported',
+  'newService.validatingRepo': 'Validating repository...',
+  'newService.continueWithUrl': 'Continue with URL',
+
+  // Batch 1 UX: Project deletion preview
+  'projectDelete.previewLoading': 'Loading deletion impact summary…',
+  'projectDelete.previewError':
+    'Deletion impact preview is temporarily unavailable. You can retry or review settings before deleting.',
+  'projectDelete.snapshotNote':
+    'Point-in-time snapshot; the server re-checks all blocking conditions when confirming deletion.',
+  'projectDelete.willDelete': 'Will be permanently deleted',
+  'projectDelete.environments': 'Active environments',
+  'projectDelete.activeContainers': 'Active containers',
+  'projectDelete.willUnlink': 'Will be unlinked (not deleted)',
+  'projectDelete.customDomains': 'Custom domains',
+  'projectDelete.linkedServices': 'Linked databases / services',
+  'projectDelete.targetSshServers': 'Configured SSH target servers',
+  'projectDelete.redactedNames':
+    '{{count}} item(s) — names hidden because your role lacks read permission for this resource.',
+  'projectDelete.truncatedMore': 'Showing first 50 items.',
+  'projectDelete.blockedTitle': 'Deletion is currently blocked',
+  'projectDelete.deliveryBindings': 'Active CDN delivery bindings',
+  'projectDelete.blockedHint':
+    'Remove the blocking CDN delivery bindings first, then retry deletion.',
+
+  // Batch 1 UX: SSH draft connection test, deletion preview & TCP ports
+  'ssh.testConnection': 'Test connection',
+  'ssh.testingConnection': 'Testing connection…',
+  'ssh.testSuccessTitle': 'Connection verified',
+  'ssh.testSuccessHint':
+    'Host key matched and SSH authentication succeeded. Click Save to persist this server.',
+  'ssh.testFailedTitle': 'Connection test failed',
+  'ssh.testRequiresHostKey':
+    'Fetch and verify the host key fingerprint via a trusted out-of-band channel before testing.',
+  'ssh.testDockerDetected': 'Docker {{version}}',
+  'ssh.testDockerUnavailable': 'Docker not detected or unreachable',
+  'ssh.portsSectionTitle': 'Listening TCP ports ({{count}})',
+  'ssh.portsTruncatedBadge': 'Truncated at 64',
+  'ssh.portsUnavailable':
+    'TCP listening ports unavailable (ss/netstat missing or insufficient permissions).',
+  'ssh.portsEmpty': 'No listening TCP ports reported.',
+  'ssh.deletePreviewLoading': 'Checking bound workloads and references…',
+  'ssh.deletePreviewError':
+    'Could not load deletion impact preview. Server-side validation still runs on delete.',
+  'ssh.deletePreviewSnapshot':
+    'Point-in-time snapshot; deletion re-verifies all references inside a transaction.',
+  'ssh.deleteBlockedTitle': 'Cannot remove server while in use',
+  'ssh.deleteActiveContainers': 'Active containers',
+  'ssh.deleteComposePlacements': 'Active Compose stacks',
+  'ssh.deleteBoundProjects': 'Bound projects',
+  'ssh.deleteBoundEnvironments': 'Bound environments',
+  'ssh.deletePendingApprovals': 'Pending remote approvals',
+  'ssh.deleteSafeHint':
+    'No active containers, project bindings, or Compose stacks reference this server.',
+  'ssh.nodesOnboardingTitle': 'No local Docker or worker nodes? Use Agentless SSH',
+  'ssh.nodesOnboardingDesc':
+    'Connect any Linux server directly over SSH with pinned host keys — no worker agent installation required.',
+  'ssh.nodesOnboardingCta': 'Manage SSH servers',
+
+  // Batch 1 UX: AddDomain wizard & DNS guidance
+  'addDomain.title': 'Add domain',
+  'addDomain.step.domain': 'Domain',
+  'addDomain.step.challenge': 'HTTPS',
+  'addDomain.step.confirm': 'Confirm',
+  'addDomain.field.domainLabel': 'Domain name',
+  'addDomain.field.domainDesc':
+    'Enter your custom domain (e.g., example.com, app.example.com, or *.example.com for wildcard)',
+  'addDomain.alert.tunnelCovered':
+    'It is under {{domain}}, which tunnel {{name}} carries: it can go through the tunnel with no DNS records or certificate to set up.',
+  'addDomain.alert.dnsRequired':
+    'You will need to point your domain DNS records to your server after creation. Detailed instructions follow in the next steps.',
+  'addDomain.challenge.label': 'How it gets HTTPS',
+  'addDomain.challenge.tunnelDesc':
+    "A tunnel covers this domain, so its provider can serve HTTPS with no certificate here. Or issue one from Let's Encrypt.",
+  'addDomain.challenge.wildcardDesc':
+    'Wildcard domains require DNS-01 challenge',
+  'addDomain.challenge.defaultDesc':
+    "Choose how you want to verify domain ownership for Let's Encrypt",
+  'addDomain.challenge.recommended': '(Recommended)',
+  'addDomain.challenge.http01Title': 'HTTP-01 Challenge',
+  'addDomain.challenge.http01Desc':
+    'Validates domain ownership by serving a file over HTTP. Requires port 80 to be accessible. Best for single domains and simpler setup.',
+  'addDomain.challenge.http01Bullet1': 'Simple setup - just point DNS',
+  'addDomain.challenge.http01Bullet2': 'Automatic validation',
+  'addDomain.challenge.http01Bullet3': 'No additional DNS configuration',
+  'addDomain.challenge.dns01Title': 'DNS-01 Challenge',
+  'addDomain.challenge.dns01Desc':
+    'Validates domain ownership via DNS TXT records. Required for wildcard certificates and when port 80 is not accessible.',
+  'addDomain.challenge.dns01Bullet1':
+    'Supports wildcard certificates (*.example.com)',
+  'addDomain.challenge.dns01Bullet2': 'Works without HTTP access',
+  'addDomain.dns01.checking':
+    'Checking whether a DNS provider can write the TXT record…',
+  'addDomain.dns01.checkFailed':
+    'Could not check whether a DNS provider can write the TXT record',
+  'addDomain.dns01.managedBy':
+    'Temps can write the TXT record through {{provider}}',
+  'addDomain.dns01.ambiguous':
+    'Multiple DNS providers manage this zone ({{providers}}). Resolve the duplicate zone or add the TXT record manually.',
+  'addDomain.dns01.manual': 'You add one TXT record by hand',
+  'addDomain.dns01.connectProvider': 'Connect a DNS provider',
+  'addDomain.confirm.reviewTitle': 'Review your configuration',
+  'addDomain.confirm.domain': 'Domain:',
+  'addDomain.confirm.challengeType': 'Challenge type:',
+  'addDomain.confirm.http01Auto': 'HTTP-01 (Automatic)',
+  'addDomain.confirm.dns01Through': 'DNS-01 (through {{provider}})',
+  'addDomain.confirm.dns01Manual': 'DNS-01 (Manual)',
+  'addDomain.confirm.dnsPreviewTitle': 'DNS record guidance',
+  'addDomain.confirm.recordType': 'Type',
+  'addDomain.confirm.recordName': 'Name',
+  'addDomain.confirm.recordValue': 'Target / Value',
+  'addDomain.confirm.http01Target':
+    "Your server's public IP (A record) or ingress hostname (CNAME for subdomains)",
+  'addDomain.confirm.http01ProxyNote':
+    'Port 80 must reach this server directly. External proxies/CDNs that intercept HTTP may prevent HTTP-01 validation.',
+  'addDomain.confirm.dns01ValuePending':
+    'Generated after creating the certificate order on the next page',
+  'addDomain.confirm.dns01AutoHint':
+    'Once created, select {{provider}} on the domain page to publish this TXT record automatically.',
+  'addDomain.confirm.dns01ManualHint':
+    'After creation, open the domain page to copy the generated TXT value and add it at your DNS provider.',
+  'addDomain.confirm.submitCreate': 'Create domain & start provisioning',
+  'addDomain.confirm.submitCreating': 'Creating domain...',
+  'addDomain.confirm.submitAdd': 'Add domain',
+  'addDomain.confirm.submitAdding': 'Adding…',
+  'addDomain.action.next': 'Next',
+  'addDomain.action.back': 'Back',
+
+  // Batch 1 UX: EmptyStateStorage
+  'storageEmpty.title': 'Create a database',
+  'storageEmpty.description':
+    "Pick a provider to spin up a managed database or store you can connect to your team's services.",
+  'storageEmpty.loadError':
+    'Failed to load available providers. Please try again later.',
+
+  // Batch 1 UX: AiOnboarding
+  'aiOnboarding.title': 'Connect an agent',
+  'aiOnboarding.status.connected': 'Connected',
+  'aiOnboarding.status.waiting': 'Waiting for first request',
+  'aiOnboarding.status.unknown': 'Status unknown',
+  'aiOnboarding.status.unusable': 'Key cannot connect',
+  'aiOnboarding.status.missing': 'Not connected',
+  'aiOnboarding.waitingWithRemove':
+    'Updates on the agent’s first request. Connected with another credential? Remove the unused key.',
+  'aiOnboarding.waiting': 'Updates on the agent’s first request.',
+  'aiOnboarding.removePendingKey': 'Remove pending key',
+  'aiOnboarding.checkFailedTitle': 'Could not check the connection',
+  'aiOnboarding.checkFailedFallback':
+    'The status request failed. Retry, or check the key in Settings → API keys.',
+  'aiOnboarding.stepsAria': 'Steps to connect an agent',
+  'aiOnboarding.step1.title': 'Create an admin key',
+  'aiOnboarding.step1.caption':
+    'This key can change everything on this server. Keep it only in your agent’s credential store, and revoke it when you stop using it.',
+  'aiOnboarding.step1.manageKey': 'Manage key',
+  'aiOnboarding.step1.createKey': 'Create admin key',
+  'aiOnboarding.step1.copyNow': 'Copy this key now. It is shown once.',
+  'aiOnboarding.step2.title': 'Add Temps to your agent',
+  'aiOnboarding.step2.caption':
+    'Run both in the repository where you use your agent. Paste the key when the second one asks.',
+  'aiOnboarding.step2.installSkill': 'Install the Temps skill',
+  'aiOnboarding.step2.connectCli': 'Save this server as a CLI context',
+  'aiOnboarding.step2.shellNote':
+    'Works in bash and zsh. The key is read without echo and cleared from the shell after login.',
+  'aiOnboarding.step3.title': 'Check the connection',
+  'aiOnboarding.step3.caption': 'Neither command changes anything.',
+  'aiOnboarding.step3.verifyIdentity': 'Verify identity and context',
+  'aiOnboarding.step3.verifyProjects': 'Verify service access',
+  'aiOnboarding.prompts.title': 'Prompts to try',
+  'aiOnboarding.prompts.moreSkills': 'More skills',
+  'aiOnboarding.doneSrOnly': ', done',
 } as const
 
 export type TranslationKey = keyof typeof en

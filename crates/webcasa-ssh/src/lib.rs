@@ -14,8 +14,9 @@ pub mod policy;
 pub mod service;
 
 pub use client::{
-    ProbedHostKey, RemoteCommandResult, RemoteContainerSummary, RemoteDockerAction,
-    ServerInspection, SshClientPool, SshPtyEvent, SshPtyHandle, SshPtyInput,
+    ListeningPortSummary, ListeningPortsStatus, ProbedHostKey, RemoteCommandResult,
+    RemoteContainerSummary, RemoteDockerAction, ServerInspection, SshClientPool, SshPtyEvent,
+    SshPtyHandle, SshPtyInput,
 };
 pub use compose::{SshComposeDriver, SshPreparedCompose};
 pub use deployer::SshContainerDeployer;
@@ -28,5 +29,6 @@ pub use policy::{
 };
 pub use service::{
     CreateSshServerInput, DeployableSshTarget, SshActionApprovalView, SshAuthType,
-    SshServerService, SshServerView, UpdateSshServerInput,
+    SshConnectionErrorCode, SshConnectionTestOutcome, SshServerDeletionPreview, SshServerService,
+    SshServerView, TestSshConnectionInput, UpdateSshServerInput,
 };

@@ -93,6 +93,10 @@ pub fn configure_routes() -> Router<Arc<AppState>> {
             patch(set_alternate_sources),
         )
         .route("/projects/{id}/hosting", patch(set_project_hosting))
+        .route(
+            "/projects/{id}/deletion-preview",
+            get(get_project_deletion_preview),
+        )
         .route("/projects/{id}", delete(delete_project))
         .route(
             "/projects/cloudflare-capability",
@@ -523,6 +527,7 @@ async fn canonical_template_app_url(
         change_project_source,
         set_alternate_sources,
         set_project_hosting,
+        get_project_deletion_preview,
         delete_project,
         get_projects,
         get_project_by_slug,
@@ -562,6 +567,7 @@ async fn canonical_template_app_url(
             SetProjectHostingRequest,
             temps_entities::types::Hosting,
             ProjectResponse,
+            super::types::ProjectDeletionPreviewResponse,
             super::types::CloudflareProjectCapability,
             temps_core::docker_socket_grant::DockerSocketCapability,
             PaginatedProjectList,
@@ -2137,6 +2143,50 @@ async fn run_project_teardown(
     }
 
     Ok(())
+}
+
+#[utoipa::path(
+    get,
+    path = "/projects/{id}/deletion-preview",
+    tag = "Projects",
+    params(
+        ("id" = i32, Path, description = "Project ID")
+    ),
+    responses(
+        (status = 200, description = "Point-in-time impact summary for deleting this project", body = super::types::ProjectDeletionPreviewResponse),
+        (status = 401, description = "Unauthorized"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Project not found"),
+        (status = 500, description = "Internal server error")
+    ),
+    security(
+        ("bearer_auth" = [])
+    )
+)]
+pub async fn get_project_deletion_preview(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<i32>,
+    RequireAuth(auth): RequireAuth,
+    ai_call: Option<Extension<temps_core::ai_tool_call::AiToolCall>>,
+) -> Result<impl IntoResponse, Problem> {
+    temps_auth::deny_deployment_token!(auth);
+    temps_core::ai_tool_call::require_human_caller(
+        ai_call.as_ref().map(|ext| &ext.0),
+        "get_project_deletion_preview",
+    )?;
+    project_permission_guard!(auth, ProjectsDelete, id, state.project_access_checker);
+    project_scope_guard!(auth, id);
+
+    let can_read_external_services = auth.has_permission(&Permission::ExternalServicesRead);
+    let can_read_system = auth.has_permission(&Permission::SystemRead);
+    let preview = state
+        .project_service
+        .preview_project_deletion(id, can_read_external_services, can_read_system)
+        .await?;
+
+    Ok(Json(super::types::ProjectDeletionPreviewResponse::from(
+        preview,
+    )))
 }
 
 #[utoipa::path(

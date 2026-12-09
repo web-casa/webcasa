@@ -1876,6 +1876,24 @@ export type BlobSettings = {
     container_name?: string;
 };
 
+/**
+ * Environment currently overriding its deployment target onto a given SSH server.
+ */
+export type BoundEnvironmentSummary = {
+    environment_id: number;
+    name: string;
+    project_id: number;
+};
+
+/**
+ * Project currently configured to deploy onto a given SSH server.
+ */
+export type BoundProjectSummary = {
+    id: number;
+    name: string;
+    slug: string;
+};
+
 export type BranchInfo = {
     commit_sha: string;
     /**
@@ -11300,6 +11318,29 @@ export type ListTemplatesResponse = {
     total: number;
 };
 
+/**
+ * Bounded read-only TCP listening endpoint observed during host inspection.
+ */
+export type ListeningPortSummary = {
+    /**
+     * Bound interface address (e.g. `"0.0.0.0"`, `"127.0.0.1"`, `"::"`).
+     */
+    address: string;
+    /**
+     * Listening TCP port number.
+     */
+    port: number;
+    /**
+     * Transport protocol (`"tcp"`).
+     */
+    protocol: string;
+};
+
+/**
+ * Collection completeness of [`ServerInspection::listening_tcp_ports`].
+ */
+export type ListeningPortsStatus = 'ok' | 'truncated' | 'unavailable';
+
 export type LoadBalancingConfig = {
     healthCheck?: ActiveHealthCheck;
     maxInFlightPerReplica?: number | null;
@@ -14621,6 +14662,75 @@ export type ProjectConfiguration = {
      * Proposed slug (URL-safe identifier)
      */
     slug: string;
+};
+
+/**
+ * Point-in-time impact summary for `GET /projects/{id}/deletion-preview`.
+ */
+export type ProjectDeletionPreviewResponse = {
+    /**
+     * Non-deleted deployment containers that will be stopped and removed.
+     */
+    active_container_count: number;
+    /**
+     * Human-readable reasons that currently block deletion.
+     */
+    blocking_reasons: Array<string>;
+    /**
+     * True when no known hard blocker prevents deletion at snapshot time.
+     */
+    can_delete: boolean;
+    /**
+     * Custom domains attached to this project that will be unlinked.
+     */
+    custom_domain_count: number;
+    /**
+     * Active CDN delivery bindings that must be removed before deletion can proceed.
+     */
+    delivery_binding_count: number;
+    /**
+     * Hostnames of blocking CDN delivery bindings.
+     */
+    delivery_binding_hostnames: Array<string>;
+    /**
+     * True when more than 50 delivery binding hostnames exist.
+     */
+    delivery_bindings_truncated: boolean;
+    /**
+     * Active environments that will be deleted with the project.
+     */
+    environment_count: number;
+    /**
+     * Managed databases/external services linked to this project (unlinked, not deleted).
+     */
+    linked_service_count: number;
+    /**
+     * Names of linked external services when the caller has `external_services:read`.
+     */
+    linked_service_names: Array<string>;
+    /**
+     * True when linked services exist but names were withheld for missing permission.
+     */
+    linked_services_redacted: boolean;
+    /**
+     * True when more than 50 linked service names exist.
+     */
+    linked_services_truncated: boolean;
+    project_id: number;
+    project_name: string;
+    project_slug: string;
+    /**
+     * Distinct SSH servers configured as deployment targets on this project or its environments.
+     */
+    target_ssh_server_count: number;
+    /**
+     * Names of target SSH servers when the caller has `system:read`.
+     */
+    target_ssh_server_names: Array<string>;
+    /**
+     * True when target SSH servers exist but names were withheld for missing permission.
+     */
+    target_ssh_servers_redacted: boolean;
 };
 
 export type ProjectDeliverySettingsResponse = {
@@ -18006,6 +18116,8 @@ export type ServerInspection = {
     docker_version?: string | null;
     hostname: string;
     kernel: string;
+    listening_ports_status?: ListeningPortsStatus;
+    listening_tcp_ports?: Array<ListeningPortSummary>;
     load_average: string;
     memory_available_bytes: number;
     memory_total_bytes: number;
@@ -19566,6 +19678,43 @@ export type SshActionApprovalView = {
 
 export type SshAuthType = 'private_key' | 'password';
 
+/**
+ * Finite, redacted error classification returned by [`SshServerService::test_connection`].
+ */
+export type SshConnectionErrorCode = 'host_key_mismatch' | 'auth_failed' | 'unreachable' | 'timeout' | 'policy_rejected' | 'invalid_input' | 'connection_error';
+
+/**
+ * Sanitized outcome of a draft SSH connection test (never echoes credentials or raw stderr).
+ */
+export type SshConnectionTestOutcome = {
+    auth_ok: boolean;
+    docker_version?: string | null;
+    error_code?: SshConnectionErrorCode | null;
+    error_summary?: string | null;
+    host_key_matched: boolean;
+    hostname?: string | null;
+    os?: string | null;
+    reachable: boolean;
+};
+
+/**
+ * Point-in-time impact & blocker summary returned before deleting an SSH server.
+ */
+export type SshServerDeletionPreview = {
+    active_compose_placement_count: number;
+    active_container_count: number;
+    blocking_reasons: Array<string>;
+    bound_environment_count: number;
+    bound_environments: Array<BoundEnvironmentSummary>;
+    bound_project_count: number;
+    bound_projects: Array<BoundProjectSummary>;
+    can_delete: boolean;
+    pending_approval_count: number;
+    server_id: number;
+    server_name: string;
+    truncated: boolean;
+};
+
 export type SshServerListResponse = {
     items: Array<SshServerView>;
     page: number;
@@ -20464,6 +20613,16 @@ export type TestProjectIpAccessResponse = {
 export type TestProviderResponse = {
     message?: string | null;
     success: boolean;
+};
+
+export type TestSshConnectionRequest = {
+    auth_type: SshAuthType;
+    credential: SecretString;
+    expected_host_key_fingerprint: string;
+    host: string;
+    passphrase?: SecretString | null;
+    port?: number | null;
+    username: string;
 };
 
 /**
@@ -40935,6 +41094,46 @@ export type UpdateContainerSecurityResponses = {
 
 export type UpdateContainerSecurityResponse = UpdateContainerSecurityResponses[keyof UpdateContainerSecurityResponses];
 
+export type GetProjectDeletionPreviewData = {
+    body?: never;
+    path: {
+        /**
+         * Project ID
+         */
+        id: number;
+    };
+    query?: never;
+    url: '/projects/{id}/deletion-preview';
+};
+
+export type GetProjectDeletionPreviewErrors = {
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden
+     */
+    403: unknown;
+    /**
+     * Project not found
+     */
+    404: unknown;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+};
+
+export type GetProjectDeletionPreviewResponses = {
+    /**
+     * Point-in-time impact summary for deleting this project
+     */
+    200: ProjectDeletionPreviewResponse;
+};
+
+export type GetProjectDeletionPreviewResponse = GetProjectDeletionPreviewResponses[keyof GetProjectDeletionPreviewResponses];
+
 export type GetProjectDeploymentsData = {
     body?: never;
     path: {
@@ -51983,6 +52182,41 @@ export type ProbeHostKeyResponses = {
 
 export type ProbeHostKeyResponse = ProbeHostKeyResponses[keyof ProbeHostKeyResponses];
 
+export type TestSshServerConnectionData = {
+    body: TestSshConnectionRequest;
+    path?: never;
+    query?: never;
+    url: '/ssh-servers/test-connection';
+};
+
+export type TestSshServerConnectionErrors = {
+    /**
+     * Invalid input
+     */
+    400: unknown;
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden
+     */
+    403: unknown;
+    /**
+     * Rate limited
+     */
+    429: unknown;
+};
+
+export type TestSshServerConnectionResponses = {
+    /**
+     * Sanitized draft SSH connection test outcome
+     */
+    200: SshConnectionTestOutcome;
+};
+
+export type TestSshServerConnectionResponse = TestSshServerConnectionResponses[keyof TestSshServerConnectionResponses];
+
 export type DeleteSshServerData = {
     body?: never;
     path: {
@@ -52142,6 +52376,42 @@ export type RequestActionApprovalResponses = {
 };
 
 export type RequestActionApprovalResponse = RequestActionApprovalResponses[keyof RequestActionApprovalResponses];
+
+export type GetSshServerDeletionPreviewData = {
+    body?: never;
+    path: {
+        /**
+         * SSH server ID
+         */
+        id: number;
+    };
+    query?: never;
+    url: '/ssh-servers/{id}/deletion-preview';
+};
+
+export type GetSshServerDeletionPreviewErrors = {
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden
+     */
+    403: unknown;
+    /**
+     * Server not found
+     */
+    404: unknown;
+};
+
+export type GetSshServerDeletionPreviewResponses = {
+    /**
+     * Point-in-time impact and blockers for deleting this SSH server
+     */
+    200: SshServerDeletionPreview;
+};
+
+export type GetSshServerDeletionPreviewResponse = GetSshServerDeletionPreviewResponses[keyof GetSshServerDeletionPreviewResponses];
 
 export type InspectSshServerData = {
     body?: never;

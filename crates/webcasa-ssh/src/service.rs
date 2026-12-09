@@ -37,6 +37,7 @@ use crate::policy::{
 const APPROVAL_TTL_MINUTES: i64 = 15;
 const PROBE_RATE_WINDOW: Duration = Duration::from_secs(60);
 const PROBE_RATE_MAX_REQUESTS: usize = 20;
+const DELETION_PREVIEW_LIMIT: usize = 50;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -147,6 +148,140 @@ pub struct SshActionApprovalView {
     pub expires_at: DateTime<Utc>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+}
+
+/// Ephemeral input for testing draft SSH connection settings without saving.
+pub struct TestSshConnectionInput {
+    pub host: String,
+    pub port: Option<u16>,
+    pub username: String,
+    pub auth_type: SshAuthType,
+    pub credential: Zeroizing<String>,
+    pub passphrase: Option<Zeroizing<String>>,
+    pub expected_host_key_fingerprint: String,
+}
+
+/// Finite, redacted error classification returned by [`SshServerService::test_connection`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SshConnectionErrorCode {
+    HostKeyMismatch,
+    AuthFailed,
+    Unreachable,
+    Timeout,
+    PolicyRejected,
+    InvalidInput,
+    ConnectionError,
+}
+
+/// Sanitized outcome of a draft SSH connection test (never echoes credentials or raw stderr).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct SshConnectionTestOutcome {
+    pub reachable: bool,
+    pub host_key_matched: bool,
+    pub auth_ok: bool,
+    pub hostname: Option<String>,
+    pub os: Option<String>,
+    pub docker_version: Option<String>,
+    pub error_code: Option<SshConnectionErrorCode>,
+    pub error_summary: Option<String>,
+}
+
+/// Project currently configured to deploy onto a given SSH server.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct BoundProjectSummary {
+    pub id: i32,
+    pub name: String,
+    pub slug: String,
+}
+
+/// Environment currently overriding its deployment target onto a given SSH server.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct BoundEnvironmentSummary {
+    pub project_id: i32,
+    pub environment_id: i32,
+    pub name: String,
+}
+
+/// Point-in-time impact & blocker summary returned before deleting an SSH server.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct SshServerDeletionPreview {
+    pub server_id: i32,
+    pub server_name: String,
+    pub active_container_count: u64,
+    pub active_compose_placement_count: u64,
+    pub bound_project_count: u64,
+    pub bound_projects: Vec<BoundProjectSummary>,
+    pub bound_environment_count: u64,
+    pub bound_environments: Vec<BoundEnvironmentSummary>,
+    pub pending_approval_count: u64,
+    pub truncated: bool,
+    pub can_delete: bool,
+    pub blocking_reasons: Vec<String>,
+}
+
+struct ServerReferenceSnapshot {
+    active_containers: i64,
+    active_compose_placements: i64,
+    referencing_project_count: u64,
+    referencing_projects: Vec<BoundProjectSummary>,
+    referencing_env_count: u64,
+    referencing_envs: Vec<BoundEnvironmentSummary>,
+    pending_approvals: i64,
+}
+
+impl ServerReferenceSnapshot {
+    fn blocking_reasons(&self) -> Vec<String> {
+        let mut reasons = Vec::new();
+        if self.active_containers > 0 {
+            reasons.push(format!("{} active container(s)", self.active_containers));
+        }
+        if self.active_compose_placements > 0 {
+            reasons.push(format!(
+                "{} pinned Compose placement(s)",
+                self.active_compose_placements
+            ));
+        }
+        if self.referencing_project_count > 0 {
+            let names: Vec<&str> = self
+                .referencing_projects
+                .iter()
+                .take(10)
+                .map(|p| p.name.as_str())
+                .collect();
+            let suffix = if self.referencing_project_count > 10 {
+                ", ..."
+            } else {
+                ""
+            };
+            reasons.push(format!(
+                "{} project(s) [{}{}]",
+                self.referencing_project_count,
+                names.join(", "),
+                suffix
+            ));
+        }
+        if self.referencing_env_count > 0 {
+            let names: Vec<&str> = self
+                .referencing_envs
+                .iter()
+                .take(10)
+                .map(|e| e.name.as_str())
+                .collect();
+            let suffix = if self.referencing_env_count > 10 {
+                ", ..."
+            } else {
+                ""
+            };
+            reasons.push(format!(
+                "{} environment(s) [{}{}]",
+                self.referencing_env_count,
+                names.join(", "),
+                suffix
+            ));
+        }
+        reasons
+    }
 }
 
 struct StoredSshServer {
@@ -326,6 +461,166 @@ impl SshServerService {
         let port = port.unwrap_or(DEFAULT_SSH_PORT);
         let addr = resolve_ssh_target(host, port).await?;
         self.ssh_pool.probe_host_key(addr).await
+    }
+
+    /// Test draft SSH connection settings without persisting any credentials.
+    ///
+    /// Enforces caller rate limiting, full target policy resolution across all
+    /// resolved addresses (preventing DNS rebinding), and pre-authentication
+    /// host-key fingerprint matching. Never returns credentials or raw remote
+    /// stderr.
+    pub async fn test_connection(
+        &self,
+        caller_key: &str,
+        input: TestSshConnectionInput,
+    ) -> Result<SshConnectionTestOutcome, SshServerError> {
+        self.probe_limiter.check(caller_key)?;
+        let username = validate_username(&input.username)?;
+        let port = input.port.unwrap_or(DEFAULT_SSH_PORT);
+        let host = input.host.trim().to_string();
+        if input.credential.trim().is_empty() {
+            return Err(SshServerError::Validation {
+                field: "credential",
+                reason: "SSH credential must not be empty".to_string(),
+            });
+        }
+        let expected_fp = validate_fingerprint(&input.expected_host_key_fingerprint)?;
+        let addrs = match resolve_ssh_targets(&host, port).await {
+            Ok(addrs) => addrs,
+            Err(SshServerError::BlockedTarget { .. }) => {
+                return Ok(SshConnectionTestOutcome {
+                    reachable: false,
+                    host_key_matched: false,
+                    auth_ok: false,
+                    hostname: None,
+                    os: None,
+                    docker_version: None,
+                    error_code: Some(SshConnectionErrorCode::PolicyRejected),
+                    error_summary: Some(
+                        "Target host is blocked by SSH security policy (loopback, link-local, or unresolvable).".to_string(),
+                    ),
+                });
+            }
+            Err(err) => return Err(err),
+        };
+
+        let mut secrets: Vec<Zeroizing<String>> = vec![input.credential.clone()];
+        let credentials = match input.auth_type {
+            SshAuthType::Password => SshCredentials::Password(input.credential),
+            SshAuthType::PrivateKey => {
+                if let Some(ref pass) = input.passphrase {
+                    if !pass.is_empty() {
+                        secrets.push(pass.clone());
+                    }
+                }
+                SshCredentials::PrivateKey {
+                    key: input.credential,
+                    passphrase: input.passphrase.filter(|p| !p.is_empty()),
+                }
+            }
+        };
+        let redactor = SecretRedactor::from_zeroizing(secrets);
+
+        match self
+            .ssh_pool
+            .test_draft_connection(&addrs, &expected_fp, &username, &credentials, &redactor)
+            .await
+        {
+            Ok(probe) => Ok(SshConnectionTestOutcome {
+                reachable: true,
+                host_key_matched: true,
+                auth_ok: true,
+                hostname: probe.hostname,
+                os: probe.os,
+                docker_version: probe.docker_version,
+                error_code: None,
+                error_summary: None,
+            }),
+            Err(SshServerError::HostKeyMismatch { .. }) => Ok(SshConnectionTestOutcome {
+                reachable: true,
+                host_key_matched: false,
+                auth_ok: false,
+                hostname: None,
+                os: None,
+                docker_version: None,
+                error_code: Some(SshConnectionErrorCode::HostKeyMismatch),
+                error_summary: Some(
+                    "Server presented a different SSH host key than the expected fingerprint."
+                        .to_string(),
+                ),
+            }),
+            Err(SshServerError::Validation { field, .. }) => Ok(SshConnectionTestOutcome {
+                reachable: true,
+                host_key_matched: true,
+                auth_ok: false,
+                hostname: None,
+                os: None,
+                docker_version: None,
+                error_code: Some(SshConnectionErrorCode::InvalidInput),
+                error_summary: Some(format!(
+                    "SSH {field} could not be parsed; check the key format or passphrase."
+                )),
+            }),
+            Err(SshServerError::TimedOut { .. }) => Ok(SshConnectionTestOutcome {
+                reachable: false,
+                host_key_matched: false,
+                auth_ok: false,
+                hostname: None,
+                os: None,
+                docker_version: None,
+                error_code: Some(SshConnectionErrorCode::Timeout),
+                error_summary: Some("SSH connection timed out.".to_string()),
+            }),
+            Err(SshServerError::ConnectionFailed { reason, .. }) => {
+                let lower = reason.to_ascii_lowercase();
+                if lower.contains("authentication") {
+                    Ok(SshConnectionTestOutcome {
+                        reachable: true,
+                        host_key_matched: true,
+                        auth_ok: false,
+                        hostname: None,
+                        os: None,
+                        docker_version: None,
+                        error_code: Some(SshConnectionErrorCode::AuthFailed),
+                        error_summary: Some(
+                            "SSH authentication failed; verify username and credential."
+                                .to_string(),
+                        ),
+                    })
+                } else if lower.contains("tcp connect failed")
+                    || lower.contains("connection refused")
+                    || lower.contains("unreachable")
+                {
+                    Ok(SshConnectionTestOutcome {
+                        reachable: false,
+                        host_key_matched: false,
+                        auth_ok: false,
+                        hostname: None,
+                        os: None,
+                        docker_version: None,
+                        error_code: Some(SshConnectionErrorCode::Unreachable),
+                        error_summary: Some(
+                            "Could not reach SSH host/port; check firewall and sshd status."
+                                .to_string(),
+                        ),
+                    })
+                } else {
+                    Ok(SshConnectionTestOutcome {
+                        reachable: false,
+                        host_key_matched: false,
+                        auth_ok: false,
+                        hostname: None,
+                        os: None,
+                        docker_version: None,
+                        error_code: Some(SshConnectionErrorCode::ConnectionError),
+                        error_summary: Some(
+                            "SSH connection or verification command failed.".to_string(),
+                        ),
+                    })
+                }
+            }
+            Err(err) => Err(err),
+        }
     }
 
     /// Create a managed SSH server with encrypted credentials and optional pre-verified host key.
@@ -739,6 +1034,265 @@ impl SshServerService {
         self.get_server(server_id).await
     }
 
+    async fn collect_server_references<C: ConnectionTrait>(
+        conn: &C,
+        server_id: i32,
+    ) -> Result<ServerReferenceSnapshot, SshServerError> {
+        const REF_SCAN_BATCH_SIZE: i64 = 200;
+
+        let backend = conn.get_database_backend();
+        let is_pg = matches!(backend, sea_orm::DatabaseBackend::Postgres);
+        let server_id_like = format!("%\"targetSshServerId\"%{server_id}%");
+
+        let active_containers_sql = if is_pg {
+            "SELECT COUNT(*) AS cnt FROM deployment_containers
+             WHERE ssh_server_id = $1 AND deleted_at IS NULL"
+        } else {
+            "SELECT COUNT(*) AS cnt FROM deployment_containers
+             WHERE ssh_server_id = ?1 AND deleted_at IS NULL"
+        };
+        let active_containers_row = conn
+            .query_one_raw(Statement::from_sql_and_values(
+                backend,
+                active_containers_sql,
+                [server_id.into()],
+            ))
+            .await
+            .map_err(|e| SshServerError::Database {
+                operation: "check_ssh_server_container_refs",
+                source: e,
+            })?;
+        let active_containers: i64 = active_containers_row
+            .and_then(|r| r.try_get("", "cnt").ok())
+            .unwrap_or(0);
+
+        // Bounded cursor scan with coarse SQL pre-filter so large instances never load
+        // every project row into memory at once, and at most `DELETION_PREVIEW_LIMIT`
+        // display summaries are retained while keeping the exact total match count.
+        let project_page_sql = if is_pg {
+            "SELECT id, name, slug, CAST(deployment_config AS TEXT) AS deployment_config
+             FROM projects
+             WHERE is_deleted = FALSE
+               AND deployment_config IS NOT NULL
+               AND CAST(deployment_config AS TEXT) LIKE $1
+               AND id > $2
+             ORDER BY id ASC
+             LIMIT $3"
+        } else {
+            "SELECT id, name, slug, CAST(deployment_config AS TEXT) AS deployment_config
+             FROM projects
+             WHERE is_deleted = 0
+               AND deployment_config IS NOT NULL
+               AND CAST(deployment_config AS TEXT) LIKE ?1
+               AND id > ?2
+             ORDER BY id ASC
+             LIMIT ?3"
+        };
+        let mut referencing_project_count: u64 = 0;
+        let mut referencing_projects: Vec<BoundProjectSummary> = Vec::new();
+        let mut last_project_id: i32 = 0;
+        loop {
+            let project_rows = conn
+                .query_all_raw(Statement::from_sql_and_values(
+                    backend,
+                    project_page_sql,
+                    [
+                        server_id_like.clone().into(),
+                        last_project_id.into(),
+                        REF_SCAN_BATCH_SIZE.into(),
+                    ],
+                ))
+                .await
+                .map_err(|e| SshServerError::Database {
+                    operation: "check_ssh_server_project_refs",
+                    source: e,
+                })?;
+            let page_len = project_rows.len() as i64;
+            for row in project_rows {
+                let id: i32 = row.try_get("", "id").unwrap_or_default();
+                last_project_id = id;
+                let name: String = row.try_get("", "name").unwrap_or_default();
+                let slug: String = row.try_get("", "slug").unwrap_or_default();
+                let raw_cfg: Option<String> = row.try_get("", "deployment_config").ok();
+                if let Some(cfg_str) = raw_cfg {
+                    if let Ok(cfg) = serde_json::from_str::<
+                        temps_entities::deployment_config::DeploymentConfig,
+                    >(&cfg_str)
+                    {
+                        if cfg.configured_target_ssh_server_id() == Some(server_id) {
+                            referencing_project_count += 1;
+                            if referencing_projects.len() < DELETION_PREVIEW_LIMIT {
+                                referencing_projects.push(BoundProjectSummary { id, name, slug });
+                            }
+                        }
+                    }
+                }
+            }
+            if page_len < REF_SCAN_BATCH_SIZE {
+                break;
+            }
+        }
+
+        let env_page_sql = if is_pg {
+            "SELECT id, project_id, name, CAST(deployment_config AS TEXT) AS deployment_config
+             FROM environments
+             WHERE deleted_at IS NULL
+               AND deployment_config IS NOT NULL
+               AND CAST(deployment_config AS TEXT) LIKE $1
+               AND id > $2
+             ORDER BY id ASC
+             LIMIT $3"
+        } else {
+            "SELECT id, project_id, name, CAST(deployment_config AS TEXT) AS deployment_config
+             FROM environments
+             WHERE deleted_at IS NULL
+               AND deployment_config IS NOT NULL
+               AND CAST(deployment_config AS TEXT) LIKE ?1
+               AND id > ?2
+             ORDER BY id ASC
+             LIMIT ?3"
+        };
+        let mut referencing_env_count: u64 = 0;
+        let mut referencing_envs: Vec<BoundEnvironmentSummary> = Vec::new();
+        let mut last_env_id: i32 = 0;
+        loop {
+            let env_rows = conn
+                .query_all_raw(Statement::from_sql_and_values(
+                    backend,
+                    env_page_sql,
+                    [
+                        server_id_like.clone().into(),
+                        last_env_id.into(),
+                        REF_SCAN_BATCH_SIZE.into(),
+                    ],
+                ))
+                .await
+                .map_err(|e| SshServerError::Database {
+                    operation: "check_ssh_server_environment_refs",
+                    source: e,
+                })?;
+            let page_len = env_rows.len() as i64;
+            for row in env_rows {
+                let environment_id: i32 = row.try_get("", "id").unwrap_or_default();
+                last_env_id = environment_id;
+                let project_id: i32 = row.try_get("", "project_id").unwrap_or_default();
+                let name: String = row.try_get("", "name").unwrap_or_default();
+                let raw_cfg: Option<String> = row.try_get("", "deployment_config").ok();
+                if let Some(cfg_str) = raw_cfg {
+                    if let Ok(cfg) = serde_json::from_str::<
+                        temps_entities::deployment_config::DeploymentConfig,
+                    >(&cfg_str)
+                    {
+                        if cfg.configured_target_ssh_server_id() == Some(server_id) {
+                            referencing_env_count += 1;
+                            if referencing_envs.len() < DELETION_PREVIEW_LIMIT {
+                                referencing_envs.push(BoundEnvironmentSummary {
+                                    project_id,
+                                    environment_id,
+                                    name,
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+            if page_len < REF_SCAN_BATCH_SIZE {
+                break;
+            }
+        }
+
+        let compose_placements_sql = if is_pg {
+            "SELECT COUNT(*) AS cnt
+             FROM compose_placements cp
+             INNER JOIN environments e ON e.id = cp.environment_id
+             WHERE e.deleted_at IS NULL
+               AND (cp.ssh_server_id = $1 OR (cp.vacate_pending = TRUE AND cp.vacate_ssh_server_id = $1))"
+        } else {
+            "SELECT COUNT(*) AS cnt
+             FROM compose_placements cp
+             INNER JOIN environments e ON e.id = cp.environment_id
+             WHERE e.deleted_at IS NULL
+               AND (cp.ssh_server_id = ?1 OR (cp.vacate_pending != 0 AND cp.vacate_ssh_server_id = ?1))"
+        };
+        let compose_placements_row = conn
+            .query_one_raw(Statement::from_sql_and_values(
+                backend,
+                compose_placements_sql,
+                [server_id.into()],
+            ))
+            .await
+            .map_err(|e| SshServerError::Database {
+                operation: "check_ssh_server_compose_placement_refs",
+                source: e,
+            })?;
+        let active_compose_placements: i64 = compose_placements_row
+            .and_then(|r| r.try_get("", "cnt").ok())
+            .unwrap_or(0);
+
+        let pending_approvals_sql = if is_pg {
+            "SELECT COUNT(*) AS cnt FROM ssh_action_approvals
+             WHERE server_id = $1 AND status = 'pending'"
+        } else {
+            "SELECT COUNT(*) AS cnt FROM ssh_action_approvals
+             WHERE server_id = ?1 AND status = 'pending'"
+        };
+        let pending_approvals_row = conn
+            .query_one_raw(Statement::from_sql_and_values(
+                backend,
+                pending_approvals_sql,
+                [server_id.into()],
+            ))
+            .await
+            .map_err(|e| SshServerError::Database {
+                operation: "check_ssh_server_pending_approvals",
+                source: e,
+            })?;
+        let pending_approvals: i64 = pending_approvals_row
+            .and_then(|r| r.try_get("", "cnt").ok())
+            .unwrap_or(0);
+
+        Ok(ServerReferenceSnapshot {
+            active_containers,
+            active_compose_placements,
+            referencing_project_count,
+            referencing_projects,
+            referencing_env_count,
+            referencing_envs,
+            pending_approvals,
+        })
+    }
+
+    /// Preview what references or blockers currently prevent deleting `server_id`.
+    /// Uses the exact same reference checks enforced inside [`Self::delete_server`].
+    pub async fn preview_delete_server(
+        &self,
+        server_id: i32,
+    ) -> Result<SshServerDeletionPreview, SshServerError> {
+        let server = self.get_server(server_id).await?;
+        let refs = Self::collect_server_references(self.db.as_ref(), server_id).await?;
+        let blocking_reasons = refs.blocking_reasons();
+        let can_delete = blocking_reasons.is_empty();
+        let bound_project_count = refs.referencing_project_count;
+        let bound_environment_count = refs.referencing_env_count;
+        let truncated = bound_project_count > DELETION_PREVIEW_LIMIT as u64
+            || bound_environment_count > DELETION_PREVIEW_LIMIT as u64;
+
+        Ok(SshServerDeletionPreview {
+            server_id: server.id,
+            server_name: server.name,
+            active_container_count: refs.active_containers.max(0) as u64,
+            active_compose_placement_count: refs.active_compose_placements.max(0) as u64,
+            bound_project_count,
+            bound_projects: refs.referencing_projects,
+            bound_environment_count,
+            bound_environments: refs.referencing_envs,
+            pending_approval_count: refs.pending_approvals.max(0) as u64,
+            truncated,
+            can_delete,
+            blocking_reasons,
+        })
+    }
+
     /// Delete a managed SSH server inside a transaction after confirming no
     /// active containers, projects, or environments still reference it.
     pub async fn delete_server(&self, server_id: i32) -> Result<(), SshServerError> {
@@ -752,119 +1306,9 @@ impl SshServerService {
                 source: e,
             })?;
 
-        let active_containers_row = txn
-            .query_one_raw(Statement::from_sql_and_values(
-                backend,
-                "SELECT COUNT(*) AS cnt FROM deployment_containers
-                 WHERE ssh_server_id = ?1 AND deleted_at IS NULL",
-                [server_id.into()],
-            ))
-            .await
-            .map_err(|e| SshServerError::Database {
-                operation: "check_ssh_server_container_refs",
-                source: e,
-            })?;
-        let active_containers: i64 = active_containers_row
-            .and_then(|r| r.try_get("", "cnt").ok())
-            .unwrap_or(0);
-
-        let project_rows = txn
-            .query_all_raw(Statement::from_sql_and_values(
-                backend,
-                "SELECT name, deployment_config FROM projects
-                 WHERE is_deleted = 0 AND deployment_config IS NOT NULL",
-                [],
-            ))
-            .await
-            .map_err(|e| SshServerError::Database {
-                operation: "check_ssh_server_project_refs",
-                source: e,
-            })?;
-        let mut referencing_projects: Vec<String> = Vec::new();
-        for row in project_rows {
-            let name: String = row.try_get("", "name").unwrap_or_default();
-            let raw_cfg: Option<String> = row.try_get("", "deployment_config").ok();
-            if let Some(cfg_str) = raw_cfg {
-                if let Ok(cfg) = serde_json::from_str::<temps_entities::deployment_config::DeploymentConfig>(&cfg_str) {
-                    if cfg.configured_target_ssh_server_id() == Some(server_id) {
-                        referencing_projects.push(name);
-                    }
-                }
-            }
-        }
-
-        let env_rows = txn
-            .query_all_raw(Statement::from_sql_and_values(
-                backend,
-                "SELECT name, deployment_config FROM environments
-                 WHERE deleted_at IS NULL AND deployment_config IS NOT NULL",
-                [],
-            ))
-            .await
-            .map_err(|e| SshServerError::Database {
-                operation: "check_ssh_server_environment_refs",
-                source: e,
-            })?;
-        let mut referencing_envs: Vec<String> = Vec::new();
-        for row in env_rows {
-            let name: String = row.try_get("", "name").unwrap_or_default();
-            let raw_cfg: Option<String> = row.try_get("", "deployment_config").ok();
-            if let Some(cfg_str) = raw_cfg {
-                if let Ok(cfg) = serde_json::from_str::<temps_entities::deployment_config::DeploymentConfig>(&cfg_str) {
-                    if cfg.configured_target_ssh_server_id() == Some(server_id) {
-                        referencing_envs.push(name);
-                    }
-                }
-            }
-        }
-
-        let compose_placements_row = txn
-            .query_one_raw(Statement::from_sql_and_values(
-                backend,
-                "SELECT COUNT(*) AS cnt
-                 FROM compose_placements cp
-                 INNER JOIN environments e ON e.id = cp.environment_id
-                 WHERE e.deleted_at IS NULL
-                   AND (cp.ssh_server_id = ?1 OR (cp.vacate_pending != 0 AND cp.vacate_ssh_server_id = ?1))",
-                [server_id.into()],
-            ))
-            .await
-            .map_err(|e| SshServerError::Database {
-                operation: "check_ssh_server_compose_placement_refs",
-                source: e,
-            })?;
-        let active_compose_placements: i64 = compose_placements_row
-            .and_then(|r| r.try_get("", "cnt").ok())
-            .unwrap_or(0);
-
-        if active_containers > 0
-            || active_compose_placements > 0
-            || !referencing_projects.is_empty()
-            || !referencing_envs.is_empty()
-        {
-            let mut reasons = Vec::new();
-            if active_containers > 0 {
-                reasons.push(format!("{active_containers} active container(s)"));
-            }
-            if active_compose_placements > 0 {
-                reasons.push(format!(
-                    "{active_compose_placements} pinned Compose placement(s)"
-                ));
-            }
-            if !referencing_projects.is_empty() {
-                reasons.push(format!(
-                    "{} project(s) [{}]",
-                    referencing_projects.len(),
-                    referencing_projects.join(", ")
-                ));
-            }
-            if !referencing_envs.is_empty() {
-                reasons.push(format!(
-                    "{} environment(s) [{}]",
-                    referencing_envs.len(),
-                    referencing_envs.join(", ")
-                ));
-            }
+        let refs = Self::collect_server_references(&txn, server_id).await?;
+        let reasons = refs.blocking_reasons();
+        if !reasons.is_empty() {
             return Err(SshServerError::Conflict {
                 identifier: server_id.to_string(),
                 reason: format!(

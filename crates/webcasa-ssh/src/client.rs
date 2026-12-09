@@ -28,6 +28,10 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 const AUTH_TIMEOUT: Duration = Duration::from_secs(30);
 const CHANNEL_TIMEOUT: Duration = Duration::from_secs(15);
 const INSPECT_TIMEOUT: Duration = Duration::from_secs(60);
+const TEST_CONNECTION_TIMEOUT: Duration = Duration::from_secs(30);
+const MAX_TEST_CANDIDATE_ADDRS: usize = 4;
+const MAX_LISTENING_PORTS: usize = 64;
+const MAX_PORT_LINE_BYTES: usize = 256;
 const ACTION_TIMEOUT: Duration = Duration::from_secs(120);
 const SHORT_QUEUE_WAIT: Duration = Duration::from_secs(10);
 const TRANSFER_QUEUE_WAIT: Duration = Duration::from_secs(30);
@@ -60,6 +64,36 @@ if command -v docker >/dev/null 2>&1; then
   echo "WEBCASA_CONTAINERS_BEGIN"
   docker ps -a --format "{{.ID}}	{{.Names}}	{{.Image}}	{{.State}}	{{.Status}}" 2>/dev/null | head -n 100
   echo "WEBCASA_CONTAINERS_END"
+else
+  echo "WEBCASA_DOCKER=not-installed"
+fi
+if command -v ss >/dev/null 2>&1; then
+  if PORTS_OUT=$(ss -ltnH 2>/dev/null); then
+    echo "WEBCASA_PORTS_BEGIN"
+    printf "%s\n" "$PORTS_OUT" | awk "NF>=4 {print \$4}" | sort -u | head -n 65
+    echo "WEBCASA_PORTS_END"
+  else
+    echo "WEBCASA_PORTS_UNAVAILABLE"
+  fi
+elif command -v netstat >/dev/null 2>&1; then
+  if PORTS_OUT=$(netstat -ltn 2>/dev/null); then
+    echo "WEBCASA_PORTS_BEGIN"
+    printf "%s\n" "$PORTS_OUT" | awk "NR>2 && NF>=4 {print \$4}" | sort -u | head -n 65
+    echo "WEBCASA_PORTS_END"
+  else
+    echo "WEBCASA_PORTS_UNAVAILABLE"
+  fi
+else
+  echo "WEBCASA_PORTS_UNAVAILABLE"
+fi
+'"#;
+
+/// Minimal fixed, non-interpolated read-only script used by draft SSH connection tests.
+const TEST_CONNECTION_SCRIPT: &str = r#"sh -c '
+echo "WEBCASA_HOSTNAME=$(hostname 2>/dev/null || uname -n)"
+echo "WEBCASA_OS=$(. /etc/os-release 2>/dev/null && printf "%s" "$PRETTY_NAME" || uname -s)"
+if command -v docker >/dev/null 2>&1; then
+  echo "WEBCASA_DOCKER=$(docker version --format "{{.Server.Version}}" 2>/dev/null || echo "installed-unreachable")"
 else
   echo "WEBCASA_DOCKER=not-installed"
 fi
@@ -103,6 +137,27 @@ pub struct RemoteContainerSummary {
     pub status: String,
 }
 
+/// Bounded read-only TCP listening endpoint observed during host inspection.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ToSchema)]
+pub struct ListeningPortSummary {
+    /// Transport protocol (`"tcp"`).
+    pub protocol: String,
+    /// Bound interface address (e.g. `"0.0.0.0"`, `"127.0.0.1"`, `"::"`).
+    pub address: String,
+    /// Listening TCP port number.
+    pub port: u16,
+}
+
+/// Collection completeness of [`ServerInspection::listening_tcp_ports`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ListeningPortsStatus {
+    Ok,
+    Truncated,
+    #[default]
+    Unavailable,
+}
+
 /// Structured host inspection snapshot.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct ServerInspection {
@@ -121,6 +176,18 @@ pub struct ServerInspection {
     pub disk_available_bytes: u64,
     pub docker_version: Option<String>,
     pub containers: Vec<RemoteContainerSummary>,
+    #[serde(default)]
+    pub listening_tcp_ports: Vec<ListeningPortSummary>,
+    #[serde(default)]
+    pub listening_ports_status: ListeningPortsStatus,
+}
+
+/// Minimal host summary returned by [`SshClientPool::test_draft_connection`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DraftConnectionProbe {
+    pub hostname: Option<String>,
+    pub os: Option<String>,
+    pub docker_version: Option<String>,
 }
 
 /// Structured output of a remote command execution (bounded & redacted).
@@ -1400,6 +1467,55 @@ impl SshClientPool {
         Ok(parse_inspection_output(&output.stdout))
     }
 
+    /// Execute a minimal read-only connection test against pre-resolved,
+    /// policy-validated socket addresses with strict host-key verification
+    /// before authentication.
+    pub async fn test_draft_connection(
+        &self,
+        addresses: &[SocketAddr],
+        expected_fingerprint: &str,
+        username: &str,
+        credentials: &SshCredentials,
+        redactor: &SecretRedactor,
+    ) -> Result<DraftConnectionProbe, SshServerError> {
+        let capped_addrs = &addresses[..addresses.len().min(MAX_TEST_CANDIDATE_ADDRS)];
+        let output = tokio::time::timeout(
+            TEST_CONNECTION_TIMEOUT,
+            self.run_short_command(
+                0,
+                capped_addrs,
+                expected_fingerprint,
+                username,
+                credentials,
+                TEST_CONNECTION_SCRIPT,
+                None,
+                TEST_CONNECTION_TIMEOUT,
+                redactor,
+            ),
+        )
+        .await
+        .map_err(|_| SshServerError::TimedOut {
+            target: "draft-ssh-target".to_string(),
+            operation: "test_draft_connection",
+            secs: TEST_CONNECTION_TIMEOUT.as_secs(),
+        })??;
+
+        if output.exit_code != 0 || !output.stdout.contains("WEBCASA_HOSTNAME=") {
+            return Err(SshServerError::ConnectionFailed {
+                target: "draft-ssh-target".to_string(),
+                reason: "Remote SSH command did not succeed (restricted shell or execution denied)"
+                    .to_string(),
+            });
+        }
+
+        let parsed = parse_inspection_output(&output.stdout);
+        Ok(DraftConnectionProbe {
+            hostname: (!parsed.hostname.is_empty()).then_some(parsed.hostname),
+            os: (!parsed.os.is_empty()).then_some(parsed.os),
+            docker_version: parsed.docker_version,
+        })
+    }
+
     /// Execute a validated, human-approved remote Docker / Compose action on a pinned SSH server.
     #[allow(
         clippy::too_many_arguments,
@@ -1532,6 +1648,13 @@ pub fn parse_inspection_output(stdout: &str) -> ServerInspection {
     let mut docker_version: Option<String> = None;
     let mut containers = Vec::new();
     let mut in_containers = false;
+    let mut in_ports = false;
+    let mut ports_marker_seen = false;
+    let mut ports_unavailable = false;
+    let mut ports_truncated = false;
+    let mut raw_port_lines: usize = 0;
+    let mut listening_ports_set: std::collections::BTreeSet<ListeningPortSummary> =
+        std::collections::BTreeSet::new();
 
     for line in stdout.lines() {
         if line == "WEBCASA_CONTAINERS_BEGIN" {
@@ -1540,6 +1663,19 @@ pub fn parse_inspection_output(stdout: &str) -> ServerInspection {
         }
         if line == "WEBCASA_CONTAINERS_END" {
             in_containers = false;
+            continue;
+        }
+        if line == "WEBCASA_PORTS_BEGIN" {
+            in_ports = true;
+            ports_marker_seen = true;
+            continue;
+        }
+        if line == "WEBCASA_PORTS_END" {
+            in_ports = false;
+            continue;
+        }
+        if line == "WEBCASA_PORTS_UNAVAILABLE" {
+            ports_unavailable = true;
             continue;
         }
         if in_containers {
@@ -1552,6 +1688,31 @@ pub fn parse_inspection_output(stdout: &str) -> ServerInspection {
                     state: parts[3].trim().to_string(),
                     status: parts[4].trim().to_string(),
                 });
+            }
+            continue;
+        }
+        if in_ports {
+            if line.trim().is_empty() {
+                continue;
+            }
+            raw_port_lines += 1;
+            if raw_port_lines > MAX_LISTENING_PORTS {
+                ports_truncated = true;
+            }
+            if line.len() > MAX_PORT_LINE_BYTES {
+                ports_truncated = true;
+                continue;
+            }
+            if let Some((address, port)) = parse_tcp_listening_endpoint(line) {
+                if listening_ports_set.len() >= MAX_LISTENING_PORTS {
+                    ports_truncated = true;
+                } else {
+                    listening_ports_set.insert(ListeningPortSummary {
+                        protocol: "tcp".to_string(),
+                        address,
+                        port,
+                    });
+                }
             }
             continue;
         }
@@ -1597,6 +1758,14 @@ pub fn parse_inspection_output(stdout: &str) -> ServerInspection {
         }
     }
 
+    let listening_ports_status = if ports_unavailable || !ports_marker_seen {
+        ListeningPortsStatus::Unavailable
+    } else if ports_truncated {
+        ListeningPortsStatus::Truncated
+    } else {
+        ListeningPortsStatus::Ok
+    };
+
     ServerInspection {
         hostname,
         os,
@@ -1613,7 +1782,35 @@ pub fn parse_inspection_output(stdout: &str) -> ServerInspection {
         disk_available_bytes,
         docker_version,
         containers,
+        listening_tcp_ports: listening_ports_set.into_iter().collect(),
+        listening_ports_status,
     }
+}
+
+/// Parse a local endpoint printed by `ss -ltnH` or `netstat -ltn`, e.g.
+/// `0.0.0.0:80`, `*:443`, `[::]:22`, `:::8080`, `127.0.0.1%lo:3000`.
+fn parse_tcp_listening_endpoint(raw: &str) -> Option<(String, u16)> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let (host_part, port_part) = trimmed.rsplit_once(':')?;
+    let port: u16 = port_part.parse().ok()?;
+    if port == 0 {
+        return None;
+    }
+    let clean_host = host_part
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .split('%')
+        .next()
+        .unwrap_or("")
+        .trim();
+    let normalized_host = match clean_host {
+        "" | "*" => "0.0.0.0".to_string(),
+        other => other.to_string(),
+    };
+    Some((normalized_host, port))
 }
 
 #[cfg(test)]
@@ -1692,5 +1889,56 @@ WEBCASA_CONTAINERS_END
 
         // After releasing guards, user 1 can acquire again cleanly.
         let (_p5, _g5) = pool.acquire_pty_slots("uid:1").await.expect("pty released");
+    }
+
+    #[test]
+    fn parses_bounded_tcp_listening_ports_and_distinguishes_truncation_and_unavailable() {
+        let sample = "\
+WEBCASA_HOSTNAME=edge-1
+WEBCASA_PORTS_BEGIN
+0.0.0.0:80
+*:443
+[::]:443
+127.0.0.1%lo:3000
+0.0.0.0:80
+garbage-line
+WEBCASA_PORTS_END
+";
+        let parsed = parse_inspection_output(sample);
+        assert_eq!(parsed.listening_ports_status, ListeningPortsStatus::Ok);
+        assert_eq!(parsed.listening_tcp_ports.len(), 4);
+        assert!(parsed.listening_tcp_ports.iter().any(|p| p.address == "0.0.0.0" && p.port == 80));
+        assert!(parsed.listening_tcp_ports.iter().any(|p| p.address == "0.0.0.0" && p.port == 443));
+        assert!(parsed.listening_tcp_ports.iter().any(|p| p.address == "::" && p.port == 443));
+        assert!(parsed.listening_tcp_ports.iter().any(|p| p.address == "127.0.0.1" && p.port == 3000));
+
+        // Unavailable marker
+        let unavailable = parse_inspection_output("WEBCASA_HOSTNAME=edge-1\nWEBCASA_PORTS_UNAVAILABLE\n");
+        assert_eq!(unavailable.listening_ports_status, ListeningPortsStatus::Unavailable);
+        assert!(unavailable.listening_tcp_ports.is_empty());
+
+        // Truncation when > MAX_LISTENING_PORTS entries are returned
+        let mut many = String::from("WEBCASA_PORTS_BEGIN\n");
+        for port in 1000..(1000 + MAX_LISTENING_PORTS + 3) {
+            many.push_str(&format!("0.0.0.0:{port}\n"));
+        }
+        many.push_str("WEBCASA_PORTS_END\n");
+        let truncated = parse_inspection_output(&many);
+        assert_eq!(truncated.listening_ports_status, ListeningPortsStatus::Truncated);
+        assert_eq!(truncated.listening_tcp_ports.len(), MAX_LISTENING_PORTS);
+
+        // Even with duplicates (fewer than MAX_LISTENING_PORTS unique entries), exceeding the
+        // raw 64-line probe budget must report Truncated rather than Ok.
+        let mut dup_capped = String::from("WEBCASA_PORTS_BEGIN\n");
+        for _ in 0..(MAX_LISTENING_PORTS + 1) {
+            dup_capped.push_str("0.0.0.0:80\n");
+        }
+        dup_capped.push_str("WEBCASA_PORTS_END\n");
+        let dup_parsed = parse_inspection_output(&dup_capped);
+        assert_eq!(
+            dup_parsed.listening_ports_status,
+            ListeningPortsStatus::Truncated
+        );
+        assert_eq!(dup_parsed.listening_tcp_ports.len(), 1);
     }
 }

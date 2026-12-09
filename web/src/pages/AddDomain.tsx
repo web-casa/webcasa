@@ -2,6 +2,12 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import {
+  listDnsProviders,
+  listManagedDomains,
+  type DnsProviderResponse,
+  type ManagedDomainResponse,
+} from '@/api/client'
+import {
   createCustomDomainMutation,
   createDomainMutation,
   getEnvironmentsOptions,
@@ -33,6 +39,7 @@ import {
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { PageContainer, Wizard } from '@temps-sdk/ds'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useI18n } from '@/i18n'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import {
@@ -59,6 +66,115 @@ import {
   allTunnelsOptions,
 } from '@/lib/tunnel-domains'
 
+export interface DnsProviderWithZones {
+  provider: Pick<
+    DnsProviderResponse,
+    'id' | 'name' | 'provider_type' | 'is_active'
+  >
+  domains: Array<Pick<ManagedDomainResponse, 'domain' | 'auto_manage' | 'verified'>>
+}
+
+/**
+ * Normalize a user-supplied domain for zone matching and DNS guidance
+ * (lowercased, trimmed, trailing dot removed, leading `*.` stripped).
+ */
+export function normalizeBaseDomain(rawDomain: string): string {
+  return rawDomain
+    .trim()
+    .toLowerCase()
+    .replace(/^\*\./, '')
+    .replace(/\.+$/, '')
+}
+
+export type DnsProviderMatch =
+  | { kind: 'matched'; providerName: string }
+  | { kind: 'ambiguous'; providerNames: string[] }
+  | { kind: 'none' }
+
+/**
+ * Find the most specific active, non-manual DNS provider whose verified
+ * auto-managed zone covers `rawDomain`. When multiple distinct providers claim
+ * the exact same longest zone, returns `ambiguous` (matching backend
+ * `AmbiguousManagedDomain` semantics) instead of silently picking one.
+ */
+export function matchAutoManagedDnsProvider(
+  rawDomain: string,
+  entries: DnsProviderWithZones[] | undefined
+): DnsProviderMatch {
+  const normalized = normalizeBaseDomain(rawDomain)
+  if (!normalized || !entries || entries.length === 0) return { kind: 'none' }
+
+  let bestZoneLen = -1
+  const bestProviders = new Map<number, string>()
+
+  for (const entry of entries) {
+    if (!entry.provider.is_active || entry.provider.provider_type === 'manual') {
+      continue
+    }
+    for (const zoneRow of entry.domains) {
+      if (!zoneRow.auto_manage || !zoneRow.verified) continue
+      const zone = normalizeBaseDomain(zoneRow.domain)
+      if (!zone) continue
+      const matches = normalized === zone || normalized.endsWith(`.${zone}`)
+      if (!matches) continue
+      if (zone.length > bestZoneLen) {
+        bestZoneLen = zone.length
+        bestProviders.clear()
+        bestProviders.set(entry.provider.id, entry.provider.name)
+      } else if (zone.length === bestZoneLen) {
+        bestProviders.set(entry.provider.id, entry.provider.name)
+      }
+    }
+  }
+
+  if (bestProviders.size === 0) return { kind: 'none' }
+  const names = [...bestProviders.values()]
+  if (names.length === 1) {
+    return { kind: 'matched', providerName: names[0] }
+  }
+  return { kind: 'ambiguous', providerNames: names }
+}
+
+export interface DnsRecordGuidance {
+  recordType: 'A' | 'A / CNAME' | 'TXT'
+  recordName: string
+  isWildcard: boolean
+}
+
+/**
+ * Deterministic, honest DNS record guidance for HTTP-01 and DNS-01.
+ * Never fabricates unknown IPs or unissued ACME TXT challenge tokens.
+ */
+export function buildDnsRecordGuidance(
+  rawDomain: string,
+  challengeType: string
+): DnsRecordGuidance | null {
+  const trimmed = rawDomain.trim().toLowerCase().replace(/\.+$/, '')
+  if (!trimmed) return null
+  const isWildcard = trimmed.startsWith('*.')
+  const base = normalizeBaseDomain(trimmed)
+  if (!base) return null
+
+  if (challengeType === 'dns-01') {
+    return {
+      recordType: 'TXT',
+      recordName: `_acme-challenge.${base}`,
+      isWildcard,
+    }
+  }
+
+  if (challengeType === 'http-01') {
+    const labelCount = base.split('.').filter(Boolean).length
+    return {
+      recordType: labelCount <= 2 ? 'A' : 'A / CNAME',
+      recordName: base,
+      isWildcard,
+    }
+  }
+
+  return null
+}
+
 const domainWizardSchema = z.object({
   domain: z
     .string()
@@ -77,6 +193,7 @@ type DomainWizardFormData = z.infer<typeof domainWizardSchema>
 
 export function AddDomain() {
   const { setBreadcrumbs } = useBreadcrumbs()
+  const { t } = useI18n()
   const navigate = useNavigate()
   const [step, setStep] = useState<'domain' | 'challenge' | 'confirm'>('domain')
 
@@ -87,7 +204,7 @@ export function AddDomain() {
     ])
   }, [setBreadcrumbs])
 
-  usePageTitle('Add domain')
+  usePageTitle(t('addDomain.title'))
 
   const form = useForm<DomainWizardFormData>({
     resolver: zodResolver(domainWizardSchema),
@@ -101,6 +218,32 @@ export function AddDomain() {
     ...allTunnelsOptions(),
     retry: false,
   })
+  const dnsCoverageQuery = useQuery<DnsProviderWithZones[]>({
+    queryKey: ['addDomain', 'dnsProvidersCoverage'],
+    queryFn: async () => {
+      const providersRes = await listDnsProviders({ throwOnError: true })
+      const providers = providersRes.data ?? []
+      const activeAutoProviders = providers.filter(
+        (p) => p.is_active && p.provider_type !== 'manual'
+      )
+      if (activeAutoProviders.length === 0) return []
+      return Promise.all(
+        activeAutoProviders.map(async (provider) => {
+          const domainsRes = await listManagedDomains({
+            path: { id: provider.id },
+            throwOnError: true,
+          })
+          return {
+            provider,
+            domains: domainsRes.data ?? [],
+          }
+        })
+      )
+    },
+    retry: false,
+    staleTime: 60_000,
+  })
+
   const http01Available: boolean | undefined = undefined
   const [attachProject, setAttachProject] = useState<string>('')
   const [attachEnvironment, setAttachEnvironment] = useState<string>('')
@@ -208,16 +351,30 @@ export function AddDomain() {
   }
 
   const watchedValues = useWatch({ control: form.control })
-  const dnsProvider: { id: number; name: string; provider_type: string } | null =
-    null
-  const dnsLookup: 'loading' | 'failed' | 'ready' = 'ready'
+  const dnsLookup: 'loading' | 'failed' | 'ready' = dnsCoverageQuery.isLoading
+    ? 'loading'
+    : dnsCoverageQuery.isError
+      ? 'failed'
+      : 'ready'
+  const dnsMatch: DnsProviderMatch =
+    dnsLookup === 'ready'
+      ? matchAutoManagedDnsProvider(
+          watchedValues.domain ?? '',
+          dnsCoverageQuery.data
+        )
+      : { kind: 'none' }
+  const dnsProviderName: string | null =
+    dnsMatch.kind === 'matched' ? dnsMatch.providerName : null
+  const ambiguousDnsProviders: string[] =
+    dnsMatch.kind === 'ambiguous' ? dnsMatch.providerNames : []
   const dns01Writer = (
     <Dns01Writer
       lookup={dnsLookup}
-      provider={dnsProvider}
+      provider={dnsProviderName}
+      ambiguousProviders={ambiguousDnsProviders}
       setupPath="/dns-providers"
-      retrying={false}
-      onRetry={() => {}}
+      retrying={dnsCoverageQuery.isFetching}
+      onRetry={() => void dnsCoverageQuery.refetch()}
     />
   )
   const covering = tunnelsCovering(
@@ -232,6 +389,10 @@ export function AddDomain() {
     ? levelsBelow(watchedValues.domain ?? '', tunnel) > 1
     : false
   const submitting = createDomain.isPending || attach.isPending
+  const dnsGuidance = buildDnsRecordGuidance(
+    watchedValues.domain ?? '',
+    watchedValues.challengeType ?? ''
+  )
 
   const handleEnterSubmit = useEnterSubmit(() => {
     if (step === 'confirm') {
@@ -246,12 +407,12 @@ export function AddDomain() {
       <div onKeyDown={handleEnterSubmit}>
         <Wizard
           fullWidth
-          title="Add domain"
+          title={t('addDomain.title')}
           currentStep={step}
           steps={[
-            { id: 'domain', label: 'Domain' },
-            { id: 'challenge', label: 'HTTPS' },
-            { id: 'confirm', label: 'Confirm' },
+            { id: 'domain', label: t('addDomain.step.domain') },
+            { id: 'challenge', label: t('addDomain.step.challenge') },
+            { id: 'confirm', label: t('addDomain.step.confirm') },
           ]}
         >
           <div>
@@ -274,7 +435,9 @@ export function AddDomain() {
                       name="domain"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Domain name</FormLabel>
+                          <FormLabel>
+                            {t('addDomain.field.domainLabel')}
+                          </FormLabel>
                           <FormControl>
                             <Input
                               {...field}
@@ -283,8 +446,7 @@ export function AddDomain() {
                             />
                           </FormControl>
                           <FormDescription>
-                            Enter your custom domain (e.g., example.com,
-                            app.example.com, or *.example.com for wildcard)
+                            {t('addDomain.field.domainDesc')}
                           </FormDescription>
                           <FormMessage />
                         </FormItem>
@@ -295,8 +457,11 @@ export function AddDomain() {
                       <Info className="h-4 w-4" />
                       <AlertDescription>
                         {covering.length > 0
-                          ? `It's under ${covering[0].domain}, which tunnel ${covering[0].name} carries: it can go through the tunnel with no DNS records or certificate to set up.`
-                          : "You'll need to point your domain's DNS records to your server after creation. We'll provide detailed instructions in the next steps."}
+                          ? t('addDomain.alert.tunnelCovered', {
+                              domain: covering[0].domain,
+                              name: covering[0].name,
+                            })
+                          : t('addDomain.alert.dnsRequired')}
                       </AlertDescription>
                     </Alert>
 
@@ -306,10 +471,10 @@ export function AddDomain() {
                         variant="outline"
                         onClick={() => navigate('/domains')}
                       >
-                        Cancel
+                        {t('common.cancel')}
                       </Button>
                       <Button type="button" onClick={handleNext}>
-                        Next
+                        {t('addDomain.action.next')}
                       </Button>
                     </div>
                   </div>
@@ -331,13 +496,15 @@ export function AddDomain() {
                         })
                         return (
                           <FormItem className="space-y-4">
-                            <FormLabel>How it gets HTTPS</FormLabel>
+                            <FormLabel>
+                              {t('addDomain.challenge.label')}
+                            </FormLabel>
                             <FormDescription>
                               {covering.length > 0
-                                ? "A tunnel covers this domain, so its provider can serve HTTPS with no certificate here. Or issue one from Let's Encrypt."
+                                ? t('addDomain.challenge.tunnelDesc')
                                 : isWildcard
-                                  ? 'Wildcard domains require DNS-01 challenge'
-                                  : "Choose how you want to verify domain ownership for Let's Encrypt"}
+                                  ? t('addDomain.challenge.wildcardDesc')
+                                  : t('addDomain.challenge.defaultDesc')}
                             </FormDescription>
                             <FormControl>
                               <RadioGroup
@@ -363,7 +530,8 @@ export function AddDomain() {
                                             <Cloud className="h-5 w-5 text-primary" />
                                             <div className="font-semibold">
                                               Through tunnel {connector.name}
-                                              {index === 0 && ' (Recommended)'}
+                                              {index === 0 &&
+                                                ` ${t('addDomain.challenge.recommended')}`}
                                             </div>
                                           </div>
                                           <p className="text-sm text-muted-foreground">
@@ -414,32 +582,40 @@ export function AddDomain() {
                                         <div className="flex items-center gap-2">
                                           <Globe className="h-5 w-5 text-primary" />
                                           <div className="font-semibold">
-                                            HTTP-01 Challenge
+                                            {t(
+                                              'addDomain.challenge.http01Title'
+                                            )}
                                             {choices.recommended ===
-                                              'http-01' && ' (Recommended)'}
+                                              'http-01' &&
+                                              ` ${t('addDomain.challenge.recommended')}`}
                                           </div>
                                         </div>
                                         <p className="text-sm text-muted-foreground">
-                                          Validates domain ownership by serving
-                                          a file over HTTP. Requires port 80 to
-                                          be accessible. Best for single domains
-                                          and simpler setup.
+                                          {t('addDomain.challenge.http01Desc')}
                                         </p>
                                         <div className="space-y-1 text-sm">
                                           <div className="flex items-center gap-2 text-green-700 dark:text-green-600">
                                             <CheckCircle className="h-4 w-4" />
                                             <span>
-                                              Simple setup - just point DNS
+                                              {t(
+                                                'addDomain.challenge.http01Bullet1'
+                                              )}
                                             </span>
                                           </div>
                                           <div className="flex items-center gap-2 text-green-700 dark:text-green-600">
                                             <CheckCircle className="h-4 w-4" />
-                                            <span>Automatic validation</span>
+                                            <span>
+                                              {t(
+                                                'addDomain.challenge.http01Bullet2'
+                                              )}
+                                            </span>
                                           </div>
                                           <div className="flex items-center gap-2 text-green-700 dark:text-green-600">
                                             <CheckCircle className="h-4 w-4" />
                                             <span>
-                                              No additional DNS configuration
+                                              {t(
+                                                'addDomain.challenge.http01Bullet3'
+                                              )}
                                             </span>
                                           </div>
                                         </div>
@@ -461,28 +637,30 @@ export function AddDomain() {
                                       <div className="flex items-center gap-2">
                                         <Shield className="h-5 w-5 text-primary" />
                                         <div className="font-semibold">
-                                          DNS-01 Challenge
+                                          {t('addDomain.challenge.dns01Title')}
                                           {choices.recommended === 'dns-01' &&
-                                            ' (Recommended)'}
+                                            ` ${t('addDomain.challenge.recommended')}`}
                                         </div>
                                       </div>
                                       <p className="text-sm text-muted-foreground">
-                                        Validates domain ownership via DNS TXT
-                                        records. Required for wildcard
-                                        certificates and when port 80 is not
-                                        accessible.
+                                        {t('addDomain.challenge.dns01Desc')}
                                       </p>
                                       <div className="space-y-1 text-sm">
                                         <div className="flex items-center gap-2 text-green-700 dark:text-green-600">
                                           <CheckCircle className="h-4 w-4" />
                                           <span>
-                                            Supports wildcard certificates
-                                            (*.example.com)
+                                            {t(
+                                              'addDomain.challenge.dns01Bullet1'
+                                            )}
                                           </span>
                                         </div>
                                         <div className="flex items-center gap-2 text-green-700 dark:text-green-600">
                                           <CheckCircle className="h-4 w-4" />
-                                          <span>Works without HTTP access</span>
+                                          <span>
+                                            {t(
+                                              'addDomain.challenge.dns01Bullet2'
+                                            )}
+                                          </span>
                                         </div>
                                         {dns01Writer}
                                       </div>
@@ -514,10 +692,10 @@ export function AddDomain() {
                         variant="outline"
                         onClick={handleBack}
                       >
-                        Back
+                        {t('addDomain.action.back')}
                       </Button>
                       <Button type="button" onClick={handleNext}>
-                        Next
+                        {t('addDomain.action.next')}
                       </Button>
                     </div>
                   </div>
@@ -548,127 +726,82 @@ export function AddDomain() {
                       <>
                         <div className="rounded-lg bg-muted p-4 space-y-3">
                           <h3 className="font-semibold">
-                            Review your configuration
+                            {t('addDomain.confirm.reviewTitle')}
                           </h3>
                           <div className="space-y-2">
                             <div className="flex items-center justify-between">
                               <span className="text-sm text-muted-foreground">
-                                Domain:
+                                {t('addDomain.confirm.domain')}
                               </span>
-                              <span className="font-medium">
+                              <span className="font-medium font-mono">
                                 {watchedValues.domain}
                               </span>
                             </div>
                             <div className="flex items-center justify-between">
                               <span className="text-sm text-muted-foreground">
-                                Challenge type:
+                                {t('addDomain.confirm.challengeType')}
                               </span>
                               <span className="font-medium">
                                 {watchedValues.challengeType === 'http-01'
-                                  ? 'HTTP-01 (Automatic)'
-                                  : dnsProvider
-                                    ? `DNS-01 (through ${dnsProvider})`
+                                  ? t('addDomain.confirm.http01Auto')
+                                  : dnsProviderName
+                                    ? t('addDomain.confirm.dns01Through', {
+                                        provider: dnsProviderName,
+                                      })
                                     : dnsLookup === 'ready'
-                                      ? 'DNS-01 (Manual)'
+                                      ? t('addDomain.confirm.dns01Manual')
                                       : 'DNS-01'}
                               </span>
                             </div>
                           </div>
                         </div>
 
-                        {watchedValues.challengeType === 'http-01' ? (
-                          <Alert>
-                            <Globe className="h-4 w-4" />
-                            <AlertDescription>
-                              <div className="space-y-2">
-                                <p className="font-medium">
-                                  Next steps (HTTP-01):
-                                </p>
-                                <ol className="list-decimal list-inside space-y-1 text-sm">
-                                  <li>
-                                    Point your domain&apos;s DNS A record to
-                                    your server IP
-                                  </li>
-                                  <li>
-                                    Ensure port 80 is accessible on your server
-                                  </li>
-                                  <li>
-                                    The system will automatically validate and
-                                    provision the certificate
-                                  </li>
-                                </ol>
-                              </div>
-                            </AlertDescription>
-                          </Alert>
-                        ) : dnsLookup !== 'ready' ? (
-                          // Unknown yet whether a provider writes the record:
-                          // say so, and never prescribe the manual steps.
-                          <Alert>
-                            <Shield className="h-4 w-4" />
-                            <AlertDescription>
-                              <div className="space-y-2">
-                                <p className="font-medium">
-                                  Next steps (DNS-01):
-                                </p>
-                                {dns01Writer}
-                                <p className="text-sm">
-                                  You can create the domain now: its page shows
-                                  the TXT record and the DNS providers that can
-                                  write it.
-                                </p>
-                              </div>
-                            </AlertDescription>
-                          </Alert>
-                        ) : dnsProvider ? (
-                          <Alert>
-                            <Shield className="h-4 w-4" />
-                            <AlertDescription>
-                              <div className="space-y-2">
-                                <p className="font-medium">
-                                  Next steps (DNS-01 through {dnsProvider}):
-                                </p>
-                                <ol className="list-decimal list-inside space-y-1 text-sm">
-                                  <li>
-                                    On the domain&apos;s page, pick{' '}
-                                    {dnsProvider} for the DNS challenge
-                                  </li>
-                                  <li>Temps adds the TXT record for you</li>
-                                  <li>
-                                    Complete the DNS challenge to provision the
-                                    certificate
-                                  </li>
-                                </ol>
-                              </div>
-                            </AlertDescription>
-                          </Alert>
-                        ) : (
-                          <Alert>
-                            <Shield className="h-4 w-4" />
-                            <AlertDescription>
-                              <div className="space-y-2">
-                                <p className="font-medium">
-                                  Next steps (DNS-01):
-                                </p>
-                                <ol className="list-decimal list-inside space-y-1 text-sm">
-                                  <li>
-                                    After creation, you&apos;ll receive a DNS
-                                    TXT record to add
-                                  </li>
-                                  <li>
-                                    Add the TXT record to your domain&apos;s DNS
-                                    settings
-                                  </li>
-                                  <li>
-                                    Wait for DNS propagation (up to 24 hours)
-                                  </li>
-                                  <li>
-                                    Complete the DNS challenge to provision the
-                                    certificate
-                                  </li>
-                                </ol>
-                              </div>
-                            </AlertDescription>
-                          </Alert>
+                        {dnsGuidance && (
+                          <div className="rounded-lg border p-4 space-y-3">
+                            <div className="text-sm font-medium">
+                              {t('addDomain.confirm.dnsPreviewTitle')}
+                            </div>
+                            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-xs">
+                              <dt className="text-muted-foreground">
+                                {t('addDomain.confirm.recordType')}
+                              </dt>
+                              <dd className="font-mono font-medium">
+                                {dnsGuidance.recordType}
+                              </dd>
+                              <dt className="text-muted-foreground">
+                                {t('addDomain.confirm.recordName')}
+                              </dt>
+                              <dd className="font-mono break-all">
+                                {dnsGuidance.recordName}
+                              </dd>
+                              <dt className="text-muted-foreground">
+                                {t('addDomain.confirm.recordValue')}
+                              </dt>
+                              <dd className="text-foreground">
+                                {watchedValues.challengeType === 'http-01'
+                                  ? t('addDomain.confirm.http01Target')
+                                  : t('addDomain.confirm.dns01ValuePending')}
+                              </dd>
+                            </dl>
+                            {watchedValues.challengeType === 'http-01' ? (
+                              <p className="text-xs text-muted-foreground">
+                                {t('addDomain.confirm.http01ProxyNote')}
+                              </p>
+                            ) : dnsLookup !== 'ready' ||
+                              ambiguousDnsProviders.length > 0 ? (
+                              dns01Writer
+                            ) : dnsProviderName ? (
+                              <p className="text-xs text-emerald-700 dark:text-emerald-400">
+                                {t('addDomain.confirm.dns01AutoHint', {
+                                  provider: dnsProviderName,
+                                })}
+                              </p>
+                            ) : (
+                              <p className="text-xs text-muted-foreground">
+                                {t('addDomain.confirm.dns01ManualHint')}
+                              </p>
+                            )}
+                          </div>
                         )}
                       </>
                     )}
@@ -679,16 +812,16 @@ export function AddDomain() {
                         variant="outline"
                         onClick={handleBack}
                       >
-                        Back
+                        {t('addDomain.action.back')}
                       </Button>
                       <Button type="submit" disabled={submitting}>
                         {tunnel
                           ? submitting
-                            ? 'Adding…'
-                            : 'Add domain'
+                            ? t('addDomain.confirm.submitAdding')
+                            : t('addDomain.confirm.submitAdd')
                           : createDomain.isPending
-                            ? 'Creating domain...'
-                            : 'Create domain & start provisioning'}
+                            ? t('addDomain.confirm.submitCreating')
+                            : t('addDomain.confirm.submitCreate')}
                       </Button>
                     </div>
                   </div>
@@ -710,21 +843,24 @@ export function AddDomain() {
 export function Dns01Writer({
   lookup,
   provider,
+  ambiguousProviders = [],
   setupPath,
   retrying,
   onRetry,
 }: {
   lookup: 'loading' | 'failed' | 'ready'
   provider: string | null
+  ambiguousProviders?: string[]
   setupPath: string | null
   retrying: boolean
   onRetry: () => void
 }) {
+  const { t } = useI18n()
   if (lookup === 'loading') {
     return (
       <div className="flex items-center gap-2 text-muted-foreground">
         <Info className="h-4 w-4" />
-        <span>Checking whether a DNS provider can write the TXT record…</span>
+        <span>{t('addDomain.dns01.checking')}</span>
       </div>
     )
   }
@@ -732,9 +868,7 @@ export function Dns01Writer({
     return (
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-destructive">
         <AlertTriangle className="h-4 w-4" />
-        <span>
-          Could not check whether a DNS provider can write the TXT record
-        </span>
+        <span>{t('addDomain.dns01.checkFailed')}</span>
         <Button
           type="button"
           variant="outline"
@@ -754,8 +888,29 @@ export function Dns01Writer({
             onRetry()
           }}
         >
-          {retrying ? 'Retrying…' : 'Retry'}
+          {retrying ? t('common.loading') : t('common.retry')}
         </Button>
+      </div>
+    )
+  }
+  if (ambiguousProviders.length > 0) {
+    return (
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-amber-700 dark:text-amber-400">
+        <AlertTriangle className="h-4 w-4 shrink-0" />
+        <span>
+          {t('addDomain.dns01.ambiguous', {
+            providers: ambiguousProviders.join(', '),
+          })}
+        </span>
+        {setupPath && (
+          <Link
+            to={setupPath}
+            className="text-primary underline underline-offset-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {t('addDomain.dns01.connectProvider')}
+          </Link>
+        )}
       </div>
     )
   }
@@ -763,21 +918,21 @@ export function Dns01Writer({
     return (
       <div className="flex items-center gap-2 text-green-700 dark:text-green-600">
         <CheckCircle className="h-4 w-4" />
-        <span>Temps can write the TXT record through {provider}</span>
+        <span>{t('addDomain.dns01.managedBy', { provider })}</span>
       </div>
     )
   }
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-yellow-700 dark:text-yellow-600">
       <Info className="h-4 w-4" />
-      <span>You add one TXT record by hand</span>
+      <span>{t('addDomain.dns01.manual')}</span>
       {setupPath && (
         <Link
           to={setupPath}
           className="text-primary underline underline-offset-4"
           onClick={(e) => e.stopPropagation()}
         >
-          Connect a DNS provider
+          {t('addDomain.dns01.connectProvider')}
         </Link>
       )}
     </div>

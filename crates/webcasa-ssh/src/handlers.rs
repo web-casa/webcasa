@@ -23,10 +23,14 @@ use temps_core::{
 use utoipa::{OpenApi, ToSchema};
 use zeroize::Zeroizing;
 
-use crate::client::{ProbedHostKey, RemoteCommandResult, RemoteDockerAction, ServerInspection};
+use crate::client::{
+    ListeningPortSummary, ListeningPortsStatus, ProbedHostKey, RemoteCommandResult,
+    RemoteDockerAction, ServerInspection,
+};
 use crate::service::{
-    CreateSshServerInput, SshActionApprovalView, SshAuthType, SshServerService, SshServerView,
-    UpdateSshServerInput,
+    BoundEnvironmentSummary, BoundProjectSummary, CreateSshServerInput, SshActionApprovalView,
+    SshAuthType, SshConnectionErrorCode, SshConnectionTestOutcome, SshServerDeletionPreview,
+    SshServerService, SshServerView, TestSshConnectionInput, UpdateSshServerInput,
 };
 
 #[derive(Clone)]
@@ -63,6 +67,17 @@ pub struct ListApprovalsQuery {
 pub struct ProbeHostKeyRequest {
     pub host: String,
     pub port: Option<u16>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct TestSshConnectionRequest {
+    pub host: String,
+    pub port: Option<u16>,
+    pub username: String,
+    pub auth_type: SshAuthType,
+    pub credential: SecretString,
+    pub passphrase: Option<SecretString>,
+    pub expected_host_key_fingerprint: String,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -714,10 +729,110 @@ async fn reject_action(
     Ok(Json(rejected))
 }
 
+#[utoipa::path(
+    tag = "SSH Servers",
+    post,
+    path = "/ssh-servers/test-connection",
+    request_body = TestSshConnectionRequest,
+    responses(
+        (status = 200, description = "Sanitized draft SSH connection test outcome", body = SshConnectionTestOutcome),
+        (status = 400, description = "Invalid input"),
+        (status = 401, description = "Unauthorized"),
+        (status = 403, description = "Forbidden"),
+        (status = 429, description = "Rate limited")
+    ),
+    security(("bearer_auth" = []))
+)]
+async fn test_ssh_server_connection(
+    RequireAuth(auth): RequireAuth,
+    State(state): State<Arc<SshAppState>>,
+    Extension(metadata): Extension<RequestMetadata>,
+    ai_call: Option<Extension<temps_core::ai_tool_call::AiToolCall>>,
+    Json(req): Json<TestSshConnectionRequest>,
+) -> Result<impl IntoResponse, Problem> {
+    deny_deployment_token!(auth);
+    permission_guard!(auth, SystemAdmin);
+    temps_core::ai_tool_call::require_human_caller(
+        ai_call.as_ref().map(|ext| &ext.0),
+        "test_ssh_server_connection",
+    )?;
+
+    let caller_key = format!("user:{}", auth.user_id());
+    let host_for_audit = req.host.trim().to_string();
+    let port_for_audit = req.port.unwrap_or(crate::policy::DEFAULT_SSH_PORT);
+    let outcome = state
+        .service
+        .test_connection(
+            &caller_key,
+            TestSshConnectionInput {
+                host: req.host,
+                port: req.port,
+                username: req.username,
+                auth_type: req.auth_type,
+                credential: Zeroizing::new(req.credential.into_exposed()),
+                passphrase: req.passphrase.map(|p| Zeroizing::new(p.into_exposed())),
+                expected_host_key_fingerprint: req.expected_host_key_fingerprint,
+            },
+        )
+        .await?;
+
+    record_audit(
+        &state.audit_service,
+        &auth,
+        &metadata,
+        "SSH_SERVER_CONNECTION_TESTED",
+        serde_json::json!({
+            "host": host_for_audit,
+            "port": port_for_audit,
+            "reachable": outcome.reachable,
+            "host_key_matched": outcome.host_key_matched,
+            "auth_ok": outcome.auth_ok,
+            "error_code": outcome.error_code,
+        }),
+    )
+    .await;
+
+    Ok(Json(outcome))
+}
+
+#[utoipa::path(
+    tag = "SSH Servers",
+    get,
+    path = "/ssh-servers/{id}/deletion-preview",
+    params(("id" = i32, Path, description = "SSH server ID")),
+    responses(
+        (status = 200, description = "Point-in-time impact and blockers for deleting this SSH server", body = SshServerDeletionPreview),
+        (status = 401, description = "Unauthorized"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Server not found")
+    ),
+    security(("bearer_auth" = []))
+)]
+async fn get_ssh_server_deletion_preview(
+    RequireAuth(auth): RequireAuth,
+    State(state): State<Arc<SshAppState>>,
+    ai_call: Option<Extension<temps_core::ai_tool_call::AiToolCall>>,
+    Path(id): Path<i32>,
+) -> Result<impl IntoResponse, Problem> {
+    deny_deployment_token!(auth);
+    permission_guard!(auth, SystemAdmin);
+    temps_core::ai_tool_call::require_human_caller(
+        ai_call.as_ref().map(|ext| &ext.0),
+        "get_ssh_server_deletion_preview",
+    )?;
+
+    let preview = state.service.preview_delete_server(id).await?;
+    Ok(Json(preview))
+}
+
 pub fn configure_routes() -> Router<Arc<SshAppState>> {
     Router::new()
         .route("/ssh-servers", get(list_ssh_servers).post(create_ssh_server))
         .route("/ssh-servers/probe-host-key", post(probe_host_key))
+        .route(
+            "/ssh-servers/test-connection",
+            post(test_ssh_server_connection),
+        )
         .route("/ssh-servers/approvals", get(list_approvals))
         .route(
             "/ssh-servers/approvals/{approval_id}/approve",
@@ -733,6 +848,10 @@ pub fn configure_routes() -> Router<Arc<SshAppState>> {
                 .patch(update_ssh_server)
                 .delete(delete_ssh_server),
         )
+        .route(
+            "/ssh-servers/{id}/deletion-preview",
+            get(get_ssh_server_deletion_preview),
+        )
         .route("/ssh-servers/{id}/inspect", post(inspect_ssh_server))
         .route(
             "/ssh-servers/{id}/actions/request",
@@ -745,10 +864,12 @@ pub fn configure_routes() -> Router<Arc<SshAppState>> {
     paths(
         list_ssh_servers,
         probe_host_key,
+        test_ssh_server_connection,
         create_ssh_server,
         get_ssh_server,
         update_ssh_server,
         delete_ssh_server,
+        get_ssh_server_deletion_preview,
         inspect_ssh_server,
         list_approvals,
         request_action_approval,
@@ -758,15 +879,23 @@ pub fn configure_routes() -> Router<Arc<SshAppState>> {
     components(schemas(
         SshAuthType,
         ProbedHostKey,
+        ListeningPortSummary,
+        ListeningPortsStatus,
         ServerInspection,
         crate::client::RemoteContainerSummary,
         RemoteCommandResult,
         RemoteDockerAction,
         SshServerView,
         SshServerListResponse,
+        SshConnectionErrorCode,
+        SshConnectionTestOutcome,
+        BoundProjectSummary,
+        BoundEnvironmentSummary,
+        SshServerDeletionPreview,
         SshActionApprovalView,
         SshActionApprovalListResponse,
         ProbeHostKeyRequest,
+        TestSshConnectionRequest,
         CreateSshServerRequest,
         UpdateSshServerRequest,
         RequestActionApprovalRequest,
@@ -1010,5 +1139,162 @@ mod tests {
             set.compose_root_dir,
             Some(Some("/srv/webcasa-compose".to_string()))
         );
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn test_connection_enforces_admin_human_and_policy_boundaries() {
+        let (_dir, state) = build_app_state().await;
+        let app = configure_routes().with_state(state);
+
+        let payload = serde_json::json!({
+            "host": "127.0.0.1",
+            "port": 22,
+            "username": "root",
+            "auth_type": "password",
+            "credential": "super-secret-value",
+            "expected_host_key_fingerprint": "SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU"
+        })
+        .to_string();
+
+        // 1. Unauthenticated -> 401
+        let unauth_req = Request::builder()
+            .method("POST")
+            .uri("/ssh-servers/test-connection")
+            .header("content-type", "application/json")
+            .body(Body::from(payload.clone()))
+            .expect("req");
+        let unauth_resp = app.clone().oneshot(unauth_req).await.expect("resp");
+        assert_eq!(unauth_resp.status(), StatusCode::UNAUTHORIZED);
+
+        // 2. Non-admin -> 403
+        let mut user_req = Request::builder()
+            .method("POST")
+            .uri("/ssh-servers/test-connection")
+            .header("content-type", "application/json")
+            .body(Body::from(payload.clone()))
+            .expect("req");
+        user_req
+            .extensions_mut()
+            .insert(AuthContext::new_session(test_user(), Role::User));
+        user_req.extensions_mut().insert(test_metadata());
+        let user_resp = app.clone().oneshot(user_req).await.expect("resp");
+        assert_eq!(user_resp.status(), StatusCode::FORBIDDEN);
+
+        // 3. Admin with AiToolCall -> 403 (AI cannot invoke draft SSH connection tests)
+        let mut ai_req = Request::builder()
+            .method("POST")
+            .uri("/ssh-servers/test-connection")
+            .header("content-type", "application/json")
+            .body(Body::from(payload.clone()))
+            .expect("req");
+        ai_req
+            .extensions_mut()
+            .insert(AuthContext::new_session(test_user(), Role::Admin));
+        ai_req.extensions_mut().insert(test_metadata());
+        ai_req
+            .extensions_mut()
+            .insert(temps_core::ai_tool_call::AiToolCall);
+        let ai_resp = app.clone().oneshot(ai_req).await.expect("resp");
+        assert_eq!(ai_resp.status(), StatusCode::FORBIDDEN);
+
+        // 4. Admin targeting loopback -> 200 with PolicyRejected and zero credential echo
+        let mut admin_req = Request::builder()
+            .method("POST")
+            .uri("/ssh-servers/test-connection")
+            .header("content-type", "application/json")
+            .body(Body::from(payload))
+            .expect("req");
+        admin_req
+            .extensions_mut()
+            .insert(AuthContext::new_session(test_user(), Role::Admin));
+        admin_req.extensions_mut().insert(test_metadata());
+        let admin_resp = app.oneshot(admin_req).await.expect("resp");
+        assert_eq!(admin_resp.status(), StatusCode::OK);
+        let body = axum::body::to_bytes(admin_resp.into_body(), 16 * 1024)
+            .await
+            .expect("bytes");
+        let text = String::from_utf8(body.to_vec()).expect("utf8");
+        assert!(!text.contains("super-secret-value"), "credential leaked: {text}");
+        let parsed: SshConnectionTestOutcome = serde_json::from_str(&text).expect("json");
+        assert!(!parsed.reachable);
+        assert_eq!(
+            parsed.error_code,
+            Some(SshConnectionErrorCode::PolicyRejected)
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn ssh_deletion_preview_requires_admin_and_reports_pending_and_clean_state() {
+        let (_dir, state) = build_app_state().await;
+        let server = state
+            .service
+            .create_server(CreateSshServerInput {
+                name: "preview-node".to_string(),
+                host: "10.20.0.88".to_string(),
+                port: Some(22),
+                username: "deploy".to_string(),
+                auth_type: SshAuthType::Password,
+                credential: Zeroizing::new("secret".to_string()),
+                passphrase: None,
+                host_key_algorithm: Some("ssh-ed25519".to_string()),
+                host_key_fingerprint: Some(
+                    "SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU".to_string(),
+                ),
+                tags: vec![],
+                published_bind_ip: None,
+                allow_public_port_bind: false,
+                compose_root_dir: None,
+            })
+            .await
+            .expect("create server");
+
+        let app = configure_routes().with_state(state);
+
+        // Non-admin -> 403
+        let mut user_req = Request::builder()
+            .method("GET")
+            .uri(format!("/ssh-servers/{}/deletion-preview", server.id))
+            .body(Body::empty())
+            .expect("req");
+        user_req
+            .extensions_mut()
+            .insert(AuthContext::new_session(test_user(), Role::User));
+        let user_resp = app.clone().oneshot(user_req).await.expect("resp");
+        assert_eq!(user_resp.status(), StatusCode::FORBIDDEN);
+
+        // Admin with AiToolCall -> 403
+        let mut ai_req = Request::builder()
+            .method("GET")
+            .uri(format!("/ssh-servers/{}/deletion-preview", server.id))
+            .body(Body::empty())
+            .expect("req");
+        ai_req
+            .extensions_mut()
+            .insert(AuthContext::new_session(test_user(), Role::Admin));
+        ai_req
+            .extensions_mut()
+            .insert(temps_core::ai_tool_call::AiToolCall);
+        let ai_resp = app.clone().oneshot(ai_req).await.expect("resp");
+        assert_eq!(ai_resp.status(), StatusCode::FORBIDDEN);
+
+        // Admin -> 200 clean preview
+        let mut admin_req = Request::builder()
+            .method("GET")
+            .uri(format!("/ssh-servers/{}/deletion-preview", server.id))
+            .body(Body::empty())
+            .expect("req");
+        admin_req
+            .extensions_mut()
+            .insert(AuthContext::new_session(test_user(), Role::Admin));
+        let admin_resp = app.oneshot(admin_req).await.expect("resp");
+        assert_eq!(admin_resp.status(), StatusCode::OK);
+        let body = axum::body::to_bytes(admin_resp.into_body(), 16 * 1024)
+            .await
+            .expect("bytes");
+        let preview: SshServerDeletionPreview = serde_json::from_slice(&body).expect("json");
+        assert_eq!(preview.server_id, server.id);
+        assert!(preview.can_delete);
+        assert!(preview.blocking_reasons.is_empty());
+        assert_eq!(preview.bound_project_count, 0);
     }
 }

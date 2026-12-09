@@ -537,4 +537,201 @@ export const zhCN: TranslationDictionary = {
   'audit.next': '下一页',
   'audit.pageSummary.one': '第 {{page}} 页 · 本页共 {{count}} 条记录',
   'audit.pageSummary.other': '第 {{page}} 页 · 本页共 {{count}} 条记录',
+
+  // Batch 1 UX: New service shell & source tabs
+  'newService.title': '新建服务',
+  'newService.description': '部署你的应用代码，或纳管监控部署在外部的应用。',
+  'newService.tabsAria': '服务创建方式',
+  'newService.tab.code': '代码仓库',
+  'newService.tab.templates': '一键模板',
+  'newService.tab.imageOrStatic': '镜像与静态包',
+  'newService.subtab.connectedRepos': '已连接仓库',
+  'newService.subtab.publicGitUrl': '公开 Git URL',
+  'newService.subtab.starterTemplates': '应用模板',
+  'newService.subtab.curatedServices': '精选服务',
+  'newService.subtab.dockerImage': 'Docker 镜像',
+  'newService.subtab.dropFiles': '静态文件包',
+  'newService.monitorExternal': '监控外部应用',
+  'newService.gitUnavailable': 'Git 连接暂不可用',
+  'newService.gitConnected': '已连接',
+  'newService.noGitConnected': '尚未连接 Git 托管源',
+  'newService.manageGit': '管理',
+  'newService.targetGroupLoadError':
+    '未能加载目标所属项目，服务仍会正常创建；若自动加入失败，可稍后在项目页面手动添加。',
+  'newService.targetGroupNotice': '新建的服务将自动加入项目',
+  'newService.backToTemplates': '返回应用模板',
+  'newService.backToServices': '返回精选服务',
+  'newService.backToGitUrl': '返回公开 Git URL',
+  'newService.backToNewService': '返回新建服务',
+  'newService.curatedServicesTitle': '精选服务模板',
+  'newService.curatedServicesDesc':
+    '经过审核与版本锁定的开源应用，可自动联动内置托管数据库与存储服务。',
+  'newService.noGitDesc':
+    '连接 GitHub 或 GitLab 以浏览私有与公开仓库，也可以直接粘贴公开 Git URL 导入。',
+  'newService.connectProvider': '连接 Git 托管源',
+  'newService.useGitUrl': '使用公开 Git URL',
+  'newService.publicRepoUrl': '公开仓库地址（Git URL）',
+  'newService.supported': '均支持',
+  'newService.validatingRepo': '正在校验仓库信息…',
+  'newService.continueWithUrl': '使用此地址继续',
+
+  // Batch 1 UX: Project deletion preview
+  'projectDelete.previewLoading': '正在加载删除影响面预览…',
+  'projectDelete.previewError':
+    '暂时无法加载删除影响面预览。你可以稍后重试，或先人工核对资源后再删除。',
+  'projectDelete.snapshotNote':
+    '以上为当前时点快照；确认删除时服务端会在事务内重新校验全部阻塞条件。',
+  'projectDelete.willDelete': '将被永久删除',
+  'projectDelete.environments': '活跃环境数',
+  'projectDelete.activeContainers': '活跃容器数',
+  'projectDelete.willUnlink': '将解除关联（不会删除底层资源）',
+  'projectDelete.customDomains': '自定义域名数',
+  'projectDelete.linkedServices': '已关联数据库 / 服务',
+  'projectDelete.targetSshServers': '已绑定目标 SSH 服务器',
+  'projectDelete.redactedNames':
+    '共 {{count}} 项 — 当前角色无该资源读取权限，已隐藏具体名称。',
+  'projectDelete.truncatedMore': '仅展示前 50 项。',
+  'projectDelete.blockedTitle': '当前存在删除阻塞项',
+  'projectDelete.deliveryBindings': '活跃 CDN 交付绑定',
+  'projectDelete.blockedHint': '请先移除上述 CDN 交付绑定后再执行删除。',
+
+  // Batch 1 UX: SSH draft connection test, deletion preview & TCP ports
+  'ssh.testConnection': '测试连接',
+  'ssh.testingConnection': '正在测试连接…',
+  'ssh.testSuccessTitle': 'SSH 连接测试通过',
+  'ssh.testSuccessHint':
+    'Host Key 指纹匹配且认证成功。此操作不会自动保存，请点击“保存 SSH 服务器”入库。',
+  'ssh.testFailedTitle': 'SSH 连接测试失败',
+  'ssh.testRequiresHostKey':
+    '请先获取并通过可信带外渠道核对 Host Key 指纹后再测试连接。',
+  'ssh.testDockerDetected': '已检测到 Docker {{version}}',
+  'ssh.testDockerUnavailable': '未检测到可用 Docker 引擎',
+  'ssh.portsSectionTitle': '监听中的 TCP 端口（{{count}}）',
+  'ssh.portsTruncatedBadge': '已截断（最多 64 条）',
+  'ssh.portsUnavailable':
+    'TCP 监听端口暂不可用（远端缺少 ss/netstat 或权限不足）。',
+  'ssh.portsEmpty': '未检测到监听中的 TCP 端口。',
+  'ssh.deletePreviewLoading': '正在检查关联容器与配置引用…',
+  'ssh.deletePreviewError':
+    '无法加载删除影响面预览；提交删除时服务端仍会执行完整引用校验。',
+  'ssh.deletePreviewSnapshot':
+    '以上为当前时点快照；删除时服务端会在事务内再次校验全部引用。',
+  'ssh.deleteBlockedTitle': '服务器仍被以下资源引用，暂无法删除',
+  'ssh.deleteActiveContainers': '运行中/未清理容器',
+  'ssh.deleteComposePlacements': '活跃 Compose 编排',
+  'ssh.deleteBoundProjects': '绑定项目',
+  'ssh.deleteBoundEnvironments': '绑定环境',
+  'ssh.deletePendingApprovals': '待审批远端操作',
+  'ssh.deleteSafeHint':
+    '当前无活跃容器、项目绑定或 Compose 编排引用此服务器，可安全移除。',
+  'ssh.nodesOnboardingTitle': '未安装本机 Docker 或 Worker 节点？试试无 Agent SSH 纳管',
+  'ssh.nodesOnboardingDesc':
+    '无需在目标服务器安装 Agent，直接通过固定 Host Key 的 SSH 通道纳管任意 Linux 主机并部署服务。',
+  'ssh.nodesOnboardingCta': '前往 SSH 服务器',
+
+  // Batch 1 UX: AddDomain wizard & DNS guidance
+  'addDomain.title': '添加域名',
+  'addDomain.step.domain': '填写域名',
+  'addDomain.step.challenge': 'HTTPS 方式',
+  'addDomain.step.confirm': '确认并创建',
+  'addDomain.field.domainLabel': '域名',
+  'addDomain.field.domainDesc':
+    '输入你的自定义域名（如 example.com、app.example.com，或泛域名 *.example.com）',
+  'addDomain.alert.tunnelCovered':
+    '该域名归属 {{domain}} 下，已由隧道 {{name}} 覆盖：可直接通过隧道暴露，无需手动配置 DNS 或签发证书。',
+  'addDomain.alert.dnsRequired':
+    '创建后需要将域名的 DNS 记录指向你的服务器，下一步会给出具体的配置指引。',
+  'addDomain.challenge.label': '选择 HTTPS 证书验证方式',
+  'addDomain.challenge.tunnelDesc':
+    '当前有隧道覆盖该域名，可直接由隧道提供方提供 HTTPS；也可以选择通过 Let\'s Encrypt 签发证书。',
+  'addDomain.challenge.wildcardDesc': '泛域名证书必须使用 DNS-01 验证方式',
+  'addDomain.challenge.defaultDesc':
+    "选择 Let's Encrypt 验证域名所有权的方式",
+  'addDomain.challenge.recommended': '（推荐）',
+  'addDomain.challenge.http01Title': 'HTTP-01 验证',
+  'addDomain.challenge.http01Desc':
+    '通过 80 端口提供校验文件来验证域名所有权，适合单域名且 80 端口公网可达的场景。',
+  'addDomain.challenge.http01Bullet1': '配置简单——只需将 DNS 指向服务器',
+  'addDomain.challenge.http01Bullet2': '自动完成签发与续期验证',
+  'addDomain.challenge.http01Bullet3': '无需额外接入 DNS 服务商 API',
+  'addDomain.challenge.dns01Title': 'DNS-01 验证',
+  'addDomain.challenge.dns01Desc':
+    '通过添加 DNS TXT 记录验证域名所有权，适合泛域名证书或 80 端口不可直接访问的场景。',
+  'addDomain.challenge.dns01Bullet1': '支持泛域名证书（*.example.com）',
+  'addDomain.challenge.dns01Bullet2': '不依赖 80 端口公网入站',
+  'addDomain.dns01.checking': '正在检查已接入的 DNS 服务商是否可自动写入 TXT 记录…',
+  'addDomain.dns01.checkFailed': '未能检查 DNS 服务商自动写入能力',
+  'addDomain.dns01.managedBy': '系统可通过 {{provider}} 自动写入 TXT 记录',
+  'addDomain.dns01.ambiguous':
+    '存在多个同级 DNS 服务商均托管了该区域（{{providers}}），请先在 DNS 服务商中解除重复配置，或手动添加 TXT 记录。',
+  'addDomain.dns01.manual': '需手动添加一条 TXT 记录',
+  'addDomain.dns01.connectProvider': '接入 DNS 服务商',
+  'addDomain.confirm.reviewTitle': '确认配置信息',
+  'addDomain.confirm.domain': '域名：',
+  'addDomain.confirm.challengeType': '验证方式：',
+  'addDomain.confirm.http01Auto': 'HTTP-01（自动验证）',
+  'addDomain.confirm.dns01Through': 'DNS-01（通过 {{provider}} 自动写入）',
+  'addDomain.confirm.dns01Manual': 'DNS-01（手动添加 TXT）',
+  'addDomain.confirm.dnsPreviewTitle': 'DNS 解析指引',
+  'addDomain.confirm.recordType': '记录类型',
+  'addDomain.confirm.recordName': '记录名称',
+  'addDomain.confirm.recordValue': '指向目标 / 记录值',
+  'addDomain.confirm.http01Target':
+    '指向服务器公网 IP（A 记录）或入口域名（子域名可用 CNAME）',
+  'addDomain.confirm.http01ProxyNote':
+    '请确保 80 端口可直达本服务器；若前置 CDN/反向代理拦截了 HTTP 校验路径，可能导致 HTTP-01 验证失败。',
+  'addDomain.confirm.dns01ValuePending':
+    'TXT 记录值将在创建证书订单后于下一页生成',
+  'addDomain.confirm.dns01AutoHint':
+    '创建完成后，在域名详情页选择 {{provider}} 即可自动写入该 TXT 记录并完成验证。',
+  'addDomain.confirm.dns01ManualHint':
+    '创建完成后，请前往域名详情页复制生成的 TXT 值并在你的 DNS 解析商处添加。',
+  'addDomain.confirm.submitCreate': '创建域名并开始签发',
+  'addDomain.confirm.submitCreating': '正在创建域名…',
+  'addDomain.confirm.submitAdd': '添加域名',
+  'addDomain.confirm.submitAdding': '正在添加…',
+  'addDomain.action.next': '下一步',
+  'addDomain.action.back': '上一步',
+
+  // Batch 1 UX: EmptyStateStorage
+  'storageEmpty.title': '创建数据库',
+  'storageEmpty.description':
+    '选择一个数据库引擎即可一键拉起托管实例，并直接关联到你的应用服务。',
+  'storageEmpty.loadError': '加载可用数据库引擎失败，请稍后重试。',
+
+  // Batch 1 UX: AiOnboarding
+  'aiOnboarding.title': '连接 AI 编程助手',
+  'aiOnboarding.status.connected': '已连接',
+  'aiOnboarding.status.waiting': '等待首次请求',
+  'aiOnboarding.status.unknown': '状态未知',
+  'aiOnboarding.status.unusable': '密钥不可用',
+  'aiOnboarding.status.missing': '未连接',
+  'aiOnboarding.waitingWithRemove':
+    '助手发起首次请求后会自动更新状态。若已通过其他凭据连接，可移除此未使用的密钥。',
+  'aiOnboarding.waiting': '助手发起首次请求后会自动更新状态。',
+  'aiOnboarding.removePendingKey': '移除待用密钥',
+  'aiOnboarding.checkFailedTitle': '无法检查连接状态',
+  'aiOnboarding.checkFailedFallback':
+    '状态查询失败。请重试，或在「设置 → API 密钥」中核对密钥状态。',
+  'aiOnboarding.stepsAria': '连接 AI 助手的步骤',
+  'aiOnboarding.step1.title': '创建管理员密钥',
+  'aiOnboarding.step1.caption':
+    '该密钥拥有当前服务器的完整变更权限。请仅保存在助手的凭据存储中，不再使用时及时吊销。',
+  'aiOnboarding.step1.manageKey': '管理密钥',
+  'aiOnboarding.step1.createKey': '创建管理员密钥',
+  'aiOnboarding.step1.copyNow': '请立即复制此密钥，它仅展示一次。',
+  'aiOnboarding.step2.title': '将本平台接入你的助手',
+  'aiOnboarding.step2.caption':
+    '在你的项目仓库中依次运行以下两条命令，第二条命令提示时粘贴刚才生成的密钥。',
+  'aiOnboarding.step2.installSkill': '安装平台 Skill',
+  'aiOnboarding.step2.connectCli': '将本服务器保存为 CLI 上下文',
+  'aiOnboarding.step2.shellNote':
+    '兼容 bash 与 zsh。密钥将以无回显方式读入，登录完成后自动从 Shell 中清除。',
+  'aiOnboarding.step3.title': '验证连接',
+  'aiOnboarding.step3.caption': '以下两条只读命令不会修改任何资源。',
+  'aiOnboarding.step3.verifyIdentity': '验证身份与上下文',
+  'aiOnboarding.step3.verifyProjects': '验证服务读取权限',
+  'aiOnboarding.prompts.title': '可尝试的提示词',
+  'aiOnboarding.prompts.moreSkills': '更多 Skills',
+  'aiOnboarding.doneSrOnly': '（已完成）',
 }

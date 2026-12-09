@@ -3,15 +3,23 @@ import { SettingToggleRow } from '@/components/settings/SettingToggleRow'
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { ProjectResponse } from '@/api/client'
+import {
+  ProjectDeletionPreviewResponse,
+  ProjectResponse,
+} from '@/api/client'
 import {
   deleteProjectMutation,
+  getProjectDeletionPreviewOptions,
   updateProjectSettingsMutation,
 } from '@/api/client/@tanstack/react-query.gen'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { AdminOnlyNote } from '@/components/ui/admin-only-note'
 import { Button } from '@/components/ui/button'
 import { ConfirmDeleteDialog } from '@/components/ui/confirm-delete-dialog'
+import { Skeleton } from '@/components/ui/skeleton'
 import { MonitoringToggles } from './MonitoringCard'
+import { useI18n } from '@/i18n'
+import { AlertTriangle, RefreshCw } from 'lucide-react'
 import {
   Form,
   FormControl,
@@ -27,7 +35,7 @@ import { useSensitiveActionVerification } from '@/hooks/useSensitiveActionVerifi
 import { canDeleteProjects } from '@/lib/instance-admin'
 import { invalidateListsAfterServiceDelete } from '@/lib/project-list-cache'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useNavigate } from 'react-router'
@@ -209,6 +217,22 @@ export function GeneralSettings({ project, refetch }: GeneralSettingsProps) {
   const role = useCurrentUserRole()
   const canDeleteProject = canDeleteProjects(role)
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
+  const deletionPreviewQuery = useQuery({
+    ...getProjectDeletionPreviewOptions({
+      path: { id: project?.id ?? 0 },
+    }),
+    enabled: isDeleteDialogOpen && !!project?.id,
+    retry: false,
+    staleTime: 0,
+  })
+  const deletionPreviewMatchesProject =
+    deletionPreviewQuery.data?.project_id === project?.id
+  const canConfirmProjectDeletion =
+    !deletionPreviewQuery.isPending &&
+    !deletionPreviewQuery.isFetching &&
+    !deletionPreviewQuery.isError &&
+    deletionPreviewMatchesProject &&
+    deletionPreviewQuery.data?.can_delete === true
   const queryClient = useQueryClient()
   const deleteProjectMutationM = useMutation({
     ...deleteProjectMutation(),
@@ -358,11 +382,180 @@ export function GeneralSettings({ project, refetch }: GeneralSettingsProps) {
           onOpenChange={setIsDeleteDialogOpen}
           resourceType="service"
           resourceName={project?.name ?? ''}
-          consequences="Its deployments, environments, domains, environment variables and all associated data are permanently removed."
+          consequences={
+            <ProjectDeletionImpactSummary
+              preview={
+                deletionPreviewMatchesProject
+                  ? deletionPreviewQuery.data
+                  : undefined
+              }
+              isLoading={
+                deletionPreviewQuery.isPending ||
+                (deletionPreviewQuery.isFetching &&
+                  !deletionPreviewMatchesProject)
+              }
+              isError={deletionPreviewQuery.isError}
+              isFetching={deletionPreviewQuery.isFetching}
+              onRetry={() => void deletionPreviewQuery.refetch()}
+            />
+          }
           requireTypedName
-          onConfirm={() => void handleDeleteProject()}
+          confirmDisabled={!canConfirmProjectDeletion}
+          onConfirm={() => {
+            if (!canConfirmProjectDeletion) return
+            void handleDeleteProject()
+          }}
         />
       </SettingsGroup>
+    </div>
+  )
+}
+
+function ProjectDeletionImpactSummary({
+  preview,
+  isLoading,
+  isError,
+  isFetching,
+  onRetry,
+}: {
+  preview: ProjectDeletionPreviewResponse | undefined
+  isLoading: boolean
+  isError: boolean
+  isFetching: boolean
+  onRetry: () => void
+}) {
+  const { t } = useI18n()
+
+  if (isLoading) {
+    return (
+      <div className="space-y-2 py-1" role="status">
+        <p className="text-xs text-muted-foreground">
+          {t('projectDelete.previewLoading')}
+        </p>
+        <Skeleton className="h-4 w-3/4" />
+        <Skeleton className="h-4 w-1/2" />
+      </div>
+    )
+  }
+
+  if (isError || !preview) {
+    return (
+      <div className="space-y-2 rounded-md border border-amber-500/30 bg-amber-500/5 p-3 text-xs">
+        <p className="text-foreground">{t('projectDelete.previewError')}</p>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-7"
+          disabled={isFetching}
+          onClick={onRetry}
+        >
+          <RefreshCw
+            className={`mr-1.5 h-3 w-3 ${isFetching ? 'animate-spin' : ''}`}
+          />
+          {t('common.retry')}
+        </Button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-3 text-xs">
+      {!preview.can_delete && (
+        <Alert variant="destructive" className="py-2.5">
+          <AlertTriangle className="h-4 w-4" />
+          <AlertTitle className="text-xs font-semibold">
+            {t('projectDelete.blockedTitle')}
+          </AlertTitle>
+          <AlertDescription className="space-y-1.5 text-xs">
+            <ul className="list-disc pl-4 space-y-0.5">
+              {preview.blocking_reasons.map((reason) => (
+                <li key={reason}>{reason}</li>
+              ))}
+            </ul>
+            {preview.delivery_binding_hostnames.length > 0 && (
+              <div className="font-mono text-[11px] break-all">
+                {t('projectDelete.deliveryBindings')}:{' '}
+                {preview.delivery_binding_hostnames.join(', ')}
+                {preview.delivery_bindings_truncated
+                  ? ` (${t('projectDelete.truncatedMore')})`
+                  : ''}
+              </div>
+            )}
+            <p>{t('projectDelete.blockedHint')}</p>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      <div className="rounded-md border bg-muted/40 p-3 space-y-2">
+        <div className="font-medium text-foreground">
+          {t('projectDelete.willDelete')}
+        </div>
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-1">
+          <dt className="text-muted-foreground">
+            {t('projectDelete.environments')}
+          </dt>
+          <dd className="text-right font-mono tabular-nums text-foreground">
+            {preview.environment_count}
+          </dd>
+          <dt className="text-muted-foreground">
+            {t('projectDelete.activeContainers')}
+          </dt>
+          <dd className="text-right font-mono tabular-nums text-foreground">
+            {preview.active_container_count}
+          </dd>
+        </dl>
+
+        <div className="border-t pt-2 font-medium text-foreground">
+          {t('projectDelete.willUnlink')}
+        </div>
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-1">
+          <dt className="text-muted-foreground">
+            {t('projectDelete.customDomains')}
+          </dt>
+          <dd className="text-right font-mono tabular-nums text-foreground">
+            {preview.custom_domain_count}
+          </dd>
+          <dt className="text-muted-foreground">
+            {t('projectDelete.linkedServices')}
+          </dt>
+          <dd className="text-right font-mono tabular-nums text-foreground">
+            {preview.linked_service_count}
+          </dd>
+          {preview.linked_service_count > 0 && (
+            <dd className="col-span-2 text-muted-foreground break-words">
+              {preview.linked_services_redacted
+                ? t('projectDelete.redactedNames', {
+                    count: preview.linked_service_count,
+                  })
+                : `${preview.linked_service_names.join(', ')}${
+                    preview.linked_services_truncated
+                      ? ` (${t('projectDelete.truncatedMore')})`
+                      : ''
+                  }`}
+            </dd>
+          )}
+          <dt className="text-muted-foreground">
+            {t('projectDelete.targetSshServers')}
+          </dt>
+          <dd className="text-right font-mono tabular-nums text-foreground">
+            {preview.target_ssh_server_count}
+          </dd>
+          {preview.target_ssh_server_count > 0 && (
+            <dd className="col-span-2 text-muted-foreground break-words">
+              {preview.target_ssh_servers_redacted
+                ? t('projectDelete.redactedNames', {
+                    count: preview.target_ssh_server_count,
+                  })
+                : preview.target_ssh_server_names.join(', ')}
+            </dd>
+          )}
+        </dl>
+      </div>
+
+      <p className="text-[11px] text-muted-foreground">
+        {t('projectDelete.snapshotNote')}
+      </p>
     </div>
   )
 }

@@ -30,6 +30,7 @@ import {
 } from 'lucide-react'
 import { useTargetGroup } from '@/components/project-groups/useJoinGroupAfterCreate'
 import { groupHref } from '@/lib/terminology'
+import { useI18n } from '@/i18n'
 import Github from '@/icons/Github'
 import Gitlab from '@/icons/Gitlab'
 import Gitea from '@/icons/Gitea'
@@ -43,12 +44,50 @@ export type ProjectSource =
   | 'drop'
   | 'monitor'
 
+export type ProjectSourceGroup = 'code' | 'templates' | 'artifact' | 'monitor'
+
+/** Map any of the 7 `?source=` values to its converged top-level group. */
+export function projectSourceGroup(
+  source: ProjectSource | null
+): ProjectSourceGroup | '' {
+  switch (source) {
+    case 'browse':
+    case 'git-url':
+      return 'code'
+    case 'templates':
+    case 'services':
+      return 'templates'
+    case 'manual':
+    case 'drop':
+      return 'artifact'
+    case 'monitor':
+      return 'monitor'
+    default:
+      return ''
+  }
+}
+
+/** Default `?source=` value when selecting a converged top-level tab. */
+export function defaultSourceForGroup(
+  group: ProjectSourceGroup
+): ProjectSource {
+  switch (group) {
+    case 'code':
+      return 'browse'
+    case 'templates':
+      return 'templates'
+    case 'artifact':
+      return 'manual'
+    case 'monitor':
+      return 'monitor'
+  }
+}
+
 /**
- * Shared page shell for every step of service creation — the source picker,
- * the repository configurator, the template configurator, and the Git URL
- * flow all render inside the same header (title + connection chips) and
- * source-tab row, so switching between "choosing" and "configuring" never
- * swaps the page's frame out from under the user.
+ * Shared page shell for every step of service creation — converges the 7
+ * creation sources into 3 primary tabs (`Code repository`, `Templates`,
+ * `Image & static`) plus 1 header secondary action (`Monitor external app`),
+ * while preserving 100% compatibility with every `?source=` URL value.
  */
 export function NewProjectShell({
   activeSource,
@@ -59,6 +98,7 @@ export function NewProjectShell({
   onSelectSource: (source: ProjectSource) => void
   children: ReactNode
 }) {
+  const { t } = useI18n()
   const connectionsQuery = useQuery({ ...listConnectionsOptions() })
   const connections = connectionsQuery.data
   const target = useTargetGroup()
@@ -71,11 +111,6 @@ export function NewProjectShell({
 
   const connectionCount = connections?.connections?.length ?? 0
 
-  // The repositories tab carries the connected provider's identity (icon +
-  // name) so the tab reads "GitHub", not a generic "Import Repository".
-  // With connections to several different providers (or none, or a type we
-  // don't have branding for) it stays a neutral "Repositories" — the account
-  // dropdown inside the panel is where you switch between providers.
   const PROVIDER_TABS: Record<
     string,
     { icon: ComponentType<{ className?: string }>; title: string }
@@ -95,143 +130,234 @@ export function NewProjectShell({
     normalizedProviderTypes.size === 1
       ? [...normalizedProviderTypes][0]
       : undefined
-  const browseTab = (soleProviderType && PROVIDER_TABS[soleProviderType]) || {
+  const codeTab = (soleProviderType && PROVIDER_TABS[soleProviderType]) || {
     icon: FolderGit2,
-    title: 'Repositories',
+    title: t('newService.tab.code'),
   }
 
-  const sources: Array<{
+  const primaryTabs: Array<{
+    group: Exclude<ProjectSourceGroup, 'monitor'>
+    icon: ComponentType<{ className?: string }>
+    title: string
+  }> = [
+    { group: 'code', icon: codeTab.icon, title: codeTab.title },
+    {
+      group: 'templates',
+      icon: LayoutTemplate,
+      title: t('newService.tab.templates'),
+    },
+    {
+      group: 'artifact',
+      icon: Container,
+      title: t('newService.tab.imageOrStatic'),
+    },
+  ]
+
+  const activeGroup = projectSourceGroup(activeSource)
+
+  const subSources: Array<{
     key: ProjectSource
     icon: ComponentType<{ className?: string }>
     title: string
     featureKey?: string
-  }> = [
-    { key: 'browse', icon: browseTab.icon, title: browseTab.title },
-    { key: 'templates', icon: LayoutTemplate, title: 'Template' },
-    {
-      key: 'services',
-      icon: Boxes,
-      title: 'Services',
-      featureKey: 'service-template-catalog',
-    },
-    { key: 'git-url', icon: LinkIcon, title: 'Git URL' },
-    { key: 'manual', icon: Container, title: 'Docker image' },
-    { key: 'drop', icon: UploadCloud, title: 'Drop files' },
-    {
-      key: 'monitor',
-      icon: Activity,
-      title: 'Monitor an existing application',
-    },
-  ]
+  }> =
+    activeGroup === 'code'
+      ? [
+          {
+            key: 'browse',
+            icon: FolderGit2,
+            title: t('newService.subtab.connectedRepos'),
+          },
+          {
+            key: 'git-url',
+            icon: LinkIcon,
+            title: t('newService.subtab.publicGitUrl'),
+          },
+        ]
+      : activeGroup === 'templates'
+        ? [
+            {
+              key: 'templates',
+              icon: LayoutTemplate,
+              title: t('newService.subtab.starterTemplates'),
+            },
+            {
+              key: 'services',
+              icon: Boxes,
+              title: t('newService.subtab.curatedServices'),
+              featureKey: 'service-template-catalog',
+            },
+          ]
+        : activeGroup === 'artifact'
+          ? [
+              {
+                key: 'manual',
+                icon: Container,
+                title: t('newService.subtab.dockerImage'),
+              },
+              {
+                key: 'drop',
+                icon: UploadCloud,
+                title: t('newService.subtab.dropFiles'),
+              },
+            ]
+          : []
 
   return (
     <div className="flex-1 min-w-0">
       <PageHeader
         className="mb-6"
-        title="New service"
-        description="Deploy your code or monitor an application hosted elsewhere."
+        title={t('newService.title')}
+        description={t('newService.description')}
         actions={
-          activeSource !== 'monitor' ? (
-            <div className="flex flex-wrap items-center gap-2">
-              {connectionsQuery.isError && connectionCount === 0 ? (
-                // The read failed and no connection is cached, so nothing is
-                // known -- a cached empty list is not "none connected" once a
-                // refresh fails. The import area carries the reason and Retry.
-                <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
-                  <CircleHelp className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  Git connections unavailable
-                </span>
-              ) : connections === undefined ? (
-                <Skeleton className="h-7 w-40 rounded-full" />
-              ) : connectionCount > 0 ? (
-                connections!.connections.slice(0, 3).map((conn) => (
-                  <span
-                    key={conn.id}
-                    className="inline-flex items-center gap-2 rounded-full border py-1 pr-1 pl-3 text-sm"
-                  >
-                    <ProviderLogo
-                      providerType={providerTypeForConnectionId(
-                        conn.provider_id
-                      )}
+          <div className="flex flex-wrap items-center gap-2">
+            {activeSource !== 'monitor' && (
+              <>
+                {connectionsQuery.isError && connectionCount === 0 ? (
+                  <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+                    <CircleHelp
                       className="h-4 w-4 shrink-0"
+                      aria-hidden="true"
                     />
-                    <span className="max-w-40 truncate">
-                      {conn.account_name}
-                    </span>
-                    <Badge
-                      variant="secondary"
-                      className="gap-1 py-0.5 pr-2 pl-1"
-                    >
-                      <CheckCircle2 className="h-3 w-3" />
-                      Connected
-                    </Badge>
+                    {t('newService.gitUnavailable')}
                   </span>
-                ))
-              ) : (
-                <span className="text-sm text-muted-foreground">
-                  No Git provider connected
-                </span>
-              )}
-              <Link
-                to="/git-providers"
-                className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground transition-colors"
-              >
-                Manage
-              </Link>
-            </div>
-          ) : undefined
+                ) : connections === undefined ? (
+                  <Skeleton className="h-7 w-40 rounded-full" />
+                ) : connectionCount > 0 ? (
+                  connections!.connections.slice(0, 3).map((conn) => (
+                    <span
+                      key={conn.id}
+                      className="inline-flex items-center gap-2 rounded-full border py-1 pr-1 pl-3 text-sm"
+                    >
+                      <ProviderLogo
+                        providerType={providerTypeForConnectionId(
+                          conn.provider_id
+                        )}
+                        className="h-4 w-4 shrink-0"
+                      />
+                      <span className="max-w-40 truncate">
+                        {conn.account_name}
+                      </span>
+                      <Badge
+                        variant="secondary"
+                        className="gap-1 py-0.5 pr-2 pl-1"
+                      >
+                        <CheckCircle2 className="h-3 w-3" />
+                        {t('newService.gitConnected')}
+                      </Badge>
+                    </span>
+                  ))
+                ) : (
+                  <span className="text-sm text-muted-foreground">
+                    {t('newService.noGitConnected')}
+                  </span>
+                )}
+                <Link
+                  to="/git-providers"
+                  className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground transition-colors"
+                >
+                  {t('newService.manageGit')}
+                </Link>
+              </>
+            )}
+            <Button
+              type="button"
+              size="sm"
+              variant={activeSource === 'monitor' ? 'secondary' : 'outline'}
+              aria-pressed={activeSource === 'monitor'}
+              onClick={() => onSelectSource('monitor')}
+            >
+              <Activity className="mr-1.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              {t('newService.monitorExternal')}
+            </Button>
+          </div>
         }
       />
 
       <TargetGroupNotice target={target} />
 
       <Tabs
-        value={activeSource ?? ''}
-        onValueChange={(value) => onSelectSource(value as ProjectSource)}
+        value={activeGroup === 'monitor' ? '' : activeGroup}
+        onValueChange={(value) => {
+          if (value === 'code' || value === 'templates' || value === 'artifact') {
+            onSelectSource(defaultSourceForGroup(value))
+          }
+        }}
       >
-        <TabsList aria-label="Service setup">
-          {sources.map((source) => (
-            <SourceTab key={source.key} source={source} />
-          ))}
-        </TabsList>
-        <TabsContent value={activeSource ?? ''}>{children}</TabsContent>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <TabsList aria-label={t('newService.tabsAria')}>
+            {primaryTabs.map((tab) => {
+              const Icon = tab.icon
+              return (
+                <TabsTrigger key={tab.group} value={tab.group}>
+                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  {tab.title}
+                </TabsTrigger>
+              )
+            })}
+          </TabsList>
+
+          {subSources.length > 0 && (
+            <div
+              role="group"
+              aria-label={t('newService.tabsAria')}
+              className="inline-flex flex-wrap items-center gap-1.5"
+            >
+              {subSources.map((sub) => (
+                <SubSourceButton
+                  key={sub.key}
+                  source={sub}
+                  active={activeSource === sub.key}
+                  onSelect={() => onSelectSource(sub.key)}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+
+        {activeGroup === 'monitor' ? (
+          <div>{children}</div>
+        ) : (
+          <TabsContent value={activeGroup}>{children}</TabsContent>
+        )}
       </Tabs>
     </div>
   )
 }
 
-/**
- * One setup-source tab.
- *
- * The maturity badge is a focusable control, and a tab may not contain one
- * (axe `nested-interactive`; tabs treat their children as presentational), so
- * it sits beside the trigger, laid over the end of it, instead of inside. The
- * trigger reserves room for it only while a badge is actually shown.
- */
-function SourceTab({
+function SubSourceButton({
   source,
+  active,
+  onSelect,
 }: {
   source: {
-    key: string
+    key: ProjectSource
     icon: ComponentType<{ className?: string }>
     title: string
     featureKey?: string
   }
+  active: boolean
+  onSelect: () => void
 }) {
   const Icon = source.icon
   const { feature } = useFeatureMaturity(source.featureKey)
   const hasBadge = Boolean(feature && feature.maturity !== 'stable')
 
   return (
-    <div className="relative flex items-stretch">
-      <TabsTrigger value={source.key} className={hasBadge ? 'pr-6' : undefined}>
-        <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+    <div className="inline-flex items-center gap-1">
+      <Button
+        type="button"
+        size="sm"
+        variant={active ? 'secondary' : 'ghost'}
+        aria-pressed={active}
+        onClick={onSelect}
+        className="h-8 gap-1.5 px-3 text-xs"
+      >
+        <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         {source.title}
-      </TabsTrigger>
+      </Button>
       {hasBadge ? (
-        <span className="absolute right-0 top-1/2 -translate-y-1/2">
-          <FeatureMaturityBadge featureKey={source.featureKey} compact />
-        </span>
+        <FeatureMaturityBadge featureKey={source.featureKey} compact />
       ) : null}
     </div>
   )
@@ -246,6 +372,7 @@ function TargetGroupNotice({
 }: {
   target: ReturnType<typeof useTargetGroup>
 }) {
+  const { t } = useI18n()
   if (target.groupId === null) return null
   if (target.query.isLoading) {
     return <Skeleton className="mb-6 h-10 w-full max-w-md" />
@@ -256,11 +383,7 @@ function TargetGroupNotice({
         role="alert"
         className="mb-6 flex flex-col gap-2 rounded-lg border border-destructive/40 px-4 py-3 text-sm sm:flex-row sm:items-center"
       >
-        <p className="flex-1">
-          The project this service should join could not be loaded. The service
-          is still created; if adding it to the project fails, you can retry or
-          add it later from the project page.
-        </p>
+        <p className="flex-1">{t('newService.targetGroupLoadError')}</p>
         <Button
           variant="outline"
           size="sm"
@@ -272,7 +395,7 @@ function TargetGroupNotice({
               target.query.isFetching ? 'size-4 animate-spin' : 'size-4'
             }
           />
-          Retry
+          {t('common.retry')}
         </Button>
       </div>
     )
@@ -281,7 +404,7 @@ function TargetGroupNotice({
     <div className="mb-6 flex items-center gap-2 rounded-lg border px-4 py-3 text-sm text-muted-foreground">
       <Boxes className="size-4 shrink-0" />
       <span>
-        The new service is added to{' '}
+        {t('newService.targetGroupNotice')}{' '}
         <Link
           to={groupHref(target.group.slug)}
           className="font-medium text-foreground underline underline-offset-2"

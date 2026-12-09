@@ -1992,12 +1992,33 @@ export function NodesPage() {
             )}
 
             {needsFirstNode ? (
-              <div className="border-t pt-6">
+              <div className="border-t pt-6 space-y-4">
                 <WorkerNodeRequiredAlert
                   reason={capability?.reason}
                   showSetupAction={false}
                   canManageNodes={canAddWorkerNode(capability)}
                 />
+                <div className="flex flex-col gap-3 rounded-lg border border-primary/25 bg-[var(--brand-tint)]/40 p-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-start gap-3">
+                    <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-primary/20 bg-background text-primary">
+                      <Terminal className="h-4 w-4" />
+                    </div>
+                    <div className="space-y-1">
+                      <div className="text-sm font-medium">
+                        {t('ssh.nodesOnboardingTitle')}
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        {t('ssh.nodesOnboardingDesc')}
+                      </p>
+                    </div>
+                  </div>
+                  <Button asChild size="sm" className="shrink-0">
+                    <Link to="/servers/ssh">
+                      <Terminal className="mr-1.5 h-3.5 w-3.5" />
+                      {t('ssh.nodesOnboardingCta')}
+                    </Link>
+                  </Button>
+                </div>
               </div>
             ) : nodes.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-12 text-center border-t pt-6">

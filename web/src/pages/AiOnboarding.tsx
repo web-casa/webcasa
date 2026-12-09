@@ -20,6 +20,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { useManualHarnessCompletion } from '@/hooks/useManualHarnessCompletion'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useI18n } from '@/i18n'
 import {
   AI_HARNESS_KEY_NAME,
   buildAiHarnessCommands,
@@ -59,6 +60,7 @@ const STARTER_PROMPTS = [
 
 export function AiOnboarding() {
   const { setBreadcrumbs } = useBreadcrumbs()
+  const { t } = useI18n()
   const [createdKey, setCreatedKey] = useState<CreatedHarnessKey | null>(null)
   const createdKeySecret = createdKey?.secret ?? null
   const origin = typeof window === 'undefined' ? '' : window.location.origin
@@ -155,7 +157,7 @@ export function AiOnboarding() {
     },
   })
 
-  usePageTitle('Connect an agent')
+  usePageTitle(t('aiOnboarding.title'))
 
   useEffect(() => {
     setBreadcrumbs([
@@ -200,7 +202,7 @@ export function AiOnboarding() {
   return (
     <div className="w-full min-w-0 space-y-6">
       <PageHeader
-        title="Connect an agent"
+        title={t('aiOnboarding.title')}
         verdict={
           harnessLoading ? (
             <Skeleton className="h-6 w-32" />
@@ -218,8 +220,8 @@ export function AiOnboarding() {
               ? harness?.reason
               : effectiveHarnessStatus === 'waiting'
                 ? pendingKeyId !== null
-                  ? 'Updates on the agent’s first request. Connected with another credential? Remove the unused key.'
-                  : 'Updates on the agent’s first request.'
+                  ? t('aiOnboarding.waitingWithRemove')
+                  : t('aiOnboarding.waiting')
                 : undefined
         }
         actions={
@@ -233,7 +235,7 @@ export function AiOnboarding() {
               {harnessFetching ? (
                 <Loader2 className="mr-1.5 size-3.5 animate-spin" />
               ) : null}
-              Retry
+              {t('common.retry')}
             </Button>
           ) : pendingKeyId !== null ? (
             <Button
@@ -245,31 +247,31 @@ export function AiOnboarding() {
               {removePendingKey.isPending ? (
                 <Loader2 className="mr-1.5 size-3.5 animate-spin" />
               ) : null}
-              Remove pending key
+              {t('aiOnboarding.removePendingKey')}
             </Button>
           ) : undefined
         }
       />
 
       {statusUnknown && harnessReadFailed && (
-        <Callout tone="error" title="Could not check the connection">
+        <Callout tone="error" title={t('aiOnboarding.checkFailedTitle')}>
           <p>
             {problemDetail(
               harnessReadError,
-              'The status request failed. Retry, or check the key in Settings → API keys.'
+              t('aiOnboarding.checkFailedFallback')
             )}
           </p>
         </Callout>
       )}
 
       <ol
-        aria-label="Steps to connect an agent"
+        aria-label={t('aiOnboarding.stepsAria')}
         className="divide-y rounded-lg border bg-card text-card-foreground"
       >
         <Step
           number={1}
-          title="Create an admin key"
-          caption="This key can change everything on this server. Keep it only in your agent’s credential store, and revoke it when you stop using it."
+          title={t('aiOnboarding.step1.title')}
+          caption={t('aiOnboarding.step1.caption')}
           done={keyReady}
           action={
             harnessLoading ? (
@@ -283,7 +285,7 @@ export function AiOnboarding() {
                     `/settings/keys/${harnessKeyId}`
                   }
                 >
-                  Manage key
+                  {t('aiOnboarding.step1.manageKey')}
                 </Link>
               </Button>
             ) : (
@@ -295,7 +297,7 @@ export function AiOnboarding() {
                 {createHarnessKey.isPending ? (
                   <Loader2 className="mr-1.5 size-3.5 animate-spin" />
                 ) : null}
-                Create admin key
+                {t('aiOnboarding.step1.createKey')}
               </Button>
             )
           }
@@ -307,37 +309,36 @@ export function AiOnboarding() {
 
         <Step
           number={2}
-          title="Add Temps to your agent"
-          caption="Run both in the repository where you use your agent. Paste the key when the second one asks."
+          title={t('aiOnboarding.step2.title')}
+          caption={t('aiOnboarding.step2.caption')}
           done={connected}
         >
           <Command
-            label="Install the Temps skill"
+            label={t('aiOnboarding.step2.installSkill')}
             value={commands.installSkill}
           />
           <Command
-            label="Save this server as a CLI context"
+            label={t('aiOnboarding.step2.connectCli')}
             value={commands.connectCli}
             multiline
           />
           <p className="text-xs text-muted-foreground">
-            Works in bash and zsh. The key is read without echo and cleared from
-            the shell after login.
+            {t('aiOnboarding.step2.shellNote')}
           </p>
         </Step>
 
         <Step
           number={3}
-          title="Check the connection"
-          caption="Neither command changes anything."
+          title={t('aiOnboarding.step3.title')}
+          caption={t('aiOnboarding.step3.caption')}
           done={connected}
         >
           <Command
-            label="Verify identity and context"
+            label={t('aiOnboarding.step3.verifyIdentity')}
             value={commands.verifyIdentity}
           />
           <Command
-            label="Verify service access"
+            label={t('aiOnboarding.step3.verifyProjects')}
             value={commands.verifyProjects}
           />
         </Step>
@@ -345,14 +346,16 @@ export function AiOnboarding() {
 
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-semibold">Prompts to try</h2>
+          <h2 className="text-lg font-semibold">
+            {t('aiOnboarding.prompts.title')}
+          </h2>
           <a
             href="https://temps.sh/docs/features/skills"
             target="_blank"
             rel="noreferrer"
             className="inline-flex items-center gap-1 text-sm text-primary"
           >
-            More skills
+            {t('aiOnboarding.prompts.moreSkills')}
             <ExternalLink className="size-3.5" aria-hidden />
           </a>
         </div>
@@ -409,12 +412,16 @@ function ConnectionStatus({
   status: OnboardingHarnessStatus
   keyUnusable: boolean
 }) {
-  if (status === 'connected') return <Status tone="ok" label="Connected" />
+  const { t } = useI18n()
+  if (status === 'connected')
+    return <Status tone="ok" label={t('aiOnboarding.status.connected')} />
   if (status === 'waiting')
-    return <Status tone="running" label="Waiting for first request" />
-  if (status === 'unknown') return <Status tone="idle" label="Status unknown" />
-  if (keyUnusable) return <Status tone="warn" label="Key cannot connect" />
-  return <Status tone="idle" label="Not connected" />
+    return <Status tone="running" label={t('aiOnboarding.status.waiting')} />
+  if (status === 'unknown')
+    return <Status tone="idle" label={t('aiOnboarding.status.unknown')} />
+  if (keyUnusable)
+    return <Status tone="warn" label={t('aiOnboarding.status.unusable')} />
+  return <Status tone="idle" label={t('aiOnboarding.status.missing')} />
 }
 
 /**
@@ -436,6 +443,7 @@ function Step({
   action?: ReactNode
   children?: ReactNode
 }) {
+  const { t } = useI18n()
   return (
     <li className="flex gap-3 p-4 sm:gap-4 sm:p-5">
       <span
@@ -454,7 +462,9 @@ function Step({
           <div className="min-w-0 space-y-1">
             <h2 className="text-base font-medium leading-7">
               {title}
-              {done ? <span className="sr-only">, done</span> : null}
+              {done ? (
+                <span className="sr-only">{t('aiOnboarding.doneSrOnly')}</span>
+              ) : null}
             </h2>
             <p className="text-sm text-muted-foreground">{caption}</p>
           </div>
@@ -500,11 +510,10 @@ function Command({
 }
 
 function OneTimeKeySecret({ value }: { value: string }) {
+  const { t } = useI18n()
   return (
     <div className="space-y-1.5">
-      <p className="text-sm font-medium">
-        Copy this key now. It is shown once.
-      </p>
+      <p className="text-sm font-medium">{t('aiOnboarding.step1.copyNow')}</p>
       <div className="flex min-w-0 items-center gap-2 rounded-md border bg-muted/40 px-3 py-2">
         <ScrollRegion
           className="min-w-0 flex-1"

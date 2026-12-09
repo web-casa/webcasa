@@ -809,12 +809,16 @@ pub fn validate_and_summarize_compose(
 /// before text is persisted, logged, audited, or returned over HTTP/MCP.
 #[derive(Debug, Default, Clone)]
 pub struct SecretRedactor {
-    exact_secrets: Vec<String>,
+    exact_secrets: Vec<zeroize::Zeroizing<String>>,
 }
 
 impl SecretRedactor {
     pub fn new(secrets: impl IntoIterator<Item = String>) -> Self {
-        let mut exact_secrets: Vec<String> = secrets
+        Self::from_zeroizing(secrets.into_iter().map(zeroize::Zeroizing::new))
+    }
+
+    pub fn from_zeroizing(secrets: impl IntoIterator<Item = zeroize::Zeroizing<String>>) -> Self {
+        let mut exact_secrets: Vec<zeroize::Zeroizing<String>> = secrets
             .into_iter()
             .filter(|s| s.len() >= 4)
             .collect();

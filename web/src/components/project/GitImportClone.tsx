@@ -56,6 +56,7 @@ import {
   gitConnectionsUnknown,
   newProjectLandingSource,
 } from './newProjectLanding'
+import { useI18n } from '@/i18n'
 
 const SOURCE_VALUES: ProjectSource[] = [
   'templates',
@@ -109,6 +110,7 @@ export function GitImportClone({
   // inside the onboarding flow) keeps the source in plain React state since
   // it doesn't own the URL.
   const navigate = useNavigate()
+  const { t } = useI18n()
   const [searchParams, setSearchParams] = useSearchParams()
   const [localSource, setLocalSource] = useState<ProjectSource | null>(null)
 
@@ -557,8 +559,9 @@ export function GitImportClone({
               onClick={() => selectTemplate(null)}
             >
               <ChevronLeft className="h-4 w-4 mr-2" />
-              Back to{' '}
-              {selectedTemplateSource === 'services' ? 'Services' : 'Templates'}
+              {selectedTemplateSource === 'services'
+                ? t('newService.backToServices')
+                : t('newService.backToTemplates')}
             </Button>
           </div>
 
@@ -602,7 +605,9 @@ export function GitImportClone({
           <div className="flex items-center gap-4">
             <Button variant="ghost" size="sm" onClick={goBackFromRepo}>
               <ChevronLeft className="h-4 w-4 mr-2" />
-              {useGitUrl ? 'Back to Git URL' : 'Back to New service'}
+              {useGitUrl
+                ? t('newService.backToGitUrl')
+                : t('newService.backToNewService')}
             </Button>
           </div>
 
@@ -773,10 +778,11 @@ export function GitImportClone({
         <Card>
           <CardContent className="pt-6">
             <div className="mb-5">
-              <h2 className="text-lg font-semibold">Curated services</h2>
+              <h2 className="text-lg font-semibold">
+                {t('newService.curatedServicesTitle')}
+              </h2>
               <p className="text-sm text-muted-foreground">
-                Reviewed, version-pinned applications that integrate with
-                Temps-managed databases and storage.
+                {t('newService.curatedServicesDesc')}
               </p>
             </div>
             <TemplateList
@@ -794,10 +800,11 @@ export function GitImportClone({
         <Card>
           <CardContent className="flex flex-col items-center text-center py-12 px-6">
             <FolderGit2 className="size-8 text-muted-foreground mb-3" />
-            <p className="text-sm font-medium">No Git provider connected</p>
+            <p className="text-sm font-medium">
+              {t('newService.noGitConnected')}
+            </p>
             <p className="text-xs text-muted-foreground mt-1 mb-4 max-w-xs">
-              Connect GitHub or GitLab to browse your repositories, or paste a
-              public Git URL instead.
+              {t('newService.noGitDesc')}
             </p>
             <div className="flex items-center gap-2">
               {mode === 'navigation' && (
@@ -806,7 +813,7 @@ export function GitImportClone({
                   onClick={() => navigate('/git-providers/add')}
                 >
                   <Plus className="h-4 w-4 mr-1.5" />
-                  Connect provider
+                  {t('newService.connectProvider')}
                 </Button>
               )}
               <Button
@@ -815,7 +822,7 @@ export function GitImportClone({
                 onClick={() => setSelectedSource('git-url')}
               >
                 <LinkIcon className="h-4 w-4 mr-1.5" />
-                Use a Git URL
+                {t('newService.useGitUrl')}
               </Button>
             </div>
           </CardContent>
@@ -841,7 +848,7 @@ export function GitImportClone({
         <Card>
           <CardContent className="pt-6 space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="git-url">Public repository URL</Label>
+              <Label htmlFor="git-url">{t('newService.publicRepoUrl')}</Label>
               <Input
                 id="git-url"
                 type="url"
@@ -864,7 +871,9 @@ export function GitImportClone({
                   <Gitlab className="h-3 w-3" />
                   <span>GitLab</span>
                 </div>
-                <span className="text-muted-foreground">supported</span>
+                <span className="text-muted-foreground">
+                  {t('newService.supported')}
+                </span>
               </div>
             </div>
             <Button
@@ -875,12 +884,12 @@ export function GitImportClone({
               {isValidatingUrl ? (
                 <>
                   <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                  Validating repository...
+                  {t('newService.validatingRepo')}
                 </>
               ) : (
                 <>
                   <LinkIcon className="h-4 w-4 mr-2" />
-                  Continue with URL
+                  {t('newService.continueWithUrl')}
                 </>
               )}
             </Button>

@@ -4,8 +4,207 @@
 //! Project deletion and the delivery-binding guard that precedes it.
 
 use super::*;
+use sea_orm::PaginatorTrait;
+
+/// Maximum number of preview names returned per category before truncating.
+const DELETION_PREVIEW_ITEM_LIMIT: usize = 50;
+
+/// Point-in-time impact summary returned before a destructive project delete.
+///
+/// The actual `DELETE /projects/{id}` endpoint re-validates all blocking
+/// conditions inside its own transaction; callers must treat this as an
+/// advisory snapshot.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProjectDeletionPreview {
+    pub project_id: i32,
+    pub project_name: String,
+    pub project_slug: String,
+    pub environment_count: u64,
+    pub active_container_count: u64,
+    pub custom_domain_count: u64,
+    pub linked_service_count: u64,
+    pub linked_service_names: Vec<String>,
+    pub linked_services_redacted: bool,
+    pub linked_services_truncated: bool,
+    pub target_ssh_server_count: u64,
+    pub target_ssh_server_names: Vec<String>,
+    pub target_ssh_servers_redacted: bool,
+    pub delivery_binding_count: u64,
+    pub delivery_binding_hostnames: Vec<String>,
+    pub delivery_bindings_truncated: bool,
+    pub can_delete: bool,
+    pub blocking_reasons: Vec<String>,
+}
 
 impl ProjectService {
+    /// Compute a read-only point-in-time deletion impact summary for `project_id`.
+    ///
+    /// Cross-resource names (`linked_service_names`, `target_ssh_server_names`)
+    /// are populated only when the caller holds the corresponding read
+    /// permission; otherwise only counts and `*_redacted = true` are returned.
+    pub async fn preview_project_deletion(
+        &self,
+        project_id: i32,
+        can_read_external_services: bool,
+        can_read_system: bool,
+    ) -> Result<ProjectDeletionPreview, ProjectError> {
+        let project = projects::Entity::find_by_id(project_id)
+            .one(self.db.as_ref())
+            .await?
+            .ok_or_else(|| ProjectError::NotFound(format!("project {} not found", project_id)))?;
+
+        // Environments + optional per-environment target_ssh_server_id
+        let env_rows: Vec<(i32, Option<temps_entities::deployment_config::DeploymentConfig>)> =
+            environments::Entity::find()
+                .filter(environments::Column::ProjectId.eq(project_id))
+                .filter(environments::Column::DeletedAt.is_null())
+                .select_only()
+                .column(environments::Column::Id)
+                .column(environments::Column::DeploymentConfig)
+                .into_tuple()
+                .all(self.db.as_ref())
+                .await?;
+        let environment_count = env_rows.len() as u64;
+
+        // Active (non-deleted) containers belonging to this project's deployments
+        let active_container_count = temps_entities::deployment_containers::Entity::find()
+            .inner_join(deployments::Entity)
+            .filter(deployments::Column::ProjectId.eq(project_id))
+            .filter(temps_entities::deployment_containers::Column::DeletedAt.is_null())
+            .count(self.db.as_ref())
+            .await?;
+
+        // Custom domains attached to this project
+        let custom_domain_count = temps_entities::project_custom_domains::Entity::find()
+            .filter(temps_entities::project_custom_domains::Column::ProjectId.eq(project_id))
+            .count(self.db.as_ref())
+            .await?;
+
+        // Linked managed databases / external services (these are unlinked, not deleted)
+        let linked_service_ids: Vec<i32> = project_services::Entity::find()
+            .filter(project_services::Column::ProjectId.eq(project_id))
+            .select_only()
+            .column(project_services::Column::ServiceId)
+            .into_tuple()
+            .all(self.db.as_ref())
+            .await?;
+        let linked_service_count = linked_service_ids.len() as u64;
+        let (linked_service_names, linked_services_redacted, linked_services_truncated) =
+            if linked_service_count == 0 {
+                (Vec::new(), false, false)
+            } else if !can_read_external_services {
+                (Vec::new(), true, false)
+            } else {
+                let mut names: Vec<String> = external_services::Entity::find()
+                    .filter(external_services::Column::Id.is_in(linked_service_ids))
+                    .select_only()
+                    .column(external_services::Column::Name)
+                    .order_by_asc(external_services::Column::Name)
+                    .limit((DELETION_PREVIEW_ITEM_LIMIT + 1) as u64)
+                    .into_tuple()
+                    .all(self.db.as_ref())
+                    .await?;
+                let truncated = names.len() > DELETION_PREVIEW_ITEM_LIMIT;
+                if truncated {
+                    names.truncate(DELETION_PREVIEW_ITEM_LIMIT);
+                }
+                (names, false, truncated)
+            };
+
+        // Target SSH servers configured on the project or any active environment
+        let mut ssh_ids: Vec<i32> = Vec::new();
+        if let Some(id) = project
+            .deployment_config
+            .as_ref()
+            .and_then(|cfg| cfg.configured_target_ssh_server_id())
+        {
+            ssh_ids.push(id);
+        }
+        for (_, env_cfg) in &env_rows {
+            if let Some(id) = env_cfg
+                .as_ref()
+                .and_then(|cfg| cfg.configured_target_ssh_server_id())
+            {
+                if !ssh_ids.contains(&id) {
+                    ssh_ids.push(id);
+                }
+            }
+        }
+        let target_ssh_server_count = ssh_ids.len() as u64;
+        let (target_ssh_server_names, target_ssh_servers_redacted) =
+            if target_ssh_server_count == 0 {
+                (Vec::new(), false)
+            } else if !can_read_system {
+                (Vec::new(), true)
+            } else {
+                let names: Vec<String> = temps_entities::ssh_servers::Entity::find()
+                    .filter(temps_entities::ssh_servers::Column::Id.is_in(ssh_ids))
+                    .select_only()
+                    .column(temps_entities::ssh_servers::Column::Name)
+                    .order_by_asc(temps_entities::ssh_servers::Column::Name)
+                    .limit(DELETION_PREVIEW_ITEM_LIMIT as u64)
+                    .into_tuple()
+                    .all(self.db.as_ref())
+                    .await?;
+                (names, false)
+            };
+
+        // CDN delivery bindings — the exact hard blocker enforced by `refuse_delivery_bindings`
+        let delivery_binding_count = domain_delivery_bindings::Entity::find()
+            .filter(domain_delivery_bindings::Column::ProjectId.eq(project_id))
+            .count(self.db.as_ref())
+            .await?;
+        let (delivery_binding_hostnames, delivery_bindings_truncated) =
+            if delivery_binding_count == 0 {
+                (Vec::new(), false)
+            } else {
+                let mut hostnames: Vec<String> = domain_delivery_bindings::Entity::find()
+                    .filter(domain_delivery_bindings::Column::ProjectId.eq(project_id))
+                    .select_only()
+                    .column(domain_delivery_bindings::Column::Hostname)
+                    .order_by_asc(domain_delivery_bindings::Column::Hostname)
+                    .limit((DELETION_PREVIEW_ITEM_LIMIT + 1) as u64)
+                    .into_tuple()
+                    .all(self.db.as_ref())
+                    .await?;
+                let truncated = hostnames.len() > DELETION_PREVIEW_ITEM_LIMIT;
+                if truncated {
+                    hostnames.truncate(DELETION_PREVIEW_ITEM_LIMIT);
+                }
+                (hostnames, truncated)
+            };
+
+        let mut blocking_reasons = Vec::new();
+        if delivery_binding_count > 0 {
+            blocking_reasons.push(format!(
+                "Project still has {} active CDN delivery binding(s); remove them before deleting.",
+                delivery_binding_count
+            ));
+        }
+        let can_delete = blocking_reasons.is_empty();
+
+        Ok(ProjectDeletionPreview {
+            project_id: project.id,
+            project_name: project.name,
+            project_slug: project.slug,
+            environment_count,
+            active_container_count,
+            custom_domain_count,
+            linked_service_count,
+            linked_service_names,
+            linked_services_redacted,
+            linked_services_truncated,
+            target_ssh_server_count,
+            target_ssh_server_names,
+            target_ssh_servers_redacted,
+            delivery_binding_count,
+            delivery_binding_hostnames,
+            delivery_bindings_truncated,
+            can_delete,
+            blocking_reasons,
+        })
+    }
+
     /// Fail with [`ProjectError::DeliveryBindingsExist`] when the project
     /// still has CDN delivery bindings, naming the affected hostnames.
     pub async fn ensure_no_delivery_bindings(&self, project_id: i32) -> Result<(), ProjectError> {

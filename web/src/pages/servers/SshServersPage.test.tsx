@@ -146,6 +146,25 @@ describe('SshServersPage', () => {
     globalThis.fetch = mock(
       async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input)
+        if (url.includes('/deletion-preview')) {
+          return new Response(
+            JSON.stringify({
+              server_id: 9,
+              server_name: 'edge-del-test',
+              active_container_count: 0,
+              active_compose_placement_count: 0,
+              bound_project_count: 0,
+              bound_projects: [],
+              bound_environment_count: 0,
+              bound_environments: [],
+              pending_approval_count: 0,
+              truncated: false,
+              can_delete: true,
+              blocking_reasons: [],
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          )
+        }
         if (init?.method === 'DELETE') {
           deleteCalls.push(url)
           return new Response(null, { status: 204 })
@@ -208,6 +227,11 @@ describe('SshServersPage', () => {
       expect(
         view.getByText('Remove SSH server "edge-del-test"?')
       ).toBeTruthy()
+      expect(
+        view.getByText(
+          /No active containers, project bindings, or Compose stacks/i
+        )
+      ).toBeTruthy()
     })
 
     // Confirming inside the dialog sends the DELETE request.
@@ -216,6 +240,305 @@ describe('SshServersPage', () => {
 
     await waitFor(() => {
       expect(deleteCalls).toEqual(['/api/ssh-servers/9'])
+    })
+  })
+
+  it('keeps SSH deletion disabled while preview fails and offers Retry', async () => {
+    const deleteCalls: string[] = []
+    let previewCalls = 0
+    globalThis.fetch = mock(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        if (url.includes('/deletion-preview')) {
+          previewCalls += 1
+          return new Response(JSON.stringify({ detail: 'Preview unavailable' }), {
+            status: 500,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        }
+        if (init?.method === 'DELETE') {
+          deleteCalls.push(url)
+          return new Response(null, { status: 204 })
+        }
+        if (url.includes('/ssh-servers/approvals')) {
+          return new Response(JSON.stringify({ items: [], total: 0 }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        }
+        return new Response(
+          JSON.stringify({
+            items: [
+              {
+                id: 19,
+                name: 'edge-err-test',
+                host: '10.0.1.19',
+                port: 22,
+                username: 'ops',
+                auth_type: 'private_key',
+                has_credential: true,
+                has_passphrase: false,
+                host_key_algorithm: 'ssh-ed25519',
+                host_key_fingerprint: 'SHA256:test',
+                host_key_verified_at: new Date().toISOString(),
+                config_version: 1,
+                status: 'online',
+                last_error: null,
+                last_inspected_at: null,
+                inspection: null,
+                tags: [],
+                created_at: new Date().toISOString(),
+                updated_at: new Date().toISOString(),
+              },
+            ],
+            total: 1,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      }
+    ) as unknown as typeof fetch
+
+    const view = render(
+      <MemoryRouter initialEntries={['/servers/ssh']}>
+        <BreadcrumbProvider>
+          <SshServersPage />
+        </BreadcrumbProvider>
+      </MemoryRouter>
+    )
+
+    await waitFor(() => {
+      expect(view.getByText('edge-err-test')).toBeTruthy()
+    })
+
+    fireEvent.click(view.getByRole('button', { name: /Delete/i }))
+
+    await waitFor(() => {
+      expect(view.getByText('Preview unavailable')).toBeTruthy()
+    })
+
+    const deleteButtons = view.getAllByRole('button', { name: /^Delete$/i })
+    const confirmButton = deleteButtons[
+      deleteButtons.length - 1
+    ] as HTMLButtonElement
+    expect(confirmButton.disabled).toBe(true)
+    expect(deleteCalls).toHaveLength(0)
+
+    fireEvent.click(view.getByRole('button', { name: /Retry/i }))
+    await waitFor(() => {
+      expect(previewCalls).toBe(2)
+    })
+  })
+
+  it('blocks deletion confirmation when deletion-preview reports active workloads', async () => {
+    const deleteCalls: string[] = []
+    globalThis.fetch = mock(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        if (url.includes('/deletion-preview')) {
+          return new Response(
+            JSON.stringify({
+              server_id: 12,
+              server_name: 'edge-busy',
+              active_container_count: 2,
+              active_compose_placement_count: 1,
+              bound_project_count: 1,
+              bound_projects: [{ id: 1, name: 'Billing API', slug: 'billing' }],
+              bound_environment_count: 0,
+              bound_environments: [],
+              pending_approval_count: 1,
+              truncated: false,
+              can_delete: false,
+              blocking_reasons: [
+                '2 active container(s) are still deployed on this SSH server',
+              ],
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          )
+        }
+        if (init?.method === 'DELETE') {
+          deleteCalls.push(url)
+          return new Response(null, { status: 409 })
+        }
+        if (url.includes('/ssh-servers/approvals')) {
+          return new Response(JSON.stringify({ items: [], total: 0 }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        }
+        return new Response(
+          JSON.stringify({
+            items: [
+              {
+                id: 12,
+                name: 'edge-busy',
+                host: '10.0.1.12',
+                port: 22,
+                username: 'ops',
+                auth_type: 'private_key',
+                has_credential: true,
+                has_passphrase: false,
+                host_key_algorithm: 'ssh-ed25519',
+                host_key_fingerprint: 'SHA256:test',
+                host_key_verified_at: new Date().toISOString(),
+                config_version: 1,
+                status: 'online',
+                last_error: null,
+                last_inspected_at: new Date().toISOString(),
+                inspection: {
+                  hostname: 'edge-busy',
+                  os: 'Ubuntu 24.04',
+                  kernel: 'Linux 6.8',
+                  arch: 'x86_64',
+                  cpu_cores: 4,
+                  uptime_seconds: 1200,
+                  load_average: '0.1 0.1 0.1',
+                  memory_total_bytes: 4096,
+                  memory_used_bytes: 1024,
+                  memory_available_bytes: 3072,
+                  disk_total_bytes: 8192,
+                  disk_used_bytes: 2048,
+                  disk_available_bytes: 6144,
+                  docker_version: '27.3.1',
+                  containers: [],
+                  listening_tcp_ports: [
+                    { protocol: 'tcp', address: '0.0.0.0', port: 22 },
+                    { protocol: 'tcp', address: '127.0.0.1', port: 5432 },
+                  ],
+                  listening_ports_status: 'truncated',
+                },
+                tags: [],
+                created_at: new Date().toISOString(),
+                updated_at: new Date().toISOString(),
+              },
+            ],
+            total: 1,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      }
+    ) as unknown as typeof fetch
+
+    const view = render(
+      <MemoryRouter initialEntries={['/servers/ssh']}>
+        <BreadcrumbProvider>
+          <SshServersPage />
+        </BreadcrumbProvider>
+      </MemoryRouter>
+    )
+
+    await waitFor(() => {
+      expect(view.getByText('Listening TCP ports (2)')).toBeTruthy()
+      expect(view.getByText('Truncated at 64')).toBeTruthy()
+      expect(view.getByText('tcp 0.0.0.0:22')).toBeTruthy()
+    })
+
+    fireEvent.click(view.getByRole('button', { name: /Delete/i }))
+
+    await waitFor(() => {
+      expect(view.getByText('Cannot remove server while in use')).toBeTruthy()
+      expect(view.getByText('Billing API')).toBeTruthy()
+    })
+
+    const deleteButtons = view.getAllByRole('button', { name: /^Delete$/i })
+    const confirmButton = deleteButtons[
+      deleteButtons.length - 1
+    ] as HTMLButtonElement
+    expect(confirmButton.disabled).toBe(true)
+    fireEvent.click(confirmButton)
+    expect(deleteCalls).toHaveLength(0)
+  })
+
+  it('tests draft SSH connections without auto-saving and clears stale test results on credential edits', async () => {
+    const postUrls: string[] = []
+    globalThis.fetch = mock(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        if (init?.method === 'POST') {
+          postUrls.push(url)
+        }
+        if (url.includes('/ssh-servers/probe-host-key')) {
+          return new Response(
+            JSON.stringify({
+              algorithm: 'ssh-ed25519',
+              fingerprint:
+                'SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU',
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          )
+        }
+        if (url.includes('/ssh-servers/test-connection')) {
+          return new Response(
+            JSON.stringify({
+              reachable: true,
+              host_key_matched: true,
+              auth_ok: true,
+              hostname: 'edge-lab-01',
+              os: 'Debian 12',
+              docker_version: '27.3.1',
+              error_code: null,
+              error_summary: null,
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          )
+        }
+        return new Response(JSON.stringify({ items: [], total: 0 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+    ) as unknown as typeof fetch
+
+    const view = render(
+      <MemoryRouter initialEntries={['/servers/ssh']}>
+        <BreadcrumbProvider>
+          <SshServersPage />
+        </BreadcrumbProvider>
+      </MemoryRouter>
+    )
+
+    await waitFor(() => {
+      expect(view.getByText('No SSH servers yet')).toBeTruthy()
+    })
+
+    fireEvent.click(view.getAllByRole('button', { name: /Add SSH server/i })[0])
+
+    fireEvent.change(view.getByLabelText('Host or IP'), {
+      target: { value: '10.0.1.25' },
+    })
+    fireEvent.click(view.getByRole('button', { name: /Fetch host key/i }))
+
+    await waitFor(() => {
+      expect(
+        view.getByText('SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU')
+      ).toBeTruthy()
+    })
+
+    fireEvent.click(view.getByRole('checkbox', { name: /fingerprint/i }))
+    fireEvent.change(view.getByLabelText('SSH username'), {
+      target: { value: 'ops' },
+    })
+    fireEvent.change(view.getByLabelText('PEM / OpenSSH Private Key'), {
+      target: { value: '-----BEGIN OPENSSH PRIVATE KEY-----\ntest' },
+    })
+
+    fireEvent.click(view.getByRole('button', { name: /Test connection/i }))
+
+    await waitFor(() => {
+      expect(view.getByText('Connection verified')).toBeTruthy()
+      expect(view.getByText('Docker 27.3.1')).toBeTruthy()
+    })
+    // Must only call probe + test-connection — never auto-saves (`POST /ssh-servers`).
+    expect(postUrls).toEqual([
+      '/api/ssh-servers/probe-host-key',
+      '/api/ssh-servers/test-connection',
+    ])
+
+    // Editing username clears the previous connection test result immediately.
+    fireEvent.change(view.getByLabelText('SSH username'), {
+      target: { value: 'ubuntu' },
+    })
+    await waitFor(() => {
+      expect(view.queryByText('Connection verified')).toBeNull()
     })
   })
 
