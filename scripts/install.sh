@@ -143,11 +143,17 @@ main() {
     fi
   fi
 
-  # Preserve existing console bind address across upgrades; default to loopback on fresh installs
-  # so admin credentials are never exposed over plaintext HTTP on public interfaces.
+  # Preserve existing admin console bind address across upgrades; default to loopback on
+  # fresh installs so admin credentials are never exposed over plaintext HTTP on public
+  # interfaces. Using ADR-051 two-listener mode (`--console-admin-address` + separate
+  # `--console-address` for public callbacks/health) ensures Pingora's :8080 fallback
+  # never forwards unmatched public requests to `/api/auth/login` or the admin SPA.
   local CONSOLE_ADDRESS="${WEBCASA_CONSOLE_ADDRESS:-}"
   if [[ -z "${CONSOLE_ADDRESS}" ]]; then
     CONSOLE_ADDRESS="$(read_env_value "${ENV_FILE}" "WEBCASA_CONSOLE_ADDRESS")"
+  fi
+  if [[ -z "${CONSOLE_ADDRESS}" ]]; then
+    CONSOLE_ADDRESS="$(extract_unit_flag "${SERVICE_FILE}" "--console-admin-address")"
   fi
   if [[ -z "${CONSOLE_ADDRESS}" ]]; then
     CONSOLE_ADDRESS="$(extract_unit_flag "${SERVICE_FILE}" "--console-address")"
@@ -164,6 +170,39 @@ main() {
   local PROBE_HOST="${CONSOLE_HOST}"
   if [[ -z "${PROBE_HOST}" || "${PROBE_HOST}" == "0.0.0.0" || "${PROBE_HOST}" == "[::]" ]]; then
     PROBE_HOST="127.0.0.1"
+  fi
+
+  local PUBLIC_CONSOLE_ADDRESS="${WEBCASA_PUBLIC_CONSOLE_ADDRESS:-}"
+  if [[ -z "${PUBLIC_CONSOLE_ADDRESS}" ]]; then
+    PUBLIC_CONSOLE_ADDRESS="$(read_env_value "${ENV_FILE}" "WEBCASA_PUBLIC_CONSOLE_ADDRESS")"
+  fi
+  if [[ -z "${PUBLIC_CONSOLE_ADDRESS}" ]]; then
+    local EXISTING_PUBLIC
+    EXISTING_PUBLIC="$(extract_unit_flag "${SERVICE_FILE}" "--console-address")"
+    if [[ -n "${EXISTING_PUBLIC}" && "${EXISTING_PUBLIC}" != "${CONSOLE_ADDRESS}" ]]; then
+      PUBLIC_CONSOLE_ADDRESS="${EXISTING_PUBLIC}"
+    fi
+  fi
+  if [[ -z "${PUBLIC_CONSOLE_ADDRESS}" ]]; then
+    local DEFAULT_PUBLIC_PORT=$((CONSOLE_PORT + 1))
+    if (( DEFAULT_PUBLIC_PORT > 65535 )); then
+      DEFAULT_PUBLIC_PORT=$((CONSOLE_PORT - 1))
+    fi
+    PUBLIC_CONSOLE_ADDRESS="127.0.0.1:${DEFAULT_PUBLIC_PORT}"
+  fi
+  if [[ "${PUBLIC_CONSOLE_ADDRESS}" =~ [[:space:]\'\"\\] ]] || [[ ! "${PUBLIC_CONSOLE_ADDRESS}" =~ :[0-9]+$ ]]; then
+    echo "Invalid WEBCASA_PUBLIC_CONSOLE_ADDRESS '${PUBLIC_CONSOLE_ADDRESS}' (expected host:port, e.g. 127.0.0.1:3001)." >&2
+    exit 1
+  fi
+  if [[ "${PUBLIC_CONSOLE_ADDRESS}" == "${CONSOLE_ADDRESS}" ]]; then
+    echo "WEBCASA_PUBLIC_CONSOLE_ADDRESS must differ from WEBCASA_CONSOLE_ADDRESS (${CONSOLE_ADDRESS})." >&2
+    exit 1
+  fi
+  local PUBLIC_PORT="${PUBLIC_CONSOLE_ADDRESS##*:}"
+  local PUBLIC_HOST="${PUBLIC_CONSOLE_ADDRESS%:*}"
+  local PUBLIC_PROBE_HOST="${PUBLIC_HOST}"
+  if [[ -z "${PUBLIC_PROBE_HOST}" || "${PUBLIC_PROBE_HOST}" == "0.0.0.0" || "${PUBLIC_PROBE_HOST}" == "[::]" ]]; then
+    PUBLIC_PROBE_HOST="127.0.0.1"
   fi
 
   local ARCH ASSET_ARCH
@@ -268,6 +307,7 @@ main() {
 
   upsert_env_value "${ENV_FILE}" "WEBCASA_PROFILE" "${PROFILE}"
   upsert_env_value "${ENV_FILE}" "WEBCASA_CONSOLE_ADDRESS" "${CONSOLE_ADDRESS}"
+  upsert_env_value "${ENV_FILE}" "WEBCASA_PUBLIC_CONSOLE_ADDRESS" "${PUBLIC_CONSOLE_ADDRESS}"
 
   cat > "${SERVICE_FILE}" <<UNIT
 # SPDX-FileCopyrightText: 2024-2026 Temps Contributors
@@ -282,7 +322,7 @@ Wants=network-online.target docker.service
 Type=simple
 Environment=TEMPS_DATA_DIR=${DATA_DIR}
 EnvironmentFile=-${ENV_FILE}
-ExecStart=${INSTALL_BIN} serve --profile ${PROFILE} --console-address ${CONSOLE_ADDRESS} --address 0.0.0.0:8080 --data-dir ${DATA_DIR}
+ExecStart=${INSTALL_BIN} serve --profile ${PROFILE} --console-admin-address ${CONSOLE_ADDRESS} --console-address ${PUBLIC_CONSOLE_ADDRESS} --address 0.0.0.0:8080 --data-dir ${DATA_DIR}
 Restart=on-failure
 RestartSec=3
 TimeoutStopSec=30
@@ -308,7 +348,8 @@ DROPIN
 
   local READY=0
   for _ in $(seq 1 30); do
-    if curl -fsS --max-time 2 "http://${PROBE_HOST}:${CONSOLE_PORT}/readyz" >/dev/null 2>&1; then
+    if curl -fsS --max-time 2 "http://${PUBLIC_PROBE_HOST}:${PUBLIC_PORT}/readyz" >/dev/null 2>&1 \
+      && curl -fsS --max-time 2 "http://${PROBE_HOST}:${CONSOLE_PORT}/" >/dev/null 2>&1; then
       READY=1
       break
     fi
@@ -316,14 +357,14 @@ DROPIN
   done
 
   if [[ "${READY}" -ne 1 ]]; then
-    echo "Service webcasa.service failed to become ready at http://${PROBE_HOST}:${CONSOLE_PORT}/readyz within 30s." >&2
+    echo "Service webcasa.service failed to become ready (public http://${PUBLIC_PROBE_HOST}:${PUBLIC_PORT}/readyz, admin http://${PROBE_HOST}:${CONSOLE_PORT}/) within 30s." >&2
     systemctl --no-pager status webcasa >&2 || true
     journalctl -u webcasa -n 30 --no-pager >&2 || true
     exit 1
   fi
 
   echo "Web.Casa installed to ${INSTALL_BIN} (profile: ${PROFILE}, data dir: ${DATA_DIR})."
-  echo "Service webcasa.service is active and ready on http://${PROBE_HOST}:${CONSOLE_PORT}/readyz"
+  echo "Service webcasa.service is active and ready (admin: http://${PROBE_HOST}:${CONSOLE_PORT}, public health: http://${PUBLIC_PROBE_HOST}:${PUBLIC_PORT}/readyz)"
   if [[ -n "${GENERATED_PW}" ]]; then
     echo "Initial admin created (change immediately after first sign-in):"
     echo "  Email:    ${BOOTSTRAP_EMAIL}"

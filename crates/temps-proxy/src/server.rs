@@ -47,6 +47,7 @@ const FORWARDED_IP_TRUST_REFRESH_INTERVAL: Duration = Duration::from_secs(2);
 async fn load_https_redirect_policy(
     config_service: &temps_config::ConfigService,
     explicitly_disabled: bool,
+    has_tls_listener: bool,
 ) -> Result<bool> {
     let external_tls = config_service
         .external_tls_enabled()
@@ -54,7 +55,13 @@ async fn load_https_redirect_policy(
         .map_err(|error| {
             anyhow::anyhow!("Cannot start proxy: failed to load external TLS policy: {error}")
         })?;
-    Ok(explicitly_disabled || external_tls)
+    if !explicitly_disabled && !external_tls && !has_tls_listener {
+        info!(
+            "No TLS listener configured (--tls-address omitted); disabling HTTP-to-HTTPS \
+             redirects so plain-HTTP traffic serves directly"
+        );
+    }
+    Ok(explicitly_disabled || external_tls || !has_tls_listener)
 }
 
 /// `None` means the settings read failed. Keep the last known value until a
@@ -750,7 +757,11 @@ pub fn setup_proxy_server(
     // Create the main load balancer
     let loopback_trust = start_forwarded_ip_trust_refresh(config_service.clone())?;
     let disable_https_redirect = security_refresh_runtime()?.block_on(
-        load_https_redirect_policy(&config_service, proxy_config.disable_https_redirect),
+        load_https_redirect_policy(
+            &config_service,
+            proxy_config.disable_https_redirect,
+            proxy_config.tls_address.is_some(),
+        ),
     )?;
     let mut lb = LoadBalancer::new(
         upstream_resolver,
@@ -1296,7 +1307,11 @@ pub fn create_proxy_service(
     // Create the main load balancer
     let loopback_trust = start_forwarded_ip_trust_refresh(config_service.clone())?;
     let disable_https_redirect = security_refresh_runtime()?.block_on(
-        load_https_redirect_policy(&config_service, proxy_config.disable_https_redirect),
+        load_https_redirect_policy(
+            &config_service,
+            proxy_config.disable_https_redirect,
+            proxy_config.tls_address.is_some(),
+        ),
     )?;
     let lb = LoadBalancer::new(
         upstream_resolver,
@@ -1383,11 +1398,12 @@ mod preflight_bind_tests {
 
     #[tokio::test]
     async fn external_tls_disables_origin_redirects_even_with_a_public_https_url() {
-        for (external_tls, explicit_disable, expected) in [
-            (true, false, true),
-            (true, true, true),
-            (false, false, false),
-            (false, true, true),
+        for (external_tls, explicit_disable, has_tls_listener, expected) in [
+            (true, false, true, true),
+            (true, true, true, true),
+            (false, false, true, false),
+            (false, true, true, true),
+            (false, false, false, true),
         ] {
             let row = settings::Model {
                 id: 1,
@@ -1403,7 +1419,7 @@ mod preflight_bind_tests {
                 .into_connection();
             let service = temps_config::ConfigService::new(test_config(), Arc::new(db));
             assert_eq!(
-                load_https_redirect_policy(&service, explicit_disable)
+                load_https_redirect_policy(&service, explicit_disable, has_tls_listener)
                     .await
                     .unwrap(),
                 expected
@@ -1417,7 +1433,7 @@ mod preflight_bind_tests {
             .append_query_errors([DbErr::Custom("settings unavailable".to_string())])
             .into_connection();
         let service = temps_config::ConfigService::new(test_config(), Arc::new(db));
-        let error = load_https_redirect_policy(&service, false)
+        let error = load_https_redirect_policy(&service, false, true)
             .await
             .unwrap_err();
         assert!(error
