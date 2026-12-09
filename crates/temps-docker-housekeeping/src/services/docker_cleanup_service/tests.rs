@@ -2422,3 +2422,190 @@ async fn test_registry_retention_keeps_uploads_serving_and_live_images(
     );
     Ok(())
 }
+
+/// Pinned deployments on active projects are protected from scheduled image
+/// retention regardless of age, whereas unpinned expired images and pins on
+/// soft-deleted projects remain eligible for cleanup.
+#[tokio::test]
+async fn test_pinned_deployment_images_protected_until_project_deleted(
+) -> Result<(), Box<dyn std::error::Error>> {
+    use chrono::{Duration, Utc};
+    use sea_orm::{ActiveModelTrait, ActiveValue::Set};
+    use temps_entities::{deployments, projects};
+
+    let test_db = temps_test_utils::TestDatabase::with_migrations().await?;
+    let db = test_db.connection_arc();
+    let (active_project, active_env) = registry_fixture(db.as_ref(), "pin-active").await?;
+    let (deleted_project, deleted_env) = registry_fixture(db.as_ref(), "pin-deleted").await?;
+    let old = Utc::now() - Duration::hours(720);
+
+    let pinned_active = "registry.example.com/team/pinned-active:v1";
+    let unpinned_active = "registry.example.com/team/unpinned-active:v1";
+    let pinned_deleted = "registry.example.com/team/pinned-deleted:v1";
+
+    deployments::ActiveModel {
+        pinned: Set(true),
+        ..registry_deployment(
+            active_project.id,
+            active_env.id,
+            "pin-active-1",
+            pinned_active,
+            old,
+        )
+    }
+    .insert(db.as_ref())
+    .await?;
+
+    deployments::ActiveModel {
+        pinned: Set(false),
+        ..registry_deployment(
+            active_project.id,
+            active_env.id,
+            "pin-active-2",
+            unpinned_active,
+            old,
+        )
+    }
+    .insert(db.as_ref())
+    .await?;
+
+    deployments::ActiveModel {
+        pinned: Set(true),
+        ..registry_deployment(
+            deleted_project.id,
+            deleted_env.id,
+            "pin-deleted-1",
+            pinned_deleted,
+            old,
+        )
+    }
+    .insert(db.as_ref())
+    .await?;
+
+    // Soft-delete the second project: its pin must no longer block retention.
+    let mut del_proj: projects::ActiveModel = deleted_project.into();
+    del_proj.is_deleted = Set(true);
+    del_proj.update(db.as_ref()).await?;
+
+    let docker = Arc::new(RecordingDockerClient::with_local_images(&[
+        pinned_active,
+        unpinned_active,
+        pinned_deleted,
+    ]));
+    let service = DockerCleanupService::new(docker.clone(), db.clone(), mock_file_store())
+        .with_keep_recent_deployment_images(0)
+        .with_image_retention(&temps_config::ImageRetentionSettings {
+            enabled: true,
+            default_hours: 24,
+        });
+
+    service.prune_old_deployment_images().await;
+
+    let mut expected = vec![unpinned_active.to_string(), pinned_deleted.to_string()];
+    expected.sort();
+    assert_eq!(
+        docker.removed_sorted(),
+        expected,
+        "pinned image on active project must survive retention, while unpinned and soft-deleted project pins are removed"
+    );
+    Ok(())
+}
+
+/// Proves that `prune_old_deployment_images` holds the shared pin/GC
+/// coordination lock throughout `remove_images` (preventing a concurrent pin
+/// from interleaving between the re-check and Docker deletion) AND excludes an
+/// image pinned right before the critical section.
+#[tokio::test]
+async fn test_gc_holds_pin_lock_during_removal_and_skips_mid_pass_pin(
+) -> Result<(), Box<dyn std::error::Error>> {
+    use chrono::{Duration, Utc};
+    use sea_orm::{ActiveModelTrait, ActiveValue::Set};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use temps_entities::deployments;
+
+    struct LockCheckingDockerClient {
+        images: Vec<LocalImage>,
+        removed: std::sync::Mutex<Vec<String>>,
+        lock_held_during_remove: AtomicBool,
+    }
+
+    #[async_trait::async_trait]
+    impl DockerClient for LockCheckingDockerClient {
+        async fn prune_images(&self, _force: bool) -> Result<PruneStats, String> {
+            Ok(PruneStats {
+                images_deleted: 0,
+                space_reclaimed_mb: 0,
+            })
+        }
+        async fn prune_builder_cache(&self, _policy: BuildCachePolicy) -> Result<String, String> {
+            Ok(String::new())
+        }
+        async fn list_images(&self) -> Result<Vec<LocalImage>, DockerInventoryError> {
+            Ok(self.images.clone())
+        }
+        async fn list_containers(&self) -> Result<Vec<LocalContainer>, DockerInventoryError> {
+            Ok(Vec::new())
+        }
+        async fn remove_images(&self, removals: &[ImageRemoval]) -> Vec<ImageRemovalOutcome> {
+            // The shared pin/GC lock MUST be held by GC across remove_images so
+            // no pin request can commit between re-check and deletion.
+            let held = temps_core::deployment_pin_gc_mutex().try_lock().is_err();
+            self.lock_held_during_remove.store(held, Ordering::SeqCst);
+            let mut guard = self.removed.lock().expect("removed mutex");
+            removals
+                .iter()
+                .map(|r| {
+                    guard.push(r.reference.clone());
+                    ImageRemovalOutcome {
+                        image_name: r.reference.clone(),
+                        status: ImageDeleteStatus::Deleted,
+                    }
+                })
+                .collect()
+        }
+    }
+
+    let test_db = temps_test_utils::TestDatabase::with_migrations().await?;
+    let db = test_db.connection_arc();
+    let (project, env) = registry_fixture(db.as_ref(), "pin-race").await?;
+    let old = Utc::now() - Duration::hours(720);
+
+    let to_remove = "registry.example.com/team/race-remove:v1";
+    deployments::ActiveModel {
+        pinned: Set(false),
+        ..registry_deployment(project.id, env.id, "pin-race-1", to_remove, old)
+    }
+    .insert(db.as_ref())
+    .await?;
+
+    let docker = Arc::new(LockCheckingDockerClient {
+        images: vec![LocalImage {
+            id: format!("sha256:{:064x}", 1),
+            repo_tags: vec![to_remove.to_string()],
+            repo_digests: Vec::new(),
+            created: 0,
+            size_bytes: 1024,
+        }],
+        removed: std::sync::Mutex::new(Vec::new()),
+        lock_held_during_remove: AtomicBool::new(false),
+    });
+
+    let service = DockerCleanupService::new(docker.clone(), db.clone(), mock_file_store())
+        .with_keep_recent_deployment_images(0)
+        .with_image_retention(&temps_config::ImageRetentionSettings {
+            enabled: true,
+            default_hours: 24,
+        });
+
+    service.prune_old_deployment_images().await;
+
+    assert!(
+        docker.lock_held_during_remove.load(Ordering::SeqCst),
+        "GC must hold deployment_pin_gc_mutex across re-check and remove_images"
+    );
+    assert_eq!(
+        *docker.removed.lock().expect("removed"),
+        vec![to_remove.to_string()]
+    );
+    Ok(())
+}

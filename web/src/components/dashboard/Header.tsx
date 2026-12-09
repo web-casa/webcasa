@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { getProjectsOptions } from '@/api/client/@tanstack/react-query.gen'
+import { ActionCenterDrawer } from '@/components/dashboard/ActionCenterDrawer'
 import { BackupAlertsButton } from '@/components/dashboard/BackupAlertsButton'
 import { FeatureMaturityBadge } from '@/components/feature-maturity/FeatureMaturityBadge'
 import { ServiceIcon } from '@/components/project/ServiceIcon'
@@ -230,10 +231,11 @@ export function Header() {
           </Breadcrumb>
           <FeatureMaturityBadge featureKey={featureKey} className="ml-2" />
         </div>
-        <div className="ml-auto flex shrink-0 items-center space-x-0 sm:space-x-2">
+        <div className="ml-auto flex shrink-0 items-center space-x-1 sm:space-x-2">
           {headerActions?.map((action) => (
             <React.Fragment key={action.id}>{action.element}</React.Fragment>
           ))}
+          <ActionCenterDrawer />
           <BackupAlertsButton />
         </div>
       </div>

@@ -199,6 +199,7 @@ impl DeploymentService {
             // Re-checked by this deployment's own deploy job.
             runs_as_root: Set(false),
             image_user: Set(None),
+            pinned: Set(false),
             created_at: Set(now),
             updated_at: Set(now),
         };

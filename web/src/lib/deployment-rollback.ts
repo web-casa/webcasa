@@ -33,6 +33,23 @@ export function canRollbackTo(deployment: {
   )
 }
 
+/**
+ * Whether Pin / Unpin should be offered for a deployment.
+ *
+ * Operators can pin any terminal successful/stopped deployment (including the
+ * currently serving release so it stays protected before rolling out a new
+ * version), and can always unpin a deployment that is currently pinned.
+ */
+export function canTogglePin(deployment: {
+  status: string
+  pinned?: boolean
+}): boolean {
+  return (
+    Boolean(deployment.pinned) ||
+    ROLLBACK_TARGET_STATUSES.includes(deployment.status)
+  )
+}
+
 /** Statuses that always have an entry in the detail page's "More actions" menu. */
 const DETAIL_MENU_STATUSES: readonly string[] = [
   'completed',

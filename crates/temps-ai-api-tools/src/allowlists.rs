@@ -50,6 +50,7 @@ pub const AI_READ_ALLOWLIST: &[&str] = &[
     "get_projects",
     // ── Deployments: status / jobs / history ──
     "get_deployment",
+    "get_deployment_restore_plan",
     "get_last_deployment",
     "get_project_deployments",
     // Manual-deploy discovery: registered external images the

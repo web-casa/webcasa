@@ -14,12 +14,19 @@ import {
   getEnvironmentsOptions,
   getProjectDeploymentsOptions,
   getProjectDeploymentsQueryKey,
+  pinDeploymentMutation,
   promoteDeploymentMutation,
   rollbackToDeploymentMutation,
   triggerProjectPipelineMutation,
 } from '@/api/client/@tanstack/react-query.gen'
 import DeploymentCompactRow from '@/components/deployment/DeploymentCompactRow'
 import { RedeploymentModal } from '@/components/deployments/RedeploymentModal'
+import {
+  RollbackConfirmDialog,
+  type RollbackTargetSummary,
+} from '@/components/deployments/RollbackConfirmDialog'
+import { useCurrentUserRole } from '@/hooks/useCurrentUserRole'
+import { useI18n } from '@/i18n'
 import { Card } from '@/components/ui/card'
 import {
   Dialog,
@@ -92,7 +99,15 @@ export function ProjectDeployments({
   environmentId?: number
 }) {
   const queryClient = useQueryClient()
+  const { locale, t } = useI18n()
+  const currentUserRole = useCurrentUserRole()
+  const canWriteDeployments = currentUserRole !== 'reader'
   const [isRedeployModalOpen, setIsRedeployModalOpen] = useState(false)
+  const [rollbackTarget, setRollbackTarget] =
+    useState<RollbackTargetSummary | null>(null)
+  const [pinningDeploymentId, setPinningDeploymentId] = useState<number | null>(
+    null
+  )
   const [selectedDeployment, setSelectedDeployment] = useState<number | null>(
     null
   )
@@ -128,6 +143,7 @@ export function ProjectDeployments({
   const anyDialogOpen =
     isRedeployModalOpen ||
     promoteDeploymentId !== null ||
+    rollbackTarget !== null ||
     staticDialogOpen ||
     imageDialogOpen
   const {
@@ -314,6 +330,7 @@ export function ProjectDeployments({
       errorTitle: 'Failed to rollback deployment',
     },
     onSuccess: () => {
+      setRollbackTarget(null)
       refetch()
     },
     onError: (error: any) => {
@@ -330,6 +347,51 @@ export function ProjectDeployments({
         )
         toast.error(errorMessage)
       }
+    },
+  })
+
+  const pinDeploymentMut = useMutation({
+    ...pinDeploymentMutation(),
+    onMutate: (variables) => {
+      setPinningDeploymentId(variables.path.deployment_id)
+    },
+    onSuccess: (data) => {
+      toast.success(
+        data.pinned
+          ? t('deploymentPin.pinnedSuccess', {
+              id: data.deployment_id,
+              projectCount: data.project_pinned_count,
+              projectLimit: data.project_pin_limit,
+            })
+          : t('deploymentPin.unpinnedSuccess', {
+              id: data.deployment_id,
+              projectCount: data.project_pinned_count,
+              projectLimit: data.project_pin_limit,
+            }),
+        {
+          description: data.pinned
+            ? locale === 'en'
+              ? data.retention_note
+              : t('deploymentPin.retentionNote')
+            : undefined,
+        }
+      )
+      void queryClient.invalidateQueries({
+        queryKey: getProjectDeploymentsQueryKey({ path: { id: project.id } }),
+      })
+      void refetch()
+    },
+    onError: (error: any) => {
+      if (isExpiredTokenError(error)) {
+        toast.error(getExpiredTokenMessage(error))
+      } else if (error?.detail) {
+        toast.error(error.detail)
+      } else {
+        toast.error(getErrorMessage(error, t('deploymentPin.errorFallback')))
+      }
+    },
+    onSettled: () => {
+      setPinningDeploymentId(null)
     },
   })
 
@@ -1027,7 +1089,27 @@ export function ProjectDeployments({
                   setIsRedeployModalOpen(true)
                 }}
                 onCancel={() => handleCancelDeployment(deployment.id)}
-                onRollback={() => handleRollbackDeployment(deployment.id)}
+                onRollback={() =>
+                  setRollbackTarget({
+                    id: deployment.id,
+                    environmentName: deployment.environment?.name,
+                    pinned: deployment.pinned,
+                  })
+                }
+                canWriteDeployments={canWriteDeployments}
+                pinPending={
+                  pinDeploymentMut.isPending &&
+                  pinningDeploymentId === deployment.id
+                }
+                onTogglePin={() =>
+                  pinDeploymentMut.mutate({
+                    path: {
+                      project_id: project.id,
+                      deployment_id: deployment.id,
+                    },
+                    body: { pinned: !deployment.pinned },
+                  })
+                }
                 onPromote={() => {
                   setPinnedDeployment(deployment)
                   setPromoteDeploymentId(deployment.id)
@@ -1179,6 +1261,17 @@ export function ProjectDeployments({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <RollbackConfirmDialog
+        open={rollbackTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setRollbackTarget(null)
+        }}
+        projectId={project.id}
+        deployment={rollbackTarget}
+        isRollingBack={rollbackDeployment.isPending}
+        onConfirm={(deploymentId) => handleRollbackDeployment(deploymentId)}
+      />
 
       {/* Manual deploy dialogs */}
       {staticDeployDialog}

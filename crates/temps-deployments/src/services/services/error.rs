@@ -166,6 +166,15 @@ pub enum DeploymentError {
         source: sea_orm::DbErr,
     },
 
+    #[error(
+        "Cannot pin deployment: {scope} pin quota reached ({current}/{limit}). Unpin an older deployment first."
+    )]
+    PinQuotaExceeded {
+        scope: &'static str,
+        limit: u64,
+        current: u64,
+    },
+
     #[error("Other error: {0}")]
     Other(String),
 }

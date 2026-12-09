@@ -35,6 +35,8 @@ pub struct Deployment {
     pub runs_as_root: bool,
     /// The `USER` the deployment's image declares, as written.
     pub image_user: Option<String>,
+    /// Whether this deployment is pinned to protect its image from scheduled GC.
+    pub pinned: bool,
 }
 
 #[derive(Debug, Serialize)]

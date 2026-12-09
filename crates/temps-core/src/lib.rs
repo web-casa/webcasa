@@ -141,6 +141,7 @@ mod cookie_crypto;
 pub mod ecies;
 mod encryption;
 pub mod preview_grant;
+pub mod pin_gc_lock;
 pub mod probe_auth;
 pub mod repo_config;
 mod request_metadata;
@@ -191,6 +192,7 @@ pub use managed_backup_scoped_credentials::{
 };
 pub use on_demand::*;
 pub use payload_blobs::{PayloadBlobError, PayloadBlobStore};
+pub use pin_gc_lock::{deployment_pin_gc_mutex, DEPLOYMENT_PIN_GC_LOCK_KEY};
 pub use plugin_secret::{plugin_service_secret, PLUGIN_SECRET_ENV};
 pub use project_access::{
     ApplicationDataNetworkReconciler, MembershipPermissionResolver, ProjectAccessChecker,

@@ -75,12 +75,36 @@ pub async fn run_post_migration_indexes(db: &DatabaseConnection) -> SchemaResult
 }
 
 pub async fn run_post_migration_indexes_streaming<F>(
-    _db: &DatabaseConnection,
-    _on_progress: F,
+    db: &DatabaseConnection,
+    mut on_progress: F,
 ) -> SchemaResult<()>
 where
     F: FnMut(MaintenanceProgress<'_>),
 {
+    use sea_orm::{ConnectionTrait, DatabaseBackend, Statement};
+    use std::time::Instant;
+
+    if matches!(db.get_database_backend(), DatabaseBackend::Postgres) {
+        const INDEX_NAME: &str = "idx_deployments_pinned_project";
+        on_progress(MaintenanceProgress::IndexStarted { name: INDEX_NAME });
+        let started = Instant::now();
+        db.execute_raw(Statement::from_string(
+            DatabaseBackend::Postgres,
+            "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_deployments_pinned_project \
+             ON deployments (project_id) WHERE pinned = TRUE"
+                .to_string(),
+        ))
+        .await
+        .map_err(|err| {
+            crate::error::SchemaError::Service(temps_core::ServiceError::Database(format!(
+                "Failed to create post-migration index '{INDEX_NAME}': {err}"
+            )))
+        })?;
+        on_progress(MaintenanceProgress::IndexFinished {
+            name: INDEX_NAME,
+            elapsed: started.elapsed(),
+        });
+    }
     Ok(())
 }
 

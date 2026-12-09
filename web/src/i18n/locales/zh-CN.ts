@@ -734,4 +734,92 @@ export const zhCN: TranslationDictionary = {
   'aiOnboarding.prompts.title': '可尝试的提示词',
   'aiOnboarding.prompts.moreSkills': '更多 Skills',
   'aiOnboarding.doneSrOnly': '（已完成）',
+
+  // Batch 2 UX: Action Center (2A)
+  'actionCenter.title': '待办与异常中心',
+  'actionCenter.description':
+    '汇总当前账号权限范围内可见的待审批操作、活跃告警、近期失败部署与证书异常。',
+  'actionCenter.openAria': '打开待办与异常中心',
+  'actionCenter.openCountAria': '打开待办与异常中心（{{count}} 项）',
+  'actionCenter.openErrorAria': '打开待办与异常中心（加载失败）',
+  'actionCenter.refresh': '刷新',
+  'actionCenter.loading': '正在加载待办与异常项…',
+  'actionCenter.loadErrorTitle': '无法加载待办与异常项',
+  'actionCenter.loadErrorFallback': '服务端未能返回待办列表，请重试。',
+  'actionCenter.retry': '重试',
+  'actionCenter.emptyTitle': '一切正常',
+  'actionCenter.emptyDescription':
+    '当前没有待审批项、活跃告警、24 小时内失败部署或证书异常。',
+  'actionCenter.partialEmptyTitle': '已达到扫描上限',
+  'actionCenter.partialEmptyDescription':
+    '当前有界扫描窗口内未发现对你可见的待办项，更早的记录中可能仍存在待处理事项。',
+  'actionCenter.cappedNotice':
+    '每类最多展示前 20 条，实际可能存在更多待处理项。',
+  'actionCenter.filter.all': '全部（{{count}}）',
+  'actionCenter.filter.critical': '严重（{{count}}）',
+  'actionCenter.filter.warning': '警告（{{count}}）',
+  'actionCenter.severity.critical': '严重',
+  'actionCenter.severity.warning': '警告',
+  'actionCenter.severity.info': '提示',
+  'actionCenter.kind.ssh_approval': 'SSH 审批',
+  'actionCenter.kind.system_alarm': '系统告警',
+  'actionCenter.kind.project_alarm': '项目告警',
+  'actionCenter.kind.failed_deployment': '部署失败',
+  'actionCenter.kind.certificate_issue': '证书异常',
+
+  // Batch 2 UX: Rollback Restore Plan (2B)
+  'restorePlan.title': '确认回滚部署',
+  'restorePlan.description':
+    '发起回滚前，请确认部署 #{{id}} 的实际恢复策略与产物可用性。',
+  'restorePlan.loading': '正在检查回滚恢复方案…',
+  'restorePlan.loadErrorTitle': '无法检查回滚恢复方案',
+  'restorePlan.loadErrorFallback':
+    '暂时无法校验该部署的回滚可用性，请重试后再确认。',
+  'restorePlan.retry': '重试',
+  'restorePlan.field.strategy': '恢复策略',
+  'restorePlan.field.availability': '产物可用性',
+  'restorePlan.field.target': '部署目标',
+  'restorePlan.field.image': '镜像',
+  'restorePlan.field.commit': '提交记录',
+  'restorePlan.strategy.reuse_image': '复用已有镜像',
+  'restorePlan.strategy.reuse_static': '复用静态产物',
+  'restorePlan.strategy.git_rebuild': '从 Git 重新构建',
+  'restorePlan.strategy.unavailable': '无法回滚',
+  'restorePlan.availability.verified': '本地已验证可用',
+  'restorePlan.availability.metadata_only': '仅元数据记录（远程目标）',
+  'restorePlan.availability.unknown': '无法实时校验',
+  'restorePlan.availability.unavailable': '不可用',
+  'restorePlan.target.local': '本机',
+  'restorePlan.target.worker': 'Worker 节点',
+  'restorePlan.target.ssh': 'SSH 服务器',
+  'restorePlan.notice.verified':
+    '已在本地验证产物存在，回滚将直接复用而无需重新构建。',
+  'restorePlan.notice.rebuild':
+    '本地已无该历史镜像，回滚将从记录的 Git 提交重新构建，耗时可能较长。',
+  'restorePlan.notice.rebuildBranch':
+    '该部署未记录固定提交 SHA，回滚将按当前分支最新提交重新构建，结果可能与原版本不同。',
+  'restorePlan.notice.remoteHonesty':
+    '控制面仅保留该产物的元数据记录，无法在回滚前实时校验远程目标上的镜像状态。',
+  'restorePlan.notice.unavailableFallback':
+    '该部署既无可用历史产物，也无可供重建的 Git 提交记录，无法执行回滚。',
+  'restorePlan.cancel': '取消',
+  'restorePlan.confirm': '确认回滚',
+  'restorePlan.confirming': '正在发起回滚…',
+
+  // Batch 2 UX: Stable Version Pinning (2C)
+  'deploymentPin.badge': '已固定',
+  'deploymentPin.badgeTitle': '已固定，受保护免受控制面定期镜像清理',
+  'deploymentPin.pinAction': '固定此版本',
+  'deploymentPin.unpinAction': '取消固定',
+  'deploymentPin.pinning': '正在固定…',
+  'deploymentPin.unpinning': '正在取消固定…',
+  'deploymentPin.pinnedSuccess':
+    '已固定部署 #{{id}}（当前项目 {{projectCount}}/{{projectLimit}}）。',
+  'deploymentPin.unpinnedSuccess':
+    '已取消固定部署 #{{id}}（当前项目 {{projectCount}}/{{projectLimit}}）。',
+  'deploymentPin.quotaHint':
+    '受控制面定期 GC 保护（每项目最多 {{projectLimit}} 个，全实例最多 {{instanceLimit}} 个）。',
+  'deploymentPin.retentionNote':
+    '固定版本仅保护控制面定期镜像清理不删除该镜像；独立 Worker 节点与远程 SSH 主机仍依赖其本地磁盘策略与镜像仓库可用性。',
+  'deploymentPin.errorFallback': '更新部署固定状态失败',
 }

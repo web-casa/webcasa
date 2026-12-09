@@ -12,6 +12,7 @@ import {
   getDeploymentJobsOptions,
   getDeploymentJobsQueryKey,
   pauseDeploymentMutation,
+  pinDeploymentMutation,
   resumeDeploymentMutation,
   rollbackToDeploymentMutation,
   sendFailureReportMutation,
@@ -22,6 +23,7 @@ import { DeploymentContainerLogs } from '@/components/deployments/DeploymentCont
 import { DeploymentStages } from '@/components/deployments/DeploymentStages'
 import { RedeploymentModal } from '@/components/deployments/RedeploymentModal'
 import { RetainedFailedContainers } from '@/components/deployments/RetainedFailedContainers'
+import { RollbackConfirmDialog } from '@/components/deployments/RollbackConfirmDialog'
 import { RollbackToLastSuccessful } from '@/components/deployments/RollbackToLastSuccessful'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -63,8 +65,12 @@ import { EntrypointCapabilityFix } from '@/components/deployments/EntrypointCapa
 import { deploymentFailureSummary } from '@/lib/deployment-failure-summary'
 import {
   canRollbackTo,
+  canTogglePin,
   deploymentMenuHasActions,
 } from '@/lib/deployment-rollback'
+import { useCurrentUserRole } from '@/hooks/useCurrentUserRole'
+import { useI18n } from '@/i18n'
+import { getErrorMessage } from '@/utils/errorHandling'
 import {
   canRedeploySameSource,
   deploymentRedeployPlan,
@@ -100,6 +106,8 @@ import {
   Globe,
   MoreVertical,
   Pause,
+  Pin,
+  PinOff,
   Play,
   RotateCcw,
   RotateCw,
@@ -343,10 +351,13 @@ interface OverviewActions {
   onPause: () => void
   onResume: () => void
   onRollback: () => void
+  onTogglePin: () => void
+  canWriteDeployments: boolean
   cancelPending: boolean
   pausePending: boolean
   resumePending: boolean
   rollbackPending: boolean
+  pinPending: boolean
 }
 
 interface OverviewProps {
@@ -372,6 +383,7 @@ function StatusBadges({
   deployment: DeploymentResponse
   isLive: boolean
 }) {
+  const { t } = useI18n()
   const md = deployment.metadata
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -385,6 +397,16 @@ function StatusBadges({
         <Badge variant="success" className="gap-1 py-1 pl-1.5 pr-2.5">
           <CheckCircle2 className="h-3.5 w-3.5" />
           Current
+        </Badge>
+      )}
+      {deployment.pinned && (
+        <Badge
+          variant="outline"
+          title={t('deploymentPin.badgeTitle')}
+          className="gap-1 border-amber-500/40 bg-amber-500/10 py-1 pl-1.5 pr-2.5 text-amber-800 dark:text-amber-300"
+        >
+          <Pin className="h-3.5 w-3.5" />
+          {t('deploymentPin.badge')}
         </Badge>
       )}
       {deployment.environment && (
@@ -442,9 +464,38 @@ function SecondaryActions({
   deployment: DeploymentResponse
   actions: OverviewActions
 }) {
+  const { t } = useI18n()
   const showMenu = deploymentMenuHasActions(deployment)
+  const showPinButton =
+    actions.canWriteDeployments && canTogglePin(deployment)
   return (
     <>
+      {showPinButton && (
+        <Button
+          variant={deployment.pinned ? 'secondary' : 'outline'}
+          onClick={actions.onTogglePin}
+          disabled={actions.pinPending}
+          title={t('deploymentPin.quotaHint', {
+            projectLimit: 5,
+            instanceLimit: 50,
+          })}
+        >
+          {deployment.pinned ? (
+            <PinOff className="h-4 w-4" />
+          ) : (
+            <Pin className="h-4 w-4" />
+          )}
+          <span className="max-sm:sr-only">
+            {actions.pinPending
+              ? deployment.pinned
+                ? t('deploymentPin.unpinning')
+                : t('deploymentPin.pinning')
+              : deployment.pinned
+                ? t('deploymentPin.unpinAction')
+                : t('deploymentPin.pinAction')}
+          </span>
+        </Button>
+      )}
       <Button variant="outline" onClick={actions.onRedeploy} title="Redeploy">
         <RotateCw className="h-4 w-4" />
         <span className="max-sm:sr-only">Redeploy</span>
@@ -1154,6 +1205,10 @@ export function DeploymentDetails({ project }: DeploymentDetailsProps) {
   const { deploymentId } = useParams()
   const { setBreadcrumbs } = useBreadcrumbs()
   const [isRedeployModalOpen, setIsRedeployModalOpen] = useState(false)
+  const [isRollbackDialogOpen, setIsRollbackDialogOpen] = useState(false)
+  const { locale, t } = useI18n()
+  const currentUserRole = useCurrentUserRole()
+  const canWriteDeployments = currentUserRole !== 'reader'
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const {
@@ -1269,8 +1324,51 @@ export function DeploymentDetails({ project }: DeploymentDetailsProps) {
       errorTitle: 'Failed to rollback deployment',
     },
     onSuccess: () => {
+      setIsRollbackDialogOpen(false)
       announceOperation(queryClient, 'Deployment rollback initiated')
       navigate(`/projects/${project.slug}/deployments?autoRefresh=true`)
+    },
+  })
+
+  const pinDeploymentMut = useMutation({
+    ...pinDeploymentMutation(),
+    onSuccess: (data) => {
+      toast.success(
+        data.pinned
+          ? t('deploymentPin.pinnedSuccess', {
+              id: data.deployment_id,
+              projectCount: data.project_pinned_count,
+              projectLimit: data.project_pin_limit,
+            })
+          : t('deploymentPin.unpinnedSuccess', {
+              id: data.deployment_id,
+              projectCount: data.project_pinned_count,
+              projectLimit: data.project_pin_limit,
+            }),
+        {
+          description: data.pinned
+            ? locale === 'en'
+              ? data.retention_note
+              : t('deploymentPin.retentionNote')
+            : undefined,
+        }
+      )
+      void queryClient.invalidateQueries({
+        queryKey: getDeploymentQueryKey({
+          path: {
+            project_id: project.id,
+            deployment_id: Number(deploymentId) || 0,
+          },
+        }),
+      })
+      void refetch()
+    },
+    onError: (error: any) => {
+      if (error?.detail) {
+        toast.error(error.detail)
+      } else {
+        toast.error(getErrorMessage(error, t('deploymentPin.errorFallback')))
+      }
     },
   })
 
@@ -1383,6 +1481,17 @@ export function DeploymentDetails({ project }: DeploymentDetailsProps) {
         project_id: project.id,
         deployment_id: Number(deploymentId),
       },
+    })
+  }
+
+  const handleTogglePin = () => {
+    if (!deployment) return
+    pinDeploymentMut.mutate({
+      path: {
+        project_id: project.id,
+        deployment_id: deployment.id,
+      },
+      body: { pinned: !deployment.pinned },
     })
   }
 
@@ -1583,11 +1692,14 @@ export function DeploymentDetails({ project }: DeploymentDetailsProps) {
       onCancel: handleCancelDeployment,
       onPause: handlePauseDeployment,
       onResume: handleResumeDeployment,
-      onRollback: handleRollbackDeployment,
+      onRollback: () => setIsRollbackDialogOpen(true),
+      onTogglePin: handleTogglePin,
+      canWriteDeployments,
       cancelPending: cancelDeployment.isPending,
       pausePending: pauseDeployment.isPending,
       resumePending: resumeDeployment.isPending,
       rollbackPending: rollbackDeployment.isPending,
+      pinPending: pinDeploymentMut.isPending,
     },
   }
 
@@ -1782,6 +1894,19 @@ export function DeploymentDetails({ project }: DeploymentDetailsProps) {
         <DeploymentContainerLogs
           projectId={deployment.project_id}
           deploymentId={deployment.id}
+        />
+
+        <RollbackConfirmDialog
+          open={isRollbackDialogOpen}
+          onOpenChange={setIsRollbackDialogOpen}
+          projectId={project.id}
+          deployment={{
+            id: deployment.id,
+            environmentName: deployment.environment?.name,
+            pinned: deployment.pinned,
+          }}
+          isRollingBack={rollbackDeployment.isPending}
+          onConfirm={() => handleRollbackDeployment()}
         />
 
         <RedeploymentModal

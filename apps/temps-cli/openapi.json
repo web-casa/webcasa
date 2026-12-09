@@ -85,6 +85,126 @@
         ],
         "type": "object"
       },
+      "ActionItem": {
+        "description": "One actionable item returned by `GET /system/action-items`.",
+        "properties": {
+          "action_href": {
+            "description": "Server-generated allowlisted in-app console path (never arbitrary external URLs).",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ActionItemKind"
+          },
+          "project_id": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "project_slug": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "severity": {
+            "$ref": "#/components/schemas/ActionItemSeverity"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "severity",
+          "title",
+          "description",
+          "action_href",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "ActionItemKind": {
+        "description": "Source kind of an action item.",
+        "enum": [
+          "ssh_approval",
+          "system_alarm",
+          "project_alarm",
+          "failed_deployment",
+          "certificate_issue"
+        ],
+        "type": "string"
+      },
+      "ActionItemSeverity": {
+        "description": "Action urgency classification.",
+        "enum": [
+          "critical",
+          "warning",
+          "info"
+        ],
+        "type": "string"
+      },
+      "ActionItemsResponse": {
+        "description": "Aggregated response for `GET /system/action-items`.",
+        "properties": {
+          "checked_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "counts_capped": {
+            "description": "True when at least one underlying source hit its per-source cap (20) or the total exceeded the requested page limit.",
+            "type": "boolean"
+          },
+          "critical_count": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "info_count": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ActionItem"
+            },
+            "type": "array"
+          },
+          "total_visible": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "warning_count": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total_visible",
+          "critical_count",
+          "warning_count",
+          "info_count",
+          "counts_capped",
+          "checked_at"
+        ],
+        "type": "object"
+      },
       "ActiveHealthCheck": {
         "properties": {
           "enabled": {
@@ -12513,6 +12633,10 @@
               }
             ]
           },
+          "pinned": {
+            "description": "Whether this deployment is pinned to protect its image from scheduled control-plane GC.",
+            "type": "boolean"
+          },
           "project_id": {
             "format": "int32",
             "type": "integer"
@@ -12567,6 +12691,71 @@
           "url",
           "created_at",
           "is_current"
+        ],
+        "type": "object"
+      },
+      "DeploymentRestorePlanResponse": {
+        "description": "Response body for `GET /projects/{project_id}/deployments/{deployment_id}/restore-plan`.",
+        "properties": {
+          "availability": {
+            "$ref": "#/components/schemas/RestoreAvailability"
+          },
+          "can_rollback": {
+            "type": "boolean"
+          },
+          "checked_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "commit_sha": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "deployment_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "image_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "project_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requires_rebuild": {
+            "type": "boolean"
+          },
+          "strategy": {
+            "$ref": "#/components/schemas/RestoreStrategy"
+          },
+          "target_kind": {
+            "$ref": "#/components/schemas/RestoreTargetKind"
+          }
+        },
+        "required": [
+          "deployment_id",
+          "project_id",
+          "can_rollback",
+          "strategy",
+          "availability",
+          "target_kind",
+          "requires_rebuild",
+          "pinned",
+          "checked_at"
         ],
         "type": "object"
       },
@@ -27203,6 +27392,69 @@
         ],
         "type": "object"
       },
+      "PinDeploymentRequest": {
+        "description": "Request body for `POST /projects/{project_id}/deployments/{deployment_id}/pin`.",
+        "properties": {
+          "pinned": {
+            "description": "True to pin this deployment against scheduled control-plane GC; false to unpin.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "pinned"
+        ],
+        "type": "object"
+      },
+      "PinDeploymentResponse": {
+        "description": "Response body for `POST /projects/{project_id}/deployments/{deployment_id}/pin`.",
+        "properties": {
+          "deployment_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "instance_pin_limit": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "instance_pinned_count": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "project_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "project_pin_limit": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "project_pinned_count": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "retention_note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "deployment_id",
+          "project_id",
+          "pinned",
+          "project_pinned_count",
+          "project_pin_limit",
+          "instance_pinned_count",
+          "instance_pin_limit",
+          "retention_note"
+        ],
+        "type": "object"
+      },
       "PinningRecommendationResponse": {
         "properties": {
           "changes_placement": {
@@ -33172,6 +33424,16 @@
           }
         ]
       },
+      "RestoreAvailability": {
+        "description": "How certain the control plane is that the rollback artifact is ready.",
+        "enum": [
+          "verified",
+          "metadata_only",
+          "unknown",
+          "unavailable"
+        ],
+        "type": "string"
+      },
       "RestoreCapabilities": {
         "description": "Capabilities a service exposes for the generic restore framework.\n\nEach engine overrides `ExternalService::restore_capabilities` to declare\nwhat it supports. The handler layer uses this to validate requests and\nthe UI uses it to conditionally show options (e.g., PITR picker).",
         "properties": {
@@ -33511,6 +33773,25 @@
           "source_backup"
         ],
         "type": "object"
+      },
+      "RestoreStrategy": {
+        "description": "How a rollback to a target deployment would execute.",
+        "enum": [
+          "reuse_image",
+          "reuse_static",
+          "git_rebuild",
+          "unavailable"
+        ],
+        "type": "string"
+      },
+      "RestoreTargetKind": {
+        "description": "Which kind of runtime target the deployment's environment currently resolves to.",
+        "enum": [
+          "local",
+          "worker",
+          "ssh"
+        ],
+        "type": "string"
       },
       "RestoredDatabase": {
         "description": "One database the restore brought back.",
@@ -76025,6 +76306,82 @@
         ]
       }
     },
+    "/projects/{project_id}/deployments/{deployment_id}/pin": {
+      "post": {
+        "description": "Pin or unpin a stable deployment to protect its image from scheduled control-plane GC.",
+        "operationId": "pin_deployment",
+        "parameters": [
+          {
+            "description": "Project ID",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Deployment ID to pin or unpin",
+            "in": "path",
+            "name": "deployment_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PinDeploymentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PinDeploymentResponse"
+                }
+              }
+            },
+            "description": "Updated deployment pin state and quota usage"
+          },
+          "400": {
+            "description": "Deployment has no reusable artifact to pin"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Insufficient permissions"
+          },
+          "404": {
+            "description": "Deployment not found"
+          },
+          "409": {
+            "description": "Deployment state is not pinnable or pin quota exceeded"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ],
+        "tags": [
+          "Deployments"
+        ]
+      }
+    },
     "/projects/{project_id}/deployments/{deployment_id}/promote": {
       "post": {
         "description": "Creates a new deployment in the target environment using the source deployment's\nDocker image. Useful for promoting a validated preview/staging deployment to production.",
@@ -76083,6 +76440,66 @@
           }
         },
         "summary": "Promote a deployment to another environment",
+        "tags": [
+          "Deployments"
+        ]
+      }
+    },
+    "/projects/{project_id}/deployments/{deployment_id}/restore-plan": {
+      "get": {
+        "description": "Preview how rolling back to a deployment would execute without mutating state.",
+        "operationId": "get_deployment_restore_plan",
+        "parameters": [
+          {
+            "description": "Project ID",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Deployment ID to inspect for rollback",
+            "in": "path",
+            "name": "deployment_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeploymentRestorePlanResponse"
+                }
+              }
+            },
+            "description": "Point-in-time rollback execution plan"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Insufficient permissions"
+          },
+          "404": {
+            "description": "Deployment not found"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ],
         "tags": [
           "Deployments"
         ]
@@ -90861,6 +91278,55 @@
         ],
         "tags": [
           "SSH Servers"
+        ]
+      }
+    },
+    "/system/action-items": {
+      "get": {
+        "operationId": "list_action_items",
+        "parameters": [
+          {
+            "description": "Maximum items to return (default 20, max 100).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionItemsResponse"
+                }
+              }
+            },
+            "description": "Authorized action items needing operator attention"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ],
+        "tags": [
+          "System"
         ]
       }
     },

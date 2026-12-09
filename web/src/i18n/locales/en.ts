@@ -780,6 +780,96 @@ export const en = {
   'aiOnboarding.prompts.title': 'Prompts to try',
   'aiOnboarding.prompts.moreSkills': 'More skills',
   'aiOnboarding.doneSrOnly': ', done',
+
+  // Batch 2 UX: Action Center (2A)
+  'actionCenter.title': 'Action center',
+  'actionCenter.description':
+    'Pending approvals, active alerts, recent failed deployments, and certificate issues visible to your account.',
+  'actionCenter.openAria': 'Open action center',
+  'actionCenter.openCountAria': 'Open action center ({{count}} items)',
+  'actionCenter.openErrorAria': 'Open action center (failed to load)',
+  'actionCenter.refresh': 'Refresh',
+  'actionCenter.loading': 'Loading action items...',
+  'actionCenter.loadErrorTitle': 'Could not load action items',
+  'actionCenter.loadErrorFallback':
+    'The server did not return action items. Retry to check again.',
+  'actionCenter.retry': 'Retry',
+  'actionCenter.emptyTitle': 'All clear',
+  'actionCenter.emptyDescription':
+    'No pending approvals, active alerts, recent failed deployments, or certificate issues right now.',
+  'actionCenter.partialEmptyTitle': 'Scan limit reached',
+  'actionCenter.partialEmptyDescription':
+    'No visible items matched within the bounded scan window; additional items may exist in older records.',
+  'actionCenter.cappedNotice':
+    'Showing up to 20 items per category; additional items may exist.',
+  'actionCenter.filter.all': 'All ({{count}})',
+  'actionCenter.filter.critical': 'Critical ({{count}})',
+  'actionCenter.filter.warning': 'Warning ({{count}})',
+  'actionCenter.severity.critical': 'Critical',
+  'actionCenter.severity.warning': 'Warning',
+  'actionCenter.severity.info': 'Info',
+  'actionCenter.kind.ssh_approval': 'SSH approval',
+  'actionCenter.kind.system_alarm': 'System alarm',
+  'actionCenter.kind.project_alarm': 'Project alarm',
+  'actionCenter.kind.failed_deployment': 'Failed deployment',
+  'actionCenter.kind.certificate_issue': 'Certificate',
+
+  // Batch 2 UX: Rollback Restore Plan (2B)
+  'restorePlan.title': 'Confirm rollback',
+  'restorePlan.description':
+    'Review how deployment #{{id}} will be restored before starting the rollback.',
+  'restorePlan.loading': 'Checking restore plan...',
+  'restorePlan.loadErrorTitle': 'Could not check restore plan',
+  'restorePlan.loadErrorFallback':
+    'Unable to inspect rollback availability right now. Retry before confirming.',
+  'restorePlan.retry': 'Retry',
+  'restorePlan.field.strategy': 'Restore strategy',
+  'restorePlan.field.availability': 'Artifact availability',
+  'restorePlan.field.target': 'Deploy target',
+  'restorePlan.field.image': 'Image',
+  'restorePlan.field.commit': 'Commit',
+  'restorePlan.strategy.reuse_image': 'Reuse built image',
+  'restorePlan.strategy.reuse_static': 'Reuse static bundle',
+  'restorePlan.strategy.git_rebuild': 'Rebuild from Git',
+  'restorePlan.strategy.unavailable': 'Cannot restore',
+  'restorePlan.availability.verified': 'Verified locally',
+  'restorePlan.availability.metadata_only': 'Metadata only (remote target)',
+  'restorePlan.availability.unknown': 'Cannot verify live',
+  'restorePlan.availability.unavailable': 'Unavailable',
+  'restorePlan.target.local': 'Local host',
+  'restorePlan.target.worker': 'Worker node',
+  'restorePlan.target.ssh': 'SSH server',
+  'restorePlan.notice.verified':
+    'Artifact is verified locally and ready to reuse without rebuilding.',
+  'restorePlan.notice.rebuild':
+    'The previous image is no longer present locally; rolling back will rebuild from Git and may take longer.',
+  'restorePlan.notice.rebuildBranch':
+    'No pinned commit SHA is recorded; rolling back will rebuild from the current branch HEAD, which may differ from the original deployment.',
+  'restorePlan.notice.remoteHonesty':
+    'The control plane tracks this artifact in metadata only and cannot verify the remote target in real time before rollback.',
+  'restorePlan.notice.unavailableFallback':
+    'This deployment cannot be rolled back because neither its artifact nor a rebuildable Git commit is available.',
+  'restorePlan.cancel': 'Cancel',
+  'restorePlan.confirm': 'Confirm rollback',
+  'restorePlan.confirming': 'Starting rollback...',
+
+  // Batch 2 UX: Stable Version Pinning (2C)
+  'deploymentPin.badge': 'Pinned',
+  'deploymentPin.badgeTitle':
+    'Pinned against scheduled control-plane image cleanup',
+  'deploymentPin.pinAction': 'Pin release',
+  'deploymentPin.unpinAction': 'Unpin release',
+  'deploymentPin.pinning': 'Pinning...',
+  'deploymentPin.unpinning': 'Unpinning...',
+  'deploymentPin.pinnedSuccess':
+    'Deployment #{{id}} pinned ({{projectCount}}/{{projectLimit}} in project).',
+  'deploymentPin.unpinnedSuccess':
+    'Deployment #{{id}} unpinned ({{projectCount}}/{{projectLimit}} in project).',
+  'deploymentPin.quotaHint':
+    'Protected from scheduled control-plane GC (up to {{projectLimit}} per project, {{instanceLimit}} instance-wide).',
+  'deploymentPin.retentionNote':
+    'Pinning protects this deployment image from scheduled control-plane cleanup. Independent worker nodes and remote SSH hosts still rely on their own disk retention and registry availability.',
+  'deploymentPin.errorFallback': 'Failed to update deployment pin status',
 } as const
 
 export type TranslationKey = keyof typeof en

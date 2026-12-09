@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use super::audit::{
     ContainerActionAudit, ContainerEnvironmentVariableRevealedAudit, DeploymentCancelledAudit,
-    DeploymentPausedAudit, DeploymentPromotedAudit, DeploymentResumedAudit,
+    DeploymentPausedAudit, DeploymentPinnedAudit, DeploymentPromotedAudit, DeploymentResumedAudit,
     DeploymentRollbackAudit, DeploymentTeardownAudit, EnvironmentTeardownAudit,
 };
 use super::types::AppState;
@@ -40,10 +40,11 @@ use crate::handlers::types::{
     ContainerInfoResponse, ContainerListResponse, ContainerLogsQuery, ContainerMetricHistoryPoint,
     ContainerMetricsHistoryQuery, ContainerMetricsResponse, DeploymentContainerLogContentResponse,
     DeploymentContainerLogResponse, DeploymentContainerLogsListResponse, DeploymentJobResponse,
-    DeploymentJobsResponse, DeploymentListResponse, DeploymentResponse, DeploymentStateResponse,
-    EnvVarResponse, FailureReportPreviewResponse, LastDeploymentResponse,
-    LatestDeploymentMediaResponse, LatestDeploymentMediaResponseItem,
-    ManagedEnvironmentVariablesQuery, PromoteDeploymentRequest, ResourceLimitsResponse,
+    DeploymentJobsResponse, DeploymentListResponse, DeploymentResponse,
+    DeploymentRestorePlanResponse, DeploymentStateResponse, EnvVarResponse,
+    FailureReportPreviewResponse, LastDeploymentResponse, LatestDeploymentMediaResponse,
+    LatestDeploymentMediaResponseItem, ManagedEnvironmentVariablesQuery, PinDeploymentRequest,
+    PinDeploymentResponse, PromoteDeploymentRequest, ResourceLimitsResponse,
     SendFailureReportRequest,
 };
 use crate::services::{
@@ -206,6 +207,8 @@ async fn deployment_response_with_service_urls(
         send_failure_report,
         list_deployment_container_logs,
         get_deployment_container_log_content,
+        get_deployment_restore_plan,
+        pin_deployment,
         rollback_to_deployment,
         promote_deployment,
         pause_deployment,
@@ -234,6 +237,12 @@ async fn deployment_response_with_service_urls(
         AssetCachePurgeResponse,
         DeploymentListResponse,
         DeploymentResponse,
+        DeploymentRestorePlanResponse,
+        crate::services::RestoreStrategy,
+        crate::services::RestoreAvailability,
+        crate::services::RestoreTargetKind,
+        PinDeploymentRequest,
+        PinDeploymentResponse,
         crate::services::DeploymentFailureInfo,
         crate::services::DeploymentFailureStage,
         crate::services::DeploymentFailureCode,
@@ -328,6 +337,14 @@ pub fn configure_routes() -> Router<Arc<super::types::AppState>> {
             get(get_deployment_container_log_content),
         )
         // Deployment operations
+        .route(
+            "/projects/{project_id}/deployments/{deployment_id}/restore-plan",
+            get(get_deployment_restore_plan),
+        )
+        .route(
+            "/projects/{project_id}/deployments/{deployment_id}/pin",
+            post(pin_deployment),
+        )
         .route(
             "/projects/{project_id}/deployments/{deployment_id}/rollback",
             post(rollback_to_deployment),
@@ -505,6 +522,9 @@ impl From<crate::services::services::DeploymentError> for Problem {
                     .with_title("Deployment State Conflict")
                     .with_detail(err.to_string())
             }
+            DeploymentError::PinQuotaExceeded { .. } => problemdetails::new(StatusCode::CONFLICT)
+                .with_title("Deployment Pin Quota Exceeded")
+                .with_detail(err.to_string()),
             DeploymentError::MicroVmReplicaCannotBePaused { .. } => {
                 problemdetails::new(StatusCode::CONFLICT)
                     .with_title("Deployment Cannot Be Paused")
@@ -783,6 +803,111 @@ pub async fn get_deployment(
 }
 
 // Add the new route handler
+
+/// Preview how rolling back to a deployment would execute without mutating state.
+#[utoipa::path(
+    tag = "Deployments",
+    get,
+    path = "/projects/{project_id}/deployments/{deployment_id}/restore-plan",
+    responses(
+        (status = 200, description = "Point-in-time rollback execution plan", body = DeploymentRestorePlanResponse),
+        (status = 401, description = "Unauthorized"),
+        (status = 403, description = "Insufficient permissions"),
+        (status = 404, description = "Deployment not found"),
+        (status = 500, description = "Internal server error")
+    ),
+    params(
+        ("project_id" = i32, Path, description = "Project ID"),
+        ("deployment_id" = i32, Path, description = "Deployment ID to inspect for rollback")
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn get_deployment_restore_plan(
+    State(state): State<Arc<AppState>>,
+    Path((project_id, deployment_id)): Path<(i32, i32)>,
+    RequireAuth(auth): RequireAuth,
+) -> Result<impl IntoResponse, Problem> {
+    project_permission_guard!(
+        auth,
+        DeploymentsRead,
+        project_id,
+        state.project_access_checker
+    );
+    project_scope_guard!(auth, project_id);
+
+    let plan = state
+        .deployment_service
+        .plan_rollback(project_id, deployment_id)
+        .await?;
+    Ok(Json(DeploymentRestorePlanResponse::from(plan)))
+}
+
+/// Pin or unpin a stable deployment to protect its image from scheduled control-plane GC.
+#[utoipa::path(
+    tag = "Deployments",
+    post,
+    path = "/projects/{project_id}/deployments/{deployment_id}/pin",
+    request_body = PinDeploymentRequest,
+    responses(
+        (status = 200, description = "Updated deployment pin state and quota usage", body = PinDeploymentResponse),
+        (status = 400, description = "Deployment has no reusable artifact to pin"),
+        (status = 401, description = "Unauthorized"),
+        (status = 403, description = "Insufficient permissions"),
+        (status = 404, description = "Deployment not found"),
+        (status = 409, description = "Deployment state is not pinnable or pin quota exceeded"),
+        (status = 500, description = "Internal server error")
+    ),
+    params(
+        ("project_id" = i32, Path, description = "Project ID"),
+        ("deployment_id" = i32, Path, description = "Deployment ID to pin or unpin")
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn pin_deployment(
+    State(state): State<Arc<AppState>>,
+    Path((project_id, deployment_id)): Path<(i32, i32)>,
+    RequireAuth(auth): RequireAuth,
+    Extension(metadata): Extension<RequestMetadata>,
+    ai_call: Option<Extension<temps_core::ai_tool_call::AiToolCall>>,
+    Json(req): Json<PinDeploymentRequest>,
+) -> Result<impl IntoResponse, Problem> {
+    temps_auth::deny_deployment_token!(auth);
+    temps_core::ai_tool_call::require_human_caller(
+        ai_call.as_ref().map(|ext| &ext.0),
+        "pin_deployment",
+    )?;
+    project_permission_guard!(
+        auth,
+        DeploymentsWrite,
+        project_id,
+        state.project_access_checker
+    );
+    project_scope_guard!(auth, project_id);
+
+    let result = state
+        .deployment_service
+        .set_deployment_pinned(project_id, deployment_id, req.pinned)
+        .await?;
+
+    let audit = DeploymentPinnedAudit {
+        context: AuditContext {
+            user_id: auth.user_id(),
+            ip_address: Some(metadata.ip_address.clone()),
+            user_agent: metadata.user_agent.clone(),
+        },
+        project_id,
+        deployment_id,
+        pinned: result.pinned,
+    };
+    if let Err(e) = state.audit_service.create_audit_log(&audit).await {
+        error!(
+            project_id,
+            deployment_id, "Failed to create deployment pin audit log: {}", e
+        );
+    }
+
+    Ok(Json(PinDeploymentResponse::from(result)))
+}
 
 #[utoipa::path(
     tag = "Deployments",

@@ -133,6 +133,7 @@ async fn register_builtin_plugins<R: PluginRegistrar>(
         || Box::new(ApiKeyPlugin::new()),
         || Box::new(ProxyPlugin::new()),
         || Box::new(StaticFilesPlugin::new()),
+        || Box::new(ActionCenterPlugin::new()),
     ]);
 
     Ok(skipped_plugins)

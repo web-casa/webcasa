@@ -6,7 +6,500 @@
 use super::reuse::{clean_up_failed_completion, deployment_asset_origin};
 use super::*;
 
+/// How a rollback to a target deployment would execute.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RestoreStrategy {
+    ReuseImage,
+    ReuseStatic,
+    GitRebuild,
+    Unavailable,
+}
+
+/// How certain the control plane is that the rollback artifact is ready.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RestoreAvailability {
+    Verified,
+    MetadataOnly,
+    Unknown,
+    Unavailable,
+}
+
+/// Which kind of runtime target the deployment's environment currently resolves to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RestoreTargetKind {
+    Local,
+    Worker,
+    Ssh,
+}
+
+/// Advisory point-in-time rollback execution plan.
+///
+/// The actual `POST .../rollback` endpoint re-validates all state, permissions,
+/// and artifact availability before executing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeploymentRestorePlan {
+    pub deployment_id: i32,
+    pub project_id: i32,
+    pub can_rollback: bool,
+    pub strategy: RestoreStrategy,
+    pub availability: RestoreAvailability,
+    pub target_kind: RestoreTargetKind,
+    pub requires_rebuild: bool,
+    pub reason: Option<String>,
+    pub image_name: Option<String>,
+    pub commit_sha: Option<String>,
+    pub pinned: bool,
+    pub checked_at: chrono::DateTime<chrono::Utc>,
+}
+
+const VALID_ROLLBACK_STATES: [&str; 3] = ["deployed", "completed", "stopped"];
+
+fn is_static_deployment(
+    target_deployment: &deployments::Model,
+    project: &projects::Model,
+) -> bool {
+    target_deployment.static_dir_location.is_some()
+        || (target_deployment.image_name.is_none()
+            && (project.source_type == temps_entities::source_type::SourceType::StaticFiles
+                || project.preset == temps_entities::preset::Preset::Static))
+}
+
+fn has_reusable_artifact(
+    target_deployment: &deployments::Model,
+    project: &projects::Model,
+    is_static: bool,
+) -> bool {
+    if is_static {
+        target_deployment
+            .static_dir_location
+            .as_ref()
+            .is_some_and(|location| !location.is_empty())
+    } else {
+        target_deployment.image_name.as_ref().is_some_and(|image| {
+            !image.is_empty() && !image.starts_with(&format!("temps-{}:", project.slug))
+        })
+    }
+}
+
+fn has_git_rebuild_ref(target_deployment: &deployments::Model) -> bool {
+    target_deployment
+        .commit_sha
+        .as_ref()
+        .is_some_and(|c| !c.is_empty())
+        || target_deployment
+            .branch_ref
+            .as_ref()
+            .is_some_and(|b| !b.is_empty())
+}
+
+fn resolve_restore_target_kind_without_scheduler(
+    env_config: Option<&temps_entities::deployment_config::DeploymentConfig>,
+    project_config: Option<&temps_entities::deployment_config::DeploymentConfig>,
+    has_local_docker: bool,
+) -> (RestoreTargetKind, bool) {
+    use crate::services::node_scheduler::CONTROL_PLANE_NODE_ID;
+
+    if temps_entities::deployment_config::DeploymentConfig::resolve_target_ssh_server_id(
+        env_config,
+        project_config,
+    )
+    .is_some()
+    {
+        return (RestoreTargetKind::Ssh, false);
+    }
+
+    let targets_remote_node = |cfg: &temps_entities::deployment_config::DeploymentConfig| {
+        cfg.target_nodes
+            .as_ref()
+            .is_some_and(|nodes| nodes.iter().any(|id| *id != CONTROL_PLANE_NODE_ID))
+            || cfg
+                .target_labels
+                .as_ref()
+                .and_then(|l| l.as_object())
+                .is_some_and(|m| !m.is_empty())
+    };
+
+    let targets_worker = env_config.is_some_and(targets_remote_node)
+        || project_config.is_some_and(targets_remote_node);
+
+    if targets_worker || !has_local_docker {
+        (RestoreTargetKind::Worker, false)
+    } else {
+        (RestoreTargetKind::Local, true)
+    }
+}
+
+fn is_registry_pullable_image(
+    target_deployment: &deployments::Model,
+    image_name: &str,
+) -> bool {
+    if target_deployment
+        .metadata
+        .as_ref()
+        .and_then(|m| m.external_image_ref.as_deref())
+        .is_some_and(|r| !r.trim().is_empty())
+    {
+        return true;
+    }
+    // Registry references contain a registry host with a dot or port before the first '/'.
+    image_name
+        .split_once('/')
+        .is_some_and(|(first, _)| first.contains('.') || first.contains(':'))
+}
+
 impl DeploymentService {
+    async fn resolve_restore_placement(
+        &self,
+        project: &projects::Model,
+        environment: Option<&environments::Model>,
+        target_deployment: &deployments::Model,
+    ) -> (RestoreTargetKind, bool) {
+        use crate::services::node_scheduler::{ReplicaPlacementRequest, CONTROL_PLANE_NODE_ID};
+
+        let env_config = environment.and_then(|env| env.deployment_config.as_ref());
+        let project_config = project.deployment_config.as_ref();
+        let has_local_docker = self.docker_handle.get().is_some();
+
+        if temps_entities::deployment_config::DeploymentConfig::resolve_target_ssh_server_id(
+            env_config,
+            project_config,
+        )
+        .is_some()
+        {
+            return (RestoreTargetKind::Ssh, false);
+        }
+
+        // If the deployment's image originated on a worker node and was not
+        // copied to the control plane, rollback reuses that worker's artifact.
+        if let Some(img) = target_deployment
+            .image_name
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+        {
+            if let Ok(origin) = deployment_asset_origin(self.db.as_ref(), target_deployment).await {
+                if matches!(
+                    self.reused_worker_build(project.id, origin.deployment_id, img)
+                        .await,
+                    Ok(Some(_))
+                ) {
+                    return (RestoreTargetKind::Worker, false);
+                }
+            }
+        }
+
+        if let Some(scheduler) = self.node_scheduler.get() {
+            if !scheduler.local_workloads_enabled() {
+                return (RestoreTargetKind::Worker, false);
+            }
+            let (target_nodes, target_labels) =
+                crate::services::workflow_execution_service::resolve_placement_constraints(
+                    env_config,
+                    project_config,
+                );
+            let pinned_to_local_only = target_nodes
+                .as_ref()
+                .is_some_and(|ids| !ids.is_empty() && ids.iter().all(|id| *id == CONTROL_PLANE_NODE_ID));
+
+            let placement = scheduler
+                .schedule_placement(ReplicaPlacementRequest {
+                    replica_count: 1,
+                    labels: target_labels.as_ref(),
+                    target_node_ids: target_nodes.as_deref(),
+                    anti_affinity: false,
+                    exclude_node_ids: &[],
+                    image_platforms: &[],
+                    project_slug: Some(&project.slug),
+                    exclude_control_plane: false,
+                })
+                .await;
+
+            return match placement {
+                Ok(outcome) if !outcome.assignments.is_empty() => {
+                    let all_local = outcome.assignments.iter().all(|a| a.is_local());
+                    if !all_local {
+                        (RestoreTargetKind::Worker, false)
+                    } else if !has_local_docker {
+                        (RestoreTargetKind::Local, false)
+                    } else if pinned_to_local_only {
+                        (RestoreTargetKind::Local, true)
+                    } else {
+                        // Only perform authoritative local Docker inspection when
+                        // no active worker nodes could also be chosen at rollback time.
+                        let has_workers = scheduler
+                            .scheduling_capability()
+                            .await
+                            .map(|cap| cap.active_worker_nodes > 0)
+                            .unwrap_or(true);
+                        (RestoreTargetKind::Local, !has_workers)
+                    }
+                }
+                _ => (RestoreTargetKind::Local, false),
+            };
+        }
+
+        resolve_restore_target_kind_without_scheduler(env_config, project_config, has_local_docker)
+    }
+
+    /// Compute a read-only point-in-time rollback execution plan for
+    /// `(project_id, deployment_id)`.
+    ///
+    /// Does not perform synchronous cross-node probes: on daemon-less control
+    /// planes, worker nodes, and SSH hosts it honestly reports `metadata_only`.
+    pub async fn plan_rollback(
+        &self,
+        project_id: i32,
+        deployment_id: i32,
+    ) -> Result<DeploymentRestorePlan, DeploymentError> {
+        let checked_at = chrono::Utc::now();
+
+        let target_deployment = deployments::Entity::find_by_id(deployment_id)
+            .filter(deployments::Column::ProjectId.eq(project_id))
+            .one(self.db.as_ref())
+            .await?
+            .ok_or_else(|| {
+                DeploymentError::NotFound(format!(
+                    "Deployment {deployment_id} not found in project {project_id}"
+                ))
+            })?;
+
+        let project = projects::Entity::find_by_id(project_id)
+            .filter(projects::Column::IsDeleted.eq(false))
+            .one(self.db.as_ref())
+            .await?
+            .ok_or_else(|| DeploymentError::NotFound(format!("Project {project_id} not found")))?;
+
+        let environment = environments::Entity::find_by_id(target_deployment.environment_id)
+            .filter(environments::Column::ProjectId.eq(project_id))
+            .filter(environments::Column::DeletedAt.is_null())
+            .one(self.db.as_ref())
+            .await?;
+
+        let (target_kind, can_verify_locally) = self
+            .resolve_restore_placement(&project, environment.as_ref(), &target_deployment)
+            .await;
+
+        let image_name = target_deployment.image_name.clone();
+        let commit_sha = target_deployment.commit_sha.clone();
+        let pinned = target_deployment.pinned;
+
+        let unavailable = |reason: String| DeploymentRestorePlan {
+            deployment_id,
+            project_id,
+            can_rollback: false,
+            strategy: RestoreStrategy::Unavailable,
+            availability: RestoreAvailability::Unavailable,
+            target_kind,
+            requires_rebuild: false,
+            reason: Some(reason),
+            image_name: image_name.clone(),
+            commit_sha: commit_sha.clone(),
+            pinned,
+            checked_at,
+        };
+
+        if project.hosting == temps_entities::types::Hosting::External {
+            return Ok(unavailable(
+                "This project is hosted externally; rollback is not available.".to_string(),
+            ));
+        }
+
+        if environment.is_none() {
+            return Ok(unavailable(
+                "The target deployment's environment has been deleted.".to_string(),
+            ));
+        }
+
+        if !VALID_ROLLBACK_STATES.contains(&target_deployment.state.as_str()) {
+            return Ok(unavailable(format!(
+                "Cannot rollback to deployment in '{}' state. Only deployed, completed, or stopped deployments can be restored.",
+                target_deployment.state
+            )));
+        }
+
+        let is_static = is_static_deployment(&target_deployment, &project);
+        if !is_static {
+            match temps_presets::get_preset_for_storage(
+                project.preset,
+                project.preset_config.as_ref(),
+            ) {
+                Ok(Some(_)) => {}
+                Ok(None) => {
+                    return Ok(unavailable(
+                        "Project preset could not be resolved for container rollback.".to_string(),
+                    ));
+                }
+                Err(error) => {
+                    return Ok(unavailable(format!(
+                        "Project preset configuration is invalid: {error}"
+                    )));
+                }
+            }
+        }
+
+        let artifact_available = has_reusable_artifact(&target_deployment, &project, is_static);
+        let has_git_ref = has_git_rebuild_ref(&target_deployment);
+
+        if is_static && artifact_available {
+            return Ok(DeploymentRestorePlan {
+                deployment_id,
+                project_id,
+                can_rollback: true,
+                strategy: RestoreStrategy::ReuseStatic,
+                availability: RestoreAvailability::MetadataOnly,
+                target_kind,
+                requires_rebuild: false,
+                reason: Some(
+                    "Static deployment artifact metadata is present and will be re-activated without rebuilding."
+                        .to_string(),
+                ),
+                image_name,
+                commit_sha,
+                pinned,
+                checked_at,
+            });
+        }
+
+        if !is_static && artifact_available {
+            let img = image_name.as_deref().unwrap_or_default();
+            if target_kind == RestoreTargetKind::Local && can_verify_locally {
+                if let Some(docker) = self.docker_handle.get() {
+                    let inspect_res = tokio::time::timeout(
+                        std::time::Duration::from_secs(2),
+                        docker.inspect_image(img),
+                    )
+                    .await;
+                    match inspect_res {
+                        Ok(Ok(_)) => {
+                            return Ok(DeploymentRestorePlan {
+                                deployment_id,
+                                project_id,
+                                can_rollback: true,
+                                strategy: RestoreStrategy::ReuseImage,
+                                availability: RestoreAvailability::Verified,
+                                target_kind,
+                                requires_rebuild: false,
+                                reason: Some(
+                                    "Recorded container image is present on the local Docker daemon."
+                                        .to_string(),
+                                ),
+                                image_name,
+                                commit_sha,
+                                pinned,
+                                checked_at,
+                            });
+                        }
+                        Ok(Err(bollard::errors::Error::DockerResponseServerError {
+                            status_code: 404,
+                            ..
+                        })) => {
+                            if is_registry_pullable_image(&target_deployment, img) {
+                                return Ok(DeploymentRestorePlan {
+                                    deployment_id,
+                                    project_id,
+                                    can_rollback: true,
+                                    strategy: RestoreStrategy::ReuseImage,
+                                    availability: RestoreAvailability::MetadataOnly,
+                                    target_kind,
+                                    requires_rebuild: false,
+                                    reason: Some(
+                                        "Image is not cached locally; rollback will attempt to pull it from the registry."
+                                            .to_string(),
+                                    ),
+                                    image_name,
+                                    commit_sha,
+                                    pinned,
+                                    checked_at,
+                                });
+                            }
+                            return Ok(unavailable(
+                                "Recorded local container image is no longer present on this host (likely pruned by Docker cleanup)."
+                                    .to_string(),
+                            ));
+                        }
+                        Ok(Err(_)) | Err(_) => {
+                            return Ok(DeploymentRestorePlan {
+                                deployment_id,
+                                project_id,
+                                can_rollback: true,
+                                strategy: RestoreStrategy::ReuseImage,
+                                availability: RestoreAvailability::Unknown,
+                                target_kind,
+                                requires_rebuild: false,
+                                reason: Some(
+                                    "Could not verify image presence on the local Docker daemon right now; it will be verified when rollback runs."
+                                        .to_string(),
+                                ),
+                                image_name,
+                                commit_sha,
+                                pinned,
+                                checked_at,
+                            });
+                        }
+                    }
+                }
+            }
+
+            return Ok(DeploymentRestorePlan {
+                deployment_id,
+                project_id,
+                can_rollback: true,
+                strategy: RestoreStrategy::ReuseImage,
+                availability: RestoreAvailability::MetadataOnly,
+                target_kind,
+                requires_rebuild: false,
+                reason: Some(
+                    "Image reference is recorded; availability will be verified on the target host during rollback."
+                        .to_string(),
+                ),
+                image_name,
+                commit_sha,
+                pinned,
+                checked_at,
+            });
+        }
+
+        if project.source_type == temps_entities::source_type::SourceType::Git && has_git_ref {
+            let has_commit_sha = commit_sha
+                .as_deref()
+                .is_some_and(|c| !c.trim().is_empty());
+            let reason = if has_commit_sha {
+                "No reusable image or static bundle is recorded; rollback will rebuild from the recorded Git commit."
+                    .to_string()
+            } else {
+                let branch = target_deployment
+                    .branch_ref
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|b| !b.is_empty())
+                    .unwrap_or("default");
+                format!(
+                    "No reusable image, static bundle, or pinned commit SHA is recorded; rollback will rebuild from the current HEAD of branch '{branch}', which may differ from the original deployment."
+                )
+            };
+            return Ok(DeploymentRestorePlan {
+                deployment_id,
+                project_id,
+                can_rollback: true,
+                strategy: RestoreStrategy::GitRebuild,
+                availability: RestoreAvailability::MetadataOnly,
+                target_kind,
+                requires_rebuild: true,
+                reason: Some(reason),
+                image_name,
+                commit_sha,
+                pinned,
+                checked_at,
+            });
+        }
+
+        Ok(unavailable(
+            "No reusable image, static bundle, or Git commit reference is available for rollback."
+                .to_string(),
+        ))
+    }
     fn resource_usage_from_snapshot(
         snapshot: &temps_entities::deployment_config::DeploymentConfigSnapshot,
     ) -> crate::jobs::ResourceUsage {
@@ -95,8 +588,7 @@ impl DeploymentService {
         // -- a failed/cancelled deployment has no reliable image to reuse,
         // and rolling back TO a paused deployment is a distinct, not yet
         // supported, operation.
-        let valid_rollback_states = ["deployed", "completed", "stopped"];
-        if !valid_rollback_states.contains(&target_deployment.state.as_str()) {
+        if !VALID_ROLLBACK_STATES.contains(&target_deployment.state.as_str()) {
             return Err(DeploymentError::InvalidDeploymentState(format!(
                 "Cannot rollback to deployment in '{}' state. Only deployed, completed, or stopped (superseded) deployments can be rolled back to.",
                 target_deployment.state
@@ -114,51 +606,15 @@ impl DeploymentService {
         // An uploaded static bundle may use any static-capable preset (for
         // example Vite). Its retained artifact determines how it is reused,
         // rather than the project's framework label.
-        let is_static = target_deployment.static_dir_location.is_some()
-            || (target_deployment.image_name.is_none()
-                && (project.source_type == temps_entities::source_type::SourceType::StaticFiles
-                    || project.preset == temps_entities::preset::Preset::Static));
+        let is_static = is_static_deployment(&target_deployment, &project);
         if !is_static {
             temps_presets::get_preset_for_storage(project.preset, project.preset_config.as_ref())
                 .map_err(|error| DeploymentError::InvalidInput(error.to_string()))?
                 .ok_or_else(|| DeploymentError::NotFound("Preset not found".to_string()))?;
         }
 
-        // --- Git projects: rebuild from source when the image isn't reusable ---
-        //
-        // The artifact-reuse path below redeploys the target's immutable image
-        // reference or static asset lineage as-is. The selected worker owns
-        // image verification/pull, so a daemon-less control plane never probes
-        // its own cache.
-        //
-        // Git projects fall back to rebuilding the recorded commit only when
-        // the durable artifact reference itself is absent. Static deployments
-        // reuse their stored asset origin without requiring a server image.
-        //
-        // Non-git projects (docker_image / static_files / manual without a git
-        // ref) have no source to rebuild, so they always use image reuse.
-        let has_git_ref = target_deployment
-            .commit_sha
-            .as_ref()
-            .is_some_and(|c| !c.is_empty())
-            || target_deployment
-                .branch_ref
-                .as_ref()
-                .is_some_and(|b| !b.is_empty());
-
-        // Artifact availability is represented by durable deployment metadata.
-        // The selected worker verifies or pulls a container image; the control
-        // plane may intentionally have no Docker daemon at all.
-        let artifact_available = if is_static {
-            target_deployment
-                .static_dir_location
-                .as_ref()
-                .is_some_and(|location| !location.is_empty())
-        } else {
-            target_deployment.image_name.as_ref().is_some_and(|image| {
-                !image.is_empty() && !image.starts_with(&format!("temps-{}:", project.slug))
-            })
-        };
+        let has_git_ref = has_git_rebuild_ref(&target_deployment);
+        let artifact_available = has_reusable_artifact(&target_deployment, &project, is_static);
 
         if project.source_type == temps_entities::source_type::SourceType::Git
             && has_git_ref
@@ -305,6 +761,7 @@ impl DeploymentService {
             // Re-checked by this deployment's own deploy job.
             runs_as_root: Set(false),
             image_user: Set(None),
+            pinned: Set(false),
             created_at: Set(now),
             updated_at: Set(now),
         };

@@ -516,6 +516,7 @@ impl DeploymentService {
             metadata: db_deployment.metadata,
             runs_as_root: db_deployment.runs_as_root,
             image_user: db_deployment.image_user,
+            pinned: db_deployment.pinned,
         }
     }
 

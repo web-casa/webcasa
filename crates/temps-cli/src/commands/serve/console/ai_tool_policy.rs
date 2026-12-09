@@ -50,6 +50,8 @@ pub(super) const EXCLUDED: &[(&str, &[&str])] = &[
             "delete_git_provider",
             "delete_project",
             "get_project_deletion_preview",
+            "pin_deployment",
+            "list_action_items",
             "delete_project_group",
             "delete_project_ip_access",
             "delete_provider_safely",

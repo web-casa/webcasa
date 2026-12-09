@@ -221,6 +221,12 @@ pub struct Model {
     /// The `USER` the deployment's image declares, as written; `None` when
     /// it declares none (it then runs as root) or was never checked.
     pub image_user: Option<String>,
+    /// Whether an operator pinned this stable deployment to protect its image
+    /// from control-plane scheduled GC (subject to per-project and instance
+    /// pin quotas). Defaults to `false`.
+    #[sea_orm(default_value = false)]
+    #[serde(default)]
+    pub pinned: bool,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

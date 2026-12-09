@@ -4,6 +4,7 @@
 import { expect, test } from 'bun:test'
 import {
   canRollbackTo,
+  canTogglePin,
   deploymentMenuHasActions,
   ROLLBACK_TARGET_STATUSES,
 } from './deployment-rollback'
@@ -66,4 +67,13 @@ test('the detail menu is hidden when no entry would apply', () => {
   expect(
     deploymentMenuHasActions({ status: 'stopped', is_current: true })
   ).toBe(false)
+})
+
+test('canTogglePin allows terminal successful/stopped deployments and any already-pinned deployment', () => {
+  expect(canTogglePin({ status: 'completed', pinned: false })).toBe(true)
+  expect(canTogglePin({ status: 'deployed', pinned: false })).toBe(true)
+  expect(canTogglePin({ status: 'stopped', pinned: false })).toBe(true)
+  expect(canTogglePin({ status: 'failed', pinned: false })).toBe(false)
+  expect(canTogglePin({ status: 'running', pinned: false })).toBe(false)
+  expect(canTogglePin({ status: 'failed', pinned: true })).toBe(true)
 })

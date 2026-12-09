@@ -17,6 +17,14 @@ pub struct DeploymentRollbackAudit {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct DeploymentPinnedAudit {
+    pub context: AuditContext,
+    pub project_id: i32,
+    pub deployment_id: i32,
+    pub pinned: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct DeploymentPausedAudit {
     pub context: AuditContext,
     pub project_id: i32,
@@ -237,6 +245,31 @@ impl_audit_operation!(
     "RUNTIME_HEALTH_POLICY_UPDATED"
 );
 impl_audit_operation!(DeploymentRollbackAudit, "DEPLOYMENT_ROLLBACK");
+impl AuditOperation for DeploymentPinnedAudit {
+    fn operation_type(&self) -> String {
+        if self.pinned {
+            "DEPLOYMENT_PINNED".to_string()
+        } else {
+            "DEPLOYMENT_UNPINNED".to_string()
+        }
+    }
+
+    fn user_id(&self) -> Option<i32> {
+        Some(self.context.user_id)
+    }
+
+    fn ip_address(&self) -> Option<String> {
+        self.context.ip_address.clone()
+    }
+
+    fn user_agent(&self) -> &str {
+        &self.context.user_agent
+    }
+
+    fn serialize(&self) -> temps_core::AuditResult<String> {
+        temps_core::serialize_audit_operation(self)
+    }
+}
 impl_audit_operation!(DeploymentPausedAudit, "DEPLOYMENT_PAUSED");
 impl_audit_operation!(DeploymentResumedAudit, "DEPLOYMENT_RESUMED");
 impl_audit_operation!(DeploymentCancelledAudit, "DEPLOYMENT_CANCELLED");

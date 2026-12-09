@@ -25,6 +25,7 @@ use temps_config_handlers::ConfigPlugin;
 use temps_core::plugin::{PluginManager, TempsPlugin};
 // `TempsPlugin` is used both directly (extra_plugins field) and through
 // `dyn TempsPlugin` in `ConsoleApiParams`.
+use super::action_center::ActionCenterPlugin;
 use super::static_files::StaticFilesPlugin;
 use temps_core::{CookieCrypto, EncryptionService};
 use temps_database::DbConnection;

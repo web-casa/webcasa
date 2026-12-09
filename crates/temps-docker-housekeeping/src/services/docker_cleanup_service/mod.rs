@@ -1430,6 +1430,29 @@ impl DockerCleanupService {
             }
         }
 
+        // Protect pinned deployments of non-deleted projects from scheduled GC.
+        match self.pinned_image_names().await {
+            Ok(names) => {
+                for name in &names {
+                    Self::protect_image(&mut protected, index, name);
+                }
+                if !names.is_empty() {
+                    debug!(
+                        pinned = names.len(),
+                        "Protected operator-pinned deployment images from retention"
+                    );
+                }
+            }
+            Err(e) => {
+                error!(
+                    error = %e,
+                    "Could not determine pinned deployments; skipping image \
+                     retention this run to avoid removing a pinned image"
+                );
+                return None;
+            }
+        }
+
         Some(protected)
     }
 
@@ -1622,10 +1645,86 @@ impl DockerCleanupService {
             return;
         }
 
+        // Coordinate with `DeploymentService::set_deployment_pinned` via the
+        // shared lock so no pin can commit between our re-check and Docker
+        // image removal. On PostgreSQL we also hold a transaction-scoped
+        // advisory lock so multi-instance control planes coordinate too.
+        let _pin_gc_guard = temps_core::deployment_pin_gc_mutex().lock().await;
+        let pg_lock_txn = if matches!(
+            self.db.get_database_backend(),
+            sea_orm::DatabaseBackend::Postgres
+        ) {
+            use sea_orm::{ConnectionTrait, DatabaseBackend, Statement, TransactionTrait};
+            match self.db.begin().await {
+                Ok(txn) => {
+                    if let Err(e) = txn
+                        .execute_raw(Statement::from_sql_and_values(
+                            DatabaseBackend::Postgres,
+                            "SELECT pg_advisory_xact_lock($1)",
+                            [temps_core::DEPLOYMENT_PIN_GC_LOCK_KEY.into()],
+                        ))
+                        .await
+                    {
+                        error!(
+                            error = %e,
+                            "Could not acquire PostgreSQL pin/GC coordination lock; skipping removal pass"
+                        );
+                        return;
+                    }
+                    Some(txn)
+                }
+                Err(e) => {
+                    error!(
+                        error = %e,
+                        "Could not open PostgreSQL transaction for pin/GC coordination; skipping removal pass"
+                    );
+                    return;
+                }
+            }
+        } else {
+            None
+        };
+
+        // Re-check operator-pinned deployments inside the coordination lock
+        // right before removal so a deployment pinned while this pass was
+        // planning is never removed.
+        let freshly_pinned_res = match pg_lock_txn.as_ref() {
+            Some(txn) => Self::pinned_image_names_on(txn).await,
+            None => self.pinned_image_names().await,
+        };
+        let freshly_pinned = match freshly_pinned_res {
+            Ok(names) => {
+                let mut newly_protected = HashSet::new();
+                for name in &names {
+                    Self::protect_image(&mut newly_protected, &index, name);
+                }
+                newly_protected
+            }
+            Err(e) => {
+                error!(
+                    error = %e,
+                    "Could not re-verify pinned deployments before image removal; skipping removal pass"
+                );
+                return;
+            }
+        };
+        let expired: Vec<ImageRemoval> = expired
+            .into_iter()
+            .filter(|item| !freshly_pinned.contains(&item.image_id))
+            .collect();
+        if expired.is_empty() {
+            debug!("All candidate deployment images are now protected by pins");
+            return;
+        }
+
         // Every outcome is logged individually and the totals reported
         // explicitly: reporting only successes made a run where every removal
         // was refused look identical to a run with nothing to do.
         let outcomes = self.docker_client.remove_images(&expired).await;
+        // Release the PostgreSQL advisory lock (if held) only after Docker
+        // removal completes.
+        drop(pg_lock_txn);
+        drop(_pin_gc_guard);
         summarize_removals("deployment_image_retention", &outcomes, &image_sizes);
     }
 
@@ -2146,6 +2245,61 @@ impl DockerCleanupService {
             }
             if let Some(pulled) = row.try_get::<Option<String>>("", "pulled_image_id")? {
                 names.insert(pulled);
+            }
+        }
+        Ok(names.into_iter().collect())
+    }
+
+    async fn pinned_image_names(&self) -> Result<Vec<String>, sea_orm::DbErr> {
+        Self::pinned_image_names_on(self.db.as_ref()).await
+    }
+
+    async fn pinned_image_names_on<C: sea_orm::ConnectionTrait>(
+        conn: &C,
+    ) -> Result<Vec<String>, sea_orm::DbErr> {
+        use sea_orm::{DatabaseBackend, Statement};
+
+        let backend = conn.get_database_backend();
+        let (predicate, ext_ref_expr, uploaded_id_expr) =
+            if matches!(backend, DatabaseBackend::Postgres) {
+                (
+                    "d.pinned = TRUE AND p.is_deleted = FALSE",
+                    "NULLIF(d.metadata->>'externalImageRef', '')",
+                    "NULLIF(d.metadata->>'uploadedImageId', '')",
+                )
+            } else {
+                (
+                    "d.pinned != 0 AND p.is_deleted = 0",
+                    "NULLIF(CAST(json_extract(d.metadata, '$.externalImageRef') AS TEXT), '')",
+                    "NULLIF(CAST(json_extract(d.metadata, '$.uploadedImageId') AS TEXT), '')",
+                )
+            };
+        let sql = format!(
+            r#"
+                SELECT
+                    d.image_name,
+                    {ext_ref_expr} AS ext_ref,
+                    {uploaded_id_expr} AS uploaded_id,
+                    {pulled_id} AS pulled_image_id
+                FROM deployments d
+                JOIN projects p ON p.id = d.project_id
+                WHERE {predicate}
+                "#,
+            pulled_id = sql_pulled_image_id("d.id"),
+        );
+        let rows = conn
+            .query_all_raw(Statement::from_string(backend, sql))
+            .await?;
+
+        let mut names = HashSet::new();
+        for row in rows {
+            for col in ["image_name", "ext_ref", "uploaded_id", "pulled_image_id"] {
+                if let Some(value) = row.try_get::<Option<String>>("", col)? {
+                    let trimmed = value.trim();
+                    if !trimmed.is_empty() {
+                        names.insert(trimmed.to_string());
+                    }
+                }
             }
         }
         Ok(names.into_iter().collect())

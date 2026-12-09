@@ -25,6 +25,50 @@ export type AcmeOrderResponse = {
     updated_at: string;
 };
 
+/**
+ * One actionable item returned by `GET /system/action-items`.
+ */
+export type ActionItem = {
+    /**
+     * Server-generated allowlisted in-app console path (never arbitrary external URLs).
+     */
+    action_href: string;
+    created_at: string;
+    description: string;
+    id: string;
+    kind: ActionItemKind;
+    project_id?: number | null;
+    project_slug?: string | null;
+    severity: ActionItemSeverity;
+    title: string;
+};
+
+/**
+ * Source kind of an action item.
+ */
+export type ActionItemKind = 'ssh_approval' | 'system_alarm' | 'project_alarm' | 'failed_deployment' | 'certificate_issue';
+
+/**
+ * Action urgency classification.
+ */
+export type ActionItemSeverity = 'critical' | 'warning' | 'info';
+
+/**
+ * Aggregated response for `GET /system/action-items`.
+ */
+export type ActionItemsResponse = {
+    checked_at: string;
+    /**
+     * True when at least one underlying source hit its per-source cap (20) or the total exceeded the requested page limit.
+     */
+    counts_capped: boolean;
+    critical_count: number;
+    info_count: number;
+    items: Array<ActionItem>;
+    total_visible: number;
+    warning_count: number;
+};
+
 export type ActiveHealthCheck = {
     enabled?: boolean;
     healthyThreshold?: number;
@@ -6692,6 +6736,10 @@ export type DeploymentResponse = {
     image_user?: string | null;
     is_current: boolean;
     metadata?: DeploymentMetadata | null;
+    /**
+     * Whether this deployment is pinned to protect its image from scheduled control-plane GC.
+     */
+    pinned?: boolean;
     project_id: number;
     reachability_warning?: ReachabilityWarning | null;
     /**
@@ -6707,6 +6755,24 @@ export type DeploymentResponse = {
     status: string;
     tag?: string | null;
     url: string;
+};
+
+/**
+ * Response body for `GET /projects/{project_id}/deployments/{deployment_id}/restore-plan`.
+ */
+export type DeploymentRestorePlanResponse = {
+    availability: RestoreAvailability;
+    can_rollback: boolean;
+    checked_at: string;
+    commit_sha?: string | null;
+    deployment_id: number;
+    image_name?: string | null;
+    pinned: boolean;
+    project_id: number;
+    reason?: string | null;
+    requires_rebuild: boolean;
+    strategy: RestoreStrategy;
+    target_kind: RestoreTargetKind;
 };
 
 /**
@@ -13957,6 +14023,30 @@ export type PgUpgradeResponse = {
     to_version: string;
 };
 
+/**
+ * Request body for `POST /projects/{project_id}/deployments/{deployment_id}/pin`.
+ */
+export type PinDeploymentRequest = {
+    /**
+     * True to pin this deployment against scheduled control-plane GC; false to unpin.
+     */
+    pinned: boolean;
+};
+
+/**
+ * Response body for `POST /projects/{project_id}/deployments/{deployment_id}/pin`.
+ */
+export type PinDeploymentResponse = {
+    deployment_id: number;
+    instance_pin_limit: number;
+    instance_pinned_count: number;
+    pinned: boolean;
+    project_id: number;
+    project_pin_limit: number;
+    project_pinned_count: number;
+    retention_note: string;
+};
+
 export type PinningRecommendationResponse = {
     changes_placement: boolean;
     current_nodes: Array<number>;
@@ -17003,6 +17093,11 @@ export type ResponseField = {
 };
 
 /**
+ * How certain the control plane is that the rollback artifact is ready.
+ */
+export type RestoreAvailability = 'verified' | 'metadata_only' | 'unknown' | 'unavailable';
+
+/**
  * Capabilities a service exposes for the generic restore framework.
  *
  * Each engine overrides `ExternalService::restore_capabilities` to declare
@@ -17191,6 +17286,16 @@ export type RestoreRunView = {
     target_service_id?: number | null;
     target_service_name?: string | null;
 };
+
+/**
+ * How a rollback to a target deployment would execute.
+ */
+export type RestoreStrategy = 'reuse_image' | 'reuse_static' | 'git_rebuild' | 'unavailable';
+
+/**
+ * Which kind of runtime target the deployment's environment currently resolves to.
+ */
+export type RestoreTargetKind = 'local' | 'worker' | 'ssh';
 
 /**
  * One database the restore brought back.
@@ -43390,6 +43495,58 @@ export type PauseDeploymentResponses = {
 
 export type PauseDeploymentResponse = PauseDeploymentResponses[keyof PauseDeploymentResponses];
 
+export type PinDeploymentData = {
+    body: PinDeploymentRequest;
+    path: {
+        /**
+         * Project ID
+         */
+        project_id: number;
+        /**
+         * Deployment ID to pin or unpin
+         */
+        deployment_id: number;
+    };
+    query?: never;
+    url: '/projects/{project_id}/deployments/{deployment_id}/pin';
+};
+
+export type PinDeploymentErrors = {
+    /**
+     * Deployment has no reusable artifact to pin
+     */
+    400: unknown;
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Insufficient permissions
+     */
+    403: unknown;
+    /**
+     * Deployment not found
+     */
+    404: unknown;
+    /**
+     * Deployment state is not pinnable or pin quota exceeded
+     */
+    409: unknown;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+};
+
+export type PinDeploymentResponses = {
+    /**
+     * Updated deployment pin state and quota usage
+     */
+    200: PinDeploymentResponse;
+};
+
+export type PinDeploymentResponse2 = PinDeploymentResponses[keyof PinDeploymentResponses];
+
 export type PromoteDeploymentData = {
     body: PromoteDeploymentRequest;
     path: {
@@ -43429,6 +43586,50 @@ export type PromoteDeploymentResponses = {
 };
 
 export type PromoteDeploymentResponse = PromoteDeploymentResponses[keyof PromoteDeploymentResponses];
+
+export type GetDeploymentRestorePlanData = {
+    body?: never;
+    path: {
+        /**
+         * Project ID
+         */
+        project_id: number;
+        /**
+         * Deployment ID to inspect for rollback
+         */
+        deployment_id: number;
+    };
+    query?: never;
+    url: '/projects/{project_id}/deployments/{deployment_id}/restore-plan';
+};
+
+export type GetDeploymentRestorePlanErrors = {
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Insufficient permissions
+     */
+    403: unknown;
+    /**
+     * Deployment not found
+     */
+    404: unknown;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+};
+
+export type GetDeploymentRestorePlanResponses = {
+    /**
+     * Point-in-time rollback execution plan
+     */
+    200: DeploymentRestorePlanResponse;
+};
+
+export type GetDeploymentRestorePlanResponse = GetDeploymentRestorePlanResponses[keyof GetDeploymentRestorePlanResponses];
 
 export type ResumeDeploymentData = {
     body?: never;
@@ -52456,6 +52657,42 @@ export type InspectSshServerResponses = {
 };
 
 export type InspectSshServerResponse = InspectSshServerResponses[keyof InspectSshServerResponses];
+
+export type ListActionItemsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Maximum items to return (default 20, max 100).
+         */
+        limit?: number | null;
+    };
+    url: '/system/action-items';
+};
+
+export type ListActionItemsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden
+     */
+    403: unknown;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+};
+
+export type ListActionItemsResponses = {
+    /**
+     * Authorized action items needing operator attention
+     */
+    200: ActionItemsResponse;
+};
+
+export type ListActionItemsResponse = ListActionItemsResponses[keyof ListActionItemsResponses];
 
 export type ListSystemAlarmsData = {
     body?: never;

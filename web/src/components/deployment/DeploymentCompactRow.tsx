@@ -22,13 +22,16 @@ import {
   GitCommit,
   MoreHorizontal,
   Package,
+  Pin,
+  PinOff,
   RefreshCw,
   RotateCcw,
   X,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo } from 'react'
+import { useI18n } from '@/i18n'
 import { failureStageLabel } from '@/lib/deployment-failure-guidance'
-import { canRollbackTo } from '@/lib/deployment-rollback'
+import { canRollbackTo, canTogglePin } from '@/lib/deployment-rollback'
 import { deploymentSourceSummary } from '@/lib/deployment-source-summary'
 import { TimeAgo } from '../utils/TimeAgo'
 import { DeploymentStatusBadge } from './DeploymentStatusBadge'
@@ -39,6 +42,9 @@ interface DeploymentCompactRowProps {
   onCancel?: () => void
   onRollback?: () => void
   onPromote?: () => void
+  onTogglePin?: () => void
+  pinPending?: boolean
+  canWriteDeployments?: boolean
   onDeploymentUpdate?: (updatedDeployment: DeploymentResponse) => void
   projectSourceType?: SourceType
 }
@@ -49,9 +55,13 @@ export default function DeploymentCompactRow({
   onCancel,
   onRollback,
   onPromote,
+  onTogglePin,
+  pinPending = false,
+  canWriteDeployments = true,
   onDeploymentUpdate,
   projectSourceType,
 }: DeploymentCompactRowProps) {
+  const { t } = useI18n()
   const { refetch, data: refreshedDeployment } = useQuery({
     ...getDeploymentOptions({
       path: {
@@ -114,6 +124,16 @@ export default function DeploymentCompactRow({
             <Badge className="bg-green-600 hover:bg-green-700 flex shrink-0 items-center gap-1 text-xs px-2 py-0 h-6">
               <CheckCircle2 className="h-2.5 w-2.5" />
               Current
+            </Badge>
+          )}
+          {deployment.pinned && (
+            <Badge
+              variant="outline"
+              title={t('deploymentPin.badgeTitle')}
+              className="flex shrink-0 items-center gap-1 border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300 text-xs px-2 py-0 h-6"
+            >
+              <Pin className="h-2.5 w-2.5" />
+              {t('deploymentPin.badge')}
             </Badge>
           )}
         </div>
@@ -246,6 +266,26 @@ export default function DeploymentCompactRow({
                 Rollback to this
               </DropdownMenuItem>
             )}
+            {canWriteDeployments &&
+              onTogglePin &&
+              canTogglePin(deployment) && (
+                <DropdownMenuItem
+                  disabled={pinPending}
+                  onClick={(e) => {
+                    e.preventDefault()
+                    onTogglePin()
+                  }}
+                >
+                  {deployment.pinned ? (
+                    <PinOff className="mr-2 h-4 w-4" />
+                  ) : (
+                    <Pin className="mr-2 h-4 w-4" />
+                  )}
+                  {deployment.pinned
+                    ? t('deploymentPin.unpinAction')
+                    : t('deploymentPin.pinAction')}
+                </DropdownMenuItem>
+              )}
             {(deployment.status === 'superseded' ||
               deployment.status === 'completed') && (
               <DropdownMenuItem

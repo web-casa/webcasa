@@ -304,6 +304,9 @@ pub struct DeploymentResponse {
     /// was not checked.
     #[serde(default)]
     pub image_user: Option<String>,
+    /// Whether this deployment is pinned to protect its image from scheduled control-plane GC.
+    #[serde(default)]
+    pub pinned: bool,
 }
 
 // Add new struct for environment info in response
@@ -377,6 +380,7 @@ impl DeploymentResponse {
             metadata: deployment.metadata,
             runs_as_root: deployment.runs_as_root,
             image_user: deployment.image_user,
+            pinned: deployment.pinned,
         }
     }
 }
@@ -685,6 +689,77 @@ pub struct CreateEnvironmentRequest {
 pub struct PromoteDeploymentRequest {
     /// Target environment ID to promote the deployment to
     pub target_environment_id: i32,
+}
+
+/// Request body for `POST /projects/{project_id}/deployments/{deployment_id}/pin`.
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct PinDeploymentRequest {
+    /// True to pin this deployment against scheduled control-plane GC; false to unpin.
+    pub pinned: bool,
+}
+
+/// Response body for `POST /projects/{project_id}/deployments/{deployment_id}/pin`.
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct PinDeploymentResponse {
+    pub deployment_id: i32,
+    pub project_id: i32,
+    pub pinned: bool,
+    pub project_pinned_count: u64,
+    pub project_pin_limit: u64,
+    pub instance_pinned_count: u64,
+    pub instance_pin_limit: u64,
+    pub retention_note: String,
+}
+
+impl From<crate::services::DeploymentPinResult> for PinDeploymentResponse {
+    fn from(r: crate::services::DeploymentPinResult) -> Self {
+        Self {
+            deployment_id: r.deployment_id,
+            project_id: r.project_id,
+            pinned: r.pinned,
+            project_pinned_count: r.project_pinned_count,
+            project_pin_limit: r.project_pin_limit,
+            instance_pinned_count: r.instance_pinned_count,
+            instance_pin_limit: r.instance_pin_limit,
+            retention_note: r.retention_note,
+        }
+    }
+}
+
+/// Response body for `GET /projects/{project_id}/deployments/{deployment_id}/restore-plan`.
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct DeploymentRestorePlanResponse {
+    pub deployment_id: i32,
+    pub project_id: i32,
+    pub can_rollback: bool,
+    pub strategy: crate::services::RestoreStrategy,
+    pub availability: crate::services::RestoreAvailability,
+    pub target_kind: crate::services::RestoreTargetKind,
+    pub requires_rebuild: bool,
+    pub reason: Option<String>,
+    pub image_name: Option<String>,
+    pub commit_sha: Option<String>,
+    pub pinned: bool,
+    pub checked_at: chrono::DateTime<chrono::Utc>,
+}
+
+impl From<crate::services::DeploymentRestorePlan> for DeploymentRestorePlanResponse {
+    fn from(p: crate::services::DeploymentRestorePlan) -> Self {
+        Self {
+            deployment_id: p.deployment_id,
+            project_id: p.project_id,
+            can_rollback: p.can_rollback,
+            strategy: p.strategy,
+            availability: p.availability,
+            target_kind: p.target_kind,
+            requires_rebuild: p.requires_rebuild,
+            reason: p.reason,
+            image_name: p.image_name,
+            commit_sha: p.commit_sha,
+            pinned: p.pinned,
+            checked_at: p.checked_at,
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, ToSchema)]
@@ -1259,6 +1334,7 @@ mod deployment_response_tests {
             metadata: None,
             runs_as_root,
             image_user: image_user.map(str::to_string),
+            pinned: false,
         }
     }
 

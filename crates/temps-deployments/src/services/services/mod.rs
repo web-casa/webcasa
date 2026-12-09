@@ -77,6 +77,7 @@ mod guards;
 mod images;
 mod lifecycle;
 mod numbering;
+mod pin;
 mod promote;
 mod queries;
 mod redeploy;
@@ -91,8 +92,14 @@ pub use containers::{
 };
 pub use domains::ComposePublicUrlContext;
 pub use error::DeploymentError;
+pub use pin::{
+    DeploymentPinResult, MAX_PINNED_PER_INSTANCE, MAX_PINNED_PER_PROJECT, PIN_RETENTION_NOTE,
+};
 pub use queries::RepoReference;
 pub use redeploy::{RedeploySource, MAX_REDEPLOY_PLAN_BATCH};
+pub use rollback::{
+    DeploymentRestorePlan, RestoreAvailability, RestoreStrategy, RestoreTargetKind,
+};
 
 /// Lock the environment row that orders deployment generations. All code paths
 /// that insert a deployment must take this lock before assigning `created_at`

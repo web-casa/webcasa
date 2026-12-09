@@ -2744,6 +2744,7 @@ async fn process_git_push_event(
             // The deploy job records the image's user once it has checked it.
             runs_as_root: sea_orm::Set(false),
             image_user: sea_orm::Set(None),
+            pinned: sea_orm::Set(false),
             created_at: sea_orm::Set(Utc::now()),
             updated_at: sea_orm::Set(Utc::now()),
         };
@@ -3107,6 +3108,7 @@ mod tests {
             docker_socket_mounted: false,
             runs_as_root: false,
             image_user: None,
+            pinned: false,
             created_at: Utc::now(),
             updated_at: Utc::now(),
         };
