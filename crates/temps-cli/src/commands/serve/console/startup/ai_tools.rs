@@ -5,6 +5,10 @@
 
 use super::*;
 
+/// Read allowlist entries owned by `ImportPlugin`, which is intentionally not
+/// registered in `control-plane` (Docker-free) serve profile.
+const IMPORT_PLUGIN_READ_OPERATIONS: &[&str] = &["list_sources", "get_import_status"];
+
 /// Fill the `ApiToolsHandle` (read tool) and `WriteApiToolsHandle` (write
 /// tool) with callers that replay requests through `admin`, restricted to the
 /// allowlists in `temps_ai_api_tools::allowlists`. Non-fatal: when the
@@ -23,7 +27,14 @@ pub(super) fn install_ai_api_tools(plugin_manager: &PluginManager, admin: &Route
                 // ALLOWLIST for the AI `call_api` tool — see
                 // `ai_read_allowlist()` below for the full curated list and
                 // the security rationale behind what is/isn't included.
-                let allowlist: Vec<String> = ai_read_allowlist();
+                let mut allowlist: Vec<String> = ai_read_allowlist();
+                if !plugin_manager.has_plugin("import") {
+                    allowlist.retain(|id| !IMPORT_PLUGIN_READ_OPERATIONS.contains(&id.as_str()));
+                    debug!(
+                        skipped = ?IMPORT_PLUGIN_READ_OPERATIONS,
+                        "AI read tool: skipping import plugin operations (import plugin not registered)"
+                    );
+                }
                 // Plus the narrow, separately-vetted set of read-only POSTs
                 // — see `ai_read_safe_posts()` for the rule governing it.
                 let safe_posts: Vec<String> = ai_read_safe_posts();

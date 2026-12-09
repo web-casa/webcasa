@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
 # Install or upgrade the single-binary Web.Casa 2.0 server on Linux
-# (Ubuntu 24.04+ / Debian 13+, x86_64 & aarch64).
+# (Ubuntu 24.04+ / Debian 13+ / Rocky Linux 10+, x86_64 & aarch64).
 #
 # Fail-closed integrity contract:
 # - Remote downloads ALWAYS require a matching SHA-256 checksum (either provided
@@ -78,6 +78,155 @@ extract_unit_flag() {
   ' "${unit}"
 }
 
+validate_host_port() {
+  local name="$1"
+  local value="$2"
+  if [[ "${value}" =~ [[:cntrl:][:space:]\'\"\\] ]] || [[ "${value}" != *:* ]]; then
+    echo "Invalid ${name} '${value}' (expected host:port, e.g. 127.0.0.1:3000 or [::1]:3000)." >&2
+    exit 1
+  fi
+  local host="${value%:*}"
+  local port="${value##*:}"
+  # Restrict to 1-5 decimal digits without leading zeroes so Bash arithmetic cannot overflow.
+  if [[ ! "${port}" =~ ^[1-9][0-9]{0,4}$ ]] || (( 10#${port} > 65535 )); then
+    echo "Invalid ${name} '${value}': port '${port}' must be a decimal integer between 1 and 65535." >&2
+    exit 1
+  fi
+  if [[ -z "${host}" ]]; then
+    echo "Invalid ${name} '${value}': missing bind host (e.g. 127.0.0.1:${port})." >&2
+    exit 1
+  fi
+  if [[ "${host}" == \[*\] ]]; then
+    local inner="${host#[}"
+    inner="${inner%]}"
+    if [[ -z "${inner}" || "${inner}" != *:* || ! "${inner}" =~ ^[0-9a-fA-F:.]+$ ]]; then
+      echo "Invalid ${name} '${value}': malformed bracketed IPv6 host '${host}'." >&2
+      exit 1
+    fi
+  elif [[ "${host}" == *:* || "${host}" == *\[* || "${host}" == *\]* ]]; then
+    echo "Invalid ${name} '${value}': IPv6 hosts must be enclosed in brackets (e.g. [::1]:${port})." >&2
+    exit 1
+  elif [[ ! "${host}" =~ ^[A-Za-z0-9.-]+$ ]]; then
+    echo "Invalid ${name} '${value}': unsupported characters in host '${host}'." >&2
+    exit 1
+  fi
+}
+
+validate_systemd_env_value() {
+  local name="$1"
+  local value="$2"
+  if [[ "${value}" =~ [[:cntrl:]] || "${value}" == *'"'* || "${value}" == *'\'* ]]; then
+    echo "Invalid ${name}: must not contain control characters, quotes, or backslashes." >&2
+    exit 1
+  fi
+}
+
+# systemd expands `%` specifiers inside Environment= directives; double literal `%` signs.
+escape_systemd_env_value() {
+  local value="$1"
+  printf '%s' "${value//%/%%}"
+}
+
+kernel_has_xt_addrtype() {
+  local mod_dir="$1"
+  if [[ -e "${mod_dir}/kernel/net/netfilter/xt_addrtype.ko" ]] \
+    || [[ -e "${mod_dir}/kernel/net/netfilter/xt_addrtype.ko.xz" ]] \
+    || [[ -e "${mod_dir}/kernel/net/netfilter/xt_addrtype.ko.zst" ]]; then
+    return 0
+  fi
+  if [[ -r "${mod_dir}/modules.builtin" ]] \
+    && grep -Eq '(^|/)xt_addrtype\.ko$' "${mod_dir}/modules.builtin"; then
+    return 0
+  fi
+  return 1
+}
+
+diagnose_missing_docker_socket() {
+  local has_docker="$1"
+  local modules_root="${2:-/lib/modules}"
+  local running_kernel="${3:-$(uname -r)}"
+
+  echo "Profile 'full' requires a running local Docker daemon (/var/run/docker.sock not found)." >&2
+  if [[ "${has_docker}" != "1" ]]; then
+    echo "Install and start Docker first, or re-run with WEBCASA_PROFILE=control-plane for Docker-free SSH management." >&2
+    return 0
+  fi
+
+  local running_dir="${modules_root}/${running_kernel}"
+  local newer_with_mod=()
+  if [[ -d "${running_dir}" ]] && ! kernel_has_xt_addrtype "${running_dir}"; then
+    local candidate_dir candidate_name
+    for candidate_dir in "${modules_root}"/*; do
+      [[ -d "${candidate_dir}" ]] || continue
+      candidate_name="$(basename "${candidate_dir}")"
+      [[ "${candidate_name}" != "${running_kernel}" ]] || continue
+      # Only suggest rebooting when the candidate kernel sorts strictly newer than
+      # running_kernel AND actually provides xt_addrtype.
+      if [[ "$(printf '%s\n%s\n' "${running_kernel}" "${candidate_name}" | sort -V | tail -n1)" == "${candidate_name}" ]] \
+        && kernel_has_xt_addrtype "${candidate_dir}"; then
+        newer_with_mod+=("${candidate_name}")
+      fi
+    done
+  fi
+
+  if [[ "${#newer_with_mod[@]}" -gt 0 ]]; then
+    echo "Hint: running kernel '${running_kernel}' lacks xt_addrtype while newer installed kernel(s) (${newer_with_mod[*]}) provide it (common on Rocky/RHEL after installing docker-ce). Reboot into the newer kernel and run 'systemctl enable --now docker'." >&2
+  else
+    echo "Docker is installed, but /var/run/docker.sock is not active. Check 'systemctl status docker' or start it with: systemctl enable --now docker" >&2
+  fi
+  echo "Alternatively, re-run with WEBCASA_PROFILE=control-plane for Docker-free SSH management." >&2
+}
+
+render_systemd_unit() {
+  local install_bin="$1"
+  local profile="$2"
+  local console_address="$3"
+  local public_console_address="$4"
+  local data_dir="$5"
+  local env_file="$6"
+
+  local unit_deps="network-online.target"
+  if [[ "${profile}" == "full" ]]; then
+    unit_deps="network-online.target docker.service"
+  fi
+
+  cat <<UNIT
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[Unit]
+Description=Web.Casa 2.0 Control Plane (Embedded Turso + Pingora Proxy)
+After=${unit_deps}
+Wants=${unit_deps}
+
+[Service]
+Type=simple
+Environment=TEMPS_DATA_DIR=${data_dir}
+EnvironmentFile=-${env_file}
+ExecStart=${install_bin} serve --profile ${profile} --console-admin-address ${console_address} --console-address ${public_console_address} --address 0.0.0.0:8080 --data-dir ${data_dir}
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=30
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+}
+
+render_bootstrap_dropin() {
+  local email="$1"
+  local pw_file="$2"
+  local escaped_email escaped_pw_file
+  escaped_email="$(escape_systemd_env_value "${email}")"
+  escaped_pw_file="$(escape_systemd_env_value "${pw_file}")"
+  cat <<DROPIN
+[Service]
+Environment="TEMPS_ADMIN_EMAIL=${escaped_email}"
+Environment="TEMPS_ADMIN_PASSWORD_FILE=${escaped_pw_file}"
+DROPIN
+}
+
 main() {
   local INSTALL_BIN="/usr/local/bin/webcasa"
   local DATA_DIR="${WEBCASA_DATA_DIR:-/var/lib/webcasa}"
@@ -136,9 +285,12 @@ main() {
   esac
 
   if [[ "${PROFILE}" == "full" ]]; then
-    if [[ ! -S /var/run/docker.sock ]] && ! command -v docker >/dev/null 2>&1; then
-      echo "Profile 'full' requires a running local Docker daemon (/var/run/docker.sock not found)." >&2
-      echo "Install/start Docker first, or re-run with WEBCASA_PROFILE=control-plane for Docker-free SSH management." >&2
+    if [[ ! -S /var/run/docker.sock ]]; then
+      local HAS_DOCKER=0
+      if command -v docker >/dev/null 2>&1; then
+        HAS_DOCKER=1
+      fi
+      diagnose_missing_docker_socket "${HAS_DOCKER}"
       exit 1
     fi
   fi
@@ -161,11 +313,8 @@ main() {
   if [[ -z "${CONSOLE_ADDRESS}" ]]; then
     CONSOLE_ADDRESS="127.0.0.1:3000"
   fi
-  if [[ "${CONSOLE_ADDRESS}" =~ [[:space:]\'\"\\] ]] || [[ ! "${CONSOLE_ADDRESS}" =~ :[0-9]+$ ]]; then
-    echo "Invalid WEBCASA_CONSOLE_ADDRESS '${CONSOLE_ADDRESS}' (expected host:port, e.g. 127.0.0.1:3000)." >&2
-    exit 1
-  fi
-  local CONSOLE_PORT="${CONSOLE_ADDRESS##*:}"
+  validate_host_port "WEBCASA_CONSOLE_ADDRESS" "${CONSOLE_ADDRESS}"
+  local CONSOLE_PORT="$((10#${CONSOLE_ADDRESS##*:}))"
   local CONSOLE_HOST="${CONSOLE_ADDRESS%:*}"
   local PROBE_HOST="${CONSOLE_HOST}"
   if [[ -z "${PROBE_HOST}" || "${PROBE_HOST}" == "0.0.0.0" || "${PROBE_HOST}" == "[::]" ]]; then
@@ -190,15 +339,12 @@ main() {
     fi
     PUBLIC_CONSOLE_ADDRESS="127.0.0.1:${DEFAULT_PUBLIC_PORT}"
   fi
-  if [[ "${PUBLIC_CONSOLE_ADDRESS}" =~ [[:space:]\'\"\\] ]] || [[ ! "${PUBLIC_CONSOLE_ADDRESS}" =~ :[0-9]+$ ]]; then
-    echo "Invalid WEBCASA_PUBLIC_CONSOLE_ADDRESS '${PUBLIC_CONSOLE_ADDRESS}' (expected host:port, e.g. 127.0.0.1:3001)." >&2
-    exit 1
-  fi
+  validate_host_port "WEBCASA_PUBLIC_CONSOLE_ADDRESS" "${PUBLIC_CONSOLE_ADDRESS}"
   if [[ "${PUBLIC_CONSOLE_ADDRESS}" == "${CONSOLE_ADDRESS}" ]]; then
     echo "WEBCASA_PUBLIC_CONSOLE_ADDRESS must differ from WEBCASA_CONSOLE_ADDRESS (${CONSOLE_ADDRESS})." >&2
     exit 1
   fi
-  local PUBLIC_PORT="${PUBLIC_CONSOLE_ADDRESS##*:}"
+  local PUBLIC_PORT="$((10#${PUBLIC_CONSOLE_ADDRESS##*:}))"
   local PUBLIC_HOST="${PUBLIC_CONSOLE_ADDRESS%:*}"
   local PUBLIC_PROBE_HOST="${PUBLIC_HOST}"
   if [[ -z "${PUBLIC_PROBE_HOST}" || "${PUBLIC_PROBE_HOST}" == "0.0.0.0" || "${PUBLIC_PROBE_HOST}" == "[::]" ]]; then
@@ -288,8 +434,11 @@ main() {
       fi
       BOOTSTRAP_EMAIL="${TEMPS_ADMIN_EMAIL}"
       BOOTSTRAP_PW_FILE="${TEMPS_ADMIN_PASSWORD_FILE}"
+      validate_systemd_env_value "TEMPS_ADMIN_EMAIL" "${BOOTSTRAP_EMAIL}"
+      validate_systemd_env_value "TEMPS_ADMIN_PASSWORD_FILE" "${BOOTSTRAP_PW_FILE}"
     else
       BOOTSTRAP_EMAIL="${WEBCASA_ADMIN_EMAIL:-admin@webcasa.local}"
+      validate_systemd_env_value "WEBCASA_ADMIN_EMAIL" "${BOOTSTRAP_EMAIL}"
       GENERATED_PW_FILE="${CONFIG_DIR}/.bootstrap-admin-password"
       local RAND_HEX
       RAND_HEX="$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')"
@@ -309,37 +458,18 @@ main() {
   upsert_env_value "${ENV_FILE}" "WEBCASA_CONSOLE_ADDRESS" "${CONSOLE_ADDRESS}"
   upsert_env_value "${ENV_FILE}" "WEBCASA_PUBLIC_CONSOLE_ADDRESS" "${PUBLIC_CONSOLE_ADDRESS}"
 
-  cat > "${SERVICE_FILE}" <<UNIT
-# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
-# SPDX-License-Identifier: MIT OR Apache-2.0
-
-[Unit]
-Description=Web.Casa 2.0 Control Plane (Embedded Turso + Pingora Proxy)
-After=network-online.target docker.service
-Wants=network-online.target docker.service
-
-[Service]
-Type=simple
-Environment=TEMPS_DATA_DIR=${DATA_DIR}
-EnvironmentFile=-${ENV_FILE}
-ExecStart=${INSTALL_BIN} serve --profile ${PROFILE} --console-admin-address ${CONSOLE_ADDRESS} --console-address ${PUBLIC_CONSOLE_ADDRESS} --address 0.0.0.0:8080 --data-dir ${DATA_DIR}
-Restart=on-failure
-RestartSec=3
-TimeoutStopSec=30
-LimitNOFILE=65536
-
-[Install]
-WantedBy=multi-user.target
-UNIT
+  render_systemd_unit \
+    "${INSTALL_BIN}" \
+    "${PROFILE}" \
+    "${CONSOLE_ADDRESS}" \
+    "${PUBLIC_CONSOLE_ADDRESS}" \
+    "${DATA_DIR}" \
+    "${ENV_FILE}" > "${SERVICE_FILE}"
   chmod 0644 "${SERVICE_FILE}"
 
   if [[ -n "${BOOTSTRAP_EMAIL}" && -n "${BOOTSTRAP_PW_FILE}" ]]; then
     mkdir -p "${BOOTSTRAP_DROPIN_DIR}"
-    cat > "${BOOTSTRAP_DROPIN_FILE}" <<DROPIN
-[Service]
-Environment="TEMPS_ADMIN_EMAIL=${BOOTSTRAP_EMAIL}"
-Environment="TEMPS_ADMIN_PASSWORD_FILE=${BOOTSTRAP_PW_FILE}"
-DROPIN
+    render_bootstrap_dropin "${BOOTSTRAP_EMAIL}" "${BOOTSTRAP_PW_FILE}" > "${BOOTSTRAP_DROPIN_FILE}"
     chmod 0600 "${BOOTSTRAP_DROPIN_FILE}"
   fi
 
@@ -374,4 +504,6 @@ DROPIN
   echo "capabilities_url=https://web.casa/docs/capabilities"
 }
 
-main "$@"
+if [[ "${BASH_SOURCE[0]:-$0}" == "${0}" ]]; then
+  main "$@"
+fi

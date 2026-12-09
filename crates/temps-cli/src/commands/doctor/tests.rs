@@ -642,7 +642,6 @@ fn secrets_are_unverified_when_the_service_environment_is_unreadable() {
     let doctor = DoctorCommand {
         database_url: None,
         data_dir: None,
-        scope: None,
     };
     let mut report = DiagnosticReport::new();
     doctor.check_data_dir(
@@ -671,7 +670,6 @@ fn a_guessed_data_dir_is_flagged_when_an_installed_server_exists() {
     let doctor = DoctorCommand {
         database_url: None,
         data_dir: None,
-        scope: None,
     };
     for unverified in [true, false] {
         let mut report = DiagnosticReport::new();
@@ -733,7 +731,6 @@ fn a_guessed_data_dir_never_softens_a_secret_error_of_the_servers_environment() 
     let doctor = DoctorCommand {
         database_url: None,
         data_dir: None,
-        scope: None,
     };
     let mut report = DiagnosticReport::new();
     doctor.check_data_dir(
@@ -764,13 +761,12 @@ fn a_guessed_data_dir_never_softens_a_secret_error_of_the_servers_environment() 
 }
 
 #[test]
-fn geolite_says_when_the_servers_working_directory_is_unknown() {
+fn geolite_reports_disabled_in_webcasa_lite() {
     let data = tempfile::tempdir().unwrap();
-    for (working_directory, mentions_unknown) in [(None, true), (Some(data.path()), false)] {
+    for working_directory in [None, Some(data.path())] {
         let result = geolite_result(data.path(), working_directory);
         assert!(
-            matches!(&result, CheckResult::Warn(message)
-                    if message.contains("working directory is unknown") == mentions_unknown),
+            matches!(&result, CheckResult::Info(message) if message.contains("Disabled")),
             "{result:?}"
         );
     }
@@ -783,7 +779,6 @@ fn doctor_says_when_this_shells_secrets_replace_the_services() {
     let doctor = DoctorCommand {
         database_url: None,
         data_dir: None,
-        scope: None,
     };
     let mut report = DiagnosticReport::new();
     doctor.check_data_dir(
@@ -819,7 +814,6 @@ fn doctor_fails_a_shell_secret_that_is_not_unicode_instead_of_passing_the_data_d
     let doctor = DoctorCommand {
         database_url: None,
         data_dir: None,
-        scope: None,
     };
     let mut report = DiagnosticReport::new();
     doctor.check_data_dir(
@@ -1053,23 +1047,11 @@ fn the_logs_directory_matches_what_serve_creates_at_startup() {
 }
 
 #[test]
-fn geolite_is_looked_up_where_serve_opens_it() {
+fn geolite_reports_disabled_regardless_of_files_present() {
     let data_dir = tempfile::tempdir().unwrap();
     let working_dir = tempfile::tempdir().unwrap();
     assert!(matches!(
         geolite_result(data_dir.path(), Some(working_dir.path())),
-        CheckResult::Warn(_)
-    ));
-    let in_working_dir = working_dir.path().join(temps_geo::CITY_DB_FILENAME);
-    std::fs::write(&in_working_dir, b"mmdb").unwrap();
-    assert!(matches!(
-        geolite_result(data_dir.path(), Some(working_dir.path())),
-        CheckResult::Pass(path) if path == in_working_dir.display().to_string()
-    ));
-    let in_data_dir = data_dir.path().join(temps_geo::CITY_DB_FILENAME);
-    std::fs::write(&in_data_dir, b"mmdb").unwrap();
-    assert!(matches!(
-        geolite_result(data_dir.path(), None),
-        CheckResult::Pass(path) if path == in_data_dir.display().to_string()
+        CheckResult::Info(message) if message.contains("Disabled")
     ));
 }

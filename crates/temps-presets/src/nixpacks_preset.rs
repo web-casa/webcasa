@@ -21,9 +21,9 @@
 //!   polyglot repository pinned to `python` does not silently start building
 //!   as `node` because detection order differs.
 
+use super::autopack_preset::render_or_explain;
 use crate::stored_preset::NixpacksProviderExt;
 use crate::stored_preset::StoredPresetConfigExt;
-use super::autopack_preset::render_or_explain;
 use crate::{DockerfileConfig, DockerfileWithArgs, Preset, ProjectType};
 use async_trait::async_trait;
 use autopack_core::compat::nixpacks::NixpacksConfig as CompatNixpacksConfig;
@@ -75,19 +75,21 @@ fn provider_icon_url(provider: NixpacksProvider) -> &'static str {
         NixpacksProvider::Deno => "/presets/deno.svg",
         NixpacksProvider::Elixir => "/presets/elixir.svg",
         NixpacksProvider::CSharp => "/presets/dotnet.svg",
-        NixpacksProvider::FSharp => "/presets/fsharp.svg",
         NixpacksProvider::Dart => "/presets/dart.svg",
         NixpacksProvider::Swift => "/presets/swift.svg",
-        NixpacksProvider::Zig => "/presets/zig.svg",
-        NixpacksProvider::Scala => "/presets/scala.svg",
-        NixpacksProvider::Haskell => "/presets/haskell.svg",
-        NixpacksProvider::Clojure => "/presets/clojure.svg",
-        NixpacksProvider::Crystal => "/presets/crystal.svg",
-        NixpacksProvider::Cobol => "/presets/cobol.svg",
-        NixpacksProvider::Gleam => "/presets/gleam.svg",
-        NixpacksProvider::Lunatic => "/presets/lunatic.svg",
-        NixpacksProvider::Scheme => "/presets/scheme.svg",
         NixpacksProvider::Static => "/presets/static.svg",
+        // Languages without a dedicated bundled icon fall back to the generic
+        // Nixpacks asset so the UI never requests a missing `/presets/*.svg`.
+        NixpacksProvider::FSharp
+        | NixpacksProvider::Zig
+        | NixpacksProvider::Scala
+        | NixpacksProvider::Haskell
+        | NixpacksProvider::Clojure
+        | NixpacksProvider::Crystal
+        | NixpacksProvider::Cobol
+        | NixpacksProvider::Gleam
+        | NixpacksProvider::Lunatic
+        | NixpacksProvider::Scheme => "/presets/nixpacks.svg",
     }
 }
 
@@ -533,12 +535,18 @@ mod tests {
             ("python", python_project()),
             (
                 "go",
-                project(&[("go.mod", "module x\n\ngo 1.22\n"), ("main.go", "package main\nfunc main() {}\n")]),
+                project(&[
+                    ("go.mod", "module x\n\ngo 1.22\n"),
+                    ("main.go", "package main\nfunc main() {}\n"),
+                ]),
             ),
             (
                 "rust",
                 project(&[
-                    ("Cargo.toml", "[package]\nname = \"x\"\nversion = \"0.1.0\"\nedition = \"2021\"\n"),
+                    (
+                        "Cargo.toml",
+                        "[package]\nname = \"x\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+                    ),
                     ("src/main.rs", "fn main() {}"),
                 ]),
             ),
@@ -627,7 +635,8 @@ mod tests {
             ("main.py", "print('hi')"),
         ]);
 
-        let content = dockerfile_for(&NixpacksPreset::new(NixpacksProvider::Python), dir.path()).await;
+        let content =
+            dockerfile_for(&NixpacksPreset::new(NixpacksProvider::Python), dir.path()).await;
         assert!(content.contains("pip"), "{content}");
     }
 
@@ -876,6 +885,49 @@ mod tests {
                 Some(AUTOPACK_RUNTIME_USER),
                 "{}",
                 preset.slug()
+            );
+        }
+    }
+
+    #[test]
+    fn every_nixpacks_provider_icon_url_resolves_to_a_bundled_local_asset() {
+        let public_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/public");
+        for provider in [
+            NixpacksProvider::Auto,
+            NixpacksProvider::Node,
+            NixpacksProvider::Python,
+            NixpacksProvider::Rust,
+            NixpacksProvider::Go,
+            NixpacksProvider::Java,
+            NixpacksProvider::Php,
+            NixpacksProvider::Ruby,
+            NixpacksProvider::Deno,
+            NixpacksProvider::Elixir,
+            NixpacksProvider::CSharp,
+            NixpacksProvider::FSharp,
+            NixpacksProvider::Dart,
+            NixpacksProvider::Swift,
+            NixpacksProvider::Zig,
+            NixpacksProvider::Scala,
+            NixpacksProvider::Haskell,
+            NixpacksProvider::Clojure,
+            NixpacksProvider::Crystal,
+            NixpacksProvider::Cobol,
+            NixpacksProvider::Gleam,
+            NixpacksProvider::Lunatic,
+            NixpacksProvider::Scheme,
+            NixpacksProvider::Static,
+        ] {
+            let url = provider_icon_url(provider);
+            assert!(
+                url.starts_with("/presets/"),
+                "{provider:?} icon_url must be a bundled /presets/ asset, got {url}"
+            );
+            let asset_path = public_dir.join(url.trim_start_matches('/'));
+            assert!(
+                asset_path.is_file(),
+                "{provider:?} icon_url {url} is missing on disk at {}",
+                asset_path.display()
             );
         }
     }

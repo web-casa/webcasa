@@ -3242,7 +3242,7 @@ mod tests {
         let message = cloudflare_token_rejected_message();
         assert!(message.contains("Zone:DNS:Edit"), "{message}");
         assert!(
-            message.contains(&temps_ingress::reachability::plan::cloudflare_dns_token_url()),
+            message.contains("https://dash.cloudflare.com/profile/api-tokens"),
             "{message}"
         );
         assert!(

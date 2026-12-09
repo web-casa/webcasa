@@ -1189,49 +1189,20 @@ mod tests {
     #[test]
     fn project_access_guard_coverage_snapshot() {
         let expected_crates: &[&str] = &[
-            "temps-ai-agents",
-            "temps-ai-chat",
-            "temps-ai-gateway",
-            "temps-analytics",
-            "temps-analytics-events",
-            "temps-analytics-funnels",
-            "temps-analytics-performance",
-            "temps-analytics-session-replay",
-            "temps-blob",
-            // Deployment tokens belong to one project: every token handler
-            // checks the caller may reach that project.
-            "temps-ci-tokens",
             "temps-deployments",
-            "temps-email",
             "temps-environments",
-            "temps-error-tracking",
-            "temps-flags",
             // The Compose preview resolves a project's environment variables
             // when it is given a project ID.
             "temps-git",
-            "temps-kv",
-            "temps-log-aggregator",
             // MCP regression routers exercise the same project guard as REST replay.
             "temps-mcp-server",
             "temps-monitoring",
-            // Naming another project in an internal access grant (ADR 101)
-            // requires being able to reach that project.
-            "temps-network-policy",
-            "temps-observability",
-            "temps-otel",
             "temps-projects",
             "temps-providers",
-            "temps-revenue",
-            // Creating a sandbox *from* a project reads that project's repo
-            // URL and git credential, so it is gated like any other
-            // project-scoped read (ADR-036).
-            "temps-sandbox",
-            "temps-status-page",
             // Who a project is shared with is part of that project's data:
             // the access-grant endpoints guard themselves with the very
             // checker they register.
             "temps-teams",
-            "temps-vulnerability-scanner",
             "temps-webhooks",
         ];
 

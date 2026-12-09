@@ -624,11 +624,16 @@ async fn approve_action(
     RequireAuth(auth): RequireAuth,
     State(state): State<Arc<SshAppState>>,
     Extension(metadata): Extension<RequestMetadata>,
+    ai_call: Option<Extension<temps_core::ai_tool_call::AiToolCall>>,
     headers: HeaderMap,
     Path(approval_id): Path<String>,
 ) -> Result<impl IntoResponse, Problem> {
     deny_deployment_token!(auth);
     permission_guard!(auth, SystemAdmin);
+    temps_core::ai_tool_call::require_human_caller(
+        ai_call.as_ref().map(|ext| &ext.0),
+        "approve_action",
+    )?;
     require_human_browser_session(&auth)?;
     verify_same_origin_csrf(&headers)?;
 
@@ -674,11 +679,16 @@ async fn reject_action(
     RequireAuth(auth): RequireAuth,
     State(state): State<Arc<SshAppState>>,
     Extension(metadata): Extension<RequestMetadata>,
+    ai_call: Option<Extension<temps_core::ai_tool_call::AiToolCall>>,
     headers: HeaderMap,
     Path(approval_id): Path<String>,
 ) -> Result<impl IntoResponse, Problem> {
     deny_deployment_token!(auth);
     permission_guard!(auth, SystemAdmin);
+    temps_core::ai_tool_call::require_human_caller(
+        ai_call.as_ref().map(|ext| &ext.0),
+        "reject_action",
+    )?;
     require_human_browser_session(&auth)?;
     verify_same_origin_csrf(&headers)?;
 
@@ -910,6 +920,29 @@ mod tests {
         csrf_req.extensions_mut().insert(test_metadata());
         let csrf_resp = app.clone().oneshot(csrf_req).await.expect("csrf resp");
         assert_eq!(csrf_resp.status(), StatusCode::FORBIDDEN);
+
+        // 2b. Even with an Admin browser session and no cross-site Origin header, an
+        // internal AI tool replay (`AiToolCall` extension) MUST receive 403 on both
+        // approve and reject (defense in depth against self-approval).
+        for action in ["approve", "reject"] {
+            let mut ai_req = Request::builder()
+                .method("POST")
+                .uri(format!("/ssh-servers/approvals/{}/{}", approval.id, action))
+                .header("host", "console.example.com")
+                .body(Body::empty())
+                .expect("ai req");
+            ai_req.extensions_mut().insert(session_auth.clone());
+            ai_req.extensions_mut().insert(test_metadata());
+            ai_req
+                .extensions_mut()
+                .insert(temps_core::ai_tool_call::AiToolCall);
+            let ai_resp = app.clone().oneshot(ai_req).await.expect("ai resp");
+            assert_eq!(
+                ai_resp.status(),
+                StatusCode::FORBIDDEN,
+                "AI replay must be refused on {action}"
+            );
+        }
 
         // 3. Same-origin human browser session can reject cleanly.
         let mut reject_req = Request::builder()

@@ -433,7 +433,7 @@ pub struct ProviderMetadata {
     pub display_name: String,
     #[schema(example = "Relational database management system")]
     pub description: String,
-    #[schema(example = "https://cdn.simpleicons.org/postgresql")]
+    #[schema(example = "/providers/postgresql.svg")]
     pub icon_url: String,
     #[schema(example = "#336791")]
     pub color: String,
@@ -457,7 +457,7 @@ impl ProviderMetadata {
                 service_type: ServiceTypeRoute::Mariadb,
                 display_name: "MariaDB".to_string(),
                 description: "Shared MariaDB server with per-project databases".to_string(),
-                icon_url: "https://cdn.simpleicons.org/mariadb/003545".to_string(),
+                icon_url: "/providers/mariadb.svg".to_string(),
                 color: "#003545".to_string(),
             },
             Self {

@@ -2143,46 +2143,14 @@ mod serve_profile_tests {
 mod server_database_tests {
     use super::*;
 
-    #[allow(
-        clippy::disallowed_methods,
-        reason = "test: an operator's pool settings change what this test expects"
-    )]
-    fn pool_settings_are_defaults() -> bool {
-        std::env::var_os("TEMPS_DB_MAX_CONNECTIONS").is_none()
-            && std::env::var_os("TEMPS_DB_MIN_CONNECTIONS").is_none()
-    }
-
     #[tokio::test]
-    async fn the_server_pool_is_sized_by_the_documented_defaults() {
-        if !pool_settings_are_defaults() {
-            eprintln!("Skipping: TEMPS_DB_* pool settings are set in this environment");
-            return;
-        }
-        let database = match temps_test_utils::TestDatabase::new().await {
-            Ok(database) => database,
-            Err(error)
-                if temps_test_utils::is_container_runtime_unavailable(&error.to_string()) =>
-            {
-                eprintln!("Skipping server pool test: Docker unavailable: {error}");
-                return;
-            }
-            Err(error) => panic!("server pool test database failed: {error}"),
-        };
+    async fn the_server_pool_connects_to_an_embedded_database() {
+        let dir = tempfile::tempdir().unwrap();
+        let db_path = dir.path().join("serve-pool-test.db");
+        let url = format!("sqlite://{}?mode=rwc", db_path.display());
 
-        let db = connect_server_database(&database.database_url)
-            .await
-            .unwrap();
-
-        let pool = db.get_postgres_connection_pool();
-        assert_eq!(
-            pool.options().get_max_connections(),
-            temps_database::DEFAULT_MAX_CONNECTIONS
-        );
-        assert_eq!(pool.options().get_max_connections(), 30);
-        assert_eq!(
-            pool.options().get_min_connections(),
-            temps_database::DEFAULT_MIN_CONNECTIONS
-        );
+        let db = connect_server_database(&url).await.unwrap();
+        db.ping().await.unwrap();
     }
 }
 

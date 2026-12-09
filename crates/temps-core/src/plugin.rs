@@ -953,6 +953,11 @@ impl PluginManager {
         self.plugins.push(plugin);
     }
 
+    /// Returns true if a plugin with the given name has been registered.
+    pub fn has_plugin(&self, name: &str) -> bool {
+        self.plugins.iter().any(|plugin| plugin.name() == name)
+    }
+
     /// Initialize all plugins in registration order
     pub async fn initialize_plugins(&mut self) -> Result<(), PluginError> {
         debug!("Initializing {} plugins", self.plugins.len());

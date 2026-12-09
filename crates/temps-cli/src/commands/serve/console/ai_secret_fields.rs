@@ -247,8 +247,6 @@ const UNMARKED: &[&str] = &[
     "change_password_self:new_password",
     "change_required_password:new_password",
     "createHttpCheck:credential",
-    "create_agent:api_key",
-    "create_bulk_activation_job:plan_token",
     "create_generic_provider:token_username",
     "create_plan:credentials.token",
     "create_user:password",
@@ -259,11 +257,8 @@ const UNMARKED: &[&str] = &[
     "register_node:token",
     "reset_password:new_password",
     "reset_password:token",
-    "save_agent_token:token",
     "setup_mfa:current_password",
-    "source_sandbox:password",
     "updateHttpCheck:credential",
-    "update_agent:api_key",
     "update_settings:agent_sandbox.api_key_encrypted",
     "update_settings:dns_provider.cloudflare_api_key",
     "update_settings:docker_registry.password",
@@ -285,7 +280,6 @@ const NOT_CREDENTIALS: &[&str] = &[
     "update_s3_source:worker_credentials",
     "updateHttpCheck:spec.credential_header",
     "updateHttpCheck:spec.credential_prefix",
-    "upsert_secret:secret_type",
     "update_settings:multi_node.join_token_hash",
 ];
 
@@ -396,14 +390,9 @@ fn free_form_fields(spec: &Value, operations: &BTreeSet<String>) -> BTreeSet<Str
 /// sends. Adding an entry is the same security review as adding the operation.
 const REVIEWED_FREE_FORM: &[(&str, &str)] = &[
     (
-        "create_ingress_connector:values",
-        "setup answers; the handler refuses a `secret` field from the assistant, which passes it in the flagged `secrets` map",
-    ),
-    (
         "create_service:parameters",
         "service settings; the handler refuses a sensitive parameter from the assistant and Temps generates the credentials",
     ),
-    ("create_thread_artifact:payload", "artifact content the model writes itself"),
     ("update_environment_settings:target_labels", "placement labels"),
     (
         "create_project:storage_service_env_aliases",
@@ -435,22 +424,6 @@ const REVIEWED_FREE_FORM: &[(&str, &str)] = &[
     ),
     ("deploy_from_image:metadata", "free-form deployment labels"),
     ("register_external_image:metadata", "free-form image labels"),
-    ("send_workflow_event:payload", "application event payload the user's workflow consumes"),
-    ("start_workflow_run:input", "application workflow input"),
-    ("create_alert_rule:trigger_config", "thresholds and windows"),
-    ("update_alert_rule:trigger_config", "thresholds and windows"),
-    ("create_flag:default_value", "feature flag value"),
-    ("update_flag:default_value", "feature flag value"),
-    ("set_flag_environment:value", "feature flag value"),
-    ("create_flag:variants.[].value", "feature flag variant value"),
-    ("update_flag:variants.[].value", "feature flag variant value"),
-    ("set_flag_rules:rules.[].serve.value", "feature flag value a rule serves"),
-    ("create_survey:targeting.flag.value", "feature flag value a survey is shown for"),
-    ("update_survey:targeting.flag.value", "feature flag value a survey is shown for"),
-    (
-        "evaluate_flag:attributes",
-        "targeting attributes for a dry-run evaluation; nothing is stored",
-    ),
 ];
 
 #[cfg(test)]
@@ -514,35 +487,10 @@ mod tests {
             &["/credentials/api_token", "/credentials/secret_access_key"],
             &["/name", "/credentials/access_key_id"],
         ),
-        ("check_cloudflare_token", &["/token"], &["/zone"]),
-        ("check_access_provider", &["/token"], &["/account_id"]),
-        (
-            "create_access_provider",
-            &["/token"],
-            &["/account_id", "/name"],
-        ),
         (
             "create_delivery_profile",
             &["/bunny_api_key"],
             &["/name", "/bunny_pull_zone_id"],
-        ),
-        (
-            "create_email_provider",
-            &[
-                "/ses_credentials/secret_access_key",
-                "/scaleway_credentials/api_key",
-                "/smtp_credentials/password",
-            ],
-            &["/name", "/ses_credentials/access_key_id"],
-        ),
-        (
-            "update_email_provider",
-            &[
-                "/ses_credentials/secret_access_key",
-                "/scaleway_credentials/api_key",
-                "/smtp_credentials/password",
-            ],
-            &["/name"],
         ),
         (
             "create_slack_provider",
@@ -619,11 +567,6 @@ mod tests {
             "create_s3_source",
             &["/secret_key", "/access_key_id"],
             &["/name", "/bucket_name"],
-        ),
-        (
-            "create_ingress_connector",
-            &["/secrets/client_secret"],
-            &["/values/client_secret", "/provider"],
         ),
     ];
 

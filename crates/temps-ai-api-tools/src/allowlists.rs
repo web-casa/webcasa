@@ -35,39 +35,9 @@
 /// operation_id without duplicating the list — see `ai_tool_allowlist_tests`
 /// in the console (`temps-cli`), which checks it against the real API.
 pub const AI_READ_ALLOWLIST: &[&str] = &[
-    "get_vault_eligibility",
-    "sandbox_access_vaults",
-    "project_access_vaults",
-    "general_access_capability",
     // Static provider metadata only; no saved credentials or configuration.
-    "service_catalog",
-    "list_access_services_general",
-    "get_access_service_general",
-    "list_access_vaults_general",
-    "get_access_vault_general",
-    "list_access_bundles_general",
-    "list_access_sessions_general",
-    "get_access_session_general",
-    "list_vault_links",
     // Vault metadata is masked; grants never return upstream credentials.
-    "list_access_services",
-    "get_access_service",
-    "list_sandbox_services",
     // ── OpenTelemetry: metrics / traces / logs / health ──
-    "query_metrics",
-    "list_metric_names",
-    "list_metric_label_keys",
-    "list_metric_label_values",
-    "query_traces",
-    "query_trace_summaries",
-    "get_trace",
-    "query_genai_traces",
-    "get_genai_trace",
-    "query_logs",
-    "list_insights",
-    "get_health",
-    "get_quota",
-    "get_pipeline_stats",
     // ── Container runtime: logs + metrics (no secrets) ──
     "get_container_metrics",
     "get_container_logs",
@@ -111,51 +81,18 @@ pub const AI_READ_ALLOWLIST: &[&str] = &[
     "get_environment_variable",
     "get_resolved_environment_variables",
     // ── Error tracking ──
-    "get_error_dashboard_stats",
-    "get_error_event",
-    "get_error_group",
-    "get_error_stats",
-    "get_error_time_series",
-    "has_error_groups",
-    "list_error_events",
-    "list_error_groups",
     // Issue workflow (ADR 111, D1): a group's fingerprints, its comments
     // and activity, the project's inbound filter rules, the caller's saved
     // searches, and the members a group can be assigned to (names and
     // emails, the same as `list_team_members`). No secrets.
-    "listErrorGroupFingerprints",
-    "list_error_group_activity",
-    "listErrorInboundFilters",
-    "getErrorInboundFilter",
-    "list_error_saved_searches",
-    "get_error_saved_search",
-    "search_error_group_assignees",
     // Performance and release health (ADR 111, D2 and D3): aggregates of
     // spans and sessions, and span descriptions of the same class as
     // `get_trace`.
-    "get_performance_issue_status",
-    "get_operation_trend",
-    "get_operation_breakdown",
-    "get_deployment_regressions",
-    "get_page_backend",
-    "list_release_health",
-    "get_release_health_series",
     // Attachments (ADR 111, D4): file names, types and sizes, and the
     // project's attachment usage. Not the files themselves.
-    "list_error_event_attachments",
-    "list_feedback_attachments",
-    "get_error_attachment_usage",
-    "get_error_source_control",
-    "list_error_group_issues",
-    "get_error_group_suspect_commits",
-    "list_error_ownership_rules",
-    "list_alert_rules",
-    "get_alert_rule",
     // ── Metric alert rules (OTel) — the rules themselves, so the AI can
     //    see what is already alerted on before proposing anything new.
     //    Without these it proposes duplicates of rules that exist.
-    "list_alerts",
-    "get_alert",
     // Notification provider responses use decrypt_provider_config(),
     // which masks secret fields before serialization. That lets the AI
     // discover and manage providers without receiving reusable secrets.
@@ -232,15 +169,9 @@ pub const AI_READ_ALLOWLIST: &[&str] = &[
     // are given: state, reason and fix. The address is shown without
     // credentials; permission_guard DeploymentsRead.
     "getControlPlaneReach",
-    "list_global_error_groups",
     // ── Cross-project analytics and traces (same scope rules as the
     //    per-project reads above). API traffic summaries, routes and
     //    callers are deliberately absent: a test pins them out. ──
-    "get_global_analytics",
-    "get_analytics_projects",
-    "query_global_traces",
-    "query_global_trace_summaries",
-    "getUnifiedTrace",
     "getPostgresWalHealth",
     "ExternalServiceMetricsGetLatest",
     "ExternalServiceMetricsGetRange",
@@ -259,27 +190,16 @@ pub const AI_READ_ALLOWLIST: &[&str] = &[
     "get_service_log_ingestion",
     // ── Reachability: plans, runs and their journals (no tokens; the
     // journal `key` names a step, it is not a credential) ──
-    "get_certificate_methods",
-    "get_environment_reachability",
-    "get_reachability_choices",
-    "list_reachability_runs",
-    "get_reachability_run",
     // ── Domains: metadata (no challenge tokens) ──
     "list_domains",
-    "get_domain",
-    "get_domain_by_name",
-    "get_domain_dns_records",
     "list_custom_domains_for_project",
     "get_custom_domain",
     "check_domain_status",
     "list_managed_domains",
     "get_on_demand_cert_status",
     // ── Platform / monitor status ──
-    "get_status_overview",
     "get_disk_status",
-    "get_current_monitor_status",
     "get_projects_health",
-    "get_projects_monitor_health",
     "get_project_statistics",
     // ── Backups: metadata only (NOT s3 credentials/source) ──
     "get_backup",
@@ -298,75 +218,24 @@ pub const AI_READ_ALLOWLIST: &[&str] = &[
     "list_audit_logs",
     "get_audit_log",
     // ── Analytics (the user's own traffic data) ──
-    "get_general_stats",
-    "get_visitor_stats",
-    "get_visitors",
     "get_today_stats",
-    "get_recent_activity",
-    "get_events_timeline",
-    "get_events_count",
-    "get_page_paths",
-    "get_performance_metrics",
     // Aggregates / counts / booleans — no PII, no secrets
-    "get_analytics_events_count",
-    "get_event_detail",
-    "get_visitor_facets",
-    "check_analytics_has_events",
-    "get_page_path_detail",
-    "get_page_hourly_sessions",
-    "get_page_paths_sparklines",
-    "get_page_flow",
-    "has_analytics_events",
-    "get_event_type_breakdown",
-    "get_active_visitors",
-    "get_hourly_visits",
-    "get_unique_counts",
-    "get_aggregated_buckets",
-    "get_dashboard_projects_analytics",
-    "get_metrics_over_time",
-    "get_grouped_page_metrics",
-    "has_performance_metrics",
-    "get_funnel_metrics",
-    "list_funnels",
-    "get_funnel",
-    "get_unique_events",
     // Conversion goals (ADR 109 D2): definitions the user wrote and
     // aggregate counts per goal or per dimension value.
     // Visitor identity mode (ADR 109 D3): persistent or cookieless.
-    "get_analytics_identity_settings",
-    "list_analytics_goals",
-    "get_analytics_goal",
-    "get_analytics_goal_stats",
-    "get_analytics_goal_breakdown",
     // Traffic exclusion settings, the project's own rules (referrer
     // domains, IPs/CIDR ranges, ASNs, countries the user chose to
     // exclude) and per-reason counts. No secrets; IPs here are ones the
     // user entered, a lower risk class than get_visitor_details below.
-    "get_project_analytics_settings",
-    "list_traffic_filters",
-    "get_filtered_traffic",
     // ── API traffic: privacy-safe investigation ──
     // The time series contains only bounded counts and latency/error
     // aggregates. Keep get_api_summary out because refresh=true can incur
     // paid provider work. Keep get_api_routes and get_api_callers out of
     // the general tool loop: paths are attacker-controlled and caller
     // addresses are personal data.
-    "get_api_timeseries",
     // Per-visitor/session metadata — same risk class as
     // get_visitors/get_visitor_stats above (IP, geolocation,
     // user_agent, is_crawler, custom_data/event_data)
-    "get_event_visitors",
-    "get_visitor_details",
-    "get_visitor_info",
-    "get_analytics_visitor_sessions",
-    "get_visitor_journey",
-    "get_session_details",
-    "get_session_events",
-    "get_page_path_visitors",
-    "get_analytics_active_visitors",
-    "get_live_visitors_list",
-    "get_visitor_by_id",
-    "get_visitor_by_guid",
     // Excluded on purpose: get_property_breakdown /
     // get_property_timeline (developer custom-property VALUES
     // by name — held pending explicit review), get_session_logs
@@ -419,19 +288,7 @@ pub const AI_READ_ALLOWLIST: &[&str] = &[
     "get_entity_info",
     "read_entity_rows",
     // ── KV / Blob: status only, no connection strings ──
-    "kv_status",
-    "blob_status",
-    "blob_list",
     // ── Email: stats/tracking/DNS, no provider credentials ──
-    "list_emails",
-    "get_email",
-    "get_email_stats",
-    "list_email_domains",
-    "get_global_event_stats",
-    "get_global_events",
-    "get_email_tracking",
-    "get_email_events",
-    "get_email_links",
     // ── Git: provider/connection/repo metadata, no OAuth tokens ──
     "list_git_providers",
     "get_git_provider",
@@ -447,55 +304,13 @@ pub const AI_READ_ALLOWLIST: &[&str] = &[
     "get_public_branch",
     "get_public_repository",
     // ── Agents / skills / MCP / sandbox — config + run status ──
-    "list_agents",
-    "get_agent",
-    "list_skills",
-    "get_skill",
-    "list_mcps",
-    "get_mcp",
-    "list_global_skills",
-    "get_global_skill",
-    "list_global_mcps",
-    "get_global_mcp",
-    "get_run",
-    "get_cli_status",
-    "get_sandbox_status",
-    "get_global_sandbox_status",
     // ── AI Gateway: masked keys, usage/cost stats, conversations ──
-    "list_models",
-    "get_usage_summary",
-    "get_usage_by_provider",
-    "get_usage_timeseries",
-    "get_usage_top_models",
-    "get_usage_recent",
-    "get_conversations",
-    "get_conversation_detail",
-    "get_pricing",
-    "list_provider_keys",
     // Model catalog: source, refresh status, effective prices and models
     // with no known price. The source URL is refused at save time if it has
     // userinfo, a query string or a fragment, so it cannot carry a token.
-    "get_model_catalog",
-    "list_model_catalog_entries",
-    "list_unpriced_models",
     // Coding-agent CLIs: installed vs latest published version per workspace.
-    "list_coding_agents",
     // ── Status page: monitors/incidents/uptime ──
-    "list_monitors",
-    "get_monitor",
-    "get_uptime_history",
-    "get_bucketed_status",
-    "list_incidents",
-    "get_incident",
-    "get_incident_updates",
-    "get_bucketed_incidents",
     // ── Vulnerability scanning: results, no credentials ──
-    "list_project_scans",
-    "get_scan",
-    "get_scan_vulnerabilities",
-    "get_latest_scan",
-    "get_latest_scans_per_environment",
-    "get_scan_by_deployment",
     // ── Import ──
     "list_sources",
     "get_import_status",
@@ -571,9 +386,7 @@ pub const AI_READ_ALLOWLIST: &[&str] = &[
     // already-excluded observability span attributes, but fanned out
     // across up to 20 projects instead of one. Flagged in security review
     // on PR #732 (Greptile, 5th pass).
-    "getCrossProjectTraceSiblings",
     // Span statistics ranked by latency/volume (aggregates, no span payloads).
-    "query_span_stats",
     // ── Alarms ──
     // Project-scoped alarm list and summary counts; permission_guard DeploymentsRead.
     "listProjectAlarms",
@@ -616,43 +429,24 @@ pub const AI_READ_ALLOWLIST: &[&str] = &[
     "get_shield_settings",
     // Geolocation lookup for an IP — country/city, no PII beyond what the
     // caller already knows (the IP itself). Gated by AnalyticsRead.
-    "get_ip_geolocation",
     // ── AI chat: conversations + pending actions ──
     // Conversations are the operator's own chat history. Pending actions are
     // proposed (not yet executed) write operations waiting for confirmation.
     // Both are scoped to the current user's projects via ProjectsRead.
-    "get_conversation",
-    "find_conversation",
-    "list_conversations",
-    "list_all_conversations",
-    "get_pending_action",
-    "list_pending_actions",
     // The deployments, backups and restores a chat started, filtered to the
     // ones the caller may read. Statuses and IDs only; no secrets.
-    "list_chat_operations",
     // Instance AI-provider readiness; project access is enforced separately.
-    "get_chat_readiness",
     // ── OTel dashboards ──
     // Dashboard config (queries, panel layout) — no secrets. Gated OtelRead.
-    "get_dashboard",
-    "list_dashboards",
     // ── Saved log searches (ADR 108 D1) ──
     // A named query over the project's logs and its counts per bucket; no
     // secrets. Gated LogsRead plus project access.
-    "list_saved_searches",
-    "get_saved_search",
-    "saved_search_series",
     // Status page subscription settings (ADR 108 D2): whether mail can go
     // out, what is missing and subscriber counts. No addresses, no secrets.
-    "get_status_page_subscriptions",
     // Maintenance windows (titles, times, monitors; shown on the public
     // page anyway), whether a page has a password (a flag, never the hash)
     // and the locations a target check would run from (node names and
     // regions). ADR 108 D2 and D5. No secrets.
-    "list_status_page_maintenances",
-    "get_status_page_maintenance",
-    "get_status_page_password",
-    "get_monitor_probe_locations",
     // ── Platform info + update status ──
     // OS type, architecture, and supported platform strings — no secrets.
     "get_platform_info",
@@ -680,12 +474,9 @@ pub const AI_READ_ALLOWLIST: &[&str] = &[
     // ── Email provider (masked credentials) + tracking ──
     // `get_email_provider` / `list_email_providers` call `get_masked_credentials`
     // before responding — the actual SMTP/SES credentials are replaced with "***".
-    "get_email_provider",
-    "list_email_providers",
     // Whether email sending is configured (boolean). Unauthenticated endpoint.
     "email_status",
     // Tracking pixel / click-through status booleans — not the raw events.
-    "get_email_tracking_status",
     // ── DNS providers (masked credentials) + domain orders ──
     // `get_dns_provider` / `list_dns_providers` call `get_masked_credentials`
     // before responding — the actual provider API key is replaced with "***".
@@ -693,7 +484,6 @@ pub const AI_READ_ALLOWLIST: &[&str] = &[
     "list_dns_providers",
     // Cloudflare Access tokens (ADR 065 D9): the token is never returned,
     // `api_token` is always "***".
-    "list_access_providers",
     // Domain lookups — metadata only, no signing secrets.
     "get_domain_by_host",
     "get_domain_by_id",
@@ -711,16 +501,8 @@ pub const AI_READ_ALLOWLIST: &[&str] = &[
     // Tunnels, where they run, which hostnames each publishes and why
     // one is not published. Connector secrets never leave the service;
     // the views carry ids, names, states and provider error text only.
-    "list_ingress_providers",
-    "list_ingress_connectors",
-    "get_ingress_connector",
-    "get_ingress_connector_links",
-    "list_ingress_hostnames",
-    "get_ingress_hostname",
     // ADR 068: whether the preview domain is reachable and why, and the
     // hosts a tunnel publishes for environments (names and states only).
-    "get_preview_domain_status",
-    "get_connector_environment_hosts",
     // ── User preferences + cluster metadata ──
     // Notification preferences for the current user — no credentials.
     "get_preferences",
@@ -743,28 +525,20 @@ pub const AI_READ_ALLOWLIST: &[&str] = &[
     "get_project_access",
     // ── Agent secrets + AI provider status ──
     // Agent secrets always return value masked as "***" in responses.
-    "list_secrets",
     // Project secrets — metadata only (key names + environment scoping).
     // Values are never returned by this endpoint; see its doc comment.
     "listProjectSecrets",
     "getProjectSecret",
     // AI provider list — reports installed/authenticated booleans and
     // available models; actual credentials are never included.
-    "list_ai_providers",
     // Known AI agent identifiers (name catalogue, no credentials).
     "list_known_ai_agents",
     // ── Feature flags ──
-    "get_flag",
-    "get_flag_snapshot",
-    "list_flags",
     // ── Surveys ──
     // Definitions and aggregate results (counts, averages, NPS): no
     // credentials and no free text. The individual responses
     // (`list_survey_responses`) are withheld: open-text answers are typed by
     // the project's visitors.
-    "list_surveys",
-    "get_survey",
-    "get_survey_results",
     // ── Project presets + templates ──
     // Built-in and community preset catalogue — no secrets.
     "list_presets",
@@ -778,20 +552,14 @@ pub const AI_READ_ALLOWLIST: &[&str] = &[
     // ── Static files + source maps + releases (error tracking) ──
     // Error-tracking release metadata (version strings, file lists).
     // No stored values; same permission class as list_error_groups.
-    "list_releases",
-    "list_release_files",
     "list_static_bundles",
     "get_static_bundle",
-    "list_source_maps",
-    "list_source_files",
     // Remote external image metadata (registry ref + description). No credentials.
     "get_remote_external_image",
     "list_remote_external_images",
     // ── Deployment tokens (masked prefix only) ──
     // `DeploymentTokenResponse` exposes only `token_prefix` (first few chars),
     // not the full token — same masking class as `get_api_key` (already listed).
-    "get_deployment_token",
-    "list_deployment_tokens",
     // ── Backup metadata ──
     // Alert thresholds and child backup records — no S3 credentials (those
     // are in `get_s3_source` / `list_s3_sources`, which are excluded).
@@ -842,10 +610,7 @@ pub const AI_READ_ALLOWLIST: &[&str] = &[
     // returns `LogsResponse { lines }` straight from `tail_logs` —
     // raw Docker container stdout/stderr, zero redaction. Flagged in
     // security review on PR #732 (Greptile, 5th pass).
-    "get_preview_gateway_settings",
-    "get_preview_gateway_status",
     // ── External plugins ──
-    "list_external_plugins",
     // ── Analytics: event entry list — excluded ──
     // `get_event_entries` is intentionally NOT included. Per its own doc
     // comment: "raw occurrences of a specific event, including custom
@@ -866,17 +631,11 @@ pub const AI_READ_ALLOWLIST: &[&str] = &[
     // itself embed a secret passed as a CLI argument (e.g. `mysql
     // -p'...'`, `curl -H "Authorization: Bearer ..."`). Flagged in
     // security review on PR #732 (Greptile, 4th + 5th pass).
-    "get_sandbox",
-    "list_sandboxes",
     // Sandbox event list — lifecycle events (created, started, stopped).
-    "list_events",
     // A sandbox create's ordered steps (status, timings, image download
     // bytes, the failed step's reason) and each host's sandbox image state:
     // what the assistant needs to answer "why is my sandbox slow to start".
     // Image references, host names and error reasons; no credential.
-    "get_sandbox_creation",
-    "get_sandbox_creation_by_sandbox",
-    "get_sandbox_image_preparation",
     // ── Coverage audit: reads added after a DTO review (masked or no secrets) ──
     // Projects and deployments
     "get_cloudflare_project_capability",
@@ -892,42 +651,10 @@ pub const AI_READ_ALLOWLIST: &[&str] = &[
     "get_connection",
     "validate_connection",
     // AI applications
-    "list_applications",
-    "get_application",
-    "list_application_conversations",
-    "list_thread_artifacts",
-    "listApplicationGitConnections",
-    "get_application_workspace",
-    "get_application_workspace_changes",
-    "get_application_workspace_diff",
-    "get_application_workspace_directory",
-    "get_application_workspace_file",
-    "get_ai_provider_status",
     // Revenue (aggregates only)
-    "revenue_metrics_customers",
-    "revenue_metrics_mrr",
-    "revenue_metrics_summary",
-    "revenue_metrics_global_mrr",
-    "revenue_metrics_global_summary",
-    "revenue_list_providers",
     // Observability
-    "global_log_aggregate",
-    "global_log_attribute_keys",
-    "global_log_capabilities",
-    "global_log_facets_attrs",
-    "global_log_histogram",
-    "log_ingest_budget",
-    "list_facets",
     "NodeMetricsGetAlertRules",
     "NodeMetricsGetAlertRule",
-    "get_cloud_backfill_status",
-    "get_current_bulk_activation_job",
-    "get_bulk_activation_job",
-    "get_project_cloud_telemetry",
-    "get_cloud_telemetry_status",
-    "has_traces",
-    "get_pipeline_history",
-    "get_activity_status",
     // Domains, DNS and delivery
     "get_http_challenge_debug",
     "get_record_ownership",
@@ -939,8 +666,6 @@ pub const AI_READ_ALLOWLIST: &[&str] = &[
     "list_domain_delivery_bindings",
     "list_traefik_discovered_routes",
     "get_traefik_discovery_status",
-    "list_discoverable_domains",
-    "list_email_domain_projects",
     // Cluster and platform
     "cluster_dns_status",
     // Internal DNS observability (ADR-095), SettingsRead: each node's
@@ -962,11 +687,6 @@ pub const AI_READ_ALLOWLIST: &[&str] = &[
     "WireguardMeshStatusGet",
     "get_private_ip",
     "get_feature_maturity",
-    "get_geo_database_status",
-    "get_telemetry_settings",
-    "get_cloud_ai_capability",
-    "get_cloud_capability",
-    "get_cloud_status",
     // Databases and notifications
     "get_query_container_info",
     "get_notification_delivery_coverage",
@@ -981,18 +701,14 @@ pub const AI_READ_ALLOWLIST: &[&str] = &[
     // A worker's build concurrency, queue wait and timeout: numbers only.
     "admin_get_node_build_limits",
     "admin_list_environment_volumes",
-    "get_effective_policy",
     // Which projects may call a project's internal addresses (ADR 101):
     // project and environment ids, names and a description, no credential.
     // ProjectsRead on the project, narrowed to it.
-    "list_internal_access_grants",
     // Which sandboxes may call a project's internal addresses (ADR 105):
     // sandbox ids, labels and a description, no credential. ProjectsRead on
     // the project, narrowed to it.
-    "list_internal_access_sandbox_grants",
     // The internal hostnames and `curl` lines one of the caller's own
     // sandboxes may use (ADR 105), no credential; scoped to that user.
-    "list_sandbox_internal_addresses",
     // Outbound connection recording (ADR-118), for a sandbox the caller
     // owns and for an environment of a project the caller can read: whether
     // it is on and which nodes can record, and the recorded connections
@@ -1000,34 +716,10 @@ pub const AI_READ_ALLOWLIST: &[&str] = &[
     // without the query for plain HTTP). Never headers, bodies or query
     // strings, and the same records `query_logs` already returns for a
     // project. Turning recording on or off is withheld (see `EXCLUDED`).
-    "get_egress_recording",
-    "list_egress_records",
-    "get_environment_egress_recording",
-    "list_environment_egress_records",
     "get_ingress_settings",
-    "get_rule",
     "get_workload_mode",
     "get_workload_pending_changes",
-    "list_node_modes",
-    "list_rules",
     "node_state_status",
-    // Durable workflows (ADR-106): status, runs and journals with every
-    // payload masked, settings, and whether a credential exists (its prefix,
-    // never the token). Decrypting a payload is `reveal_workflow_payload`,
-    // which is withheld.
-    "get_workflows_overview",
-    "list_workflow_runs",
-    "list_all_workflow_runs",
-    // Each workflow once per environment, by name, version and run counts;
-    // only projects the caller may read, and no payload.
-    "list_workflow_definitions",
-    "list_workflow_project_keys",
-    "list_workflow_grants",
-    "get_workflow_run",
-    "diagnose_workflow_run",
-    "list_workflow_steps",
-    "get_workflow_settings",
-    "get_workflow_credential",
 ];
 
 /// [`AI_READ_ALLOWLIST`] as owned strings, the shape [`crate::InternalApiCaller`] takes.
@@ -1049,39 +741,6 @@ pub fn ai_read_allowlist() -> Vec<String> {
 /// site) so tests can assert it stays disjoint from `ai_read_safe_posts()`,
 /// which is the one rule holding up the read-only-POST mechanism.
 pub const AI_WRITE_ALLOWLIST: &[&str] = &[
-    "create_vault_link",
-    "delete_vault_link",
-    // A bundle only defines a service selection and lifetime; saving it grants
-    // nothing. It still needs explicit human confirmation like the link and the
-    // session, because the model picks the services and lifetime on the card.
-    "create_access_bundle_general",
-    "create_access_session_general",
-    "revoke_access_session_general",
-    // Same scoped user authorization as the console, through the existing
-    // assistant write policy. This does not let the agent change that policy.
-    "request_sandbox_service",
-    "approve_sandbox_service",
-    "revoke_sandbox_service",
-    // ── Internal access (ADR 101, ADR 105 D8) ──
-    // Let one of the user's sandboxes call a project's *.temps.local
-    // addresses: what a sandbox's 403 "add sandbox … as a caller" asks for.
-    // Safe to propose: the handler holds the user to projects:write on the
-    // project and to owning that sandbox, and audits the grant as them. It
-    // widens network reach, so it is in HUMAN_CONSENT_OPERATIONS: only the
-    // owner's confirmation of that exact card in the console runs it, never
-    // a permission mode or an MCP confirm_action, so a prompt-injected agent
-    // in the sandbox cannot grant itself access.
-    "create_internal_access_sandbox_grant",
-    // Stop a sandbox calling a project. It only narrows reach; a DELETE is
-    // never approved automatically, so the user still confirms it.
-    "delete_internal_access_sandbox_grant",
-    // Let another project call this one's internal addresses. Same guards as
-    // the console (projects:write on the project being called, and being
-    // able to see the caller), and the same human-only consent as the
-    // sandbox grant above.
-    "create_internal_access_grant",
-    // Stop another project calling this one; confirmed like any DELETE.
-    "delete_internal_access_grant",
     // ── Deployment lifecycle (reversible / safe) ──
     // Redeploy the project from its configured branch —
     // what a "redeploy main" request maps to
@@ -1144,21 +803,6 @@ pub const AI_WRITE_ALLOWLIST: &[&str] = &[
     //    account-global domain create/delete excluded) ──
     "add_environment_domain",
     "delete_environment_domain",
-    // ── Ingress tunnels (ADR 058 D9, D10) ──
-    // Put one hostname through a tunnel (or none), re-sync a tunnel, or
-    // create one for an already managed zone; the human approves each
-    // like every write. Left out on purpose, because one call withdraws
-    // the DNS of every hostname a tunnel carries: deleting it
-    // (`delete_ingress_connector`), emptying its workers
-    // (`set_ingress_connector_nodes`) and switching it to chosen names
-    // only (`update_ingress_connector`). Those stay in the console.
-    "set_ingress_hostname_choice",
-    "sync_ingress_connector",
-    // Retries DNS setup for one failed hostname on the tunnel that already
-    // carries it: a narrower `sync_ingress_connector`. It takes no
-    // credential, withdraws nothing, and refuses when the route has moved.
-    "retry_ingress_hostname_dns",
-    "create_ingress_connector",
     // ── Managed external services (databases, caches, etc.) —
     //    provisioning a new container and linking an existing
     //    one to a project. Both reversible (a service can be
@@ -1230,7 +874,6 @@ pub const AI_WRITE_ALLOWLIST: &[&str] = &[
     // only resolved for a confirmed write: as a read-only POST the assistant
     // could never pass one, and it used to tell users the operation did not
     // exist. Same shape as `test_s3_connection_preview`.
-    "check_cloudflare_token",
     "create_backup_schedule",
     "update_backup_schedule",
     "enable_backup_schedule",
@@ -1302,54 +945,6 @@ pub const AI_WRITE_ALLOWLIST: &[&str] = &[
     // headers); the assistant can switch one on or off and run it now.
     "setHttpCheckEnabled",
     "runHttpCheck",
-    "create_monitor",
-    "update_monitor",
-    "create_incident",
-    "update_incident_status",
-    // ── Feature flags, error rules and scans ──
-    "create_flag",
-    "update_flag",
-    "set_flag_environment",
-    // Replaces one environment's targeting rules; compare-and-set on the
-    // flag's revision, like the console.
-    "set_flag_rules",
-    // Launching a survey puts a question in front of the project's visitors,
-    // so each change is a confirmed write.
-    "create_survey",
-    "update_survey",
-    "delete_survey",
-    "restore_flag",
-    "archive_flag",
-    "create_alert_rule",
-    "update_alert_rule",
-    "update_error_group",
-    "trigger_scan",
-    // ── AI application topology ──
-    // Composite create is the only safe way for the model to create a
-    // Temps project and immediately link its generated id to the current
-    // application. Each operation is still replayed with current user
-    // authorization after native approval.
-    "create_application_project",
-    "deploy_application_workspace_project",
-    "link_application_project",
-    "unlink_application_project",
-    "set_application_primary_project",
-    "update_application_workspace",
-    "control_application_workspace",
-    // ── Metric alert rules (OTel) ──
-    // Create/update an alert rule. Reversible (a rule
-    // can be disabled or deleted) and non-destructive:
-    // creating one changes no running workload, it only
-    // starts evaluating a metric. This is what lets the
-    // assistant turn "your p95 has no alert on it" into
-    // a concrete rule the human confirms.
-    //
-    // `delete_alert` is deliberately excluded: deleting
-    // an alert silently removes monitoring, which is the
-    // kind of change that is only noticed when the
-    // incident it would have caught happens.
-    "create_alert",
-    "update_alert",
     // ── Global notification control plane ──
     // Every credential here is a `SecretString` (`webhook_url`, `password`,
     // `api_token`, `bot_token`, each webhook header value), so the model passes a
@@ -1407,9 +1002,6 @@ pub const AI_WRITE_ALLOWLIST: &[&str] = &[
     // restarts the database and stays out.
     "update_service_healthcheck",
     "update_healthcheck_defaults",
-    "kv_enable",
-    "kv_update",
-    "blob_update",
     // Domains, DNS and email
     // Register a DNS provider (Cloudflare, Bunny, Route53, DigitalOcean, GCP,
     // Azure, Namecheap) or rotate its credentials. Every credential under
@@ -1425,8 +1017,6 @@ pub const AI_WRITE_ALLOWLIST: &[&str] = &[
     // profile's API key (checked against its Pull Zone, then encrypted;
     // `dns_providers:write` and `dns_automation:write`). Both are
     // `SecretString`, neither is ever returned, both handlers audit.
-    "check_access_provider",
-    "create_access_provider",
     "create_delivery_profile",
     "add_managed_domain",
     "update_managed_domain",
@@ -1437,30 +1027,10 @@ pub const AI_WRITE_ALLOWLIST: &[&str] = &[
     "import_managed_record",
     "remove_managed_record",
     "remove_managed_domain",
-    // Transactional email providers (SES, Scaleway, SMTP): every credential
-    // is a `SecretString` taken through a secret slot; the handlers need
-    // `email_providers:create` / `email_providers:write`, mask credentials in
-    // responses and audit the write.
-    "create_email_provider",
-    "update_email_provider",
-    "create_email_domain",
-    "import_email_domain",
-    "setup_dns",
-    "verify_domain",
-    // A project's own sender domain: a domain name and a provider id, no
-    // credential. The handlers need `email_domains:create` / `:write` on that
-    // project and audit the write, as the instance routes above do.
-    "create_project_email_domain",
-    "verify_project_email_domain",
-    "authorize_email_domain_project",
-    "revoke_email_domain_project",
-    "test_provider",
-    "setup_email_tracking",
     // Alerting, checks and notifications
     "bulkUpdateProjectAlarms",
     "bulkUpdateSystemAlarms",
     "deleteHttpCheck",
-    "delete_monitor",
     "test_notification_route",
     "update_preferences",
     "delete_preferences",
@@ -1471,101 +1041,9 @@ pub const AI_WRITE_ALLOWLIST: &[&str] = &[
     "create_webhook",
     "update_webhook",
     "delete_webhook",
-    // Observability and analytics
-    "create_dashboard",
-    "update_dashboard",
-    "delete_dashboard",
-    // Saved log searches: a name and a filter, no credential. Deleting one
-    // that an alert rule uses is refused by the service.
-    "create_saved_search",
-    "update_saved_search",
-    "delete_saved_search",
-    "create_facet",
-    "delete_facet",
-    "retry_facet_backfill",
-    "create_funnel",
-    "update_funnel",
-    "delete_funnel",
-    // Switching visitor identity changes how new visits are counted; history
-    // already recorded stays as it is (ADR 109 D3).
-    "update_analytics_identity_settings",
-    // Deleting a conversion goal deletes no events; defining it again
-    // brings its history back.
-    "create_analytics_goal",
-    "update_analytics_goal",
-    "delete_analytics_goal",
-    "update_project_cloud_telemetry",
-    // Which traffic analytics counts: reversible (a rule is deleted, a
-    // switch flipped back) and takes no credential.
-    "update_project_analytics_settings",
-    "create_traffic_filter",
-    "delete_traffic_filter",
-    "save_activity_settings",
-    "run_activity_report",
-    "preview_activity_report",
-    "suggest_activity_goals",
-    "workflow_dry_run",
-    "validate_email",
-    // Error tracking and security
-    "start_analysis",
-    "add_context",
-    "cancel",
-    "start_fix",
-    "re_analyze",
-    "create_pr",
-    "delete_source_map",
-    "delete_release_source_maps",
-    "delete_release_source_files",
-    "delete_scan",
     // Registered external images
     "register_external_image",
     "delete_external_image",
-    // AI applications
-    "create_application",
-    "archive_application",
-    "create_application_conversation",
-    "create_thread_artifact",
-    "bindApplicationGitConnection",
-    "disconnectApplicationGitConnection",
-    "create_application_preview_link",
-    "write_application_workspace_files",
-    "import_application_workspace_git",
-    "restore_application",
-    "upload_application_workspace_files",
-    // Agents, skills and MCP removal
-    "trigger_agent",
-    "cancel_run",
-    "retry_run",
-    "smoke_test_agent",
-    "delete_agent",
-    "create_skill",
-    "update_skill",
-    "update_skill_put",
-    "delete_skill",
-    "create_global_skill",
-    "update_global_skill",
-    "update_global_skill_put",
-    "delete_global_skill",
-    "delete_mcp",
-    "delete_global_mcp",
-    // AI gateway models (not keys)
-    "add_provider_model",
-    "refresh_provider_models",
-    "update_provider_model",
-    "delete_provider_model",
-    "test_provider_key_by_id",
-    // Revenue configuration
-    "revenue_update_config",
-    "revenue_delete_integration",
-    // All mutations use the existing propose/confirm path and router authorization.
-    // Starts additionally require a stable idempotency key in the API caller.
-    "start_workflow_run",
-    "send_workflow_event",
-    "delete_workflow_run",
-    "reveal_workflow_payload",
-    "cancel_workflow_run",
-    "retry_workflow_run",
-    "resume_workflow_run",
 ];
 
 /// [`AI_WRITE_ALLOWLIST`] as owned strings, the shape [`crate::InternalApiCaller`] takes.
@@ -1591,34 +1069,10 @@ pub fn ai_write_allowlist() -> Vec<String> {
 /// enqueues — including the metric-alert CRUD operations that live next to
 /// `preview_alert` in the same handler module.
 pub const AI_READ_SAFE_POSTS: &[&str] = &[
-    // Backtest a metric-alert detector over historical data: replays the
-    // metric against the band the evaluator would use and returns which
-    // points would have fired. Explicitly documented read-only, guarded by
-    // OtelRead + project_access_guard!, and persists nothing. It is a POST
-    // only because the request body is a whole detector config.
-    //
-    // This is what lets the assistant check "would this rule actually have
-    // fired?" *before* proposing it, so a suggested alert arrives with
-    // evidence attached instead of a guessed threshold.
-    "preview_alert",
-    // Explains what one subject would get from a flag in one environment, and
-    // why. FlagsRead; evaluates in memory and stores nothing (no
-    // exposure is recorded). A POST only because it takes a context body.
-    "evaluate_flag",
-    // ── Coverage audit: POSTs that write nothing (search, preview, quote) ──
-    // Read-only POST: log search and facets
-    "search_logs",
-    "search_global_logs",
-    "facet_global_logs",
     // Read-only POST: previews and quotes
-    "preview_funnel_metrics",
-    "estimate_bulk_activation",
     "get_repository_compose_preview",
     "get_public_compose_preview",
     "generate_preset_dockerfile",
-    // Read-only POST: *Make it reachable* plans change nothing; a plan is
-    // only kept for `apply`, which stays with the operator.
-    "plan_environment_reachability",
     // Read-only POST: one test lookup of a *.temps.local name from one
     // node's resolver (ADR-095), SettingsRead. It stores nothing; the body
     // is a POST only because it names the node, the name and the type.
@@ -1633,24 +1087,6 @@ pub fn ai_read_safe_posts() -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn workflow_mutations_and_reveals_require_confirmation() {
-        for operation in [
-            "start_workflow_run",
-            "send_workflow_event",
-            "cancel_workflow_run",
-            "retry_workflow_run",
-            "resume_workflow_run",
-            "delete_workflow_run",
-            "reveal_workflow_payload",
-        ] {
-            assert!(AI_WRITE_ALLOWLIST.contains(&operation));
-            assert!(!AI_READ_ALLOWLIST.contains(&operation));
-            assert!(!AI_READ_SAFE_POSTS.contains(&operation));
-        }
-        assert!(AI_READ_ALLOWLIST.contains(&"diagnose_workflow_run"));
-    }
 
     #[test]
     fn certificate_policy_reads_and_writes_have_separate_permissions() {
@@ -1883,12 +1319,7 @@ mod tests {
             "create_dns_provider",
             "update_provider",
             "test_provider_connection",
-            "check_cloudflare_token",
-            "check_access_provider",
-            "create_access_provider",
             "create_delivery_profile",
-            "create_email_provider",
-            "update_email_provider",
             "create_webhook",
             "update_webhook",
             "create_slack_provider",
@@ -1935,60 +1366,6 @@ mod tests {
             assert!(
                 seen.insert(entry.as_str()),
                 "duplicate allowlist entry: {entry}"
-            );
-        }
-    }
-}
-
-#[cfg(test)]
-mod sandbox_service_tests {
-    use super::*;
-    #[test]
-    fn chat_can_discover_and_manage_scoped_sandbox_access() {
-        for operation in [
-            "service_catalog",
-            "list_access_services",
-            "get_access_service",
-            "list_sandbox_services",
-        ] {
-            assert!(AI_READ_ALLOWLIST.contains(&operation));
-        }
-        for operation in [
-            "request_sandbox_service",
-            "approve_sandbox_service",
-            "revoke_sandbox_service",
-        ] {
-            assert!(AI_WRITE_ALLOWLIST.contains(&operation));
-            assert!(!AI_READ_ALLOWLIST.contains(&operation));
-        }
-        assert!(!AI_WRITE_ALLOWLIST.contains(&"confirm_pending_action"));
-    }
-
-    #[test]
-    fn chat_can_propose_internal_access_and_only_a_person_grants_it() {
-        for operation in [
-            "list_internal_access_grants",
-            "list_internal_access_sandbox_grants",
-            "list_sandbox_internal_addresses",
-        ] {
-            assert!(AI_READ_ALLOWLIST.contains(&operation), "{operation}");
-        }
-        for (operation, needs_consent) in [
-            ("create_internal_access_sandbox_grant", true),
-            ("create_internal_access_grant", true),
-            ("delete_internal_access_sandbox_grant", false),
-            ("delete_internal_access_grant", false),
-        ] {
-            assert!(AI_WRITE_ALLOWLIST.contains(&operation), "{operation}");
-            assert!(!AI_READ_ALLOWLIST.contains(&operation), "{operation}");
-            assert!(
-                !ai_read_safe_posts().iter().any(|safe| safe == operation),
-                "{operation}"
-            );
-            assert_eq!(
-                temps_core::ai_tool_call::requires_human_consent(operation),
-                needs_consent,
-                "{operation}"
             );
         }
     }

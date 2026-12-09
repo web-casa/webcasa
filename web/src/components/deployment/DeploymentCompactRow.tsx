@@ -3,7 +3,7 @@
 
 import { DeploymentResponse, type SourceType } from '@/api/client'
 import { getDeploymentOptions } from '@/api/client/@tanstack/react-query.gen'
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
+import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -184,13 +184,9 @@ export default function DeploymentCompactRow({
       {/* Created by + time */}
       <div className="col-start-1 row-start-3 flex min-w-0 items-center gap-2 sm:col-start-2 sm:row-start-1 sm:self-center">
         {deployment.commit_author && (
-          <Avatar className="h-5 w-5 shrink-0">
-            <AvatarImage
-              src={deployment.commit_author || '/placeholder.svg'}
-              alt={deployment.commit_author!}
-            />
+          <Avatar className="h-5 w-5 shrink-0" title={deployment.commit_author}>
             <AvatarFallback className="text-[9px]">
-              {deployment.commit_author?.slice(0, 1).toUpperCase()}
+              {deployment.commit_author.slice(0, 1).toUpperCase()}
             </AvatarFallback>
           </Avatar>
         )}

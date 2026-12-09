@@ -167,47 +167,47 @@ impl StoredPresetExt for Preset {
     fn icon_url(&self) -> Option<&'static str> {
         match self {
             // Node.js frameworks
-            Preset::NextJs => Some("https://cdn.simpleicons.org/nextdotjs/000000"),
-            Preset::Vite => Some("https://cdn.simpleicons.org/vite/646CFF"),
-            Preset::Astro => Some("https://cdn.simpleicons.org/astro/FF5D01"),
-            Preset::Nuxt => Some("https://cdn.simpleicons.org/nuxtdotjs/00DC82"),
-            Preset::Remix => Some("https://cdn.simpleicons.org/remix/000000"),
-            Preset::SvelteKit => Some("https://cdn.simpleicons.org/svelte/FF3E00"),
-            Preset::SolidStart => Some("https://cdn.simpleicons.org/solid/2C4F7C"),
-            Preset::Angular => Some("https://cdn.simpleicons.org/angular/DD0031"),
-            Preset::Vue => Some("https://cdn.simpleicons.org/vuedotjs/4FC08D"),
-            Preset::React => Some("https://cdn.simpleicons.org/react/61DAFB"),
-            Preset::Docusaurus => Some("https://cdn.simpleicons.org/docusaurus/3ECC5F"),
-            Preset::Rsbuild => Some("https://cdn.simpleicons.org/rsbuild/FFC700"),
-            Preset::NodeJs => Some("https://cdn.simpleicons.org/nodedotjs/339933"),
+            Preset::NextJs => Some("/presets/nextjs.svg"),
+            Preset::Vite => Some("/presets/vite.svg"),
+            Preset::Astro => Some("/presets/astro.svg"),
+            Preset::Nuxt => Some("/presets/nuxt.svg"),
+            Preset::Remix => Some("/presets/remix.svg"),
+            Preset::SvelteKit => Some("/presets/sveltekit.svg"),
+            Preset::SolidStart => Some("/presets/solidstart.svg"),
+            Preset::Angular => Some("/presets/angular.svg"),
+            Preset::Vue => Some("/presets/vue.svg"),
+            Preset::React => Some("/presets/react.svg"),
+            Preset::Docusaurus => Some("/presets/docusaurus.svg"),
+            Preset::Rsbuild => Some("/presets/rsbuild.svg"),
+            Preset::NodeJs => Some("/presets/nodejs.svg"),
 
             // Python frameworks
-            Preset::Python => Some("https://cdn.simpleicons.org/python/3776AB"),
-            Preset::FastApi => Some("https://cdn.simpleicons.org/fastapi/009688"),
-            Preset::Flask => Some("https://cdn.simpleicons.org/flask/000000"),
-            Preset::Django => Some("https://cdn.simpleicons.org/django/092E20"),
+            Preset::Python => Some("/presets/python.svg"),
+            Preset::FastApi => Some("/presets/fastapi.svg"),
+            Preset::Flask => Some("/presets/flask.svg"),
+            Preset::Django => Some("/presets/django.svg"),
 
             // Ruby frameworks
-            Preset::Rails => Some("https://cdn.simpleicons.org/rubyonrails/CC0000"),
+            Preset::Rails => Some("/presets/rails.svg"),
 
             // Go
-            Preset::Go => Some("https://cdn.simpleicons.org/go/00ADD8"),
+            Preset::Go => Some("/presets/go.svg"),
 
             // Rust
-            Preset::Rust => Some("https://cdn.simpleicons.org/rust/000000"),
+            Preset::Rust => Some("/presets/rust.svg"),
 
             // Java
-            Preset::Java => Some("https://cdn.simpleicons.org/openjdk/437291"),
+            Preset::Java => Some("/presets/java.svg"),
 
             // PHP frameworks
-            Preset::Laravel => Some("https://cdn.simpleicons.org/laravel/FF2D20"),
+            Preset::Laravel => Some("/presets/laravel.svg"),
 
             // Generic presets
-            Preset::Dockerfile => Some("https://cdn.simpleicons.org/docker/2496ED"),
-            Preset::DockerCompose => Some("https://cdn.simpleicons.org/docker/2496ED"),
+            Preset::Dockerfile => Some("/presets/dockerfile.svg"),
+            Preset::DockerCompose => Some("/presets/docker.svg"),
             Preset::Nixpacks => None, // No specific icon
             Preset::Autopack => None, // No specific icon
-            Preset::Static => Some("https://cdn.simpleicons.org/html5/E34F26"),
+            Preset::Static => Some("/presets/static.svg"),
         }
     }
 
@@ -626,19 +626,38 @@ mod tests {
         assert!(!Preset::Static.requires_server());
         assert_eq!(Preset::Vite.exposed_port(), Some(5173));
         assert_eq!(Preset::Static.exposed_port(), None);
-        assert_eq!(
-            Preset::Go.icon_url(),
-            Some("https://cdn.simpleicons.org/go/00ADD8")
-        );
+        assert_eq!(Preset::Go.icon_url(), Some("/presets/go.svg"));
         assert_eq!(Preset::Autopack.icon_url(), None);
         assert_eq!(Preset::NextJs.project_type(), "fullstack");
         assert_eq!(Preset::Dockerfile.project_type(), "container");
     }
 
     #[test]
+    fn every_preset_icon_url_resolves_to_a_bundled_local_asset() {
+        let public_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/public");
+        for preset in Preset::all() {
+            if let Some(url) = preset.icon_url() {
+                assert!(
+                    url.starts_with("/presets/"),
+                    "preset {preset:?} icon_url must be a bundled /presets/ asset, got {url}"
+                );
+                let asset_path = public_dir.join(url.trim_start_matches('/'));
+                assert!(
+                    asset_path.is_file(),
+                    "preset {preset:?} icon_url {url} is missing on disk at {}",
+                    asset_path.display()
+                );
+            }
+        }
+    }
+
+    #[test]
     fn default_config_of_every_preset_reports_that_preset() {
         for preset in Preset::all() {
-            assert_eq!(PresetConfig::default_for_preset(preset).preset_type(), preset);
+            assert_eq!(
+                PresetConfig::default_for_preset(preset).preset_type(),
+                preset
+            );
         }
     }
 
