@@ -1640,6 +1640,7 @@ pub async fn update_environment_settings(
     Path((project_id, env_id)): Path<(i32, i32)>,
     RequireAuth(auth): RequireAuth,
     Extension(metadata): Extension<RequestMetadata>,
+    ai_call: Option<Extension<temps_core::ai_tool_call::AiToolCall>>,
     Json(settings): Json<UpdateEnvironmentSettingsRequest>,
 ) -> Result<impl IntoResponse, Problem> {
     project_permission_guard!(
@@ -1649,6 +1650,9 @@ pub async fn update_environment_settings(
         state.project_access_checker
     );
     project_scope_guard!(auth, project_id);
+    if settings.target_ssh_server_id.is_some() {
+        temps_auth::require_ssh_target_admin(&auth, ai_call.is_some())?;
+    }
     // ADR 045: `branch` is the environment-scoped twin of the project-level
     // `main_branch` field `update_project_settings_as` already gates, and
     // `automatic_deploy`/`protected` together arm the same push-deploy
@@ -1701,9 +1705,17 @@ pub async fn update_environment_settings(
         .get_environment(project_id, env_id)
         .await?;
 
-    let updated_environment = state
+    // Compute whether caller holds unscoped human `system:admin` authority.
+    // The service enforces this atomically inside the placement transaction
+    // so both direct `target_ssh_server_id` changes and implicit overrides/
+    // restorations of an inherited project SSH target via `target_nodes` /
+    // `target_labels` are guarded without TOCTOU races.
+    let can_manage_ssh_targets =
+        temps_auth::require_ssh_target_admin(&auth, ai_call.is_some()).is_ok();
+
+    let (updated_environment, placement_delta) = state
         .environment_service
-        .update_environment_settings(
+        .update_environment_settings_with_ssh_auth(
             project_id,
             env_id,
             settings.clone(),
@@ -1712,6 +1724,7 @@ pub async fn update_environment_settings(
             temps_config::CeilingEnforcement::from_has_settings_write(
                 auth.has_permission(&temps_auth::Permission::SettingsWrite),
             ),
+            can_manage_ssh_targets,
         )
         .await?;
 
@@ -1748,6 +1761,12 @@ pub async fn update_environment_settings(
         force_https: settings.force_https,
         load_balancing: settings.load_balancing,
         build_location: settings.build_location,
+        target_ssh_server_id: settings.target_ssh_server_id,
+        target_nodes: settings.target_nodes.clone(),
+        target_labels: settings.target_labels.clone(),
+        effective_target_ssh_server_id_before: placement_delta.effective_target_ssh_server_id_before,
+        effective_target_ssh_server_id_after: placement_delta.effective_target_ssh_server_id_after,
+        ssh_target_implicitly_detached: placement_delta.ssh_target_implicitly_detached,
     };
 
     let audit_event = EnvironmentSettingsUpdatedAudit {

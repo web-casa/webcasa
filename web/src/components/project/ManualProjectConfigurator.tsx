@@ -3,6 +3,7 @@
 
 import { DeliveryProjectOption } from '@/components/domains/DeliveryProjectOption'
 import { createProjectMutation } from '@/api/client/@tanstack/react-query.gen'
+import { DeployTargetSelector } from '@/components/project/DeployTargetSelector'
 import { invalidateProjectLists } from '@/lib/project-list-cache'
 import { deployFromImage, getEnvironments } from '@/api/client'
 import type {
@@ -169,6 +170,9 @@ export function ManualProjectConfigurator({
   const [newlyCreatedServices, setNewlyCreatedServices] = useState<
     ExternalServiceInfo[]
   >([])
+  const [targetSshServerId, setTargetSshServerId] = useState<number | null>(
+    null
+  )
 
   // Form initialization
   const form = useForm<ManualProjectFormValues>({
@@ -423,6 +427,10 @@ export function ManualProjectConfigurator({
             project_type: projectType,
             automatic_deploy: false, // Manual projects don't auto-deploy
             exposed_port: finalData.port,
+            target_ssh_server_id:
+              sourceType !== 'static_files'
+                ? (targetSshServerId ?? undefined)
+                : undefined,
             storage_service_ids: finalData.storageServices || [],
             environment_variables: finalData.environmentVariables
               ?.filter((env) => env.key.trim() !== '')
@@ -1067,6 +1075,15 @@ export function ManualProjectConfigurator({
             </CardHeader>
             <CardContent>{renderEnvVars()}</CardContent>
           </Card>
+
+          {/* Deploy target (instance admin only, container workloads) */}
+          {sourceType !== 'static_files' && (
+            <DeployTargetSelector
+              value={targetSshServerId}
+              onChange={setTargetSshServerId}
+              disabled={isSubmitting}
+            />
+          )}
 
           {/* Submit */}
           <DeliveryProjectOption

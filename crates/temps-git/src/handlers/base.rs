@@ -821,6 +821,9 @@ pub struct RepositoryPresetResponse {
     pub presets: Vec<ProjectPresetResponse>,
     #[schema(value_type = String, format = DateTime)]
     pub calculated_at: UtcDateTime,
+    /// Optional commit-bound advisory configuration parsed from root `webcasa.json`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub webcasa_config: Option<temps_core::WebcasaConfigSuggestion>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -2064,6 +2067,7 @@ pub async fn get_repository_preset_by_name(
                 })
                 .collect(),
             calculated_at: preset_result.calculated_at,
+            webcasa_config: preset_result.webcasa_config,
         }),
     ))
 }
@@ -2807,6 +2811,9 @@ fn parse_auth_method(method_type: &str, config: serde_json::Value) -> Result<Aut
             RepositoryResponse,
             RepositoryPresetResponse,
             ProjectPresetResponse,
+            temps_core::WebcasaConfigSuggestion,
+            temps_core::WebcasaConfig,
+            temps_core::WebcasaEnvVarSpec,
             RepositoryEnvExampleResponse,
             EnvExampleVariableResponse,
             DatabaseOptionResponse,
@@ -3663,6 +3670,7 @@ pub async fn get_repository_preset_live(
                 })
                 .collect(),
             calculated_at: preset_result.calculated_at,
+            webcasa_config: preset_result.webcasa_config,
         }),
     ))
 }

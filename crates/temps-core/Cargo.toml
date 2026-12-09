@@ -70,6 +70,9 @@ rustls = { workspace = true }
 # resolvable in a process that has no daemon at all.
 bollard = { workspace = true }
 
+[target.'cfg(unix)'.dependencies]
+libc = { workspace = true }
+
 [dev-dependencies]
 # Asserts SANs, key usages and signatures of issued certificates.
 x509-parser = { workspace = true }

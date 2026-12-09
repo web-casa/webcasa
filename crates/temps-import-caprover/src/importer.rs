@@ -1235,6 +1235,7 @@ async fn execute_plan(
         source_type: temps_entities::source_type::SourceType::Git,
         template_slug: None,
         hosting: Default::default(),
+        target_ssh_server_id: None,
     };
 
     let project = project_service

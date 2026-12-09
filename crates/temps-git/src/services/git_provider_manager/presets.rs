@@ -207,7 +207,29 @@ impl GitProviderManager {
         // Use provided branch or fall back to repository's default branch
         let target_branch = branch.unwrap_or_else(|| repository.default_branch.clone());
 
-        // Get all files in the repository.
+        // Resolve the branch's immutable commit SHA FIRST so the file tree,
+        // conflict detection, and `webcasa.json` read all refer to the exact
+        // same commit without racing concurrent pushes.
+        let commit_sha = self
+            .execute_with_refresh(connection_id, |access_token| {
+                let provider_service = provider_service.clone();
+                let owner = repository.owner.clone();
+                let name = repository.name.clone();
+                let target_branch = target_branch.clone();
+                async move {
+                    provider_service
+                        .get_latest_commit(&access_token, &owner, &name, &target_branch)
+                        .await
+                        .map(|c| c.sha)
+                }
+            })
+            .await
+            .ok()
+            .filter(|sha| !sha.trim().is_empty());
+
+        let tree_ref = commit_sha.clone().unwrap_or_else(|| target_branch.clone());
+
+        // Get all files in the repository at the resolved commit (when available).
         //
         // Routed through `execute_with_refresh` so an expired-but-refreshable
         // access token is refreshed and retried instead of surfacing a 401 to
@@ -221,14 +243,14 @@ impl GitProviderManager {
                 let provider_service = provider_service.clone();
                 let owner = repository.owner.clone();
                 let name = repository.name.clone();
-                let target_branch = target_branch.clone();
+                let tree_ref = tree_ref.clone();
                 async move {
                     self.get_repository_files(
                         &provider_service,
                         &access_token,
                         &owner,
                         &name,
-                        &target_branch,
+                        &tree_ref,
                     )
                     .await
                 }
@@ -243,9 +265,24 @@ impl GitProviderManager {
             &provider_service,
             &repository.owner,
             &repository.name,
-            &target_branch,
+            &tree_ref,
         )
         .await;
+
+        // Detect advisory root `webcasa.json` strictly bound to the immutable commit SHA.
+        // Intentionally NEVER persisted to `repositories.preset` or `projects`:
+        // the user must review and explicitly confirm in the UI.
+        let webcasa_config = self
+            .detect_webcasa_config_suggestion(
+                connection_id,
+                &provider_service,
+                &repository.owner,
+                &repository.name,
+                &target_branch,
+                commit_sha.as_deref(),
+                &files,
+            )
+            .await;
 
         // Cache presets in repositories.preset as HashMap<branch, preset_data>
         let calculated_at = chrono::Utc::now();
@@ -302,7 +339,125 @@ impl GitProviderManager {
             name: repository.name,
             presets,
             calculated_at,
+            webcasa_config,
         })
+    }
+
+    async fn detect_webcasa_config_suggestion(
+        &self,
+        connection_id: i32,
+        provider_service: &Arc<dyn GitProviderService>,
+        owner: &str,
+        name: &str,
+        target_branch: &str,
+        commit_sha: Option<&str>,
+        files: &[String],
+    ) -> Option<temps_core::WebcasaConfigSuggestion> {
+        let has_root_config = files.iter().any(|f| {
+            f.trim_start_matches("./").trim_start_matches('/')
+                == temps_core::WEBCASA_CONFIG_FILENAME
+        });
+        if !has_root_config {
+            return None;
+        }
+
+        let conflicts = temps_core::detect_config_conflicts(files);
+
+        // Fail closed when an immutable commit SHA could not be resolved:
+        // never read or offer an unpinned `webcasa.json`.
+        let Some(pinned_sha) = commit_sha.filter(|sha| !sha.trim().is_empty()) else {
+            return Some(temps_core::WebcasaConfigSuggestion {
+                source_path: temps_core::WEBCASA_CONFIG_FILENAME.to_string(),
+                commit_sha: None,
+                config: None,
+                validation_errors: vec![format!(
+                    "Could not resolve an immutable commit SHA for branch '{target_branch}'; webcasa.json cannot be applied unpinned"
+                )],
+                config_conflicts: conflicts,
+            });
+        };
+
+        let fetch_ref = pinned_sha.to_string();
+        let bytes_res = self
+            .execute_with_refresh(connection_id, |access_token| {
+                let provider_service = provider_service.clone();
+                let owner = owner.to_string();
+                let name = name.to_string();
+                let fetch_ref = fetch_ref.clone();
+                async move {
+                    provider_service
+                        .get_file_content(
+                            &access_token,
+                            &owner,
+                            &name,
+                            temps_core::WEBCASA_CONFIG_FILENAME,
+                            Some(&fetch_ref),
+                        )
+                        .await
+                }
+            })
+            .await;
+
+        match bytes_res {
+            Ok(file) => {
+                use base64::Engine as _;
+                let raw_bytes: Vec<u8> = if file.encoding.eq_ignore_ascii_case("base64") {
+                    if file.content.len() > temps_core::MAX_WEBCASA_CONFIG_BYTES * 2 {
+                        return Some(temps_core::WebcasaConfigSuggestion {
+                            source_path: temps_core::WEBCASA_CONFIG_FILENAME.to_string(),
+                            commit_sha: Some(pinned_sha.to_string()),
+                            config: None,
+                            validation_errors: vec![format!(
+                                "webcasa.json exceeds maximum allowed size of {} bytes",
+                                temps_core::MAX_WEBCASA_CONFIG_BYTES
+                            )],
+                            config_conflicts: conflicts,
+                        });
+                    }
+                    let stripped: String = file.content.split_whitespace().collect();
+                    match base64::engine::general_purpose::STANDARD.decode(stripped) {
+                        Ok(decoded) => decoded,
+                        Err(e) => {
+                            return Some(temps_core::WebcasaConfigSuggestion {
+                                source_path: temps_core::WEBCASA_CONFIG_FILENAME.to_string(),
+                                commit_sha: Some(pinned_sha.to_string()),
+                                config: None,
+                                validation_errors: vec![format!(
+                                    "Could not base64-decode webcasa.json: {e}"
+                                )],
+                                config_conflicts: conflicts,
+                            });
+                        }
+                    }
+                } else {
+                    file.content.into_bytes()
+                };
+                Some(temps_core::build_webcasa_config_suggestion(
+                    &raw_bytes,
+                    Some(pinned_sha.to_string()),
+                    files,
+                ))
+            }
+            Err(err) => {
+                debug!(
+                    owner = %owner,
+                    repo = %name,
+                    branch = %target_branch,
+                    commit_sha = %pinned_sha,
+                    error = %err,
+                    "Failed to fetch webcasa.json for advisory suggestion"
+                );
+                Some(temps_core::WebcasaConfigSuggestion {
+                    source_path: temps_core::WEBCASA_CONFIG_FILENAME.to_string(),
+                    commit_sha: Some(pinned_sha.to_string()),
+                    config: None,
+                    validation_errors: vec![format!(
+                        "Could not read webcasa.json from repository: {err}"
+                    )],
+                    config_conflicts: conflicts,
+                })
+            }
+        }
     }
 
     /// Detect and parse a `.env.example`-style file for a repository, live

@@ -31,6 +31,8 @@ pub struct RepositoryPresetDomain {
     pub name: String,
     pub presets: Vec<ProjectPresetDomain>,
     pub calculated_at: UtcDateTime,
+    /// Advisory, commit-bound suggestion parsed from root `webcasa.json` (never auto-persisted).
+    pub webcasa_config: Option<temps_core::WebcasaConfigSuggestion>,
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]

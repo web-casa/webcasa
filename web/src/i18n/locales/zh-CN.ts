@@ -822,4 +822,61 @@ export const zhCN: TranslationDictionary = {
   'deploymentPin.retentionNote':
     '固定版本仅保护控制面定期镜像清理不删除该镜像；独立 Worker 节点与远程 SSH 主机仍依赖其本地磁盘策略与镜像仓库可用性。',
   'deploymentPin.errorFallback': '更新部署固定状态失败',
+
+  // Batch 3 UX: Deploy Target Selector (3A)
+  'deployTarget.title': '部署目标',
+  'deployTarget.description':
+    '选择将该服务部署到默认本机/集群节点，或直连无 Agent 的远程 SSH 服务器（仅实例管理员可配置）。',
+  'deployTarget.defaultLabel': '平台默认目标（本机 / Worker 节点）',
+  'deployTarget.defaultHint': '由控制面本机或集群调度器自动分配节点。',
+  'deployTarget.sshLabel': '远程 SSH 服务器',
+  'deployTarget.sshSelectPlaceholder': '选择已验证指纹的 SSH 服务器…',
+  'deployTarget.sshUnverifiedBadge': '未核验指纹',
+  'deployTarget.sshMismatchBadge': '指纹不匹配',
+  'deployTarget.sshEmptyTitle': '尚未配置 SSH 服务器',
+  'deployTarget.sshEmptyDescription':
+    '添加并核验一台远程 Docker 主机后，即可免装 Agent 直接将服务部署到该服务器。',
+  'deployTarget.sshEmptyAction': '前往配置 SSH 服务器',
+  'deployTarget.sshLoadError':
+    '无法加载 SSH 服务器列表。请重试或继续使用平台默认部署目标。',
+  'deployTarget.sshLoading': '正在加载 SSH 服务器列表…',
+  'deployTarget.sshNoneVerifiedHint':
+    '当前所有 SSH 服务器均未核验指纹或指纹不匹配，请先完成指纹核验后再选择。',
+  'deployTarget.retry': '重试',
+  'deployTarget.sshMutexNote':
+    '绑定远程 SSH 服务器后将绕过集群节点/标签调度规则。',
+  'deployTarget.sshUnsupportedPreset':
+    '静态站点和 Docker Compose 项目使用专用部署流程，暂不支持绑定远程 SSH 容器主机。',
+
+  // Batch 3 UX: Repository webcasa.json Advisory Suggestions (3B)
+  'webcasaConfig.title': '仓库配置建议（webcasa.json）',
+  'webcasaConfig.sourceLabel': '检测到 {{path}}',
+  'webcasaConfig.commitLabel': '提交 {{sha}}',
+  'webcasaConfig.unpinnedBranch': '分支最新提交（无法获取固定 SHA）',
+  'webcasaConfig.reviewNotice':
+    '平台不会自动持久化或执行仓库建议配置。请核对以下字段与提交哈希，确认可信后手动点击应用到表单。',
+  'webcasaConfig.appliedBadge': '已应用到表单',
+  'webcasaConfig.appliedFieldsSummary': '已写入表单：{{fields}}。',
+  'webcasaConfig.appliedInformationalNote':
+    '标注“仅参考”的字段（启动命令、健康检查路径）不会写入创建表单，请在项目创建后前往环境设置配置。',
+  'webcasaConfig.appliedRequiredEnvNote':
+    '必填环境变量键已按空值添加到表单，请在部署前填写对应值。',
+  'webcasaConfig.referenceOnlyBadge': '仅参考',
+  'webcasaConfig.applyAction': '确认应用建议配置',
+  'webcasaConfig.dismissAction': '忽略',
+  'webcasaConfig.invalidTitle': 'webcasa.json 校验未通过',
+  'webcasaConfig.invalidHint':
+    '请在本地修复以下问题，可使用 `webcasa config validate` 离线校验。',
+  'webcasaConfig.conflictTitle': '检测到并存的构建配置文件',
+  'webcasaConfig.conflictDescription':
+    '仓库根目录同时存在：{{files}}。生效优先级：UI 已保存配置 > 经确认的 webcasa.json > 仓库构建文件 > 框架自动探测。',
+  'webcasaConfig.field.preset': '构建预设',
+  'webcasaConfig.field.installCommand': '安装命令',
+  'webcasaConfig.field.buildCommand': '构建命令',
+  'webcasaConfig.field.startCommand': '启动命令',
+  'webcasaConfig.field.outputDirectory': '产物目录',
+  'webcasaConfig.field.port': '监听端口',
+  'webcasaConfig.field.healthcheckPath': '健康检查路径',
+  'webcasaConfig.field.env': '声明的环境变量（仅键名）',
+  'webcasaConfig.envRequired': '必填',
 }

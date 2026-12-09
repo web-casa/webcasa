@@ -599,6 +599,56 @@ impl DeploymentConfig {
         }
         project_config.and_then(DeploymentConfig::configured_target_ssh_server_id)
     }
+
+    /// Validate that a project's source, hosting mode, and workload preset
+    /// actually deploy container replicas (`DeployImageJob` / `DeployContainerJob`)
+    /// and can therefore target an agentless remote SSH server.
+    pub fn validate_ssh_target_supported(
+        project_label: &str,
+        source_type: crate::source_type::SourceType,
+        hosting: crate::types::Hosting,
+        preset: crate::preset::Preset,
+        preset_config: Option<&crate::preset::PresetConfig>,
+    ) -> Result<(), String> {
+        if source_type == crate::source_type::SourceType::External
+            || hosting == crate::types::Hosting::External
+        {
+            return Err(format!(
+                "Project '{project_label}' is external/monitoring-only and cannot bind target_ssh_server_id"
+            ));
+        }
+        if source_type == crate::source_type::SourceType::StaticFiles {
+            return Err(format!(
+                "Project '{project_label}' uses static-files delivery and does not support agentless SSH container deployment"
+            ));
+        }
+        if preset == crate::preset::Preset::DockerCompose {
+            return Err(format!(
+                "Project '{project_label}' uses Docker Compose, which does not support agentless SSH deployment targets yet"
+            ));
+        }
+        let is_static_preset = matches!(
+            preset,
+            crate::preset::Preset::Static
+                | crate::preset::Preset::Vite
+                | crate::preset::Preset::React
+                | crate::preset::Preset::Docusaurus
+                | crate::preset::Preset::Rsbuild
+        ) || matches!(
+            preset_config,
+            Some(crate::preset::PresetConfig::Static(_))
+        ) || matches!(
+            preset_config,
+            Some(crate::preset::PresetConfig::Nixpacks(cfg))
+                if cfg.providers.first() == Some(&crate::preset::NixpacksProvider::Static)
+        );
+        if is_static_preset {
+            return Err(format!(
+                "Project '{project_label}' deploys as a static site (preset '{preset}') and does not support agentless SSH container deployment"
+            ));
+        }
+        Ok(())
+    }
 }
 
 /// Deserialize a tri-state JSON field (`Option<Option<T>>`):

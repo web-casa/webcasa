@@ -342,6 +342,19 @@ pub trait PublicRepoProvider: Send + Sync {
         reference: &str,
     ) -> Result<FileContent, PublicRepoError>;
 
+    /// Fetch a file while enforcing a hard streaming byte cap on the HTTP
+    /// response envelope before buffering or parsing JSON.
+    async fn get_file_content_bounded(
+        &self,
+        owner: &str,
+        repo: &str,
+        path: &str,
+        reference: &str,
+        _max_envelope_bytes: usize,
+    ) -> Result<FileContent, PublicRepoError> {
+        self.get_file_content(owner, repo, path, reference).await
+    }
+
     /// List one directory level at `path` (`""` is the root) at `reference`.
     ///
     /// Used to check a configured root directory before it is saved. Providers
@@ -362,6 +375,59 @@ pub trait PublicRepoProvider: Send + Sync {
             ),
         })
     }
+}
+
+/// Stream a JSON HTTP response while enforcing a hard `limit_bytes` cap before
+/// buffering or deserializing, preventing oversized upstream payloads from
+/// consuming unbounded memory.
+async fn decode_bounded_json_response<T>(
+    response: reqwest::Response,
+    limit_bytes: usize,
+    context: &str,
+) -> Result<(T, usize), PublicRepoError>
+where
+    T: serde::de::DeserializeOwned,
+{
+    if response
+        .content_length()
+        .is_some_and(|length| length > limit_bytes as u64)
+    {
+        return Err(PublicRepoError::ResponseTooLarge {
+            context: context.to_string(),
+            limit_bytes,
+        });
+    }
+
+    let mut body = Vec::with_capacity(
+        response
+            .content_length()
+            .unwrap_or(0)
+            .min(limit_bytes as u64) as usize,
+    );
+    let mut stream = response.bytes_stream();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|error| {
+            PublicRepoError::ApiError(format!(
+                "Failed to read provider response for {context}: {error}"
+            ))
+        })?;
+        if body.len().saturating_add(chunk.len()) > limit_bytes {
+            return Err(PublicRepoError::ResponseTooLarge {
+                context: context.to_string(),
+                limit_bytes,
+            });
+        }
+        body.extend_from_slice(&chunk);
+    }
+
+    let body_len = body.len();
+    serde_json::from_slice(&body)
+        .map(|value| (value, body_len))
+        .map_err(|error| {
+            PublicRepoError::ApiError(format!(
+                "Failed to parse provider response for {context}: {error}"
+            ))
+        })
 }
 
 /// Check that `directory` exists in a public repository at `reference`,
@@ -925,6 +991,18 @@ impl PublicRepoProvider for GitHubPublicProvider {
         path: &str,
         reference: &str,
     ) -> Result<FileContent, PublicRepoError> {
+        self.get_file_content_bounded(owner, repo, path, reference, 2 * 1024 * 1024)
+            .await
+    }
+
+    async fn get_file_content_bounded(
+        &self,
+        owner: &str,
+        repo: &str,
+        path: &str,
+        reference: &str,
+        max_envelope_bytes: usize,
+    ) -> Result<FileContent, PublicRepoError> {
         // Percent-encode each path segment individually so the `/` separators
         // are preserved (mirrors the authenticated GitHubProvider impl).
         let encoded_path = path
@@ -955,9 +1033,12 @@ impl PublicRepoProvider for GitHubPublicProvider {
             encoding: String,
         }
 
-        let file: GitHubFile = response.json().await.map_err(|e| {
-            PublicRepoError::ApiError(format!("Failed to parse file content: {}", e))
-        })?;
+        let (file, _): (GitHubFile, _) = decode_bounded_json_response(
+            response,
+            max_envelope_bytes,
+            &format!("file {path} in {owner}/{repo}"),
+        )
+        .await?;
 
         Ok(FileContent {
             path: file.path,
@@ -1201,46 +1282,7 @@ impl GitLabPublicProvider {
     where
         T: serde::de::DeserializeOwned,
     {
-        if response
-            .content_length()
-            .is_some_and(|length| length > limit_bytes as u64)
-        {
-            return Err(PublicRepoError::ResponseTooLarge {
-                context: context.to_string(),
-                limit_bytes,
-            });
-        }
-
-        let mut body = Vec::with_capacity(
-            response
-                .content_length()
-                .unwrap_or(0)
-                .min(limit_bytes as u64) as usize,
-        );
-        let mut stream = response.bytes_stream();
-        while let Some(chunk) = stream.next().await {
-            let chunk = chunk.map_err(|error| {
-                PublicRepoError::ApiError(format!(
-                    "Failed to read provider response for {context}: {error}"
-                ))
-            })?;
-            if body.len().saturating_add(chunk.len()) > limit_bytes {
-                return Err(PublicRepoError::ResponseTooLarge {
-                    context: context.to_string(),
-                    limit_bytes,
-                });
-            }
-            body.extend_from_slice(&chunk);
-        }
-
-        let body_len = body.len();
-        serde_json::from_slice(&body)
-            .map(|value| (value, body_len))
-            .map_err(|error| {
-                PublicRepoError::ApiError(format!(
-                    "Failed to parse provider response for {context}: {error}"
-                ))
-            })
+        decode_bounded_json_response(response, limit_bytes, context).await
     }
 
     fn append_bounded_tree_paths<I>(
@@ -1627,6 +1669,18 @@ impl PublicRepoProvider for GitLabPublicProvider {
         path: &str,
         reference: &str,
     ) -> Result<FileContent, PublicRepoError> {
+        self.get_file_content_bounded(owner, repo, path, reference, Self::MAX_FILE_BYTES)
+            .await
+    }
+
+    async fn get_file_content_bounded(
+        &self,
+        owner: &str,
+        repo: &str,
+        path: &str,
+        reference: &str,
+        max_envelope_bytes: usize,
+    ) -> Result<FileContent, PublicRepoError> {
         let _egress_permit = self.acquire_custom_egress_permit().await?;
         let encoded_project = Self::encode_project_path(owner, repo);
         let encoded_path = urlencoding::encode(path);
@@ -1652,8 +1706,12 @@ impl PublicRepoProvider for GitLabPublicProvider {
             encoding: String,
         }
 
-        let (file, _): (GitLabFile, _) =
-            Self::decode_bounded_json(response, Self::MAX_FILE_BYTES, "repository file").await?;
+        let (file, _): (GitLabFile, _) = Self::decode_bounded_json(
+            response,
+            max_envelope_bytes.min(Self::MAX_FILE_BYTES),
+            "repository file",
+        )
+        .await?;
 
         Ok(FileContent {
             path: file.file_path,

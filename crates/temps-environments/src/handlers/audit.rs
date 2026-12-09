@@ -74,6 +74,24 @@ pub struct EnvironmentSettingsUpdatedFields {
     /// `Some(Some(location))` = overridden.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub build_location: Option<Option<temps_entities::deployment_config::BuildLocation>>,
+    /// Explicit per-environment `target_ssh_server_id` field sent in request.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target_ssh_server_id: Option<Option<i32>>,
+    /// Explicit cluster `target_nodes` sent in request.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target_nodes: Option<Vec<i32>>,
+    /// Explicit cluster `target_labels` sent in request.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target_labels: Option<serde_json::Value>,
+    /// Effective SSH target resolved before the update (including project inheritance).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub effective_target_ssh_server_id_before: Option<i32>,
+    /// Effective SSH target resolved after the update (including project inheritance).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub effective_target_ssh_server_id_after: Option<i32>,
+    /// True when cluster node/label placement implicitly detached an SSH target.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub ssh_target_implicitly_detached: bool,
 }
 
 // Add these new audit structs after the other audit structs
@@ -573,6 +591,12 @@ mod tests {
                 shield_exempt_paths: None,
                 force_https: None,
                 build_location: None,
+                target_ssh_server_id: None,
+                target_nodes: None,
+                target_labels: None,
+                effective_target_ssh_server_id_before: None,
+                effective_target_ssh_server_id_after: None,
+                ssh_target_implicitly_detached: false,
             },
         };
         let keys = [

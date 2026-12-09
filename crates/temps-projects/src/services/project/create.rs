@@ -17,6 +17,9 @@ pub(super) fn initial_deployment_config(
         memory_limit: request.memory_limit.or(Some(DEFAULT_MEMORY_LIMIT)),
         exposed_port: request.exposed_port,
         automatic_deploy: Some(request.automatic_deploy),
+        target_ssh_server_id: request.target_ssh_server_id,
+        target_nodes: None,
+        target_labels: None,
         ..Default::default()
     }
 }
@@ -253,6 +256,16 @@ impl ProjectService {
     ) -> Result<(Project, Vec<temps_providers::ExternalServiceInfo>), ProjectError> {
         validate_storage_aliases(&request)?;
         let mut request = request;
+        if request.source_type == temps_entities::source_type::SourceType::External
+            || request.hosting == temps_entities::types::Hosting::External
+        {
+            if request.target_ssh_server_id.is_some() {
+                return Err(ProjectError::InvalidInput(format!(
+                    "Project '{}' is external/monitoring-only and cannot bind target_ssh_server_id",
+                    request.name
+                )));
+            }
+        }
         if request.source_type == temps_entities::source_type::SourceType::External {
             if request.repo_name.is_some()
                 || request.repo_owner.is_some()
@@ -438,6 +451,36 @@ impl ProjectService {
         // OOM a small single-node host. Operators can still choose standard,
         // dedicated, or explicit uncapped limits later via deployment settings.
         let deployment_config = Some(initial_deployment_config(&request));
+        if let Some(server_id) = request.target_ssh_server_id {
+            temps_entities::deployment_config::DeploymentConfig::validate_ssh_target_supported(
+                &request.name,
+                request.source_type,
+                request.hosting,
+                preset,
+                preset_config.as_ref(),
+            )
+            .map_err(ProjectError::InvalidInput)?;
+            if server_id <= 0 {
+                return Err(ProjectError::InvalidInput(format!(
+                    "target_ssh_server_id must be a positive integer (got {server_id})"
+                )));
+            }
+            let server = temps_entities::ssh_servers::Entity::find_by_id(server_id)
+                .one(self.db.as_ref())
+                .await?
+                .ok_or_else(|| {
+                    ProjectError::InvalidInput(format!(
+                        "Project '{}': target_ssh_server_id {server_id} does not exist",
+                        request.name
+                    ))
+                })?;
+            if !server.is_host_key_deployable() {
+                return Err(ProjectError::InvalidInput(format!(
+                    "Project '{}': SSH server '{}' (id={server_id}) is not ready for deployment (host key must be verified and not in host_key_mismatch state; current status: '{}')",
+                    request.name, server.name, server.status
+                )));
+            }
+        }
         if let Some(config) = deployment_config.as_ref() {
             config.validate().map_err(|reason| {
                 ProjectError::InvalidInput(format!(

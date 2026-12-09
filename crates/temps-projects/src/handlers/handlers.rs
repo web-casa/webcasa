@@ -1128,6 +1128,9 @@ fn require_project_creation_permissions(
             }
         }
     }
+    if project.target_ssh_server_id.flatten().is_some() {
+        temps_auth::require_ssh_target_admin(auth, assistant_call)?;
+    }
     Ok(())
 }
 
@@ -1240,6 +1243,7 @@ pub async fn create_project(
         source_type: project.source_type,
         template_slug: None,
         hosting: project.hosting,
+        target_ssh_server_id: project.target_ssh_server_id.flatten(),
     };
     let managed_services = crate::services::types::NewManagedServices {
         services: project
@@ -1678,6 +1682,15 @@ pub async fn update_project(
             ))
             .build());
     }
+    if project.target_ssh_server_id.is_some() {
+        return Err(temps_core::error_builder::bad_request()
+            .title("Use Deployment Config Endpoint")
+            .detail(format!(
+                "Updating project {id} does not modify target_ssh_server_id. Use \
+                 `PATCH /projects/{id}/deployment-config` with an unscoped system:admin session."
+            ))
+            .build());
+    }
 
     let project_req = crate::services::types::CreateProjectRequest {
         cloudflare_enabled: None,
@@ -1708,6 +1721,7 @@ pub async fn update_project(
         source_type: project.source_type, // Preserve source type
         template_slug: None,              // Template provenance is immutable,
         hosting: Default::default(),
+        target_ssh_server_id: None,
     };
     let updated_project = state
         .project_service
@@ -2746,11 +2760,15 @@ pub async fn update_project_deployment_config(
     Path(project_id): Path<i32>,
     RequireAuth(auth): RequireAuth,
     Extension(metadata): Extension<RequestMetadata>,
+    ai_call: Option<Extension<temps_core::ai_tool_call::AiToolCall>>,
     Json(config): Json<UpdateDeploymentConfigRequest>,
 ) -> Result<impl IntoResponse, Problem> {
     permission_guard!(auth, ProjectsWrite);
     project_scope_guard!(auth, project_id);
     project_access_guard!(auth, project_id, state.project_access_checker);
+    if config.target_ssh_server_id.is_some() {
+        temps_auth::require_ssh_target_admin(&auth, ai_call.is_some())?;
+    }
 
     if config.health.is_some() && auth.is_instance_admin() {
         let project = state.project_service.get_project(project_id).await?;
@@ -2849,6 +2867,15 @@ pub async fn update_project_deployment_config(
         updated_fields.insert(
             "sse_idle_timeout_seconds".to_string(),
             "updated".to_string(),
+        );
+    }
+    if let Some(ssh_opt) = config.target_ssh_server_id {
+        updated_fields.insert(
+            "target_ssh_server_id".to_string(),
+            match ssh_opt {
+                Some(id) => id.to_string(),
+                None => "cleared".to_string(),
+            },
         );
     }
     if config.websocket_idle_timeout_seconds.is_some() {
@@ -4595,6 +4622,42 @@ mod tests {
         assert!(detail.contains("password"), "{detail}");
         assert!(detail.contains("shop-db"), "{detail}");
         assert!(!detail.contains("typed-in-chat"), "{detail}");
+    }
+
+    #[test]
+    fn project_creation_ssh_target_requires_unscoped_human_system_admin() {
+        let with_ssh = project_creation_request(serde_json::json!({
+            "target_ssh_server_id": 7
+        }));
+        let with_null_ssh = project_creation_request(serde_json::json!({
+            "target_ssh_server_id": null
+        }));
+
+        // Unscoped admin API key / human session succeeds when not an AI call.
+        let unscoped_admin = custom_api_key(vec![Permission::ProjectsCreate, Permission::SystemAdmin]);
+        assert!(super::require_project_creation_permissions(&unscoped_admin, &with_ssh, false).is_ok());
+
+        // AI tool call is rejected even with SystemAdmin.
+        let ai_err = super::require_project_creation_permissions(&unscoped_admin, &with_ssh, true)
+            .expect_err("AI tool call must be refused");
+        assert_eq!(ai_err.status_code, StatusCode::FORBIDDEN);
+
+        // Non-admin caller is rejected for explicit SSH target, but allowed for explicit null.
+        let non_admin = custom_api_key(vec![Permission::ProjectsCreate]);
+        let non_admin_err = super::require_project_creation_permissions(&non_admin, &with_ssh, false)
+            .expect_err("non-admin must be refused");
+        assert_eq!(non_admin_err.status_code, StatusCode::FORBIDDEN);
+        assert!(super::require_project_creation_permissions(&non_admin, &with_null_ssh, false).is_ok());
+
+        // Scoped API key is rejected even when it holds SystemAdmin.
+        let scoped_admin = custom_api_key(vec![Permission::ProjectsCreate, Permission::SystemAdmin])
+            .with_api_key_scope(Some(temps_auth::context::ApiKeyScope {
+                project_id: 42,
+                environment_id: None,
+            }));
+        let scoped_err = super::require_project_creation_permissions(&scoped_admin, &with_ssh, false)
+            .expect_err("project-scoped API key must be refused");
+        assert_eq!(scoped_err.status_code, StatusCode::FORBIDDEN);
     }
 
     /// The new failure kinds map to the status a caller can act on.

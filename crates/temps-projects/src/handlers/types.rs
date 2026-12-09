@@ -342,6 +342,17 @@ pub struct CreateProjectRequest {
     /// `hosted`.
     #[serde(default)]
     pub hosting: temps_entities::types::Hosting,
+    /// Optional agentless SSH server ID to deploy this project to instead of
+    /// local/worker Docker nodes. Requires unscoped `system:admin` human
+    /// authentication (rejected for non-admins, project-scoped API keys,
+    /// deployment tokens, and AI tool calls).
+    #[serde(
+        default,
+        deserialize_with = "temps_entities::deployment_config::deserialize_double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schema(value_type = Option<i32>)]
+    pub target_ssh_server_id: Option<Option<i32>>,
 }
 
 /// Change a project's source type to a Git-less type (docker_image /

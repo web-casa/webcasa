@@ -1293,6 +1293,14 @@ impl ProjectService {
         if let Some(ssh_opt) = config.target_ssh_server_id {
             match ssh_opt {
                 Some(server_id) => {
+                    temps_entities::deployment_config::DeploymentConfig::validate_ssh_target_supported(
+                        &project.name,
+                        project.source_type,
+                        project.hosting,
+                        project.preset,
+                        project.preset_config.as_ref(),
+                    )
+                    .map_err(ProjectError::InvalidInput)?;
                     if server_id <= 0 {
                         return Err(ProjectError::InvalidInput(format!(
                             "target_ssh_server_id must be a positive integer (got {server_id})"

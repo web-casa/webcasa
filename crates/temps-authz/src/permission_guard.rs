@@ -133,6 +133,80 @@ macro_rules! deny_deployment_token {
     };
 }
 
+/// Guard for binding, changing, or detaching `target_ssh_server_id` on a
+/// project or environment.
+///
+/// Enforces a single, uniform authorization policy across project creation,
+/// project deployment settings, and environment placement overrides:
+/// 1. Rejects deployment tokens (`403`).
+/// 2. Rejects AI assistant tool calls (`403`).
+/// 3. Rejects project/environment-scoped API keys (`403` — SSH servers are
+///    instance-wide infrastructure and require unscoped admin authority).
+/// 4. Requires `Permission::SystemAdmin` (`403`).
+pub fn require_ssh_target_admin(
+    auth: &crate::context::AuthContext,
+    is_ai_tool_call: bool,
+) -> Result<(), temps_core::problemdetails::Problem> {
+    if auth.is_deployment_token() {
+        return Err(temps_core::error_builder::ErrorBuilder::new(
+            axum::http::StatusCode::FORBIDDEN,
+        )
+        .type_("https://temps.sh/probs/deployment-token-not-allowed")
+        .title("Deployment Token Not Allowed")
+        .detail("Deployment tokens cannot bind or change SSH deployment targets")
+        .permission_denial(
+            temps_core::problemdetails::PermissionDenialKind::DeploymentTokenNotAllowed,
+            None,
+        )
+        .build());
+    }
+    if is_ai_tool_call {
+        return Err(temps_core::error_builder::ErrorBuilder::new(
+            axum::http::StatusCode::FORBIDDEN,
+        )
+        .type_("https://temps.sh/probs/ssh-target-human-only")
+        .title("Human Administrator Required")
+        .detail(
+            "AI assistant tool calls cannot bind or change SSH deployment targets; \
+             an instance administrator must configure SSH targets in the console.",
+        )
+        .build());
+    }
+    if auth.api_key_scope().is_some() {
+        return Err(temps_core::error_builder::ErrorBuilder::new(
+            axum::http::StatusCode::FORBIDDEN,
+        )
+        .type_("https://temps.sh/probs/scoped-api-key-not-allowed")
+        .title("Unscoped Administrator Required")
+        .detail(
+            "Project-scoped or environment-scoped API keys cannot bind or change \
+             instance-wide SSH deployment targets.",
+        )
+        .permission_denial(
+            temps_core::problemdetails::PermissionDenialKind::CrossProjectScope,
+            None,
+        )
+        .build());
+    }
+    if !auth.has_permission(&crate::permissions::Permission::SystemAdmin) {
+        return Err(temps_core::error_builder::ErrorBuilder::new(
+            axum::http::StatusCode::FORBIDDEN,
+        )
+        .type_("https://temps.sh/probs/insufficient-permissions")
+        .title("System Administrator Required")
+        .detail(
+            "Only instance administrators with system:admin permission may bind \
+             or change SSH deployment targets.",
+        )
+        .permission_denial(
+            temps_core::problemdetails::PermissionDenialKind::InsufficientPermission,
+            Some(crate::permissions::Permission::SystemAdmin.to_string()),
+        )
+        .build());
+    }
+    Ok(())
+}
+
 /// Guard that enforces team-based project access for human sessions.
 ///
 /// This is **distinct from** and **additional to** [`project_scope_guard!`], which
@@ -1413,5 +1487,54 @@ mod tests {
              the new usage:\n{}",
             extra_found.join("\n")
         );
+    }
+
+    #[test]
+    fn require_ssh_target_admin_enforces_system_admin_unscoped_human_only() {
+        use crate::api_key_scope::ApiKeyScope;
+
+        // 1. Unscoped admin session -> allowed
+        let admin_session = user_auth(Role::Admin);
+        assert!(super::require_ssh_target_admin(&admin_session, false).is_ok());
+
+        // 2. AI tool call even with admin session -> 403
+        let ai_err = super::require_ssh_target_admin(&admin_session, true)
+            .expect_err("AI tool call must be denied");
+        assert_eq!(ai_err.status_code, axum::http::StatusCode::FORBIDDEN);
+
+        // 3. Non-admin user (even with ProjectsWrite/SystemRead) -> 403
+        let regular_user = user_auth(Role::User);
+        let user_err = super::require_ssh_target_admin(&regular_user, false)
+            .expect_err("non-admin must be denied");
+        assert_eq!(user_err.status_code, axum::http::StatusCode::FORBIDDEN);
+
+        // 4. Project-scoped Admin API key -> 403
+        let scoped_admin = AuthContext::new_api_key(
+            admin_session.user.clone().expect("admin user"),
+            Some(Role::Admin),
+            None,
+            "scoped-admin".to_string(),
+            9,
+        )
+        .with_api_key_scope(Some(ApiKeyScope {
+            project_id: 1,
+            environment_id: None,
+        }));
+        let scoped_err = super::require_ssh_target_admin(&scoped_admin, false)
+            .expect_err("scoped API key must be denied");
+        assert_eq!(scoped_err.status_code, axum::http::StatusCode::FORBIDDEN);
+
+        // 5. Deployment token -> 403
+        let deploy_tok = AuthContext::new_deployment_token(
+            1,
+            Some(1),
+            None,
+            1,
+            "deploy-tok".to_string(),
+            vec![],
+        );
+        let tok_err = super::require_ssh_target_admin(&deploy_tok, false)
+            .expect_err("deployment token must be denied");
+        assert_eq!(tok_err.status_code, axum::http::StatusCode::FORBIDDEN);
     }
 }

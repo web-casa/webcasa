@@ -464,6 +464,59 @@ fn places_replicas(db_jobs: &[deployment_jobs::Model]) -> bool {
     })
 }
 
+/// Re-validate a resolved agentless SSH target before a deployment workflow
+/// begins building or deploying.
+///
+/// Returns `Ok(true)` when the deployment resolves to a valid, deployable SSH
+/// server (so cluster node scheduling should be skipped), `Ok(false)` when no
+/// SSH target applies, or `Err(WorkflowExecutionError::Validation)` when the
+/// workflow type does not support SSH container deployment (static/Compose) or
+/// the SSH server is missing/unverified/`host_key_mismatch`.
+pub async fn preflight_ssh_target_placement(
+    db: &DbConnection,
+    project: &projects::Model,
+    environment: &environments::Model,
+    deployment_id: i32,
+    db_jobs: &[deployment_jobs::Model],
+) -> Result<bool, WorkflowExecutionError> {
+    let Some(ssh_server_id) =
+        temps_entities::deployment_config::DeploymentConfig::resolve_target_ssh_server_id(
+            environment.deployment_config.as_ref(),
+            project.deployment_config.as_ref(),
+        )
+    else {
+        return Ok(false);
+    };
+
+    // Never silently deploy a static-site or Docker Compose workflow
+    // locally when an SSH target is bound: fail closed with a clear
+    // validation error before running any build or deploy job.
+    if !places_replicas(db_jobs) {
+        return Err(WorkflowExecutionError::Validation(format!(
+            "Deployment {deployment_id} resolves to SSH server {ssh_server_id}, but this workflow (static site or Docker Compose) does not support agentless SSH container deployment. Clear target_ssh_server_id before deploying."
+        )));
+    }
+    // Re-validate the bound SSH target before building: a server could
+    // have been deleted, disabled, or encountered host_key_mismatch
+    // after it was configured on the project or environment.
+    let server = temps_entities::ssh_servers::Entity::find_by_id(ssh_server_id)
+        .one(db)
+        .await?
+        .ok_or_else(|| {
+            WorkflowExecutionError::Validation(format!(
+                "Target SSH server {ssh_server_id} no longer exists; update target_ssh_server_id before deploying"
+            ))
+        })?;
+    if !server.is_host_key_deployable() {
+        return Err(WorkflowExecutionError::Validation(format!(
+            "Target SSH server '{}' (id={ssh_server_id}) is not ready for deployment (host key must be verified and not in host_key_mismatch state; current status: '{}')",
+            server.name, server.status
+        )));
+    }
+    // Agentless SSH deployments bypass cluster node scheduling.
+    Ok(true)
+}
+
 /// Service for executing deployment workflows
 pub struct WorkflowExecutionService {
     db: Arc<DbConnection>,
@@ -1059,21 +1112,23 @@ impl WorkflowExecutionService {
         deployment: &deployments::Model,
         db_jobs: &[deployment_jobs::Model],
     ) -> Result<(), WorkflowExecutionError> {
+        if preflight_ssh_target_placement(
+            self.db.as_ref(),
+            project,
+            environment,
+            deployment.id,
+            db_jobs,
+        )
+        .await?
+        {
+            return Ok(());
+        }
         if !places_replicas(db_jobs) {
             return Ok(());
         }
         let Some(scheduler) = self.node_scheduler.get() else {
             return Ok(());
         };
-        if temps_entities::deployment_config::DeploymentConfig::resolve_target_ssh_server_id(
-            environment.deployment_config.as_ref(),
-            project.deployment_config.as_ref(),
-        )
-        .is_some()
-        {
-            // Agentless SSH deployments bypass cluster node scheduling.
-            return Ok(());
-        }
         let (target_nodes, target_labels) = resolve_placement_constraints(
             environment.deployment_config.as_ref(),
             project.deployment_config.as_ref(),

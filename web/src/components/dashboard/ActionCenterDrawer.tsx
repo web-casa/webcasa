@@ -289,7 +289,7 @@ export function ActionCenterDrawer() {
               </div>
             ) : (
               <div className="flex flex-col items-center justify-center gap-2 px-6 py-12 text-center">
-                <span className="flex size-10 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                <span className="flex size-10 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
                   <CheckCircle2 className="size-5" />
                 </span>
                 <p className="text-sm font-medium">

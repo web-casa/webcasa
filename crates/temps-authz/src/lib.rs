@@ -23,6 +23,7 @@ pub use context::*;
 pub use decorators::*;
 pub use macros::*;
 pub use permission_attribute::*;
+pub use permission_guard::require_ssh_target_admin;
 pub use permissions::*;
 
 /// Paths the exported macros expand to, so a caller that depends only on

@@ -9325,6 +9325,14 @@
             },
             "type": "array"
           },
+          "target_ssh_server_id": {
+            "description": "Optional agentless SSH server ID to deploy this project to instead of local/worker Docker nodes. Requires unscoped system:admin human authentication.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "use_default_wildcard": {
             "type": [
               "boolean",
@@ -31120,6 +31128,17 @@
               "$ref": "#/components/schemas/PresetInfo"
             },
             "type": "array"
+          },
+          "webcasa_config": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WebcasaConfigSuggestion"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional commit-bound advisory configuration parsed from root webcasa.json."
           }
         },
         "required": [
@@ -32740,6 +32759,17 @@
           "repository_id": {
             "format": "int32",
             "type": "integer"
+          },
+          "webcasa_config": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WebcasaConfigSuggestion"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional commit-bound advisory configuration parsed from root webcasa.json."
           }
         },
         "required": [
@@ -45182,6 +45212,152 @@
           "critical"
         ],
         "type": "string"
+      },
+      "WebcasaConfig": {
+        "additionalProperties": false,
+        "description": "Strong-typed advisory configuration parsed from repository webcasa.json.",
+        "properties": {
+          "$schema": {
+            "description": "Optional JSON Schema identifier for editor tooling; never fetched.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "build_command": {
+            "description": "Optional container build command suggestion.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "env": {
+            "default": [],
+            "description": "Declared environment variable names & descriptions (default values are forbidden).",
+            "items": {
+              "$ref": "#/components/schemas/WebcasaEnvVarSpec"
+            },
+            "type": "array"
+          },
+          "healthcheck_path": {
+            "description": "Optional HTTP healthcheck path starting with `/` (e.g. `/healthz`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "install_command": {
+            "description": "Optional container install command suggestion.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "output_directory": {
+            "description": "Optional relative output directory (e.g. `dist`, `build`, `.next`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "port": {
+            "description": "Optional container exposed port (1..=65535).",
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "preset": {
+            "description": "Optional framework/build preset hint.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "start_command": {
+            "description": "Optional container start command suggestion.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "WebcasaConfigSuggestion": {
+        "description": "Commit-bound advisory suggestion returned alongside repository preset detection. Never persisted automatically.",
+        "properties": {
+          "commit_sha": {
+            "description": "Immutable commit SHA the file bytes were fetched from, when resolvable.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "config": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WebcasaConfig"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Parsed and validated advisory configuration (None if validation failed)."
+          },
+          "config_conflicts": {
+            "default": [],
+            "description": "Coexisting build configuration files at the repository root (e.g. autopack.json, nixpacks.toml).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "source_path": {
+            "description": "Repository-relative path where the file was read (always webcasa.json).",
+            "type": "string"
+          },
+          "validation_errors": {
+            "default": [],
+            "description": "Validation errors encountered while parsing webcasa.json.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "source_path"
+        ],
+        "type": "object"
+      },
+      "WebcasaEnvVarSpec": {
+        "additionalProperties": false,
+        "description": "Declared environment variable metadata (names & descriptions only — never default values).",
+        "properties": {
+          "description": {
+            "description": "Optional human-readable description shown in the setup wizard.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key": {
+            "description": "Environment variable name (POSIX identifier, e.g. DATABASE_URL).",
+            "type": "string"
+          },
+          "required": {
+            "default": false,
+            "description": "Whether the operator must provide this variable before deployment.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "type": "object"
       },
       "WebhookConfig": {
         "description": "Configuration for a generic webhook notification provider\n\nRequest-side config. Not `Serialize`: every header value is a\n`SecretString` (reads mask them all, because they are where a webhook's\ncredential goes), so use [`WebhookConfig::into_stored_value`].",

@@ -22,8 +22,8 @@ pub(crate) mod service_definition;
 
 use clap::{Parser, Subcommand};
 use commands::{
-    ApiKeyCommand, BackupCommand, BuildCommand, DeployCommand, DoctorCommand, DomainCommand,
-    MigrateCommand, NetworkCommand, NodeCommand, ResetPasswordCommand, ServeCommand,
+    ApiKeyCommand, BackupCommand, BuildCommand, ConfigCommand, DeployCommand, DoctorCommand,
+    DomainCommand, MigrateCommand, NetworkCommand, NodeCommand, ResetPasswordCommand, ServeCommand,
     SetupCommand, UpgradeCommand,
 };
 use tracing_subscriber::{layer::SubscriberExt, Layer};
@@ -90,6 +90,8 @@ pub enum Commands {
     Node(NodeCommand),
     /// Inspect the network configuration
     Network(NetworkCommand),
+    /// Validate and inspect repository `webcasa.json` configuration offline
+    Config(ConfigCommand),
 }
 
 /// The filter used when `RUST_LOG` is unset: `extra` directives first, then
@@ -306,6 +308,7 @@ pub fn dispatch_with_request_policy_gate(
         Commands::Runner(command) => command.execute(),
         Commands::Node(node_cmd) => node_cmd.execute(),
         Commands::Network(network_cmd) => network_cmd.execute(),
+        Commands::Config(config_cmd) => config_cmd.execute(),
     }
 }
 

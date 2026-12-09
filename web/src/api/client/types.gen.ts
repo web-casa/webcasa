@@ -5190,6 +5190,10 @@ export type CreateProjectRequest = {
         };
     };
     storage_service_ids?: Array<number>;
+    /**
+     * Optional agentless SSH server ID to deploy this project to instead of local/worker Docker nodes. Requires unscoped system:admin human authentication.
+     */
+    target_ssh_server_id?: number | null;
     use_default_wildcard?: boolean | null;
 };
 
@@ -15945,6 +15949,10 @@ export type PublicPresetResponse = {
      * List of detected presets
      */
     presets: Array<PresetInfo>;
+    /**
+     * Optional commit-bound advisory configuration parsed from root webcasa.json.
+     */
+    webcasa_config?: WebcasaConfigSuggestion | null;
 };
 
 /**
@@ -16732,6 +16740,10 @@ export type RepositoryPresetResponse = {
     owner: string;
     presets: Array<ProjectPresetResponse>;
     repository_id: number;
+    /**
+     * Optional commit-bound advisory configuration parsed from root webcasa.json.
+     */
+    webcasa_config?: WebcasaConfigSuggestion | null;
 };
 
 export type RepositoryResponse = {
@@ -22822,6 +22834,92 @@ export type WalWarning = {
 };
 
 export type WalWarningSeverity = 'warning' | 'critical';
+
+/**
+ * Strong-typed advisory configuration parsed from repository webcasa.json.
+ */
+export type WebcasaConfig = {
+    /**
+     * Optional JSON Schema identifier for editor tooling; never fetched.
+     */
+    $schema?: string | null;
+    /**
+     * Optional container build command suggestion.
+     */
+    build_command?: string | null;
+    /**
+     * Declared environment variable names & descriptions (default values are forbidden).
+     */
+    env?: Array<WebcasaEnvVarSpec>;
+    /**
+     * Optional HTTP healthcheck path starting with `/` (e.g. `/healthz`).
+     */
+    healthcheck_path?: string | null;
+    /**
+     * Optional container install command suggestion.
+     */
+    install_command?: string | null;
+    /**
+     * Optional relative output directory (e.g. `dist`, `build`, `.next`).
+     */
+    output_directory?: string | null;
+    /**
+     * Optional container exposed port (1..=65535).
+     */
+    port?: number | null;
+    /**
+     * Optional framework/build preset hint.
+     */
+    preset?: string | null;
+    /**
+     * Optional container start command suggestion.
+     */
+    start_command?: string | null;
+};
+
+/**
+ * Commit-bound advisory suggestion returned alongside repository preset detection. Never persisted automatically.
+ */
+export type WebcasaConfigSuggestion = {
+    /**
+     * Immutable commit SHA the file bytes were fetched from, when resolvable.
+     */
+    commit_sha?: string | null;
+    /**
+     * Parsed and validated advisory configuration (None if validation failed).
+     */
+    config?: WebcasaConfig | null;
+    /**
+     * Coexisting build configuration files at the repository root (e.g. autopack.json, nixpacks.toml).
+     */
+    config_conflicts?: Array<string>;
+    /**
+     * Repository-relative path where the file was read (always webcasa.json).
+     */
+    source_path: string;
+    /**
+     * Validation errors encountered while parsing webcasa.json.
+     */
+    validation_errors?: Array<string>;
+};
+
+/**
+ * Declared environment variable metadata (names & descriptions only — never default values).
+ */
+export type WebcasaEnvVarSpec = {
+    /**
+     * Optional human-readable description shown in the setup wizard.
+     */
+    description?: string | null;
+    /**
+     * Environment variable name (POSIX identifier, e.g. DATABASE_URL).
+     */
+    key: string;
+    /**
+     * Whether the operator must provide this variable before deployment.
+     */
+    required?: boolean;
+};
 
 /**
  * Configuration for a generic webhook notification provider

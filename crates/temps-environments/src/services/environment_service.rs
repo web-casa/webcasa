@@ -148,6 +148,9 @@ pub enum EnvironmentError {
     #[error("Invalid input: {0}")]
     InvalidInput(String),
 
+    #[error("Forbidden: {0}")]
+    Forbidden(String),
+
     #[error(
         "Environment {environment_id}: target_nodes lists node ID(s) {} that do not exist (removed \
          nodes keep their ID retired; a rejoined machine gets a new one). Existing nodes: {available}",
@@ -185,6 +188,17 @@ pub enum EnvironmentError {
     Other(String),
 }
 
+/// Exact explicit and effective SSH placement delta observed inside the
+/// `update_environment_settings_with_ssh_auth` placement transaction.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct EnvironmentPlacementAuditDelta {
+    pub explicit_target_ssh_server_id_before: Option<i32>,
+    pub explicit_target_ssh_server_id_after: Option<i32>,
+    pub effective_target_ssh_server_id_before: Option<i32>,
+    pub effective_target_ssh_server_id_after: Option<i32>,
+    pub ssh_target_implicitly_detached: bool,
+}
+
 impl From<DbErr> for EnvironmentError {
     fn from(error: DbErr) -> Self {
         match error {
@@ -208,6 +222,10 @@ impl From<EnvironmentError> for Problem {
             EnvironmentError::InvalidInput(msg) => {
                 temps_core::error_builder::bad_request().detail(msg).build()
             }
+            EnvironmentError::Forbidden(msg) => temps_core::error_builder::forbidden()
+                .title("Insufficient Permissions")
+                .detail(msg)
+                .build(),
             EnvironmentError::UnknownTargetNodes { ref unknown, .. } => {
                 let unknown = unknown.clone();
                 temps_core::error_builder::bad_request()
@@ -1168,6 +1186,30 @@ impl EnvironmentService {
         settings: crate::handlers::UpdateEnvironmentSettingsRequest,
         ceiling_enforcement: temps_config::CeilingEnforcement,
     ) -> Result<environments::Model, EnvironmentError> {
+        let (updated, _) = self
+            .update_environment_settings_with_ssh_auth(
+                project_id_param,
+                env_id,
+                settings,
+                ceiling_enforcement,
+                true,
+            )
+            .await?;
+        Ok(updated)
+    }
+
+    /// Update environment settings while atomically enforcing `SystemAdmin`
+    /// authorization for any change to the explicit or effective (inherited)
+    /// SSH target inside the same placement transaction, and returning the
+    /// exact placement delta for audit logging.
+    pub async fn update_environment_settings_with_ssh_auth(
+        &self,
+        project_id_param: i32,
+        env_id: i32,
+        settings: crate::handlers::UpdateEnvironmentSettingsRequest,
+        ceiling_enforcement: temps_config::CeilingEnforcement,
+        can_manage_ssh_targets: bool,
+    ) -> Result<(environments::Model, EnvironmentPlacementAuditDelta), EnvironmentError> {
         // Everything that does not need the environment row happens before
         // the transaction below, so it never holds the placement lock (and
         // its pooled connection) while waiting on other work: the instance
@@ -1295,14 +1337,72 @@ impl EnvironmentService {
         if let Some(ref target_nodes) = settings.target_nodes {
             Self::ensure_target_nodes_exist(&txn, env_id, target_nodes).await?;
         }
-        if let Some(ssh_server_id) = apply_placement_target_update(
+        // Load parent project inside the same placement transaction so we can
+        // atomically check:
+        // 1. Whether this update changes the *effective* (inherited or direct)
+        //    SSH target without unscoped `system:admin` human authority
+        //    (e.g. overriding an inherited project SSH target via target_nodes/
+        //    target_labels, or clearing cluster overrides to re-inherit it).
+        // 2. Whether the project is external/monitoring, static, or Compose
+        //    before binding an SSH target.
+        let parent_project = projects::Entity::find_by_id(project_id_param)
+            .one(&txn)
+            .await?
+            .ok_or(EnvironmentError::ProjectNotFound {
+                project_id: project_id_param,
+            })?;
+        let explicit_ssh_before = deployment_config.configured_target_ssh_server_id();
+        let effective_ssh_before =
+            temps_entities::deployment_config::DeploymentConfig::resolve_target_ssh_server_id(
+                Some(&deployment_config),
+                parent_project.deployment_config.as_ref(),
+            );
+        let explicit_ssh_requested = settings.target_ssh_server_id.is_some();
+
+        let bound_ssh_server_id = apply_placement_target_update(
             &mut deployment_config,
             settings.target_nodes,
             settings.target_labels,
             settings.target_ssh_server_id,
-        )? {
+        )?;
+        let explicit_ssh_after = deployment_config.configured_target_ssh_server_id();
+        let effective_ssh_after =
+            temps_entities::deployment_config::DeploymentConfig::resolve_target_ssh_server_id(
+                Some(&deployment_config),
+                parent_project.deployment_config.as_ref(),
+            );
+
+        if (explicit_ssh_requested
+            || explicit_ssh_before != explicit_ssh_after
+            || effective_ssh_before != effective_ssh_after)
+            && !can_manage_ssh_targets
+        {
+            return Err(EnvironmentError::Forbidden(
+                "Changing, overriding, or detaching an SSH deployment target requires an unscoped system:admin human session"
+                    .to_string(),
+            ));
+        }
+
+        if let Some(ssh_server_id) = bound_ssh_server_id {
+            temps_entities::deployment_config::DeploymentConfig::validate_ssh_target_supported(
+                &parent_project.name,
+                parent_project.source_type,
+                parent_project.hosting,
+                parent_project.preset,
+                parent_project.preset_config.as_ref(),
+            )
+            .map_err(EnvironmentError::InvalidInput)?;
             Self::ensure_target_ssh_server_deployable(&txn, env_id, ssh_server_id).await?;
         }
+        let placement_delta = EnvironmentPlacementAuditDelta {
+            explicit_target_ssh_server_id_before: explicit_ssh_before,
+            explicit_target_ssh_server_id_after: explicit_ssh_after,
+            effective_target_ssh_server_id_before: effective_ssh_before,
+            effective_target_ssh_server_id_after: effective_ssh_after,
+            ssh_target_implicitly_detached: !explicit_ssh_requested
+                && effective_ssh_before.is_some()
+                && effective_ssh_after.is_none(),
+        };
         if let Some(anti_affinity) = settings.anti_affinity {
             deployment_config.anti_affinity = anti_affinity;
         }
@@ -1481,7 +1581,7 @@ impl EnvironmentService {
             temps_database::notify_channel("route_table_changes", "");
         }
 
-        Ok(updated_environment)
+        Ok((updated_environment, placement_delta))
     }
 
     /// Rename the environment's auto-managed subdomain.
@@ -4464,5 +4564,182 @@ mod tests {
         let config = saved.deployment_config.expect("config stored");
         assert_eq!(config.replicas, 2);
         assert_eq!(config.target_nodes, Some(vec![0]));
+    }
+
+    #[tokio::test]
+    async fn update_environment_settings_with_ssh_auth_guards_inherited_and_unsupported_targets() {
+        let test_db = temps_test_utils::TestDatabase::with_migrations()
+            .await
+            .expect("migrated test db");
+        let db = test_db.db.clone();
+        let server_config = temps_config::ServerConfig::new(
+            "127.0.0.1:3000".to_string(),
+            "postgres://localhost/test".to_string(),
+            None,
+            None,
+        )
+        .unwrap();
+        let config_service = Arc::new(temps_config::ConfigService::new(
+            Arc::new(server_config),
+            db.clone(),
+        ));
+        let service = EnvironmentService::new(db.clone(), config_service);
+
+        use sea_orm::Statement;
+        use temps_entities::deployment_config::DeploymentConfig;
+        use temps_entities::upstream_config::UpstreamList;
+
+        db.execute_raw(Statement::from_sql_and_values(
+            db.get_database_backend(),
+            "INSERT INTO ssh_servers (name, host, port, username, auth_type, encrypted_credential, host_key_fingerprint, status, config_version, created_at, updated_at) VALUES ($1, $2, 22, 'deploy', 'private_key', 'enc', $3, $4, 1, '2026-12-09T00:00:00Z', '2026-12-09T00:00:00Z')",
+            vec![
+                "edge-ssh-env-test".into(),
+                "198.51.100.44".into(),
+                Some("SHA256:verified-env-test".to_string()).into(),
+                "online".into(),
+            ],
+        ))
+        .await
+        .expect("insert ssh server");
+        let ssh_server = temps_entities::ssh_servers::Entity::find()
+            .filter(temps_entities::ssh_servers::Column::Name.eq("edge-ssh-env-test"))
+            .one(db.as_ref())
+            .await
+            .expect("query ssh server")
+            .expect("inserted ssh server");
+
+        let mut project_cfg = DeploymentConfig::default();
+        project_cfg.target_ssh_server_id = Some(ssh_server.id);
+
+        let project = projects::ActiveModel {
+            name: Set("SSH Inherited App".to_string()),
+            slug: Set("ssh-inherited-app".to_string()),
+            repo_name: Set("ssh-inherited-app".to_string()),
+            repo_owner: Set("owner".to_string()),
+            directory: Set(".".to_string()),
+            main_branch: Set("main".to_string()),
+            preset: Set(temps_entities::preset::Preset::NodeJs),
+            deployment_config: Set(Some(project_cfg)),
+            created_at: Set(chrono::Utc::now()),
+            updated_at: Set(chrono::Utc::now()),
+            ..Default::default()
+        }
+        .insert(db.as_ref())
+        .await
+        .expect("insert project");
+
+        let environment = environments::ActiveModel {
+            project_id: Set(project.id),
+            name: Set("production".to_string()),
+            slug: Set("production".to_string()),
+            subdomain: Set("ssh-inherited-app".to_string()),
+            host: Set("ssh-inherited-app.example.test".to_string()),
+            upstreams: Set(UpstreamList::default()),
+            created_at: Set(chrono::Utc::now()),
+            updated_at: Set(chrono::Utc::now()),
+            ..Default::default()
+        }
+        .insert(db.as_ref())
+        .await
+        .expect("insert environment");
+
+        // 1. Non-admin setting target_labels on an environment that inherits a
+        //    project SSH target would override the effective SSH target → 403.
+        let mut override_req = settings_with_target_nodes(vec![]);
+        override_req.target_nodes = None;
+        override_req.target_labels = Some(serde_json::json!({ "tier": "edge" }));
+        let err = service
+            .update_environment_settings_with_ssh_auth(
+                project.id,
+                environment.id,
+                override_req.clone(),
+                temps_config::CeilingEnforcement::Bypass,
+                false,
+            )
+            .await
+            .expect_err("non-admin must not override inherited project SSH target");
+        assert!(matches!(err, EnvironmentError::Forbidden(_)));
+
+        // 2. Admin can override the inherited project SSH target with cluster
+        //    labels and receives an exact placement audit delta.
+        let (_updated, delta) = service
+            .update_environment_settings_with_ssh_auth(
+                project.id,
+                environment.id,
+                override_req,
+                temps_config::CeilingEnforcement::Bypass,
+                true,
+            )
+            .await
+            .expect("admin override succeeds");
+        assert_eq!(delta.effective_target_ssh_server_id_before, Some(ssh_server.id));
+        assert_eq!(delta.effective_target_ssh_server_id_after, None);
+        assert!(delta.ssh_target_implicitly_detached);
+
+        // 3. Non-admin clearing target_labels would restore the inherited
+        //    project SSH target (effective None -> Some(id)) → 403.
+        let mut restore_req = settings_with_target_nodes(vec![]);
+        restore_req.target_nodes = None;
+        restore_req.target_labels = Some(serde_json::json!({}));
+        let restore_err = service
+            .update_environment_settings_with_ssh_auth(
+                project.id,
+                environment.id,
+                restore_req,
+                temps_config::CeilingEnforcement::Bypass,
+                false,
+            )
+            .await
+            .expect_err("non-admin must not restore inherited project SSH target");
+        assert!(matches!(restore_err, EnvironmentError::Forbidden(_)));
+
+        // 4. External/monitoring project cannot bind SSH target on an environment.
+        let external_project = projects::ActiveModel {
+            name: Set("External App".to_string()),
+            slug: Set("external-env-ssh-app".to_string()),
+            repo_name: Set(String::new()),
+            repo_owner: Set(String::new()),
+            directory: Set(".".to_string()),
+            main_branch: Set("main".to_string()),
+            preset: Set(temps_entities::preset::Preset::NodeJs),
+            source_type: Set(temps_entities::source_type::SourceType::External),
+            hosting: Set(temps_entities::types::Hosting::External),
+            created_at: Set(chrono::Utc::now()),
+            updated_at: Set(chrono::Utc::now()),
+            ..Default::default()
+        }
+        .insert(db.as_ref())
+        .await
+        .expect("insert external project");
+
+        let external_env = environments::ActiveModel {
+            project_id: Set(external_project.id),
+            name: Set("production".to_string()),
+            slug: Set("production".to_string()),
+            subdomain: Set("external-env-ssh-app".to_string()),
+            host: Set("external-env-ssh-app.example.test".to_string()),
+            upstreams: Set(UpstreamList::default()),
+            created_at: Set(chrono::Utc::now()),
+            updated_at: Set(chrono::Utc::now()),
+            ..Default::default()
+        }
+        .insert(db.as_ref())
+        .await
+        .expect("insert external env");
+
+        let mut bind_req = settings_with_target_nodes(vec![]);
+        bind_req.target_nodes = None;
+        bind_req.target_ssh_server_id = Some(Some(ssh_server.id));
+        let ext_err = service
+            .update_environment_settings_with_ssh_auth(
+                external_project.id,
+                external_env.id,
+                bind_req,
+                temps_config::CeilingEnforcement::Bypass,
+                true,
+            )
+            .await
+            .expect_err("external project environment must reject SSH target");
+        assert!(matches!(ext_err, EnvironmentError::InvalidInput(_)));
     }
 }

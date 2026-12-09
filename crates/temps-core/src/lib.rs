@@ -153,6 +153,7 @@ pub mod stages;
 pub mod types;
 pub mod url_validation;
 pub mod utils;
+pub mod webcasa_config;
 pub mod workload_api_address;
 // Re-export commonly used types
 pub use audit::*;
@@ -245,6 +246,12 @@ pub use traces::{
     TraceSummaryDto,
 };
 pub use utils::*;
+pub use webcasa_config::{
+    build_webcasa_config_suggestion, detect_config_conflicts, parse_and_validate_webcasa_config,
+    validate_webcasa_config, validate_webcasa_config_file, WebcasaConfig, WebcasaConfigError,
+    WebcasaConfigSuggestion, WebcasaEnvVarSpec, CONFLICTING_BUILD_CONFIG_FILES,
+    MAX_WEBCASA_CONFIG_BYTES, MAX_WEBCASA_ENV_VARS, WEBCASA_CONFIG_FILENAME,
+};
 pub use workflow_control::{
     ActiveWorkflowRuns, StartedWorkflowRun, WorkflowControl, WorkflowControlError, WorkflowDrain,
     WorkflowRunPhase, WorkflowRunState, WorkflowStart,

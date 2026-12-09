@@ -870,6 +870,64 @@ export const en = {
   'deploymentPin.retentionNote':
     'Pinning protects this deployment image from scheduled control-plane cleanup. Independent worker nodes and remote SSH hosts still rely on their own disk retention and registry availability.',
   'deploymentPin.errorFallback': 'Failed to update deployment pin status',
+
+  // Batch 3 UX: Deploy Target Selector (3A)
+  'deployTarget.title': 'Deploy target',
+  'deployTarget.description':
+    'Choose whether this service deploys to the default platform cluster or an agentless remote SSH server (instance admin only).',
+  'deployTarget.defaultLabel': 'Platform default (local / worker nodes)',
+  'deployTarget.defaultHint':
+    'Uses the control plane or scheduled cluster worker nodes.',
+  'deployTarget.sshLabel': 'Remote SSH server',
+  'deployTarget.sshSelectPlaceholder': 'Select a verified SSH server...',
+  'deployTarget.sshUnverifiedBadge': 'Host key unverified',
+  'deployTarget.sshMismatchBadge': 'Host key mismatch',
+  'deployTarget.sshEmptyTitle': 'No SSH servers configured yet',
+  'deployTarget.sshEmptyDescription':
+    'Add and verify a remote Docker host over SSH to deploy services directly without installing an agent.',
+  'deployTarget.sshEmptyAction': 'Configure SSH servers',
+  'deployTarget.sshLoadError':
+    'Could not load SSH servers. Retry or keep the platform default target.',
+  'deployTarget.sshLoading': 'Loading SSH servers...',
+  'deployTarget.sshNoneVerifiedHint':
+    'All configured SSH servers have unverified or mismatched host keys. Verify a server before deploying.',
+  'deployTarget.retry': 'Retry',
+  'deployTarget.sshMutexNote':
+    'Binding an SSH server bypasses cluster node/label placement rules.',
+  'deployTarget.sshUnsupportedPreset':
+    'Static sites and Docker Compose projects use their dedicated deployment workflow and cannot target a remote SSH container host.',
+
+  // Batch 3 UX: Repository webcasa.json Advisory Suggestions (3B)
+  'webcasaConfig.title': 'Repository configuration suggestion',
+  'webcasaConfig.sourceLabel': 'Detected {{path}}',
+  'webcasaConfig.commitLabel': 'Commit {{sha}}',
+  'webcasaConfig.unpinnedBranch': 'Branch HEAD (commit SHA unavailable)',
+  'webcasaConfig.reviewNotice':
+    'Nothing is saved automatically. Review the suggested values below and explicitly apply them to the form if you trust this commit.',
+  'webcasaConfig.appliedBadge': 'Applied to form',
+  'webcasaConfig.appliedFieldsSummary': 'Applied to form: {{fields}}.',
+  'webcasaConfig.appliedInformationalNote':
+    'Reference-only fields (start command, healthcheck path) are not written here; configure them in environment settings after creation.',
+  'webcasaConfig.appliedRequiredEnvNote':
+    'Required environment variable keys were added empty—enter their values before deploying.',
+  'webcasaConfig.referenceOnlyBadge': 'Reference only',
+  'webcasaConfig.applyAction': 'Apply suggested settings',
+  'webcasaConfig.dismissAction': 'Dismiss',
+  'webcasaConfig.invalidTitle': 'webcasa.json has validation errors',
+  'webcasaConfig.invalidHint':
+    'Fix these issues locally and check offline with `webcasa config validate`.',
+  'webcasaConfig.conflictTitle': 'Coexisting build configuration files detected',
+  'webcasaConfig.conflictDescription':
+    'Also found in repository root: {{files}}. Precedence: saved UI values > confirmed webcasa.json > repository build files > auto-detection.',
+  'webcasaConfig.field.preset': 'Preset',
+  'webcasaConfig.field.installCommand': 'Install command',
+  'webcasaConfig.field.buildCommand': 'Build command',
+  'webcasaConfig.field.startCommand': 'Start command',
+  'webcasaConfig.field.outputDirectory': 'Output directory',
+  'webcasaConfig.field.port': 'Port',
+  'webcasaConfig.field.healthcheckPath': 'Healthcheck path',
+  'webcasaConfig.field.env': 'Declared env variables (keys only)',
+  'webcasaConfig.envRequired': 'Required',
 } as const
 
 export type TranslationKey = keyof typeof en

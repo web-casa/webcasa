@@ -472,6 +472,9 @@ pub struct CreateProjectRequest {
     /// elsewhere and only sends its telemetry.
     #[serde(default)]
     pub hosting: temps_entities::types::Hosting,
+    /// Optional agentless SSH server ID to bind at project creation time.
+    #[serde(default)]
+    pub target_ssh_server_id: Option<i32>,
 }
 
 /// A managed service to create together with a new project and link to it.

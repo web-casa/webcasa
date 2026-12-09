@@ -125,6 +125,9 @@ pub struct PublicPresetResponse {
     pub branch: String,
     /// List of detected presets
     pub presets: Vec<PresetInfo>,
+    /// Optional commit-bound advisory configuration parsed from root `webcasa.json`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub webcasa_config: Option<temps_core::WebcasaConfigSuggestion>,
 }
 
 /// A single environment variable parsed from a detected env-example file
@@ -717,41 +720,59 @@ pub async fn detect_public_presets(
         repo_info.default_branch
     };
 
-    // Create cache key
-    let cache_key = PublicPresetCacheKey::new(
-        cache_scope,
-        owner.clone(),
-        repo.clone(),
-        target_branch.clone(),
-    );
+    // Resolve the branch's immutable commit SHA FIRST so cache lookups, file
+    // trees, conflict detection, and `webcasa.json` reads all refer to the
+    // exact same commit (never racing a branch push or hiding newly added
+    // `webcasa.json` behind a stale branch-keyed cache entry).
+    let commit_sha = repo_provider
+        .get_branch(&owner, &repo, &target_branch)
+        .await
+        .ok()
+        .flatten()
+        .map(|branch| branch.commit_sha)
+        .filter(|sha| !sha.trim().is_empty());
 
-    // Try cache first (unless fresh=true)
+    // Create commit-scoped cache key when an immutable SHA is available.
+    let cache_key = commit_sha.as_ref().map(|sha| {
+        PublicPresetCacheKey::new(
+            cache_scope.clone(),
+            owner.clone(),
+            repo.clone(),
+            format!("{target_branch}@{sha}"),
+        )
+    });
+
+    // Try commit-scoped cache first (unless fresh=true or SHA could not be resolved)
     if !params.fresh {
-        if let Some(cached_presets) = state.cache_manager.public_presets.get(&cache_key).await {
-            // Convert cached presets to response format
-            let presets: Vec<PresetInfo> = cached_presets
-                .into_iter()
-                .map(|p| PresetInfo {
-                    path: p.path,
-                    preset: p.preset,
-                    preset_label: p.preset_label,
-                    exposed_port: p.exposed_port,
-                    icon_url: p.icon_url,
-                    project_type: p.project_type,
-                    compose_files: p.compose_files,
-                    dockerfile_path: p.dockerfile_path,
-                })
-                .collect();
-            return Ok(Json(PublicPresetResponse {
-                branch: target_branch,
-                presets,
-            }));
+        if let Some(ref key) = cache_key {
+            if let Some(cached_presets) = state.cache_manager.public_presets.get(key).await {
+                let presets: Vec<PresetInfo> = cached_presets
+                    .into_iter()
+                    .map(|p| PresetInfo {
+                        path: p.path,
+                        preset: p.preset,
+                        preset_label: p.preset_label,
+                        exposed_port: p.exposed_port,
+                        icon_url: p.icon_url,
+                        project_type: p.project_type,
+                        compose_files: p.compose_files,
+                        dockerfile_path: p.dockerfile_path,
+                    })
+                    .collect();
+                return Ok(Json(PublicPresetResponse {
+                    branch: target_branch,
+                    presets,
+                    webcasa_config: None,
+                }));
+            }
         }
     }
 
-    // Fetch file tree from provider
+    let tree_ref = commit_sha.as_deref().unwrap_or(&target_branch);
+
+    // Fetch file tree from provider at the pinned commit (when resolved)
     let files = repo_provider
-        .get_file_tree(&owner, &repo, &target_branch)
+        .get_file_tree(&owner, &repo, tree_ref)
         .await
         .map_err(|e| map_error(e, &owner, &repo))?;
 
@@ -761,8 +782,19 @@ pub async fn detect_public_presets(
         repo_provider.as_ref(),
         &owner,
         &repo,
-        &target_branch,
+        tree_ref,
         &mut detected,
+    )
+    .await;
+
+    // Detect advisory root `webcasa.json` strictly pinned to the immutable commit SHA.
+    let webcasa_config = detect_public_webcasa_config(
+        repo_provider.as_ref(),
+        &owner,
+        &repo,
+        &target_branch,
+        commit_sha.as_deref(),
+        &files,
     )
     .await;
 
@@ -781,12 +813,17 @@ pub async fn detect_public_presets(
         })
         .collect();
 
-    // Cache the result
-    state
-        .cache_manager
-        .public_presets
-        .set(cache_key, cached_presets.clone())
-        .await;
+    // Only cache commit-pinned results when no `webcasa.json` is present so
+    // a subsequent commit adding `webcasa.json` immediately gets a new key.
+    if webcasa_config.is_none() {
+        if let Some(key) = cache_key {
+            state
+                .cache_manager
+                .public_presets
+                .set(key, cached_presets.clone())
+                .await;
+        }
+    }
 
     // Convert to response format
     let presets: Vec<PresetInfo> = cached_presets
@@ -806,7 +843,102 @@ pub async fn detect_public_presets(
     Ok(Json(PublicPresetResponse {
         branch: target_branch,
         presets,
+        webcasa_config,
     }))
+}
+
+async fn detect_public_webcasa_config(
+    repo_provider: &dyn PublicRepoProvider,
+    owner: &str,
+    repository_name: &str,
+    target_branch: &str,
+    commit_sha: Option<&str>,
+    files: &[String],
+) -> Option<temps_core::WebcasaConfigSuggestion> {
+    let has_root_config = files.iter().any(|f| {
+        f.trim_start_matches("./").trim_start_matches('/')
+            == temps_core::WEBCASA_CONFIG_FILENAME
+    });
+    if !has_root_config {
+        return None;
+    }
+
+    let conflicts = temps_core::detect_config_conflicts(files);
+
+    // Fail closed if the branch could not be resolved to an immutable commit SHA:
+    // never read or present an unpinned advisory configuration.
+    let Some(pinned_sha) = commit_sha.filter(|s| !s.trim().is_empty()) else {
+        return Some(temps_core::WebcasaConfigSuggestion {
+            source_path: temps_core::WEBCASA_CONFIG_FILENAME.to_string(),
+            commit_sha: None,
+            config: None,
+            validation_errors: vec![format!(
+                "Could not resolve an immutable commit SHA for branch '{target_branch}'; webcasa.json cannot be applied unpinned"
+            )],
+            config_conflicts: conflicts,
+        });
+    };
+
+    // Enforce a hard streaming HTTP response cap (base64 of 64 KiB + JSON envelope).
+    const MAX_WEBCASA_ENVELOPE_BYTES: usize = temps_core::MAX_WEBCASA_CONFIG_BYTES * 2 + 16 * 1024;
+    match repo_provider
+        .get_file_content_bounded(
+            owner,
+            repository_name,
+            temps_core::WEBCASA_CONFIG_FILENAME,
+            pinned_sha,
+            MAX_WEBCASA_ENVELOPE_BYTES,
+        )
+        .await
+    {
+        Ok(file) => match decode_strict_file_bytes(&file.content, &file.encoding) {
+            Ok(raw_bytes) => Some(temps_core::build_webcasa_config_suggestion(
+                &raw_bytes,
+                Some(pinned_sha.to_string()),
+                files,
+            )),
+            Err(reason) => Some(temps_core::WebcasaConfigSuggestion {
+                source_path: temps_core::WEBCASA_CONFIG_FILENAME.to_string(),
+                commit_sha: Some(pinned_sha.to_string()),
+                config: None,
+                validation_errors: vec![reason],
+                config_conflicts: conflicts,
+            }),
+        },
+        Err(err) => Some(temps_core::WebcasaConfigSuggestion {
+            source_path: temps_core::WEBCASA_CONFIG_FILENAME.to_string(),
+            commit_sha: Some(pinned_sha.to_string()),
+            config: None,
+            validation_errors: vec![format!(
+                "Could not read webcasa.json from public repository: {err}"
+            )],
+            config_conflicts: conflicts,
+        }),
+    }
+}
+
+/// Strictly decode provider file bytes without lossy UTF-8 substitution so
+/// invalid bytes or malformed base64 fail validation instead of mutating data.
+fn decode_strict_file_bytes(content: &str, encoding: &str) -> Result<Vec<u8>, String> {
+    use base64::Engine as _;
+    if encoding.eq_ignore_ascii_case("base64") {
+        if content.len() > temps_core::MAX_WEBCASA_CONFIG_BYTES * 2 {
+            return Err(format!(
+                "webcasa.json exceeds maximum allowed size of {} bytes",
+                temps_core::MAX_WEBCASA_CONFIG_BYTES
+            ));
+        }
+        let stripped: String = content.split_whitespace().collect();
+        base64::engine::general_purpose::STANDARD
+            .decode(stripped)
+            .map_err(|e| format!("Could not base64-decode webcasa.json: {e}"))
+    } else if encoding.is_empty() || encoding.eq_ignore_ascii_case("utf-8") || encoding.eq_ignore_ascii_case("text") {
+        Ok(content.as_bytes().to_vec())
+    } else {
+        Err(format!(
+            "Unsupported webcasa.json content encoding '{encoding}'"
+        ))
+    }
 }
 
 async fn enrich_public_dockerfile_exposed_ports(
@@ -1204,6 +1336,9 @@ pub fn configure_routes() -> Router<Arc<AppState>> {
             PublicRepositoryInfo,
             PresetInfo,
             PublicPresetResponse,
+            temps_core::WebcasaConfigSuggestion,
+            temps_core::WebcasaConfig,
+            temps_core::WebcasaEnvVarSpec,
             EnvExampleVariable,
             PublicEnvExampleResponse,
             PublicComposeServicePreview,
@@ -1717,6 +1852,7 @@ mod tests {
     fn test_public_preset_response_serialization() {
         let response = PublicPresetResponse {
             branch: "main".to_string(),
+            webcasa_config: None,
             presets: vec![
                 PresetInfo {
                     path: "".to_string(),
@@ -2152,5 +2288,113 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn decode_strict_file_bytes_rejects_invalid_utf8_and_bad_base64() {
+        use base64::Engine as _;
+
+        // Invalid UTF-8 bytes inside base64 must remain raw invalid bytes so the
+        // strict parser rejects them instead of mutating via U+FFFD replacement.
+        let invalid_utf8 = b"{\"build_command\": \"echo \xff\"}";
+        let encoded = base64::engine::general_purpose::STANDARD.encode(invalid_utf8);
+        let decoded = decode_strict_file_bytes(&encoded, "base64").expect("base64 decodes");
+        let suggestion = temps_core::build_webcasa_config_suggestion(
+            &decoded,
+            Some("deadbeef".to_string()),
+            &["webcasa.json".to_string()],
+        );
+        assert!(suggestion.config.is_none());
+        assert!(
+            suggestion
+                .validation_errors
+                .iter()
+                .any(|e| e.contains("UTF-8")),
+            "expected UTF-8 validation error, got {:?}",
+            suggestion.validation_errors
+        );
+
+        let bad_b64 = decode_strict_file_bytes("!!!not-base64!!!", "base64");
+        assert!(bad_b64.is_err());
+    }
+
+    #[tokio::test]
+    async fn detect_public_webcasa_config_fails_closed_without_commit_sha() {
+        use crate::services::git_provider::FileContent;
+        use crate::services::public_repo::{
+            PublicBranch, PublicBranchList, PublicRepoError, PublicRepoInfo, PublicRepoProvider,
+        };
+        use async_trait::async_trait;
+
+        struct UnusedProvider;
+        #[async_trait]
+        impl PublicRepoProvider for UnusedProvider {
+            fn provider_name(&self) -> &'static str {
+                "test"
+            }
+            async fn get_repository(
+                &self,
+                _: &str,
+                _: &str,
+            ) -> Result<PublicRepoInfo, PublicRepoError> {
+                unreachable!()
+            }
+            async fn list_branches(
+                &self,
+                _: &str,
+                _: &str,
+            ) -> Result<PublicBranchList, PublicRepoError> {
+                unreachable!()
+            }
+            async fn get_branch(
+                &self,
+                _: &str,
+                _: &str,
+                _: &str,
+            ) -> Result<Option<PublicBranch>, PublicRepoError> {
+                unreachable!()
+            }
+            async fn get_file_tree(
+                &self,
+                _: &str,
+                _: &str,
+                _: &str,
+            ) -> Result<Vec<String>, PublicRepoError> {
+                unreachable!()
+            }
+            async fn get_file_content(
+                &self,
+                _: &str,
+                _: &str,
+                _: &str,
+                _: &str,
+            ) -> Result<FileContent, PublicRepoError> {
+                panic!("must not fetch unpinned webcasa.json without commit SHA")
+            }
+        }
+
+        let files = vec!["webcasa.json".to_string(), "nixpacks.toml".to_string()];
+        let suggestion = detect_public_webcasa_config(
+            &UnusedProvider,
+            "example",
+            "app",
+            "main",
+            None,
+            &files,
+        )
+        .await
+        .expect("should return fail-closed suggestion");
+
+        assert!(suggestion.config.is_none());
+        assert!(suggestion.commit_sha.is_none());
+        assert_eq!(suggestion.config_conflicts, vec!["nixpacks.toml"]);
+        assert!(
+            suggestion
+                .validation_errors
+                .iter()
+                .any(|e| e.contains("immutable commit SHA")),
+            "expected fail-closed commit SHA error, got {:?}",
+            suggestion.validation_errors
+        );
     }
 }

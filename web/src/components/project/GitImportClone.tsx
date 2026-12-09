@@ -669,6 +669,10 @@ export function GitImportClone({
                       project_type:
                         data.preset === 'custom' ? 'static' : undefined,
                       automatic_deploy: data.autoDeploy,
+                      build_command: data.buildCommand || undefined,
+                      install_command: data.installCommand || undefined,
+                      output_dir: data.outputDir || undefined,
+                      target_ssh_server_id: data.targetSshServerId ?? undefined,
                       storage_service_ids: data.storageServices || [],
                       environment_variables: data.environmentVariables?.map(
                         (env) => ({

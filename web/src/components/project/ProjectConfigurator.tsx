@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { DeliveryProjectOption } from '@/components/domains/DeliveryProjectOption'
+import { useI18n } from '@/i18n'
 import {
   createProjectMutation,
   getRepositoryBranchesOptions,
@@ -111,6 +112,12 @@ import {
 } from '@/lib/provided-environment-variables'
 import { repositoryFilePath } from '@/lib/repository-file-path'
 import { FrameworkSelector } from './FrameworkSelector'
+import { DeployTargetSelector } from './DeployTargetSelector'
+import {
+  suggestionCommitKey,
+  WebcasaConfigSuggestionCard,
+} from './WebcasaConfigSuggestionCard'
+import type { WebcasaConfig } from '@/api/client'
 import { ProviderLogo } from '@/components/git/ProviderLogo'
 import { ADD_SERVICE_TYPES } from '@/lib/addServiceTypes'
 import {
@@ -234,6 +241,10 @@ const formSchema = z
       )
       .optional(),
     port: z.number().int().min(1).max(65535).optional(),
+    buildCommand: z.string().optional(),
+    installCommand: z.string().optional(),
+    outputDir: z.string().optional(),
+    targetSshServerId: z.number().int().positive().nullable().optional(),
   })
   .superRefine((values, context) => {
     if (values.preset.split('::')[0] !== 'dockerfile') return
@@ -704,6 +715,8 @@ export function ProjectConfigurator({
     },
   })
 
+  const { t } = useI18n()
+
   // Fetch existing services
   const {
     data: existingServices,
@@ -1004,6 +1017,137 @@ export function ProjectConfigurator({
   const [fillingManualVarIndex, setFillingManualVarIndex] = useState<
     number | null
   >(null)
+  const [targetSshServerId, setTargetSshServerId] = useState<number | null>(
+    null
+  )
+  const [appliedWebcasaState, setAppliedWebcasaState] = useState<{
+    contextKey: string
+    commitKey: string
+    buildCommand?: string
+    installCommand?: string
+    outputDir?: string
+    addedEnvKeys: string[]
+  } | null>(null)
+  const [dismissedWebcasaContextKey, setDismissedWebcasaContextKey] = useState<
+    string | null
+  >(null)
+
+  const webcasaConfigSuggestion = useMemo(
+    () =>
+      fetchedPublicPresetData?.webcasa_config ??
+      fetchedPresetData?.webcasa_config ??
+      null,
+    [fetchedPublicPresetData?.webcasa_config, fetchedPresetData?.webcasa_config]
+  )
+
+  const webcasaContextKey = useMemo(() => {
+    const repoIdentity = publicRepo
+      ? `public:${publicRepo.owner}/${publicRepo.repo}`
+      : `repo:${repository.id ?? repository.full_name ?? repository.name}`
+    const commitPart = webcasaConfigSuggestion
+      ? suggestionCommitKey(webcasaConfigSuggestion)
+      : 'none'
+    return `${repoIdentity}:${selectedBranch || ''}:${selectedRootDirectory || './'}:${commitPart}`
+  }, [
+    publicRepo,
+    repository.id,
+    repository.full_name,
+    repository.name,
+    selectedBranch,
+    selectedRootDirectory,
+    webcasaConfigSuggestion,
+  ])
+
+  // Whenever the repository, branch, root directory, or detected commit SHA
+  // changes, clear any still-matching executable values copied from a previous
+  // `webcasa.json` confirmation so stale commands cannot survive a context switch.
+  useEffect(() => {
+    if (!appliedWebcasaState || appliedWebcasaState.contextKey === webcasaContextKey) {
+      return
+    }
+    if (
+      appliedWebcasaState.buildCommand !== undefined &&
+      form.getValues('buildCommand') === appliedWebcasaState.buildCommand
+    ) {
+      form.setValue('buildCommand', '', { shouldDirty: true })
+    }
+    if (
+      appliedWebcasaState.installCommand !== undefined &&
+      form.getValues('installCommand') === appliedWebcasaState.installCommand
+    ) {
+      form.setValue('installCommand', '', { shouldDirty: true })
+    }
+    if (
+      appliedWebcasaState.outputDir !== undefined &&
+      form.getValues('outputDir') === appliedWebcasaState.outputDir
+    ) {
+      form.setValue('outputDir', '', { shouldDirty: true })
+    }
+    if (appliedWebcasaState.addedEnvKeys.length > 0) {
+      const addedSet = new Set(appliedWebcasaState.addedEnvKeys)
+      const current = form.getValues('environmentVariables') || []
+      const filtered = current.filter(
+        (item) => !(addedSet.has(item.key) && !item.value.trim())
+      )
+      if (filtered.length !== current.length) {
+        form.setValue('environmentVariables', filtered, { shouldDirty: true })
+      }
+    }
+    setAppliedWebcasaState(null)
+  }, [appliedWebcasaState, webcasaContextKey, form])
+
+  const handleApplyWebcasaConfig = useCallback(
+    (cfg: WebcasaConfig, commitKey: string) => {
+      const addedEnvKeys: string[] = []
+      if (cfg.preset) {
+        form.setValue('preset', `${cfg.preset}::root`, { shouldDirty: true })
+      }
+      if (cfg.build_command) {
+        form.setValue('buildCommand', cfg.build_command, { shouldDirty: true })
+      }
+      if (cfg.install_command) {
+        form.setValue('installCommand', cfg.install_command, {
+          shouldDirty: true,
+        })
+      }
+      if (cfg.output_directory) {
+        form.setValue('outputDir', cfg.output_directory, { shouldDirty: true })
+      }
+      if (cfg.port != null) {
+        form.setValue('port', cfg.port, { shouldDirty: true })
+      }
+      if (cfg.env && cfg.env.length > 0) {
+        const existing = form.getValues('environmentVariables') || []
+        const existingKeys = new Set(
+          existing.map((item) => item.key.trim()).filter(Boolean)
+        )
+        const additions = cfg.env
+          .filter((item) => !existingKeys.has(item.key))
+          .map((item) => {
+            addedEnvKeys.push(item.key)
+            return {
+              key: item.key,
+              value: '',
+              isSecret: isLikelySecretProjectEnvironmentVariable(item.key),
+            }
+          })
+        if (additions.length > 0) {
+          form.setValue('environmentVariables', [...existing, ...additions], {
+            shouldDirty: true,
+          })
+        }
+      }
+      setAppliedWebcasaState({
+        contextKey: webcasaContextKey,
+        commitKey,
+        buildCommand: cfg.build_command ?? undefined,
+        installCommand: cfg.install_command ?? undefined,
+        outputDir: cfg.output_directory ?? undefined,
+        addedEnvKeys,
+      })
+    },
+    [form, webcasaContextKey]
+  )
 
   // Re-seed only when the detected source or its values change. A guarded
   // render adjustment keeps these three pieces of editing state in sync
@@ -1148,6 +1292,28 @@ export function ProjectConfigurator({
     [presetData?.presets, selectedPreset]
   )
   const selectedPresetName = selectedPreset?.split('::')[0]?.toLowerCase()
+  const sshUnsupportedReason =
+    selectedPresetName &&
+    [
+      'docker-compose',
+      'static',
+      'vite',
+      'react',
+      'docusaurus',
+      'rsbuild',
+      'custom',
+    ].includes(selectedPresetName)
+      ? t('deployTarget.sshUnsupportedPreset')
+      : null
+  const effectiveTargetSshServerId = sshUnsupportedReason
+    ? null
+    : targetSshServerId
+
+  useEffect(() => {
+    if (sshUnsupportedReason && targetSshServerId !== null) {
+      setTargetSshServerId(null)
+    }
+  }, [sshUnsupportedReason, targetSshServerId])
   const effectiveDetectedPort =
     selectedPresetName === 'dockerfile' &&
     (selectedDockerfilePath || 'Dockerfile') === 'Dockerfile'
@@ -1379,6 +1545,7 @@ export function ProjectConfigurator({
       const finalData = {
         ...data,
         preset: presetName, // Use only the preset name, not the full "preset::path"
+        targetSshServerId: effectiveTargetSshServerId,
         // The visible selection is authoritative. A newly created database
         // can be deselected before project submission.
         storageServices: Array.from(new Set(data.storageServices || [])),
@@ -1402,6 +1569,11 @@ export function ProjectConfigurator({
             project_type:
               finalData.preset === 'custom' ? 'static' : finalData.preset,
             automatic_deploy: finalData.autoDeploy,
+            exposed_port: finalData.port,
+            build_command: finalData.buildCommand || undefined,
+            install_command: finalData.installCommand || undefined,
+            output_dir: finalData.outputDir || undefined,
+            target_ssh_server_id: finalData.targetSshServerId ?? undefined,
             storage_service_ids: finalData.storageServices || [],
             environment_variables: finalData.environmentVariables?.map(
               (env) => ({
@@ -2612,8 +2784,33 @@ export function ProjectConfigurator({
             </CardHeader>
             <CardContent className="space-y-6">
               {renderRepoConfig()}
+              <WebcasaConfigSuggestionCard
+                suggestion={webcasaConfigSuggestion}
+                appliedCommitKey={
+                  appliedWebcasaState?.contextKey === webcasaContextKey
+                    ? appliedWebcasaState.commitKey
+                    : null
+                }
+                dismissed={
+                  webcasaConfigSuggestion !== null &&
+                  dismissedWebcasaContextKey === webcasaContextKey
+                }
+                onApply={handleApplyWebcasaConfig}
+                onDismiss={() => {
+                  if (webcasaConfigSuggestion) {
+                    setDismissedWebcasaContextKey(webcasaContextKey)
+                  }
+                }}
+              />
             </CardContent>
           </Card>
+
+          <DeployTargetSelector
+            value={effectiveTargetSshServerId}
+            onChange={setTargetSshServerId}
+            disabled={isSubmitting}
+            unsupportedReason={sshUnsupportedReason}
+          />
 
           <Card>
             <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

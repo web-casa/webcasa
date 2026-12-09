@@ -968,6 +968,7 @@ impl TemplateServiceCreator {
                     source_type: SourceType::DockerImage,
                     template_slug: request.provenance.clone(),
                     hosting: Default::default(),
+                    target_ssh_server_id: None,
                 }
             }
             (None, Some(repository)) => {
@@ -1000,6 +1001,7 @@ impl TemplateServiceCreator {
                     source_type: SourceType::Git,
                     template_slug: request.provenance.clone(),
                     hosting: Default::default(),
+                    target_ssh_server_id: None,
                 }
             }
             (None, None) => {

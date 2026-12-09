@@ -747,6 +747,7 @@ async fn an_external_project_is_not_deployed_on_creation() {
             source_type: temps_entities::source_type::SourceType::Git,
             template_slug: None,
             hosting: temps_entities::types::Hosting::External,
+            target_ssh_server_id: None,
         })
         .await
         .unwrap();
@@ -809,6 +810,7 @@ fn imported_project_request(name: &str) -> CreateProjectRequest {
         source_type: temps_entities::source_type::SourceType::Git,
         template_slug: None,
         hosting: Default::default(),
+        target_ssh_server_id: None,
     }
 }
 
@@ -879,6 +881,7 @@ fn template_service_request(name: &str, slug: &str) -> CreateProjectRequest {
         source_type: temps_entities::source_type::SourceType::Git,
         template_slug: None,
         hosting: Default::default(),
+        target_ssh_server_id: None,
     }
 }
 
@@ -1586,6 +1589,7 @@ async fn test_update_project_emits_event() {
         source_type: temps_entities::source_type::SourceType::Git,
         template_slug: None,
         hosting: Default::default(),
+        target_ssh_server_id: None,
     };
 
     let result = project_service
@@ -2159,6 +2163,7 @@ async fn test_update_project_event_includes_correct_data() {
         source_type: temps_entities::source_type::SourceType::Git,
         template_slug: None,
         hosting: Default::default(),
+        target_ssh_server_id: None,
     };
 
     project_service
@@ -4571,6 +4576,7 @@ fn create_request(name: &str) -> CreateProjectRequest {
         source_type: temps_entities::source_type::SourceType::Git,
         template_slug: None,
         hosting: Default::default(),
+        target_ssh_server_id: None,
     }
 }
 
@@ -8534,6 +8540,7 @@ async fn update_project_keeps_the_repository_when_it_is_omitted() {
         source_type: temps_entities::source_type::SourceType::Git,
         template_slug: None,
         hosting: Default::default(),
+        target_ssh_server_id: None,
     };
 
     project_service
@@ -8641,6 +8648,7 @@ async fn update_project_with_only_a_build_command_keeps_the_stored_build_setting
                 source_type: temps_entities::source_type::SourceType::Git,
                 template_slug: None,
                 hosting: Default::default(),
+                target_ssh_server_id: None,
             },
             TopLevelBuildSettings {
                 build_command: Some("pnpm build".to_string()),
@@ -8700,6 +8708,7 @@ async fn a_project_update_refuses_storage_aliases_instead_of_dropping_them() {
         source_type: temps_entities::source_type::SourceType::Git,
         template_slug: None,
         hosting: Default::default(),
+        target_ssh_server_id: None,
     };
 
     let asked = BTreeMap::from([
@@ -8776,6 +8785,7 @@ async fn a_new_project_refuses_an_invalid_storage_alias_before_writing() {
         source_type: temps_entities::source_type::SourceType::Git,
         template_slug: None,
         hosting: Default::default(),
+        target_ssh_server_id: None,
     };
     for aliases in [
         // Not a variable name.

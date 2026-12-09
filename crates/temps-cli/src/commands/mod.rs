@@ -6,6 +6,7 @@ mod api_url;
 pub mod backup;
 mod backup_restore_sql;
 pub mod build;
+pub mod config;
 pub mod data_dir_discovery;
 pub mod deploy;
 pub mod doctor;
@@ -42,6 +43,7 @@ pub(crate) fn parse_bool_setting(raw: &str) -> Result<bool, String> {
 pub use api_key::ApiKeyCommand;
 pub use backup::BackupCommand;
 pub use build::BuildCommand;
+pub use config::ConfigCommand;
 pub use deploy::DeployCommand;
 pub use doctor::DoctorCommand;
 pub use domain::DomainCommand;
