@@ -13,8 +13,10 @@ import {
   createDefaultOidcProviderForm,
   getOidcRedirectUri,
   OIDC_REQUIRED_FIELDS,
+  oidcFieldErrorMessage,
   oidcFormFieldErrors,
   type OidcFieldErrors,
+  type OidcRequiredField,
   problemMessage,
 } from '@/components/settings/oidc-provider-constants'
 import { PageHeader } from '@/components/layout/PageContainer'
@@ -29,6 +31,7 @@ import {
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { useSensitiveActionVerification } from '@/hooks/useSensitiveActionVerification'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useI18n } from '@/i18n'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
@@ -53,7 +56,8 @@ function createFormToRequest(form: OidcProviderFormValues) {
 }
 
 export function CreateOidcProviderPage() {
-  usePageTitle('Add SSO provider')
+  const { t } = useI18n()
+  usePageTitle(t('settingsOidc.create.pageTitle'))
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { setBreadcrumbs } = useBreadcrumbs()
@@ -77,11 +81,25 @@ export function CreateOidcProviderPage() {
     }
   })
 
-  const [fieldErrors, setFieldErrors] = useState<OidcFieldErrors>({})
+  // Store only invalid field keys in state; derive localized messages on render
+  // so language switches re-translate visible errors immediately.
+  const [invalidFields, setInvalidFields] = useState<
+    Partial<Record<OidcRequiredField, true>>
+  >({})
+
+  const fieldErrors = useMemo<OidcFieldErrors>(() => {
+    const errors: OidcFieldErrors = {}
+    for (const { field } of OIDC_REQUIRED_FIELDS) {
+      if (invalidFields[field]) {
+        errors[field] = oidcFieldErrorMessage(field, t)
+      }
+    }
+    return errors
+  }, [invalidFields, t])
 
   // Editing a field withdraws only that field's message.
   const handleFormChange = (next: OidcProviderFormValues) => {
-    setFieldErrors((current) => {
+    setInvalidFields((current) => {
       const remaining = { ...current }
       for (const { field } of OIDC_REQUIRED_FIELDS) {
         if (next[field] !== form[field]) delete remaining[field]
@@ -96,7 +114,7 @@ export function CreateOidcProviderPage() {
   const createProvider = useMutation({
     ...createOidcProviderMutation(),
     onSuccess: async () => {
-      toast.success('SSO provider saved')
+      toast.success(t('settingsOidc.create.savedToast'))
       await queryClient.invalidateQueries({
         queryKey: listOidcProvidersQueryKey(),
       })
@@ -110,21 +128,27 @@ export function CreateOidcProviderPage() {
       ) {
         return
       }
-      toast.error(problemMessage(error, 'Failed to save SSO provider'))
+      toast.error(
+        problemMessage(error, t('settingsOidc.create.saveFailedToast'))
+      )
     },
   })
 
   useEffect(() => {
     setBreadcrumbs([
-      { label: 'Settings', href: '/settings' },
-      { label: 'Authentication', href: '/settings/auth' },
-      { label: 'Add SSO provider' },
+      { label: t('nav.settings'), href: '/settings' },
+      { label: t('settingsAuth.pageTitle'), href: '/settings/auth' },
+      { label: t('settingsOidc.create.pageTitle') },
     ])
-  }, [setBreadcrumbs])
+  }, [setBreadcrumbs, t])
 
   const handleSubmit = () => {
-    const errors = oidcFormFieldErrors(createFormToRequest(form))
-    setFieldErrors(errors)
+    const errors = oidcFormFieldErrors(createFormToRequest(form), t)
+    const nextInvalid: Partial<Record<OidcRequiredField, true>> = {}
+    for (const { field } of OIDC_REQUIRED_FIELDS) {
+      if (errors[field]) nextInvalid[field] = true
+    }
+    setInvalidFields(nextInvalid)
     const firstInvalid = OIDC_REQUIRED_FIELDS.find(({ field }) => errors[field])
     if (firstInvalid) {
       document.getElementById(firstInvalid.inputId)?.focus()
@@ -141,22 +165,22 @@ export function CreateOidcProviderPage() {
           variant="ghost"
           size="icon"
           onClick={() => navigate('/settings/auth')}
-          aria-label="Back to authentication settings"
+          aria-label={t('settingsOidc.create.backAria')}
         >
           <ArrowLeft className="h-4 w-4" />
         </Button>
         <PageHeader
           className="min-w-0 flex-1"
-          title="Add SSO provider"
-          description="Connect an OpenID Connect provider, then choose how new users gain access. Client secrets are encrypted at rest."
+          title={t('settingsOidc.create.pageTitle')}
+          description={t('settingsOidc.create.description')}
         />
       </div>
 
       <Card>
         <CardHeader className="border-b">
-          <CardTitle>SSO provider form</CardTitle>
+          <CardTitle>{t('settingsOidc.create.cardTitle')}</CardTitle>
           <CardDescription>
-            Start with the provider details. User access policy comes last.
+            {t('settingsOidc.create.cardDescription')}
           </CardDescription>
         </CardHeader>
         <CardContent className="pt-6">
@@ -169,7 +193,7 @@ export function CreateOidcProviderPage() {
             onCancel={() => navigate('/settings/auth')}
             onSubmit={handleSubmit}
             submitting={createProvider.isPending}
-            submitLabel="Save"
+            submitLabel={t('common.save')}
           />
         </CardContent>
       </Card>

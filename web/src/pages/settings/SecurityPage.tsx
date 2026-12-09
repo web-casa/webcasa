@@ -27,8 +27,9 @@ import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useSettingsPage, useUpdateSettings } from '@/hooks/useSettings'
 import { useFormBaseRevision } from '@/hooks/useFormBaseRevision'
+import { useI18n } from '@/i18n'
 import { AlertCircle, LockKeyhole, Network, Shield } from 'lucide-react'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { toast } from 'sonner'
 function parseNetworkLines(text: string): string[] {
@@ -39,6 +40,7 @@ function parseNetworkLines(text: string): string[] {
 }
 
 export function SecurityPage() {
+  const { t, locale } = useI18n()
   const { setBreadcrumbs } = useBreadcrumbs()
   const { data: settings, isLoading, error, refetch } = useSettingsPage()
 
@@ -49,6 +51,7 @@ export function SecurityPage() {
     formState: { errors, isDirty, isSubmitting, isValid, dirtyFields },
     reset,
     setValue,
+    trigger,
   } = useForm<SecurityFormData>({
     mode: 'onChange',
     defaultValues: {
@@ -97,14 +100,34 @@ export function SecurityPage() {
     name: 'trust_loopback_forwarded_ip',
   })
 
+  const errorsRef = useRef(errors)
+  useEffect(() => {
+    errorsRef.current = errors
+  })
+  useEffect(() => {
+    const fields: Array<'trusted_proxy_cidrs_text' | 'loopback_ja4_header'> = []
+    for (const key of [
+      'trusted_proxy_cidrs_text',
+      'loopback_ja4_header',
+    ] as const) {
+      const err = errorsRef.current[key]
+      if (err && err.type !== 'server' && err.type !== 'manual') {
+        fields.push(key)
+      }
+    }
+    if (fields.length > 0) {
+      void trigger(fields)
+    }
+  }, [locale, trigger])
+
   useEffect(() => {
     setBreadcrumbs([
-      { label: 'Settings', href: '/settings' },
-      { label: 'Security' },
+      { label: t('nav.settings'), href: '/settings' },
+      { label: t('settingsSecurity.pageTitle') },
     ])
-  }, [setBreadcrumbs])
+  }, [setBreadcrumbs, t])
 
-  usePageTitle('Security')
+  usePageTitle(t('settingsSecurity.pageTitle'))
 
   // A refetch updates only the fields the user has not touched, so unsaved
   // edits survive it; a save resets the form itself first (onSubmit).
@@ -169,14 +192,14 @@ export function SecurityPage() {
           saved.trusted_private_networks ?? []
         ).join('\n'),
       })
-      toast.success('Security settings saved')
+      toast.success(t('settingsSecurity.savedToast'))
     } catch {
       // useUpdateSettings already surfaces the server's validation detail.
     }
   }
 
   if (isLoading) {
-    return <SettingsFormSkeleton label="Loading security settings" />
+    return <SettingsFormSkeleton label={t('settingsSecurity.loadingLabel')} />
   }
 
   if (error) {
@@ -190,10 +213,10 @@ export function SecurityPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Security" />
+      <PageHeader title={t('settingsSecurity.pageTitle')} />
       <SettingsSection
-        title="Admin access gate"
-        description="Choose which hostnames and IP addresses can reach the console"
+        title={t('settingsSecurity.adminGateTitle')}
+        description={t('settingsSecurity.adminGateDesc')}
         icon={LockKeyhole}
       >
         <AdminGateCard />
@@ -201,8 +224,8 @@ export function SecurityPage() {
       {/* Outside the form below: Shield settings save as they change. */}
       <SettingsSection
         id="shield"
-        title="Shield"
-        description="Blocklists, exploit probes and learned attackers, for every service"
+        title={t('settingsSecurity.shieldTitle')}
+        description={t('settingsSecurity.shieldDesc')}
         icon={Shield}
       >
         <ShieldPlatformSettings />
@@ -215,12 +238,12 @@ export function SecurityPage() {
       >
         <SettingsSection
           id="setting-response-branding"
-          title="Response privacy"
+          title={t('settingsSecurity.responsePrivacyTitle')}
           icon={Shield}
         >
           <div className="flex items-center justify-between gap-4">
             <Label htmlFor="expose-platform-identity">
-              Show Temps branding in responses
+              {t('settingsSecurity.exposeBrandingLabel')}
             </Label>
             <Switch
               id="expose-platform-identity"
@@ -233,20 +256,18 @@ export function SecurityPage() {
             />
           </div>
           <p className="text-sm text-muted-foreground">
-            When off, omits proxy-added branding, keeping required protocol
-            names and license notices. Existing policies for application headers
-            still apply.
+            {t('settingsSecurity.exposeBrandingHelp')}
           </p>
         </SettingsSection>
         <SettingsSection
-          title="Proxy client IP"
-          description="Choose when Temps trusts forwarding headers from a local reverse proxy"
+          title={t('settingsSecurity.proxyClientIpTitle')}
+          description={t('settingsSecurity.proxyClientIpDesc')}
           icon={LockKeyhole}
         >
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-4">
               <Label htmlFor="trust-loopback-forwarded-ip">
-                Trust forwarded client IP from loopback
+                {t('settingsSecurity.trustLoopbackLabel')}
               </Label>
               <Switch
                 id="trust-loopback-forwarded-ip"
@@ -259,19 +280,14 @@ export function SecurityPage() {
               />
             </div>
             <p className="text-sm text-muted-foreground">
-              Enable only when your reverse proxy connects to Temps over
-              loopback and overwrites X-Real-IP and either overwrites
-              X-Forwarded-For with the actual client address or appends it as
-              the final entry. Otherwise, clients may spoof their IP in
-              analytics and IP-based controls. Changes reach proxy processes
-              within a few seconds.
+              {t('settingsSecurity.trustLoopbackHelp')}
             </p>
             <div
               id="setting-trusted-proxy-cidrs"
               className="space-y-3 scroll-mt-24"
             >
               <Label htmlFor="trusted-proxy-cidrs">
-                Trusted proxy addresses and CIDRs
+                {t('settingsSecurity.trustedProxyCidrsLabel')}
               </Label>
               <Textarea
                 id="trusted-proxy-cidrs"
@@ -286,7 +302,7 @@ export function SecurityPage() {
                     : undefined
                 }
                 {...register('trusted_proxy_cidrs_text', {
-                  validate: validateProxyRanges,
+                  validate: (value) => validateProxyRanges(value, t),
                 })}
               />
               {errors.trusted_proxy_cidrs_text && (
@@ -298,49 +314,43 @@ export function SecurityPage() {
                 </p>
               )}
               <p className="text-sm text-muted-foreground">
-                One address or range per line, up to 64. Leave empty when
-                clients connect directly. Only list proxies you operate and
-                configure to append or overwrite X-Forwarded-For. Temps walks
-                trusted hops from right to left and ignores addresses before the
-                first untrusted hop. Changes are audited and reach every process
-                within a few seconds.
+                {t('settingsSecurity.trustedProxyCidrsHelp')}
               </p>
             </div>
             <Label htmlFor="loopback-ja4-header">
-              JA4 fingerprint header (optional)
+              {t('settingsSecurity.ja4HeaderLabel')}
             </Label>
             <Input
               id="loopback-ja4-header"
               className="font-mono text-sm"
               placeholder="x-ja4"
               aria-invalid={errors.loopback_ja4_header ? true : undefined}
+              aria-describedby={
+                errors.loopback_ja4_header ? 'loopback-ja4-error' : undefined
+              }
               {...register('loopback_ja4_header', {
-                validate: validateLoopbackJa4Header,
+                validate: (value) => validateLoopbackJa4Header(value, t),
               })}
             />
             {errors.loopback_ja4_header && (
-              <p className="text-xs text-destructive">
+              <p id="loopback-ja4-error" className="text-xs text-destructive">
                 {errors.loopback_ja4_header.message}
               </p>
             )}
             <p className="text-sm text-muted-foreground">
-              Your reverse proxy ends TLS, so Temps cannot fingerprint the
-              visitor itself. If the proxy computes the visitor&apos;s JA4 and
-              overwrites a header with it, name that header here; the name must
-              contain &quot;ja4&quot;. Temps reads it only from the trusted
-              loopback proxy and removes it before requests reach your apps.
+              {t('settingsSecurity.ja4HeaderHelp')}
             </p>
           </div>
         </SettingsSection>
         <SettingsSection
           id="trusted-private-network-settings"
-          title="Trusted private networks"
-          description="Let webhooks, notifications, uptime checks, AI providers, self-hosted git, OIDC and importers reach services on your private network"
+          title={t('settingsSecurity.trustedPrivateNetworksTitle')}
+          description={t('settingsSecurity.trustedPrivateNetworksDesc')}
           icon={Network}
         >
           <div className="space-y-3">
             <Label htmlFor="trusted-private-networks">
-              Networks (one CIDR or IP address per line)
+              {t('settingsSecurity.trustedPrivateNetworksLabel')}
             </Label>
             <Textarea
               id="trusted-private-networks"
@@ -350,36 +360,22 @@ export function SecurityPage() {
               {...register('trusted_private_networks_text')}
             />
             <p className="text-sm text-muted-foreground">
-              By default Temps refuses to send requests to private, loopback and
-              CGNAT addresses so a project member cannot use a webhook URL to
-              probe your internal network. List the networks that host services
-              you want to reach, such as an internal webhook receiver, a model
-              server or a Git server. Only private ranges are accepted
-              (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 127.0.0.0/8,
-              100.64.0.0/10, fc00::/7, ::1). Cloud metadata endpoints stay
-              blocked.
+              {t('settingsSecurity.trustedPrivateNetworksHelp1')}
             </p>
             <p className="text-sm text-muted-foreground">
-              This list applies to every outbound feature at once. Prefer
-              single-address entries (a bare IP, <code>/32</code> or{' '}
-              <code>/128</code>) over whole subnets. To reach just one
-              self-hosted AI model server, trust its address on its AI provider
-              key instead (AI Gateway → Self-hosted provider → “Trust this
-              private address for this key only”); that does not widen this
-              list.
+              {t('settingsSecurity.trustedPrivateNetworksHelp2Prefix')}
+              <code>/32</code>
+              {t('settingsSecurity.trustedPrivateNetworksHelp2Mid')}
+              <code>/128</code>
+              {t('settingsSecurity.trustedPrivateNetworksHelp2Suffix')}
             </p>
             <Alert>
               <AlertCircle className="h-4 w-4" />
               <AlertTitle>
-                Everyone who can configure a URL gains access
+                {t('settingsSecurity.trustedPrivateNetworksWarnTitle')}
               </AlertTitle>
               <AlertDescription>
-                Any project member who can create a webhook, uptime check or AI
-                provider can make Temps send requests into these networks. Keep
-                them narrow, and avoid trusting the network your Temps database
-                or Docker API listens on. Loopback (127.0.0.0/8) reaches the
-                Temps host itself. Changes are audit-logged and reach every
-                Temps process within a few seconds.
+                {t('settingsSecurity.trustedPrivateNetworksWarnDesc')}
               </AlertDescription>
             </Alert>
           </div>

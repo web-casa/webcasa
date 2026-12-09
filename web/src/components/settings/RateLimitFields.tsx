@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { Switch } from '@/components/ui/switch'
+import { useI18n } from '@/i18n'
 
 /** A cleared number input reads as NaN; show it empty rather than "NaN". */
 function numberValue(value: number | undefined): number | '' {
@@ -27,6 +28,7 @@ export function RateLimitFields({
   value: RateLimitSettings | undefined
   onChange: (next: RateLimitSettings) => void
 }) {
+  const { t } = useI18n()
   const current = value ?? DEFAULT_RATE_LIMITING
   const whitelist = current.whitelist_ips ?? []
   const update = (patch: Partial<RateLimitSettings>) =>
@@ -36,9 +38,11 @@ export function RateLimitFields({
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-4">
         <div className="space-y-0.5">
-          <Label htmlFor="rate-limiting-enabled">Enable rate limiting</Label>
+          <Label htmlFor="rate-limiting-enabled">
+            {t('settingsRateLimit.enableLabel')}
+          </Label>
           <p className="text-sm text-muted-foreground">
-            Limit requests per IP address
+            {t('settingsRateLimit.enableHelp')}
           </p>
         </div>
         <Switch
@@ -54,7 +58,7 @@ export function RateLimitFields({
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="max-requests-per-minute">
-                Max requests per minute
+                {t('settingsRateLimit.maxPerMinuteLabel')}
               </Label>
               <Input
                 id="max-requests-per-minute"
@@ -67,13 +71,13 @@ export function RateLimitFields({
                 }
               />
               <p className="text-sm text-muted-foreground">
-                Maximum requests allowed per IP per minute
+                {t('settingsRateLimit.maxPerMinuteHelp')}
               </p>
             </div>
 
             <div className="space-y-2">
               <Label htmlFor="max-requests-per-hour">
-                Max requests per hour
+                {t('settingsRateLimit.maxPerHourLabel')}
               </Label>
               <Input
                 id="max-requests-per-hour"
@@ -86,7 +90,7 @@ export function RateLimitFields({
                 }
               />
               <p className="text-sm text-muted-foreground">
-                Maximum requests allowed per IP per hour
+                {t('settingsRateLimit.maxPerHourHelp')}
               </p>
             </div>
           </div>
@@ -94,15 +98,17 @@ export function RateLimitFields({
           <Separator />
 
           <div>
-            <Label>Whitelist IPs</Label>
+            <Label>{t('settingsRateLimit.whitelistLabel')}</Label>
             <p className="mb-2 text-sm text-muted-foreground">
-              IPs that bypass rate limiting
+              {t('settingsRateLimit.whitelistHelp')}
             </p>
             <div className="space-y-2">
               {whitelist.map((ip, index) => (
                 <div key={`whitelist-${index}`} className="flex gap-2">
                   <Input
-                    aria-label={`Whitelisted IP ${index + 1}`}
+                    aria-label={t('settingsRateLimit.whitelistItemAria', {
+                      index: index + 1,
+                    })}
                     value={ip}
                     onChange={(e) =>
                       update({
@@ -111,10 +117,10 @@ export function RateLimitFields({
                         ),
                       })
                     }
-                    placeholder="192.168.1.1 or 10.0.0.0/24"
+                    placeholder={t('settingsRateLimit.whitelistPlaceholder')}
                   />
                   <Button
-                    aria-label="Remove IP address"
+                    aria-label={t('settingsRateLimit.removeIpAria')}
                     type="button"
                     variant="outline"
                     size="icon"
@@ -135,7 +141,7 @@ export function RateLimitFields({
                 onClick={() => update({ whitelist_ips: [...whitelist, ''] })}
               >
                 <Plus className="h-4 w-4 mr-2" />
-                Add whitelist IP
+                {t('settingsRateLimit.addWhitelist')}
               </Button>
             </div>
           </div>

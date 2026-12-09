@@ -12,13 +12,14 @@ import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useSettingsPage, useUpdateSettings } from '@/hooks/useSettings'
 import { CiBuilderPanel } from '@/components/nodes/CiBuilderPanel'
-import { useEffect } from 'react'
+import { useI18n } from '@/i18n'
+import { useEffect, useMemo, useRef } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { toast } from 'sonner'
 import type { BuildLimitsSettings } from '@/api/platformSettings'
 import {
-  buildLimitsFormSchema,
+  createBuildLimitsFormSchema,
   type BuildLimitsFormData,
 } from '@/lib/build-limits'
 
@@ -30,29 +31,66 @@ const DEFAULTS: BuildLimitsSettings = {
   build_cache_max_unused_days: 7,
 }
 
+const BUILD_LIMIT_LEAF_FIELDS = [
+  'build_limits.max_concurrent',
+  'build_limits.cpu_limit_cores',
+  'build_limits.memory_limit_mb',
+  'build_limits.build_cache_max_gb',
+  'build_limits.build_cache_max_unused_days',
+] as const
+
 export function BuildLimitsPage() {
+  const { t, locale } = useI18n()
   const { setBreadcrumbs } = useBreadcrumbs()
   const { data: settings, isLoading, error, refetch } = useSettingsPage()
   const updateSettings = useUpdateSettings()
+
+  const resolver = useMemo(
+    () => zodResolver(createBuildLimitsFormSchema(t)),
+    [t]
+  )
 
   const {
     register,
     handleSubmit,
     formState: { isDirty, isSubmitting, errors },
     reset,
+    trigger,
   } = useForm<BuildLimitsFormData>({
-    resolver: zodResolver(buildLimitsFormSchema),
+    resolver,
     defaultValues: { build_limits: DEFAULTS },
   })
 
+  const errorsRef = useRef(errors)
+  useEffect(() => {
+    errorsRef.current = errors
+  })
+  useEffect(() => {
+    const buildLimitErrors = errorsRef.current.build_limits
+    if (!buildLimitErrors) return
+    const clientFields: Array<(typeof BUILD_LIMIT_LEAF_FIELDS)[number]> = []
+    for (const leaf of BUILD_LIMIT_LEAF_FIELDS) {
+      const subkey = leaf.slice(
+        'build_limits.'.length
+      ) as keyof BuildLimitsFormData['build_limits']
+      const err = buildLimitErrors[subkey]
+      if (err && err.type !== 'server' && err.type !== 'manual') {
+        clientFields.push(leaf)
+      }
+    }
+    if (clientFields.length > 0) {
+      void trigger(clientFields)
+    }
+  }, [locale, trigger])
+
   useEffect(() => {
     setBreadcrumbs([
-      { label: 'Settings', href: '/settings' },
-      { label: 'Build limits' },
+      { label: t('nav.settings'), href: '/settings' },
+      { label: t('settingsBuildLimits.pageTitle') },
     ])
-  }, [setBreadcrumbs])
+  }, [setBreadcrumbs, t])
 
-  usePageTitle('Build limits')
+  usePageTitle(t('settingsBuildLimits.pageTitle'))
 
   useEffect(() => {
     if (settings) {
@@ -66,9 +104,7 @@ export function BuildLimitsPage() {
     try {
       await updateSettings.mutateAsync(data)
       reset(data)
-      toast.success(
-        'Build limits saved and applied. Cache limits take effect at the next nightly cleanup'
-      )
+      toast.success(t('settingsBuildLimits.savedToast'))
     } catch {
       // useUpdateSettings already toasts this failure, with the server's reason.
     }
@@ -76,7 +112,10 @@ export function BuildLimitsPage() {
 
   if (isLoading) {
     return (
-      <SettingsFormSkeleton title="Build limits" label="Loading build limits" />
+      <SettingsFormSkeleton
+        title={t('settingsBuildLimits.pageTitle')}
+        label={t('settingsBuildLimits.loadingLabel')}
+      />
     )
   }
 
@@ -92,105 +131,148 @@ export function BuildLimitsPage() {
   return (
     <div className="space-y-10">
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-        <PageHeader title="Build limits" />
+        <PageHeader title={t('settingsBuildLimits.pageTitle')} />
         <div className="max-w-5xl space-y-10">
-          <SettingsGroup title="Build capacity">
+          <SettingsGroup title={t('settingsBuildLimits.group.capacityTitle')}>
             <p className="text-sm text-muted-foreground">
-              Control-plane builds only. Worker nodes are not affected. Changes
-              apply immediately: running builds finish with the limits they
-              started with, queued and new builds use the new ones.
+              {t('settingsBuildLimits.group.capacityDesc')}
             </p>
             <div className="space-y-2">
-              <Label htmlFor="max_concurrent">Max concurrent builds</Label>
+              <Label htmlFor="max_concurrent">
+                {t('settingsBuildLimits.maxConcurrentLabel')}
+              </Label>
               <Input
                 id="max_concurrent"
                 type="number"
                 min={1}
                 max={32}
+                aria-invalid={
+                  errors.build_limits?.max_concurrent ? true : undefined
+                }
+                aria-describedby={
+                  errors.build_limits?.max_concurrent
+                    ? 'max_concurrent-error'
+                    : undefined
+                }
                 {...register('build_limits.max_concurrent', {
                   valueAsNumber: true,
                 })}
               />
               <p className="text-xs text-muted-foreground">
-                Additional builds queue. Min 1, max 32. Default 2.
+                {t('settingsBuildLimits.maxConcurrentHelp')}
               </p>
               {errors.build_limits?.max_concurrent && (
-                <p className="text-xs text-destructive">
+                <p
+                  id="max_concurrent-error"
+                  className="text-xs text-destructive"
+                >
                   {errors.build_limits.max_concurrent.message}
                 </p>
               )}
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="cpu_limit_cores">CPU per build (cores)</Label>
+              <Label htmlFor="cpu_limit_cores">
+                {t('settingsBuildLimits.cpuLabel')}
+              </Label>
               <Input
                 id="cpu_limit_cores"
                 type="number"
                 step={0.1}
                 min={0}
                 max={64}
+                aria-invalid={
+                  errors.build_limits?.cpu_limit_cores ? true : undefined
+                }
+                aria-describedby={
+                  errors.build_limits?.cpu_limit_cores
+                    ? 'cpu_limit_cores-error'
+                    : undefined
+                }
                 {...register('build_limits.cpu_limit_cores', {
                   valueAsNumber: true,
                 })}
               />
               <p className="text-xs text-muted-foreground">
-                Legacy builder only; ignored by BuildKit. 0 uses 50% of host
-                CPU.
+                {t('settingsBuildLimits.cpuHelp')}
               </p>
               {errors.build_limits?.cpu_limit_cores && (
-                <p className="text-xs text-destructive">
+                <p
+                  id="cpu_limit_cores-error"
+                  className="text-xs text-destructive"
+                >
                   {errors.build_limits.cpu_limit_cores.message}
                 </p>
               )}
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="memory_limit_mb">Memory per build (MB)</Label>
+              <Label htmlFor="memory_limit_mb">
+                {t('settingsBuildLimits.memoryLabel')}
+              </Label>
               <Input
                 id="memory_limit_mb"
                 type="number"
                 min={0}
                 max={262144}
+                aria-invalid={
+                  errors.build_limits?.memory_limit_mb ? true : undefined
+                }
+                aria-describedby={
+                  errors.build_limits?.memory_limit_mb
+                    ? 'memory_limit_mb-error'
+                    : undefined
+                }
                 {...register('build_limits.memory_limit_mb', {
                   valueAsNumber: true,
                 })}
               />
               <p className="text-xs text-muted-foreground">
-                Ignored by BuildKit. 0 uses 50% of host memory; values above
-                2047 MB are capped at 2047 MB.
+                {t('settingsBuildLimits.memoryHelp')}
               </p>
               {errors.build_limits?.memory_limit_mb && (
-                <p className="text-xs text-destructive">
+                <p
+                  id="memory_limit_mb-error"
+                  className="text-xs text-destructive"
+                >
                   {errors.build_limits.memory_limit_mb.message}
                 </p>
               )}
             </div>
           </SettingsGroup>
-          <SettingsGroup title="Build cache">
+          <SettingsGroup title={t('settingsBuildLimits.group.cacheTitle')}>
             <p className="text-sm text-muted-foreground">
-              Docker keeps layers from earlier builds to speed up later ones.
-              The nightly cleanup (2:00 UTC) keeps this cache bounded on this
-              host; worker nodes use the defaults.
+              {t('settingsBuildLimits.group.cacheDesc')}
             </p>
             <div className="space-y-2">
               <Label htmlFor="build_cache_max_gb">
-                Maximum cache size (GB)
+                {t('settingsBuildLimits.cacheMaxGbLabel')}
               </Label>
               <Input
                 id="build_cache_max_gb"
                 type="number"
                 min={0}
                 max={10000}
+                aria-invalid={
+                  errors.build_limits?.build_cache_max_gb ? true : undefined
+                }
+                aria-describedby={
+                  errors.build_limits?.build_cache_max_gb
+                    ? 'build_cache_max_gb-error'
+                    : undefined
+                }
                 {...register('build_limits.build_cache_max_gb', {
                   valueAsNumber: true,
                 })}
               />
               <p className="text-xs text-muted-foreground">
-                Least recently used cache that no build is using is removed
-                until the cache fits. 0 turns the size cap off. Default 10.
+                {t('settingsBuildLimits.cacheMaxGbHelp')}
               </p>
               {errors.build_limits?.build_cache_max_gb && (
-                <p className="text-xs text-destructive">
+                <p
+                  id="build_cache_max_gb-error"
+                  className="text-xs text-destructive"
+                >
                   {errors.build_limits.build_cache_max_gb.message}
                 </p>
               )}
@@ -198,22 +280,35 @@ export function BuildLimitsPage() {
 
             <div className="space-y-2">
               <Label htmlFor="build_cache_max_unused_days">
-                Remove cache unused for (days)
+                {t('settingsBuildLimits.cacheUnusedDaysLabel')}
               </Label>
               <Input
                 id="build_cache_max_unused_days"
                 type="number"
                 min={1}
                 max={365}
+                aria-invalid={
+                  errors.build_limits?.build_cache_max_unused_days
+                    ? true
+                    : undefined
+                }
+                aria-describedby={
+                  errors.build_limits?.build_cache_max_unused_days
+                    ? 'build_cache_max_unused_days-error'
+                    : undefined
+                }
                 {...register('build_limits.build_cache_max_unused_days', {
                   valueAsNumber: true,
                 })}
               />
               <p className="text-xs text-muted-foreground">
-                Applies whatever the cache size. Min 1, max 365. Default 7.
+                {t('settingsBuildLimits.cacheUnusedDaysHelp')}
               </p>
               {errors.build_limits?.build_cache_max_unused_days && (
-                <p className="text-xs text-destructive">
+                <p
+                  id="build_cache_max_unused_days-error"
+                  className="text-xs text-destructive"
+                >
                   {errors.build_limits.build_cache_max_unused_days.message}
                 </p>
               )}

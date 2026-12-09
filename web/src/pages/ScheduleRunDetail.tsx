@@ -52,6 +52,7 @@ import {
 } from '@/components/ui/tooltip'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { isVerifiedNotFound } from '@/lib/read-failure'
 import {
   cancelBackup,
@@ -61,7 +62,6 @@ import {
 import { formatBytes } from '@/lib/utils'
 import { Callout, PageState } from '@temps-sdk/ds'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { format } from 'date-fns'
 import {
   ArrowLeft,
   Ban,
@@ -91,6 +91,23 @@ function stateBadgeVariant(
   }
 }
 
+function stateLabel(state: string, t: TranslateFn): string {
+  switch (state) {
+    case 'completed':
+      return t('backupSchedule.runState.completed')
+    case 'failed':
+      return t('backupSchedule.runState.failed')
+    case 'running':
+      return t('backupSchedule.runState.running')
+    case 'pending':
+      return t('backupSchedule.runState.pending')
+    case 'cancelled':
+      return t('backupSchedule.runState.cancelled')
+    default:
+      return state
+  }
+}
+
 /** Duration from ms: "1h 5m", "32m 10s", "45s", or "—" for invalid. */
 function formatDuration(ms: number): string {
   if (!Number.isFinite(ms) || ms <= 0) return '—'
@@ -116,6 +133,7 @@ export function ScheduleRunDetail() {
   const runIdNum = runId ? parseInt(runId) : undefined
   const navigate = useNavigate()
   const { setBreadcrumbs } = useBreadcrumbs()
+  const { t, tPlural, formatDate } = useI18n()
 
   // ── Data ─────────────────────────────────────────────────────────────────
 
@@ -160,13 +178,18 @@ export function ScheduleRunDetail() {
   // ── Page meta ────────────────────────────────────────────────────────────
 
   usePageTitle(
-    schedule ? `Run #${runIdNum} • ${schedule.name}` : `Run #${runIdNum}`
+    schedule
+      ? t('backupSchedule.runDetail.pageTitleNamed', {
+          runId: runIdNum ?? '',
+          name: schedule.name,
+        })
+      : t('backupSchedule.runDetail.runLabel', { runId: runIdNum ?? '' })
   )
 
   useEffect(() => {
     if (!schedule) return
     setBreadcrumbs([
-      { label: 'Backups', href: '/backups' },
+      { label: t('backups.title'), href: '/backups' },
       ...(s3Source
         ? [
             {
@@ -179,10 +202,14 @@ export function ScheduleRunDetail() {
         label: schedule.name,
         href: `/backups/schedules/${schedule.id}`,
       },
-      { label: `Run #${runIdNum}` },
+      {
+        label: t('backupSchedule.runDetail.runLabel', {
+          runId: runIdNum ?? '',
+        }),
+      },
     ])
     return () => setBreadcrumbs([])
-  }, [schedule, s3Source, runIdNum, setBreadcrumbs])
+  }, [schedule, s3Source, runIdNum, setBreadcrumbs, t])
 
   // ── Cancel mutations + confirm dialogs ───────────────────────────────────
 
@@ -197,11 +224,15 @@ export function ScheduleRunDetail() {
   const cancelRunMutation = useMutation({
     mutationFn: () => cancelScheduleRun(runIdNum!),
     onSuccess: (data) => {
-      toast.success('Run cancelled', {
+      toast.success(t('backupSchedule.runDetail.toast.runCancelledTitle'), {
         description:
           data.cancelled === 0
-            ? 'No live jobs to cancel — run was already terminal.'
-            : `Cancelled ${data.cancelled} job${data.cancelled === 1 ? '' : 's'}.`,
+            ? t('backupSchedule.runDetail.toast.runAlreadyTerminal')
+            : tPlural(
+                data.cancelled,
+                'backupSchedule.runDetail.toast.cancelledJobs.one',
+                'backupSchedule.runDetail.toast.cancelledJobs.other'
+              ),
       })
       void queryClient.invalidateQueries({
         queryKey: jobsQueryOptions.queryKey,
@@ -209,8 +240,11 @@ export function ScheduleRunDetail() {
       setShowCancelRunDialog(false)
     },
     onError: (err: unknown) => {
-      const message = err instanceof Error ? err.message : 'Unknown error'
-      toast.error('Failed to cancel run', { description: message })
+      const message =
+        err instanceof Error ? err.message : t('backupDetail.unknownError')
+      toast.error(t('backupSchedule.runDetail.toast.cancelRunFailed'), {
+        description: message,
+      })
     },
   })
 
@@ -220,11 +254,15 @@ export function ScheduleRunDetail() {
   const cancelJobMutation = useMutation({
     mutationFn: (backupId: number) => cancelBackup(backupId),
     onSuccess: (data, backupId) => {
-      toast.success('Job cancelled', {
+      toast.success(t('backupSchedule.runDetail.toast.jobCancelledTitle'), {
         description:
           data.cancelled === 0
-            ? `Backup #${backupId} was already terminal.`
-            : `Backup #${backupId} cancelled.`,
+            ? t('backupSchedule.runDetail.toast.jobAlreadyTerminal', {
+                backupId,
+              })
+            : t('backupSchedule.runDetail.toast.jobCancelledDesc', {
+                backupId,
+              }),
       })
       void queryClient.invalidateQueries({
         queryKey: jobsQueryOptions.queryKey,
@@ -232,8 +270,11 @@ export function ScheduleRunDetail() {
       setJobToCancel(null)
     },
     onError: (err: unknown) => {
-      const message = err instanceof Error ? err.message : 'Unknown error'
-      toast.error('Failed to cancel job', { description: message })
+      const message =
+        err instanceof Error ? err.message : t('backupDetail.unknownError')
+      toast.error(t('backupSchedule.runDetail.toast.cancelJobFailed'), {
+        description: message,
+      })
     },
   })
 
@@ -281,7 +322,7 @@ export function ScheduleRunDetail() {
   if (scheduleIdNum === undefined || runIdNum === undefined) {
     return (
       <div className="px-4 py-6 text-base text-destructive sm:px-6 sm:text-sm">
-        Invalid run URL — missing schedule or run id.
+        {t('backupSchedule.runDetail.invalidUrl')}
       </div>
     )
   }
@@ -293,17 +334,21 @@ export function ScheduleRunDetail() {
       <PageState
         variant="empty"
         icon={DatabaseBackup}
-        title="Run not found"
-        description={`Run #${runIdNum} does not exist for this schedule. It may have been removed with the schedule's history.`}
+        title={t('backupSchedule.runDetail.notFoundTitle')}
+        description={t('backupSchedule.runDetail.notFoundDesc', {
+          runId: runIdNum,
+        })}
         action={
           <div className="flex flex-wrap justify-center gap-2">
             <Button asChild>
               <Link to={`/backups/schedules/${scheduleIdNum}`}>
-                Back to schedule
+                {t('backupSchedule.runDetail.backToSchedule')}
               </Link>
             </Button>
             <Button asChild variant="outline">
-              <Link to="/backups">All backups</Link>
+              <Link to="/backups">
+                {t('backupSchedule.runDetail.allBackups')}
+              </Link>
             </Button>
           </div>
         }
@@ -322,7 +367,7 @@ export function ScheduleRunDetail() {
               size="icon"
               className="-ml-1 shrink-0"
               onClick={() => navigate(`/backups/schedules/${scheduleIdNum}`)}
-              aria-label="Back to schedule"
+              aria-label={t('backupSchedule.runDetail.backToSchedule')}
             >
               <ArrowLeft className="h-4 w-4" />
             </Button>
@@ -330,10 +375,14 @@ export function ScheduleRunDetail() {
               <PageHeader
                 title={
                   <span className="flex flex-wrap items-center gap-2">
-                    <span>Run #{runIdNum}</span>
+                    <span>
+                      {t('backupSchedule.runDetail.runLabel', {
+                        runId: runIdNum,
+                      })}
+                    </span>
                     {jobs && (
                       <Badge variant={stateBadgeVariant(aggregateState)}>
-                        {aggregateState}
+                        {stateLabel(aggregateState, t)}
                       </Badge>
                     )}
                   </span>
@@ -343,7 +392,7 @@ export function ScheduleRunDetail() {
                 <Skeleton className="mt-1 h-4 w-48" />
               ) : schedule ? (
                 <p className="mt-0.5 text-base text-muted-foreground sm:text-sm">
-                  Scheduler tick for{' '}
+                  {t('backupSchedule.runDetail.schedulerTickFor')}
                   <Link
                     to={`/backups/schedules/${schedule.id}`}
                     className="break-words hover:underline"
@@ -367,15 +416,17 @@ export function ScheduleRunDetail() {
                 onClick={() => setShowCancelRunDialog(true)}
                 disabled={cancelRunMutation.isPending}
                 className="shrink-0 gap-2"
-                aria-label="Cancel run"
-                title="Cancel run"
+                aria-label={t('backupSchedule.runDetail.action.cancelRun')}
+                title={t('backupSchedule.runDetail.action.cancelRun')}
               >
                 {cancelRunMutation.isPending ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
                   <Ban className="h-4 w-4" />
                 )}
-                <span className="max-sm:sr-only">Cancel run</span>
+                <span className="max-sm:sr-only">
+                  {t('backupSchedule.runDetail.action.cancelRun')}
+                </span>
               </Button>
             )}
           </div>
@@ -388,11 +439,10 @@ export function ScheduleRunDetail() {
             <Card className="overflow-hidden shadow-none">
               <CardHeader className="border-b px-5 py-4">
                 <CardTitle className="text-base font-semibold">
-                  Backup jobs
+                  {t('backupSchedule.runDetail.jobs.title')}
                 </CardTitle>
                 <CardDescription>
-                  One row per backup in this scheduler tick (control plane +
-                  each external service).
+                  {t('backupSchedule.runDetail.jobs.description')}
                 </CardDescription>
               </CardHeader>
               <CardContent className="px-0">
@@ -404,30 +454,37 @@ export function ScheduleRunDetail() {
                   </div>
                 ) : isJobsError && !jobs ? (
                   <div className="px-4 pb-6 text-base text-destructive sm:px-6 sm:text-sm">
-                    Failed to load jobs:{' '}
-                    {jobsError instanceof Error
-                      ? jobsError.message
-                      : 'Unknown error'}
+                    {t('backupSchedule.runDetail.jobs.loadFailed', {
+                      message:
+                        jobsError instanceof Error
+                          ? jobsError.message
+                          : t('backupDetail.unknownError'),
+                    })}
                   </div>
                 ) : !jobs || jobs.length === 0 ? (
                   <div className="flex flex-col items-center justify-center px-4 py-12 text-center text-base text-muted-foreground sm:px-6 sm:text-sm">
                     <DatabaseBackup className="mb-3 h-8 w-8 opacity-40" />
-                    No child jobs recorded for this run.
+                    {t('backupSchedule.runDetail.jobs.empty')}
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
                     {isJobsError ? (
                       // A failed refresh keeps the loaded jobs.
                       <div className="px-4 pb-4 sm:px-6">
-                        <Callout tone="error" title="Couldn't refresh jobs">
-                          Showing the last loaded jobs.{' '}
+                        <Callout
+                          tone="error"
+                          title={t(
+                            'backupSchedule.runDetail.jobs.refreshFailedTitle'
+                          )}
+                        >
+                          {t('backupSchedule.runDetail.jobs.refreshFailedDesc')}{' '}
                           <Button
                             variant="outline"
                             size="sm"
                             onClick={() => void refetchJobs()}
                             disabled={isFetchingJobs}
                           >
-                            Retry jobs
+                            {t('backupSchedule.runDetail.jobs.retryJobs')}
                           </Button>
                         </Callout>
                       </div>
@@ -435,22 +492,26 @@ export function ScheduleRunDetail() {
                     <Table className="min-w-[560px]">
                       <TableHeader>
                         <TableRow>
-                          <TableHead>Service</TableHead>
-                          <TableHead className="hidden sm:table-cell">
-                            Engine
+                          <TableHead>
+                            {t('backupSchedule.runDetail.jobs.col.service')}
                           </TableHead>
-                          <TableHead>State</TableHead>
+                          <TableHead className="hidden sm:table-cell">
+                            {t('backupSchedule.runDetail.jobs.col.engine')}
+                          </TableHead>
+                          <TableHead>
+                            {t('backupSchedule.runDetail.jobs.col.state')}
+                          </TableHead>
                           <TableHead className="hidden md:table-cell">
-                            Started
+                            {t('backupSchedule.runDetail.jobs.col.started')}
                           </TableHead>
                           <TableHead className="hidden lg:table-cell">
-                            Duration
+                            {t('backupSchedule.runDetail.jobs.col.duration')}
                           </TableHead>
                           <TableHead className="hidden sm:table-cell">
-                            Size
+                            {t('backupSchedule.runDetail.jobs.col.size')}
                           </TableHead>
                           <TableHead className="hidden xl:table-cell">
-                            Error
+                            {t('backupSchedule.runDetail.jobs.col.error')}
                           </TableHead>
                           <TableHead className="w-10" />
                         </TableRow>
@@ -502,18 +563,15 @@ export function ScheduleRunDetail() {
                                   job.state === 'pending' ? (
                                     <span className="flex items-center gap-1">
                                       <Loader2 className="h-3 w-3 animate-spin" />
-                                      {job.state}
+                                      {stateLabel(job.state, t)}
                                     </span>
                                   ) : (
-                                    job.state
+                                    stateLabel(job.state, t)
                                   )}
                                 </Badge>
                               </TableCell>
                               <TableCell className="hidden font-mono text-xs text-muted-foreground md:table-cell">
-                                {format(
-                                  new Date(job.started_at),
-                                  'MMM d HH:mm:ss'
-                                )}
+                                {formatDate(job.started_at, 'dateTime')}
                               </TableCell>
                               <TableCell className="hidden text-sm text-muted-foreground lg:table-cell">
                                 {jobDurationMs !== null
@@ -562,7 +620,10 @@ export function ScheduleRunDetail() {
                                         variant="ghost"
                                         size="icon"
                                         className="h-8 w-8"
-                                        aria-label={`Actions for ${job.service_name}`}
+                                        aria-label={t(
+                                          's3SourceDetail.schedules.actionsAria',
+                                          { name: job.service_name }
+                                        )}
                                       >
                                         <MoreHorizontal className="h-4 w-4" />
                                       </Button>
@@ -581,7 +642,7 @@ export function ScheduleRunDetail() {
                                         className="text-destructive focus:text-destructive"
                                       >
                                         <Ban className="mr-2 h-4 w-4" />
-                                        Cancel
+                                        {t('common.cancel')}
                                       </DropdownMenuItem>
                                     </DropdownMenuContent>
                                   </DropdownMenu>
@@ -602,37 +663,37 @@ export function ScheduleRunDetail() {
             {/* ── Summary stats ──────────────────────────────────────────── */}
             <div className="grid gap-3">
               <SummaryStat
-                label="Started"
-                value={
-                  startedAt
-                    ? format(new Date(startedAt), 'MMM d, yyyy HH:mm:ss')
-                    : '—'
-                }
+                label={t('backupSchedule.runDetail.stat.started')}
+                value={startedAt ? formatDate(startedAt, 'dateTime') : '—'}
                 mono
               />
               <SummaryStat
-                label="Finished"
+                label={t('backupSchedule.runDetail.stat.finished')}
                 value={
                   finishedAt
-                    ? format(new Date(finishedAt), 'MMM d, yyyy HH:mm:ss')
+                    ? formatDate(finishedAt, 'dateTime')
                     : aggregateState === 'running'
-                      ? 'Running…'
+                      ? t('backupSchedule.runDetail.stat.running')
                       : '—'
                 }
                 mono
               />
               <SummaryStat
-                label="Duration"
+                label={t('backupSchedule.runDetail.stat.duration')}
                 value={durationMs !== null ? formatDuration(durationMs) : '—'}
               />
               <SummaryStat
-                label="Jobs"
+                label={t('backupSchedule.runDetail.stat.jobs')}
                 value={
                   failed > 0 ? (
                     <span>
                       {completed} / {total}{' '}
                       <span className="text-destructive">
-                        ({failed} failed)
+                        (
+                        {t('backupSchedule.detail.failedCount', {
+                          count: failed,
+                        })}
+                        )
                       </span>
                     </span>
                   ) : (
@@ -660,17 +721,18 @@ export function ScheduleRunDetail() {
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Cancel this run?</AlertDialogTitle>
+            <AlertDialogTitle>
+              {t('backupSchedule.runDetail.cancelRunDialog.title')}
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              Every pending and running backup in this scheduler tick will be
-              flipped to <strong>failed</strong>. Engines that are mid-dump will
-              stop cleanly on the next heartbeat tick (within ~5 seconds).
-              Already-completed backups stay completed.
+              {t('backupSchedule.runDetail.cancelRunDialog.descBefore')}
+              <strong>{t('backupDetail.cancelDialog.descStatus')}</strong>
+              {t('backupSchedule.runDetail.cancelRunDialog.descAfter')}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={cancelRunMutation.isPending}>
-              Keep running
+              {t('backupDetail.cancelDialog.keepRunning')}
             </AlertDialogCancel>
             <AlertDialogAction
               onClick={(e) => {
@@ -683,10 +745,10 @@ export function ScheduleRunDetail() {
               {cancelRunMutation.isPending ? (
                 <span className="flex items-center gap-2">
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  Cancelling…
+                  {t('backupDetail.action.cancelling')}
                 </span>
               ) : (
-                'Cancel run'
+                t('backupSchedule.runDetail.action.cancelRun')
               )}
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -705,17 +767,19 @@ export function ScheduleRunDetail() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              Cancel backup for {jobToCancel?.service_name}?
+              {t('backupSchedule.runDetail.cancelJobDialog.title', {
+                name: jobToCancel?.service_name ?? '',
+              })}
             </AlertDialogTitle>
             <AlertDialogDescription>
-              The backup will be flipped to <strong>failed</strong>. If the
-              engine is mid-dump it stops on the next heartbeat tick (~5
-              seconds). Other backups in this run keep going.
+              {t('backupSchedule.runDetail.cancelJobDialog.descBefore')}
+              <strong>{t('backupDetail.cancelDialog.descStatus')}</strong>
+              {t('backupSchedule.runDetail.cancelJobDialog.descAfter')}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={cancelJobMutation.isPending}>
-              Keep running
+              {t('backupDetail.cancelDialog.keepRunning')}
             </AlertDialogCancel>
             <AlertDialogAction
               onClick={(e) => {
@@ -730,10 +794,10 @@ export function ScheduleRunDetail() {
               {cancelJobMutation.isPending ? (
                 <span className="flex items-center gap-2">
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  Cancelling…
+                  {t('backupDetail.action.cancelling')}
                 </span>
               ) : (
-                'Cancel backup'
+                t('backupDetail.cancelDialog.confirm')
               )}
             </AlertDialogAction>
           </AlertDialogFooter>

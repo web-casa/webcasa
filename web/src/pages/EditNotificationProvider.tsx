@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useNavigate } from 'react-router'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
@@ -25,7 +25,7 @@ import { revealNotificationProviderConfig } from '@/api/client/sdk.gen'
 import { ProviderForm } from '@/components/monitoring/ProviderForm'
 import {
   ProviderFormData,
-  providerUpdateSchema,
+  createProviderUpdateSchema,
   telegramConfigFromForm,
 } from '@/components/monitoring/schemas'
 import { useLoadProviderIntoForm } from '@/components/monitoring/provider-form-values'
@@ -43,15 +43,17 @@ import { ArrowLeft, Trash2, TestTube, Loader2 } from 'lucide-react'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { PageHeader } from '@/components/layout/PageContainer'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useI18n } from '@/i18n'
 
 export function EditNotificationProvider() {
+  const { locale, t } = useI18n()
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { setBreadcrumbs } = useBreadcrumbs()
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
 
-  usePageTitle('Edit notification provider')
+  usePageTitle(t('editProvider.pageTitle'))
 
   // Fetch provider data
   const {
@@ -66,15 +68,23 @@ export function EditNotificationProvider() {
   useEffect(() => {
     if (provider) {
       setBreadcrumbs([
-        { label: 'Settings', href: '/settings' },
-        { label: 'Notification providers', href: '/settings/notifications' },
-        { label: provider.name || 'Edit Provider' },
+        { label: t('nav.settings'), href: '/settings' },
+        {
+          label: t('addProvider.breadcrumbProviders'),
+          href: '/settings/notifications',
+        },
+        { label: provider.name || t('editProvider.breadcrumbFallback') },
       ])
     }
-  }, [setBreadcrumbs, provider])
+  }, [setBreadcrumbs, provider, t])
+
+  const resolver = useMemo(
+    () => zodResolver(createProviderUpdateSchema(t)),
+    [t]
+  )
 
   const form = useForm<ProviderFormData>({
-    resolver: zodResolver(providerUpdateSchema),
+    resolver,
     defaultValues: {
       name: '',
       provider_type: 'email',
@@ -106,14 +116,23 @@ export function EditNotificationProvider() {
   // Newer provider data refreshes untouched fields and keeps unsaved edits.
   useLoadProviderIntoForm(provider, form)
 
+  const previousLocaleRef = useRef(locale)
+  useEffect(() => {
+    if (previousLocaleRef.current === locale) return
+    previousLocaleRef.current = locale
+    if (Object.keys(form.formState.errors).length > 0) {
+      void form.trigger()
+    }
+  }, [locale, form])
+
   // Update mutations
   const updateEmailMutation = useMutation({
     ...updateNotificationEmailProviderMutation(),
     meta: {
-      errorTitle: 'Failed to update email provider',
+      errorTitle: t('notifications.providers.updateEmailError'),
     },
     onSuccess: () => {
-      toast.success('Email provider updated successfully')
+      toast.success(t('notifications.providers.updateEmailSuccess'))
       queryClient.invalidateQueries({ queryKey: ['getNotificationProviders'] })
       navigate('/settings/notifications')
     },
@@ -122,10 +141,10 @@ export function EditNotificationProvider() {
   const updateSlackMutation = useMutation({
     ...updateSlackProviderMutation(),
     meta: {
-      errorTitle: 'Failed to update Slack provider',
+      errorTitle: t('notifications.providers.updateSlackError'),
     },
     onSuccess: () => {
-      toast.success('Slack provider updated successfully')
+      toast.success(t('notifications.providers.updateSlackSuccess'))
       queryClient.invalidateQueries({ queryKey: ['getNotificationProviders'] })
       navigate('/settings/notifications')
     },
@@ -134,10 +153,10 @@ export function EditNotificationProvider() {
   const updateWebhookMutation = useMutation({
     ...updateWebhookProviderMutation(),
     meta: {
-      errorTitle: 'Failed to update Webhook provider',
+      errorTitle: t('notifications.providers.updateWebhookError'),
     },
     onSuccess: () => {
-      toast.success('Webhook provider updated successfully')
+      toast.success(t('notifications.providers.updateWebhookSuccess'))
       queryClient.invalidateQueries({ queryKey: ['getNotificationProviders'] })
       navigate('/settings/notifications')
     },
@@ -148,10 +167,10 @@ export function EditNotificationProvider() {
   const updateCloudflareMutation = useMutation({
     ...updateNotificationProviderMutation(),
     meta: {
-      errorTitle: 'Failed to update Cloudflare provider',
+      errorTitle: t('notifications.providers.updateCloudflareError'),
     },
     onSuccess: () => {
-      toast.success('Cloudflare provider updated successfully')
+      toast.success(t('notifications.providers.updateCloudflareSuccess'))
       queryClient.invalidateQueries({ queryKey: ['getNotificationProviders'] })
       navigate('/settings/notifications')
     },
@@ -160,10 +179,10 @@ export function EditNotificationProvider() {
   const updateTelegramMutation = useMutation({
     ...updateNotificationProviderMutation(),
     meta: {
-      errorTitle: 'Failed to update Telegram provider',
+      errorTitle: t('notifications.providers.updateTelegramError'),
     },
     onSuccess: () => {
-      toast.success('Telegram provider updated successfully')
+      toast.success(t('notifications.providers.updateTelegramSuccess'))
       queryClient.invalidateQueries({ queryKey: ['getNotificationProviders'] })
       navigate('/settings/notifications')
     },
@@ -180,10 +199,10 @@ export function EditNotificationProvider() {
   const deleteMutation = useMutation({
     ...deleteProvider2Mutation(),
     meta: {
-      errorTitle: 'Failed to delete provider',
+      errorTitle: t('notifications.providers.deleteError'),
     },
     onSuccess: () => {
-      toast.success('Provider deleted successfully')
+      toast.success(t('notifications.providers.deleteSuccess'))
       queryClient.invalidateQueries({ queryKey: ['getNotificationProviders'] })
       navigate('/settings/notifications')
     },
@@ -283,25 +302,28 @@ export function EditNotificationProvider() {
   const handleTest = async () => {
     if (!provider) return
 
-    const toastId = toast.loading('Sending test notification...')
-    const retry = { label: 'Retry', onClick: () => void handleTest() }
+    const toastId = toast.loading(t('notifications.providers.sendingTestToast'))
+    const retry = {
+      label: t('common.retry'),
+      onClick: () => void handleTest(),
+    }
     try {
       const result = await testMutation.mutateAsync({
         path: { id: provider.id },
       })
       if (providerTestSucceeded(result)) {
-        toast.success(providerTestSuccessMessage(result), { id: toastId })
+        toast.success(providerTestSuccessMessage(result, t), { id: toastId })
       } else {
-        toast.error('Test notification failed', {
+        toast.error(t('notifications.providers.testFailedToast'), {
           id: toastId,
-          description: providerTestFailureMessage(result),
+          description: providerTestFailureMessage(result, undefined, t),
           action: retry,
         })
       }
     } catch (error) {
-      toast.error('Test notification failed', {
+      toast.error(t('notifications.providers.testFailedToast'), {
         id: toastId,
-        description: providerTestFailureMessage(undefined, error),
+        description: providerTestFailureMessage(undefined, error, t),
         action: retry,
       })
     }
@@ -324,16 +346,14 @@ export function EditNotificationProvider() {
     return (
       <div className="space-y-6">
         <Alert variant="destructive">
-          <AlertDescription>
-            Failed to load provider. Please check the ID and try again.
-          </AlertDescription>
+          <AlertDescription>{t('editProvider.loadError')}</AlertDescription>
         </Alert>
         <Button
           onClick={() => navigate('/settings/notifications')}
           variant="outline"
         >
           <ArrowLeft className="h-4 w-4 mr-2" />
-          Back to providers
+          {t('editProvider.backToProviders')}
         </Button>
       </div>
     )
@@ -355,12 +375,12 @@ export function EditNotificationProvider() {
           size="sm"
         >
           <ArrowLeft className="h-4 w-4 mr-2" />
-          Back
+          {t('common.back')}
         </Button>
         <PageHeader
           className="min-w-0 flex-1"
-          title="Edit provider"
-          description="Update your notification provider settings"
+          title={t('notifications.providers.editDialogTitle')}
+          description={t('editProvider.description')}
           actions={
             <>
               <Button
@@ -369,7 +389,7 @@ export function EditNotificationProvider() {
                 disabled={testMutation.isPending}
               >
                 <TestTube className="h-4 w-4 mr-2" />
-                Test
+                {t('notifications.providers.actionTest')}
               </Button>
               <Button
                 onClick={() => setShowDeleteDialog(true)}
@@ -377,7 +397,7 @@ export function EditNotificationProvider() {
                 disabled={deleteMutation.isPending}
               >
                 <Trash2 className="h-4 w-4 mr-2" />
-                Delete
+                {t('common.delete')}
               </Button>
             </>
           }
@@ -386,10 +406,11 @@ export function EditNotificationProvider() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Provider configuration</CardTitle>
+          <CardTitle>{t('editProvider.configTitle')}</CardTitle>
           <CardDescription>
-            Update the configuration for your {provider.provider_type}{' '}
-            notification provider
+            {t('editProvider.configDescription', {
+              type: provider.provider_type,
+            })}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -407,10 +428,12 @@ export function EditNotificationProvider() {
       <ConfirmDeleteDialog
         open={showDeleteDialog}
         onOpenChange={setShowDeleteDialog}
-        resourceType={`${provider.provider_type} notification provider`}
+        resourceType={t('editProvider.deleteResourceType', {
+          type: provider.provider_type,
+        })}
         resourceName={provider.name}
-        confirmLabel="Delete provider"
-        consequences="Notification preferences that deliver through it will stop sending."
+        confirmLabel={t('editProvider.deleteConfirmLabel')}
+        consequences={t('editProvider.deleteConsequences')}
         isPending={deleteMutation.isPending}
         onConfirm={handleDelete}
       />

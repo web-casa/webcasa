@@ -3,12 +3,14 @@
 
 import {
   applyOidcTemplate,
+  formatOidcTemplateLabel,
   getOidcTemplatePlaceholders,
   OIDC_TEMPLATE_OPTIONS,
   type OidcFieldErrors,
   type OidcRequiredField,
   type OidcTemplateId,
 } from '@/components/settings/oidc-provider-constants'
+import { useI18n } from '@/i18n'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -65,12 +67,6 @@ type OidcProviderFormProps = {
   disabled?: boolean
 }
 
-function formatTemplateLabel(id: string): string {
-  if (id === 'generic') return 'Generic'
-  if (id === 'azure-ad') return 'Azure AD'
-  return id.charAt(0).toUpperCase() + id.slice(1)
-}
-
 export function OidcProviderForm({
   mode,
   value,
@@ -84,11 +80,12 @@ export function OidcProviderForm({
   footer,
   disabled = false,
 }: OidcProviderFormProps) {
+  const { t } = useI18n()
   const [copiedRedirect, setCopiedRedirect] = useState(false)
 
   const placeholders = useMemo(
-    () => getOidcTemplatePlaceholders(value.template),
-    [value.template]
+    () => getOidcTemplatePlaceholders(value.template, t),
+    [value.template, t]
   )
 
   const update = <K extends keyof OidcProviderFormValues>(
@@ -141,11 +138,15 @@ export function OidcProviderForm({
     >
       <section className="space-y-4">
         <div>
-          <h2 className="text-base font-semibold">1. Provider</h2>
+          <h2 className="text-base font-semibold">
+            {t('settingsOidc.form.section1Title')}
+          </h2>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2 sm:col-span-2">
-            <Label htmlFor="oidc-name">Name</Label>
+            <Label htmlFor="oidc-name">
+              {t('settingsOidc.form.nameLabel')}
+            </Label>
             <Input
               id="oidc-name"
               value={value.name}
@@ -157,17 +158,21 @@ export function OidcProviderForm({
             {fieldError('name')}
           </div>
           <div className="space-y-2">
-            <Label htmlFor="oidc-protocol">Protocol</Label>
+            <Label htmlFor="oidc-protocol">
+              {t('settingsOidc.form.protocolLabel')}
+            </Label>
             <Input
               id="oidc-protocol"
-              value="OpenID Connect (OIDC)"
+              value={t('settingsOidc.form.protocolValue')}
               readOnly
               disabled
               className="bg-muted"
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="oidc-template">Template</Label>
+            <Label htmlFor="oidc-template">
+              {t('settingsOidc.form.templateLabel')}
+            </Label>
             <Select
               value={value.template}
               onValueChange={(template) =>
@@ -181,21 +186,22 @@ export function OidcProviderForm({
               <SelectContent>
                 {OIDC_TEMPLATE_OPTIONS.map((option) => (
                   <SelectItem key={option.id} value={option.id}>
-                    {formatTemplateLabel(option.id)}
+                    {formatOidcTemplateLabel(option.id, t)}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
             <p className="text-xs text-muted-foreground">
-              Picks sensible defaults for scopes and claim names. You can still
-              override below.
+              {t('settingsOidc.form.templateHelp')}
             </p>
           </div>
           <div className="flex items-center justify-between rounded-lg border p-4 sm:col-span-2">
             <div className="space-y-0.5 pr-4">
-              <Label htmlFor="oidc-enabled">Enabled</Label>
+              <Label htmlFor="oidc-enabled">
+                {t('settingsOidc.form.enabledLabel')}
+              </Label>
               <p className="text-xs text-muted-foreground">
-                Disabled providers are hidden from the login screen.
+                {t('settingsOidc.form.enabledHelp')}
               </p>
             </div>
             <Switch
@@ -212,18 +218,22 @@ export function OidcProviderForm({
 
       <section className="space-y-4">
         <div>
-          <h2 className="text-base font-semibold">2. Connection</h2>
+          <h2 className="text-base font-semibold">
+            {t('settingsOidc.form.section2Title')}
+          </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Issuer URL is required; the rest of the metadata is fetched via{' '}
+            {t('settingsOidc.form.section2DescPrefix')}
             <code className="rounded bg-muted px-1 py-0.5 text-xs">
               /.well-known/openid-configuration
             </code>
-            .
+            {t('settingsOidc.form.section2DescSuffix')}
           </p>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2 sm:col-span-2">
-            <Label htmlFor="oidc-issuer">Issuer URL</Label>
+            <Label htmlFor="oidc-issuer">
+              {t('settingsOidc.form.issuerLabel')}
+            </Label>
             <Input
               id="oidc-issuer"
               value={value.issuer_url}
@@ -235,7 +245,9 @@ export function OidcProviderForm({
             {fieldError('issuer_url')}
           </div>
           <div className="space-y-2">
-            <Label htmlFor="oidc-client-id">Client ID</Label>
+            <Label htmlFor="oidc-client-id">
+              {t('settingsOidc.form.clientIdLabel')}
+            </Label>
             <Input
               id="oidc-client-id"
               value={value.client_id}
@@ -246,7 +258,9 @@ export function OidcProviderForm({
             {fieldError('client_id')}
           </div>
           <div className="space-y-2">
-            <Label htmlFor="oidc-client-secret">Client secret</Label>
+            <Label htmlFor="oidc-client-secret">
+              {t('settingsOidc.form.clientSecretLabel')}
+            </Label>
             <Input
               id="oidc-client-secret"
               type="password"
@@ -254,7 +268,7 @@ export function OidcProviderForm({
               onChange={(event) => update('client_secret', event.target.value)}
               placeholder={
                 mode === 'edit'
-                  ? 'Leave blank to keep current secret'
+                  ? t('settingsOidc.form.clientSecretEditPlaceholder')
                   : undefined
               }
               autoComplete="new-password"
@@ -264,7 +278,9 @@ export function OidcProviderForm({
             {fieldError('client_secret')}
           </div>
           <div className="space-y-2 sm:col-span-2">
-            <Label htmlFor="oidc-redirect">Redirect URL</Label>
+            <Label htmlFor="oidc-redirect">
+              {t('settingsOidc.form.redirectUrlLabel')}
+            </Label>
             <div className="flex flex-col gap-2 sm:flex-row">
               <Input
                 id="oidc-redirect"
@@ -283,15 +299,17 @@ export function OidcProviderForm({
                 ) : (
                   <Copy className="mr-2 h-4 w-4" />
                 )}
-                Copy
+                {t('settingsOidc.form.copy')}
               </Button>
             </div>
             <p className="text-xs text-muted-foreground">
-              Register this URL in your IdP application settings.
+              {t('settingsOidc.form.redirectUrlHelp')}
             </p>
           </div>
           <div className="space-y-2 sm:col-span-2">
-            <Label htmlFor="oidc-scopes">Scopes (space-separated)</Label>
+            <Label htmlFor="oidc-scopes">
+              {t('settingsOidc.form.scopesLabel')}
+            </Label>
             <Input
               id="oidc-scopes"
               value={value.scopes}
@@ -301,7 +319,9 @@ export function OidcProviderForm({
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="oidc-default-role">Default role</Label>
+            <Label htmlFor="oidc-default-role">
+              {t('settingsOidc.form.defaultRoleLabel')}
+            </Label>
             <Select
               value={value.default_role}
               onValueChange={(role) => update('default_role', role)}
@@ -311,13 +331,19 @@ export function OidcProviderForm({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="user">USER</SelectItem>
-                <SelectItem value="admin">ADMIN</SelectItem>
+                <SelectItem value="user">
+                  {t('settingsOidc.form.roleUserUpper')}
+                </SelectItem>
+                <SelectItem value="admin">
+                  {t('settingsOidc.form.roleAdminUpper')}
+                </SelectItem>
               </SelectContent>
             </Select>
           </div>
           <div className="space-y-2">
-            <Label htmlFor="oidc-role-claim">Role claim</Label>
+            <Label htmlFor="oidc-role-claim">
+              {t('settingsOidc.form.roleClaimLabel')}
+            </Label>
             <Input
               id="oidc-role-claim"
               value={value.role_claim}
@@ -327,7 +353,9 @@ export function OidcProviderForm({
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="oidc-group-claim">Group claim</Label>
+            <Label htmlFor="oidc-group-claim">
+              {t('settingsOidc.form.groupClaimLabel')}
+            </Label>
             <Input
               id="oidc-group-claim"
               value={value.group_claim}
@@ -343,13 +371,15 @@ export function OidcProviderForm({
 
       <section className="space-y-4">
         <div>
-          <h2 className="text-base font-semibold">3. User access</h2>
+          <h2 className="text-base font-semibold">
+            {t('settingsOidc.form.section3Title')}
+          </h2>
         </div>
         <div className="flex items-center justify-between rounded-lg border p-4">
           <div className="space-y-0.5 pr-4">
-            <Label htmlFor="oidc-jit">Auto-provision (default)</Label>
+            <Label htmlFor="oidc-jit">{t('settingsOidc.form.jitLabel')}</Label>
             <p className="text-xs text-muted-foreground">
-              Create Temps users automatically on first SSO login.
+              {t('settingsOidc.form.jitHelp')}
             </p>
           </div>
           <Switch
@@ -362,25 +392,23 @@ export function OidcProviderForm({
         <div className="flex items-center justify-between rounded-lg border border-amber-200 bg-amber-50/40 p-4 dark:border-amber-900/60 dark:bg-amber-950/20">
           <div className="space-y-1 pr-4">
             <Label htmlFor="oidc-trust-idp-email">
-              Trust IdP email without{' '}
+              {t('settingsOidc.form.trustEmailLabelPrefix')}
               <code className="rounded bg-muted px-1 py-0.5 text-xs">
                 email_verified
-              </code>{' '}
-              claim
+              </code>
+              {t('settingsOidc.form.trustEmailLabelSuffix')}
             </Label>
             <p className="text-xs text-muted-foreground">
-              Enable only for corporate IdPs where an admin controls user
-              provisioning — e.g. Okta Org Authorization Server, Azure AD,
-              internal SSO. <strong>Do not enable</strong> for public IdPs that
-              allow self-signup (Auth0 social logins, Google consumer accounts).
+              {t('settingsOidc.form.trustEmailHelpPrefix')}
+              <strong>{t('settingsOidc.form.trustEmailHelpStrong')}</strong>
+              {t('settingsOidc.form.trustEmailHelpSuffix')}
             </p>
             <p className="text-xs text-amber-700 dark:text-amber-300">
-              Security risk: if an attacker can register{' '}
+              {t('settingsOidc.form.trustEmailRiskPrefix')}
               <code className="rounded bg-muted px-1 py-0.5 text-xs">
                 victim@example.com
-              </code>{' '}
-              at the IdP without verifying it, they can take over the
-              victim&apos;s existing Temps account on first SSO login.
+              </code>
+              {t('settingsOidc.form.trustEmailRiskSuffix')}
             </p>
           </div>
           <Switch
@@ -396,16 +424,17 @@ export function OidcProviderForm({
 
       {disabled ? (
         <p className="border-t pt-6 text-sm text-muted-foreground">
-          This provider is managed by Temps Cloud. Its connection settings can
-          only be changed from Temps Cloud.
+          {t('settingsOidc.form.managedByCloudFooter')}
         </p>
       ) : (
         <div className="flex justify-end gap-3 border-t pt-6">
           <Button type="button" variant="outline" onClick={onCancel}>
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button type="submit" disabled={submitting}>
-            {submitting ? 'Saving...' : (submitLabel ?? 'Save')}
+            {submitting
+              ? t('settingsOidc.form.saving')
+              : (submitLabel ?? t('common.save'))}
           </Button>
         </div>
       )}

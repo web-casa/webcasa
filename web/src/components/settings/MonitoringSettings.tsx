@@ -19,6 +19,7 @@ import {
 } from '@/components/ui/select'
 import { Slider } from '@/components/ui/slider'
 import { Switch } from '@/components/ui/switch'
+import { useI18n } from '@/i18n'
 import { HardDrive, AlertTriangle } from 'lucide-react'
 import type { Control, UseFormRegister, UseFormSetValue } from 'react-hook-form'
 import type { DiskSpaceAlertSettings } from '@/api/platformSettings'
@@ -36,38 +37,37 @@ interface MonitoringSettingsProps {
 
 // Check interval options in seconds
 const CHECK_INTERVALS = [
-  { value: 60, label: '1 minute' },
-  { value: 300, label: '5 minutes' },
-  { value: 600, label: '10 minutes' },
-  { value: 1800, label: '30 minutes' },
-  { value: 3600, label: '1 hour' },
-]
+  { value: 60, labelKey: 'settingsDisk.interval.60' },
+  { value: 300, labelKey: 'settingsDisk.interval.300' },
+  { value: 600, labelKey: 'settingsDisk.interval.600' },
+  { value: 1800, labelKey: 'settingsDisk.interval.1800' },
+  { value: 3600, labelKey: 'settingsDisk.interval.3600' },
+] as const
 
 export function MonitoringSettings({
   setValue,
   diskSpaceAlert,
 }: MonitoringSettingsProps) {
+  const { t } = useI18n()
   return (
     <div className="space-y-6">
       <Card>
         <CardHeader className="border-b px-5 py-4">
           <CardTitle className="flex items-center gap-2 text-base">
             <HardDrive className="h-5 w-5" />
-            Disk space alerts
+            {t('settingsDisk.cardTitle')}
           </CardTitle>
-          <CardDescription>
-            Configure alerts for low disk space on your server
-          </CardDescription>
+          <CardDescription>{t('settingsDisk.cardDesc')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
           {/* Enable/Disable Toggle */}
           <div className="flex items-center justify-between">
             <div className="space-y-0.5">
               <Label htmlFor="disk-space-enabled">
-                Enable disk space alerts
+                {t('settingsDisk.enableLabel')}
               </Label>
               <p className="text-sm text-muted-foreground">
-                Receive notifications when disk usage exceeds the threshold
+                {t('settingsDisk.enableDesc')}
               </p>
             </div>
             <Switch
@@ -86,7 +86,9 @@ export function MonitoringSettings({
               {/* Threshold Slider */}
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
-                  <Label htmlFor="threshold-slider">Alert threshold</Label>
+                  <Label htmlFor="threshold-slider">
+                    {t('settingsDisk.thresholdLabel')}
+                  </Label>
                   <span className="text-sm font-medium tabular-nums">
                     {diskSpaceAlert?.threshold_percent || 80}%
                   </span>
@@ -94,7 +96,7 @@ export function MonitoringSettings({
                 <div className="flex items-center gap-4">
                   <Slider
                     id="threshold-slider"
-                    aria-label="Disk space alert threshold percentage"
+                    aria-label={t('settingsDisk.thresholdAria')}
                     value={[diskSpaceAlert?.threshold_percent || 80]}
                     min={50}
                     max={99}
@@ -108,8 +110,7 @@ export function MonitoringSettings({
                   />
                 </div>
                 <p className="text-sm text-muted-foreground">
-                  Alert when disk usage reaches this percentage. Recommended:
-                  80%
+                  {t('settingsDisk.thresholdHelp')}
                 </p>
 
                 {/* Threshold Warning */}
@@ -118,8 +119,7 @@ export function MonitoringSettings({
                     <div className="flex items-center gap-2 p-3 rounded-md bg-yellow-50 dark:bg-yellow-900/20 text-yellow-800 dark:text-yellow-200">
                       <AlertTriangle className="h-4 w-4 flex-shrink-0" />
                       <p className="text-sm">
-                        Setting a high threshold (90%+) may not give you enough
-                        time to free up space before issues occur.
+                        {t('settingsDisk.thresholdWarning')}
                       </p>
                     </div>
                   )}
@@ -127,7 +127,9 @@ export function MonitoringSettings({
 
               {/* Check Interval */}
               <div className="space-y-2">
-                <Label htmlFor="check-interval">Check interval</Label>
+                <Label htmlFor="check-interval">
+                  {t('settingsDisk.intervalLabel')}
+                </Label>
                 <Select
                   value={String(diskSpaceAlert?.check_interval_seconds || 300)}
                   onValueChange={(value) =>
@@ -139,7 +141,9 @@ export function MonitoringSettings({
                   }
                 >
                   <SelectTrigger id="check-interval">
-                    <SelectValue placeholder="Select interval" />
+                    <SelectValue
+                      placeholder={t('settingsDisk.intervalPlaceholder')}
+                    />
                   </SelectTrigger>
                   <SelectContent>
                     {CHECK_INTERVALS.map((interval) => (
@@ -147,23 +151,25 @@ export function MonitoringSettings({
                         key={interval.value}
                         value={String(interval.value)}
                       >
-                        {interval.label}
+                        {t(interval.labelKey)}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
                 <p className="text-sm text-muted-foreground">
-                  How often to check disk space usage
+                  {t('settingsDisk.intervalHelp')}
                 </p>
               </div>
 
               {/* Monitor Path (Optional) */}
               <div className="space-y-2">
-                <Label htmlFor="monitor-path">Monitor Path (Optional)</Label>
+                <Label htmlFor="monitor-path">
+                  {t('settingsDisk.monitorPathLabel')}
+                </Label>
                 <Input
                   id="monitor-path"
                   type="text"
-                  placeholder="Leave empty to monitor all disks"
+                  placeholder={t('settingsDisk.monitorPathPlaceholder')}
                   value={diskSpaceAlert?.monitor_path || ''}
                   onChange={(e) =>
                     setValue(
@@ -174,8 +180,7 @@ export function MonitoringSettings({
                   }
                 />
                 <p className="text-sm text-muted-foreground">
-                  Restrict monitoring to the disk backing a specific path, or
-                  leave empty to monitor all mounted disks (recommended)
+                  {t('settingsDisk.monitorPathHelp')}
                 </p>
               </div>
             </>

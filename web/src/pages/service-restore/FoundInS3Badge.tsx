@@ -8,6 +8,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
+import { useI18n } from '@/i18n'
 
 /**
  * Marks a backup found in S3 that this Temps server has no record of. The one
@@ -15,6 +16,7 @@ import {
  * server that made it is gone, when it may still be running.
  */
 export function FoundInS3Badge() {
+  const { t } = useI18n()
   return (
     <TooltipProvider>
       <Tooltip>
@@ -26,13 +28,11 @@ export function FoundInS3Badge() {
               className: 'cursor-help text-xs',
             })}
           >
-            Found in S3
+            {t('foundInS3.badge')}
           </span>
         </TooltipTrigger>
         <TooltipContent className="max-w-64">
-          This backup was found in S3 and has no backup record on this Temps
-          server. Another server may have created it. To restore it, open the
-          destination database’s Restore page and search this S3 source.
+          {t('foundInS3.tooltip')}
         </TooltipContent>
       </Tooltip>
     </TooltipProvider>

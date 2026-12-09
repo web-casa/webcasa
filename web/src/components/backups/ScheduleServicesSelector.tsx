@@ -21,6 +21,7 @@
 import { Checkbox } from '@/components/ui/checkbox'
 import { Skeleton } from '@/components/ui/skeleton'
 import { listServicesOptions } from '@/api/client/@tanstack/react-query.gen'
+import { useI18n } from '@/i18n'
 import { useQuery } from '@tanstack/react-query'
 import { Database, HardDrive } from 'lucide-react'
 
@@ -41,6 +42,7 @@ export function ScheduleServicesSelector({
   excludeIds = [],
   disabled = false,
 }: Props) {
+  const { t } = useI18n()
   const { data: services, isPending } = useQuery({
     ...listServicesOptions({ query: { page_size: 100 } }),
   })
@@ -81,8 +83,7 @@ export function ScheduleServicesSelector({
   if (visible.length === 0) {
     return (
       <div className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">
-        No external services found. Add a Postgres, Redis, MongoDB, or RustFS
-        service first and they&apos;ll appear here.
+        {t('backupSchedule.servicesSelector.empty')}
       </div>
     )
   }
@@ -94,9 +95,13 @@ export function ScheduleServicesSelector({
           checked={allSelected ? true : someSelected ? 'indeterminate' : false}
           onCheckedChange={toggleAll}
           disabled={disabled}
-          aria-label="Select all services"
+          aria-label={t('backupSchedule.servicesSelector.selectAllAria')}
         />
-        <span>Select all ({visible.length})</span>
+        <span>
+          {t('backupSchedule.servicesSelector.selectAll', {
+            count: visible.length,
+          })}
+        </span>
       </label>
       <div className="border-t" />
       <div className="max-h-72 overflow-y-auto">
@@ -112,7 +117,9 @@ export function ScheduleServicesSelector({
                 checked={checked}
                 onCheckedChange={() => toggleOne(svc.id)}
                 disabled={disabled}
-                aria-label={`Select ${svc.name}`}
+                aria-label={t('backupSchedule.servicesSelector.selectOneAria', {
+                  name: svc.name,
+                })}
               />
               <Icon className="h-4 w-4 text-muted-foreground" aria-hidden />
               <span className="flex-1 truncate">{svc.name}</span>

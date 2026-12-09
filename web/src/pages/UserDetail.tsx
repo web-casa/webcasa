@@ -35,8 +35,13 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { useCanViewAuditLogs } from '@/hooks/useAuditAccess'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import {
+  formatLocalizedDate,
+  formatLocalizedRelativeTime,
+  selectPluralKey,
+  useI18n,
+} from '@/i18n'
 import { useQuery } from '@tanstack/react-query'
-import { format, formatDistanceToNow } from 'date-fns'
 import {
   Activity,
   AlertTriangle,
@@ -60,6 +65,7 @@ const STATS_WINDOW_MS = 30 * 24 * 60 * 60 * 1000
 const STATS_BATCH_SIZE = 100
 
 export function UserDetail() {
+  const { locale, t } = useI18n()
   const { userId } = useParams<{ userId: string }>()
   const parsedId = Number(userId)
   const navigate = useNavigate()
@@ -162,14 +168,15 @@ export function UserDetail() {
     ).length
   }, [failedLoginsQuery.data, failedLoginsQuery.dataUpdatedAt])
 
-  const userDisplayName = target?.user.name || target?.user.username || 'User'
+  const userDisplayName =
+    target?.user.name || target?.user.username || t('userDetail.userFallback')
 
   useEffect(() => {
     setBreadcrumbs([
-      { label: 'Users', href: '/settings/users' },
+      { label: t('userDetail.breadcrumbUsers'), href: '/settings/users' },
       { label: userDisplayName },
     ])
-  }, [setBreadcrumbs, userDisplayName])
+  }, [setBreadcrumbs, userDisplayName, t])
 
   usePageTitle(userDisplayName)
 
@@ -184,13 +191,13 @@ export function UserDetail() {
       <div className="w-full min-w-0 space-y-6">
         <EmptyState
           icon={ScrollText}
-          title="Invalid user"
-          description="The user id in the URL is not valid."
+          title={t('userDetail.invalidTitle')}
+          description={t('userDetail.invalidDescription')}
           action={
             <Button variant="outline" asChild>
               <Link to="/settings/users">
                 <ArrowLeft className="mr-2 h-4 w-4" />
-                Back to users
+                {t('userDetail.backToUsers')}
               </Link>
             </Button>
           }
@@ -212,11 +219,11 @@ export function UserDetail() {
             onClick={() => navigate('/settings/users')}
           >
             <ArrowLeft className="mr-2 h-4 w-4" />
-            Back to users
+            {t('userDetail.backToUsers')}
           </Button>
         </div>
         <ReadFailure
-          resource="User"
+          resource={t('userDetail.readFailureResource')}
           error={usersQuery.error}
           onRetry={() => usersQuery.refetch()}
           retrying={usersQuery.isFetching}
@@ -248,13 +255,13 @@ export function UserDetail() {
           onClick={() => navigate('/settings/users')}
         >
           <ArrowLeft className="mr-2 h-4 w-4" />
-          Back to users
+          {t('userDetail.backToUsers')}
         </Button>
       </div>
 
       {usersQuery.isError && (
         <ReadFailure
-          resource="User"
+          resource={t('userDetail.readFailureResource')}
           error={usersQuery.error}
           cached
           onRetry={() => usersQuery.refetch()}
@@ -276,8 +283,8 @@ export function UserDetail() {
           ) : !target ? (
             <EmptyState
               icon={ScrollText}
-              title="User not found"
-              description="This user may have been removed."
+              title={t('userDetail.notFoundTitle')}
+              description={t('userDetail.notFoundDescription')}
             />
           ) : (
             <div className="flex items-center gap-4">
@@ -311,7 +318,7 @@ export function UserDetail() {
                         className="gap-1 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
                       >
                         <Shield className="h-3 w-3" />
-                        MFA
+                        {t('userDetail.badgeMfa')}
                       </Badge>
                     )}
                     {target.user.email_verified ? (
@@ -320,7 +327,7 @@ export function UserDetail() {
                         className="gap-1 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
                       >
                         <MailCheck className="h-3 w-3" />
-                        Verified
+                        {t('userDetail.badgeVerified')}
                       </Badge>
                     ) : (
                       <Badge
@@ -328,7 +335,7 @@ export function UserDetail() {
                         className="gap-1 bg-amber-500/10 text-amber-700 dark:text-amber-400"
                       >
                         <MailWarning className="h-3 w-3" />
-                        Unverified
+                        {t('userDetail.badgeUnverified')}
                       </Badge>
                     )}
                     {target.user.must_change_password && (
@@ -337,12 +344,12 @@ export function UserDetail() {
                         className="gap-1 bg-amber-500/10 text-amber-700 dark:text-amber-400"
                       >
                         <KeyRound className="h-3 w-3" />
-                        Must change password
+                        {t('userDetail.badgeMustChangePassword')}
                       </Badge>
                     )}
                     {target.user.deleted_at && (
                       <Badge variant="destructive" className="text-xs">
-                        Deleted
+                        {t('userDetail.badgeDeleted')}
                       </Badge>
                     )}
                   </>
@@ -367,7 +374,7 @@ export function UserDetail() {
                       <Button variant="outline" size="sm" asChild>
                         <Link to="/account">
                           <KeyRound className="mr-2 h-4 w-4" />
-                          Change your password
+                          {t('userDetail.changeYourPassword')}
                         </Link>
                       </Button>
                     ) : (
@@ -377,7 +384,7 @@ export function UserDetail() {
                         disabled={!!target.user.deleted_at}
                         title={
                           target.user.deleted_at
-                            ? 'Restore this user before resetting their password'
+                            ? t('userDetail.restoreBeforePasswordReset')
                             : undefined
                         }
                         onClick={() =>
@@ -390,7 +397,7 @@ export function UserDetail() {
                         }
                       >
                         <KeyRound className="mr-2 h-4 w-4" />
-                        Reset password
+                        {t('userDetail.resetPassword')}
                       </Button>
                     )}
                     {currentUser?.id !== target.user.id && (
@@ -402,10 +409,10 @@ export function UserDetail() {
                         }
                         title={
                           target.user.deleted_at
-                            ? 'Restore this user before resetting their MFA'
+                            ? t('userDetail.restoreBeforeMfaReset')
                             : !target.user.mfa_enabled
-                              ? 'This user has no MFA enrolled'
-                              : 'Remove MFA for a user who lost their authenticator and recovery codes'
+                              ? t('userDetail.noMfaEnrolled')
+                              : t('userDetail.resetMfaTooltip')
                         }
                         onClick={() =>
                           setResetMfaTarget({
@@ -417,7 +424,7 @@ export function UserDetail() {
                         }
                       >
                         <ShieldOff className="mr-2 h-4 w-4" />
-                        Reset MFA
+                        {t('userDetail.resetMfa')}
                       </Button>
                     )}
                   </>
@@ -432,13 +439,15 @@ export function UserDetail() {
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
           icon={<Calendar className="h-4 w-4" />}
-          label="Member since"
+          label={t('userDetail.statMemberSince')}
           value={
-            target ? format(new Date(target.user.created_at), 'PP') : undefined
+            target
+              ? formatLocalizedDate(locale, target.user.created_at, 'date')
+              : undefined
           }
           hint={
             target
-              ? `${formatDistanceToNow(new Date(target.user.created_at))} ago`
+              ? formatLocalizedRelativeTime(locale, target.user.created_at)
               : undefined
           }
           loading={isLoadingUser}
@@ -447,27 +456,29 @@ export function UserDetail() {
           <>
             <StatCard
               icon={<LogIn className="h-4 w-4" />}
-              label="Last login"
+              label={t('userDetail.statLastLogin')}
               value={
                 lastLogin
-                  ? formatDistanceToNow(new Date(lastLogin.audit_date), {
-                      addSuffix: true,
-                    })
+                  ? formatLocalizedRelativeTime(locale, lastLogin.audit_date)
                   : lastLoginQuery.data
-                    ? 'Never'
+                    ? t('userDetail.statNever')
                     : undefined
               }
               hint={
                 lastLogin
                   ? lastLoginLocation ||
-                    format(new Date(lastLogin.audit_date), 'PP p')
+                    formatLocalizedDate(
+                      locale,
+                      lastLogin.audit_date,
+                      'dateTime'
+                    )
                   : undefined
               }
               loading={lastLoginQuery.isPending}
             />
             <StatCard
               icon={<Activity className="h-4 w-4" />}
-              label="Actions (30d)"
+              label={t('userDetail.statActions30d')}
               value={
                 stats
                   ? stats.actionsIncomplete
@@ -477,9 +488,12 @@ export function UserDetail() {
               }
               hint={
                 stats?.lastActivity
-                  ? `last ${formatDistanceToNow(
-                      new Date(stats.lastActivity)
-                    )} ago`
+                  ? t('userDetail.statLastActivity', {
+                      relative: formatLocalizedRelativeTime(
+                        locale,
+                        stats.lastActivity
+                      ),
+                    })
                   : undefined
               }
               loading={!statsLogs}
@@ -492,7 +506,7 @@ export function UserDetail() {
                   <Clock className="h-4 w-4" />
                 )
               }
-              label="Failed logins (30d)"
+              label={t('userDetail.statFailedLogins30d')}
               value={
                 failedLogins30d === undefined
                   ? undefined
@@ -500,7 +514,11 @@ export function UserDetail() {
                     ? `${STATS_BATCH_SIZE}+`
                     : String(failedLogins30d)
               }
-              hint={failedLogins30d === 0 ? 'No failed attempts' : undefined}
+              hint={
+                failedLogins30d === 0
+                  ? t('userDetail.statNoFailedAttempts')
+                  : undefined
+              }
               tone={failedLogins30d ? 'warning' : undefined}
               loading={failedLoginsQuery.isPending}
             />
@@ -514,9 +532,11 @@ export function UserDetail() {
       {canViewAuditLogs && (
         <div className="space-y-3">
           <div className="flex flex-col gap-1">
-            <h2 className="text-lg font-semibold">Audit logs</h2>
+            <h2 className="text-lg font-semibold">
+              {t('userDetail.auditLogsTitle')}
+            </h2>
             <p className="text-sm text-muted-foreground">
-              Actions performed by {userDisplayName}.
+              {t('userDetail.auditLogsDescription', { name: userDisplayName })}
             </p>
           </div>
 
@@ -526,15 +546,19 @@ export function UserDetail() {
                 <TableHeader>
                   <TableRow>
                     <TableHead className="w-8" />
-                    <TableHead className="w-[110px]">Type</TableHead>
-                    <TableHead>Operation</TableHead>
+                    <TableHead className="w-[110px]">
+                      {t('userDetail.colType')}
+                    </TableHead>
+                    <TableHead>{t('userDetail.colOperation')}</TableHead>
                     <TableHead className="hidden md:table-cell">
-                      Actor
+                      {t('userDetail.colActor')}
                     </TableHead>
                     <TableHead className="hidden lg:table-cell">
-                      Origin
+                      {t('userDetail.colOrigin')}
                     </TableHead>
-                    <TableHead className="text-right">When</TableHead>
+                    <TableHead className="text-right">
+                      {t('userDetail.colWhen')}
+                    </TableHead>
                     <TableHead className="w-8" />
                   </TableRow>
                 </TableHeader>
@@ -566,8 +590,8 @@ export function UserDetail() {
                       <TableCell colSpan={7} className="p-0">
                         <EmptyState
                           icon={ScrollText}
-                          title="No activity yet"
-                          description="Actions performed by this user will show up here."
+                          title={t('userDetail.noActivityTitle')}
+                          description={t('userDetail.noActivityDescription')}
                         />
                       </TableCell>
                     </TableRow>
@@ -592,9 +616,17 @@ export function UserDetail() {
           {!showEmptyState && (
             <div className="flex items-center justify-between">
               <p className="text-sm text-muted-foreground">
-                Page {page}
+                {t('userDetail.pageLabel', { page })}
                 {logs &&
-                  ` · ${logs.length} result${logs.length === 1 ? '' : 's'}`}
+                  t(
+                    selectPluralKey(
+                      locale,
+                      logs.length,
+                      'userDetail.resultsSuffixOne',
+                      'userDetail.resultsSuffixOther'
+                    ),
+                    { count: logs.length }
+                  )}
               </p>
               <div className="flex gap-2">
                 <Button
@@ -603,7 +635,7 @@ export function UserDetail() {
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
                   disabled={page === 1 || isLoadingLogs}
                 >
-                  Previous
+                  {t('userDetail.previous')}
                 </Button>
                 <Button
                   variant="outline"
@@ -611,7 +643,7 @@ export function UserDetail() {
                   onClick={() => setPage((p) => p + 1)}
                   disabled={!hasMore || isLoadingLogs}
                 >
-                  Next
+                  {t('userDetail.next')}
                 </Button>
               </div>
             </div>

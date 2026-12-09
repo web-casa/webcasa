@@ -47,6 +47,7 @@ import { TimeAgo } from '@/components/utils/TimeAgo'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useSensitiveActionVerification } from '@/hooks/useSensitiveActionVerification'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { listBackupChildrenOptions } from '@/lib/backup-children'
 import { deleteBackup } from '@/lib/backup-cleanup'
 import { problemDetail } from '@/lib/api-problem'
@@ -126,19 +127,44 @@ function StatusIcon({ state }: { state: BackupState }) {
 }
 
 // Mirrors the record's own state — the Detail template's single verdict.
-const BACKUP_STATE_VERDICT: Record<string, { tone: StatusTone; label: string }> = {
-  completed: { tone: 'ok', label: 'Completed' },
-  failed: { tone: 'error', label: 'Failed' },
-  running: { tone: 'running', label: 'Running' },
-  pending: { tone: 'idle', label: 'Pending' },
-  cancelled: { tone: 'idle', label: 'Cancelled' },
+function backupVerdict(
+  state: BackupState,
+  t: TranslateFn
+): { tone: StatusTone; label: string } {
+  switch (state) {
+    case 'completed':
+      return { tone: 'ok', label: t('backupDetail.state.completed') }
+    case 'failed':
+      return { tone: 'error', label: t('backupDetail.state.failed') }
+    case 'running':
+      return { tone: 'running', label: t('backupDetail.state.running') }
+    case 'pending':
+      return { tone: 'idle', label: t('backupDetail.state.pending') }
+    case 'cancelled':
+      return { tone: 'idle', label: t('backupDetail.state.cancelled') }
+    default:
+      return { tone: 'idle', label: state }
+  }
 }
-function backupVerdict(state: BackupState): { tone: StatusTone; label: string } {
-  return BACKUP_STATE_VERDICT[state] ?? { tone: 'idle', label: state }
+
+function backupTypeLabel(type: string, t: TranslateFn): string {
+  switch (type) {
+    case 'scheduled':
+      return t('backupDetail.backupType.scheduled')
+    case 'manual':
+      return t('backupDetail.backupType.manual')
+    case 'full':
+      return t('backupDetail.backupType.full')
+    case 'incremental':
+      return t('backupDetail.backupType.incremental')
+    default:
+      return type
+  }
 }
 
 function StatusBadge({ state }: { state: BackupState }) {
-  const verdict = backupVerdict(state)
+  const { t } = useI18n()
+  const verdict = backupVerdict(state, t)
   return <Status tone={verdict.tone} label={verdict.label} />
 }
 
@@ -185,6 +211,7 @@ function FieldRow({
   copy?: string
   mono?: boolean
 }) {
+  const { t } = useI18n()
   return (
     <div className="grid grid-cols-1 gap-1 py-3">
       <dt className="text-sm font-medium text-foreground">{label}</dt>
@@ -197,7 +224,12 @@ function FieldRow({
         >
           {children}
         </div>
-        {copy ? <CopyAction value={copy} label={`Copy ${label.toLowerCase()}`} /> : null}
+        {copy ? (
+          <CopyAction
+            value={copy}
+            label={t('backupDetail.copyField', { field: label.toLowerCase() })}
+          />
+        ) : null}
       </dd>
     </div>
   )
@@ -222,6 +254,7 @@ export function BackupDetail() {
   const { id, backupId } = useParams<{ id: string; backupId: string }>()
   const navigate = useNavigate()
   const { setBreadcrumbs } = useBreadcrumbs()
+  const { t, tPlural, formatNumber } = useI18n()
 
   const {
     data: backup,
@@ -263,19 +296,22 @@ export function BackupDetail() {
   // (`Backup #<first 8 chars>`) instead; the full UUID stays available
   // in the Details card with a copy button.
   const shortBackupLabel = backup?.backup_id
-    ? `Backup #${backup.backup_id.slice(0, 8)}`
-    : 'Backup Details'
+    ? t('backupDetail.shortLabel', { id: backup.backup_id.slice(0, 8) })
+    : t('backupDetail.fallbackTitle')
+  const backupTargetId = backup?.backup_id
+    ? `#${backup.backup_id.slice(0, 8)}`
+    : backup?.name || ''
 
   useEffect(() => {
     setBreadcrumbs([
-      { label: 'Backups', href: '/backups' },
+      { label: t('backups.title'), href: '/backups' },
       {
-        label: source?.name || 'S3 Source',
+        label: source?.name || t('backupDetail.s3SourceFallback'),
         href: `/backups/s3-sources/${id}`,
       },
       { label: shortBackupLabel },
     ])
-  }, [setBreadcrumbs, id, shortBackupLabel, source?.name])
+  }, [setBreadcrumbs, id, shortBackupLabel, source?.name, t])
 
   usePageTitle(shortBackupLabel)
 
@@ -296,11 +332,11 @@ export function BackupDetail() {
   const cancelMutation = useMutation({
     mutationFn: () => cancelBackup(backup!.id),
     onSuccess: (data) => {
-      toast.success('Backup cancelled', {
+      toast.success(t('backupDetail.toast.cancelledTitle'), {
         description:
           data.cancelled === 0
-            ? 'Backup was already terminal — nothing to cancel.'
-            : 'Engine will stop on the next heartbeat tick (within ~5s).',
+            ? t('backupDetail.toast.alreadyTerminal')
+            : t('backupDetail.toast.cancelStopping'),
       })
       void queryClient.invalidateQueries({
         queryKey: ['getBackup', { path: { id: backupId! } }],
@@ -308,17 +344,19 @@ export function BackupDetail() {
       setShowCancelDialog(false)
     },
     onError: (err: unknown) => {
-      const message = err instanceof Error ? err.message : 'Unknown error'
-      toast.error('Failed to cancel backup', { description: message })
+      const message =
+        err instanceof Error ? err.message : t('backupDetail.unknownError')
+      toast.error(t('backupDetail.toast.cancelFailed'), {
+        description: message,
+      })
     },
   })
 
   const deleteMutation = useMutation({
     mutationFn: () => deleteBackup(backup!.backup_id),
     onSuccess: () => {
-      toast.success('Backup deleted', {
-        description:
-          'The stored backup data and its history record were removed.',
+      toast.success(t('backupDetail.toast.deletedTitle'), {
+        description: t('backupDetail.toast.deletedDesc'),
       })
       navigate(`/backups/s3-sources/${id}`)
     },
@@ -331,9 +369,11 @@ export function BackupDetail() {
         err,
         err instanceof Error
           ? err.message
-          : 'Backup deletion failed. Retry or check the backup dependencies.'
+          : t('backupDetail.toast.deleteFallback')
       )
-      toast.error('Failed to delete backup', { description: message })
+      toast.error(t('backupDetail.toast.deleteFailed'), {
+        description: message,
+      })
     },
   })
 
@@ -341,7 +381,7 @@ export function BackupDetail() {
     <Button variant="ghost" size="sm" asChild>
       <Link to={`/backups/s3-sources/${id}`}>
         <ArrowLeft className="mr-2 h-4 w-4" />
-        Back
+        {t('common.back')}
       </Link>
     </Button>
   )
@@ -355,15 +395,15 @@ export function BackupDetail() {
       <PageState
         variant="failed"
         icon={AlertCircle}
-        title="Couldn't load backup"
+        title={t('backupDetail.loadErrorTitle')}
         description={
           error instanceof Error
             ? error.message
-            : 'An unexpected error occurred. Please try again.'
+            : t('backupDetail.unexpectedError')
         }
         action={
           <div className="flex gap-2">
-            <Button onClick={() => void refetch()}>Retry</Button>
+            <Button onClick={() => void refetch()}>{t('common.retry')}</Button>
             {backAction}
           </div>
         }
@@ -376,8 +416,8 @@ export function BackupDetail() {
       <PageState
         variant="failed"
         icon={AlertCircle}
-        title="Backup not found"
-        description="The requested backup could not be found."
+        title={t('backupDetail.notFoundTitle')}
+        description={t('backupDetail.notFoundDesc')}
         action={backAction}
       />
     )
@@ -408,16 +448,21 @@ export function BackupDetail() {
   )?.user
   const createdByLabel = createdByUser
     ? createdByUser.name || createdByUser.username || createdByUser.email
-    : `User #${backup.created_by}`
+    : t('backupDetail.userFallback', { id: backup.created_by })
 
   // These are deliberately different fields from the Overview stat row
   // below (status/duration/size/type) — provenance and retention, not
   // performance, so nothing is shown twice.
   const facts: DetailFact[] = [
     {
-      label: backup.external_service ? 'Service' : 'S3 source',
+      label: backup.external_service
+        ? t('backupDetail.fact.service')
+        : t('backupDetail.fact.s3Source'),
       value: backup.external_service ? (
-        <Link to={`/storage/${backup.external_service.id}`} className="hover:underline">
+        <Link
+          to={`/storage/${backup.external_service.id}`}
+          className="hover:underline"
+        >
           {backup.external_service.name}
         </Link>
       ) : source ? (
@@ -429,9 +474,12 @@ export function BackupDetail() {
       ),
     },
     {
-      label: 'Created by',
+      label: t('backupDetail.fact.createdBy'),
       value: createdByUser ? (
-        <Link to={`/settings/users/${createdByUser.id}`} className="hover:underline">
+        <Link
+          to={`/settings/users/${createdByUser.id}`}
+          className="hover:underline"
+        >
           {createdByLabel}
         </Link>
       ) : (
@@ -439,21 +487,21 @@ export function BackupDetail() {
       ),
     },
     {
-      label: 'Retained until',
+      label: t('backupDetail.fact.retainedUntil'),
       value: backup.expires_at ? (
         <span title={fmtDateTime(backup.expires_at)}>
           {fmtRelativeTime(backup.expires_at)}
         </span>
       ) : (
-        'Kept until deleted'
+        t('backupDetail.keptUntilDeleted')
       ),
     },
     {
-      label: 'Compression',
+      label: t('backupDetail.fact.compression'),
       value:
         backup.compression_type && backup.compression_type !== 'none'
           ? backup.compression_type
-          : 'Uncompressed',
+          : t('backupDetail.uncompressed'),
     },
   ]
 
@@ -463,7 +511,7 @@ export function BackupDetail() {
         title={
           <span className="flex items-center gap-2">
             <FileArchive className="h-5 w-5 shrink-0" />
-            Backup{' '}
+            {t('backupDetail.titlePrefix')}{' '}
             <span className="font-mono text-base text-muted-foreground">
               #{backup.backup_id.slice(0, 8)}
             </span>
@@ -488,7 +536,9 @@ export function BackupDetail() {
               ]}
             />
             {backAction}
-            <CopyAction value={backup.s3_location}>Copy S3 path</CopyAction>
+            <CopyAction value={backup.s3_location}>
+              {t('backupDetail.action.copyS3Path')}
+            </CopyAction>
             {/* Restore — a completed backup of a database opens that
               database's restore page with this backup already selected. */}
             {state === 'completed' && backup.external_service && sourceId ? (
@@ -500,7 +550,7 @@ export function BackupDetail() {
                   })}
                 >
                   <RotateCcw className="h-4 w-4" />
-                  Restore this backup
+                  {t('backupDetail.action.restore')}
                 </Link>
               </Button>
             ) : null}
@@ -513,11 +563,11 @@ export function BackupDetail() {
                 size="sm"
                 onClick={() => setShowCancelDialog(true)}
                 busy={cancelMutation.isPending}
-                busyLabel="Cancelling…"
+                busyLabel={t('backupDetail.action.cancelling')}
                 className="gap-2"
               >
                 <Ban className="h-4 w-4" />
-                Cancel
+                {t('common.cancel')}
               </Button>
             )}
             {state !== 'pending' && state !== 'running' && (
@@ -526,11 +576,11 @@ export function BackupDetail() {
                 size="sm"
                 onClick={() => setShowDeleteDialog(true)}
                 busy={deleteMutation.isPending}
-                busyLabel="Deleting…"
+                busyLabel={t('backupDetail.action.deleting')}
                 className="gap-2"
               >
                 <Trash2 className="h-4 w-4" />
-                Delete
+                {t('common.delete')}
               </Button>
             )}
           </>
@@ -539,7 +589,9 @@ export function BackupDetail() {
           <>
             <Card className="overflow-hidden shadow-none">
               <CardHeader className="border-b px-5 py-4">
-                <CardTitle className="text-base font-semibold">Overview</CardTitle>
+                <CardTitle className="text-base font-semibold">
+                  {t('backupDetail.overview.title')}
+                </CardTitle>
               </CardHeader>
               <CardContent className="p-0">
                 <div
@@ -548,18 +600,22 @@ export function BackupDetail() {
                 >
                   <Stat
                     icon={CheckCircle2}
-                    label="Status"
+                    label={t('backupDetail.overview.status')}
                     value={
                       <span className="inline-flex items-center gap-2 text-xl">
                         <StatusIcon state={state} />
-                        <span className="capitalize">{state}</span>
+                        <span>{backupVerdict(state, t).label}</span>
                       </span>
                     }
                     sub={
                       completedAt ? (
-                        <>Finished {fmtDateTime(completedAt)}</>
+                        <>
+                          {t('backupDetail.overview.finishedAt', {
+                            time: fmtDateTime(completedAt),
+                          })}
+                        </>
                       ) : state === 'running' ? (
-                        <>In progress</>
+                        <>{t('backupDetail.overview.inProgress')}</>
                       ) : (
                         <>—</>
                       )
@@ -567,24 +623,26 @@ export function BackupDetail() {
                   />
                   <Stat
                     icon={Clock}
-                    label="Duration"
-                    value={durationMs !== null ? formatDuration(durationMs) : '—'}
+                    label={t('backupDetail.overview.duration')}
+                    value={
+                      durationMs !== null ? formatDuration(durationMs) : '—'
+                    }
                     sub={
                       completedAt
                         ? `${fmtDateTime(startedAt)} → ${fmtDateTime(completedAt)}`
-                        : 'Not finished'
+                        : t('backupDetail.overview.notFinished')
                     }
                   />
                   <Stat
                     icon={HardDrive}
-                    label="Size"
+                    label={t('backupDetail.overview.size')}
                     value={
                       displaySize ? (
                         <span className="inline-flex items-baseline gap-2">
                           <span>{fmtBytes(displaySize)}</span>
                           {isLiveSize ? (
                             <span className="text-xs font-normal text-muted-foreground">
-                              so far
+                              {t('backupDetail.overview.soFar')}
                             </span>
                           ) : null}
                         </span>
@@ -595,19 +653,26 @@ export function BackupDetail() {
                     sub={
                       backup.compression_type &&
                       backup.compression_type !== 'none'
-                        ? `${backup.compression_type} compression`
-                        : 'Uncompressed'
+                        ? t('backupDetail.overview.compression', {
+                            type: backup.compression_type,
+                          })
+                        : t('backupDetail.uncompressed')
                     }
                   />
                   <Stat
                     icon={FileArchive}
-                    label="Type"
+                    label={t('backupDetail.overview.type')}
                     value={
-                      <span className="capitalize">{backup.backup_type}</span>
+                      <span>{backupTypeLabel(backup.backup_type, t)}</span>
                     }
                     sub={
                       backup.file_count
-                        ? `${backup.file_count.toLocaleString()} files`
+                        ? tPlural(
+                            backup.file_count,
+                            'backupDetail.overview.files.one',
+                            'backupDetail.overview.files.other',
+                            { count: formatNumber(backup.file_count) }
+                          )
                         : undefined
                     }
                   />
@@ -623,9 +688,15 @@ export function BackupDetail() {
               // the operator looking for a failure that never happened.
               <Callout
                 tone={state === 'pending' ? 'warning' : 'error'}
-                title={state === 'pending' ? 'Backup has not started' : 'Backup failed'}
+                title={
+                  state === 'pending'
+                    ? t('backupDetail.callout.notStarted')
+                    : t('backupDetail.callout.failed')
+                }
               >
-                <span className="break-all font-mono text-xs">{backup.error_message}</span>
+                <span className="break-all font-mono text-xs">
+                  {backup.error_message}
+                </span>
               </Callout>
             ) : null}
 
@@ -633,10 +704,10 @@ export function BackupDetail() {
               <Card className="overflow-hidden shadow-none">
                 <CardHeader className="border-b px-5 py-4">
                   <CardTitle className="text-base font-semibold">
-                    Services in this backup
+                    {t('backupDetail.children.title')}
                   </CardTitle>
                   <CardDescription>
-                    External services whose data was captured in this backup run.
+                    {t('backupDetail.children.description')}
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="p-0">
@@ -644,17 +715,23 @@ export function BackupDetail() {
                     <Table>
                       <TableHeader>
                         <TableRow>
-                          <TableHead>Service</TableHead>
-                          <TableHead>Type</TableHead>
-                          <TableHead>State</TableHead>
+                          <TableHead>
+                            {t('backupDetail.children.col.service')}
+                          </TableHead>
+                          <TableHead>
+                            {t('backupDetail.children.col.type')}
+                          </TableHead>
+                          <TableHead>
+                            {t('backupDetail.children.col.state')}
+                          </TableHead>
                           <TableHead className="hidden sm:table-cell">
-                            Size
+                            {t('backupDetail.children.col.size')}
                           </TableHead>
                           <TableHead className="hidden md:table-cell">
-                            Duration
+                            {t('backupDetail.children.col.duration')}
                           </TableHead>
                           <TableHead className="hidden lg:table-cell">
-                            Error
+                            {t('backupDetail.children.col.error')}
                           </TableHead>
                         </TableRow>
                       </TableHeader>
@@ -676,7 +753,8 @@ export function BackupDetail() {
                           const parentFinalized =
                             state === 'failed' || state === 'cancelled'
                           const childStale =
-                            child.state === 'pending' || child.state === 'running'
+                            child.state === 'pending' ||
+                            child.state === 'running'
                           const effectiveState =
                             parentFinalized && childStale ? state : child.state
                           const effectiveError =
@@ -733,7 +811,9 @@ export function BackupDetail() {
                                     </Tooltip>
                                   </TooltipProvider>
                                 ) : (
-                                  <span className="text-muted-foreground">—</span>
+                                  <span className="text-muted-foreground">
+                                    —
+                                  </span>
                                 )}
                               </TableCell>
                             </TableRow>
@@ -751,57 +831,80 @@ export function BackupDetail() {
           <>
             <Card className="overflow-hidden shadow-none">
               <CardHeader className="border-b px-5 py-4">
-                <CardTitle className="text-base font-semibold">Details</CardTitle>
+                <CardTitle className="text-base font-semibold">
+                  {t('backupDetail.details.title')}
+                </CardTitle>
                 <CardDescription>
-                  Storage, provenance, and integrity metadata for this backup.
+                  {t('backupDetail.details.description')}
                 </CardDescription>
               </CardHeader>
               <CardContent className="p-5">
                 <dl className="divide-y divide-border">
-                  <FieldRow label="Backup ID" mono copy={backup.backup_id}>
+                  <FieldRow
+                    label={t('backupDetail.details.backupId')}
+                    mono
+                    copy={backup.backup_id}
+                  >
                     {backup.backup_id}
                   </FieldRow>
-                  <FieldRow label="Location" mono copy={backup.s3_location}>
+                  <FieldRow
+                    label={t('backupDetail.details.location')}
+                    mono
+                    copy={backup.s3_location}
+                  >
                     {backup.s3_location}
                   </FieldRow>
-                  <FieldRow label="Started at">{fmtDateTime(startedAt)}</FieldRow>
+                  <FieldRow label={t('backupDetail.details.startedAt')}>
+                    {fmtDateTime(startedAt)}
+                  </FieldRow>
                   {completedAt ? (
-                    <FieldRow label="Finished at">
+                    <FieldRow label={t('backupDetail.details.finishedAt')}>
                       {fmtDateTime(completedAt)}
                     </FieldRow>
                   ) : null}
                   {state === 'running' ? (
-                    <FieldRow label="Step">
+                    <FieldRow label={t('backupDetail.details.step')}>
                       <span className="inline-flex items-center gap-2">
                         <Loader2 className="h-3.5 w-3.5 animate-spin text-primary shrink-0" />
                         <span className="font-mono text-xs">
-                          {backup.current_step ?? 'starting…'}
+                          {backup.current_step ??
+                            t('backupDetail.details.starting')}
                         </span>
                       </span>
                     </FieldRow>
                   ) : null}
-                  {typeof backup.attempts === 'number' && backup.attempts > 1 ? (
-                    <FieldRow label="Attempt">
-                      {backup.attempts} of {backup.max_attempts ?? '?'}
+                  {typeof backup.attempts === 'number' &&
+                  backup.attempts > 1 ? (
+                    <FieldRow label={t('backupDetail.details.attempt')}>
+                      {t('backupDetail.details.attemptOf', {
+                        current: backup.attempts,
+                        max: backup.max_attempts ?? '?',
+                      })}
                     </FieldRow>
                   ) : null}
                   {typeof backup.max_runtime_secs === 'number' ? (
-                    <FieldRow label="Timeout">
+                    <FieldRow label={t('backupDetail.details.timeout')}>
                       {formatTimeoutSecs(backup.max_runtime_secs)}
                     </FieldRow>
                   ) : null}
                   {backup.schedule_id ? (
-                    <FieldRow label="Schedule">
+                    <FieldRow label={t('backupDetail.details.schedule')}>
                       <Link
                         to={`/backups/s3-sources/${id}`}
                         className="text-foreground hover:underline"
                       >
-                        Schedule #{backup.schedule_id}
+                        {t('backupDetail.details.scheduleNumber', {
+                          id: backup.schedule_id,
+                        })}
                       </Link>
                     </FieldRow>
                   ) : null}
                   {backup.checksum ? (
-                    <FieldRow label="Checksum" mono copy={backup.checksum}>
+                    <FieldRow
+                      label={t('backupDetail.details.checksum')}
+                      mono
+                      copy={backup.checksum}
+                    >
                       {backup.checksum}
                     </FieldRow>
                   ) : null}
@@ -812,9 +915,11 @@ export function BackupDetail() {
             {backup.tags.length > 0 ? (
               <Card className="overflow-hidden shadow-none">
                 <CardHeader className="border-b px-5 py-4">
-                  <CardTitle className="text-base font-semibold">Tags</CardTitle>
+                  <CardTitle className="text-base font-semibold">
+                    {t('backupDetail.tags.title')}
+                  </CardTitle>
                   <CardDescription>
-                    Labels attached to this backup.
+                    {t('backupDetail.tags.description')}
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="p-5">
@@ -835,13 +940,15 @@ export function BackupDetail() {
       <ConfirmDeleteDialog
         open={showDeleteDialog}
         onOpenChange={setShowDeleteDialog}
-        resourceType="backup"
-        resourceName={shortBackupLabel}
-        confirmLabel="Delete permanently"
+        resourceType={t('backupDetail.delete.resourceType')}
+        resourceName={backupTargetId}
+        confirmLabel={t('backupDetail.delete.confirmLabel')}
         consequences={
           backup?.external_service
-            ? `This removes the backup data of ${backup.external_service.name} from object storage and deletes its history record. It can no longer be restored.`
-            : 'This removes the backup data from object storage and deletes its history record. It can no longer be restored.'
+            ? t('backupDetail.delete.consequencesService', {
+                service: backup.external_service.name,
+              })
+            : t('backupDetail.delete.consequencesDefault')
         }
         isPending={deleteMutation.isPending}
         onConfirm={() => deleteMutation.mutate()}
@@ -856,16 +963,18 @@ export function BackupDetail() {
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Cancel this backup?</AlertDialogTitle>
+            <AlertDialogTitle>
+              {t('backupDetail.cancelDialog.title')}
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              The backup will be flipped to <strong>failed</strong>. If the
-              engine is mid-dump it stops on the next heartbeat tick (within ~5
-              seconds) and any partial S3 object is cleaned up by rollback.
+              {t('backupDetail.cancelDialog.descBefore')}
+              <strong>{t('backupDetail.cancelDialog.descStatus')}</strong>
+              {t('backupDetail.cancelDialog.descAfter')}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={cancelMutation.isPending}>
-              Keep running
+              {t('backupDetail.cancelDialog.keepRunning')}
             </AlertDialogCancel>
             <AlertDialogAction
               onClick={(e) => {
@@ -878,10 +987,10 @@ export function BackupDetail() {
               {cancelMutation.isPending ? (
                 <span className="flex items-center gap-2">
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  Cancelling…
+                  {t('backupDetail.action.cancelling')}
                 </span>
               ) : (
-                'Cancel backup'
+                t('backupDetail.cancelDialog.confirm')
               )}
             </AlertDialogAction>
           </AlertDialogFooter>

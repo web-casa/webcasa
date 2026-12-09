@@ -17,6 +17,7 @@ import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { Brain, RefreshCw, Search, ShieldAlert, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
@@ -60,6 +61,32 @@ export interface OpsMemorySearchHit {
   match_mode: string
 }
 
+class HttpStatusError extends Error {
+  constructor(public readonly status: number) {
+    super(`Request failed with HTTP ${status}`)
+  }
+}
+
+function formatApiError(
+  err: unknown,
+  t: TranslateFn,
+  fallbackKey:
+    | 'settingsOpsMemory.loadFailed'
+    | 'settingsOpsMemory.settingsSaveFailed'
+    | 'settingsOpsMemory.reindexFailed'
+    | 'settingsOpsMemory.searchFailed'
+    | 'settingsOpsMemory.recordFailed'
+    | 'settingsOpsMemory.deleteFailed'
+): string {
+  if (err instanceof HttpStatusError) {
+    return t('settingsOpsMemory.requestFailedHttp', { status: err.status })
+  }
+  if (err instanceof Error && err.message) {
+    return err.message
+  }
+  return t(fallbackKey)
+}
+
 async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
     credentials: 'include',
@@ -70,7 +97,7 @@ async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
     ...init,
   })
   if (!res.ok) {
-    let detail = `Request failed with HTTP ${res.status}`
+    let detail: string | null = null
     try {
       const problem = (await res.json()) as { detail?: string; title?: string }
       if (problem.detail) detail = problem.detail
@@ -78,7 +105,8 @@ async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
     } catch {
       // ignore non-JSON error body
     }
-    throw new Error(detail)
+    if (detail) throw new Error(detail)
+    throw new HttpStatusError(res.status)
   }
   if (res.status === 204) {
     return undefined as T
@@ -86,9 +114,36 @@ async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T
 }
 
+interface OpsMemorySnapshot {
+  capability: OpsMemoryCapability
+  memories: OpsMemoryItem[]
+  settings: EmbeddingSettings | null
+}
+
+async function fetchOpsMemorySnapshot(): Promise<OpsMemorySnapshot> {
+  const [capability, listResp] = await Promise.all([
+    apiJson<OpsMemoryCapability>('/api/ops-memory/capability'),
+    apiJson<{ items: OpsMemoryItem[] }>('/api/ops-memory?page=1&page_size=10'),
+  ])
+
+  let settings: EmbeddingSettings | null = null
+  try {
+    settings = await apiJson<EmbeddingSettings>(
+      '/api/ops-memory/embedding-settings'
+    )
+  } catch {
+    // Non-settings-readers still see capability and project-scoped memories.
+  }
+
+  return { capability, memories: listResp.items, settings }
+}
+
 export function OpsMemorySettingsCard() {
+  const { t } = useI18n()
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  // Store the raw caught error rather than a pre-translated string so live
+  // locale switches re-translate fallback/HTTP messages cleanly.
+  const [loadError, setLoadError] = useState<unknown>(null)
   const [capability, setCapability] = useState<OpsMemoryCapability | null>(null)
   const [settings, setSettings] = useState<EmbeddingSettings | null>(null)
   const [memories, setMemories] = useState<OpsMemoryItem[]>([])
@@ -105,53 +160,64 @@ export function OpsMemorySettingsCard() {
 
   // Quick search & record state
   const [searchQuery, setSearchQuery] = useState('')
-  const [searchHits, setSearchHits] = useState<OpsMemorySearchHit[] | null>(null)
+  const [searchHits, setSearchHits] = useState<OpsMemorySearchHit[] | null>(
+    null
+  )
   const [searching, setSearching] = useState(false)
   const [newTitle, setNewTitle] = useState('')
   const [newCategory, setNewCategory] = useState('runbook')
   const [newContent, setNewContent] = useState('')
   const [recording, setRecording] = useState(false)
 
+  const applySnapshot = useCallback((snapshot: OpsMemorySnapshot) => {
+    setCapability(snapshot.capability)
+    setMemories(snapshot.memories)
+    setSettings(snapshot.settings)
+    if (snapshot.settings) {
+      setExternalEnabled(snapshot.settings.enabled)
+      setBaseUrl(snapshot.settings.provider_base_url ?? '')
+      setModel(snapshot.settings.model ?? 'text-embedding-3-small')
+      setConsentChecked(snapshot.settings.consent_acknowledged)
+    }
+    setLoadError(null)
+  }, [])
+
   const loadAll = useCallback(async () => {
     setLoading(true)
-    setError(null)
+    setLoadError(null)
     try {
-      const [cap, listResp] = await Promise.all([
-        apiJson<OpsMemoryCapability>('/api/ops-memory/capability'),
-        apiJson<{ items: OpsMemoryItem[] }>('/api/ops-memory?page=1&page_size=10'),
-      ])
-      setCapability(cap)
-      setMemories(listResp.items)
-
-      try {
-        const emb = await apiJson<EmbeddingSettings>(
-          '/api/ops-memory/embedding-settings'
-        )
-        setSettings(emb)
-        setExternalEnabled(emb.enabled)
-        setBaseUrl(emb.provider_base_url ?? '')
-        setModel(emb.model ?? 'text-embedding-3-small')
-        setConsentChecked(emb.consent_acknowledged)
-      } catch {
-        // Non-settings-readers still see capability and project-scoped memories.
-        setSettings(null)
-      }
+      const snapshot = await fetchOpsMemorySnapshot()
+      applySnapshot(snapshot)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load AI ops memory')
+      setLoadError(err ?? new Error(''))
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [applySnapshot])
 
   useEffect(() => {
-    void loadAll()
-  }, [loadAll])
+    let active = true
+    fetchOpsMemorySnapshot()
+      .then((snapshot) => {
+        if (!active) return
+        applySnapshot(snapshot)
+      })
+      .catch((err: unknown) => {
+        if (!active) return
+        setLoadError(err ?? new Error(''))
+      })
+      .finally(() => {
+        if (!active) return
+        setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [applySnapshot])
 
   const handleSaveSettings = async () => {
     if (externalEnabled && !consentChecked) {
-      toast.error(
-        'Please acknowledge outbound data transmission consent before enabling an external embedding provider.'
-      )
+      toast.error(t('settingsOpsMemory.consentRequired'))
       return
     }
     setSavingSettings(true)
@@ -172,11 +238,11 @@ export function OpsMemorySettingsCard() {
       setSettings(updated)
       setApiKey('')
       setReindexCursor(null)
-      toast.success('Embedding settings saved')
+      toast.success(t('settingsOpsMemory.settingsSaved'))
       await loadAll()
     } catch (err) {
       toast.error(
-        err instanceof Error ? err.message : 'Failed to update embedding settings'
+        formatApiError(err, t, 'settingsOpsMemory.settingsSaveFailed')
       )
     } finally {
       setSavingSettings(false)
@@ -200,11 +266,15 @@ export function OpsMemorySettingsCard() {
       })
       setReindexCursor(res.remaining > 0 ? (res.next_cursor_id ?? null) : null)
       toast.success(
-        `Reindexed ${res.reindexed} memories (${res.remaining} remaining, ${res.failed} failed)`
+        t('settingsOpsMemory.reindexedToast', {
+          reindexed: res.reindexed,
+          remaining: res.remaining,
+          failed: res.failed,
+        })
       )
       await loadAll()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to reindex memories')
+      toast.error(formatApiError(err, t, 'settingsOpsMemory.reindexFailed'))
     } finally {
       setReindexing(false)
     }
@@ -227,7 +297,7 @@ export function OpsMemorySettingsCard() {
       )
       setSearchHits(res.hits)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Search failed')
+      toast.error(formatApiError(err, t, 'settingsOpsMemory.searchFailed'))
     } finally {
       setSearching(false)
     }
@@ -235,7 +305,7 @@ export function OpsMemorySettingsCard() {
 
   const handleRecord = async () => {
     if (!newTitle.trim() || !newContent.trim()) {
-      toast.error('Title and content are required')
+      toast.error(t('settingsOpsMemory.titleContentRequired'))
       return
     }
     setRecording(true)
@@ -251,10 +321,10 @@ export function OpsMemorySettingsCard() {
       setNewTitle('')
       setNewContent('')
       setSearchHits(null)
-      toast.success('Ops memory recorded into Turso vector store')
+      toast.success(t('settingsOpsMemory.recordedToast'))
       await loadAll()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to record memory')
+      toast.error(formatApiError(err, t, 'settingsOpsMemory.recordFailed'))
     } finally {
       setRecording(false)
     }
@@ -263,13 +333,13 @@ export function OpsMemorySettingsCard() {
   const handleDelete = async (id: number) => {
     try {
       await apiJson<void>(`/api/ops-memory/${id}`, { method: 'DELETE' })
-      toast.success('Memory deleted')
+      toast.success(t('settingsOpsMemory.deletedToast'))
       setSearchHits((prev) =>
         prev ? prev.filter((hit) => hit.memory.id !== id) : null
       )
       await loadAll()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to delete memory')
+      toast.error(formatApiError(err, t, 'settingsOpsMemory.deleteFailed'))
     }
   }
 
@@ -283,14 +353,16 @@ export function OpsMemorySettingsCard() {
     )
   }
 
-  if (error) {
+  if (loadError) {
     return (
       <Card>
         <CardContent className="pt-6">
           <Alert variant="destructive">
             <ShieldAlert className="h-4 w-4" />
-            <AlertTitle>Unable to load AI Ops Memory</AlertTitle>
-            <AlertDescription>{error}</AlertDescription>
+            <AlertTitle>{t('settingsOpsMemory.errorTitle')}</AlertTitle>
+            <AlertDescription>
+              {formatApiError(loadError, t, 'settingsOpsMemory.loadFailed')}
+            </AlertDescription>
           </Alert>
         </CardContent>
       </Card>
@@ -304,17 +376,19 @@ export function OpsMemorySettingsCard() {
           <div className="space-y-1">
             <CardTitle className="flex items-center gap-2 text-base">
               <Brain className="h-4 w-4" />
-              AI Ops Memory (Turso F32_BLOB Vector Store)
+              {t('settingsOpsMemory.cardTitle')}
             </CardTitle>
             <CardDescription>
-              Embedded 384-dimension vector memory shared with MCP tools
-              (<code className="text-xs">webcasa_memory_search</code> /{' '}
-              <code className="text-xs">webcasa_memory_record</code>). Works
-              locally out-of-the-box with zero external API calls.
+              {t('settingsOpsMemory.cardDescPrefix')}
+              <code className="text-xs">webcasa_memory_search</code> /{' '}
+              <code className="text-xs">webcasa_memory_record</code>
+              {t('settingsOpsMemory.cardDescSuffix')}
             </CardDescription>
           </div>
           {capability ? (
-            <Badge variant="secondary">{capability.active_embedding_space}</Badge>
+            <Badge variant="secondary">
+              {capability.active_embedding_space}
+            </Badge>
           ) : null}
         </div>
       </CardHeader>
@@ -323,18 +397,21 @@ export function OpsMemorySettingsCard() {
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-xs">
             <div className="space-y-0.5">
               <div className="font-medium">
-                Mode: <span className="font-mono">{capability.mode}</span> ·{' '}
-                {capability.total_memories} stored memories
+                {t('settingsOpsMemory.modePrefix')}
+                <span className="font-mono">{capability.mode}</span> ·{' '}
+                {t('settingsOpsMemory.storedCount', {
+                  count: capability.total_memories,
+                })}
               </div>
               {capability.out_of_space_memories > 0 ? (
                 <p className="text-muted-foreground">
-                  {capability.out_of_space_memories} memories belong to a
-                  previous embedding space and currently use keyword fallback
-                  until reindexed.
+                  {t('settingsOpsMemory.outOfSpace', {
+                    count: capability.out_of_space_memories,
+                  })}
                 </p>
               ) : (
                 <p className="text-muted-foreground">
-                  All stored memories match the active vector space.
+                  {t('settingsOpsMemory.allInSpace')}
                 </p>
               )}
             </div>
@@ -349,7 +426,7 @@ export function OpsMemorySettingsCard() {
                 <RefreshCw
                   className={`mr-1.5 h-3.5 w-3.5 ${reindexing ? 'animate-spin' : ''}`}
                 />
-                Reindex memories
+                {t('settingsOpsMemory.reindexButton')}
               </Button>
             ) : null}
           </div>
@@ -359,13 +436,14 @@ export function OpsMemorySettingsCard() {
           <div className="space-y-4 rounded-lg border p-4">
             <div className="flex items-start justify-between gap-3">
               <div className="space-y-0.5">
-                <Label htmlFor="ops-memory-external-enabled" className="text-sm">
-                  Optional external OpenAI-compatible embedding provider
+                <Label
+                  htmlFor="ops-memory-external-enabled"
+                  className="text-sm"
+                >
+                  {t('settingsOpsMemory.externalLabel')}
                 </Label>
                 <p className="text-xs text-muted-foreground max-w-prose">
-                  Off by default. Enable only if you want higher semantic recall
-                  using an external HTTPS embedding endpoint (strictly blocks
-                  plain HTTP and private/loopback/metadata IPs).
+                  {t('settingsOpsMemory.externalDesc')}
                 </p>
               </div>
               <Switch
@@ -380,7 +458,7 @@ export function OpsMemorySettingsCard() {
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="space-y-1">
                     <Label htmlFor="ops-memory-base-url" className="text-xs">
-                      HTTPS Base URL
+                      {t('settingsOpsMemory.baseUrlLabel')}
                     </Label>
                     <Input
                       id="ops-memory-base-url"
@@ -391,7 +469,7 @@ export function OpsMemorySettingsCard() {
                   </div>
                   <div className="space-y-1">
                     <Label htmlFor="ops-memory-model" className="text-xs">
-                      Embedding model (384 dimensions)
+                      {t('settingsOpsMemory.modelLabel')}
                     </Label>
                     <Input
                       id="ops-memory-model"
@@ -403,7 +481,9 @@ export function OpsMemorySettingsCard() {
                 </div>
                 <div className="space-y-1">
                   <Label htmlFor="ops-memory-api-key" className="text-xs">
-                    API Key {settings.has_api_key ? '(encrypted key stored — leave blank to keep)' : '(stored encrypted at rest)'}
+                    {settings.has_api_key
+                      ? t('settingsOpsMemory.apiKeyLabelSaved')
+                      : t('settingsOpsMemory.apiKeyLabelNew')}
                   </Label>
                   <Input
                     id="ops-memory-api-key"
@@ -426,9 +506,7 @@ export function OpsMemorySettingsCard() {
                     htmlFor="ops-memory-consent"
                     className="text-xs leading-relaxed font-normal cursor-pointer"
                   >
-                    I explicitly consent to sending AI ops memory records and
-                    search queries to the configured external HTTPS embedding
-                    endpoint above.
+                    {t('settingsOpsMemory.consentLabel')}
                   </Label>
                 </div>
               </div>
@@ -441,7 +519,7 @@ export function OpsMemorySettingsCard() {
                 disabled={savingSettings}
                 onClick={() => void handleSaveSettings()}
               >
-                Save embedding settings
+                {t('settingsOpsMemory.saveSettings')}
               </Button>
             </div>
           </div>
@@ -449,11 +527,13 @@ export function OpsMemorySettingsCard() {
 
         <div className="space-y-3 rounded-lg border p-4">
           <div className="flex items-center justify-between gap-2">
-            <Label className="text-sm">Search &amp; Record Ops Memory</Label>
+            <Label className="text-sm">
+              {t('settingsOpsMemory.searchAndRecordLabel')}
+            </Label>
           </div>
           <div className="flex gap-2">
             <Input
-              placeholder="Search runbooks, incidents, server notes..."
+              placeholder={t('settingsOpsMemory.searchPlaceholder')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               onKeyDown={(e) => {
@@ -468,20 +548,24 @@ export function OpsMemorySettingsCard() {
               onClick={() => void handleSearch()}
             >
               <Search className="mr-1.5 h-3.5 w-3.5" />
-              Search
+              {t('common.search')}
             </Button>
           </div>
 
           {searchHits ? (
             <div className="space-y-2">
               <div className="flex items-center justify-between text-xs text-muted-foreground">
-                <span>{searchHits.length} search results</span>
+                <span>
+                  {t('settingsOpsMemory.searchResultsCount', {
+                    count: searchHits.length,
+                  })}
+                </span>
                 <button
                   type="button"
                   className="underline"
                   onClick={() => setSearchHits(null)}
                 >
-                  Clear search
+                  {t('settingsOpsMemory.clearSearch')}
                 </button>
               </div>
               {searchHits.map((hit) => (
@@ -504,7 +588,9 @@ export function OpsMemorySettingsCard() {
                         type="button"
                         variant="ghost"
                         size="sm"
-                        aria-label={`Delete memory ${hit.memory.title}`}
+                        aria-label={t('settingsOpsMemory.deleteMemoryAria', {
+                          title: hit.memory.title,
+                        })}
                         onClick={() => void handleDelete(hit.memory.id)}
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -520,7 +606,9 @@ export function OpsMemorySettingsCard() {
           ) : memories.length > 0 ? (
             <div className="space-y-2">
               <div className="text-xs text-muted-foreground">
-                Recent memories ({memories.length})
+                {t('settingsOpsMemory.recentMemories', {
+                  count: memories.length,
+                })}
               </div>
               {memories.map((item) => (
                 <div
@@ -536,7 +624,9 @@ export function OpsMemorySettingsCard() {
                       type="button"
                       variant="ghost"
                       size="sm"
-                      aria-label={`Delete memory ${item.title}`}
+                      aria-label={t('settingsOpsMemory.deleteMemoryAria', {
+                        title: item.title,
+                      })}
                       onClick={() => void handleDelete(item.id)}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -550,8 +640,7 @@ export function OpsMemorySettingsCard() {
             </div>
           ) : (
             <p className="text-xs text-muted-foreground">
-              No ops memories recorded yet. Add a runbook or incident note below
-              or connect an MCP agent.
+              {t('settingsOpsMemory.emptyMemories')}
             </p>
           )}
 
@@ -559,19 +648,19 @@ export function OpsMemorySettingsCard() {
             <div className="grid gap-2 sm:grid-cols-3">
               <Input
                 className="sm:col-span-2"
-                placeholder="Memory title (e.g. Redis maxmemory recovery runbook)"
+                placeholder={t('settingsOpsMemory.titlePlaceholder')}
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
               />
               <Input
-                placeholder="Category (runbook, incident, server, note)"
+                placeholder={t('settingsOpsMemory.categoryPlaceholder')}
                 value={newCategory}
                 onChange={(e) => setNewCategory(e.target.value)}
               />
             </div>
             <Textarea
               rows={2}
-              placeholder="Operational note, remediation steps, or host context..."
+              placeholder={t('settingsOpsMemory.contentPlaceholder')}
               value={newContent}
               onChange={(e) => setNewContent(e.target.value)}
             />
@@ -582,7 +671,7 @@ export function OpsMemorySettingsCard() {
                 disabled={recording}
                 onClick={() => void handleRecord()}
               >
-                Record memory
+                {t('settingsOpsMemory.recordButton')}
               </Button>
             </div>
           </div>

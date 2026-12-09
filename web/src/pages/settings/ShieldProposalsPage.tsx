@@ -26,13 +26,12 @@ import {
 } from '@/components/ui/select'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { shieldVerdictBadge } from '@/lib/shield'
 import { cn } from '@/lib/utils'
 import {
   Callout,
   DataTable,
-  fmtNumber,
-  fmtRelativeTime,
   PageHeader,
   useUrlSearchText,
   useUrlState,
@@ -53,26 +52,71 @@ type UrlKey = 'q' | 'status' | 'page' | 'per_page'
 
 type StatusFilter = ShieldProposalStatus | 'all'
 
-const STATUSES: ReadonlyArray<{ value: StatusFilter; label: string }> = [
-  { value: 'pending', label: 'Pending' },
-  { value: 'approved', label: 'Approved' },
-  { value: 'rejected', label: 'Rejected' },
-  { value: 'all', label: 'All' },
+const STATUS_VALUES: readonly StatusFilter[] = [
+  'pending',
+  'approved',
+  'rejected',
+  'all',
 ]
+
+function statusFilterLabel(status: StatusFilter, t: TranslateFn): string {
+  switch (status) {
+    case 'pending':
+      return t('settingsShield.proposals.filter.pending')
+    case 'approved':
+      return t('settingsShield.proposals.filter.approved')
+    case 'rejected':
+      return t('settingsShield.proposals.filter.rejected')
+    case 'all':
+      return t('settingsShield.proposals.filter.all')
+  }
+}
+
+function proposalStatusLabel(
+  status: ShieldProposalStatus,
+  t: TranslateFn
+): string {
+  switch (status) {
+    case 'pending':
+      return t('settingsShield.proposals.status.pending')
+    case 'approved':
+      return t('settingsShield.proposals.status.approved')
+    case 'rejected':
+      return t('settingsShield.proposals.status.rejected')
+  }
+}
+
+function proposalVerdictLabel(verdict: string, t: TranslateFn): string {
+  switch (verdict) {
+    case 'block':
+      return t('settingsShield.proposals.verdict.block')
+    case 'challenge':
+      return t('settingsShield.proposals.verdict.challenge')
+    case 'allow':
+      return t('settingsShield.proposals.verdict.allow')
+    default:
+      return verdict
+  }
+}
+
+function emptyCopy(status: StatusFilter, t: TranslateFn): string {
+  switch (status) {
+    case 'pending':
+      return t('settingsShield.proposals.empty.pending')
+    case 'approved':
+      return t('settingsShield.proposals.empty.approved')
+    case 'rejected':
+      return t('settingsShield.proposals.empty.rejected')
+    case 'all':
+      return t('settingsShield.proposals.empty.all')
+  }
+}
 
 const STATUS_BADGE = {
   pending: 'warning-subtle',
   approved: 'success-subtle',
   rejected: 'neutral-subtle',
 } as const
-
-const EMPTY_COPY: Record<StatusFilter, string> = {
-  pending:
-    'Nothing waits for review. When an address sends exploit probes or keeps failing challenges, Shield proposes acting on it here.',
-  approved: 'No approved proposal applies right now.',
-  rejected: 'No rejected proposal is kept right now.',
-  all: 'Shield has proposed nothing that is still current.',
-}
 
 const PAGE_SIZES = [10, 25, 50, 100] as const
 const DEFAULT_PAGE_SIZE = 25
@@ -92,6 +136,7 @@ function positive(value: string | undefined, fallback: number) {
  * Route: /settings/shield-proposals.
  */
 export function ShieldProposalsPage() {
+  const { t, tPlural, formatNumber, formatRelativeTime } = useI18n()
   const { setBreadcrumbs } = useBreadcrumbs()
   const queryClient = useQueryClient()
   const url = useUrlState<UrlKey>()
@@ -100,8 +145,7 @@ export function ShieldProposalsPage() {
     urlState: url,
   })
   const status: StatusFilter =
-    STATUSES.find((option) => option.value === url.state.status)?.value ??
-    'pending'
+    STATUS_VALUES.find((value) => value === url.state.status) ?? 'pending'
   const requestedSize = positive(url.state.per_page, DEFAULT_PAGE_SIZE)
   const pageSize = (PAGE_SIZES as readonly number[]).includes(requestedSize)
     ? requestedSize
@@ -109,13 +153,13 @@ export function ShieldProposalsPage() {
   const page = positive(url.state.page, 1)
   const q = search.trim()
 
-  usePageTitle('Shield proposals')
+  usePageTitle(t('settingsShield.proposals.pageTitle'))
   useEffect(() => {
     setBreadcrumbs([
-      { label: 'Settings', href: '/settings' },
-      { label: 'Shield proposals' },
+      { label: t('nav.settings'), href: '/settings' },
+      { label: t('settingsShield.proposals.pageTitle') },
     ])
-  }, [setBreadcrumbs])
+  }, [setBreadcrumbs, t])
 
   const settings = useQuery({ ...getShieldSettingsOptions() })
   const learning = settings.data?.share_observations ?? true
@@ -147,19 +191,27 @@ export function ShieldProposalsPage() {
     queryClient.invalidateQueries({ queryKey: listShieldProposalsQueryKey() })
   const approve = useMutation({
     ...approveShieldProposalMutation(),
-    meta: { errorTitle: 'Failed to approve the proposal' },
+    meta: { errorTitle: t('settingsShield.proposals.approveErrorTitle') },
     onSuccess: (saved) => {
       toast.success(
-        `${saved.subject} is ${saved.verdict === 'block' ? 'blocked' : 'challenged'} on every service in selective and attack mode`
+        saved.verdict === 'block'
+          ? t('settingsShield.proposals.approveToastBlocked', {
+              subject: saved.subject,
+            })
+          : t('settingsShield.proposals.approveToastChallenged', {
+              subject: saved.subject,
+            })
       )
       void invalidate()
     },
   })
   const reject = useMutation({
     ...rejectShieldProposalMutation(),
-    meta: { errorTitle: 'Failed to reject the proposal' },
+    meta: { errorTitle: t('settingsShield.proposals.rejectErrorTitle') },
     onSuccess: (saved) => {
-      toast.success(`Rejected the proposal for ${saved.subject}`)
+      toast.success(
+        t('settingsShield.proposals.rejectToast', { subject: saved.subject })
+      )
       void invalidate()
     },
   })
@@ -171,7 +223,7 @@ export function ShieldProposalsPage() {
   const columns: DataTableColumn<ShieldProposalResponse>[] = [
     {
       key: 'subject',
-      header: 'Subject',
+      header: t('settingsShield.proposals.col.subject'),
       className: 'max-w-xs',
       render: (proposal) => (
         <>
@@ -184,56 +236,62 @@ export function ShieldProposalsPage() {
             {proposal.subject}
           </span>
           <span className="block text-xs text-muted-foreground">
-            {proposal.kind === 'ja4' ? 'JA4 fingerprint' : 'Address'}
+            {proposal.kind === 'ja4'
+              ? t('settingsShield.proposals.kind.ja4')
+              : t('settingsShield.proposals.kind.ip')}
           </span>
         </>
       ),
     },
     {
       key: 'verdict',
-      header: 'Proposes',
+      header: t('settingsShield.proposals.col.proposes'),
       render: (proposal) => (
         <Badge variant={shieldVerdictBadge(proposal.verdict)}>
-          {proposal.verdict}
+          {proposalVerdictLabel(proposal.verdict, t)}
         </Badge>
       ),
     },
     {
       key: 'why',
-      header: 'Why',
+      header: t('settingsShield.proposals.col.why'),
       className: 'max-w-sm text-muted-foreground',
       render: (proposal) => (
         <>
           {proposal.reason}
           <span className="block text-xs">
-            {fmtNumber(proposal.hits)}{' '}
-            {proposal.hits === 1 ? 'event' : 'events'}
+            {tPlural(
+              proposal.hits,
+              'settingsShield.proposals.events.one',
+              'settingsShield.proposals.events.other',
+              { count: formatNumber(proposal.hits) }
+            )}
           </span>
         </>
       ),
     },
     {
       key: 'last_seen',
-      header: 'Last seen',
+      header: t('settingsShield.proposals.col.lastSeen'),
       className: 'whitespace-nowrap text-muted-foreground',
       ariaSort: 'descending',
-      render: (proposal) => fmtRelativeTime(proposal.last_seen),
+      render: (proposal) => formatRelativeTime(proposal.last_seen),
     },
     {
       key: 'expires_at',
-      header: 'Expires',
+      header: t('settingsShield.proposals.col.expires'),
       className: 'whitespace-nowrap text-muted-foreground',
-      render: (proposal) => fmtRelativeTime(proposal.expires_at),
+      render: (proposal) => formatRelativeTime(proposal.expires_at),
     },
     {
       key: 'decision',
-      header: 'Decision',
+      header: t('settingsShield.proposals.col.decision'),
       className: 'text-right',
       render: (proposal) => (
         <div className="flex flex-wrap items-center justify-end gap-2">
           {proposal.status !== 'pending' && (
             <Badge variant={STATUS_BADGE[proposal.status]}>
-              {proposal.status}
+              {proposalStatusLabel(proposal.status, t)}
             </Badge>
           )}
           {proposal.status !== 'approved' && (
@@ -241,13 +299,17 @@ export function ShieldProposalsPage() {
               type="button"
               size="sm"
               disabled={busy(proposal)}
-              aria-label={`Approve ${proposal.subject}`}
+              aria-label={t('settingsShield.proposals.approveAria', {
+                subject: proposal.subject,
+              })}
               onClick={() =>
                 approve.mutate({ path: { proposal_id: proposal.id } })
               }
             >
               <Check className="h-4 w-4" />
-              <span className="ml-1 max-sm:sr-only">Approve</span>
+              <span className="ml-1 max-sm:sr-only">
+                {t('settingsShield.proposals.approve')}
+              </span>
             </Button>
           )}
           {proposal.status !== 'rejected' && (
@@ -256,13 +318,17 @@ export function ShieldProposalsPage() {
               size="sm"
               variant="outline"
               disabled={busy(proposal)}
-              aria-label={`Reject ${proposal.subject}`}
+              aria-label={t('settingsShield.proposals.rejectAria', {
+                subject: proposal.subject,
+              })}
               onClick={() =>
                 reject.mutate({ path: { proposal_id: proposal.id } })
               }
             >
               <X className="h-4 w-4" />
-              <span className="ml-1 max-sm:sr-only">Reject</span>
+              <span className="ml-1 max-sm:sr-only">
+                {t('settingsShield.proposals.reject')}
+              </span>
             </Button>
           )}
         </div>
@@ -280,18 +346,20 @@ export function ShieldProposalsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Shield proposals"
-        description="What Shield learned from attacks across your services. A proposal applies only once you approve it, then on every service in selective and attack mode until it expires."
+        title={t('settingsShield.proposals.pageTitle')}
+        description={t('settingsShield.proposals.description')}
       />
       <div className="space-y-4">
         {!learning && (
-          <Callout tone="warning" title="Learning is off">
-            Approved proposals do not apply, and Shield proposes nothing new,
-            until you turn on{' '}
+          <Callout
+            tone="warning"
+            title={t('settingsShield.proposals.learningOffTitle')}
+          >
+            {t('settingsShield.proposals.learningOffPrefix')}
             <Link to={SHIELD_SETTINGS} className="underline">
-              Learn from attacks across all services
+              {t('settingsShield.platform.learnLabel')}
             </Link>
-            .
+            {t('settingsShield.proposals.learningOffSuffix')}
           </Callout>
         )}
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
@@ -304,8 +372,8 @@ export function ShieldProposalsPage() {
               type="search"
               value={searchText}
               onChange={(event) => setSearchText(event.target.value)}
-              placeholder="Address or fingerprint"
-              aria-label="Search proposals"
+              placeholder={t('settingsShield.proposals.searchPlaceholder')}
+              aria-label={t('settingsShield.proposals.searchAria')}
               className="pl-8"
               maxLength={64}
             />
@@ -321,14 +389,14 @@ export function ShieldProposalsPage() {
           >
             <SelectTrigger
               className="w-full sm:w-40"
-              aria-label="Show proposals"
+              aria-label={t('settingsShield.proposals.filterAria')}
             >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {STATUSES.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
+              {STATUS_VALUES.map((value) => (
+                <SelectItem key={value} value={value}>
+                  {statusFilterLabel(value, t)}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -336,7 +404,7 @@ export function ShieldProposalsPage() {
         </div>
         {proposals.error ? (
           <ReadFailure
-            resource="Shield proposals"
+            resource={t('settingsShield.proposals.resource')}
             error={proposals.error}
             cached={proposals.data !== undefined}
             onRetry={() => proposals.refetch()}
@@ -351,20 +419,20 @@ export function ShieldProposalsPage() {
             icon={Inbox}
             title={
               isFiltered
-                ? 'No proposals match'
+                ? t('settingsShield.proposals.emptyTitleFiltered')
                 : status === 'pending'
-                  ? 'No proposals to review'
-                  : 'No proposals'
+                  ? t('settingsShield.proposals.emptyTitlePending')
+                  : t('settingsShield.proposals.emptyTitleOther')
             }
             description={
               isFiltered
-                ? `No proposal for an address or fingerprint containing “${q}”.`
-                : EMPTY_COPY[status]
+                ? t('settingsShield.proposals.emptyDescFiltered', { query: q })
+                : emptyCopy(status, t)
             }
             action={
               isFiltered ? (
                 <Button variant="outline" onClick={() => setSearchText('')}>
-                  Clear search
+                  {t('settingsShield.proposals.clearSearch')}
                 </Button>
               ) : undefined
             }
@@ -384,8 +452,8 @@ export function ShieldProposalsPage() {
                   total,
                   totalPages,
                   pageSizeOptions: PAGE_SIZES,
-                  ariaLabel: 'Proposals pagination',
-                  pageSizeAriaLabel: 'Proposals per page',
+                  ariaLabel: t('settingsShield.proposals.paginationAria'),
+                  pageSizeAriaLabel: t('settingsShield.proposals.pageSizeAria'),
                   onPageChange: (next) =>
                     url.patch({ page: next === 1 ? undefined : next }),
                   onPageSizeChange: (next) =>

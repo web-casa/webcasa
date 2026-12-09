@@ -18,6 +18,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Globe, Loader2, Lock, Save } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
+import { useI18n } from '@/i18n'
 import { adminGateIsOpen, suggestedConsoleHost } from './admin-gate'
 
 /** The hostname the admin is using right now, when rendered in a browser. */
@@ -36,6 +37,7 @@ function currentHostname(): string {
  * explaining why.
  */
 export function AdminGateCard() {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const { data, isLoading, error, refetch } = useQuery(getAdminGateOptions())
 
@@ -58,7 +60,7 @@ export function AdminGateCard() {
     onSuccess: (next) => {
       queryClient.setQueryData(getAdminGateOptions().queryKey, next)
       setDirty(false)
-      toast.success('Admin gate updated')
+      toast.success(t('adminGate.toastUpdated'))
     },
     onError: (err) => {
       const maybeDetail =
@@ -68,7 +70,7 @@ export function AdminGateCard() {
       toast.error(
         typeof maybeDetail === 'string'
           ? maybeDetail
-          : 'Failed to update admin gate'
+          : t('adminGate.toastUpdateFailed')
       )
     },
   })
@@ -90,7 +92,7 @@ export function AdminGateCard() {
       <Card>
         <CardContent>
           <ReadFailure
-            resource="Admin access gate"
+            resource={t('adminGate.resource')}
             error={error}
             onRetry={isForbiddenRead(error) ? undefined : () => void refetch()}
           />
@@ -138,13 +140,12 @@ export function AdminGateCard() {
         {envOverride && (
           <Alert>
             <Lock className="h-4 w-4" />
-            <AlertTitle>Managed by environment variables</AlertTitle>
+            <AlertTitle>{t('adminGate.envTitle')}</AlertTitle>
             <AlertDescription>
               <code>TEMPS_ADMIN_ALLOWED_IPS</code> /{' '}
               <code>TEMPS_ADMIN_ALLOWED_HOSTS</code> /{' '}
-              <code>TEMPS_ADMIN_TRUST_FORWARDED_FOR</code> are set on the
-              process — the lists below are read-only. Unset those env vars and
-              restart the server to manage the gate from this page.
+              <code>TEMPS_ADMIN_TRUST_FORWARDED_FOR</code>
+              {t('adminGate.envDescSuffix')}
             </AlertDescription>
           </Alert>
         )}
@@ -152,23 +153,18 @@ export function AdminGateCard() {
         {open && editable && (
           <Alert>
             <Globe className="h-4 w-4" />
-            <AlertTitle>
-              The console answers on any hostname and address
-            </AlertTitle>
+            <AlertTitle>{t('adminGate.openTitle')}</AlertTitle>
             <AlertDescription className="space-y-2">
               <p>
-                Anyone who reaches this server, including by its IP address,
-                gets the login page.{' '}
+                {t('adminGate.openLead')}
                 {suggestedHost ? (
                   <>
-                    Restrict it to <code>{suggestedHost}</code>, the hostname
-                    you are using now.
+                    {t('adminGate.openRestrictPrefix')}
+                    <code>{suggestedHost}</code>
+                    {t('adminGate.openRestrictSuffix')}
                   </>
                 ) : (
-                  <>
-                    Open the console through its domain name to restrict it to
-                    that hostname, or add allowed IPs below.
-                  </>
+                  <>{t('adminGate.openNoHostHint')}</>
                 )}
               </p>
               {suggestedHost && (
@@ -184,12 +180,12 @@ export function AdminGateCard() {
                   {updateMutation.isPending && (
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                   )}
-                  Only answer on {suggestedHost}
+                  {t('adminGate.onlyAnswerOn', { host: suggestedHost })}
                 </Button>
               )}
               {suggestedHost && dirty && (
                 <p className="text-xs text-muted-foreground">
-                  Save the edits below first; this shortcut would replace them.
+                  {t('adminGate.saveFirstHint')}
                 </p>
               )}
             </AlertDescription>
@@ -197,7 +193,9 @@ export function AdminGateCard() {
         )}
 
         <div className="space-y-2">
-          <Label htmlFor="admin-gate-ips">Allowed IPs / CIDRs</Label>
+          <Label htmlFor="admin-gate-ips">
+            {t('adminGate.allowedIpsLabel')}
+          </Label>
           <Textarea
             id="admin-gate-ips"
             placeholder={'10.0.0.0/8\n203.0.113.5\n2001:db8::/32'}
@@ -210,12 +208,14 @@ export function AdminGateCard() {
             }}
           />
           <p className="text-xs text-muted-foreground">
-            One entry per line. Leave empty to allow any source.
+            {t('adminGate.allowedIpsHelp')}
           </p>
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="admin-gate-hosts">Allowed host headers</Label>
+          <Label htmlFor="admin-gate-hosts">
+            {t('adminGate.allowedHostsLabel')}
+          </Label>
           <Textarea
             id="admin-gate-hosts"
             placeholder={'admin.example.com\nconsole.internal'}
@@ -228,22 +228,19 @@ export function AdminGateCard() {
             }}
           />
           <p className="text-xs text-muted-foreground">
-            One hostname per line. Port is stripped. Leave empty to accept any
-            Host header.
+            {t('adminGate.allowedHostsHelp')}
           </p>
         </div>
 
         <div className="flex items-start justify-between rounded-lg border p-3">
           <div className="space-y-0.5">
             <Label htmlFor="admin-gate-xff" className="text-sm">
-              Trust <code className="text-xs">X-Forwarded-For</code> from
-              loopback
+              {t('adminGate.xffLabelPrefix')}
+              <code className="text-xs">X-Forwarded-For</code>
+              {t('adminGate.xffLabelSuffix')}
             </Label>
             <p className="text-xs text-muted-foreground max-w-prose">
-              When enabled, the gate uses the leftmost XFF entry as the client
-              IP — but only when the immediate peer is loopback (127.0.0.0/8 or
-              ::1). Required when the admin listener sits behind a local reverse
-              proxy. External clients cannot spoof XFF.
+              {t('adminGate.xffHelp')}
             </p>
           </div>
           <Switch
@@ -268,12 +265,12 @@ export function AdminGateCard() {
               {updateMutation.isPending ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Saving...
+                  {t('adminGate.saving')}
                 </>
               ) : (
                 <>
                   <Save className="mr-2 h-4 w-4" />
-                  Save
+                  {t('common.save')}
                 </>
               )}
             </Button>

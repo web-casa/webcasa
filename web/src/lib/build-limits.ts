@@ -10,37 +10,46 @@
  * settings save. Refusing it here names the field instead.
  */
 import { z } from 'zod'
+import { translate, type TranslateFn } from '@/i18n'
 
-const between = (min: number, max: number) =>
-  `Must be between ${min} and ${max}`
+const defaultT: TranslateFn = (key, vars) => translate('en', key, vars)
 
-export const buildLimitsFormSchema = z.object({
-  build_limits: z.object({
-    max_concurrent: z
-      .number({ error: between(1, 32) })
-      .int('Use a whole number')
-      .min(1, between(1, 32))
-      .max(32, between(1, 32)),
-    cpu_limit_cores: z
-      .number({ error: 'Enter a value; use 0 for 50% of host CPU.' })
-      .min(0, between(0, 64))
-      .max(64, between(0, 64)),
-    memory_limit_mb: z
-      .number({ error: 'Enter a value; use 0 for 50% of host memory.' })
-      .int('Use a whole number of MB')
-      .min(0, between(0, 262144))
-      .max(262144, between(0, 262144)),
-    build_cache_max_gb: z
-      .number({ error: 'Enter a value; use 0 to disable the size cap.' })
-      .int('Use a whole number of GB')
-      .min(0, between(0, 10000))
-      .max(10000, between(0, 10000)),
-    build_cache_max_unused_days: z
-      .number({ error: between(1, 365) })
-      .int('Use a whole number of days')
-      .min(1, between(1, 365))
-      .max(365, between(1, 365)),
-  }),
-})
+export function createBuildLimitsFormSchema(t: TranslateFn = defaultT) {
+  const between = (min: number, max: number) =>
+    t('settingsBuildLimits.validation.between', { min, max })
+
+  return z.object({
+    build_limits: z.object({
+      max_concurrent: z
+        .number({ error: between(1, 32) })
+        .int(t('settingsBuildLimits.validation.wholeNumber'))
+        .min(1, between(1, 32))
+        .max(32, between(1, 32)),
+      cpu_limit_cores: z
+        .number({ error: t('settingsBuildLimits.validation.cpuRequired') })
+        .min(0, between(0, 64))
+        .max(64, between(0, 64)),
+      memory_limit_mb: z
+        .number({ error: t('settingsBuildLimits.validation.memoryRequired') })
+        .int(t('settingsBuildLimits.validation.wholeMb'))
+        .min(0, between(0, 262144))
+        .max(262144, between(0, 262144)),
+      build_cache_max_gb: z
+        .number({
+          error: t('settingsBuildLimits.validation.cacheSizeRequired'),
+        })
+        .int(t('settingsBuildLimits.validation.wholeGb'))
+        .min(0, between(0, 10000))
+        .max(10000, between(0, 10000)),
+      build_cache_max_unused_days: z
+        .number({ error: between(1, 365) })
+        .int(t('settingsBuildLimits.validation.wholeDays'))
+        .min(1, between(1, 365))
+        .max(365, between(1, 365)),
+    }),
+  })
+}
+
+export const buildLimitsFormSchema = createBuildLimitsFormSchema()
 
 export type BuildLimitsFormData = z.infer<typeof buildLimitsFormSchema>

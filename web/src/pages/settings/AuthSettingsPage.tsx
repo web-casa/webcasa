@@ -8,7 +8,10 @@ import {
   updateOidcProviderMutation,
 } from '@/api/client/@tanstack/react-query.gen'
 import type { OidcProviderResponse } from '@/api/client/types.gen'
-import { problemMessage } from '@/components/settings/oidc-provider-constants'
+import {
+  formatOidcTemplateLabel,
+  problemMessage,
+} from '@/components/settings/oidc-provider-constants'
 import { PageHeader } from '@/components/layout/PageContainer'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -37,6 +40,7 @@ import {
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { useSensitiveActionVerification } from '@/hooks/useSensitiveActionVerification'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useI18n } from '@/i18n'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   ChevronRight,
@@ -75,25 +79,9 @@ function providerIcon(
   }
 }
 
-function formatTemplate(template?: string): string {
-  if (!template) return 'Generic'
-  if (template === 'azure-ad') return 'Azure AD'
-  if (template === 'temps_cloud') return 'Temps Cloud'
-  if (template === 'generic') return 'Generic'
-  return template.charAt(0).toUpperCase() + template.slice(1)
-}
-
-/**
- * ADR-045 §4: tooltip shown on the disabled edit/delete controls for the
- * provider Temps Cloud provisions for console access. Points at the one
- * place that actually controls this row instead of leaving the operator to
- * guess why the usual controls are greyed out.
- */
-const MANAGED_BY_CLOUD_TOOLTIP =
-  'Managed by Temps Cloud. Turn off "Console access through Temps Cloud" on the Temps Cloud settings page to remove it.'
-
 export function AuthSettingsPage() {
-  usePageTitle('Authentication')
+  const { t } = useI18n()
+  usePageTitle(t('settingsAuth.pageTitle'))
   const { setBreadcrumbs } = useBreadcrumbs()
   const queryClient = useQueryClient()
   const { handleSensitiveActionError, verificationDialog } =
@@ -119,14 +107,14 @@ export function AuthSettingsPage() {
       ) {
         return
       }
-      toast.error(problemMessage(error, 'Failed to update SSO provider'))
+      toast.error(problemMessage(error, t('settingsAuth.toast.updateFailed')))
     },
   })
 
   const deleteProvider = useMutation({
     ...deleteOidcProviderMutation(),
     onSuccess: async () => {
-      toast.success('SSO provider removed')
+      toast.success(t('settingsAuth.toast.removed'))
       setDeleteTarget(null)
       await queryClient.invalidateQueries({
         queryKey: listOidcProvidersQueryKey(),
@@ -134,16 +122,16 @@ export function AuthSettingsPage() {
     },
     onError: (error) => {
       setDeleteTarget(null)
-      toast.error(problemMessage(error, 'Failed to delete SSO provider'))
+      toast.error(problemMessage(error, t('settingsAuth.toast.deleteFailed')))
     },
   })
 
   useEffect(() => {
     setBreadcrumbs([
-      { label: 'Settings', href: '/settings' },
-      { label: 'Authentication' },
+      { label: t('nav.settings'), href: '/settings' },
+      { label: t('settingsAuth.pageTitle') },
     ])
-  }, [setBreadcrumbs])
+  }, [setBreadcrumbs, t])
 
   const providers = providersQuery.data ?? []
   // The "no providers" empty state is a statement about the installation, so
@@ -158,19 +146,23 @@ export function AuthSettingsPage() {
     })
   }
 
+  const managedByCloudTooltip = t('settingsAuth.managedByCloudTooltip')
+
   return (
     <div className="space-y-6">
       {verificationDialog}
       <PageHeader
-        title="Authentication"
-        description="OIDC provider configuration. Add as many providers as you need — each one shows up as its own button on the login screen when enabled."
+        title={t('settingsAuth.pageTitle')}
+        description={t('settingsAuth.description')}
         actions={
           !providersQuery.isLoading && providers.length > 0 ? (
             <Button asChild>
               <Link to="/settings/auth/new">
                 <Plus className="mr-2 h-4 w-4" />
-                <span className="hidden sm:inline">Add SSO provider</span>
-                <span className="sm:hidden">Add</span>
+                <span className="hidden sm:inline">
+                  {t('settingsAuth.addProvider')}
+                </span>
+                <span className="sm:hidden">{t('common.add')}</span>
               </Link>
             </Button>
           ) : undefined
@@ -179,7 +171,7 @@ export function AuthSettingsPage() {
 
       {providersQuery.isError && (
         <ReadFailure
-          resource="SSO providers"
+          resource={t('settingsAuth.resource')}
           error={providersQuery.error}
           cached={!providersUnknown}
           onRetry={() => void providersQuery.refetch()}
@@ -198,22 +190,25 @@ export function AuthSettingsPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <KeyRound className="h-5 w-5" />
-              SSO providers
+              {t('settingsAuth.cardTitle')}
             </CardTitle>
             <CardDescription>
-              Password login keeps working alongside any SSO provider you add.
+              {t('settingsAuth.cardDescription')}
             </CardDescription>
           </CardHeader>
           <CardContent>
             <div className="rounded-lg border border-dashed p-8 text-center">
               <KeyRound className="mx-auto mb-3 h-8 w-8 text-muted-foreground" />
-              <p className="text-sm font-medium">No SSO providers configured</p>
+              <p className="text-sm font-medium">
+                {t('settingsAuth.emptyTitle')}
+              </p>
               <p className="mt-1 text-sm text-muted-foreground">
-                Connect Okta, Auth0, Keycloak, Azure AD, or any OIDC-compatible
-                IdP.
+                {t('settingsAuth.emptyDescription')}
               </p>
               <Button asChild className="mt-4">
-                <Link to="/settings/auth/new">Add SSO provider</Link>
+                <Link to="/settings/auth/new">
+                  {t('settingsAuth.addProvider')}
+                </Link>
               </Button>
             </div>
           </CardContent>
@@ -233,7 +228,9 @@ export function AuthSettingsPage() {
                 <Link
                   to={`/settings/auth/providers/${provider.id}`}
                   className="flex min-w-0 flex-1 items-center gap-3 hover:opacity-80"
-                  aria-label={`Edit ${provider.name}`}
+                  aria-label={t('settingsAuth.editProviderAria', {
+                    name: provider.name,
+                  })}
                 >
                   <Icon
                     className="h-5 w-5 shrink-0 text-muted-foreground"
@@ -245,17 +242,17 @@ export function AuthSettingsPage() {
                         {provider.name}
                       </span>
                       <Badge variant="outline" className="shrink-0">
-                        {formatTemplate(provider.template)}
+                        {formatOidcTemplateLabel(provider.template, t)}
                       </Badge>
                       {provider.managed_by_cloud && (
                         <Badge className="shrink-0 gap-1">
                           <Cloud className="h-3 w-3" aria-hidden="true" />
-                          Managed by Temps Cloud
+                          {t('settingsAuth.managedByCloudBadge')}
                         </Badge>
                       )}
                       {!provider.enabled && (
                         <Badge variant="secondary" className="shrink-0">
-                          Disabled
+                          {t('settingsAuth.disabledBadge')}
                         </Badge>
                       )}
                     </div>
@@ -272,13 +269,13 @@ export function AuthSettingsPage() {
                           <Switch
                             checked={provider.enabled}
                             disabled
-                            aria-label={`${provider.name} is managed by Temps Cloud`}
+                            aria-label={t('settingsAuth.managedByCloudAria', {
+                              name: provider.name,
+                            })}
                           />
                         </span>
                       </TooltipTrigger>
-                      <TooltipContent>
-                        {MANAGED_BY_CLOUD_TOOLTIP}
-                      </TooltipContent>
+                      <TooltipContent>{managedByCloudTooltip}</TooltipContent>
                     </Tooltip>
                   ) : (
                     <Switch
@@ -289,8 +286,12 @@ export function AuthSettingsPage() {
                       }
                       aria-label={
                         provider.enabled
-                          ? `Disable ${provider.name}`
-                          : `Enable ${provider.name}`
+                          ? t('settingsAuth.disableProviderAria', {
+                              name: provider.name,
+                            })
+                          : t('settingsAuth.enableProviderAria', {
+                              name: provider.name,
+                            })
                       }
                     />
                   )}
@@ -300,7 +301,7 @@ export function AuthSettingsPage() {
                         variant="ghost"
                         size="icon"
                         className="h-8 w-8"
-                        aria-label="Provider actions"
+                        aria-label={t('settingsAuth.providerActionsAria')}
                       >
                         <EllipsisVertical className="h-4 w-4" />
                       </Button>
@@ -308,7 +309,9 @@ export function AuthSettingsPage() {
                     <DropdownMenuContent align="end">
                       <DropdownMenuItem asChild>
                         <Link to={`/settings/auth/providers/${provider.id}`}>
-                          {provider.managed_by_cloud ? 'View' : 'Configure'}
+                          {provider.managed_by_cloud
+                            ? t('settingsAuth.viewAction')
+                            : t('settingsAuth.configureAction')}
                         </Link>
                       </DropdownMenuItem>
                       {provider.managed_by_cloud ? (
@@ -320,12 +323,12 @@ export function AuthSettingsPage() {
                                 className="text-destructive focus:text-destructive"
                               >
                                 <Trash2 className="mr-2 h-4 w-4" />
-                                Delete
+                                {t('common.delete')}
                               </DropdownMenuItem>
                             </span>
                           </TooltipTrigger>
                           <TooltipContent side="left">
-                            {MANAGED_BY_CLOUD_TOOLTIP}
+                            {managedByCloudTooltip}
                           </TooltipContent>
                         </Tooltip>
                       ) : (
@@ -337,7 +340,7 @@ export function AuthSettingsPage() {
                           }}
                         >
                           <Trash2 className="mr-2 h-4 w-4" />
-                          Delete
+                          {t('common.delete')}
                         </DropdownMenuItem>
                       )}
                     </DropdownMenuContent>
@@ -345,7 +348,9 @@ export function AuthSettingsPage() {
                   <Link
                     to={`/settings/auth/providers/${provider.id}`}
                     className="text-muted-foreground hover:text-foreground"
-                    aria-label={`Open ${provider.name}`}
+                    aria-label={t('settingsAuth.openProviderAria', {
+                      name: provider.name,
+                    })}
                   >
                     <ChevronRight className="h-4 w-4" />
                   </Link>
@@ -361,10 +366,10 @@ export function AuthSettingsPage() {
         onOpenChange={(open) => {
           if (!open) setDeleteTarget(null)
         }}
-        resourceType="SSO provider"
+        resourceType={t('settingsAuth.delete.resourceType')}
         resourceName={deleteTarget?.name ?? ''}
-        consequences="Users that signed in through it will no longer be able to use SSO. Their Temps accounts stay intact and can fall back to password login."
-        confirmLabel="Delete provider"
+        consequences={t('settingsAuth.delete.consequences')}
+        confirmLabel={t('settingsAuth.delete.confirmLabel')}
         isPending={deleteProvider.isPending}
         onConfirm={() => {
           if (deleteTarget) {

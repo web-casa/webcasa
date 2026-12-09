@@ -8,6 +8,9 @@ import type {
   HealthcheckTimings,
   ManagedEngine,
 } from '@/api/client/types.gen'
+import { translate, type TranslateFn } from '@/i18n'
+
+const defaultT: TranslateFn = (key, vars) => translate('en', key, vars)
 
 export type HealthcheckField = keyof HealthcheckTimings
 
@@ -57,14 +60,35 @@ export function engineLabel(engine: ManagedEngine): string {
   return ENGINE_LABELS[engine] ?? engine
 }
 
-export function sourceLabel(source: HealthcheckSource): string {
+export function healthcheckFieldLabel(
+  field: HealthcheckField,
+  t: TranslateFn = defaultT
+): string {
+  switch (field) {
+    case 'interval_secs':
+      return t('settingsHealthchecks.field.interval_secs')
+    case 'start_interval_secs':
+      return t('settingsHealthchecks.field.start_interval_secs')
+    case 'start_period_secs':
+      return t('settingsHealthchecks.field.start_period_secs')
+    case 'timeout_secs':
+      return t('settingsHealthchecks.field.timeout_secs')
+    case 'retries':
+      return t('settingsHealthchecks.field.retries')
+  }
+}
+
+export function sourceLabel(
+  source: HealthcheckSource,
+  t: TranslateFn = defaultT
+): string {
   switch (source) {
     case 'service':
-      return 'This service'
+      return t('settingsHealthchecks.source.service')
     case 'instance_default':
-      return 'Instance default'
+      return t('settingsHealthchecks.source.instance_default')
     case 'builtin':
-      return 'Built-in'
+      return t('settingsHealthchecks.source.builtin')
   }
 }
 
@@ -108,18 +132,22 @@ export function overridesOf(
   }
 }
 
-function fieldSchema(spec: HealthcheckFieldSpec) {
-  const unit = spec.unit === 's' ? ' seconds' : ''
+function fieldSchema(spec: HealthcheckFieldSpec, t: TranslateFn) {
+  const label = healthcheckFieldLabel(spec.field, t)
+  const rangeKey =
+    spec.unit === 's'
+      ? 'settingsHealthchecks.validation.rangeSeconds'
+      : 'settingsHealthchecks.validation.rangeCount'
   return z
     .string()
     .trim()
     .refine((v) => v === '' || /^\d+$/.test(v), {
-      message: `${spec.label} must be a whole number`,
+      message: t('settingsHealthchecks.validation.wholeNumber', { label }),
     })
     .refine(
       (v) => v === '' || (Number(v) >= spec.min && Number(v) <= spec.max),
       {
-        message: `${spec.label} must be between ${spec.min} and ${spec.max}${unit}`,
+        message: t(rangeKey, { label, min: spec.min, max: spec.max }),
       }
     )
 }
@@ -146,9 +174,12 @@ export const READINESS_POLL_SECS = 2
  * fits, counting a check still running as it ends, or the interval is no
  * longer than the start interval).
  */
-export function healthcheckFormSchema(inherited: InheritedHealthcheck[]) {
+export function createHealthcheckFormSchema(
+  inherited: InheritedHealthcheck[],
+  t: TranslateFn = defaultT
+) {
   const shape = Object.fromEntries(
-    HEALTHCHECK_FIELDS.map((spec) => [spec.field, fieldSchema(spec)])
+    HEALTHCHECK_FIELDS.map((spec) => [spec.field, fieldSchema(spec, t)])
   ) as Record<HealthcheckField, ReturnType<typeof fieldSchema>>
   return z.object(shape).superRefine((values, ctx) => {
     const overrides = overridesOf(values)
@@ -168,7 +199,10 @@ export function healthcheckFormSchema(inherited: InheritedHealthcheck[]) {
             overrides.timeout_secs !== null
               ? ['timeout_secs']
               : ['interval_secs'],
-          message: `Timeout (${timeout}s) must be shorter than the interval (${interval}s)`,
+          message: t(
+            'settingsHealthchecks.validation.timeoutShorterThanInterval',
+            { timeout, interval }
+          ),
         })
         return
       }
@@ -180,7 +214,12 @@ export function healthcheckFormSchema(inherited: InheritedHealthcheck[]) {
         ctx.addIssue({
           code: 'custom',
           path: [firstField],
-          message: `The first check comes ${firstCheck}s in and may take ${timeout}s, so it would end after the ${wait}s Temps waits for a new container to become healthy; it has to start by ${lastStart}s`,
+          message: t('settingsHealthchecks.validation.firstCheckTooLate', {
+            firstCheck,
+            timeout,
+            wait,
+            lastStart,
+          }),
         })
         return
       }
@@ -199,12 +238,26 @@ export function healthcheckFormSchema(inherited: InheritedHealthcheck[]) {
             overrides.start_period_secs !== null
               ? ['start_period_secs']
               : ['interval_secs'],
-          message: `Start period (${startPeriod}s), the last check scheduled inside it (starting up to ${startInterval}s after it ends and taking up to ${timeout}s) and one interval (${interval}s) must leave the next ${timeout}s check time to finish inside the ${wait}s Temps waits for a new container to become healthy (by ${lastStart}s), or the start period must last that long`,
+          message: t('settingsHealthchecks.validation.startPeriodGap', {
+            startPeriod,
+            startInterval,
+            timeout,
+            interval,
+            wait,
+            lastStart,
+          }),
         })
         return
       }
     }
   })
+}
+
+export function healthcheckFormSchema(
+  inherited: InheritedHealthcheck[],
+  t: TranslateFn = defaultT
+) {
+  return createHealthcheckFormSchema(inherited, t)
 }
 
 /** Healthcheck execs per minute for one container at this interval. */
@@ -213,10 +266,12 @@ export function checksPerMinute(intervalSecs: number): string {
   return Number.isInteger(perMinute) ? String(perMinute) : perMinute.toFixed(1)
 }
 
-export function applyNowCopy(serviceName: string) {
+export function applyNowCopy(serviceName: string, t: TranslateFn = defaultT) {
   return {
-    title: `Recreate ${serviceName} now?`,
-    description: `${serviceName} restarts briefly while its container is recreated with the new healthcheck. Its data volumes and configuration are kept.`,
-    confirmLabel: 'Recreate container',
+    title: t('settingsHealthchecks.applyNow.title', { serviceName }),
+    description: t('settingsHealthchecks.applyNow.description', {
+      serviceName,
+    }),
+    confirmLabel: t('settingsHealthchecks.applyNow.confirmLabel'),
   }
 }

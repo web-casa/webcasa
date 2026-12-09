@@ -7,7 +7,7 @@ import { SettingsLoadFailure } from '@/components/settings/SettingsLoadFailure'
 import { RateLimitFields } from '@/components/settings/RateLimitFields'
 import {
   DEFAULT_RATE_LIMITING,
-  RATE_LIMITING_DESCRIPTION,
+  getRateLimitingDescription,
 } from '@/components/settings/rate-limiting'
 import { isForbiddenRead } from '@/lib/read-failure'
 
@@ -15,6 +15,7 @@ import { IpAccessControl } from '@/components/settings/IpAccessControl'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useSettingsPage, useUpdateSettings } from '@/hooks/useSettings'
+import { useI18n } from '@/i18n'
 import { Gauge, ListFilter } from 'lucide-react'
 import { useEffect } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
@@ -26,6 +27,7 @@ interface RateLimitingFormData {
 }
 
 export function RateLimitingPage() {
+  const { t } = useI18n()
   const { setBreadcrumbs } = useBreadcrumbs()
   const { data: settings, isLoading, error, refetch } = useSettingsPage()
   const updateSettings = useUpdateSettings()
@@ -44,12 +46,12 @@ export function RateLimitingPage() {
 
   useEffect(() => {
     setBreadcrumbs([
-      { label: 'Settings', href: '/settings' },
-      { label: 'Rate limiting' },
+      { label: t('nav.settings'), href: '/settings' },
+      { label: t('settingsRateLimit.pageTitle') },
     ])
-  }, [setBreadcrumbs])
+  }, [setBreadcrumbs, t])
 
-  usePageTitle('Rate limiting')
+  usePageTitle(t('settingsRateLimit.pageTitle'))
 
   useEffect(() => {
     if (settings) {
@@ -63,14 +65,14 @@ export function RateLimitingPage() {
     try {
       await updateSettings.mutateAsync(data)
       reset(data)
-      toast.success('Rate limiting settings saved')
+      toast.success(t('settingsRateLimit.savedToast'))
     } catch {
       // useUpdateSettings already toasts this failure, with the server's reason.
     }
   }
 
   if (isLoading) {
-    return <SettingsFormSkeleton label="Loading rate limiting settings" />
+    return <SettingsFormSkeleton label={t('settingsRateLimit.loadingLabel')} />
   }
 
   if (error) {
@@ -84,10 +86,10 @@ export function RateLimitingPage() {
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-      <PageHeader title="Rate limiting" />
+      <PageHeader title={t('settingsRateLimit.pageTitle')} />
       <SettingsSection
-        title="Requests per IP"
-        description={RATE_LIMITING_DESCRIPTION}
+        title={t('settingsRateLimit.sectionTitle')}
+        description={getRateLimitingDescription(t)}
         icon={Gauge}
       >
         <RateLimitFields
@@ -103,8 +105,8 @@ export function RateLimitingPage() {
       {/* IP access control saves through its own API. */}
       <SettingsSection
         id="ip-access"
-        title="IP access control"
-        description="Allow or block access by IP address and network range"
+        title={t('settingsSecurity.ipAccess.title')}
+        description={t('settingsSecurity.ipAccess.description')}
         icon={ListFilter}
       >
         <IpAccessControl />

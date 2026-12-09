@@ -8,6 +8,7 @@ import { MonitoringSettings } from '@/components/settings/MonitoringSettings'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useSettingsPage, useUpdateSettings } from '@/hooks/useSettings'
+import { useI18n } from '@/i18n'
 import { Loader2 } from 'lucide-react'
 import { useEffect } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
@@ -19,6 +20,7 @@ interface DiskMonitoringFormData {
 }
 
 export function DiskMonitoringPage() {
+  const { t } = useI18n()
   const { setBreadcrumbs } = useBreadcrumbs()
   const { data: settings, isLoading, error, refetch } = useSettingsPage()
   const updateSettings = useUpdateSettings()
@@ -45,12 +47,12 @@ export function DiskMonitoringPage() {
 
   useEffect(() => {
     setBreadcrumbs([
-      { label: 'Settings', href: '/settings' },
-      { label: 'Disk monitoring' },
+      { label: t('nav.settings'), href: '/settings' },
+      { label: t('settingsDisk.title') },
     ])
-  }, [setBreadcrumbs])
+  }, [setBreadcrumbs, t])
 
-  usePageTitle('Disk monitoring')
+  usePageTitle(t('settingsDisk.title'))
 
   useEffect(() => {
     if (settings) {
@@ -69,7 +71,7 @@ export function DiskMonitoringPage() {
     try {
       await updateSettings.mutateAsync(data)
       reset(data)
-      toast.success('Disk monitoring settings saved')
+      toast.success(t('settingsDisk.savedToast'))
     } catch {
       // useUpdateSettings already toasts this failure, with the server's reason.
     }
@@ -94,7 +96,7 @@ export function DiskMonitoringPage() {
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-      <PageHeader title="Disk monitoring" />
+      <PageHeader title={t('settingsDisk.title')} />
       <MonitoringSettings
         control={control}
         register={register}

@@ -16,6 +16,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { AlertCircle, Key, Lock } from 'lucide-react'
 import { Control, UseFormRegister, UseFormSetValue } from 'react-hook-form'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import { useI18n } from '@/i18n'
 
 export interface DockerRegistrySettings {
   enabled: boolean
@@ -47,25 +48,24 @@ export function DockerRegistrySettings({
   setValue,
   dockerRegistry,
 }: DockerRegistrySettingsProps) {
+  const { t } = useI18n()
   return (
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Key className="h-5 w-5" />
-          Docker registry configuration
+          {t('settingsRegistry.cardTitle')}
         </CardTitle>
-        <CardDescription>
-          Configure an external Docker registry for deployments
-        </CardDescription>
+        <CardDescription>{t('settingsRegistry.cardDesc')}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="flex items-center justify-between">
           <div className="space-y-0.5">
             <Label htmlFor="docker-registry-enabled">
-              Enable external registry
+              {t('settingsRegistry.enableLabel')}
             </Label>
             <p className="text-sm text-muted-foreground">
-              Use a custom Docker registry instead of Docker Hub
+              {t('settingsRegistry.enableDesc')}
             </p>
           </div>
           <Switch
@@ -86,14 +86,14 @@ export function DockerRegistrySettings({
             <Alert>
               <AlertCircle className="h-4 w-4" />
               <AlertDescription>
-                Ensure your registry URL is accessible from the deployment
-                environment. Credentials are stored securely and never exposed
-                in API responses.
+                {t('settingsRegistry.accessibilityNotice')}
               </AlertDescription>
             </Alert>
 
             <div className="space-y-2">
-              <Label htmlFor="registry-url">Registry URL</Label>
+              <Label htmlFor="registry-url">
+                {t('settingsRegistry.urlLabel')}
+              </Label>
               <Input
                 id="registry-url"
                 type="url"
@@ -101,25 +101,26 @@ export function DockerRegistrySettings({
                 {...register('docker_registry.registry_url')}
               />
               <p className="text-sm text-muted-foreground">
-                Full URL to the Docker registry (e.g.,
-                https://registry.example.com or https://private.azurecr.io)
+                {t('settingsRegistry.urlHelp')}
               </p>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label htmlFor="registry-username">Username</Label>
+                <Label htmlFor="registry-username">
+                  {t('settingsRegistry.usernameLabel')}
+                </Label>
                 <Input
                   id="registry-username"
                   type="text"
-                  placeholder="your-username"
+                  placeholder={t('settingsRegistry.usernamePlaceholder')}
                   autoComplete="off"
                   data-lpignore="true"
                   data-1p-ignore="true"
                   {...register('docker_registry.username')}
                 />
                 <p className="text-sm text-muted-foreground">
-                  Registry authentication username
+                  {t('settingsRegistry.usernameHelp')}
                 </p>
               </div>
 
@@ -129,7 +130,7 @@ export function DockerRegistrySettings({
                   className="flex items-center gap-2"
                 >
                   <Lock className="h-4 w-4" />
-                  Password / Token
+                  {t('settingsRegistry.passwordLabel')}
                 </Label>
                 <Input
                   id="registry-password"
@@ -141,8 +142,7 @@ export function DockerRegistrySettings({
                   {...register('docker_registry.password')}
                 />
                 <p className="text-sm text-muted-foreground">
-                  Registry password or API token. If masked (shown as ••••••••),
-                  it&apos;s already saved.
+                  {t('settingsRegistry.passwordHelp')}
                 </p>
               </div>
             </div>
@@ -151,9 +151,11 @@ export function DockerRegistrySettings({
 
             <div className="flex items-center justify-between">
               <div className="space-y-0.5">
-                <Label htmlFor="tls-verify">Verify TLS certificate</Label>
+                <Label htmlFor="tls-verify">
+                  {t('settingsRegistry.tlsVerifyLabel')}
+                </Label>
                 <p className="text-sm text-muted-foreground">
-                  Validate registry TLS certificate (recommended for production)
+                  {t('settingsRegistry.tlsVerifyDesc')}
                 </p>
               </div>
               <Switch
@@ -171,14 +173,15 @@ export function DockerRegistrySettings({
               <Alert variant="destructive">
                 <AlertCircle className="h-4 w-4" />
                 <AlertDescription>
-                  ⚠️ TLS verification is disabled. This should only be used for
-                  testing or self-signed certificates in development.
+                  {t('settingsRegistry.tlsDisabledWarning')}
                 </AlertDescription>
               </Alert>
             )}
 
             <div className="space-y-2">
-              <Label htmlFor="ca-certificate">CA Certificate (Optional)</Label>
+              <Label htmlFor="ca-certificate">
+                {t('settingsRegistry.caCertLabel')}
+              </Label>
               <Textarea
                 id="ca-certificate"
                 placeholder="-----BEGIN CERTIFICATE-----&#10;MIIDXTCCAkWgAwIBAgIJAJC1/...&#10;-----END CERTIFICATE-----"
@@ -187,36 +190,34 @@ export function DockerRegistrySettings({
                 {...register('docker_registry.ca_certificate')}
               />
               <p className="text-sm text-muted-foreground">
-                PEM-encoded CA certificate for self-signed or private
-                registries. Include the BEGIN/END CERTIFICATE lines.
+                {t('settingsRegistry.caCertHelp')}
               </p>
             </div>
 
             <Alert>
               <AlertCircle className="h-4 w-4" />
               <AlertDescription>
-                <strong>Usage Tips:</strong>
+                <strong>{t('settingsRegistry.tipsTitle')}</strong>
                 <ul className="list-disc list-inside mt-2 space-y-1 text-xs">
                   <li>
-                    <strong>Docker Hub:</strong> Leave URL empty or use
-                    https://docker.io
+                    <strong>{t('settingsRegistry.tipDockerHubTitle')}</strong>{' '}
+                    {t('settingsRegistry.tipDockerHubBody')}
                   </li>
                   <li>
-                    <strong>Private Registry:</strong> Use full URL (e.g.,
-                    https://registry.mycompany.com)
+                    <strong>{t('settingsRegistry.tipPrivateTitle')}</strong>{' '}
+                    {t('settingsRegistry.tipPrivateBody')}
                   </li>
                   <li>
-                    <strong>Self-signed:</strong> Provide CA certificate and
-                    optionally disable TLS verification for testing
+                    <strong>{t('settingsRegistry.tipSelfSignedTitle')}</strong>{' '}
+                    {t('settingsRegistry.tipSelfSignedBody')}
                   </li>
                   <li>
-                    <strong>Azure Container Registry:</strong> Use
-                    https://[name].azurecr.io with service principal credentials
+                    <strong>{t('settingsRegistry.tipAcrTitle')}</strong>{' '}
+                    {t('settingsRegistry.tipAcrBody')}
                   </li>
                   <li>
-                    <strong>Amazon ECR:</strong> Use registry URL like
-                    https://[account-id].dkr.ecr.[region].amazonaws.com with AWS
-                    credentials
+                    <strong>{t('settingsRegistry.tipEcrTitle')}</strong>{' '}
+                    {t('settingsRegistry.tipEcrBody')}
                   </li>
                 </ul>
               </AlertDescription>
@@ -226,8 +227,7 @@ export function DockerRegistrySettings({
 
         {!dockerRegistry?.enabled && (
           <div className="rounded-lg border border-dashed p-4 text-center text-sm text-muted-foreground">
-            External Docker registry is currently disabled. Enable it to use a
-            custom registry for deployments.
+            {t('settingsRegistry.disabledNotice')}
           </div>
         )}
       </CardContent>

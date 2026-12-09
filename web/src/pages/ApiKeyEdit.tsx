@@ -30,13 +30,13 @@ import {
   Activity,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { format } from 'date-fns'
 import { updateApiKey, type UpdateApiKeyRequest } from '@/api/client'
 import {
   getApiKeyOptions,
   getApiKeyQueryKey,
 } from '@/api/client/@tanstack/react-query.gen'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { formatLocalizedDate, selectPluralKey, useI18n } from '@/i18n'
 import { isVerifiedNotFound } from '@/lib/read-failure'
 import { invalidateApiKeyQueries } from '@/lib/api-key-queries'
 import {
@@ -46,7 +46,8 @@ import {
 } from './api-key-expiry'
 
 export default function ApiKeyEdit() {
-  usePageTitle('Edit API key')
+  const { locale, t } = useI18n()
+  usePageTitle(t('apiKeyEdit.pageTitle'))
   const navigate = useNavigate()
   const { id } = useParams<{ id: string }>()
   const queryClient = useQueryClient()
@@ -87,14 +88,14 @@ export default function ApiKeyEdit() {
         throwOnError: true,
       }),
     meta: {
-      errorTitle: 'Failed to update API key',
+      errorTitle: t('apiKeyEdit.updateErrorTitle'),
     },
     onSuccess: () => {
       invalidateApiKeyQueries(queryClient)
       queryClient.invalidateQueries({
         queryKey: getApiKeyQueryKey({ path: { id: apiKeyId } }),
       })
-      toast.success('API key updated successfully')
+      toast.success(t('apiKeyEdit.updatedToast'))
       navigate('/settings/keys')
     },
   })
@@ -104,9 +105,8 @@ export default function ApiKeyEdit() {
     // The server keeps the stored expiry when none is sent, so an emptied
     // date would report success and change nothing.
     if (formData.expires_at === '' && loadedApiKey?.expires_at) {
-      toast.error('The expiration date cannot be removed', {
-        description:
-          'Pick a new date, or create a new key that never expires and revoke this one.',
+      toast.error(t('apiKeyEdit.cannotRemoveExpiryTitle'), {
+        description: t('apiKeyEdit.cannotRemoveExpiryDescription'),
       })
       return
     }
@@ -151,14 +151,14 @@ export default function ApiKeyEdit() {
     return (
       <div className="w-full min-w-0 space-y-4">
         <ReadFailure
-          resource="API key"
+          resource={t('apiKeyDetail.readFailureResource')}
           error={apiKeyError}
           onRetry={() => void apiKeyQuery.refetch()}
           retrying={apiKeyQuery.isFetching}
         />
         <Button variant="ghost" onClick={() => navigate('/settings/keys')}>
           <ArrowLeft className="mr-2 h-4 w-4" />
-          Back to API keys
+          {t('apiKeyDetail.backToKeys')}
         </Button>
       </div>
     )
@@ -170,13 +170,14 @@ export default function ApiKeyEdit() {
         <Card>
           <CardContent className="py-12 text-center">
             <AlertCircle className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-            <h3 className="text-lg font-medium">API key not found</h3>
+            <h3 className="text-lg font-medium">
+              {t('apiKeyDetail.notFoundTitle')}
+            </h3>
             <p className="text-muted-foreground mt-2">
-              The API key you&apos;re looking for doesn&apos;t exist or has been
-              deleted.
+              {t('apiKeyEdit.notFoundDescription')}
             </p>
             <Button className="mt-4" onClick={() => navigate('/settings/keys')}>
-              Back to API keys
+              {t('apiKeyDetail.backToKeys')}
             </Button>
           </CardContent>
         </Card>
@@ -195,7 +196,7 @@ export default function ApiKeyEdit() {
     <div className="w-full min-w-0 space-y-6">
       <div className="flex items-start gap-4">
         <Button
-          aria-label="Back"
+          aria-label={t('common.back')}
           variant="ghost"
           size="icon"
           onClick={() => navigate('/settings/keys')}
@@ -204,8 +205,8 @@ export default function ApiKeyEdit() {
         </Button>
         <PageHeader
           className="min-w-0 flex-1"
-          title="Edit API key"
-          description="Update settings for your API key"
+          title={t('apiKeyEdit.pageTitle')}
+          description={t('apiKeyEdit.description')}
         />
       </div>
 
@@ -213,7 +214,7 @@ export default function ApiKeyEdit() {
           failed refresh is called out above the form. */}
       {apiKeyError && (
         <ReadFailure
-          resource="API key"
+          resource={t('apiKeyDetail.readFailureResource')}
           error={apiKeyError}
           cached
           onRetry={() => apiKeyQuery.refetch()}
@@ -225,9 +226,9 @@ export default function ApiKeyEdit() {
         {/* Key Information Card */}
         <Card>
           <CardHeader>
-            <CardTitle>Key information</CardTitle>
+            <CardTitle>{t('apiKeyEdit.keyInfoTitle')}</CardTitle>
             <CardDescription>
-              View and manage your API key details
+              {t('apiKeyEdit.keyInfoDescription')}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
@@ -236,7 +237,7 @@ export default function ApiKeyEdit() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <Label className="text-muted-foreground text-xs">
-                    Key prefix
+                    {t('apiKeyEdit.keyPrefixLabel')}
                   </Label>
                   <p className="font-mono text-sm mt-1">
                     {apiKey.key_prefix}...
@@ -244,24 +245,26 @@ export default function ApiKeyEdit() {
                 </div>
                 <div>
                   <Label className="text-muted-foreground text-xs">
-                    Created
+                    {t('apiKeyDetail.factCreated')}
                   </Label>
                   <p className="text-sm mt-1">
-                    {format(new Date(apiKey.created_at), 'PPP')}
+                    {formatLocalizedDate(locale, apiKey.created_at, 'date')}
                   </p>
                 </div>
                 <div>
                   <Label className="text-muted-foreground text-xs">
-                    Last used
+                    {t('apiKeyDetail.factLastUsed')}
                   </Label>
                   <p className="text-sm mt-1">
                     {apiKey.last_used_at
-                      ? format(new Date(apiKey.last_used_at), 'PPP')
-                      : 'Never'}
+                      ? formatLocalizedDate(locale, apiKey.last_used_at, 'date')
+                      : t('apiKeyDetail.never')}
                   </p>
                 </div>
                 <div>
-                  <Label className="text-muted-foreground text-xs">Role</Label>
+                  <Label className="text-muted-foreground text-xs">
+                    {t('apiKeyEdit.roleLabel')}
+                  </Label>
                   <Badge variant="outline" className="mt-1">
                     {apiKey.role_type}
                   </Badge>
@@ -274,7 +277,7 @@ export default function ApiKeyEdit() {
             {/* Editable Fields */}
             <div className="space-y-4">
               <div className="space-y-2">
-                <Label htmlFor="name">Name</Label>
+                <Label htmlFor="name">{t('apiKeyEdit.nameLabel')}</Label>
                 <Input
                   id="name"
                   value={formData.name}
@@ -284,7 +287,7 @@ export default function ApiKeyEdit() {
                   required
                 />
                 <p className="text-sm text-muted-foreground">
-                  A descriptive name to help you identify this key
+                  {t('apiKeyEdit.nameHelp')}
                 </p>
               </div>
 
@@ -295,10 +298,10 @@ export default function ApiKeyEdit() {
                     className="flex items-center gap-2"
                   >
                     <Activity className="h-4 w-4" />
-                    Active status
+                    {t('apiKeyEdit.activeStatusLabel')}
                   </Label>
                   <p className="text-sm text-muted-foreground">
-                    Disable this key to temporarily revoke access
+                    {t('apiKeyEdit.activeStatusHelp')}
                   </p>
                 </div>
                 <Switch
@@ -313,7 +316,7 @@ export default function ApiKeyEdit() {
               <div className="space-y-2">
                 <Label htmlFor="expires_at" className="flex items-center gap-2">
                   <Calendar className="h-4 w-4" />
-                  Expiration date
+                  {t('apiKeyEdit.expirationDateLabel')}
                 </Label>
                 <Input
                   id="expires_at"
@@ -333,14 +336,14 @@ export default function ApiKeyEdit() {
                   className="text-sm text-muted-foreground"
                 >
                   {hasStoredExpiry
-                    ? 'The key stops working on this date. Pick a new date to change it; an expiration date cannot be removed.'
-                    : 'Leave empty for no expiration, or pick the date the key stops working.'}
+                    ? t('apiKeyEdit.expirationHintExisting')
+                    : t('apiKeyEdit.expirationHintNone')}
                 </p>
                 {isExpired && (
                   <Alert variant="destructive">
                     <AlertCircle className="h-4 w-4" />
                     <AlertDescription>
-                      This key has expired and can no longer be used.
+                      {t('apiKeyEdit.expiredAlert')}
                     </AlertDescription>
                   </Alert>
                 )}
@@ -355,10 +358,10 @@ export default function ApiKeyEdit() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Shield className="h-5 w-5" />
-                Permissions
+                {t('apiKeyEdit.permissionsTitle')}
               </CardTitle>
               <CardDescription>
-                Permissions cannot be changed after creation
+                {t('apiKeyEdit.permissionsImmutableDesc')}
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -366,18 +369,19 @@ export default function ApiKeyEdit() {
                 {apiKey.role_type !== 'custom' ? (
                   <div className="p-4 bg-muted/50 rounded-lg">
                     <p className="text-sm font-medium mb-2">
-                      Role: {apiKey.role_type}
+                      {t('apiKeyEdit.roleSummary', { role: apiKey.role_type })}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      This key uses a predefined role with the following
-                      permissions:
+                      {t('apiKeyEdit.predefinedRoleNote')}
                     </p>
                   </div>
                 ) : (
                   <div className="p-4 bg-muted/50 rounded-lg">
-                    <p className="text-sm font-medium">Custom permissions</p>
+                    <p className="text-sm font-medium">
+                      {t('apiKeyEdit.customPermissionsTitle')}
+                    </p>
                     <p className="text-xs text-muted-foreground">
-                      This key has custom permissions configured
+                      {t('apiKeyEdit.customPermissionsNote')}
                     </p>
                   </div>
                 )}
@@ -391,8 +395,15 @@ export default function ApiKeyEdit() {
                 </div>
 
                 <p className="text-sm text-muted-foreground">
-                  Total: {apiKey.permissions.length} permission
-                  {apiKey.permissions.length !== 1 ? 's' : ''}
+                  {t(
+                    selectPluralKey(
+                      locale,
+                      apiKey.permissions.length,
+                      'apiKeyCreate.totalPermissionsOne',
+                      'apiKeyCreate.totalPermissionsOther'
+                    ),
+                    { count: apiKey.permissions.length }
+                  )}
                 </p>
               </div>
             </CardContent>
@@ -404,10 +415,10 @@ export default function ApiKeyEdit() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Clock className="h-5 w-5" />
-              Usage information
+              {t('apiKeyEdit.usageInfoTitle')}
             </CardTitle>
             <CardDescription>
-              Track when and how this API key is being used
+              {t('apiKeyEdit.usageInfoDescription')}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -415,29 +426,37 @@ export default function ApiKeyEdit() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1">
                   <Label className="text-muted-foreground text-xs">
-                    Status
+                    {t('apiKeyEdit.statusLabel')}
                   </Label>
                   <div>
                     {formData.is_active ? (
-                      <Badge variant="default">Active</Badge>
+                      <Badge variant="default">
+                        {t('apiKeyDetail.statusActive')}
+                      </Badge>
                     ) : (
-                      <Badge variant="secondary">Inactive</Badge>
+                      <Badge variant="secondary">
+                        {t('apiKeyDetail.statusInactive')}
+                      </Badge>
                     )}
                     {isExpired && (
                       <Badge variant="destructive" className="ml-2">
-                        Expired
+                        {t('apiKeyEdit.expiredBadge')}
                       </Badge>
                     )}
                   </div>
                 </div>
                 <div className="space-y-1">
                   <Label className="text-muted-foreground text-xs">
-                    Last activity
+                    {t('apiKeyEdit.lastActivityLabel')}
                   </Label>
                   <p className="text-sm">
                     {apiKey.last_used_at
-                      ? `${format(new Date(apiKey.last_used_at), 'PPp')}`
-                      : 'No activity recorded'}
+                      ? formatLocalizedDate(
+                          locale,
+                          apiKey.last_used_at,
+                          'dateTime'
+                        )
+                      : t('apiKeyEdit.noActivityRecorded')}
                   </p>
                 </div>
               </div>
@@ -452,10 +471,12 @@ export default function ApiKeyEdit() {
             variant="outline"
             onClick={() => navigate('/settings/keys')}
           >
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button type="submit" disabled={updateMutation.isPending}>
-            {updateMutation.isPending ? 'Saving...' : 'Save'}
+            {updateMutation.isPending
+              ? t('apiKeyEdit.saving')
+              : t('common.save')}
           </Button>
         </div>
       </form>

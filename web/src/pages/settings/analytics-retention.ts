@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import type { AnalyticsRetentionSettings } from '@/api/platformSettings'
+import { translate, type TranslateFn } from '@/i18n'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
 
 export const ANALYTICS_RETENTION_MIN_DAYS = 1
 export const ANALYTICS_RETENTION_MAX_DAYS = 3650
@@ -23,40 +26,43 @@ export interface AnalyticsRetentionField {
   optional: boolean
 }
 
-export const ANALYTICS_RETENTION_FIELDS: AnalyticsRetentionField[] = [
-  {
-    name: 'events_days',
-    label: 'Page views and events',
-    stores: 'events',
-    description:
-      'Raw page views and custom events, including their location and IP address reference. Defaults to 365 days; adjust this window to suit your needs. Applies to both PostgreSQL and ClickHouse. Policies are reconciled hourly; ClickHouse removes expired rows during asynchronous background merges, so deletion can lag the selected window.',
-    optional: false,
-  },
-  {
-    name: 'error_events_days',
-    label: 'Error events',
-    stores: 'error_events',
-    description:
-      'Individual error occurrences. Error groups and their counters are kept.',
-    optional: true,
-  },
-  {
-    name: 'visitor_days',
-    label: 'Visitors',
-    stores: 'visitor',
-    description:
-      'Visitors not seen for this long and their session replays are deleted automatically. With ClickHouse enabled, their events are removed from both databases; a ClickHouse failure leaves the visitor for retry. With PostgreSQL only, events are detached and kept until their own expiry. Error events and request logs keep their own retention; this is not erasure of all visitor data. There is no manual visitor-delete action.',
-    optional: true,
-  },
-  {
-    name: 'unreferenced_ip_days',
-    label: 'Stored IP addresses',
-    stores: 'ip_geolocations',
-    description:
-      'A stored address is deleted once no event, visitor, log or audit entry uses it any more and it has not been looked up for this long. It is never deleted sooner than the proxy log retention, because request logs kept outside PostgreSQL still point at it.',
-    optional: true,
-  },
-]
+export function getAnalyticsRetentionFields(
+  t: TranslateFn = defaultT
+): AnalyticsRetentionField[] {
+  return [
+    {
+      name: 'events_days',
+      label: t('settingsMonitoring.analytics.eventsLabel'),
+      stores: 'events',
+      description: t('settingsMonitoring.analytics.eventsDesc'),
+      optional: false,
+    },
+    {
+      name: 'error_events_days',
+      label: t('settingsMonitoring.analytics.errorEventsLabel'),
+      stores: 'error_events',
+      description: t('settingsMonitoring.analytics.errorEventsDesc'),
+      optional: true,
+    },
+    {
+      name: 'visitor_days',
+      label: t('settingsMonitoring.analytics.visitorsLabel'),
+      stores: 'visitor',
+      description: t('settingsMonitoring.analytics.visitorsDesc'),
+      optional: true,
+    },
+    {
+      name: 'unreferenced_ip_days',
+      label: t('settingsMonitoring.analytics.ipLabel'),
+      stores: 'ip_geolocations',
+      description: t('settingsMonitoring.analytics.ipDesc'),
+      optional: true,
+    },
+  ]
+}
+
+export const ANALYTICS_RETENTION_FIELDS: AnalyticsRetentionField[] =
+  getAnalyticsRetentionFields()
 
 /**
  * A cleared number input yields `''`, which must become `null` ("use the
@@ -75,16 +81,17 @@ export function emptyToNull(value: unknown): number | null {
  */
 export function validateRetentionWindow(
   value: unknown,
-  optional: boolean
+  optional: boolean,
+  t: TranslateFn = defaultT
 ): true | string {
   if (value === null) {
-    return optional || 'A retention window is required'
+    return optional || t('settingsMonitoring.analytics.errRequired')
   }
   return (
     (typeof value === 'number' &&
       Number.isInteger(value) &&
       value >= ANALYTICS_RETENTION_MIN_DAYS &&
       value <= ANALYTICS_RETENTION_MAX_DAYS) ||
-    'Must be a whole number of days from 1 to 3650'
+    t('settingsMonitoring.analytics.errRange')
   )
 }

@@ -18,7 +18,11 @@
  * and the control plane off.
  */
 
+import { selectPluralKey, type Locale, type TranslateFn } from '@/i18n'
+
 export type BackupCoverageMode = 'all' | 'specific' | 'control_plane'
+
+export type BackupCoverageErrorCode = 'nothing_to_back_up'
 
 export interface BackupCoverageFlags {
   target_all_services: boolean
@@ -60,18 +64,32 @@ export function coverageRequest(
   }
 }
 
-/** Why the chosen coverage cannot be saved, or `undefined` when it can. */
-export function coverageError(
+/** Structured validation code for the chosen coverage, or `undefined` when valid. */
+export function coverageErrorCode(
   mode: BackupCoverageMode,
   selectedServiceIds: number[],
   includeControlPlane: boolean
-): string | undefined {
+): BackupCoverageErrorCode | undefined {
   const request = coverageRequest(mode, selectedServiceIds, includeControlPlane)
   const backsUpNothing =
     !request.target_all_services &&
     !request.include_control_plane &&
     request.service_ids.length === 0
-  return backsUpNothing ? NOTHING_TO_BACK_UP_MESSAGE : undefined
+  return backsUpNothing ? 'nothing_to_back_up' : undefined
+}
+
+/** Why the chosen coverage cannot be saved, or `undefined` when it can. */
+export function coverageError(
+  mode: BackupCoverageMode,
+  selectedServiceIds: number[],
+  includeControlPlane: boolean,
+  t?: TranslateFn
+): string | undefined {
+  const code = coverageErrorCode(mode, selectedServiceIds, includeControlPlane)
+  if (!code) return undefined
+  return t
+    ? t('backupCoverage.error.nothingToBackUp')
+    : NOTHING_TO_BACK_UP_MESSAGE
 }
 
 /**
@@ -97,8 +115,37 @@ function databases(count: number): string {
 /** One line describing what every run of a saved schedule backs up. */
 export function coverageSummary(
   schedule: BackupCoverageFlags,
-  attachedServiceCount: number
+  attachedServiceCount: number,
+  t?: TranslateFn,
+  locale: Locale = 'en'
 ): string {
+  if (t) {
+    if (schedule.target_all_services) {
+      return schedule.include_control_plane
+        ? t('backupCoverage.summary.allWithControlPlane')
+        : t('backupCoverage.summary.all')
+    }
+    if (attachedServiceCount === 0) {
+      return schedule.include_control_plane
+        ? t('backupCoverage.summary.controlPlaneOnly')
+        : t('backupCoverage.summary.nothing')
+    }
+    const key = schedule.include_control_plane
+      ? selectPluralKey(
+          locale,
+          attachedServiceCount,
+          'backupCoverage.summary.databasesWithControlPlane.one',
+          'backupCoverage.summary.databasesWithControlPlane.other'
+        )
+      : selectPluralKey(
+          locale,
+          attachedServiceCount,
+          'backupCoverage.summary.databases.one',
+          'backupCoverage.summary.databases.other'
+        )
+    return t(key, { count: attachedServiceCount })
+  }
+
   const withControlPlane = schedule.include_control_plane
     ? ' and the Temps control plane'
     : ''

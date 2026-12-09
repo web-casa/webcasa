@@ -11,8 +11,10 @@ import {
   SelectValue,
   Skeleton,
 } from '@temps-sdk/ui'
+import { useMemo } from 'react'
 import { seriesLineColor } from '@/components/charts/chart-colors'
 import { ReadFailure } from '@/components/ui/read-failure'
+import { useI18n, type Locale, type TranslateFn } from '@/i18n'
 import {
   DNS_PARAMS,
   DNS_TRAFFIC_RANGES,
@@ -29,25 +31,41 @@ import {
 } from '@/lib/dns-observability'
 import { isForbiddenRead } from '@/lib/read-failure'
 
-const RANGE_LABEL: Record<DnsTrafficRange, string> = {
-  '1h': 'Last hour',
-  '6h': 'Last 6 hours',
-  '24h': 'Last 24 hours',
-  '7d': 'Last 7 days',
+function rangeLabel(range: DnsTrafficRange, t: TranslateFn): string {
+  switch (range) {
+    case '1h':
+      return t('settingsDns.traffic.range1h')
+    case '6h':
+      return t('settingsDns.traffic.range6h')
+    case '24h':
+      return t('settingsDns.traffic.range24h')
+    case '7d':
+      return t('settingsDns.traffic.range7d')
+  }
 }
 
-const QUERY_SERIES: TimeChartSeries[] = [
-  { dataKey: 'queries', label: 'Queries', tone: 'neutral' },
-  { dataKey: 'nxdomain', label: 'NXDOMAIN', tone: 'warn' },
-  { dataKey: 'servfail', label: 'SERVFAIL and errors', tone: 'poor' },
-]
+function querySeries(t: TranslateFn): TimeChartSeries[] {
+  return [
+    {
+      dataKey: 'queries',
+      label: t('settingsDns.traffic.seriesQueries'),
+      tone: 'neutral',
+    },
+    { dataKey: 'nxdomain', label: 'NXDOMAIN', tone: 'warn' },
+    {
+      dataKey: 'servfail',
+      label: t('settingsDns.traffic.seriesServfail'),
+      tone: 'poor',
+    },
+  ]
+}
 
-function timeTick(range: DnsTrafficRange) {
+function timeTick(range: DnsTrafficRange, locale: Locale) {
   return (value: string | number) => {
     const date = new Date(value)
     return range === '7d'
-      ? date.toLocaleDateString([], { month: 'short', day: 'numeric' })
-      : date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      ? date.toLocaleDateString(locale, { month: 'short', day: 'numeric' })
+      : date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
   }
 }
 
@@ -90,6 +108,8 @@ function parseRange(value: string | null): DnsTrafficRange {
  * node chosen it charts the first resolver that runs.
  */
 export function DnsTraffic({ resolvers }: { resolvers: DnsResolverEntry[] }) {
+  const { t, locale, formatNumber } = useI18n()
+  const series = useMemo(() => querySeries(t), [t])
   const { get, patch } = useUrlState<DnsParam>()
   const chosen = parseIntParam(get(DNS_PARAMS.trafficNode))
   // An explicitly chosen node is kept even when its resolver cannot answer:
@@ -109,12 +129,12 @@ export function DnsTraffic({ resolvers }: { resolvers: DnsResolverEntry[] }) {
     queryFn: () => getDnsTraffic(node, range),
     placeholderData: keepPreviousData,
     refetchInterval: 30_000,
-    meta: { errorTitle: 'Could not load the DNS traffic' },
+    meta: { errorTitle: t('settingsDns.traffic.loadErrorTitle') },
   })
 
   const points = query.data ? trafficPoints(query.data.buckets) : []
   const totals = query.data ? trafficTotals(query.data.buckets) : null
-  const tick = timeTick(range)
+  const tick = timeTick(range, locale)
 
   return (
     <div className="space-y-4">
@@ -123,7 +143,10 @@ export function DnsTraffic({ resolvers }: { resolvers: DnsResolverEntry[] }) {
           value={String(node)}
           onValueChange={(value) => onNodeChange(Number(value))}
         >
-          <SelectTrigger className="w-full sm:w-[220px]" aria-label="Node">
+          <SelectTrigger
+            className="w-full sm:w-[220px]"
+            aria-label={t('settingsDns.traffic.nodeAria')}
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -141,13 +164,16 @@ export function DnsTraffic({ resolvers }: { resolvers: DnsResolverEntry[] }) {
           value={range}
           onValueChange={(value) => onRangeChange(value as DnsTrafficRange)}
         >
-          <SelectTrigger className="w-full sm:w-[180px]" aria-label="Range">
+          <SelectTrigger
+            className="w-full sm:w-[180px]"
+            aria-label={t('settingsDns.traffic.rangeAria')}
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
             {DNS_TRAFFIC_RANGES.map((value) => (
               <SelectItem key={value} value={value}>
-                {RANGE_LABEL[value]}
+                {rangeLabel(value, t)}
               </SelectItem>
             ))}
           </SelectContent>
@@ -156,7 +182,7 @@ export function DnsTraffic({ resolvers }: { resolvers: DnsResolverEntry[] }) {
 
       {query.isError ? (
         <ReadFailure
-          resource="DNS traffic"
+          resource={t('settingsDns.traffic.resource')}
           error={query.error}
           embedded
           onRetry={
@@ -172,20 +198,20 @@ export function DnsTraffic({ resolvers }: { resolvers: DnsResolverEntry[] }) {
             {totals ? (
               <>
                 <Stat
-                  label="Internal queries"
-                  value={totals.internal.toLocaleString()}
+                  label={t('settingsDns.traffic.statInternal')}
+                  value={formatNumber(totals.internal)}
                 />
                 <Stat
-                  label="Failure rate"
+                  label={t('settingsDns.traffic.statFailureRate')}
                   value={formatPercent(totals.failure_rate)}
                 />
                 <Stat
-                  label="NXDOMAIN rate"
+                  label={t('settingsDns.traffic.statNxdomainRate')}
                   value={formatPercent(totals.nxdomain_rate)}
                 />
                 <Stat
-                  label="Forwarded queries"
-                  value={totals.external.toLocaleString()}
+                  label={t('settingsDns.traffic.statForwarded')}
+                  value={formatNumber(totals.external)}
                 />
               </>
             ) : (
@@ -199,9 +225,9 @@ export function DnsTraffic({ resolvers }: { resolvers: DnsResolverEntry[] }) {
             <figure className="space-y-2 rounded-md border p-3">
               <figcaption className="flex flex-col gap-1">
                 <span className="text-sm font-medium">
-                  Internal queries by outcome
+                  {t('settingsDns.traffic.chartByOutcome')}
                 </span>
-                <Legend series={QUERY_SERIES} />
+                <Legend series={series} />
               </figcaption>
               {query.isPending ? (
                 <Skeleton className="h-[180px] w-full" />
@@ -210,19 +236,19 @@ export function DnsTraffic({ resolvers }: { resolvers: DnsResolverEntry[] }) {
                   data={points}
                   xKey="time"
                   height={180}
-                  series={QUERY_SERIES}
+                  series={series}
                   connectNulls={false}
                   xTickFormatter={tick}
                   tooltipValueFormatter={(value) =>
-                    Math.round(value).toLocaleString()
+                    formatNumber(Math.round(value))
                   }
-                  emptyMessage="No queries in this range"
+                  emptyMessage={t('settingsDns.traffic.emptyRange')}
                 />
               )}
             </figure>
             <figure className="space-y-2 rounded-md border p-3">
               <figcaption className="text-sm font-medium">
-                NXDOMAIN rate
+                {t('settingsDns.traffic.chartNxdomainRate')}
               </figcaption>
               {query.isPending ? (
                 <Skeleton className="h-[180px] w-full" />
@@ -233,7 +259,7 @@ export function DnsTraffic({ resolvers }: { resolvers: DnsResolverEntry[] }) {
                   height={180}
                   series={{
                     dataKey: 'nxdomain_rate',
-                    label: 'NXDOMAIN rate',
+                    label: t('settingsDns.traffic.chartNxdomainRate'),
                     tone: 'warn',
                   }}
                   connectNulls={false}
@@ -241,7 +267,7 @@ export function DnsTraffic({ resolvers }: { resolvers: DnsResolverEntry[] }) {
                   xTickFormatter={tick}
                   yTickFormatter={(value) => `${value}%`}
                   tooltipValueFormatter={(value) => formatPercent(value)}
-                  emptyMessage="No queries in this range"
+                  emptyMessage={t('settingsDns.traffic.emptyRange')}
                 />
               )}
             </figure>

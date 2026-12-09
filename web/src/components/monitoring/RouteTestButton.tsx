@@ -3,6 +3,7 @@
 
 import { testNotificationRouteMutation } from '@/api/client/@tanstack/react-query.gen'
 import { Button } from '@/components/ui/button'
+import { useI18n } from '@/i18n'
 import { useMutation } from '@tanstack/react-query'
 import { Loader2, Send } from 'lucide-react'
 import { toast } from 'sonner'
@@ -21,16 +22,17 @@ export function RouteTestButton({
   routeName,
   iconOnly = false,
 }: RouteTestButtonProps) {
+  const { t } = useI18n()
   const testMutation = useMutation({
     ...testNotificationRouteMutation(),
-    meta: { errorTitle: `Failed to test route "${routeName}"` },
+    meta: { errorTitle: t('routeTest.errorTitle', { name: routeName }) },
     onSuccess: (result) => {
-      const summary = summarizeRouteTest(result)
+      const summary = summarizeRouteTest(result, t)
       const show = summary.tone === 'success' ? toast.success : toast.error
       show(summary.title, { description: summary.description })
     },
   })
-  const label = `Send a test notification through ${routeName}`
+  const label = t('routeTest.ariaLabel', { name: routeName })
   const icon = testMutation.isPending ? (
     <Loader2 className="h-4 w-4 animate-spin" />
   ) : (
@@ -48,7 +50,7 @@ export function RouteTestButton({
       onClick={() => testMutation.mutate({ path: { id: routeId } })}
     >
       {icon}
-      {!iconOnly && <span className="ml-2">Test route</span>}
+      {!iconOnly && <span className="ml-2">{t('routeTest.buttonLabel')}</span>}
     </Button>
   )
 }

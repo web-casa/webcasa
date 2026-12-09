@@ -20,6 +20,7 @@ import { cn } from '@/lib/utils'
 import { reservedHostnameReason } from '@/lib/reservedHostnames'
 import { useDebounce } from '@/hooks/useDebounce'
 import { useSettings } from '@/hooks/useSettings'
+import { useI18n } from '@/i18n'
 import { useQuery } from '@tanstack/react-query'
 import { Check, ChevronsUpDown, Cloud, Globe } from 'lucide-react'
 import { useState } from 'react'
@@ -44,12 +45,14 @@ interface DomainSelectorProps {
 export function DomainSelector({
   value,
   onValueChange,
-  placeholder = 'Select domain...',
+  placeholder,
   className,
   disabled = false,
   popoverWidth = 'w-[350px]',
   align = 'start',
 }: DomainSelectorProps) {
+  const { t } = useI18n()
+  const resolvedPlaceholder = placeholder ?? t('domainSelector.placeholder')
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
   const debouncedSearch = useDebounce(search, 200)
@@ -83,23 +86,27 @@ export function DomainSelector({
             className
           )}
         >
-          <span className="truncate">{value || placeholder}</span>
+          <span className="truncate">{value || resolvedPlaceholder}</span>
           <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
         </Button>
       </PopoverTrigger>
       <PopoverContent className={cn(popoverWidth, 'p-0')} align={align}>
         <Command shouldFilter={false}>
           <CommandInput
-            placeholder="Search domains..."
+            placeholder={t('domainSelector.searchPlaceholder')}
             value={search}
             onValueChange={setSearch}
           />
           <CommandList>
             <CommandEmpty>
               {isLoading ? (
-                <span className="text-muted-foreground">Loading...</span>
+                <span className="text-muted-foreground">
+                  {t('domainSelector.loading')}
+                </span>
               ) : (
-                <span className="text-muted-foreground">No domains found.</span>
+                <span className="text-muted-foreground">
+                  {t('domainSelector.empty')}
+                </span>
               )}
             </CommandEmpty>
             {domains.length > 0 && (
@@ -118,9 +125,7 @@ export function DomainSelector({
                       value={domain.domain}
                       disabled={reserved}
                       title={
-                        reserved
-                          ? 'Reserved by Temps — this is the console or preview domain'
-                          : undefined
+                        reserved ? t('domainSelector.reservedTitle') : undefined
                       }
                       onSelect={() => {
                         if (reserved) return
@@ -139,7 +144,7 @@ export function DomainSelector({
                       <span className="truncate flex-1">{domain.domain}</span>
                       {reserved ? (
                         <span className="ml-2 shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-                          Reserved
+                          {t('domainSelector.reservedBadge')}
                         </span>
                       ) : (
                         <DomainStatusBadge status={domain.status} />
@@ -150,20 +155,20 @@ export function DomainSelector({
               </CommandGroup>
             )}
             {tunneled.length > 0 && (
-              <CommandGroup heading="Through a tunnel (no certificate needed)">
-                {tunneled.map((t) => {
+              <CommandGroup heading={t('domainSelector.tunnelHeading')}>
+                {tunneled.map((tunnel) => {
                   const reserved = !!reservedHostnameReason(
-                    t.name,
+                    tunnel.name,
                     platformSettings
                   )
                   return (
                     <CommandItem
-                      key={t.name}
-                      value={t.name}
+                      key={tunnel.name}
+                      value={tunnel.name}
                       disabled={reserved}
                       onSelect={() => {
                         if (reserved) return
-                        onValueChange(t.name)
+                        onValueChange(tunnel.name)
                         setOpen(false)
                         setSearch('')
                       }}
@@ -171,13 +176,17 @@ export function DomainSelector({
                       <Check
                         className={cn(
                           'mr-2 h-4 w-4 shrink-0',
-                          value === t.name ? 'opacity-100' : 'opacity-0'
+                          value === tunnel.name ? 'opacity-100' : 'opacity-0'
                         )}
                       />
                       <Cloud className="mr-2 h-4 w-4 shrink-0 text-muted-foreground" />
-                      <span className="truncate flex-1">{t.name}</span>
+                      <span className="truncate flex-1">{tunnel.name}</span>
                       <span className="ml-2 shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-                        {reserved ? 'Reserved' : `Tunnel ${t.via}`}
+                        {reserved
+                          ? t('domainSelector.reservedBadge')
+                          : t('domainSelector.tunnelBadge', {
+                              via: tunnel.via,
+                            })}
                       </span>
                     </CommandItem>
                   )
@@ -186,7 +195,10 @@ export function DomainSelector({
             )}
             {data && data.total > domains.length && (
               <div className="px-2 py-1.5 text-center text-xs text-muted-foreground border-t">
-                Showing {domains.length} of {data.total} — type to search
+                {t('domainSelector.showingCount', {
+                  shown: domains.length,
+                  total: data.total,
+                })}
               </div>
             )}
           </CommandList>
@@ -197,30 +209,31 @@ export function DomainSelector({
 }
 
 function DomainStatusBadge({ status }: { status: string }) {
+  const { t } = useI18n()
   const config: Record<string, { label: string; className: string }> = {
     active: {
-      label: 'Active',
+      label: t('domainSelector.status.active'),
       className:
         'bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300',
     },
     // Still serving a live cert, but the last renewal failed — warn, don't alarm.
     active_renewal_failed: {
-      label: 'Renewal failed',
+      label: t('domainSelector.status.activeRenewalFailed'),
       className:
         'bg-amber-100 text-amber-700 dark:bg-amber-900 dark:text-amber-300',
     },
     pending: {
-      label: 'Pending',
+      label: t('domainSelector.status.pending'),
       className:
         'bg-yellow-100 text-yellow-700 dark:bg-yellow-900 dark:text-yellow-300',
     },
     pending_dns: {
-      label: 'DNS',
+      label: t('domainSelector.status.pendingDns'),
       className:
         'bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300',
     },
     failed: {
-      label: 'Failed',
+      label: t('domainSelector.status.failed'),
       className: 'bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300',
     },
   }

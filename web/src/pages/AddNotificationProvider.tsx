@@ -14,10 +14,11 @@ import { Badge } from '@/components/ui/badge'
 
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useI18n, type TranslationKey } from '@/i18n'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation } from '@tanstack/react-query'
 import { ArrowLeft, ArrowRight, MoreHorizontal } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { NotificationProviderIcon } from '@/components/monitoring/NotificationProviderIcon'
 import { useNavigate } from 'react-router'
@@ -30,7 +31,7 @@ import {
 import { ProviderForm } from '@/components/monitoring/ProviderForm'
 import {
   ProviderFormData,
-  providerSchema,
+  createProviderSchema,
   telegramConfigFromForm,
 } from '@/components/monitoring/schemas'
 import { returnNavigation, safeReturnTo } from '@/lib/safe-return-to'
@@ -42,69 +43,67 @@ type ProviderType =
 
 interface ProviderOption {
   id: ProviderType
-  name: string
-  description: string
+  nameKey: TranslationKey
+  descriptionKey: TranslationKey
   icon: React.ReactNode
   available: boolean
 }
 
-const providerLabels: Partial<Record<ProviderType, string>> = {
-  email: 'Email',
-  slack: 'Slack',
-  webhook: 'Webhook',
-  cloudflare: 'Cloudflare Email',
-  telegram: 'Telegram',
+const providerLabelKeys: Partial<Record<ProviderType, TranslationKey>> = {
+  email: 'providerForm.typeEmail',
+  slack: 'providerForm.typeSlack',
+  webhook: 'providerForm.typeWebhook',
+  cloudflare: 'providerForm.typeCloudflare',
+  telegram: 'providerForm.typeTelegram',
 }
 
 const providerOptions: ProviderOption[] = [
   {
     id: 'email',
-    name: 'Email',
-    description: 'Send notifications via SMTP email server',
+    nameKey: 'providerForm.typeEmail',
+    descriptionKey: 'addProvider.emailDesc',
     icon: <NotificationProviderIcon provider="email" className="size-6" />,
     available: true,
   },
   {
     id: 'slack',
-    name: 'Slack',
-    description: 'Send notifications to Slack channels via webhooks',
+    nameKey: 'providerForm.typeSlack',
+    descriptionKey: 'addProvider.slackDesc',
     icon: <NotificationProviderIcon provider="slack" className="size-6" />,
     available: true,
   },
   {
     id: 'webhook',
-    name: 'Webhook',
-    description:
-      'Send JSON payloads to any HTTP endpoint for custom integrations',
+    nameKey: 'providerForm.typeWebhook',
+    descriptionKey: 'addProvider.webhookDesc',
     icon: <NotificationProviderIcon provider="webhook" className="size-6" />,
     available: true,
   },
   {
     id: 'cloudflare',
-    name: 'Cloudflare Email',
-    description:
-      'Send notification emails through Cloudflare Email Sending (no SMTP required)',
+    nameKey: 'providerForm.typeCloudflare',
+    descriptionKey: 'addProvider.cloudflareDesc',
     icon: <NotificationProviderIcon provider="cloudflare" className="size-6" />,
     available: true,
   },
   {
     id: 'telegram',
-    name: 'Telegram',
-    description:
-      'Send notifications to a Telegram chat, group or channel through your bot',
+    nameKey: 'providerForm.typeTelegram',
+    descriptionKey: 'addProvider.telegramDesc',
     icon: <NotificationProviderIcon provider="telegram" className="size-6" />,
     available: true,
   },
   {
     id: 'coming-soon',
-    name: 'More Coming Soon',
-    description: 'Additional providers like Discord, Teams, and more',
+    nameKey: 'addProvider.comingSoonName',
+    descriptionKey: 'addProvider.comingSoonDesc',
     icon: <MoreHorizontal className="h-6 w-6" />,
     available: false,
   },
 ]
 
 export function AddNotificationProvider() {
+  const { locale, t } = useI18n()
   const navigate = useNavigate()
   const { setBreadcrumbs } = useBreadcrumbs()
   const { get, patch } = useUrlState<'step' | 'provider' | 'returnTo'>()
@@ -135,18 +134,23 @@ export function AddNotificationProvider() {
     headingRef.current?.focus()
   }, [currentStep])
 
-  usePageTitle('Add notification provider')
+  usePageTitle(t('addProvider.pageTitle'))
 
   useEffect(() => {
     setBreadcrumbs([
-      { label: 'Settings', href: '/settings' },
-      { label: 'Notification providers', href: '/settings/notifications' },
-      { label: 'Add provider' },
+      { label: t('nav.settings'), href: '/settings' },
+      {
+        label: t('addProvider.breadcrumbProviders'),
+        href: '/settings/notifications',
+      },
+      { label: t('providerForm.createSubmit') },
     ])
-  }, [setBreadcrumbs])
+  }, [setBreadcrumbs, t])
+
+  const resolver = useMemo(() => zodResolver(createProviderSchema(t)), [t])
 
   const form = useForm<ProviderFormData>({
-    resolver: zodResolver(providerSchema),
+    resolver,
     defaultValues: {
       name: '',
       provider_type: (selectedProvider ??
@@ -182,34 +186,37 @@ export function AddNotificationProvider() {
     }
   }, [selectedProvider, form])
 
+  const previousLocaleRef = useRef(locale)
+  useEffect(() => {
+    if (previousLocaleRef.current === locale) return
+    previousLocaleRef.current = locale
+    if (Object.keys(form.formState.errors).length > 0) {
+      void form.trigger()
+    }
+  }, [locale, form])
+
   const createEmailMutation = useMutation({
     ...createNotificationEmailProviderMutation(),
     meta: {
-      errorTitle: 'Failed to add email provider',
+      errorTitle: t('addProvider.addEmailError'),
     },
-    onSuccess: onProviderCreated(
-      'Email provider added with a route for all notifications.'
-    ),
+    onSuccess: onProviderCreated(t('addProvider.addEmailSuccess')),
   })
 
   const createSlackMutation = useMutation({
     ...createSlackProviderMutation(),
     meta: {
-      errorTitle: 'Failed to add Slack provider',
+      errorTitle: t('addProvider.addSlackError'),
     },
-    onSuccess: onProviderCreated(
-      'Slack provider added with a route for all notifications.'
-    ),
+    onSuccess: onProviderCreated(t('addProvider.addSlackSuccess')),
   })
 
   const createWebhookMutation = useMutation({
     ...createWebhookProviderMutation(),
     meta: {
-      errorTitle: 'Failed to add Webhook provider',
+      errorTitle: t('addProvider.addWebhookError'),
     },
-    onSuccess: onProviderCreated(
-      'Webhook provider added with a route for all notifications.'
-    ),
+    onSuccess: onProviderCreated(t('addProvider.addWebhookSuccess')),
   })
 
   // Cloudflare uses the generic notification-provider endpoint (provider_type
@@ -217,22 +224,18 @@ export function AddNotificationProvider() {
   const createCloudflareMutation = useMutation({
     ...createNotificationProviderMutation(),
     meta: {
-      errorTitle: 'Failed to add Cloudflare provider',
+      errorTitle: t('addProvider.addCloudflareError'),
     },
-    onSuccess: onProviderCreated(
-      'Cloudflare provider added with a route for all notifications.'
-    ),
+    onSuccess: onProviderCreated(t('addProvider.addCloudflareSuccess')),
   })
 
   // Telegram also uses the generic endpoint, which validates its config.
   const createTelegramMutation = useMutation({
     ...createNotificationProviderMutation(),
     meta: {
-      errorTitle: 'Failed to add Telegram provider',
+      errorTitle: t('addProvider.addTelegramError'),
     },
-    onSuccess: onProviderCreated(
-      'Telegram provider added with a route for all notifications.'
-    ),
+    onSuccess: onProviderCreated(t('addProvider.addTelegramSuccess')),
   })
 
   const testMutation = useMutation({
@@ -359,27 +362,27 @@ export function AddNotificationProvider() {
   return (
     <Wizard
       fullWidth
-      title="Add notification provider"
-      description="Choose a delivery method and configure where Temps sends notifications. Providers apply to all projects on this instance."
+      title={t('addProvider.pageTitle')}
+      description={t('addProvider.description')}
       currentStep={currentStep}
       steps={[
-        { id: 'provider-type', label: 'Choose provider' },
-        { id: 'configuration', label: 'Configure' },
-        { id: 'complete', label: 'Ready' },
+        { id: 'provider-type', label: t('addProvider.stepChoose') },
+        { id: 'configuration', label: t('addProvider.stepConfigure') },
+        { id: 'complete', label: t('addProvider.stepReady') },
       ]}
       footer={
         currentStep === 'configuration' ? (
           <>
             <Button variant="ghost" disabled={isLoading} onClick={handleBack}>
-              <ArrowLeft className="size-4" /> Back
+              <ArrowLeft className="size-4" /> {t('common.back')}
             </Button>
             <Button
               type="submit"
               form="add-notification-provider-form"
               busy={isLoading}
-              busyLabel="Adding provider…"
+              busyLabel={t('addProvider.addingBusy')}
             >
-              Add provider
+              {t('providerForm.createSubmit')}
             </Button>
           </>
         ) : currentStep === 'complete' ? (
@@ -387,13 +390,15 @@ export function AddNotificationProvider() {
             <Button
               variant="outline"
               busy={testMutation.isPending}
-              busyLabel="Sending test…"
+              busyLabel={t('addProvider.sendingTestBusy')}
               onClick={sendTest}
             >
-              Send test notification
+              {t('addProvider.sendTest')}
             </Button>
             <Button onClick={() => leave('/settings/notifications?tab=routes')}>
-              {returnTo ? 'Return to your task' : 'View notification routes'}
+              {returnTo
+                ? t('notifications.returnToTask')
+                : t('addProvider.viewRoutes')}
             </Button>
           </>
         ) : (
@@ -401,7 +406,7 @@ export function AddNotificationProvider() {
             variant="outline"
             onClick={() => leave('/settings/notifications')}
           >
-            Cancel
+            {t('common.cancel')}
           </Button>
         )
       }
@@ -413,7 +418,7 @@ export function AddNotificationProvider() {
             tabIndex={-1}
             className="text-lg font-semibold outline-none"
           >
-            How should notifications reach you?
+            {t('addProvider.chooseHeading')}
           </h2>
           <div className="grid gap-3 sm:grid-cols-2">
             {providerOptions.map((provider) => (
@@ -434,13 +439,15 @@ export function AddNotificationProvider() {
                   {provider.icon}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block font-medium">{provider.name}</span>
+                  <span className="block font-medium">
+                    {t(provider.nameKey)}
+                  </span>
                   <span className="mt-1 block text-sm font-normal text-muted-foreground">
-                    {provider.description}
+                    {t(provider.descriptionKey)}
                   </span>
                   {!provider.available && (
                     <Badge variant="secondary" className="mt-2">
-                      Coming soon
+                      {t('addProvider.comingSoonBadge')}
                     </Badge>
                   )}
                 </span>
@@ -459,11 +466,15 @@ export function AddNotificationProvider() {
             tabIndex={-1}
             className="text-lg font-semibold outline-none"
           >
-            Configure {providerLabels[selectedProvider]}
+            {t('addProvider.configureHeading', {
+              provider: providerLabelKeys[selectedProvider]
+                ? t(providerLabelKeys[selectedProvider]!)
+                : selectedProvider,
+            })}
           </h2>
           {mutationError && (
-            <Callout tone="error" title="Could not add provider">
-              Check the configuration and try again.{' '}
+            <Callout tone="error" title={t('addProvider.addErrorTitle')}>
+              {t('addProvider.addErrorBody')}{' '}
               {mutationError instanceof Error ? mutationError.message : ''}
             </Callout>
           )}
@@ -492,14 +503,13 @@ export function AddNotificationProvider() {
             tabIndex={-1}
             className="text-lg font-semibold outline-none"
           >
-            Provider added
+            {t('addProvider.addedHeading')}
           </h2>
-          <Status tone="ok" label="Ready to send notifications" />
+          <Status tone="ok" label={t('addProvider.readyStatus')} />
           <p className="text-sm text-muted-foreground">
-            A route that sends every notification to{' '}
-            {createdProvider?.name ?? 'this provider'} was created. It applies
-            to all projects. Send a test to confirm messages arrive before you
-            rely on it.
+            {t('addProvider.addedBody', {
+              name: createdProvider?.name ?? t('addProvider.thisProvider'),
+            })}
           </p>
           <ProviderTestResult
             isSuccess={testMutation.isSuccess}
@@ -521,13 +531,17 @@ function ProviderTestResult({
   result: { success: boolean; message?: string | null } | undefined
   error: unknown
 }) {
+  const { t } = useI18n()
   if (isSuccess && providerTestSucceeded(result)) {
-    return <Status tone="ok" label={providerTestSuccessMessage(result)} />
+    return <Status tone="ok" label={providerTestSuccessMessage(result, t)} />
   }
   if ((isSuccess && result && !result.success) || error) {
     return (
-      <Callout tone="error" title="Test notification failed">
-        {providerTestFailureMessage(result, error)}
+      <Callout
+        tone="error"
+        title={t('notifications.providers.testFailedToast')}
+      >
+        {providerTestFailureMessage(result, error, t)}
       </Callout>
     )
   }

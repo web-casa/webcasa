@@ -3,7 +3,7 @@
 
 'use client'
 
-import { describePathStyleReason } from '@/lib/s3-endpoint'
+import type { PathStyleReason } from '@/lib/s3-endpoint'
 import {
   deleteBackupScheduleMutation,
   disableBackupScheduleMutation,
@@ -49,6 +49,7 @@ import {
 } from '@/components/ui/table'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { testS3SourceConnection } from '@/lib/s3-sources'
 import { FoundInS3Badge } from './service-restore/FoundInS3Badge'
 import {
@@ -58,7 +59,6 @@ import {
 } from './service-restore/source-discovery'
 import { restoreSourceBackupsQuery } from './service-restore/restore-queries'
 import { runScheduleNow } from '@/lib/schedule-runs'
-import { workerCredentialsPresentation } from '@/lib/s3-source-presentation'
 import { cn, isPitrCapableFormat } from '@/lib/utils'
 import {
   iconForServiceType,
@@ -147,15 +147,58 @@ function formatTimeoutSecs(secs: number): string {
   return `${minutes}m`
 }
 
+function localizedPathStyleReason(
+  reason: PathStyleReason,
+  t: TranslateFn
+): string {
+  switch (reason) {
+    case 'ip_address_endpoint':
+      return t('s3SourceDetail.pathStyleReason.ipAddressEndpoint')
+    case 'managed_object_store':
+      return t('s3SourceDetail.pathStyleReason.managedObjectStore')
+    case 'configured':
+      return t('s3SourceDetail.pathStyleReason.configured')
+  }
+}
+
+function localizedBackupType(type: string, t: TranslateFn): string {
+  switch (type) {
+    case 'scheduled':
+      return t('backupDetail.backupType.scheduled')
+    case 'manual':
+      return t('backupDetail.backupType.manual')
+    case 'full':
+      return t('backupDetail.backupType.full')
+    case 'incremental':
+      return t('backupDetail.backupType.incremental')
+    default:
+      return type
+  }
+}
+
 function WorkerCredentialsFact({ source }: { source: S3SourceResponse }) {
-  const presentation = workerCredentialsPresentation(
-    source.worker_credentials,
-    source.managed_by_cloud
-  )
+  const { t } = useI18n()
+  const presentation = source.managed_by_cloud
+    ? {
+        label: t('s3SourceDetail.workerCreds.cloud.label'),
+        description: t('s3SourceDetail.workerCreds.cloud.description'),
+        warning: false,
+      }
+    : source.worker_credentials === 'allow_full'
+      ? {
+          label: t('s3SourceDetail.workerCreds.allowFull.label'),
+          description: t('s3SourceDetail.workerCreds.allowFull.description'),
+          warning: true,
+        }
+      : {
+          label: t('s3SourceDetail.workerCreds.scoped.label'),
+          description: t('s3SourceDetail.workerCreds.scoped.description'),
+          warning: false,
+        }
   return (
     <div className="min-w-0">
       <dt className="text-base font-medium text-muted-foreground sm:text-sm">
-        Worker node credentials
+        {t('s3SourceDetail.connection.workerCredentials')}
       </dt>
       <dd className="space-y-1 text-base sm:text-sm">
         <Badge variant={presentation.warning ? 'warning-subtle' : 'secondary'}>
@@ -169,23 +212,23 @@ function WorkerCredentialsFact({ source }: { source: S3SourceResponse }) {
   )
 }
 
-function sourceFacts(source: S3SourceResponse): DetailFact[] {
+function sourceFacts(source: S3SourceResponse, t: TranslateFn): DetailFact[] {
   return [
     {
-      label: 'Bucket',
+      label: t('s3SourceDetail.fact.bucket'),
       value: <span className="font-mono">{source.bucket_name}</span>,
     },
-    { label: 'Region', value: source.region },
+    { label: t('s3SourceDetail.fact.region'), value: source.region },
     {
-      label: 'Source',
+      label: t('s3SourceDetail.fact.source'),
       value: source.managed_by_cloud
-        ? 'Temps Cloud'
+        ? t('s3SourceDetail.fact.sourceCloud')
         : source.is_default
-          ? 'Default'
-          : 'Manual',
+          ? t('s3SourceDetail.fact.sourceDefault')
+          : t('s3SourceDetail.fact.sourceManual'),
     },
     {
-      label: 'Created',
+      label: t('s3SourceDetail.fact.created'),
       value: (
         <span title={fmtDateTime(source.created_at)}>
           {fmtRelativeTime(source.created_at)}
@@ -199,6 +242,7 @@ export function S3SourceDetail() {
   const { id } = useParams<{ id: string }>()
   const sourceId = id ? parseInt(id) : undefined
   const { setBreadcrumbs } = useBreadcrumbs()
+  const { t, tPlural } = useI18n()
   const navigate = useNavigate()
 
   const [scheduleToDelete, setScheduleToDelete] =
@@ -227,7 +271,7 @@ export function S3SourceDetail() {
     retry: false,
     queryFn: async ({ queryKey }) => {
       const id = queryKey[1]
-      if (!id) throw new Error('Select an S3 source to scan.')
+      if (!id) throw new Error(t('s3SourceDetail.discovery.selectSourceError'))
       const result = await queryClient.fetchQuery({
         ...restoreSourceBackupsQuery(id, true),
         staleTime: 0,
@@ -243,7 +287,7 @@ export function S3SourceDetail() {
     ? [
         readFailureServerDetail(discoveryQuery.error) ||
           discoveryQuery.error.message ||
-          'Check the S3 connection and retry discovery.',
+          t('s3SourceDetail.discovery.fallbackError'),
       ]
     : (discovery?.errors ?? [])
 
@@ -293,31 +337,38 @@ export function S3SourceDetail() {
   const testConnectionMutation = useMutation({
     mutationFn: () => {
       if (!sourceId) {
-        return Promise.reject(new Error('S3 source id is unknown'))
+        return Promise.reject(
+          new Error(t('s3SourceDetail.toast.unknownSourceId'))
+        )
       }
       return testS3SourceConnection(sourceId)
     },
     onSuccess: (result) => {
       if (result.ok) {
-        toast.success('S3 connection succeeded', {
+        toast.success(t('s3SourceDetail.toast.connectionSucceeded'), {
           description: result.message,
         })
       } else {
-        toast.error('S3 connection failed', { description: result.message })
+        toast.error(t('s3SourceDetail.toast.connectionFailed'), {
+          description: result.message,
+        })
       }
     },
     onError: (err: unknown) => {
-      const message = err instanceof Error ? err.message : 'Unknown error'
-      toast.error('S3 connection test failed', { description: message })
+      const message =
+        err instanceof Error ? err.message : t('backupDetail.unknownError')
+      toast.error(t('s3SourceDetail.toast.connectionTestFailed'), {
+        description: message,
+      })
     },
   })
 
   const deleteMutation = useMutation({
     ...deleteBackupScheduleMutation(),
-    meta: { errorTitle: 'Failed to delete backup schedule' },
+    meta: { errorTitle: t('s3SourceDetail.toast.deleteScheduleError') },
     onSuccess: () => {
       refetchSchedules()
-      toast.success('Backup schedule deleted successfully')
+      toast.success(t('s3SourceDetail.toast.deleteScheduleSuccess'))
     },
     onSettled: () => {
       setScheduleToDelete(null)
@@ -334,42 +385,45 @@ export function S3SourceDetail() {
 
   const disableMutation = useMutation({
     ...disableBackupScheduleMutation(),
-    meta: { errorTitle: 'Failed to disable backup schedule' },
+    meta: { errorTitle: t('s3SourceDetail.toast.disableScheduleError') },
     onSuccess: () => {
       refetchSchedules()
-      toast.success('Backup schedule disabled')
+      toast.success(t('s3SourceDetail.toast.disableScheduleSuccess'))
     },
   })
 
   const enableMutation = useMutation({
     ...enableBackupScheduleMutation(),
-    meta: { errorTitle: 'Failed to enable backup schedule' },
+    meta: { errorTitle: t('s3SourceDetail.toast.enableScheduleError') },
     onSuccess: () => {
       refetchSchedules()
-      toast.success('Backup schedule enabled')
+      toast.success(t('s3SourceDetail.toast.enableScheduleSuccess'))
     },
   })
 
   const runNowMutation = useMutation({
     mutationFn: (scheduleId: number) => runScheduleNow(scheduleId),
     onSuccess: (_data, scheduleId) => {
-      toast.success('Backup run enqueued')
+      toast.success(t('s3SourceDetail.toast.runEnqueued'))
       void navigate(`/backups/schedules/${scheduleId}`)
     },
     onError: (err: unknown) => {
-      const message = err instanceof Error ? err.message : 'Unknown error'
-      toast.error('Failed to start backup run', { description: message })
+      const message =
+        err instanceof Error ? err.message : t('backupDetail.unknownError')
+      toast.error(t('s3SourceDetail.toast.runStartFailed'), {
+        description: message,
+      })
     },
   })
 
   useEffect(() => {
     setBreadcrumbs([
-      { label: 'Backups', href: '/backups' },
-      { label: source?.name || 'S3 Source Details' },
+      { label: t('backups.title'), href: '/backups' },
+      { label: source?.name || t('s3SourceDetail.fallbackTitle') },
     ])
-  }, [setBreadcrumbs, source?.name])
+  }, [setBreadcrumbs, source?.name, t])
 
-  usePageTitle(source?.name || 'S3 Source Details')
+  usePageTitle(source?.name || t('s3SourceDetail.fallbackTitle'))
 
   // Rows of a backup that has settled on its own record show the final state
   // even when the listing refetch that follows has not (yet) succeeded.
@@ -478,7 +532,7 @@ export function S3SourceDetail() {
     <Button variant="outline" size="sm" asChild>
       <Link to="/backups">
         <ArrowLeft className="mr-2 h-4 w-4" />
-        Back to backups
+        {t('s3SourceDetail.backToBackups')}
       </Link>
     </Button>
   )
@@ -503,8 +557,8 @@ export function S3SourceDetail() {
       <PageState
         variant="empty"
         icon={AlertCircle}
-        title="S3 source not found"
-        description="The requested S3 source could not be found."
+        title={t('s3SourceDetail.notFoundTitle')}
+        description={t('s3SourceDetail.notFoundDesc')}
         action={backAction}
       />
     )
@@ -528,15 +582,15 @@ export function S3SourceDetail() {
             size="sm"
             onClick={() => testConnectionMutation.mutate()}
             busy={testConnectionMutation.isPending}
-            busyLabel="Testing…"
+            busyLabel={t('s3SourceDetail.action.testing')}
             disabled={!sourceId}
           >
             <Plug className="mr-2 h-4 w-4" />
-            Test connection
+            {t('s3SourceDetail.action.testConnection')}
           </Button>
         </>
       }
-      facts={sourceFacts(source)}
+      facts={sourceFacts(source, t)}
       main={
         <div className="min-w-0 space-y-4">
           <Card className="overflow-hidden shadow-none">
@@ -544,22 +598,24 @@ export function S3SourceDetail() {
               <div className="min-w-0">
                 <CardTitle className="text-base font-semibold flex items-center gap-2">
                   <CalendarDays className="h-5 w-5 shrink-0" />
-                  Backup schedules
+                  {t('s3SourceDetail.schedules.title')}
                 </CardTitle>
                 <CardDescription>
-                  Scheduled backups writing to this S3 source
+                  {t('s3SourceDetail.schedules.description')}
                 </CardDescription>
               </div>
               <Button
                 size="sm"
                 className="shrink-0"
                 asChild
-                aria-label="New schedule"
-                title="New schedule"
+                aria-label={t('s3SourceDetail.schedules.newAria')}
+                title={t('s3SourceDetail.schedules.newAria')}
               >
                 <Link to={`/backups/s3-sources/${sourceId}/schedules/new`}>
                   <Plus className="h-4 w-4 sm:mr-2" />
-                  <span className="max-sm:sr-only">New Schedule</span>
+                  <span className="max-sm:sr-only">
+                    {t('s3SourceDetail.schedules.newButton')}
+                  </span>
                 </Link>
               </Button>
             </CardHeader>
@@ -571,15 +627,15 @@ export function S3SourceDetail() {
               ) : scheduledForSource.length === 0 ? (
                 <EmptyState
                   icon={CalendarDays}
-                  title="No schedules for this source"
-                  description="Create a schedule to back up automatically to this S3 target"
+                  title={t('s3SourceDetail.schedules.emptyTitle')}
+                  description={t('s3SourceDetail.schedules.emptyDesc')}
                   action={
                     <Button asChild>
                       <Link
                         to={`/backups/s3-sources/${sourceId}/schedules/new`}
                       >
                         <Plus className="mr-2 h-4 w-4" />
-                        New schedule
+                        {t('s3SourceDetail.schedules.emptyAction')}
                       </Link>
                     </Button>
                   }
@@ -589,26 +645,34 @@ export function S3SourceDetail() {
                   <Table className="min-w-[640px]">
                     <TableHeader>
                       <TableRow>
-                        <TableHead>Name</TableHead>
+                        <TableHead>
+                          {t('s3SourceDetail.schedules.col.name')}
+                        </TableHead>
                         <TableHead className="hidden sm:table-cell">
-                          Type
+                          {t('s3SourceDetail.schedules.col.type')}
                         </TableHead>
-                        <TableHead>Schedule</TableHead>
-                        <TableHead>Status</TableHead>
-                        <TableHead className="hidden md:table-cell">
-                          Retention
+                        <TableHead>
+                          {t('s3SourceDetail.schedules.col.schedule')}
                         </TableHead>
-                        <TableHead className="hidden lg:table-cell">
-                          Timeout
+                        <TableHead>
+                          {t('s3SourceDetail.schedules.col.status')}
                         </TableHead>
                         <TableHead className="hidden md:table-cell">
-                          Last run
+                          {t('s3SourceDetail.schedules.col.retention')}
                         </TableHead>
                         <TableHead className="hidden lg:table-cell">
-                          Next run
+                          {t('s3SourceDetail.schedules.col.timeout')}
+                        </TableHead>
+                        <TableHead className="hidden md:table-cell">
+                          {t('s3SourceDetail.schedules.col.lastRun')}
+                        </TableHead>
+                        <TableHead className="hidden lg:table-cell">
+                          {t('s3SourceDetail.schedules.col.nextRun')}
                         </TableHead>
                         <TableHead className="w-12 text-right">
-                          <span className="sr-only">Actions</span>
+                          <span className="sr-only">
+                            {t('s3SourceDetail.schedules.col.actions')}
+                          </span>
                         </TableHead>
                       </TableRow>
                     </TableHeader>
@@ -662,7 +726,10 @@ export function S3SourceDetail() {
                                     variant="outline"
                                     className="font-normal"
                                   >
-                                    {schedule.backup_type}
+                                    {localizedBackupType(
+                                      schedule.backup_type,
+                                      t
+                                    )}
                                   </Badge>
                                 </div>
                               </div>
@@ -670,7 +737,7 @@ export function S3SourceDetail() {
                           </TableCell>
                           <TableCell className="hidden sm:table-cell">
                             <Badge variant="outline">
-                              {schedule.backup_type}
+                              {localizedBackupType(schedule.backup_type, t)}
                             </Badge>
                           </TableCell>
                           <TableCell className="whitespace-nowrap font-mono text-xs">
@@ -682,16 +749,22 @@ export function S3SourceDetail() {
                                 schedule.enabled ? 'default' : 'secondary'
                               }
                             >
-                              {schedule.enabled ? 'Enabled' : 'Disabled'}
+                              {schedule.enabled
+                                ? t('s3SourceDetail.schedules.statusEnabled')
+                                : t('s3SourceDetail.schedules.statusDisabled')}
                             </Badge>
                           </TableCell>
                           <TableCell className="hidden whitespace-nowrap md:table-cell">
-                            {schedule.retention_period} days
+                            {tPlural(
+                              schedule.retention_period,
+                              's3SourceDetail.schedules.retentionDays.one',
+                              's3SourceDetail.schedules.retentionDays.other'
+                            )}
                           </TableCell>
                           <TableCell className="hidden whitespace-nowrap text-muted-foreground lg:table-cell">
                             {schedule.max_runtime_secs
                               ? formatTimeoutSecs(schedule.max_runtime_secs)
-                              : 'engine default'}
+                              : t('s3SourceDetail.schedules.engineDefault')}
                           </TableCell>
                           <TableCell className="hidden whitespace-nowrap md:table-cell">
                             {schedule.last_run
@@ -713,7 +786,10 @@ export function S3SourceDetail() {
                                   variant="ghost"
                                   size="icon"
                                   className="h-8 w-8 shrink-0"
-                                  aria-label={`Actions for ${schedule.name}`}
+                                  aria-label={t(
+                                    's3SourceDetail.schedules.actionsAria',
+                                    { name: schedule.name }
+                                  )}
                                 >
                                   <MoreHorizontal className="h-4 w-4" />
                                 </Button>
@@ -729,7 +805,7 @@ export function S3SourceDetail() {
                                   }
                                 >
                                   <Play className="mr-2 h-4 w-4" />
-                                  Run now
+                                  {t('s3SourceDetail.schedules.runNow')}
                                 </DropdownMenuItem>
                                 <DropdownMenuSeparator />
                                 <DropdownMenuItem asChild>
@@ -737,7 +813,7 @@ export function S3SourceDetail() {
                                     to={`/backups/s3-sources/${sourceId}/schedules/${schedule.id}/edit`}
                                   >
                                     <Pencil className="mr-2 h-4 w-4" />
-                                    Edit
+                                    {t('common.edit')}
                                   </Link>
                                 </DropdownMenuItem>
                                 <DropdownMenuSeparator />
@@ -748,7 +824,9 @@ export function S3SourceDetail() {
                                     enableMutation.isPending
                                   }
                                 >
-                                  {schedule.enabled ? 'Disable' : 'Enable'}
+                                  {schedule.enabled
+                                    ? t('s3SourceDetail.schedules.disable')
+                                    : t('s3SourceDetail.schedules.enable')}
                                 </DropdownMenuItem>
                                 <DropdownMenuSeparator />
                                 <DropdownMenuItem
@@ -756,7 +834,7 @@ export function S3SourceDetail() {
                                   className="text-destructive"
                                   disabled={deleteMutation.isPending}
                                 >
-                                  Delete
+                                  {t('common.delete')}
                                 </DropdownMenuItem>
                               </DropdownMenuContent>
                             </DropdownMenu>
@@ -774,10 +852,10 @@ export function S3SourceDetail() {
             <CardHeader className="border-b px-5 py-4 flex flex-row items-start justify-between gap-3 space-y-0">
               <div>
                 <CardTitle className="text-base font-semibold">
-                  Recent backups
+                  {t('s3SourceDetail.backups.title')}
                 </CardTitle>
                 <CardDescription>
-                  Backups that have been written to this S3 source
+                  {t('s3SourceDetail.backups.description')}
                 </CardDescription>
               </div>
               <Button
@@ -785,21 +863,25 @@ export function S3SourceDetail() {
                 size="sm"
                 onClick={() => void discoveryQuery.refetch()}
                 disabled={discoveryQuery.isFetching || !sourceId}
-                title="Search this bucket for backups this Temps server has no record of, such as ones made by another server"
+                title={t('s3SourceDetail.backups.searchS3Title')}
               >
                 {discoveryQuery.isFetching ? (
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                 ) : (
                   <ScanSearch className="mr-2 h-4 w-4" />
                 )}
-                <span className="hidden sm:inline">Search S3 for backups</span>
-                <span className="sm:hidden">Search S3</span>
+                <span className="hidden sm:inline">
+                  {t('s3SourceDetail.backups.searchS3Full')}
+                </span>
+                <span className="sm:hidden">
+                  {t('s3SourceDetail.backups.searchS3Short')}
+                </span>
               </Button>
             </CardHeader>
             <CardContent className="p-5">
               {discoveryErrors.length > 0 ? (
                 <div role="alert" className="mb-4 text-sm text-destructive">
-                  <strong>Discovery incomplete</strong>
+                  <strong>{t('s3SourceDetail.discovery.incomplete')}</strong>
                   <ul>
                     {discoveryErrors.map((error, index) => (
                       <li key={index}>{error}</li>
@@ -813,8 +895,12 @@ export function S3SourceDetail() {
                     className="mb-4 text-sm text-muted-foreground"
                   >
                     {discovery.orphans.length === 0
-                      ? 'No additional backups found in S3.'
-                      : `Found ${discovery.orphans.length} additional backup${discovery.orphans.length === 1 ? '' : 's'} in S3.`}
+                      ? t('s3SourceDetail.discovery.noneFound')
+                      : tPlural(
+                          discovery.orphans.length,
+                          's3SourceDetail.discovery.found.one',
+                          's3SourceDetail.discovery.found.other'
+                        )}
                   </p>
                 )
               )}
@@ -825,7 +911,7 @@ export function S3SourceDetail() {
                   <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                   <Input
                     type="search"
-                    placeholder="Search by service, engine, state, or UUID…"
+                    placeholder={t('s3SourceDetail.backups.searchPlaceholder')}
                     value={backupSearchText}
                     onChange={(e) => setBackupSearchText(e.target.value)}
                     className="pl-9"
@@ -844,11 +930,11 @@ export function S3SourceDetail() {
                 </div>
               ) : sortedBackups.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
-                  No backups found for this S3 source.
+                  {t('s3SourceDetail.backups.empty')}
                 </p>
               ) : filteredBackups.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
-                  No backups match &ldquo;{backupSearch}&rdquo;.
+                  {t('s3SourceDetail.backups.noMatch', { query: backupSearch })}
                 </p>
               ) : (
                 <div className="space-y-2">
@@ -866,7 +952,7 @@ export function S3SourceDetail() {
                       backup.origin_service_name ||
                       backup.engine ||
                       backup.name ||
-                      'Backup'
+                      t('s3SourceDetail.backups.fallbackName')
 
                     // Per-row icon. Prefer the real brand logo
                     // (`<ServiceLogo>`) when the engine maps to a known
@@ -933,7 +1019,9 @@ export function S3SourceDetail() {
                                       backup.location
                                     )) && (
                                     <Badge variant="outline">
-                                      From an earlier scan
+                                      {t(
+                                        's3SourceDetail.backups.fromEarlierScan'
+                                      )}
                                     </Badge>
                                   )}
                               </div>
@@ -950,15 +1038,28 @@ export function S3SourceDetail() {
                                 ) : null}
                                 {backup.expires_at ? (
                                   <span
-                                    title={`Retention deletes this backup on ${fmtDateTime(
-                                      backup.expires_at
-                                    )}`}
+                                    title={t(
+                                      's3SourceDetail.backups.retainedUntilTitle',
+                                      {
+                                        dateTime: fmtDateTime(
+                                          backup.expires_at
+                                        ),
+                                      }
+                                    )}
                                   >
-                                    Retained until {fmtDate(backup.expires_at)}
+                                    {t('s3SourceDetail.backups.retainedUntil', {
+                                      date: fmtDate(backup.expires_at),
+                                    })}
                                   </span>
                                 ) : (
-                                  <span title="No schedule retention applies to this backup, so it is kept until someone deletes it.">
-                                    Kept until deleted
+                                  <span
+                                    title={t(
+                                      's3SourceDetail.backups.keptUntilDeletedTitle'
+                                    )}
+                                  >
+                                    {t(
+                                      's3SourceDetail.backups.keptUntilDeleted'
+                                    )}
                                   </span>
                                 )}
                                 {backup.backup_id ? (
@@ -980,21 +1081,27 @@ export function S3SourceDetail() {
                                 className="border-emerald-500/50 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 gap-1"
                               >
                                 <CheckCircle2 className="h-3 w-3" />
-                                Completed
+                                {t('backupDetail.state.completed')}
                               </Badge>
                             ) : isFailed ? (
                               <Badge variant="destructive" className="gap-1">
                                 <XCircle className="h-3 w-3" />
-                                Failed
+                                {t('backupDetail.state.failed')}
                               </Badge>
                             ) : isRunning ? (
                               <Badge variant="secondary" className="gap-1">
                                 <Radio className="h-3 w-3 animate-pulse" />
-                                {state === 'pending' ? 'Pending' : 'Running'}
+                                {state === 'pending'
+                                  ? t('backupDetail.state.pending')
+                                  : t('backupDetail.state.running')}
                               </Badge>
                             ) : (
                               <Badge variant="outline" className="text-xs">
-                                {state}
+                                {state === 'cancelled'
+                                  ? t('backupDetail.state.cancelled')
+                                  : state === 'unknown'
+                                    ? t('common.unknown')
+                                    : state}
                               </Badge>
                             )}
                           </div>
@@ -1009,8 +1116,11 @@ export function S3SourceDetail() {
               {filteredBackups.length > BACKUP_PAGE_SIZE && (
                 <div className="mt-4 flex flex-col items-center justify-between gap-2 border-t pt-4 sm:flex-row">
                   <span className="hidden text-xs text-muted-foreground sm:inline">
-                    Showing {backupRangeStart}–{backupRangeEnd} of{' '}
-                    {filteredBackups.length}
+                    {t('s3SourceDetail.pagination.showing', {
+                      start: backupRangeStart,
+                      end: backupRangeEnd,
+                      total: filteredBackups.length,
+                    })}
                   </span>
                   <span className="text-xs text-muted-foreground sm:hidden">
                     {backupPage} / {backupTotalPages}
@@ -1023,10 +1133,15 @@ export function S3SourceDetail() {
                       disabled={backupPage === 1}
                     >
                       <ChevronLeft className="h-4 w-4" />
-                      <span className="max-sm:sr-only">Previous</span>
+                      <span className="max-sm:sr-only">
+                        {t('s3SourceDetail.pagination.previous')}
+                      </span>
                     </Button>
                     <span className="hidden text-xs text-muted-foreground sm:inline">
-                      Page {backupPage} of {backupTotalPages}
+                      {t('s3SourceDetail.pagination.pageOf', {
+                        page: backupPage,
+                        total: backupTotalPages,
+                      })}
                     </span>
                     <Button
                       variant="outline"
@@ -1036,7 +1151,9 @@ export function S3SourceDetail() {
                       }
                       disabled={backupPage === backupTotalPages}
                     >
-                      <span className="max-sm:sr-only">Next</span>
+                      <span className="max-sm:sr-only">
+                        {t('s3SourceDetail.pagination.next')}
+                      </span>
                       <ChevronRight className="h-4 w-4" />
                     </Button>
                   </div>
@@ -1051,7 +1168,7 @@ export function S3SourceDetail() {
           <CardHeader className="border-b px-5 py-4">
             <CardTitle className="text-base font-semibold flex min-w-0 items-center gap-2">
               <Database className="h-5 w-5 shrink-0" />
-              Connection
+              {t('s3SourceDetail.connection.title')}
             </CardTitle>
           </CardHeader>
           <CardContent className="p-5">
@@ -1059,7 +1176,7 @@ export function S3SourceDetail() {
               {source.endpoint && (
                 <div className="min-w-0">
                   <dt className="text-base font-medium text-muted-foreground sm:text-sm">
-                    Endpoint URL
+                    {t('s3SourceDetail.connection.endpointUrl')}
                   </dt>
                   <dd className="break-all text-base sm:text-sm">
                     {source.effective_endpoint ?? source.endpoint}
@@ -1068,7 +1185,7 @@ export function S3SourceDetail() {
               )}
               <div className="min-w-0">
                 <dt className="text-base font-medium text-muted-foreground sm:text-sm">
-                  Force path style
+                  {t('s3SourceDetail.connection.forcePathStyle')}
                 </dt>
                 <dd className="space-y-1 text-base sm:text-sm">
                   <Badge
@@ -1078,11 +1195,13 @@ export function S3SourceDetail() {
                         : 'secondary'
                     }
                   >
-                    {source.effective_force_path_style ? 'Enabled' : 'Disabled'}
+                    {source.effective_force_path_style
+                      ? t('s3SourceDetail.schedules.statusEnabled')
+                      : t('s3SourceDetail.schedules.statusDisabled')}
                   </Badge>
                   {source.path_style_reason !== 'configured' && (
                     <p className="text-xs text-muted-foreground">
-                      {describePathStyleReason(source.path_style_reason)}
+                      {localizedPathStyleReason(source.path_style_reason, t)}
                     </p>
                   )}
                 </dd>
@@ -1090,7 +1209,7 @@ export function S3SourceDetail() {
               <WorkerCredentialsFact source={source} />
               <div className="min-w-0">
                 <dt className="text-base font-medium text-muted-foreground sm:text-sm">
-                  Access key ID
+                  {t('s3SourceDetail.connection.accessKeyId')}
                 </dt>
                 <dd className="truncate font-mono text-base sm:text-sm">
                   &bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;
@@ -1098,7 +1217,7 @@ export function S3SourceDetail() {
               </div>
               <div className="min-w-0">
                 <dt className="text-base font-medium text-muted-foreground sm:text-sm">
-                  Secret key
+                  {t('s3SourceDetail.connection.secretKey')}
                 </dt>
                 <dd className="truncate font-mono text-base sm:text-sm">
                   &bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;
@@ -1119,10 +1238,10 @@ export function S3SourceDetail() {
         onOpenChange={(open) => {
           if (!open) setScheduleToDelete(null)
         }}
-        resourceType="backup schedule"
+        resourceType={t('backupSchedule.delete.resourceType')}
         resourceName={scheduleToDelete?.name ?? ''}
-        consequences="Existing backups created by this schedule will not be removed, but no new backups will run on this schedule."
-        confirmLabel="Delete schedule"
+        consequences={t('s3SourceDetail.deleteSchedule.consequences')}
+        confirmLabel={t('backupSchedule.delete.confirmLabel')}
         isPending={deleteMutation.isPending}
         onConfirm={confirmDeleteSchedule}
       />

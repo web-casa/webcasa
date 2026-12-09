@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import { useI18n } from '@/i18n'
 import { Link } from 'react-router'
 
 /** How the managed-domain read resolved, as the route form sees it. */
@@ -20,35 +21,31 @@ export function DomainFieldHint({
   status: ManagedDomainsStatus
   inputType: 'select' | 'manual'
 }) {
+  const { t } = useI18n()
+
   if (isLocalMode) {
-    return <>Manual entry required in local development mode</>
+    return <>{t('domainFieldHint.localMode')}</>
   }
   switch (status) {
     case 'pending':
-      return <>Checking your managed domains…</>
+      return <>{t('domainFieldHint.pending')}</>
     case 'error':
-      return (
-        <>
-          Your managed domains could not be loaded. Enter the domain manually,
-          or reload the page to try again.
-        </>
-      )
+      return <>{t('domainFieldHint.error')}</>
     case 'empty':
       return (
         <>
-          No managed domains yet, so enter the domain manually. To pick one from
-          a list with a certificate,{' '}
+          {t('domainFieldHint.emptyPrefix')}
           <Link className="underline underline-offset-4" to="/domains/add">
-            add a domain
-          </Link>{' '}
-          first.
+            {t('domainFieldHint.emptyLink')}
+          </Link>
+          {t('domainFieldHint.emptySuffix')}
         </>
       )
     case 'available':
       return inputType === 'select' ? (
-        <>Choose from your managed domains with SSL certificates</>
+        <>{t('domainFieldHint.availableSelect')}</>
       ) : (
-        <>Enter the full domain name for this route</>
+        <>{t('domainFieldHint.availableManual')}</>
       )
   }
 }

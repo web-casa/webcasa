@@ -7,6 +7,8 @@
  * defined exactly once.
  */
 
+import type { TranslateFn } from '@/i18n'
+
 export interface ScheduleOption {
   label: string
   value: string
@@ -44,3 +46,35 @@ export const scheduleOptions: ScheduleOption[] = [
     customizable: true,
   },
 ]
+
+export function getScheduleOptions(t?: TranslateFn): ScheduleOption[] {
+  if (!t) return scheduleOptions
+  return [
+    {
+      label: t('scheduleOptions.every12Hours.label'),
+      value: '0 0 */12 * * *',
+      description: t('scheduleOptions.every12Hours.description'),
+    },
+    {
+      label: t('scheduleOptions.daily.label'),
+      value: '0 0 0 * * *',
+      description: t('scheduleOptions.daily.description'),
+    },
+    {
+      label: t('scheduleOptions.weekly.label'),
+      value: '0 0 0 * * SUN',
+      description: t('scheduleOptions.weekly.description'),
+    },
+    {
+      label: t('scheduleOptions.monthly.label'),
+      value: '0 0 0 1 * *',
+      description: t('scheduleOptions.monthly.description'),
+    },
+    {
+      label: t('scheduleOptions.custom.label'),
+      value: 'custom',
+      description: t('scheduleOptions.custom.description'),
+      customizable: true,
+    },
+  ]
+}

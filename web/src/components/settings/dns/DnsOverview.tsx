@@ -8,6 +8,7 @@ import { ChevronRight } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { Link } from 'react-router'
 import { ClusterDnsCard } from '@/components/settings/ClusterDnsCard'
+import { useI18n } from '@/i18n'
 import {
   DNS_PARAMS,
   formatAge,
@@ -23,16 +24,12 @@ import {
 import { cn } from '@/lib/utils'
 import { scrollElementIntoView } from '@/lib/scroll-to-element'
 
-function reportedAgo(at: string | null | undefined): string {
-  if (!at) return 'Never'
-  return formatDistanceToNow(new Date(at), { addSuffix: true })
-}
-
 /**
  * One row of the node's two facets: "Internal routing ● Down — <reason>".
  * The reason is the API's text, shown as reported.
  */
 function Facet({ name, facet }: { name: string; facet: DnsFacet | null }) {
+  const { t } = useI18n()
   return (
     <>
       <dt className="text-muted-foreground">{name}</dt>
@@ -51,7 +48,9 @@ function Facet({ name, facet }: { name: string; facet: DnsFacet | null }) {
             </span>
           </>
         ) : (
-          <span className="text-muted-foreground">Main proxy</span>
+          <span className="text-muted-foreground">
+            {t('settingsDns.overview.mainProxy')}
+          </span>
         )}
       </dd>
     </>
@@ -75,37 +74,58 @@ function NodeDetails({
   resolver: DnsResolverEntry
   search: URLSearchParams
 }) {
+  const { locale, t, tPlural, formatNumber, formatRelativeTime } = useI18n()
   const failures = resolver.consecutive_sync_failures
   const sync =
     resolver.is_control_plane && resolver.last_sync_age_secs == null
-      ? 'Fed locally'
-      : formatAge(resolver.last_sync_age_secs)
+      ? t('settingsDns.overview.fedLocally')
+      : formatAge(resolver.last_sync_age_secs, t)
+  const lastReport = resolver.reported_at
+    ? locale === 'en'
+      ? formatDistanceToNow(new Date(resolver.reported_at), {
+          addSuffix: true,
+        })
+      : formatRelativeTime(resolver.reported_at) || t('settingsDns.age.never')
+    : t('settingsDns.age.never')
   return (
     <div className="space-y-4 border-t bg-muted/30 px-4 py-3 sm:pl-11">
       <dl className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
-        <Fact label="Listens on">{resolver.listen_address ?? '—'}</Fact>
-        <Fact label="Internal routing on">
+        <Fact label={t('settingsDns.overview.listensOn')}>
+          {resolver.listen_address ?? '—'}
+        </Fact>
+        <Fact label={t('settingsDns.overview.internalRoutingOn')}>
           {resolver.internal_proxy
             ? (routingAddress(resolver.internal_proxy) ?? '—')
-            : 'Main proxy'}
+            : t('settingsDns.overview.mainProxy')}
         </Fact>
-        <Fact label="Version">{resolver.build_version ?? '—'}</Fact>
-        <Fact label="Records served">
-          {resolver.record_count?.toLocaleString() ?? '—'}
+        <Fact label={t('settingsDns.overview.version')}>
+          {resolver.build_version ?? '—'}
         </Fact>
-        <Fact label="Last record sync">
+        <Fact label={t('settingsDns.overview.recordsServed')}>
+          {resolver.record_count != null
+            ? formatNumber(resolver.record_count)
+            : '—'}
+        </Fact>
+        <Fact label={t('settingsDns.overview.lastRecordSync')}>
           {failures > 0
-            ? `${sync} · ${failures} failed ${failures === 1 ? 'sync' : 'syncs'} in a row`
+            ? tPlural(
+                failures,
+                'settingsDns.overview.failedSyncs.one',
+                'settingsDns.overview.failedSyncs.other',
+                { sync }
+              )
             : sync}
         </Fact>
-        <Fact label="Last report">{reportedAgo(resolver.reported_at)}</Fact>
+        <Fact label={t('settingsDns.overview.lastReport')}>{lastReport}</Fact>
         {resolver.dropped_log_entries > 0 ? (
-          <Fact label="Log entries dropped under load">
-            {resolver.dropped_log_entries.toLocaleString()}
+          <Fact label={t('settingsDns.overview.droppedLogEntries')}>
+            {formatNumber(resolver.dropped_log_entries)}
           </Fact>
         ) : null}
         {resolver.last_error ? (
-          <Fact label="Last error">{resolver.last_error}</Fact>
+          <Fact label={t('settingsDns.overview.lastError')}>
+            {resolver.last_error}
+          </Fact>
         ) : null}
       </dl>
       <div className="flex flex-wrap gap-2">
@@ -116,7 +136,9 @@ function NodeDetails({
               from: resolver.node_id,
             })}
           >
-            Test a name from {resolver.node_name}
+            {t('settingsDns.overview.testFromNode', {
+              node: resolver.node_name,
+            })}
           </Link>
         </Button>
         <Button asChild size="sm" variant="outline">
@@ -127,7 +149,7 @@ function NodeDetails({
               tnode: resolver.node_id,
             })}
           >
-            Queries and traffic
+            {t('settingsDns.overview.queriesAndTraffic')}
           </Link>
         </Button>
       </div>
@@ -146,6 +168,7 @@ function NodeRow({
   open: boolean
   search: URLSearchParams
 }) {
+  const { t } = useI18n()
   const ref = useRef<HTMLLIElement>(null)
   // The header badge and alerts link here: bring the row into view.
   useEffect(() => {
@@ -175,7 +198,12 @@ function NodeRow({
             replace
             aria-expanded={open}
             aria-controls={detailsId}
-            aria-label={`${open ? 'Hide' : 'Show'} details for ${resolver.node_name}`}
+            aria-label={t(
+              open
+                ? 'settingsDns.overview.hideDetailsAria'
+                : 'settingsDns.overview.showDetailsAria',
+              { node: resolver.node_name }
+            )}
           >
             <ChevronRight
               aria-hidden
@@ -204,13 +232,19 @@ function NodeRow({
             <p className="text-sm text-muted-foreground">{health.note}</p>
           ) : (
             <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-              <Facet name="Name lookups" facet={health.lookups} />
-              <Facet name="Internal routing" facet={health.routing} />
+              <Facet
+                name={t('settingsDns.overview.nameLookups')}
+                facet={health.lookups}
+              />
+              <Facet
+                name={t('settingsDns.overview.internalRouting')}
+                facet={health.routing}
+              />
             </dl>
           )}
 
           {(health.problem?.why ?? health.noteWhy) ? (
-            <Disclosure label="Why?">
+            <Disclosure label={t('settingsDns.overview.why')}>
               <p className="max-w-prose [overflow-wrap:anywhere]">
                 {health.problem?.why ?? health.noteWhy}
               </p>
@@ -240,6 +274,7 @@ function Summary({
   summary: DnsSummary
   search: URLSearchParams
 }) {
+  const { t, formatRelativeTime } = useI18n()
   const first = summary.affected[0]
   return (
     <div
@@ -259,21 +294,21 @@ function Summary({
             <Link
               to={withParams(search, { tab: undefined, node: first.nodeId })}
             >
-              Show {first.nodeName}
+              {t('settingsDns.overview.showNode', { node: first.nodeName })}
             </Link>
           </Button>
         ) : null}
       </div>
       {data.open_alerts.length > 0 ? (
         <ul
-          aria-label="Open alerts"
+          aria-label={t('settingsDns.overview.openAlertsAria')}
           className="space-y-0.5 text-xs text-muted-foreground"
         >
           {data.open_alerts.map((alert) => (
             <li key={alert.id} className="[overflow-wrap:anywhere]">
-              Alert: {alert.title} ·{' '}
-              {formatDistanceToNow(new Date(alert.fired_at), {
-                addSuffix: true,
+              {t('settingsDns.overview.alertItem', {
+                title: alert.title,
+                when: formatRelativeTime(alert.fired_at),
               })}
             </li>
           ))}
@@ -313,6 +348,7 @@ export function DnsOverview({
   summary: DnsSummary | undefined
   search: URLSearchParams
 }) {
+  const { t } = useI18n()
   const openNode = search.get(DNS_PARAMS.node)
 
   return (
@@ -323,7 +359,7 @@ export function DnsOverview({
 
           <section aria-labelledby="dns-nodes" className="space-y-2">
             <h2 id="dns-nodes" className="text-sm font-medium">
-              Nodes
+              {t('settingsDns.overview.nodesHeading')}
             </h2>
             <ul className="divide-y rounded-md border">
               {data.resolvers.map((resolver, index) => (

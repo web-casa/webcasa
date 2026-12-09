@@ -15,7 +15,10 @@ import type {
   ResolverCoverageHost,
 } from '@/api/client'
 import { getProject } from '@/api/client/sdk.gen'
+import { translate, type TranslateFn } from '@/i18n'
 import { redeployDeployment, sdkRedeployApi } from '@/lib/service-link-redeploy'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
 
 export type CoverageApi = typeof sdkRedeployApi & {
   getProject: typeof getProject
@@ -35,25 +38,40 @@ export function withoutResolverForProject(
 }
 
 /** "the control plane", "worker-a", "worker-a and worker-b", … */
-export function hostsLabel(hosts: ResolverCoverageHost[]): string {
+export function hostsLabel(
+  hosts: ResolverCoverageHost[],
+  t: TranslateFn = defaultT
+): string {
   const names = hosts.map((host) =>
-    host.node_id == null ? 'the control plane' : host.node_name
+    host.node_id == null
+      ? t('settingsClusterDns.hosts.controlPlane')
+      : host.node_name
   )
-  if (names.length <= 1) return names[0] ?? 'an unknown host'
-  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+  if (names.length <= 1)
+    return names[0] ?? t('settingsClusterDns.hosts.unknown')
+  return t('settingsClusterDns.hosts.listJoin', {
+    items: names.slice(0, -1).join(t('settingsClusterDns.hosts.comma')),
+    last: names[names.length - 1],
+  })
 }
 
 /** Why the listed environments need a redeploy, in one sentence each. */
-export function staleBannerMessage(environments: string[]): string {
-  const one = environments.length === 1
-  const names = one
-    ? `The ${environments[0]} environment was`
-    : `The ${environments.slice(0, -1).join(', ')} and ${environments[environments.length - 1]} environments were`
-  return (
-    `${names} started before Cluster DNS was on, so ${one ? 'it cannot' : 'they cannot'} ` +
-    `reach other services by their *.temps.local names, such as a database's internal ` +
-    `hostname. Redeploy ${one ? 'it' : 'them'} to fix this.`
-  )
+export function staleBannerMessage(
+  environments: string[],
+  t: TranslateFn = defaultT
+): string {
+  if (environments.length === 1) {
+    return t('settingsClusterDns.staleBanner.single', {
+      environment: environments[0],
+    })
+  }
+  const joined = t('settingsClusterDns.hosts.listJoin', {
+    items: environments.slice(0, -1).join(t('settingsClusterDns.hosts.comma')),
+    last: environments[environments.length - 1],
+  })
+  return t('settingsClusterDns.staleBanner.multiple', {
+    environments: joined,
+  })
 }
 
 /**

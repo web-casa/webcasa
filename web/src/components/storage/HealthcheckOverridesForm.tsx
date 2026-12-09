@@ -8,12 +8,14 @@ import { Callout, Field, SaveRow } from '@temps-sdk/ds'
 import type { HealthcheckOverrides } from '@/api/client/types.gen'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { useI18n } from '@/i18n'
 import {
-  APPLY_ON_RECREATE,
+  createHealthcheckFormSchema,
   formValuesOf,
   HEALTHCHECK_FIELDS,
-  healthcheckFormSchema,
+  healthcheckFieldLabel,
   overridesOf,
+  type HealthcheckField,
   type HealthcheckFormValues,
   type InheritedHealthcheck,
 } from '@/lib/service-healthcheck'
@@ -47,23 +49,45 @@ export function HealthcheckOverridesForm({
   inheritedFrom,
   saving,
   disabled = false,
-  submitLabel = 'Save',
+  submitLabel,
   onSave,
   onDirtyChange,
   saveError,
   onEdit,
 }: HealthcheckOverridesFormProps) {
-  const schema = useMemo(() => healthcheckFormSchema(inherited), [inherited])
+  const { t, locale } = useI18n()
+  const resolver = useMemo(
+    () => zodResolver(createHealthcheckFormSchema(inherited, t)),
+    [inherited, t]
+  )
   const saved = useMemo(() => formValuesOf(overrides), [overrides])
   const {
     register,
     handleSubmit,
     reset,
+    trigger,
     formState: { errors, isDirty },
   } = useForm<HealthcheckFormValues>({
-    resolver: zodResolver(schema),
+    resolver,
     defaultValues: saved,
   })
+
+  const errorsRef = useRef(errors)
+  useEffect(() => {
+    errorsRef.current = errors
+  })
+  useEffect(() => {
+    const clientFields: HealthcheckField[] = []
+    for (const spec of HEALTHCHECK_FIELDS) {
+      const err = errorsRef.current[spec.field]
+      if (err && err.type !== 'server' && err.type !== 'manual') {
+        clientFields.push(spec.field)
+      }
+    }
+    if (clientFields.length > 0) {
+      void trigger(clientFields)
+    }
+  }, [locale, trigger])
 
   // What this form last sent, so its own save coming back is told apart
   // from a refetch of someone else's.
@@ -92,7 +116,7 @@ export function HealthcheckOverridesForm({
   return (
     <form
       className="space-y-4"
-      aria-label="Healthcheck overrides"
+      aria-label={t('settingsHealthchecks.form.ariaLabel')}
       // A typed change, not a reset after a refetch or save.
       onChange={onEdit}
       onSubmit={(event) =>
@@ -100,30 +124,44 @@ export function HealthcheckOverridesForm({
       }
     >
       <div className="grid grid-cols-2 gap-4 md:grid-cols-5">
-        {HEALTHCHECK_FIELDS.map((spec) => (
-          <Field
-            key={spec.field}
-            label={spec.unit === 's' ? `${spec.label} (s)` : spec.label}
-            error={errors[spec.field]?.message}
-          >
-            {(props) => (
-              <Input
-                {...props}
-                inputMode="numeric"
-                autoComplete="off"
-                disabled={disabled || saving}
-                placeholder={
-                  placeholderOf ? String(placeholderOf[spec.field]) : undefined
-                }
-                title={`Empty: ${inheritedFrom}. ${spec.min}–${spec.max}${spec.unit}`}
-                {...register(spec.field)}
-              />
-            )}
-          </Field>
-        ))}
+        {HEALTHCHECK_FIELDS.map((spec) => {
+          const baseLabel = healthcheckFieldLabel(spec.field, t)
+          const fieldLabel =
+            spec.unit === 's'
+              ? t('settingsHealthchecks.fieldWithSeconds', { label: baseLabel })
+              : baseLabel
+          return (
+            <Field
+              key={spec.field}
+              label={fieldLabel}
+              error={errors[spec.field]?.message}
+            >
+              {(props) => (
+                <Input
+                  {...props}
+                  inputMode="numeric"
+                  autoComplete="off"
+                  disabled={disabled || saving}
+                  placeholder={
+                    placeholderOf
+                      ? String(placeholderOf[spec.field])
+                      : undefined
+                  }
+                  title={t('settingsHealthchecks.form.inputTitle', {
+                    inheritedFrom,
+                    min: spec.min,
+                    max: spec.max,
+                    unit: spec.unit,
+                  })}
+                  {...register(spec.field)}
+                />
+              )}
+            </Field>
+          )
+        })}
       </div>
       <p className="text-xs text-muted-foreground">
-        Leave a field empty to use {inheritedFrom}.
+        {t('settingsHealthchecks.form.emptyHint', { inheritedFrom })}
       </p>
       {isDirty ? (
         <Button
@@ -133,7 +171,7 @@ export function HealthcheckOverridesForm({
           disabled={saving}
           onClick={() => reset(saved)}
         >
-          Discard changes
+          {t('settingsHealthchecks.form.discard')}
         </Button>
       ) : hasOverride ? (
         <Button
@@ -143,11 +181,14 @@ export function HealthcheckOverridesForm({
           disabled={disabled || saving}
           onClick={() => save(overridesOf(formValuesOf(undefined)))}
         >
-          Clear overrides
+          {t('settingsHealthchecks.form.clearOverrides')}
         </Button>
       ) : null}
       {saveError ? (
-        <Callout tone="error" title="The health check settings were not saved">
+        <Callout
+          tone="error"
+          title={t('settingsHealthchecks.form.saveErrorTitle')}
+        >
           {saveError}
         </Callout>
       ) : null}
@@ -155,8 +196,8 @@ export function HealthcheckOverridesForm({
         dirty={isDirty}
         saving={saving}
         disabled={disabled}
-        label={submitLabel}
-        hint={isDirty ? APPLY_ON_RECREATE : undefined}
+        label={submitLabel ?? t('common.save')}
+        hint={isDirty ? t('settingsHealthchecks.applyOnRecreate') : undefined}
       />
     </form>
   )

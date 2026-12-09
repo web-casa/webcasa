@@ -13,7 +13,7 @@ import {
   TableRow,
 } from '@temps-sdk/ui'
 import { Search } from 'lucide-react'
-import { useEffect } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link } from 'react-router'
 import {
@@ -33,21 +33,18 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { ProjectSelect } from '@/components/project/ProjectSelect'
-import {
-  internalAccessDiagnostic,
-  sandboxAccessDiagnostic,
-} from '@/components/project/settings/internal-access'
 import { SandboxSelect } from '@/components/sandboxes/SandboxSelect'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { problemDetail } from '@/lib/api-problem'
 import {
   DNS_PARAMS,
   DNS_TEST_RECORD_TYPES,
+  createTestResolutionSchema,
   nodeDnsHealth,
   outcomeLabel,
   outcomeMeaning,
   outcomeTone,
   testDnsResolution,
-  testResolutionSchema,
   testValuesFromUrl,
   type DnsParam,
   type DnsResolveResponse,
@@ -62,35 +59,44 @@ function ResolveResult({
   result: DnsResolveResponse
   sandboxId: string | null
 }) {
+  const { t } = useI18n()
   return (
     <section
-      aria-label="Result"
+      aria-label={t('settingsDns.test.resultAria')}
       aria-live="polite"
       className="space-y-3 rounded-md border p-4"
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <Status
           tone={outcomeTone(result.outcome)}
-          label={outcomeMeaning(result.outcome, result.record_type)}
+          label={outcomeMeaning(result.outcome, result.record_type, t)}
         />
         <span className="font-mono text-xs text-muted-foreground">
           {result.rcode || outcomeLabel(result.outcome)}
         </span>
         <span className="text-sm text-muted-foreground tabular-nums">
           {result.latency_ms.toFixed(1)} ms
-          {result.authoritative ? ' · answered from the internal zone' : ''}
-          {result.asked_as ? ` · asked as ${result.asked_as}` : ''}
+          {result.authoritative
+            ? t('settingsDns.test.answeredInternalZone')
+            : ''}
+          {result.asked_as
+            ? t('settingsDns.test.askedAs', { caller: result.asked_as })
+            : ''}
         </span>
       </div>
       {result.answers.length > 0 ? (
         <div className="@container rounded-md border">
-          <Table aria-label="Answers">
+          <Table aria-label={t('settingsDns.test.answersAria')}>
             <TableHeader>
               <TableRow>
-                <TableHead>Name</TableHead>
-                <TableHead className="w-0">Type</TableHead>
-                <TableHead>Answer</TableHead>
-                <TableHead className="hidden w-0 @md:table-cell">TTL</TableHead>
+                <TableHead>{t('settingsDns.test.colName')}</TableHead>
+                <TableHead className="w-0">
+                  {t('settingsDns.test.colType')}
+                </TableHead>
+                <TableHead>{t('settingsDns.test.colAnswer')}</TableHead>
+                <TableHead className="hidden w-0 @md:table-cell">
+                  {t('settingsDns.test.colTtl')}
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -115,7 +121,10 @@ function ResolveResult({
         </div>
       ) : (
         <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
-          No {result.record_type} records for {result.name}
+          {t('settingsDns.test.noRecords', {
+            recordType: result.record_type,
+            name: result.name,
+          })}
         </p>
       )}
       {result.note ? <Callout tone="info">{result.note}</Callout> : null}
@@ -136,12 +145,72 @@ function InternalAccessResult({
   result: DnsResolveResponse
   sandboxId: string | null
 }) {
+  const { t } = useI18n()
   const access = result.internal_access
-  const diagnostic = !access
-    ? null
-    : sandboxId
-      ? sandboxAccessDiagnostic(access, sandboxId)
-      : internalAccessDiagnostic(access, 'the selected project')
+  if (!access) return null
+
+  const owner = `${access.target_project_name} (${access.target_environment_name})`
+  let diagnostic: {
+    tone: 'success' | 'warning' | 'error'
+    title: string
+    detail: string
+    setupPath: string | null
+  } | null = null
+
+  if (sandboxId) {
+    diagnostic =
+      access.reach === 'granted'
+        ? {
+            tone: 'success',
+            title: t('settingsDns.test.accessAllowedTitle'),
+            detail: t('settingsDns.test.accessAllowedSandboxDetail', {
+              owner,
+              sandboxId,
+            }),
+            setupPath: null,
+          }
+        : {
+            tone: 'error',
+            title: t('settingsDns.test.accessRefusedTitle'),
+            detail: t('settingsDns.test.accessRefusedSandboxDetail', {
+              sandboxId,
+              targetProject: access.target_project_name,
+            }),
+            setupPath: access.setup_path,
+          }
+  } else {
+    const caller = t('settingsDns.test.selectedProject')
+    if (access.reach === 'granted') {
+      diagnostic = {
+        tone: 'success',
+        title: t('settingsDns.test.accessAllowedTitle'),
+        detail: t('settingsDns.test.accessAllowedProjectDetail', {
+          owner,
+          caller,
+        }),
+        setupPath: null,
+      }
+    } else if (access.reach === 'some_environments') {
+      diagnostic = {
+        tone: 'warning',
+        title: t('settingsDns.test.accessSomeEnvsTitle'),
+        detail: t('settingsDns.test.accessSomeEnvsDetail', { owner, caller }),
+        setupPath: access.setup_path,
+      }
+    } else if (access.reach !== 'same_project') {
+      diagnostic = {
+        tone: 'error',
+        title: t('settingsDns.test.accessRefusedTitle'),
+        detail: t('settingsDns.test.accessRefusedProjectDetail', {
+          owner,
+          caller,
+          targetProject: access.target_project_name,
+        }),
+        setupPath: access.setup_path,
+      }
+    }
+  }
+
   if (!diagnostic) return null
   return (
     <Callout tone={diagnostic.tone} title={diagnostic.title}>
@@ -151,8 +220,9 @@ function InternalAccessResult({
           to={diagnostic.setupPath}
           className="font-medium text-foreground underline underline-offset-4"
         >
-          Open {result.internal_access?.target_project_name}&apos;s internal
-          access
+          {t('settingsDns.test.openInternalAccess', {
+            project: access.target_project_name,
+          })}
         </Link>
       ) : null}
     </Callout>
@@ -160,12 +230,17 @@ function InternalAccessResult({
 }
 
 /** The option label for a node, saying when it cannot answer. */
-function nodeOptionLabel(resolver: DnsResolverEntry): string {
-  const health = nodeDnsHealth(resolver, true)
+function nodeOptionLabel(resolver: DnsResolverEntry, t: TranslateFn): string {
+  const health = nodeDnsHealth(resolver, true, t)
   if (health.note)
-    return `${resolver.node_name} (${health.label.toLowerCase()})`
+    return t('settingsDns.test.nodeOptionWithStatus', {
+      node: resolver.node_name,
+      status: health.label.toLowerCase(),
+    })
   if (health.lookups.tone === 'error')
-    return `${resolver.node_name} (lookups down)`
+    return t('settingsDns.test.nodeOptionLookupsDown', {
+      node: resolver.node_name,
+    })
   return resolver.node_name
 }
 
@@ -186,17 +261,45 @@ export function DnsTestResolution({
 }: {
   resolvers: DnsResolverEntry[]
 }) {
+  const { t, locale } = useI18n()
+  const resolver = useMemo(
+    () => zodResolver(createTestResolutionSchema(t)),
+    [t]
+  )
   const { get, patch } = useUrlState<DnsParam>()
   const fromUrl = testValuesFromUrl(get, resolvers)
   const urlKey = JSON.stringify(fromUrl)
   const form = useForm<TestResolutionValues>({
-    resolver: zodResolver(testResolutionSchema),
+    resolver,
     defaultValues: fromUrl,
   })
   // Back/forward, or another tab's Test link, changes the URL under us.
+  const prevUrlKeyRef = useRef(urlKey)
   useEffect(() => {
-    form.reset(JSON.parse(urlKey) as TestResolutionValues)
+    if (prevUrlKeyRef.current !== urlKey) {
+      prevUrlKeyRef.current = urlKey
+      form.reset(JSON.parse(urlKey) as TestResolutionValues)
+    }
   }, [urlKey, form])
+  // Re-translate active client-side validation messages on live locale switch
+  // without clearing inputs or calling form.reset().
+  const prevLocaleRef = useRef(locale)
+  useEffect(() => {
+    if (prevLocaleRef.current === locale) return
+    prevLocaleRef.current = locale
+    const fieldsToRevalidate = (
+      Object.entries(form.formState.errors) as Array<
+        [keyof TestResolutionValues, { type?: string } | undefined]
+      >
+    )
+      .filter(
+        ([, err]) => err && err.type !== 'server' && err.type !== 'manual'
+      )
+      .map(([name]) => name)
+    if (fieldsToRevalidate.length > 0) {
+      void form.trigger(fieldsToRevalidate)
+    }
+  }, [locale, form])
   const resolve = useMutation({
     mutationFn: (values: TestResolutionValues) =>
       testDnsResolution({
@@ -231,7 +334,7 @@ export function DnsTestResolution({
             name="name"
             render={({ field }) => (
               <FormItem className={FIELD_ITEM}>
-                <FormLabel>Name</FormLabel>
+                <FormLabel>{t('settingsDns.test.fieldName')}</FormLabel>
                 <FormControl>
                   <Input
                     placeholder="production.shop.temps.local"
@@ -249,7 +352,7 @@ export function DnsTestResolution({
             name="record_type"
             render={({ field }) => (
               <FormItem className={FIELD_ITEM}>
-                <FormLabel>Type</FormLabel>
+                <FormLabel>{t('settingsDns.test.fieldType')}</FormLabel>
                 <Select value={field.value} onValueChange={field.onChange}>
                   <FormControl>
                     <SelectTrigger className="w-full">
@@ -273,7 +376,7 @@ export function DnsTestResolution({
             name="node_id"
             render={({ field }) => (
               <FormItem className={FIELD_ITEM}>
-                <FormLabel>From node</FormLabel>
+                <FormLabel>{t('settingsDns.test.fieldFromNode')}</FormLabel>
                 <Select
                   value={String(field.value)}
                   onValueChange={(value) => field.onChange(Number(value))}
@@ -284,12 +387,12 @@ export function DnsTestResolution({
                     </SelectTrigger>
                   </FormControl>
                   <SelectContent>
-                    {resolvers.map((resolver) => (
+                    {resolvers.map((resolverEntry) => (
                       <SelectItem
-                        key={resolver.node_id}
-                        value={String(resolver.node_id)}
+                        key={resolverEntry.node_id}
+                        value={String(resolverEntry.node_id)}
                       >
-                        {nodeOptionLabel(resolver)}
+                        {nodeOptionLabel(resolverEntry, t)}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -303,9 +406,9 @@ export function DnsTestResolution({
             name="project_id"
             render={({ field }) => (
               <FormItem className={FIELD_ITEM}>
-                <FormLabel>As project</FormLabel>
+                <FormLabel>{t('settingsDns.test.fieldAsProject')}</FormLabel>
                 <ProjectSelect
-                  ariaLabel="As project"
+                  ariaLabel={t('settingsDns.test.fieldAsProject')}
                   value={field.value}
                   onValueChange={(next) => {
                     field.onChange(next)
@@ -313,7 +416,7 @@ export function DnsTestResolution({
                     if (next !== null) form.setValue('sandbox_id', null)
                   }}
                   allowAll
-                  allLabel="Any (node itself)"
+                  allLabel={t('settingsDns.test.projectAny')}
                   className="w-full"
                 />
                 <FormMessage />
@@ -325,30 +428,34 @@ export function DnsTestResolution({
             name="sandbox_id"
             render={({ field }) => (
               <FormItem className={FIELD_ITEM}>
-                <FormLabel>As sandbox</FormLabel>
+                <FormLabel>{t('settingsDns.test.fieldAsSandbox')}</FormLabel>
                 <SandboxSelect
-                  ariaLabel="As sandbox"
+                  ariaLabel={t('settingsDns.test.fieldAsSandbox')}
                   value={field.value}
                   onValueChange={(next) => {
                     field.onChange(next)
                     if (next !== null) form.setValue('project_id', null)
                   }}
-                  noneLabel="None"
+                  noneLabel={t('settingsDns.test.sandboxNone')}
                   className="w-full"
                 />
                 <FormMessage />
               </FormItem>
             )}
           />
-          <Button type="submit" busy={resolve.isPending} busyLabel="Resolving…">
+          <Button
+            type="submit"
+            busy={resolve.isPending}
+            busyLabel={t('settingsDns.test.resolving')}
+          >
             <Search className="size-4" aria-hidden />
-            Resolve
+            {t('settingsDns.test.resolve')}
           </Button>
         </form>
       </Form>
       {resolve.isError ? (
-        <Callout tone="error" title="Could not resolve the name">
-          {problemDetail(resolve.error, 'The resolver did not answer.')}
+        <Callout tone="error" title={t('settingsDns.test.errorTitle')}>
+          {problemDetail(resolve.error, t('settingsDns.test.errorFallback'))}
         </Callout>
       ) : null}
       {resolve.data ? (

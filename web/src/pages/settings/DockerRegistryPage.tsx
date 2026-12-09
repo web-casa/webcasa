@@ -9,6 +9,7 @@ import { RegistryMirrorSettings } from '@/components/settings/RegistryMirrorSett
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useSettingsPage, useUpdateSettings } from '@/hooks/useSettings'
+import { useI18n } from '@/i18n'
 import { Loader2 } from 'lucide-react'
 import { useEffect } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
@@ -27,6 +28,7 @@ interface DockerRegistryFormData {
 }
 
 export function DockerRegistryPage() {
+  const { t } = useI18n()
   const { setBreadcrumbs } = useBreadcrumbs()
   const { data: settings, isLoading, error, refetch } = useSettingsPage()
   const updateSettings = useUpdateSettings()
@@ -60,12 +62,12 @@ export function DockerRegistryPage() {
 
   useEffect(() => {
     setBreadcrumbs([
-      { label: 'Settings', href: '/settings' },
-      { label: 'Docker registry' },
+      { label: t('nav.settings'), href: '/settings' },
+      { label: t('settingsRegistry.title') },
     ])
-  }, [setBreadcrumbs])
+  }, [setBreadcrumbs, t])
 
-  usePageTitle('Docker registry')
+  usePageTitle(t('settingsRegistry.title'))
 
   useEffect(() => {
     if (settings) {
@@ -87,7 +89,7 @@ export function DockerRegistryPage() {
     try {
       await updateSettings.mutateAsync(data)
       reset(data)
-      toast.success('Docker registry settings saved')
+      toast.success(t('settingsRegistry.savedToast'))
     } catch {
       // useUpdateSettings already toasts this failure, with the server's reason.
     }
@@ -112,7 +114,7 @@ export function DockerRegistryPage() {
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-      <PageHeader title="Docker registry" />
+      <PageHeader title={t('settingsRegistry.title')} />
       <DockerRegistrySettings
         control={control}
         register={register}

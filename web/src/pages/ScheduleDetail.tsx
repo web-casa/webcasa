@@ -59,6 +59,7 @@ import {
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useI18n, type TranslateFn } from '@/i18n'
 import {
   cleanupExpiredBackups,
   type RetentionCleanupReport,
@@ -144,11 +145,57 @@ function stateBadgeVariant(
   }
 }
 
+function runStateLabel(state: string, t: TranslateFn): string {
+  switch (state) {
+    case 'completed':
+      return t('backupSchedule.runState.completed')
+    case 'failed':
+      return t('backupSchedule.runState.failed')
+    case 'running':
+      return t('backupSchedule.runState.running')
+    case 'pending':
+      return t('backupSchedule.runState.pending')
+    case 'cancelled':
+      return t('backupSchedule.runState.cancelled')
+    default:
+      return state
+  }
+}
+
+function triggerLabel(trigger: string, t: TranslateFn): string {
+  switch (trigger) {
+    case 'scheduled':
+      return t('backupSchedule.trigger.scheduled')
+    case 'manual':
+      return t('backupSchedule.trigger.manual')
+    case 'cron':
+      return t('backupSchedule.trigger.cron')
+    default:
+      return trigger
+  }
+}
+
+function backupTypeLabel(type: string, t: TranslateFn): string {
+  switch (type) {
+    case 'scheduled':
+      return t('backupDetail.backupType.scheduled')
+    case 'manual':
+      return t('backupDetail.backupType.manual')
+    case 'full':
+      return t('backupDetail.backupType.full')
+    case 'incremental':
+      return t('backupDetail.backupType.incremental')
+    default:
+      return type
+  }
+}
+
 /**
  * One row in the run-history table. Renders the per-tick summary and lazily
  * fetches the child job list when expanded.
  */
 function RunRow({ run }: { run: ScheduleRunSummary }) {
+  const { t } = useI18n()
   // Negative `run_id` are synthetic legacy rows (pre-fan-out backups). They
   // have no run-detail page, so render as a plain non-linked row.
   const isLegacy = run.run_id < 0
@@ -183,12 +230,12 @@ function RunRow({ run }: { run: ScheduleRunSummary }) {
 
       <TableCell>
         <Badge variant={stateBadgeVariant(run.aggregate_state)}>
-          {run.aggregate_state}
+          {runStateLabel(run.aggregate_state, t)}
         </Badge>
       </TableCell>
 
       <TableCell className="hidden text-base text-muted-foreground md:table-cell md:text-sm">
-        {run.triggered_by}
+        {triggerLabel(run.triggered_by, t)}
       </TableCell>
 
       <TableCell className="text-base sm:text-sm">
@@ -197,10 +244,19 @@ function RunRow({ run }: { run: ScheduleRunSummary }) {
             {run.completed_jobs} / {run.total_jobs}
             <span className="hidden sm:inline">
               {' '}
-              (<span className="font-medium">{run.failed_jobs} failed</span>)
+              (
+              <span className="font-medium">
+                {t('backupSchedule.detail.failedCount', {
+                  count: run.failed_jobs,
+                })}
+              </span>
+              )
             </span>
             <span className="ml-1 font-medium sm:hidden">
-              · {run.failed_jobs} failed
+              ·{' '}
+              {t('backupSchedule.detail.failedCount', {
+                count: run.failed_jobs,
+              })}
             </span>
           </span>
         ) : (
@@ -220,6 +276,7 @@ export function ScheduleDetail() {
   const scheduleId = id ? parseInt(id) : undefined
   const navigate = useNavigate()
   const { setBreadcrumbs } = useBreadcrumbs()
+  const { t, tPlural, locale } = useI18n()
   const queryClient = useQueryClient()
 
   // Run-history pagination lives in the URL (RULES.md "the URL is the
@@ -267,8 +324,13 @@ export function ScheduleDetail() {
   const runNowMutation = useMutation({
     mutationFn: () => runScheduleNow(scheduleId!),
     onSuccess: (data) => {
-      toast.success('Run enqueued', {
-        description: `Scheduler run #${data.schedule_run_id} fan-out: ${data.jobs.length} job${data.jobs.length === 1 ? '' : 's'} pending.`,
+      toast.success(t('backupSchedule.detail.toast.runEnqueuedTitle'), {
+        description: tPlural(
+          data.jobs.length,
+          'backupSchedule.detail.toast.runEnqueuedDesc.one',
+          'backupSchedule.detail.toast.runEnqueuedDesc.other',
+          { runId: data.schedule_run_id }
+        ),
       })
       void queryClient.invalidateQueries({
         queryKey: ['schedule-runs', scheduleId],
@@ -277,42 +339,45 @@ export function ScheduleDetail() {
       navigate(`/backups/schedules/${scheduleId}/runs/${data.schedule_run_id}`)
     },
     onError: (err: unknown) => {
-      const message = err instanceof Error ? err.message : 'Unknown error'
-      toast.error('Failed to enqueue backup', { description: message })
+      const message =
+        err instanceof Error ? err.message : t('backupDetail.unknownError')
+      toast.error(t('backupSchedule.detail.toast.enqueueFailed'), {
+        description: message,
+      })
     },
   })
 
   const disableMutation = useMutation({
     ...disableBackupScheduleMutation(),
     onSuccess: () => {
-      toast.success('Schedule disabled')
+      toast.success(t('backupSchedule.detail.toast.disabled'))
       void queryClient.invalidateQueries({
         queryKey: getBackupScheduleOptions({ path: { id: scheduleId! } })
           .queryKey,
       })
     },
-    onError: () => toast.error('Failed to disable schedule'),
+    onError: () => toast.error(t('backupSchedule.detail.toast.disableFailed')),
   })
 
   const enableMutation = useMutation({
     ...enableBackupScheduleMutation(),
     onSuccess: () => {
-      toast.success('Schedule enabled')
+      toast.success(t('backupSchedule.detail.toast.enabled'))
       void queryClient.invalidateQueries({
         queryKey: getBackupScheduleOptions({ path: { id: scheduleId! } })
           .queryKey,
       })
     },
-    onError: () => toast.error('Failed to enable schedule'),
+    onError: () => toast.error(t('backupSchedule.detail.toast.enableFailed')),
   })
 
   const deleteMutation = useMutation({
     ...deleteBackupScheduleMutation(),
     onSuccess: () => {
-      toast.success('Schedule deleted')
+      toast.success(t('backupSchedule.detail.toast.deleted'))
       navigate('/backups')
     },
-    onError: () => toast.error('Failed to delete schedule'),
+    onError: () => toast.error(t('backupSchedule.detail.toast.deleteFailed')),
     onSettled: () => setShowDeleteDialog(false),
   })
 
@@ -321,8 +386,11 @@ export function ScheduleDetail() {
       cleanupExpiredBackups({ dryRun: true, scheduleId: scheduleId! }),
     onSuccess: setCleanupReport,
     onError: (err: unknown) => {
-      const message = err instanceof Error ? err.message : 'Unknown error'
-      toast.error('Cleanup preview failed', { description: message })
+      const message =
+        err instanceof Error ? err.message : t('backupDetail.unknownError')
+      toast.error(t('backupSchedule.detail.toast.cleanupPreviewFailed'), {
+        description: message,
+      })
     },
   })
 
@@ -332,12 +400,19 @@ export function ScheduleDetail() {
     onSuccess: (report) => {
       setCleanupReport(report)
       if (report.failed === 0) {
-        toast.success('Expired backups deleted', {
-          description: `${report.deleted} backup${report.deleted === 1 ? '' : 's'} removed by this schedule's retention policy.`,
+        toast.success(t('backupSchedule.detail.toast.cleanupDeletedTitle'), {
+          description: tPlural(
+            report.deleted,
+            'backupSchedule.detail.toast.cleanupDeletedDesc.one',
+            'backupSchedule.detail.toast.cleanupDeletedDesc.other'
+          ),
         })
       } else {
-        toast.warning('Cleanup completed with failures', {
-          description: `${report.deleted} deleted, ${report.failed} failed.`,
+        toast.warning(t('backupSchedule.detail.toast.cleanupPartialTitle'), {
+          description: t('backupSchedule.detail.toast.cleanupPartialDesc', {
+            deleted: report.deleted,
+            failed: report.failed,
+          }),
         })
       }
       void queryClient.invalidateQueries({
@@ -345,8 +420,11 @@ export function ScheduleDetail() {
       })
     },
     onError: (err: unknown) => {
-      const message = err instanceof Error ? err.message : 'Unknown error'
-      toast.error('Cleanup failed', { description: message })
+      const message =
+        err instanceof Error ? err.message : t('backupDetail.unknownError')
+      toast.error(t('backupSchedule.detail.toast.cleanupFailed'), {
+        description: message,
+      })
     },
   })
 
@@ -372,9 +450,9 @@ export function ScheduleDetail() {
 
   const attachMutation = useMutation({
     ...attachScheduleServicesMutation(),
-    meta: { errorTitle: 'Failed to attach services' },
+    meta: { errorTitle: t('backupSchedule.detail.toast.attachError') },
     onSuccess: () => {
-      toast.success('Services attached')
+      toast.success(t('backupSchedule.detail.toast.attachSuccess'))
       void queryClient.invalidateQueries({
         queryKey: listScheduleServicesQueryKey({
           path: { id: scheduleId! },
@@ -387,11 +465,11 @@ export function ScheduleDetail() {
 
   const detachMutation = useMutation({
     ...detachScheduleServiceMutation(),
-    meta: { errorTitle: 'Failed to detach service' },
+    meta: { errorTitle: t('backupSchedule.detail.toast.detachError') },
     // Not onError: a local onError replaces the app-wide error toast.
     onSettled: () => setDetachTarget(null),
     onSuccess: () => {
-      toast.success('Service detached')
+      toast.success(t('backupSchedule.detail.toast.detachSuccess'))
       void queryClient.invalidateQueries({
         queryKey: listScheduleServicesQueryKey({
           path: { id: scheduleId! },
@@ -405,16 +483,20 @@ export function ScheduleDetail() {
   useEffect(() => {
     if (!schedule) return
     setBreadcrumbs([
-      { label: 'Backups', href: '/backups' },
+      { label: t('backups.title'), href: '/backups' },
       {
-        label: s3Source?.name ?? `S3 Source ${schedule.s3_source_id}`,
+        label:
+          s3Source?.name ??
+          t('backupSchedule.detail.s3SourceFallback', {
+            id: schedule.s3_source_id,
+          }),
         href: `/backups/s3-sources/${schedule.s3_source_id}`,
       },
       { label: schedule.name },
     ])
-  }, [setBreadcrumbs, schedule, s3Source])
+  }, [setBreadcrumbs, schedule, s3Source, t])
 
-  usePageTitle(schedule?.name ?? 'Schedule Detail')
+  usePageTitle(schedule?.name ?? t('backupSchedule.detail.fallbackTitle'))
 
   // ── Pagination helpers ─────────────────────────────────────────────────────
 
@@ -434,28 +516,28 @@ export function ScheduleDetail() {
         <CardHeader className="border-b px-5 py-4">
           <CardTitle className="text-base font-semibold flex items-center gap-2">
             <CalendarDays className="h-5 w-5" />
-            Configuration
+            {t('backupSchedule.detail.config.title')}
           </CardTitle>
           <CardDescription>
-            Additional settings for this schedule
+            {t('backupSchedule.detail.config.description')}
           </CardDescription>
         </CardHeader>
         <CardContent className="p-5">
           <dl className="divide-y [&>div]:py-3 [&>div:first-child]:pt-0 [&>div:last-child]:pb-0 [&_dt]:mb-1">
             <div>
               <dt className="text-base font-medium text-muted-foreground sm:text-sm">
-                Max runtime
+                {t('backupSchedule.detail.config.maxRuntime')}
               </dt>
               <dd className="text-base text-muted-foreground sm:text-sm">
                 {s.max_runtime_secs
                   ? formatTimeoutSecs(s.max_runtime_secs)
-                  : 'engine default'}
+                  : t('s3SourceDetail.schedules.engineDefault')}
               </dd>
             </div>
             {s.description && (
               <div className="sm:col-span-2">
                 <dt className="text-base font-medium text-muted-foreground sm:text-sm">
-                  Description
+                  {t('backupSchedule.detail.config.descriptionLabel')}
                 </dt>
                 <dd className="text-base sm:text-sm">{s.description}</dd>
               </div>
@@ -463,7 +545,7 @@ export function ScheduleDetail() {
             {s3Source && (
               <div>
                 <dt className="text-base font-medium text-muted-foreground sm:text-sm">
-                  S3 source
+                  {t('backupSchedule.detail.config.s3Source')}
                 </dt>
                 <dd>
                   <Link
@@ -478,30 +560,30 @@ export function ScheduleDetail() {
             {(s.target_all_services || attachedServices) && (
               <div className="sm:col-span-2">
                 <dt className="text-base font-medium text-muted-foreground sm:text-sm">
-                  Backs up
+                  {t('backupSchedule.detail.config.backsUp')}
                 </dt>
                 <dd className="text-base sm:text-sm">
-                  {coverageSummary(s, attachedServices?.length ?? 0)}
+                  {coverageSummary(s, attachedServices?.length ?? 0, t, locale)}
                 </dd>
               </div>
             )}
             <div>
               <dt className="text-base font-medium text-muted-foreground sm:text-sm">
-                Control plane backup
+                {t('backupSchedule.detail.config.controlPlane')}
               </dt>
               <dd className="text-base sm:text-sm">
                 {s.include_control_plane ? (
                   <span>
-                    Included{' '}
+                    {t('backupSchedule.detail.config.included')}{' '}
                     <span className="text-muted-foreground">
-                      (Temps&apos;s own database is backed up every run)
+                      {t('backupSchedule.detail.config.includedNote')}
                     </span>
                   </span>
                 ) : (
                   <span>
-                    Skipped{' '}
+                    {t('backupSchedule.detail.config.skipped')}{' '}
                     <span className="text-muted-foreground">
-                      (only external services are backed up)
+                      {t('backupSchedule.detail.config.skippedNote')}
                     </span>
                   </span>
                 )}
@@ -519,7 +601,7 @@ export function ScheduleDetail() {
     <Button variant="ghost" size="sm" asChild>
       <Link to="/backups">
         <ArrowLeft className="mr-2 h-4 w-4" />
-        Back to backups
+        {t('s3SourceDetail.backToBackups')}
       </Link>
     </Button>
   )
@@ -544,15 +626,17 @@ export function ScheduleDetail() {
       <PageState
         variant="failed"
         icon={AlertCircle}
-        title="Couldn't load schedule"
+        title={t('backupSchedule.detail.loadErrorTitle')}
         description={
           scheduleError instanceof Error
             ? scheduleError.message
-            : 'An unexpected error occurred. Please try again.'
+            : t('backupDetail.unexpectedError')
         }
         action={
           <div className="flex gap-2">
-            <Button onClick={() => void refetchSchedule()}>Retry</Button>
+            <Button onClick={() => void refetchSchedule()}>
+              {t('common.retry')}
+            </Button>
             {backAction}
           </div>
         }
@@ -565,8 +649,8 @@ export function ScheduleDetail() {
       <PageState
         variant="failed"
         icon={AlertCircle}
-        title="Schedule not found"
-        description="The requested backup schedule could not be found."
+        title={t('backupSchedule.notFoundTitle')}
+        description={t('backupSchedule.detail.notFoundDesc')}
         action={backAction}
       />
     )
@@ -578,15 +662,18 @@ export function ScheduleDetail() {
     'enabled' | 'disabled',
     { tone: StatusTone; label: string }
   > = {
-    enabled: { tone: 'ok', label: 'Enabled' },
-    disabled: { tone: 'idle', label: 'Disabled' },
+    enabled: { tone: 'ok', label: t('s3SourceDetail.schedules.statusEnabled') },
+    disabled: {
+      tone: 'idle',
+      label: t('s3SourceDetail.schedules.statusDisabled'),
+    },
   }
   const verdict =
     SCHEDULE_STATUS_VERDICT[schedule.enabled ? 'enabled' : 'disabled']
 
   const facts: DetailFact[] = [
     {
-      label: 'Cron expression',
+      label: t('backupSchedule.detail.fact.cron'),
       value: (
         <code className="font-mono text-xs break-all">
           {schedule.schedule_expression}
@@ -594,19 +681,32 @@ export function ScheduleDetail() {
       ),
     },
     {
-      label: 'Backup type',
-      value: <Badge variant="outline">{schedule.backup_type}</Badge>,
+      label: t('backupSchedule.detail.fact.backupType'),
+      value: (
+        <Badge variant="outline">
+          {backupTypeLabel(schedule.backup_type, t)}
+        </Badge>
+      ),
     },
-    { label: 'Retention', value: `${schedule.retention_period} days` },
     {
-      label: 'Last run',
+      label: t('backupSchedule.detail.fact.retention'),
+      value: tPlural(
+        schedule.retention_period,
+        's3SourceDetail.schedules.retentionDays.one',
+        's3SourceDetail.schedules.retentionDays.other'
+      ),
+    },
+    {
+      label: t('backupSchedule.detail.fact.lastRun'),
       value: schedule.last_run ? fmtDateTime(schedule.last_run) : '—',
     },
     {
-      label: 'Next run',
+      label: t('backupSchedule.detail.fact.nextRun'),
       value: schedule.next_run ? fmtDateTime(schedule.next_run) : '—',
     },
   ]
+
+  const cleanupCandidateCount = cleanupReport?.candidate_backup_ids.length ?? 0
 
   return (
     <TooltipProvider>
@@ -630,17 +730,19 @@ export function ScheduleDetail() {
               className="shrink-0"
               disabled={!schedule.enabled}
               onClick={() => runNowMutation.mutate()}
-              aria-label="Run now"
+              aria-label={t('s3SourceDetail.schedules.runNow')}
               busy={runNowMutation.isPending}
-              busyLabel="Running…"
+              busyLabel={t('backupSchedule.detail.action.running')}
               title={
                 !schedule.enabled
-                  ? 'Enable the schedule before running'
-                  : 'Enqueue a backup immediately'
+                  ? t('backupSchedule.detail.action.runNowDisabledTitle')
+                  : t('backupSchedule.detail.action.runNowTitle')
               }
             >
               <Play className="h-4 w-4 sm:mr-2" />
-              <span className="max-sm:sr-only">Run now</span>
+              <span className="max-sm:sr-only">
+                {t('s3SourceDetail.schedules.runNow')}
+              </span>
             </Button>
 
             <Button
@@ -648,14 +750,14 @@ export function ScheduleDetail() {
               size="sm"
               className="shrink-0"
               asChild
-              title="Edit schedule"
+              title={t('backupSchedule.detail.action.editSchedule')}
             >
               <Link
                 to={`/backups/s3-sources/${schedule.s3_source_id}/schedules/${schedule.id}/edit`}
-                aria-label="Edit schedule"
+                aria-label={t('backupSchedule.detail.action.editSchedule')}
               >
                 <Pencil className="h-4 w-4 sm:mr-2" />
-                <span className="max-sm:sr-only">Edit</span>
+                <span className="max-sm:sr-only">{t('common.edit')}</span>
               </Link>
             </Button>
 
@@ -665,7 +767,7 @@ export function ScheduleDetail() {
                   variant="outline"
                   size="sm"
                   className="shrink-0"
-                  aria-label="More actions"
+                  aria-label={t('backupSchedule.detail.action.moreActions')}
                 >
                   <MoreHorizontal className="h-4 w-4" />
                 </Button>
@@ -683,7 +785,9 @@ export function ScheduleDetail() {
                     disableMutation.isPending || enableMutation.isPending
                   }
                 >
-                  {schedule.enabled ? 'Disable' : 'Enable'}
+                  {schedule.enabled
+                    ? t('s3SourceDetail.schedules.disable')
+                    : t('s3SourceDetail.schedules.enable')}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
@@ -691,7 +795,7 @@ export function ScheduleDetail() {
                   disabled={cleanupPreviewMutation.isPending}
                 >
                   <Eraser className="mr-2 h-4 w-4" />
-                  Clean up expired backups
+                  {t('backupSchedule.detail.action.cleanupExpired')}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
@@ -699,7 +803,7 @@ export function ScheduleDetail() {
                   onClick={() => setShowDeleteDialog(true)}
                 >
                   <Trash2 className="mr-2 h-4 w-4" />
-                  Delete
+                  {t('common.delete')}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -711,11 +815,10 @@ export function ScheduleDetail() {
             <Card className="overflow-hidden shadow-none">
               <CardHeader className="border-b px-5 py-4">
                 <CardTitle className="text-base font-semibold">
-                  Run history
+                  {t('backupSchedule.detail.runs.title')}
                 </CardTitle>
                 <CardDescription>
-                  Backup runs for this schedule, newest first. Tap a row for
-                  full details.
+                  {t('backupSchedule.detail.runs.description')}
                 </CardDescription>
               </CardHeader>
               <CardContent className="p-0">
@@ -728,23 +831,28 @@ export function ScheduleDetail() {
                 ) : !runsData || runsData.runs.length === 0 ? (
                   <div className="flex flex-col items-center justify-center px-6 py-12 text-center text-base text-muted-foreground sm:text-sm">
                     <DatabaseBackup className="mb-3 h-8 w-8 opacity-40" />
-                    No runs yet — tap &ldquo;Run now&rdquo; to start the first
-                    backup.
+                    {t('backupSchedule.detail.runs.empty')}
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
                     <Table className="min-w-[480px]">
                       <TableHeader>
                         <TableRow>
-                          <TableHead>Started</TableHead>
+                          <TableHead>
+                            {t('backupSchedule.detail.runs.col.started')}
+                          </TableHead>
                           <TableHead className="hidden sm:table-cell">
-                            Duration
+                            {t('backupSchedule.detail.runs.col.duration')}
                           </TableHead>
-                          <TableHead>State</TableHead>
+                          <TableHead>
+                            {t('backupSchedule.detail.runs.col.state')}
+                          </TableHead>
                           <TableHead className="hidden md:table-cell">
-                            Trigger
+                            {t('backupSchedule.detail.runs.col.trigger')}
                           </TableHead>
-                          <TableHead>Jobs</TableHead>
+                          <TableHead>
+                            {t('backupSchedule.detail.runs.col.jobs')}
+                          </TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -760,7 +868,11 @@ export function ScheduleDetail() {
                 {runsData && runsData.total > 0 && (
                   <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3 sm:px-6 sm:py-4">
                     <span className="hidden text-sm text-muted-foreground sm:inline">
-                      Showing {rangeStart}–{rangeEnd} of {total}
+                      {t('s3SourceDetail.pagination.showing', {
+                        start: rangeStart,
+                        end: rangeEnd,
+                        total,
+                      })}
                     </span>
                     <span className="text-base text-muted-foreground sm:hidden sm:text-sm">
                       {page} / {totalPages}
@@ -771,11 +883,13 @@ export function ScheduleDetail() {
                         size="sm"
                         disabled={page <= 1}
                         onClick={() => setPage(Math.max(1, page - 1))}
-                        aria-label="Previous page"
+                        aria-label={t(
+                          'backupSchedule.detail.pagination.prevAria'
+                        )}
                       >
                         <ChevronLeft className="h-4 w-4" />
                         <span className="hidden sm:ml-1 sm:inline">
-                          Previous
+                          {t('s3SourceDetail.pagination.previous')}
                         </span>
                       </Button>
                       <span className="hidden text-sm sm:inline">
@@ -786,9 +900,13 @@ export function ScheduleDetail() {
                         size="sm"
                         disabled={page >= totalPages}
                         onClick={() => setPage(Math.min(totalPages, page + 1))}
-                        aria-label="Next page"
+                        aria-label={t(
+                          'backupSchedule.detail.pagination.nextAria'
+                        )}
                       >
-                        <span className="hidden sm:mr-1 sm:inline">Next</span>
+                        <span className="hidden sm:mr-1 sm:inline">
+                          {t('s3SourceDetail.pagination.next')}
+                        </span>
                         <ChevronRight className="h-4 w-4" />
                       </Button>
                     </div>
@@ -809,18 +927,19 @@ export function ScheduleDetail() {
                 <CardHeader className="border-b px-5 py-4">
                   <CardTitle className="text-base font-semibold flex items-center gap-2">
                     <Database className="h-5 w-5" />
-                    Backup targets
+                    {t('backupSchedule.detail.targets.title')}
                   </CardTitle>
                   <CardDescription>
-                    This schedule backs up every database on the host. New
-                    databases are automatically included on the next run.
+                    {t('backupSchedule.detail.targets.allDesc')}
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="p-5">
                   <div className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">
-                    To restrict this schedule to a specific list of databases,
-                    edit the schedule and switch to{' '}
-                    <strong>Specific databases</strong>.
+                    {t('backupSchedule.detail.targets.allHintBefore')}
+                    <strong>
+                      {t('backupSchedule.detail.targets.allHintStrong')}
+                    </strong>
+                    {t('backupSchedule.detail.targets.allHintAfter')}
                   </div>
                 </CardContent>
               </Card>
@@ -830,12 +949,14 @@ export function ScheduleDetail() {
                   <div>
                     <CardTitle className="text-base font-semibold flex items-center gap-2">
                       <Database className="h-5 w-5" />
-                      Backup targets
+                      {t('backupSchedule.detail.targets.title')}
                     </CardTitle>
                     <CardDescription>
-                      External services this schedule backs up on every run.
-                      Currently in <strong>specific</strong> mode — only the
-                      listed services are included.
+                      {t('backupSchedule.detail.targets.specificDescBefore')}
+                      <strong>
+                        {t('backupSchedule.detail.targets.specificDescStrong')}
+                      </strong>
+                      {t('backupSchedule.detail.targets.specificDescAfter')}
                     </CardDescription>
                   </div>
                   <Button
@@ -848,7 +969,9 @@ export function ScheduleDetail() {
                     className="shrink-0"
                   >
                     <Plus className="h-4 w-4 sm:mr-2" />
-                    <span className="max-sm:sr-only">Attach service</span>
+                    <span className="max-sm:sr-only">
+                      {t('backupSchedule.detail.targets.attachService')}
+                    </span>
                   </Button>
                 </CardHeader>
                 <CardContent className="p-5">
@@ -861,7 +984,9 @@ export function ScheduleDetail() {
                     // Never report "Control plane only" or "Nothing to back
                     // up" from a list that did not load.
                     <ReadFailure
-                      resource="Attached databases"
+                      resource={t(
+                        'backupSchedule.detail.targets.readFailureResource'
+                      )}
                       error={servicesError}
                       onRetry={() => void refetchServices()}
                       retrying={isFetchingServices}
@@ -871,24 +996,38 @@ export function ScheduleDetail() {
                     schedule.include_control_plane ? (
                       <EmptyState
                         icon={Database}
-                        title="Control plane only"
+                        title={t(
+                          'backupSchedule.detail.targets.controlPlaneOnlyTitle'
+                        )}
                         description={
                           <>
-                            Every run backs up Temps&apos;s own database and no
-                            other databases. Click{' '}
-                            <strong>Attach service</strong> to add some.
+                            {t(
+                              'backupSchedule.detail.targets.controlPlaneOnlyDescBefore'
+                            )}
+                            <strong>
+                              {t('backupSchedule.detail.targets.attachService')}
+                            </strong>
+                            {t(
+                              'backupSchedule.detail.targets.controlPlaneOnlyDescAfter'
+                            )}
                           </>
                         }
                       />
                     ) : (
                       <EmptyState
                         icon={Database}
-                        title="Nothing to back up"
+                        title={t('backupSchedule.detail.targets.nothingTitle')}
                         description={
                           <>
-                            No databases are attached and the control plane is
-                            off. Click <strong>Attach service</strong>, or edit
-                            the schedule to include the control plane.
+                            {t(
+                              'backupSchedule.detail.targets.nothingDescBefore'
+                            )}
+                            <strong>
+                              {t('backupSchedule.detail.targets.attachService')}
+                            </strong>
+                            {t(
+                              'backupSchedule.detail.targets.nothingDescAfter'
+                            )}
                           </>
                         }
                       />
@@ -926,11 +1065,16 @@ export function ScheduleDetail() {
                               }
                               title={
                                 lastRequiredTarget
-                                  ? 'This is the only thing the schedule backs up. Attach another database or include the control plane first.'
+                                  ? t(
+                                      'backupSchedule.detail.targets.lastRequiredTitle'
+                                    )
                                   : undefined
                               }
                               onClick={() => setDetachTarget(svc)}
-                              aria-label={`Detach ${svc.name}`}
+                              aria-label={t(
+                                'backupSchedule.detail.targets.detachAria',
+                                { name: svc.name }
+                              )}
                             >
                               <X className="h-4 w-4" />
                             </Button>
@@ -951,10 +1095,11 @@ export function ScheduleDetail() {
       <Dialog open={showAttachDialog} onOpenChange={setShowAttachDialog}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Attach services</DialogTitle>
+            <DialogTitle>
+              {t('backupSchedule.detail.attachDialog.title')}
+            </DialogTitle>
             <DialogDescription>
-              Pick the external services to add to this schedule. Already-
-              attached services are hidden.
+              {t('backupSchedule.detail.attachDialog.description')}
             </DialogDescription>
           </DialogHeader>
           <ScheduleServicesSelector
@@ -969,7 +1114,7 @@ export function ScheduleDetail() {
               onClick={() => setShowAttachDialog(false)}
               disabled={attachMutation.isPending}
             >
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               onClick={() =>
@@ -985,7 +1130,7 @@ export function ScheduleDetail() {
               {attachMutation.isPending ? (
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
               ) : null}
-              Attach
+              {t('backupSchedule.detail.attachDialog.confirm')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1000,38 +1145,46 @@ export function ScheduleDetail() {
       >
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>Clean up expired backups</DialogTitle>
+            <DialogTitle>
+              {t('backupSchedule.detail.action.cleanupExpired')}
+            </DialogTitle>
             <DialogDescription>
-              Preview backups older than {schedule.retention_period} days for
-              this schedule before permanently removing their stored data and
-              history records.
+              {tPlural(
+                schedule.retention_period,
+                'backupSchedule.detail.cleanup.description.one',
+                'backupSchedule.detail.cleanup.description.other'
+              )}
             </DialogDescription>
           </DialogHeader>
 
           {cleanupPreviewMutation.isPending && !cleanupReport ? (
             <div className="flex items-center justify-center gap-3 rounded-lg border border-dashed py-10 text-sm text-muted-foreground">
               <Loader2 className="h-4 w-4 animate-spin" />
-              Checking the retention policy…
+              {t('backupSchedule.detail.cleanup.checking')}
             </div>
           ) : cleanupReport?.dry_run ? (
             <div className="space-y-4">
               <div className="rounded-lg border bg-muted/40 p-4">
                 <p className="text-sm font-medium">
                   {cleanupReport.expired === 0
-                    ? 'Nothing to clean up'
-                    : `${cleanupReport.expired} expired backup${cleanupReport.expired === 1 ? '' : 's'} found`}
+                    ? t('backupSchedule.detail.cleanup.nothingTitle')
+                    : tPlural(
+                        cleanupReport.expired,
+                        'backupSchedule.detail.cleanup.foundTitle.one',
+                        'backupSchedule.detail.cleanup.foundTitle.other'
+                      )}
                 </p>
                 <p className="mt-1 text-sm text-muted-foreground">
                   {cleanupReport.expired === 0
-                    ? 'Every backup is still within this schedule’s retention window.'
-                    : 'This was a dry run. No objects or history records have been changed.'}
+                    ? t('backupSchedule.detail.cleanup.withinWindow')
+                    : t('backupSchedule.detail.cleanup.dryRunNote')}
                 </p>
               </div>
 
               {cleanupReport.candidate_backup_ids.length > 0 && (
                 <div>
                   <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                    Backups to delete
+                    {t('backupSchedule.detail.cleanup.backupsToDelete')}
                   </p>
                   <ul
                     tabIndex={0}
@@ -1045,9 +1198,7 @@ export function ScheduleDetail() {
                   </ul>
                   {cleanupReport.candidate_backup_ids_truncated && (
                     <p className="mt-2 text-xs text-muted-foreground">
-                      Showing the first 100 candidates. Cleanup removes only the
-                      backups shown; preview again afterward for the remaining
-                      backups.
+                      {t('backupSchedule.detail.cleanup.truncatedNote')}
                     </p>
                   )}
                 </div>
@@ -1055,9 +1206,14 @@ export function ScheduleDetail() {
             </div>
           ) : cleanupReport ? (
             <div className="space-y-3 rounded-lg border bg-muted/40 p-4 text-sm">
-              <p className="font-medium">Cleanup finished</p>
+              <p className="font-medium">
+                {t('backupSchedule.detail.cleanup.finishedTitle')}
+              </p>
               <p className="text-muted-foreground">
-                {cleanupReport.deleted} deleted, {cleanupReport.failed} failed.
+                {t('backupSchedule.detail.toast.cleanupPartialDesc', {
+                  deleted: cleanupReport.deleted,
+                  failed: cleanupReport.failed,
+                })}
               </p>
               {cleanupReport.failures.map((failure) => (
                 <p key={failure.backup_id} className="text-destructive">
@@ -1067,7 +1223,7 @@ export function ScheduleDetail() {
             </div>
           ) : (
             <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
-              The preview could not be loaded. Close this dialog and try again.
+              {t('backupSchedule.detail.cleanup.previewError')}
             </div>
           )}
 
@@ -1077,7 +1233,9 @@ export function ScheduleDetail() {
               onClick={() => setShowCleanupDialog(false)}
               disabled={cleanupExecuteMutation.isPending}
             >
-              {cleanupReport && !cleanupReport.dry_run ? 'Close' : 'Cancel'}
+              {cleanupReport && !cleanupReport.dry_run
+                ? t('common.close')
+                : t('common.cancel')}
             </Button>
             {cleanupReport?.dry_run && cleanupReport.expired > 0 && (
               <Button
@@ -1090,8 +1248,11 @@ export function ScheduleDetail() {
                 ) : (
                   <Trash2 className="mr-2 h-4 w-4" />
                 )}
-                Delete {cleanupReport.candidate_backup_ids.length} shown backup
-                {cleanupReport.candidate_backup_ids.length === 1 ? '' : 's'}
+                {tPlural(
+                  cleanupCandidateCount,
+                  'backupSchedule.detail.cleanup.deleteShown.one',
+                  'backupSchedule.detail.cleanup.deleteShown.other'
+                )}
               </Button>
             )}
           </DialogFooter>
@@ -1102,9 +1263,9 @@ export function ScheduleDetail() {
       <ConfirmDeleteDialog
         open={showDeleteDialog}
         onOpenChange={setShowDeleteDialog}
-        resourceType="backup schedule"
+        resourceType={t('backupSchedule.delete.resourceType')}
         resourceName={schedule.name}
-        consequences="Existing backup records are not deleted, but no new backups will be scheduled."
+        consequences={t('backupSchedule.detail.deleteScheduleConsequences')}
         isPending={deleteMutation.isPending}
         onConfirm={() => deleteMutation.mutate({ path: { id: schedule.id } })}
       />
@@ -1113,12 +1274,14 @@ export function ScheduleDetail() {
         onOpenChange={(open) => {
           if (!open) setDetachTarget(null)
         }}
-        resourceType="service"
+        resourceType={t('backupSchedule.detach.resourceType')}
         resourceName={detachTarget?.name ?? ''}
-        verb="Detach"
-        confirmLabel="Detach service"
+        verb={t('backupSchedule.detach.verb')}
+        confirmLabel={t('backupSchedule.detach.confirmLabel')}
         irreversible={false}
-        consequences={`It is no longer backed up by schedule ${schedule.name}. Existing backups are kept, and you can attach it again later.`}
+        consequences={t('backupSchedule.detach.consequences', {
+          name: schedule.name,
+        })}
         isPending={detachMutation.isPending}
         onConfirm={() => {
           if (detachTarget)
@@ -1130,10 +1293,19 @@ export function ScheduleDetail() {
       <ConfirmDeleteDialog
         open={confirmCleanupOpen}
         onOpenChange={setConfirmCleanupOpen}
-        resourceType="expired backups of"
+        resourceType={t('backupSchedule.cleanupConfirm.resourceType')}
         resourceName={schedule.name}
-        confirmLabel={`Delete ${cleanupReport?.candidate_backup_ids.length ?? 0} backups`}
-        consequences={`Permanently removes ${cleanupReport?.candidate_backup_ids.length ?? 0} backup(s) older than ${schedule.retention_period} days, with their stored data and history records.`}
+        confirmLabel={tPlural(
+          cleanupCandidateCount,
+          'backupSchedule.cleanupConfirm.confirmLabel.one',
+          'backupSchedule.cleanupConfirm.confirmLabel.other'
+        )}
+        consequences={tPlural(
+          cleanupCandidateCount,
+          'backupSchedule.cleanupConfirm.consequences.one',
+          'backupSchedule.cleanupConfirm.consequences.other',
+          { days: schedule.retention_period }
+        )}
         isPending={cleanupExecuteMutation.isPending}
         onConfirm={() => {
           if (cleanupReport)

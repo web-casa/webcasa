@@ -42,6 +42,7 @@ import { Switch } from '@/components/ui/switch'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { PageHeader } from '@/components/layout/PageContainer'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useI18n, type TranslationKey } from '@/i18n'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, BellRing, Route as RouteIcon } from 'lucide-react'
 import { FormEvent, useEffect, useMemo, useState } from 'react'
@@ -68,8 +69,17 @@ type RouteDraft = {
 }
 
 type RouteFieldErrors = {
-  name?: string
-  providers?: string
+  name?: 'required'
+  providers?: 'required'
+}
+
+const SEVERITY_LABEL_KEYS: Record<string, TranslationKey> = {
+  debug: 'notifications.severity.debug',
+  info: 'notifications.severity.info',
+  warning: 'notifications.severity.warning',
+  error: 'notifications.severity.error',
+  critical: 'notifications.severity.critical',
+  emergency: 'notifications.severity.emergency',
 }
 
 // Ids of the elements focus can move to when a field is invalid.
@@ -89,6 +99,7 @@ const emptyDraft = (): RouteDraft => ({
 })
 
 export function NotificationRouteForm() {
+  const { t } = useI18n()
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const location = useLocation()
@@ -101,7 +112,9 @@ export function NotificationRouteForm() {
   const isEditing = Boolean(id)
 
   usePageTitle(
-    isEditing ? 'Edit notification route' : 'Create notification route'
+    isEditing
+      ? t('notificationRouteForm.pageTitleEdit')
+      : t('notificationRouteForm.pageTitleCreate')
   )
 
   const {
@@ -150,14 +163,18 @@ export function NotificationRouteForm() {
 
   useEffect(() => {
     setBreadcrumbs([
-      { label: 'Settings', href: '/settings' },
+      { label: t('nav.settings'), href: '/settings' },
       {
-        label: 'Notification routes',
+        label: t('notificationRouteForm.breadcrumbRoutes'),
         href: '/settings/notifications?tab=routes',
       },
-      { label: isEditing ? route?.name || 'Edit Route' : 'Create Route' },
+      {
+        label: isEditing
+          ? route?.name || t('notificationRouteForm.breadcrumbEditFallback')
+          : t('notifications.routes.createRoute'),
+      },
     ])
-  }, [isEditing, route?.name, setBreadcrumbs])
+  }, [isEditing, route?.name, setBreadcrumbs, t])
 
   const providerById = useMemo(
     () =>
@@ -184,13 +201,13 @@ export function NotificationRouteForm() {
 
   const createMutation = useMutation({
     ...createNotificationRouteMutation(),
-    meta: { errorTitle: 'Failed to create notification route' },
-    onSuccess: () => onSaved('Notification route created'),
+    meta: { errorTitle: t('notificationRouteForm.createErrorTitle') },
+    onSuccess: () => onSaved(t('notificationRouteForm.createdToast')),
   })
   const updateMutation = useMutation({
     ...updateNotificationRouteMutation(),
-    meta: { errorTitle: 'Failed to update notification route' },
-    onSuccess: () => onSaved('Notification route updated'),
+    meta: { errorTitle: t('notificationRouteForm.updateErrorTitle') },
+    onSuccess: () => onSaved(t('notificationRouteForm.updatedToast')),
   })
 
   const toggleProvider = (providerId: number, checked: boolean) => {
@@ -208,10 +225,10 @@ export function NotificationRouteForm() {
     // Report every missing field at once, each next to its own control.
     const errors: RouteFieldErrors = {}
     if (!draft.name.trim()) {
-      errors.name = 'Route name is required'
+      errors.name = 'required'
     }
     if (draft.provider_ids.length === 0) {
-      errors.providers = 'Select at least one provider'
+      errors.providers = 'required'
     }
     setFieldErrors(errors)
     if (errors.name || errors.providers) {
@@ -247,6 +264,13 @@ export function NotificationRouteForm() {
   const isLoading = providersLoading || (isEditing && routeLoading)
   const isSaving = createMutation.isPending || updateMutation.isPending
 
+  const nameErrorMessage = fieldErrors.name
+    ? t('notificationRouteForm.validation.nameRequired')
+    : undefined
+  const providersErrorMessage = fieldErrors.providers
+    ? t('notificationRouteForm.validation.providersRequired')
+    : undefined
+
   // "Not found" only for an id that can never exist or a verified 404. A
   // failed or refused read (5xx, network, 401/403) is reported as such.
   if (
@@ -257,9 +281,13 @@ export function NotificationRouteForm() {
       <div className="w-full min-w-0 space-y-6">
         <EmptyState
           icon={RouteIcon}
-          title="Notification route not found"
-          description="The requested route may have been deleted or is no longer available."
-          action={<Button onClick={returnToRoutes}>Back to routes</Button>}
+          title={t('notificationRouteForm.notFoundTitle')}
+          description={t('notificationRouteForm.notFoundDescription')}
+          action={
+            <Button onClick={returnToRoutes}>
+              {t('notificationRouteForm.backToRoutes')}
+            </Button>
+          }
         />
       </div>
     )
@@ -269,14 +297,16 @@ export function NotificationRouteForm() {
     return (
       <div className="w-full min-w-0 space-y-4">
         <ReadFailure
-          resource="Notification route"
+          resource={t('notificationRouteForm.readFailureResource')}
           error={routeReadError}
           onRetry={() => refetchRoute()}
           retrying={routeFetching}
         />
         <Button variant="outline" onClick={returnToRoutes}>
           <ArrowLeft className="mr-2 h-4 w-4" />
-          {returnTo ? 'Back' : 'Back to routes'}
+          {returnTo
+            ? t('common.back')
+            : t('notificationRouteForm.backToRoutes')}
         </Button>
       </div>
     )
@@ -288,15 +318,17 @@ export function NotificationRouteForm() {
         <div className="space-y-4">
           <Button variant="ghost" className="-ml-3" onClick={returnToRoutes}>
             <ArrowLeft className="mr-2 h-4 w-4" />
-            {returnTo ? 'Back' : 'Back to routes'}
+            {returnTo
+              ? t('common.back')
+              : t('notificationRouteForm.backToRoutes')}
           </Button>
           <PageHeader
             title={
               isEditing
-                ? 'Edit notification route'
-                : 'Create notification route'
+                ? t('notificationRouteForm.pageTitleEdit')
+                : t('notificationRouteForm.pageTitleCreate')
             }
-            description="Match a severity range to one or more notification destinations. Routes apply to all projects."
+            description={t('notificationRouteForm.description')}
             actions={
               isEditing && route ? (
                 <RouteTestButton routeId={route.id} routeName={route.name} />
@@ -305,7 +337,7 @@ export function NotificationRouteForm() {
           />
           {routeError && route && (
             <ReadFailure
-              resource="Notification route"
+              resource={t('notificationRouteForm.readFailureResource')}
               error={routeReadError}
               cached
               onRetry={() => refetchRoute()}
@@ -318,22 +350,24 @@ export function NotificationRouteForm() {
           <div className="grid gap-6">
             <Card>
               <CardHeader>
-                <CardTitle>Route configuration</CardTitle>
+                <CardTitle>{t('notificationRouteForm.configTitle')}</CardTitle>
                 <CardDescription>
-                  Define when this route matches and where notifications go.
+                  {t('notificationRouteForm.configDescription')}
                 </CardDescription>
               </CardHeader>
               <CardContent className="flex flex-col gap-6">
                 <div className="space-y-2">
-                  <Label htmlFor={ROUTE_NAME_ID}>Name</Label>
+                  <Label htmlFor={ROUTE_NAME_ID}>
+                    {t('notificationRouteForm.nameLabel')}
+                  </Label>
                   <Input
                     id={ROUTE_NAME_ID}
                     value={draft.name}
-                    placeholder="Critical incidents"
+                    placeholder={t('notificationRouteForm.namePlaceholder')}
                     disabled={isLoading}
-                    aria-invalid={fieldErrors.name ? true : undefined}
+                    aria-invalid={nameErrorMessage ? true : undefined}
                     aria-describedby={
-                      fieldErrors.name ? ROUTE_NAME_ERROR_ID : undefined
+                      nameErrorMessage ? ROUTE_NAME_ERROR_ID : undefined
                     }
                     onChange={(event) => {
                       setFieldErrors((current) => ({
@@ -346,21 +380,23 @@ export function NotificationRouteForm() {
                       }))
                     }}
                   />
-                  {fieldErrors.name && (
+                  {nameErrorMessage && (
                     <p
                       id={ROUTE_NAME_ERROR_ID}
                       className="text-sm font-medium text-destructive"
                     >
-                      {fieldErrors.name}
+                      {nameErrorMessage}
                     </p>
                   )}
                 </div>
 
                 <div className="space-y-3">
-                  <Label>Severity range</Label>
+                  <Label>{t('notificationRouteForm.severityRangeLabel')}</Label>
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div className="space-y-1.5">
-                      <p className="text-xs text-muted-foreground">From</p>
+                      <p className="text-xs text-muted-foreground">
+                        {t('notificationRouteForm.severityFrom')}
+                      </p>
                       <Select
                         value={draft.min_severity}
                         disabled={isLoading}
@@ -382,14 +418,18 @@ export function NotificationRouteForm() {
                         <SelectContent>
                           {severities.map((severity) => (
                             <SelectItem key={severity} value={severity}>
-                              {severityLabels[severity]}
+                              {SEVERITY_LABEL_KEYS[severity]
+                                ? t(SEVERITY_LABEL_KEYS[severity])
+                                : severityLabels[severity]}
                             </SelectItem>
                           ))}
                         </SelectContent>
                       </Select>
                     </div>
                     <div className="space-y-1.5">
-                      <p className="text-xs text-muted-foreground">Through</p>
+                      <p className="text-xs text-muted-foreground">
+                        {t('notificationRouteForm.severityThrough')}
+                      </p>
                       <Select
                         value={draft.max_severity}
                         disabled={isLoading}
@@ -411,7 +451,9 @@ export function NotificationRouteForm() {
                         <SelectContent>
                           {severities.map((severity) => (
                             <SelectItem key={severity} value={severity}>
-                              {severityLabels[severity]}
+                              {SEVERITY_LABEL_KEYS[severity]
+                                ? t(SEVERITY_LABEL_KEYS[severity])
+                                : severityLabels[severity]}
                             </SelectItem>
                           ))}
                         </SelectContent>
@@ -419,22 +461,29 @@ export function NotificationRouteForm() {
                     </div>
                   </div>
                   <Badge variant="secondary">
-                    {severityRangeLabel(draft.min_severity, draft.max_severity)}
+                    {severityRangeLabel(
+                      draft.min_severity,
+                      draft.max_severity,
+                      t
+                    )}
                   </Badge>
                 </div>
 
                 <div className="order-first space-y-3">
                   <div>
-                    <Label>Destinations</Label>
+                    <Label>
+                      {t('notificationRouteForm.destinationsLabel')}
+                    </Label>
                     <p className="mt-1 text-sm text-muted-foreground">
-                      Create one Slack provider per webhook-bound channel, then
-                      select the channel destinations for this route.
+                      {t('notificationRouteForm.destinationsDescription')}
                     </p>
                   </div>
                   {providersError && !providers ? (
                     <div id={ROUTE_PROVIDERS_FAILURE_ID} tabIndex={-1}>
                       <ReadFailure
-                        resource="Notification providers"
+                        resource={t(
+                          'notifications.providers.readFailureResource'
+                        )}
                         error={providersReadError}
                         onRetry={() => refetchProviders()}
                         retrying={providersFetching}
@@ -443,9 +492,11 @@ export function NotificationRouteForm() {
                   ) : !providersLoading && providers?.length === 0 ? (
                     <div className="rounded-lg border border-dashed p-6 text-center">
                       <BellRing className="mx-auto mb-3 h-6 w-6 text-muted-foreground" />
-                      <p className="font-medium">No providers available</p>
+                      <p className="font-medium">
+                        {t('notificationRouteForm.noProvidersTitle')}
+                      </p>
                       <p className="mt-1 text-sm text-muted-foreground">
-                        Add a destination before creating a route.
+                        {t('notificationRouteForm.noProvidersDescription')}
                       </p>
                       <Button
                         id={ROUTE_ADD_PROVIDER_ID}
@@ -453,7 +504,7 @@ export function NotificationRouteForm() {
                         variant="outline"
                         className="mt-4"
                         aria-describedby={
-                          fieldErrors.providers
+                          providersErrorMessage
                             ? ROUTE_PROVIDERS_ERROR_ID
                             : undefined
                         }
@@ -466,7 +517,7 @@ export function NotificationRouteForm() {
                           )
                         }
                       >
-                        Add provider
+                        {t('notifications.routes.addProvider')}
                       </Button>
                     </div>
                   ) : (
@@ -491,10 +542,10 @@ export function NotificationRouteForm() {
                               checked={selected}
                               disabled={isLoading}
                               aria-invalid={
-                                fieldErrors.providers ? true : undefined
+                                providersErrorMessage ? true : undefined
                               }
                               aria-describedby={
-                                fieldErrors.providers
+                                providersErrorMessage
                                   ? ROUTE_PROVIDERS_ERROR_ID
                                   : undefined
                               }
@@ -516,12 +567,12 @@ export function NotificationRouteForm() {
                       })}
                     </div>
                   )}
-                  {fieldErrors.providers && (
+                  {providersErrorMessage && (
                     <p
                       id={ROUTE_PROVIDERS_ERROR_ID}
                       className="text-sm font-medium text-destructive"
                     >
-                      {fieldErrors.providers}
+                      {providersErrorMessage}
                     </p>
                   )}
                 </div>
@@ -531,14 +582,18 @@ export function NotificationRouteForm() {
             <div className="space-y-4">
               <Card>
                 <CardHeader>
-                  <CardTitle className="text-base">Delivery behavior</CardTitle>
+                  <CardTitle className="text-base">
+                    {t('notificationRouteForm.deliveryTitle')}
+                  </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <div className="flex items-center justify-between gap-4">
                     <div>
-                      <Label htmlFor="route-enabled">Route enabled</Label>
+                      <Label htmlFor="route-enabled">
+                        {t('notificationRouteForm.routeEnabledLabel')}
+                      </Label>
                       <p className="mt-1 text-xs text-muted-foreground">
-                        Disabled routes never deliver notifications.
+                        {t('notificationRouteForm.routeEnabledDescription')}
                       </p>
                     </div>
                     <Switch
@@ -551,19 +606,19 @@ export function NotificationRouteForm() {
                     />
                   </div>
                   <div className="rounded-lg bg-muted/50 p-4 text-sm text-muted-foreground">
-                    Every matching route sends once to each selected provider.
-                    For exclusive delivery, keep severity ranges non-overlapping
-                    or narrow the all-severities Default route.
+                    {t('notificationRouteForm.deliveryBehaviorNote')}
                   </div>
                   {draft.provider_ids.length > 0 && (
                     <div className="space-y-2">
                       <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                        Selected destinations
+                        {t('notificationRouteForm.selectedDestinations')}
                       </p>
                       {draft.provider_ids.map((providerId) => (
                         <div key={providerId} className="text-sm">
                           {providerById.get(providerId)?.name ||
-                            `Provider ${providerId}`}
+                            t('notifications.routes.providerFallback', {
+                              id: providerId,
+                            })}
                         </div>
                       ))}
                     </div>
@@ -578,14 +633,18 @@ export function NotificationRouteForm() {
                   className="sm:min-w-28"
                   onClick={returnToRoutes}
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </Button>
                 <Button
                   type="submit"
                   className="sm:min-w-36"
                   disabled={isLoading || isSaving}
                 >
-                  {isSaving ? 'Saving…' : isEditing ? 'Save' : 'Create route'}
+                  {isSaving
+                    ? t('notificationRouteForm.saving')
+                    : isEditing
+                      ? t('common.save')
+                      : t('notificationRouteForm.createSubmit')}
                 </Button>
               </div>
             </div>

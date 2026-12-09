@@ -9,6 +9,7 @@
 
 import type { StatusTone } from '@temps-sdk/ds'
 import { z } from 'zod'
+import { translate, type TranslateFn } from '@/i18n'
 import {
   dnsTraffic,
   listDnsQueries,
@@ -76,23 +77,27 @@ export const DNS_TEST_RECORD_TYPES = [
 ] as const
 export type DnsTestRecordType = (typeof DNS_TEST_RECORD_TYPES)[number]
 
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
+
 /** RFC 1035 lengths; the server validates the same and says why. */
-export const testResolutionSchema = z.object({
-  node_id: z.number().int().min(0),
-  name: z
-    .string()
-    .trim()
-    .min(1, 'Enter a name to resolve')
-    .max(253, 'A DNS name is at most 253 characters')
-    .regex(
-      /^[A-Za-z0-9_.-]+\.?$/,
-      'Use letters, digits, hyphens, underscores and dots'
-    ),
-  record_type: z.enum(DNS_TEST_RECORD_TYPES),
-  project_id: z.number().int().positive().nullable(),
-  /** One of your sandboxes (ADR 105); never together with `project_id`. */
-  sandbox_id: z.string().min(1).nullable(),
-})
+export function createTestResolutionSchema(t: TranslateFn = defaultT) {
+  return z.object({
+    node_id: z.number().int().min(0),
+    name: z
+      .string()
+      .trim()
+      .min(1, t('settingsDns.test.errNameRequired'))
+      .max(253, t('settingsDns.test.errNameMax'))
+      .regex(/^[A-Za-z0-9_.-]+\.?$/, t('settingsDns.test.errNameRegex')),
+    record_type: z.enum(DNS_TEST_RECORD_TYPES),
+    project_id: z.number().int().positive().nullable(),
+    /** One of your sandboxes (ADR 105); never together with `project_id`. */
+    sandbox_id: z.string().min(1).nullable(),
+  })
+}
+
+/** RFC 1035 lengths; the server validates the same and says why. */
+export const testResolutionSchema = createTestResolutionSchema()
 export type TestResolutionValues = z.infer<typeof testResolutionSchema>
 
 /** `service_endpoints.owner_kind` values, with the label the filter shows. */
@@ -104,6 +109,20 @@ export const DNS_RECORD_OWNER_KINDS = [
   { value: 'node', label: 'Nodes' },
   { value: 'static', label: 'Static' },
 ] as const
+
+export function getDnsRecordOwnerKinds(t: TranslateFn = defaultT) {
+  return [
+    { value: 'environment', label: t('settingsDns.ownerKind.environment') },
+    {
+      value: 'service_member',
+      label: t('settingsDns.ownerKind.serviceMember'),
+    },
+    { value: 'service_role', label: t('settingsDns.ownerKind.serviceRole') },
+    { value: 'deployment', label: t('settingsDns.ownerKind.deployment') },
+    { value: 'node', label: t('settingsDns.ownerKind.node') },
+    { value: 'static', label: t('settingsDns.ownerKind.static') },
+  ] as const
+}
 
 export interface DnsQueriesParams {
   page: number
@@ -392,52 +411,75 @@ const TONE_RANK: Record<StatusTone, number> = {
 }
 
 /** Name lookups on a node: its resolver, as the server judged it. */
-function lookupsFacet(resolver: DnsResolverEntry): DnsFacet {
+function lookupsFacet(
+  resolver: DnsResolverEntry,
+  t: TranslateFn = defaultT
+): DnsFacet {
   const reason = resolver.health_reason ?? null
   const node = resolver.node_name
   switch (resolver.health) {
     case 'healthy':
-      return { tone: 'ok', label: 'Working', reason: null, why: null }
+      return {
+        tone: 'ok',
+        label: t('settingsDns.health.working'),
+        reason: null,
+        why: null,
+      }
     case 'stale':
       return {
         tone: 'warn',
-        label: 'Out of date',
-        reason: reason ?? 'The records have not synced recently',
-        why: `${node} answers from an old copy of the records, so a service that is new or has moved may not resolve there.`,
+        label: t('settingsDns.health.outOfDate'),
+        reason: reason ?? t('settingsDns.health.staleDefaultReason'),
+        why: t('settingsDns.health.staleWhy', { node }),
       }
     case 'down':
       return {
         tone: 'error',
-        label: 'Down',
-        reason: reason ?? 'The resolver is not running',
-        why: `Apps on ${node} cannot look up *.temps.local names until its resolver runs again.`,
+        label: t('settingsDns.health.down'),
+        reason: reason ?? t('settingsDns.health.downDefaultReason'),
+        why: t('settingsDns.health.downWhy', { node }),
       }
     case 'agent_too_old':
       return {
         tone: 'warn',
-        label: 'Agent too old',
+        label: t('settingsDns.health.agentTooOld'),
         reason,
-        why: 'Lookups may still work, but this agent cannot report its queries and traffic.',
+        why: t('settingsDns.health.agentTooOldWhy'),
       }
     case 'not_reporting':
       return {
         tone: 'warn',
-        label: 'Not reporting',
+        label: t('settingsDns.health.notReporting'),
         reason,
-        why: `Temps cannot tell whether lookups work on ${node} until its agent reports again.`,
+        why: t('settingsDns.health.notReportingWhy', { node }),
       }
     case 'off':
-      return { tone: 'idle', label: 'Off', reason: null, why: null }
+      return {
+        tone: 'idle',
+        label: t('settingsDns.health.off'),
+        reason: null,
+        why: null,
+      }
     case 'node_unavailable':
-      return { tone: 'idle', label: 'Node unavailable', reason, why: null }
+      return {
+        tone: 'idle',
+        label: t('settingsDns.health.nodeUnavailable'),
+        reason,
+        why: null,
+      }
     case 'no_local_resolver':
-      return { tone: 'idle', label: 'Not needed', reason: null, why: reason }
+      return {
+        tone: 'idle',
+        label: t('settingsDns.health.notNeeded'),
+        reason: null,
+        why: reason,
+      }
     case 'unsupported':
       return {
         tone: 'warn',
-        label: 'Not available here',
+        label: t('settingsDns.health.notAvailableHere'),
         reason,
-        why: `Apps on ${node} use Docker's own DNS, so they cannot reach other services by *.temps.local name.`,
+        why: t('settingsDns.health.unsupportedWhy', { node }),
       }
   }
 }
@@ -475,68 +517,105 @@ export function routingAddress(
  * Where a node's `*.temps.local` names point: a worker's bridge address, or,
  * with no worker nodes, the control plane's app network gateway (ADR-104).
  */
-function servedOn(resolver: DnsResolverEntry): string {
+function servedOn(
+  resolver: DnsResolverEntry,
+  t: TranslateFn = defaultT
+): string {
   return resolver.is_control_plane
-    ? 'its app network gateway'
-    : 'its bridge address'
+    ? t('settingsDns.routing.servedOnControlPlane')
+    : t('settingsDns.routing.servedOnWorker')
 }
 
 /** Who serves the calls: a worker's agent, or the control plane itself. */
-function server(resolver: DnsResolverEntry): string {
-  return resolver.is_control_plane ? 'the control plane' : 'its agent'
+function server(resolver: DnsResolverEntry, t: TranslateFn = defaultT): string {
+  return resolver.is_control_plane
+    ? t('settingsDns.routing.serverControlPlane')
+    : t('settingsDns.routing.serverWorker')
 }
 
 /**
  * Internal routing: the proxy behind a node's `*.temps.local` names. `null`
  * for a control plane that does not report one: its main proxy routes.
  */
-function routingFacet(resolver: DnsResolverEntry): DnsFacet | null {
+function routingFacet(
+  resolver: DnsResolverEntry,
+  t: TranslateFn = defaultT
+): DnsFacet | null {
   const proxy = resolver.internal_proxy
   if (!proxy) return null
   // Nothing routes through an offline node, so its proxy is no outage.
   if (resolver.node_status !== 'active' && resolver.node_status !== 'draining')
-    return { tone: 'idle', label: 'Not checked', reason: null, why: null }
+    return {
+      tone: 'idle',
+      label: t('settingsDns.routing.notChecked'),
+      reason: null,
+      why: null,
+    }
   if (redirectMissing(proxy)) {
-    const address = proxy.address ?? servedOn(resolver)
+    const address = proxy.address ?? servedOn(resolver, t)
     return {
       tone: 'warn',
-      label: 'Direct on port 80',
-      reason: proxy.redirect_error ?? 'No reason reported',
-      why: `Calls to *.temps.local names work, but ${resolver.node_name} redirects nothing: ${server(resolver)} serves them on ${address} itself, so it holds port 80 of ${servedOn(resolver)}. Once the redirect can be installed, it moves to its own port and releases port 80.`,
+      label: t('settingsDns.routing.directOnPort80'),
+      reason: proxy.redirect_error ?? t('settingsDns.routing.noReasonReported'),
+      why: t('settingsDns.routing.directWhy', {
+        node: resolver.node_name,
+        server: server(resolver, t),
+        address,
+        servedOn: servedOn(resolver, t),
+      }),
     }
   }
   if (proxy.listening === true && proxy.mode === 'redirect')
-    return { tone: 'ok', label: 'Redirected', reason: null, why: null }
+    return {
+      tone: 'ok',
+      label: t('settingsDns.routing.redirected'),
+      reason: null,
+      why: null,
+    }
   // An agent older than ADR-098, or one that cannot redirect (not Linux).
   if (proxy.listening === true)
-    return { tone: 'ok', label: 'Working', reason: null, why: null }
+    return {
+      tone: 'ok',
+      label: t('settingsDns.health.working'),
+      reason: null,
+      why: null,
+    }
   if (proxy.listening === false) {
-    const address = proxy.address ?? servedOn(resolver)
+    const address = proxy.address ?? servedOn(resolver, t)
     return {
       tone: 'error',
-      label: 'Down',
-      reason: proxy.error ?? 'No reason reported',
+      label: t('settingsDns.health.down'),
+      reason: proxy.error ?? t('settingsDns.routing.noReasonReported'),
       why: resolver.is_control_plane
-        ? `The control plane's containers cannot call *.temps.local names: their names are withdrawn until its internal routing proxy can listen on ${address}. The control plane keeps retrying, so this clears by itself once the cause is gone.`
-        : `Names resolve on ${resolver.node_name}, but every HTTP call to them fails until its internal routing proxy can listen on ${address}. The agent keeps retrying, so this clears by itself once the cause is gone.`,
+        ? t('settingsDns.routing.downWhyControlPlane', { address })
+        : t('settingsDns.routing.downWhyWorker', {
+            node: resolver.node_name,
+            address,
+          }),
     }
   }
   return {
     tone: 'idle',
-    label: 'Not reported',
+    label: t('settingsDns.routing.notReported'),
     reason: null,
     why: resolver.is_control_plane
-      ? 'The control plane has not reported its internal routing yet.'
-      : 'Older agents, and a node with no overlay network yet, do not report internal routing.',
+      ? t('settingsDns.routing.notReportedWhyControlPlane')
+      : t('settingsDns.routing.notReportedWhyWorker'),
   }
 }
 
-const COMBINED_LABEL: Record<StatusTone, string> = {
-  error: 'Not working',
-  warn: 'Needs attention',
-  ok: 'Working',
-  running: 'Working',
-  idle: 'Unknown',
+function combinedLabel(tone: StatusTone, t: TranslateFn): string {
+  switch (tone) {
+    case 'error':
+      return t('settingsDns.health.notWorking')
+    case 'warn':
+      return t('settingsDns.health.needsAttention')
+    case 'ok':
+    case 'running':
+      return t('settingsDns.health.working')
+    case 'idle':
+      return t('common.unknown')
+  }
 }
 
 /**
@@ -546,9 +625,10 @@ const COMBINED_LABEL: Record<StatusTone, string> = {
  */
 export function nodeDnsHealth(
   resolver: DnsResolverEntry,
-  enabled: boolean
+  enabled: boolean,
+  t: TranslateFn = defaultT
 ): NodeDnsHealth {
-  const lookups = lookupsFacet(resolver)
+  const lookups = lookupsFacet(resolver, t)
   const base = {
     nodeId: resolver.node_id,
     nodeName: resolver.node_name,
@@ -560,16 +640,16 @@ export function nodeDnsHealth(
     return {
       ...base,
       tone: 'idle',
-      label: 'Off',
-      note: 'Cluster DNS is off',
+      label: t('settingsDns.health.off'),
+      note: t('settingsDns.health.noteOff'),
       routing: null,
     }
   if (resolver.health === 'no_local_resolver')
     return {
       ...base,
       tone: 'idle',
-      label: 'Not needed',
-      note: 'This control plane runs no apps',
+      label: t('settingsDns.health.notNeeded'),
+      note: t('settingsDns.health.noteNoLocalResolver'),
       noteWhy: lookups.why,
       routing: null,
     }
@@ -577,8 +657,8 @@ export function nodeDnsHealth(
     return {
       ...base,
       tone: 'warn',
-      label: 'Not available here',
-      note: 'Cluster DNS cannot run where Docker runs on this node',
+      label: t('settingsDns.health.notAvailableHere'),
+      note: t('settingsDns.health.noteUnsupported'),
       noteWhy: lookups.reason,
       routing: null,
     }
@@ -586,12 +666,12 @@ export function nodeDnsHealth(
     return {
       ...base,
       tone: 'idle',
-      label: 'Unavailable',
-      note: resolver.health_reason ?? 'The node is not active',
+      label: t('common.unavailable'),
+      note: resolver.health_reason ?? t('settingsDns.health.noteNodeInactive'),
       routing: null,
     }
 
-  const routing = routingFacet(resolver)
+  const routing = routingFacet(resolver, t)
   const facets: (DnsFacet & { area: DnsFacetArea })[] = [
     { ...lookups, area: 'lookups' },
     ...(routing ? [{ ...routing, area: 'routing' as const }] : []),
@@ -605,7 +685,7 @@ export function nodeDnsHealth(
   return {
     ...base,
     tone,
-    label: COMBINED_LABEL[tone],
+    label: combinedLabel(tone, t),
     note: null,
     routing,
     problem,
@@ -623,28 +703,32 @@ export interface DnsSummary {
   nodes: NodeDnsHealth[]
 }
 
-function nodes(count: number) {
-  return `${count} ${count === 1 ? 'node' : 'nodes'}`
+function nodesCount(count: number, t: TranslateFn) {
+  return count === 1
+    ? t('settingsDns.summary.nodes.one', { count })
+    : t('settingsDns.summary.nodes.other', { count })
 }
 
-function names(list: NodeDnsHealth[]) {
+function namesList(list: NodeDnsHealth[], t: TranslateFn) {
   const shown = list.slice(0, 3).map((n) => n.nodeName)
   const more = list.length - shown.length
-  return more > 0 ? `${shown.join(', ')} and ${more} more` : shown.join(', ')
+  return more > 0
+    ? t('settingsDns.summary.andMore', { shown: shown.join(', '), more })
+    : shown.join(', ')
 }
 
 /** Is internal DNS working, across every node, in one line. */
 export function dnsSummary(
   resolvers: DnsResolverEntry[],
-  enabled: boolean
+  enabled: boolean,
+  t: TranslateFn = defaultT
 ): DnsSummary {
-  const all = resolvers.map((r) => nodeDnsHealth(r, enabled))
+  const all = resolvers.map((r) => nodeDnsHealth(r, enabled, t))
   if (!enabled)
     return {
       tone: 'idle',
-      label: 'Cluster DNS is off',
-      detail:
-        'Apps cannot reach each other by *.temps.local name. Turn on cluster DNS below.',
+      label: t('settingsDns.summary.offLabel'),
+      detail: t('settingsDns.summary.offDetail'),
       affected: [],
       nodes: all,
     }
@@ -654,59 +738,90 @@ export function dnsSummary(
     const lookupsOnly = failing.every(
       (n) => n.lookups.tone === 'error' && n.routing?.tone !== 'error'
     )
+    const countLabel = nodesCount(failing.length, t)
     const label = routingOnly
-      ? `Internal routing down on ${nodes(failing.length)}`
+      ? t('settingsDns.summary.routingDown', { nodes: countLabel })
       : lookupsOnly
-        ? `Name lookups down on ${nodes(failing.length)}`
-        : `Internal DNS not working on ${nodes(failing.length)}`
+        ? t('settingsDns.summary.lookupsDown', { nodes: countLabel })
+        : t('settingsDns.summary.internalDnsDown', { nodes: countLabel })
     const detail = routingOnly
-      ? `Names resolve, but HTTP calls to *.temps.local names fail on ${names(failing)}.`
-      : `Apps on ${names(failing)} cannot reach other services by name.`
+      ? t('settingsDns.summary.routingDownDetail', {
+          names: namesList(failing, t),
+        })
+      : t('settingsDns.summary.lookupsDownDetail', {
+          names: namesList(failing, t),
+        })
     return { tone: 'error', label, detail, affected: failing, nodes: all }
   }
   const attention = all.filter((n) => n.tone === 'warn')
+  const directLabel = t('settingsDns.routing.directOnPort80')
+  const notAvailableLabel = t('settingsDns.health.notAvailableHere')
+  const notNeededLabel = t('settingsDns.health.notNeeded')
   // Served, but the agent holds port 80 of the bridge address (ADR-098).
   const directOnly = attention.every(
-    (n) => n.lookups.tone !== 'warn' && n.routing?.label === 'Direct on port 80'
+    (n) => n.lookups.tone !== 'warn' && n.routing?.label === directLabel
   )
   // Docker in a VM or on another host: expected there, not a fault.
-  const unavailable = attention.filter((n) => n.label === 'Not available here')
+  const unavailable = attention.filter((n) => n.label === notAvailableLabel)
   if (attention.length > 0 && unavailable.length === attention.length)
     return {
       tone: 'warn',
-      label: `Not available on ${nodes(attention.length)}`,
-      detail: `Docker runs where Temps cannot answer DNS on ${names(attention)}, so apps there cannot reach other services by *.temps.local name.`,
+      label: t('settingsDns.summary.notAvailableOn', {
+        nodes: nodesCount(attention.length, t),
+      }),
+      detail: t('settingsDns.summary.notAvailableDetail', {
+        names: namesList(attention, t),
+      }),
       affected: attention,
       nodes: all,
     }
   if (attention.length > 0 && directOnly)
     return {
       tone: 'warn',
-      label: `Port-80 redirect missing on ${nodes(attention.length)}`,
-      detail: `Lookups and calls work, but the agent on ${names(attention)} holds port 80 of its bridge address.`,
+      label: t('settingsDns.summary.redirectMissingOn', {
+        nodes: nodesCount(attention.length, t),
+      }),
+      detail: t('settingsDns.summary.redirectMissingDetail', {
+        names: namesList(attention, t),
+      }),
       affected: attention,
       nodes: all,
     }
   if (attention.length > 0)
     return {
       tone: 'warn',
-      label: `${nodes(attention.length)} ${attention.length === 1 ? 'needs' : 'need'} attention`,
+      label:
+        attention.length === 1
+          ? t('settingsDns.summary.needsAttention.one', {
+              nodes: nodesCount(attention.length, t),
+            })
+          : t('settingsDns.summary.needsAttention.other', {
+              nodes: nodesCount(attention.length, t),
+            }),
       // Lookups cannot work where cluster DNS cannot run, so a node there is
       // named apart from the ones that only need a look.
       detail:
         unavailable.length > 0
-          ? `Cluster DNS cannot run on ${names(unavailable)}; check ${names(attention.filter((n) => !unavailable.includes(n)))}.`
-          : `Lookups work, but check ${names(attention)}.`,
+          ? t('settingsDns.summary.mixedAttentionDetail', {
+              unavailable: namesList(unavailable, t),
+              other: namesList(
+                attention.filter((n) => !unavailable.includes(n)),
+                t
+              ),
+            })
+          : t('settingsDns.summary.attentionDetail', {
+              names: namesList(attention, t),
+            }),
       affected: attention,
       nodes: all,
     }
-  const considered = all.filter((n) => n.label !== 'Not needed')
+  const considered = all.filter((n) => n.label !== notNeededLabel)
   const working = considered.filter((n) => n.tone === 'ok')
   if (working.length === 0)
     return {
       tone: 'idle',
-      label: 'No node runs apps yet',
-      detail: 'A resolver starts on each worker that runs apps.',
+      label: t('settingsDns.summary.noAppsLabel'),
+      detail: t('settingsDns.summary.noAppsDetail'),
       affected: [],
       nodes: all,
     }
@@ -714,9 +829,12 @@ export function dnsSummary(
     tone: 'ok',
     label:
       working.length === considered.length
-        ? 'Working on all nodes'
-        : `Working on ${working.length} of ${considered.length} nodes`,
-    detail: 'Apps can reach each other by *.temps.local name.',
+        ? t('settingsDns.summary.workingAll')
+        : t('settingsDns.summary.workingSome', {
+            working: working.length,
+            total: considered.length,
+          }),
+    detail: t('settingsDns.summary.workingDetail'),
     affected: [],
     nodes: all,
   }
@@ -732,20 +850,24 @@ export const OUTCOME_LABEL: Record<DnsOutcome, string> = {
 }
 
 /** What an answer means, in plain words, for the Test tab's result. */
-export function outcomeMeaning(outcome: string, recordType: string): string {
+export function outcomeMeaning(
+  outcome: string,
+  recordType: string,
+  t: TranslateFn = defaultT
+): string {
   switch (outcome) {
     case 'noerror':
-      return 'Found'
+      return t('settingsDns.outcome.found')
     case 'nxdomain':
-      return 'No such name'
+      return t('settingsDns.outcome.nxdomain')
     case 'nodata':
-      return `The name exists, but has no ${recordType} record`
+      return t('settingsDns.outcome.nodata', { recordType })
     case 'servfail':
-      return 'The resolver failed to answer'
+      return t('settingsDns.outcome.servfail')
     case 'refused':
-      return 'The resolver refused to answer'
+      return t('settingsDns.outcome.refused')
     default:
-      return 'The lookup failed'
+      return t('settingsDns.outcome.failed')
   }
 }
 
@@ -765,12 +887,18 @@ export function outcomeTone(outcome: string): StatusTone {
 }
 
 /** `12 s`, `4 min`, `3 h`: how long ago a resolver last synced. */
-export function formatAge(seconds: number | null | undefined): string {
-  if (seconds === null || seconds === undefined) return 'Never'
-  if (seconds < 60) return `${seconds} s ago`
-  if (seconds < 3600) return `${Math.floor(seconds / 60)} min ago`
-  if (seconds < 86_400) return `${Math.floor(seconds / 3600)} h ago`
-  return `${Math.floor(seconds / 86_400)} d ago`
+export function formatAge(
+  seconds: number | null | undefined,
+  t: TranslateFn = defaultT
+): string {
+  if (seconds === null || seconds === undefined)
+    return t('settingsDns.age.never')
+  if (seconds < 60) return t('settingsDns.age.secondsAgo', { count: seconds })
+  if (seconds < 3600)
+    return t('settingsDns.age.minutesAgo', { count: Math.floor(seconds / 60) })
+  if (seconds < 86_400)
+    return t('settingsDns.age.hoursAgo', { count: Math.floor(seconds / 3600) })
+  return t('settingsDns.age.daysAgo', { count: Math.floor(seconds / 86_400) })
 }
 
 export function formatLatencyUs(us: number): string {
@@ -779,29 +907,39 @@ export function formatLatencyUs(us: number): string {
 }
 
 /** Who asked: the attributed project/environment or database, else the IP. */
-export function askedBy(entry: {
-  project_name?: string | null
-  environment_name?: string | null
-  service_name?: string | null
-  source_ip?: string
-}): { primary: string; secondary?: string } {
+export function askedBy(
+  entry: {
+    project_name?: string | null
+    environment_name?: string | null
+    service_name?: string | null
+    source_ip?: string
+  },
+  t: TranslateFn = defaultT
+): { primary: string; secondary?: string } {
   if (entry.service_name)
-    return { primary: entry.service_name, secondary: 'database' }
+    return {
+      primary: entry.service_name,
+      secondary: t('settingsDns.askedBy.database'),
+    }
   if (entry.project_name)
     return {
       primary: entry.project_name,
       secondary: entry.environment_name ?? undefined,
     }
-  return { primary: entry.source_ip ?? 'Unknown' }
+  return { primary: entry.source_ip ?? t('common.unknown') }
 }
 
 /** What owns a record, as a person would name it. */
-export function recordOwner(record: DnsRecordEntry): string {
+export function recordOwner(
+  record: DnsRecordEntry,
+  t: TranslateFn = defaultT
+): string {
   if (record.service_name) return record.service_name
   if (record.project_name && record.environment_name)
     return `${record.project_name} / ${record.environment_name}`
   if (record.project_name) return record.project_name
-  if (record.owner_kind === 'node') return record.node_name ?? 'Node'
+  if (record.owner_kind === 'node')
+    return record.node_name ?? t('settingsDns.records.ownerNodeFallback')
   return record.owner_kind
 }
 

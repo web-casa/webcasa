@@ -6,6 +6,9 @@ import type {
   OidcProviderResponse,
 } from '@/api/client/types.gen'
 import type { OidcProviderFormValues } from '@/components/settings/OidcProviderForm'
+import { translate, type TranslateFn } from '@/i18n'
+
+const defaultT: TranslateFn = (key, vars) => translate('en', key, vars)
 
 export type OidcTemplateDefaults = {
   scopes: string
@@ -110,11 +113,76 @@ export const OIDC_TEMPLATE_PLACEHOLDERS: Record<
 }
 
 export function getOidcTemplatePlaceholders(
-  template: string
+  template: string,
+  t: TranslateFn = defaultT
 ): OidcTemplatePlaceholders {
-  return (
+  const base =
     OIDC_TEMPLATE_PLACEHOLDERS[template] ?? OIDC_TEMPLATE_PLACEHOLDERS.generic
-  )
+  const nameByTemplate: Record<string, string> = {
+    okta: t('settingsOidc.placeholder.oktaName'),
+    auth0: t('settingsOidc.placeholder.auth0Name'),
+    keycloak: t('settingsOidc.placeholder.keycloakName'),
+    google: t('settingsOidc.placeholder.googleName'),
+    'azure-ad': t('settingsOidc.placeholder.azureAdName'),
+    generic: t('settingsOidc.placeholder.genericName'),
+  }
+  return {
+    ...base,
+    name: nameByTemplate[template] ?? nameByTemplate.generic,
+  }
+}
+
+export function getOidcTemplateOptions(t: TranslateFn = defaultT) {
+  return [
+    {
+      id: 'generic' as const,
+      name: t('settingsOidc.template.generic.name'),
+      description: t('settingsOidc.template.generic.description'),
+    },
+    {
+      id: 'okta' as const,
+      name: t('settingsOidc.template.okta.name'),
+      description: t('settingsOidc.template.okta.description'),
+    },
+    {
+      id: 'auth0' as const,
+      name: t('settingsOidc.template.auth0.name'),
+      description: t('settingsOidc.template.auth0.description'),
+    },
+    {
+      id: 'keycloak' as const,
+      name: t('settingsOidc.template.keycloak.name'),
+      description: t('settingsOidc.template.keycloak.description'),
+    },
+    {
+      id: 'google' as const,
+      name: t('settingsOidc.template.google.name'),
+      description: t('settingsOidc.template.google.description'),
+    },
+    {
+      id: 'azure-ad' as const,
+      name: t('settingsOidc.template.azureAd.name'),
+      description: t('settingsOidc.template.azureAd.description'),
+    },
+  ] as const
+}
+
+export function formatOidcTemplateLabel(
+  template?: string,
+  t: TranslateFn = defaultT
+): string {
+  if (!template || template === 'generic') {
+    return t('settingsOidc.template.generic.short')
+  }
+  if (template === 'azure-ad') return t('settingsOidc.template.azureAd.name')
+  if (template === 'temps_cloud') {
+    return t('settingsOidc.template.tempsCloud.short')
+  }
+  if (template === 'okta') return t('settingsOidc.template.okta.name')
+  if (template === 'auth0') return t('settingsOidc.template.auth0.name')
+  if (template === 'keycloak') return t('settingsOidc.template.keycloak.name')
+  if (template === 'google') return t('settingsOidc.template.google.name')
+  return template.charAt(0).toUpperCase() + template.slice(1)
 }
 
 export const OIDC_TEMPLATE_OPTIONS = [
@@ -263,14 +331,40 @@ export const OIDC_REQUIRED_FIELDS: ReadonlyArray<{
   },
 ]
 
+export function oidcRequiredFieldLabel(
+  field: OidcRequiredField,
+  t: TranslateFn = defaultT
+): string {
+  switch (field) {
+    case 'name':
+      return t('settingsOidc.form.nameLabel')
+    case 'issuer_url':
+      return t('settingsOidc.form.issuerLabel')
+    case 'client_id':
+      return t('settingsOidc.form.clientIdLabel')
+    case 'client_secret':
+      return t('settingsOidc.form.clientSecretLabel')
+  }
+}
+
+export function oidcFieldErrorMessage(
+  field: OidcRequiredField,
+  t: TranslateFn = defaultT
+): string {
+  return t('settingsOidc.validation.required', {
+    field: oidcRequiredFieldLabel(field, t),
+  })
+}
+
 /** One message per empty required field, so none is reported only after another is fixed. */
 export function oidcFormFieldErrors(
-  form: CreateOidcProviderRequest
+  form: CreateOidcProviderRequest,
+  t: TranslateFn = defaultT
 ): OidcFieldErrors {
   const errors: OidcFieldErrors = {}
-  for (const { field, label } of OIDC_REQUIRED_FIELDS) {
+  for (const { field } of OIDC_REQUIRED_FIELDS) {
     if (form[field].trim().length === 0) {
-      errors[field] = `${label} is required`
+      errors[field] = oidcFieldErrorMessage(field, t)
     }
   }
   return errors

@@ -10,6 +10,7 @@ import {
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useI18n } from '@/i18n'
 import {
   hostsLabel,
   redeployWithoutResolver,
@@ -24,15 +25,19 @@ import { Link } from 'react-router'
 import { toast } from 'sonner'
 
 function useRedeployWithoutResolver() {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (entry: DeploymentWithoutResolver) =>
       redeployWithoutResolver(entry),
-    meta: { errorTitle: 'Failed to start the redeploy' },
+    meta: { errorTitle: t('settingsClusterDns.redeployErrorTitle') },
     onSuccess: (skipped, entry) => {
       const name = `${entry.project_name} (${entry.environment_name})`
-      if (skipped) toast.warning(`${name} was not redeployed: ${skipped}`)
-      else toast.success(`Redeploying ${name}`)
+      if (skipped)
+        toast.warning(
+          t('settingsClusterDns.redeploySkipped', { name, reason: skipped })
+        )
+      else toast.success(t('settingsClusterDns.redeployStarted', { name }))
       queryClient.invalidateQueries({ queryKey: clusterDnsStatusQueryKey() })
       queryClient.invalidateQueries({
         queryKey: getProjectDeploymentsQueryKey({
@@ -57,6 +62,7 @@ export function ClusterDnsCoverageRows({
   pendingDeploymentId?: number
   onRedeploy: (entry: DeploymentWithoutResolver) => void
 }) {
+  const { t } = useI18n()
   return (
     <ul className="divide-y rounded-lg border">
       {entries.map((entry) => (
@@ -76,7 +82,9 @@ export function ClusterDnsCoverageRows({
               · {entry.environment_name}
             </span>
             <p className="text-xs text-muted-foreground">
-              Running on {hostsLabel(entry.hosts)}
+              {t('settingsClusterDns.runningOn', {
+                hosts: hostsLabel(entry.hosts, t),
+              })}
             </p>
           </div>
           <Button
@@ -90,7 +98,7 @@ export function ClusterDnsCoverageRows({
             ) : (
               <RefreshCw className="size-3.5" />
             )}
-            Redeploy
+            {t('settingsClusterDns.redeployButton')}
           </Button>
         </li>
       ))}
@@ -103,6 +111,7 @@ export function ClusterDnsCoverageRows({
  * pick up the resolver. Shown only while Cluster DNS is on.
  */
 export function ClusterDnsCoverageSection() {
+  const { t } = useI18n()
   const status = useQuery({
     ...clusterDnsStatusOptions(),
     refetchInterval: 30_000,
@@ -113,13 +122,13 @@ export function ClusterDnsCoverageSection() {
   if (status.isError) {
     return (
       <p className="text-xs text-muted-foreground">
-        Could not check which applications use the resolver.{' '}
+        {t('settingsClusterDns.coverageLoadError')}{' '}
         <button
           type="button"
           className="underline"
           onClick={() => status.refetch()}
         >
-          Retry
+          {t('common.retry')}
         </button>
       </p>
     )
@@ -130,7 +139,9 @@ export function ClusterDnsCoverageSection() {
   const entries = data.deployments_without_resolver ?? []
   return (
     <div id="cluster-dns-coverage" className="space-y-2">
-      <h3 className="text-sm font-medium">Applications without the resolver</h3>
+      <h3 className="text-sm font-medium">
+        {t('settingsClusterDns.coverageHeading')}
+      </h3>
       {data.deployments_without_resolver_error && (
         <p className="text-xs text-destructive">
           {data.deployments_without_resolver_error}
@@ -140,16 +151,17 @@ export function ClusterDnsCoverageSection() {
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <CheckCircle2 className="size-3.5 text-emerald-600" />
           <span>
-            Every running application can resolve <code>*.temps.local</code>{' '}
-            names.
+            {t('settingsClusterDns.coverageAllOkPrefix')}
+            <code>*.temps.local</code>
+            {t('settingsClusterDns.coverageAllOkSuffix')}
           </span>
         </p>
       ) : (
         <>
           <p className="text-xs text-muted-foreground max-w-prose">
-            These were started before Cluster DNS was on, and a container keeps
-            the nameservers it was created with. They cannot resolve{' '}
-            <code>*.temps.local</code> names until redeployed.
+            {t('settingsClusterDns.coverageStalePrefix')}
+            <code>*.temps.local</code>
+            {t('settingsClusterDns.coverageStaleSuffix')}
           </p>
           <ClusterDnsCoverageRows
             entries={entries}
@@ -200,15 +212,16 @@ export function ClusterDnsStaleAlert({
   pendingDeploymentId?: number
   onRedeploy: (entry: DeploymentWithoutResolver) => void
 }) {
+  const { t } = useI18n()
   const environments = entries.map((entry) => entry.environment_name)
   return (
     <Alert className="mb-4 border-amber-500/30 bg-amber-500/5">
       <AlertTriangle className="h-4 w-4 text-amber-500" />
       <AlertTitle className="text-amber-700 dark:text-amber-400">
-        Redeploy to reach services by name
+        {t('settingsClusterDns.staleAlertTitle')}
       </AlertTitle>
       <AlertDescription className="space-y-2 text-amber-700 dark:text-amber-300">
-        <p>{staleBannerMessage(environments)}</p>
+        <p>{staleBannerMessage(environments, t)}</p>
         <div className="flex flex-wrap gap-2">
           {entries.map((entry) => (
             <Button
@@ -222,11 +235,15 @@ export function ClusterDnsStaleAlert({
               ) : (
                 <RefreshCw className="size-3.5" />
               )}
-              Redeploy {entry.environment_name}
+              {t('settingsClusterDns.redeployEnv', {
+                environment: entry.environment_name,
+              })}
             </Button>
           ))}
           <Button asChild size="sm" variant="outline">
-            <Link to={CLUSTER_DNS_URL}>Cluster DNS settings</Link>
+            <Link to={CLUSTER_DNS_URL}>
+              {t('settingsClusterDns.settingsLink')}
+            </Link>
           </Button>
         </div>
       </AlertDescription>

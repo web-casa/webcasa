@@ -10,18 +10,24 @@ import { ConfirmDeleteDialog } from '@/components/ui/confirm-delete-dialog'
 import { ReadFailure } from '@/components/ui/read-failure'
 import { TimeAgo } from '@/components/utils/TimeAgo'
 import { installBrowserWindow } from '@/test/dom'
+import { enBackups } from './locales/en/backups'
 import { enBase } from './locales/en/base'
 import { enDeployments } from './locales/en/deployments'
 import { enOnboarding } from './locales/en/onboarding'
 import { enOps } from './locales/en/ops'
 import { enProject } from './locales/en/project'
 import { enSettings } from './locales/en/settings'
+import { enSettingsInfra } from './locales/en/settingsInfra'
+import { enSettingsSecurity } from './locales/en/settingsSecurity'
+import { zhCNBackups } from './locales/zh-CN/backups'
 import { zhCNBase } from './locales/zh-CN/base'
 import { zhCNDeployments } from './locales/zh-CN/deployments'
 import { zhCNOnboarding } from './locales/zh-CN/onboarding'
 import { zhCNOps } from './locales/zh-CN/ops'
 import { zhCNProject } from './locales/zh-CN/project'
 import { zhCNSettings } from './locales/zh-CN/settings'
+import { zhCNSettingsInfra } from './locales/zh-CN/settingsInfra'
+import { zhCNSettingsSecurity } from './locales/zh-CN/settingsSecurity'
 import {
   I18nProvider,
   LOCALE_STORAGE_KEY,
@@ -59,6 +65,9 @@ const EN_LOCALE_MODULES = {
   onboarding: enOnboarding,
   settings: enSettings,
   ops: enOps,
+  backups: enBackups,
+  settingsSecurity: enSettingsSecurity,
+  settingsInfra: enSettingsInfra,
 } as const
 
 const ZH_CN_LOCALE_MODULES = {
@@ -68,6 +77,9 @@ const ZH_CN_LOCALE_MODULES = {
   onboarding: zhCNOnboarding,
   settings: zhCNSettings,
   ops: zhCNOps,
+  backups: zhCNBackups,
+  settingsSecurity: zhCNSettingsSecurity,
+  settingsInfra: zhCNSettingsInfra,
 } as const
 
 describe('i18n dictionaries', () => {

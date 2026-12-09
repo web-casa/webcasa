@@ -17,6 +17,7 @@ import type {
 import { OidcProviderForm } from '@/components/settings/OidcProviderForm'
 import { OidcRoleMappingsCard } from '@/components/settings/OidcRoleMappingsCard'
 import {
+  formatOidcTemplateLabel,
   getOidcRedirectUri,
   isOidcEditFormValid,
   problemMessage,
@@ -44,6 +45,7 @@ import {
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { useSensitiveActionVerification } from '@/hooks/useSensitiveActionVerification'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useI18n } from '@/i18n'
 import {
   keepPreviousData,
   useMutation,
@@ -65,24 +67,13 @@ import { toast } from 'sonner'
 import { ScrollRegion } from '@/components/ui/scroll-region'
 import { ResponsivePagination } from '@/components/ui/responsive-pagination'
 
-/**
- * ADR-045 §4: tooltip shown on the disabled delete control for the provider
- * Temps Cloud provisions for console access — matches the wording used on
- * the SSO provider list (`AuthSettingsPage.tsx`).
- */
-const MANAGED_BY_CLOUD_TOOLTIP =
-  'Managed by Temps Cloud. Turn off "Console access through Temps Cloud" on the Temps Cloud settings page to remove it.'
-
-function formatDate(iso: string): string {
-  try {
-    return new Date(iso).toLocaleString()
-  } catch {
-    return iso
-  }
-}
+type TestConnectionResultState =
+  | { kind: 'response'; response: OidcTestConnectionResponse }
+  | { kind: 'error'; detail: string | null }
 
 export function OidcProviderDetailPage() {
-  usePageTitle('SSO provider')
+  const { t } = useI18n()
+  usePageTitle(t('settingsOidc.detail.pageTitle'))
   const params = useParams<{ providerId: string }>()
   const providerId = Number(params.providerId)
   const navigate = useNavigate()
@@ -90,8 +81,8 @@ export function OidcProviderDetailPage() {
   const { setBreadcrumbs } = useBreadcrumbs()
   const { handleSensitiveActionError, verificationDialog } =
     useSensitiveActionVerification()
-  const [testResult, setTestResult] =
-    useState<OidcTestConnectionResponse | null>(null)
+  const [testResultState, setTestResultState] =
+    useState<TestConnectionResultState | null>(null)
   const [deleteOpen, setDeleteOpen] = useState(false)
 
   const providersQuery = useQuery(listOidcProvidersOptions())
@@ -113,7 +104,7 @@ export function OidcProviderDetailPage() {
   const updateProvider = useMutation({
     ...updateOidcProviderMutation(),
     onSuccess: async () => {
-      toast.success('SSO provider saved')
+      toast.success(t('settingsOidc.create.savedToast'))
       await queryClient.invalidateQueries({
         queryKey: listOidcProvidersQueryKey(),
       })
@@ -126,14 +117,14 @@ export function OidcProviderDetailPage() {
       ) {
         return
       }
-      toast.error(problemMessage(error, 'Failed to update SSO provider'))
+      toast.error(problemMessage(error, t('settingsAuth.toast.updateFailed')))
     },
   })
 
   const deleteProvider = useMutation({
     ...deleteOidcProviderMutation(),
     onSuccess: async () => {
-      toast.success('SSO provider removed')
+      toast.success(t('settingsAuth.toast.removed'))
       await queryClient.invalidateQueries({
         queryKey: listOidcProvidersQueryKey(),
       })
@@ -141,44 +132,52 @@ export function OidcProviderDetailPage() {
     },
     onError: (error) => {
       setDeleteOpen(false)
-      toast.error(problemMessage(error, 'Failed to delete SSO provider'))
+      toast.error(problemMessage(error, t('settingsAuth.toast.deleteFailed')))
     },
   })
 
   const testProvider = useMutation({
     ...testOidcProviderMutation(),
     onSuccess: (response) => {
-      setTestResult(response ?? null)
+      setTestResultState(response ? { kind: 'response', response } : null)
     },
     onError: (error) => {
-      setTestResult({
-        success: false,
-        message: problemMessage(error, 'Connection test failed'),
-      })
+      const detail = problemMessage(error, '')
+      setTestResultState({ kind: 'error', detail: detail || null })
     },
   })
 
+  const testResult: OidcTestConnectionResponse | null = useMemo(() => {
+    if (!testResultState) return null
+    if (testResultState.kind === 'response') return testResultState.response
+    return {
+      success: false,
+      message:
+        testResultState.detail ?? t('settingsOidc.detail.connectionTestFailed'),
+    }
+  }, [testResultState, t])
+
   useEffect(() => {
     setBreadcrumbs([
-      { label: 'Settings', href: '/settings' },
-      { label: 'Authentication', href: '/settings/auth' },
-      { label: provider?.name ?? 'Provider' },
+      { label: t('nav.settings'), href: '/settings' },
+      { label: t('settingsAuth.pageTitle'), href: '/settings/auth' },
+      { label: provider?.name ?? t('settingsOidc.detail.breadcrumbFallback') },
     ])
-  }, [setBreadcrumbs, provider?.name])
+  }, [setBreadcrumbs, provider?.name, t])
 
   if (!Number.isFinite(providerId) || providerId <= 0) {
     return (
       <div className="space-y-4">
         <Alert variant="destructive">
           <AlertCircle className="h-4 w-4" />
-          <AlertTitle>Invalid provider</AlertTitle>
+          <AlertTitle>{t('settingsOidc.detail.invalidTitle')}</AlertTitle>
           <AlertDescription>
-            The provider ID in the URL is not valid.
+            {t('settingsOidc.detail.invalidDescription')}
           </AlertDescription>
         </Alert>
         <Button variant="outline" onClick={() => navigate('/settings/auth')}>
           <ArrowLeft className="mr-2 h-4 w-4" />
-          Back to authentication
+          {t('settingsOidc.detail.backButton')}
         </Button>
       </div>
     )
@@ -200,7 +199,7 @@ export function OidcProviderDetailPage() {
       <div className="space-y-4">
         {providersQuery.isError ? (
           <ReadFailure
-            resource="SSO provider"
+            resource={t('settingsOidc.detail.resource')}
             error={providersQuery.error}
             onRetry={() => providersQuery.refetch()}
             retrying={providersQuery.isFetching}
@@ -208,15 +207,15 @@ export function OidcProviderDetailPage() {
         ) : (
           <Alert variant="destructive">
             <AlertCircle className="h-4 w-4" />
-            <AlertTitle>Provider not found</AlertTitle>
+            <AlertTitle>{t('settingsOidc.detail.notFoundTitle')}</AlertTitle>
             <AlertDescription>
-              The OIDC provider you requested does not exist or was deleted.
+              {t('settingsOidc.detail.notFoundDescription')}
             </AlertDescription>
           </Alert>
         )}
         <Button variant="outline" onClick={() => navigate('/settings/auth')}>
           <ArrowLeft className="mr-2 h-4 w-4" />
-          Back to authentication
+          {t('settingsOidc.detail.backButton')}
         </Button>
       </div>
     )
@@ -231,7 +230,7 @@ export function OidcProviderDetailPage() {
             variant="ghost"
             size="icon"
             onClick={() => navigate('/settings/auth')}
-            aria-label="Back to authentication"
+            aria-label={t('settingsOidc.detail.backButton')}
           >
             <ArrowLeft className="h-4 w-4" />
           </Button>
@@ -240,15 +239,19 @@ export function OidcProviderDetailPage() {
             title={provider.name}
             verdict={
               <>
-                <Badge variant="outline">{provider.template}</Badge>
+                <Badge variant="outline">
+                  {formatOidcTemplateLabel(provider.template, t)}
+                </Badge>
                 {provider.managed_by_cloud && (
                   <Badge className="gap-1">
                     <Cloud className="h-3 w-3" aria-hidden="true" />
-                    Managed by Temps Cloud
+                    {t('settingsAuth.managedByCloudBadge')}
                   </Badge>
                 )}
                 {!provider.enabled && (
-                  <Badge variant="secondary">Disabled</Badge>
+                  <Badge variant="secondary">
+                    {t('settingsAuth.disabledBadge')}
+                  </Badge>
                 )}
               </>
             }
@@ -262,7 +265,7 @@ export function OidcProviderDetailPage() {
           as current. */}
       {providersQuery.isError && (
         <ReadFailure
-          resource="SSO provider"
+          resource={t('settingsOidc.detail.resource')}
           error={providersQuery.error}
           cached
           onRetry={() => providersQuery.refetch()}
@@ -278,7 +281,7 @@ export function OidcProviderDetailPage() {
         }
         saving={updateProvider.isPending}
         onTest={() => {
-          setTestResult(null)
+          setTestResultState(null)
           testProvider.mutate({ path: { provider_id: provider.id } })
         }}
         testing={testProvider.isPending}
@@ -297,7 +300,10 @@ export function OidcProviderDetailPage() {
         loading={usersQuery.isLoading}
         error={
           usersQuery.error
-            ? problemMessage(usersQuery.error, 'Failed to load users')
+            ? problemMessage(
+                usersQuery.error,
+                t('settingsOidc.detail.usersLoadErrorFallback')
+              )
             : null
         }
         users={usersQuery.data?.items ?? []}
@@ -309,10 +315,10 @@ export function OidcProviderDetailPage() {
       <ConfirmDeleteDialog
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
-        resourceType="SSO provider"
+        resourceType={t('settingsAuth.delete.resourceType')}
         resourceName={provider.name}
-        consequences="Users that signed in through it will no longer be able to use SSO. Their Temps accounts stay intact and can fall back to password login."
-        confirmLabel="Delete provider"
+        consequences={t('settingsAuth.delete.consequences')}
+        confirmLabel={t('settingsAuth.delete.confirmLabel')}
         isPending={deleteProvider.isPending}
         onConfirm={() =>
           deleteProvider.mutate({ path: { provider_id: provider.id } })
@@ -356,6 +362,7 @@ function ProviderEditor({
   deleting: boolean
   testResult: OidcTestConnectionResponse | null
 }) {
+  const { t } = useI18n()
   const [form, setForm] = useState(() => providerToFormValues(provider))
   const [loadedProviderId, setLoadedProviderId] = useState(provider.id)
 
@@ -366,7 +373,7 @@ function ProviderEditor({
 
   const handleSubmit = () => {
     if (!isOidcEditFormValid(form)) {
-      toast.error('Fill in name, issuer URL, and client ID')
+      toast.error(t('settingsOidc.detail.editRequiredError'))
       return
     }
     onSave({
@@ -392,11 +399,10 @@ function ProviderEditor({
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <KeyRound className="h-5 w-5" />
-          Connection
+          {t('settingsOidc.detail.connectionTitle')}
         </CardTitle>
         <CardDescription>
-          Update connection settings, then test before enabling on the login
-          screen.
+          {t('settingsOidc.detail.connectionDescription')}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -408,7 +414,7 @@ function ProviderEditor({
           onCancel={() => setForm(providerToFormValues(provider))}
           onSubmit={handleSubmit}
           submitting={saving}
-          submitLabel="Save"
+          submitLabel={t('common.save')}
           disabled={provider.managed_by_cloud}
           footer={
             <div className="space-y-4">
@@ -419,7 +425,9 @@ function ProviderEditor({
                   onClick={onTest}
                   disabled={testing}
                 >
-                  {testing ? 'Testing…' : 'Test connection'}
+                  {testing
+                    ? t('settingsOidc.detail.testing')
+                    : t('settingsOidc.detail.testConnection')}
                 </Button>
                 {provider.managed_by_cloud ? (
                   <Tooltip>
@@ -427,11 +435,13 @@ function ProviderEditor({
                       <span>
                         <Button type="button" variant="destructive" disabled>
                           <Trash2 className="mr-2 h-4 w-4" />
-                          Delete provider
+                          {t('settingsAuth.delete.confirmLabel')}
                         </Button>
                       </span>
                     </TooltipTrigger>
-                    <TooltipContent>{MANAGED_BY_CLOUD_TOOLTIP}</TooltipContent>
+                    <TooltipContent>
+                      {t('settingsAuth.managedByCloudTooltip')}
+                    </TooltipContent>
                   </Tooltip>
                 ) : (
                   <Button
@@ -441,14 +451,16 @@ function ProviderEditor({
                     disabled={deleting}
                   >
                     <Trash2 className="mr-2 h-4 w-4" />
-                    Delete provider
+                    {t('settingsAuth.delete.confirmLabel')}
                   </Button>
                 )}
               </div>
               {testResult && (
                 <Alert variant={testResult.success ? 'default' : 'destructive'}>
                   <AlertTitle>
-                    {testResult.success ? 'Connection OK' : 'Connection failed'}
+                    {testResult.success
+                      ? t('settingsOidc.detail.connectionOk')
+                      : t('settingsOidc.detail.connectionFailed')}
                   </AlertTitle>
                   <AlertDescription>{testResult.message}</AlertDescription>
                 </Alert>
@@ -479,16 +491,16 @@ function UsersForProviderCard({
   total: number
   onPageChange: (page: number) => void
 }) {
+  const { t, formatDate } = useI18n()
   return (
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <UsersIcon className="h-5 w-5" />
-          Users
+          {t('settingsOidc.detail.usersTitle')}
         </CardTitle>
         <CardDescription>
-          Temps accounts that have signed in through this provider. Newly
-          provisioned users only appear after their first successful SSO login.
+          {t('settingsOidc.detail.usersDescription')}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -501,29 +513,41 @@ function UsersForProviderCard({
         ) : error ? (
           <Alert variant="destructive">
             <AlertCircle className="h-4 w-4" />
-            <AlertTitle>Could not load users</AlertTitle>
+            <AlertTitle>
+              {t('settingsOidc.detail.usersLoadErrorTitle')}
+            </AlertTitle>
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         ) : users.length === 0 ? (
           <div className="rounded-lg border border-dashed p-8 text-center">
             <UsersIcon className="mx-auto mb-3 h-8 w-8 text-muted-foreground" />
-            <p className="text-sm font-medium">No users yet</p>
+            <p className="text-sm font-medium">
+              {t('settingsOidc.detail.usersEmptyTitle')}
+            </p>
             <p className="mt-1 text-sm text-muted-foreground">
-              Users will show up here after they sign in for the first time.
+              {t('settingsOidc.detail.usersEmptyDescription')}
             </p>
           </div>
         ) : (
           <>
-            <ScrollRegion regionLabel="Users who signed in through this provider, scrollable">
+            <ScrollRegion
+              regionLabel={t('settingsOidc.detail.usersScrollLabel')}
+            >
               <table className="w-full min-w-[640px] text-sm">
                 <thead>
                   <tr className="text-left text-xs uppercase text-muted-foreground">
-                    <th className="px-2 py-2 font-medium">User</th>
-                    <th className="px-2 py-2 font-medium">IdP subject</th>
-                    <th className="hidden px-2 py-2 font-medium md:table-cell">
-                      First seen
+                    <th className="px-2 py-2 font-medium">
+                      {t('settingsOidc.detail.colUser')}
                     </th>
-                    <th className="px-2 py-2 text-right font-medium">Status</th>
+                    <th className="px-2 py-2 font-medium">
+                      {t('settingsOidc.detail.colSubject')}
+                    </th>
+                    <th className="hidden px-2 py-2 font-medium md:table-cell">
+                      {t('settingsOidc.detail.colFirstSeen')}
+                    </th>
+                    <th className="px-2 py-2 text-right font-medium">
+                      {t('settingsOidc.detail.colStatus')}
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y">
@@ -544,18 +568,21 @@ function UsersForProviderCard({
                         {user.oidc_subject ?? '—'}
                       </td>
                       <td className="hidden px-2 py-2 text-xs text-muted-foreground md:table-cell">
-                        {formatDate(user.created_at)}
+                        {formatDate(user.created_at, 'dateTime') ||
+                          user.created_at}
                       </td>
                       <td className="px-2 py-2 text-right">
                         <div className="inline-flex items-center gap-1">
                           {user.mfa_enabled && (
                             <Badge variant="outline" className="gap-1">
                               <ShieldCheck className="h-3 w-3" />
-                              MFA
+                              {t('settingsOidc.detail.badgeMfa')}
                             </Badge>
                           )}
                           {!user.email_verified && (
-                            <Badge variant="secondary">Unverified</Badge>
+                            <Badge variant="secondary">
+                              {t('settingsOidc.detail.badgeUnverified')}
+                            </Badge>
                           )}
                         </div>
                       </td>
@@ -571,7 +598,7 @@ function UsersForProviderCard({
                 total={total}
                 totalPages={Math.ceil(total / PROVIDER_USERS_PER_PAGE)}
                 onPageChange={onPageChange}
-                ariaLabel="Provider user pagination"
+                ariaLabel={t('settingsOidc.detail.usersPaginationAria')}
               />
             )}
           </>

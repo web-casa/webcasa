@@ -11,6 +11,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import { useI18n } from '@/i18n'
 import { Container, Info } from 'lucide-react'
 import { UseFormRegisterReturn } from 'react-hook-form'
 
@@ -38,6 +39,7 @@ export function RegistryMirrorSettings({
   prefixField,
   currentPrefix,
 }: RegistryMirrorSettingsProps) {
+  const { t } = useI18n()
   const example = currentPrefix?.trim()
     ? currentPrefix.trim()
     : 'registry.example.com/docker'
@@ -47,18 +49,19 @@ export function RegistryMirrorSettings({
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Container className="h-5 w-5" />
-          Registry Mirror / Prefix
+          {t('settingsRegistry.mirror.title')}
         </CardTitle>
         <CardDescription>
-          Route base images Temps builds against (autopack&apos;s{' '}
-          <code>FROM node:22-slim</code> and similar) through an internal
-          registry that rewrites Docker Hub references, instead of pulling
-          anonymously from docker.io.
+          {t('settingsRegistry.mirror.descPrefix')}
+          <code>FROM node:22-slim</code>
+          {t('settingsRegistry.mirror.descSuffix')}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="space-y-2">
-          <Label htmlFor="registry-mirror-prefix">Prefix</Label>
+          <Label htmlFor="registry-mirror-prefix">
+            {t('settingsRegistry.mirror.prefixLabel')}
+          </Label>
           <Input
             id="registry-mirror-prefix"
             type="text"
@@ -67,32 +70,32 @@ export function RegistryMirrorSettings({
             {...prefixField}
           />
           <p className="text-sm text-muted-foreground">
-            <code>node:22-slim</code> becomes{' '}
-            <code>{example}/node:22-slim</code>. Leave empty to pull anonymously
-            from docker.io (the default).
+            <code>node:22-slim</code>
+            {t('settingsRegistry.mirror.exampleMiddle')}
+            <code>{example}/node:22-slim</code>
+            {t('settingsRegistry.mirror.exampleSuffix')}
           </p>
         </div>
 
         <Alert>
           <Info className="h-4 w-4" />
           <AlertDescription>
-            Most operators do not need this: if your internal registry can act
-            as a Docker <strong>pull-through cache</strong> (mirror protocol),
-            configure it directly on the Docker daemon instead (
-            <code>registry-mirrors</code> in{' '}
-            <code>/etc/docker/daemon.json</code>) — no Temps setting required,
-            and it also covers images Temps does not generate. Use the prefix
-            above only when your registry is a path-prefixing reverse proxy that
-            cannot do that. See{' '}
+            {t('settingsRegistry.mirror.infoBeforeStrong')}
+            <strong>{t('settingsRegistry.mirror.infoStrong')}</strong>
+            {t('settingsRegistry.mirror.infoAfterStrong')}
+            <code>registry-mirrors</code>
+            {t('settingsRegistry.mirror.infoIn')}
+            <code>/etc/docker/daemon.json</code>
+            {t('settingsRegistry.mirror.infoBeforeLink')}
             <a
               href="https://temps.sh/docs/configure-a-docker-registry-mirror"
               target="_blank"
               rel="noopener noreferrer"
               className="underline"
             >
-              Configure a Docker registry mirror
-            </a>{' '}
-            for both options.
+              {t('settingsRegistry.mirror.infoLink')}
+            </a>
+            {t('settingsRegistry.mirror.infoAfterLink')}
           </AlertDescription>
         </Alert>
       </CardContent>

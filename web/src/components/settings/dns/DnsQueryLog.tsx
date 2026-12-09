@@ -21,9 +21,11 @@ import {
 } from '@temps-sdk/ui'
 import { format } from 'date-fns'
 import { ScrollText } from 'lucide-react'
+import { useMemo } from 'react'
 import { Link } from 'react-router'
 import { ReadFailure } from '@/components/ui/read-failure'
 import { useDebounce } from '@/hooks/useDebounce'
+import { useI18n, type TranslateFn } from '@/i18n'
 import {
   askedBy,
   DNS_OUTCOMES,
@@ -50,13 +52,14 @@ import { isForbiddenRead } from '@/lib/read-failure'
 const ALL = 'all'
 
 function NameCell({ entry }: { entry: DnsQueryLogEntry }) {
-  const who = askedBy(entry)
+  const { t } = useI18n()
+  const who = askedBy(entry, t)
   return (
     <div className="min-w-0 space-y-0.5">
       <p className="font-mono text-xs [overflow-wrap:anywhere]">
         {entry.qname ?? (
           <span className="font-sans text-muted-foreground">
-            Forwarded name (not logged)
+            {t('settingsDns.queryLog.forwardedNotLogged')}
           </span>
         )}
         <span className="ml-1.5 text-muted-foreground">{entry.qtype}</span>
@@ -71,63 +74,66 @@ function NameCell({ entry }: { entry: DnsQueryLogEntry }) {
   )
 }
 
-const columns: DataTableColumn<DnsQueryLogEntry>[] = [
-  {
-    key: 'time',
-    header: 'Time',
-    className: 'hidden @xl:table-cell whitespace-nowrap text-muted-foreground',
-    render: (entry) => format(new Date(entry.observed_at), 'HH:mm:ss'),
-  },
-  {
-    key: 'name',
-    header: 'Name',
-    render: (entry) => <NameCell entry={entry} />,
-  },
-  {
-    key: 'outcome',
-    header: 'Result',
-    render: (entry) => (
-      <Status
-        variant="dot"
-        tone={outcomeTone(entry.outcome)}
-        label={outcomeLabel(entry.outcome)}
-      />
-    ),
-  },
-  {
-    key: 'latency',
-    header: 'Latency',
-    className: 'hidden @2xl:table-cell tabular-nums',
-    render: (entry) => formatLatencyUs(entry.latency_us),
-  },
-  {
-    key: 'asked-by',
-    header: 'Asked by',
-    className: 'hidden @2xl:table-cell',
-    render: (entry) => {
-      const who = askedBy(entry)
-      return (
-        <div className="min-w-0">
-          <p className="[overflow-wrap:anywhere]">{who.primary}</p>
-          {who.secondary ? (
-            <p className="text-xs text-muted-foreground">{who.secondary}</p>
-          ) : null}
-          {who.primary !== entry.source_ip ? (
-            <p className="font-mono text-xs text-muted-foreground">
-              {entry.source_ip}
-            </p>
-          ) : null}
-        </div>
-      )
+function queryLogColumns(t: TranslateFn): DataTableColumn<DnsQueryLogEntry>[] {
+  return [
+    {
+      key: 'time',
+      header: t('settingsDns.queryLog.colTime'),
+      className:
+        'hidden @xl:table-cell whitespace-nowrap text-muted-foreground',
+      render: (entry) => format(new Date(entry.observed_at), 'HH:mm:ss'),
     },
-  },
-  {
-    key: 'node',
-    header: 'Node',
-    className: 'hidden @4xl:table-cell',
-    render: (entry) => entry.node_name,
-  },
-]
+    {
+      key: 'name',
+      header: t('settingsDns.queryLog.colName'),
+      render: (entry) => <NameCell entry={entry} />,
+    },
+    {
+      key: 'outcome',
+      header: t('settingsDns.queryLog.colResult'),
+      render: (entry) => (
+        <Status
+          variant="dot"
+          tone={outcomeTone(entry.outcome)}
+          label={outcomeLabel(entry.outcome)}
+        />
+      ),
+    },
+    {
+      key: 'latency',
+      header: t('settingsDns.queryLog.colLatency'),
+      className: 'hidden @2xl:table-cell tabular-nums',
+      render: (entry) => formatLatencyUs(entry.latency_us),
+    },
+    {
+      key: 'asked-by',
+      header: t('settingsDns.queryLog.colAskedBy'),
+      className: 'hidden @2xl:table-cell',
+      render: (entry) => {
+        const who = askedBy(entry, t)
+        return (
+          <div className="min-w-0">
+            <p className="[overflow-wrap:anywhere]">{who.primary}</p>
+            {who.secondary ? (
+              <p className="text-xs text-muted-foreground">{who.secondary}</p>
+            ) : null}
+            {who.primary !== entry.source_ip ? (
+              <p className="font-mono text-xs text-muted-foreground">
+                {entry.source_ip}
+              </p>
+            ) : null}
+          </div>
+        )
+      },
+    },
+    {
+      key: 'node',
+      header: t('settingsDns.queryLog.colNode'),
+      className: 'hidden @4xl:table-cell',
+      render: (entry) => entry.node_name,
+    },
+  ]
+}
 
 function parseOutcome(value: string | null): DnsOutcome | undefined {
   return (DNS_OUTCOMES as readonly string[]).includes(value ?? '')
@@ -152,6 +158,8 @@ export function DnsQueryLog({
   resolvers: DnsResolverEntry[]
   enabled: boolean
 }) {
+  const { t } = useI18n()
+  const columns = useMemo(() => queryLogColumns(t), [t])
   const urlState = useUrlState<DnsParam>()
   const { get, patch, params: search } = urlState
   const [name, setName] = useUrlSearchText(DNS_PARAMS.queryName, {
@@ -177,7 +185,7 @@ export function DnsQueryLog({
     queryFn: () => getDnsQueries(request),
     placeholderData: keepPreviousData,
     refetchInterval: 30_000,
-    meta: { errorTitle: 'Could not load the DNS query log' },
+    meta: { errorTitle: t('settingsDns.queryLog.loadErrorTitle') },
   })
 
   const total = query.data?.total ?? 0
@@ -200,8 +208,8 @@ export function DnsQueryLog({
     <div className="space-y-4">
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
         <Input
-          aria-label="Name contains"
-          placeholder="Name contains…"
+          aria-label={t('settingsDns.queryLog.filterNameAria')}
+          placeholder={t('settingsDns.queryLog.filterNamePlaceholder')}
           className="w-full sm:w-[240px]"
           value={name}
           onChange={(event) => setName(event.target.value)}
@@ -214,11 +222,16 @@ export function DnsQueryLog({
             })
           }
         >
-          <SelectTrigger className="w-full sm:w-[200px]" aria-label="Node">
+          <SelectTrigger
+            className="w-full sm:w-[200px]"
+            aria-label={t('settingsDns.queryLog.filterNodeAria')}
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={ALL}>All nodes</SelectItem>
+            <SelectItem value={ALL}>
+              {t('settingsDns.queryLog.allNodes')}
+            </SelectItem>
             {resolvers.map((resolver) => (
               <SelectItem
                 key={resolver.node_id}
@@ -237,11 +250,16 @@ export function DnsQueryLog({
             })
           }
         >
-          <SelectTrigger className="w-full sm:w-[180px]" aria-label="Result">
+          <SelectTrigger
+            className="w-full sm:w-[180px]"
+            aria-label={t('settingsDns.queryLog.filterResultAria')}
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={ALL}>All results</SelectItem>
+            <SelectItem value={ALL}>
+              {t('settingsDns.queryLog.allResults')}
+            </SelectItem>
             {DNS_OUTCOMES.map((outcome) => (
               <SelectItem key={outcome} value={outcome}>
                 {outcomeLabel(outcome)}
@@ -257,20 +275,29 @@ export function DnsQueryLog({
             })
           }
         >
-          <SelectTrigger className="w-full sm:w-[200px]" aria-label="Zone">
+          <SelectTrigger
+            className="w-full sm:w-[200px]"
+            aria-label={t('settingsDns.queryLog.filterZoneAria')}
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={ALL}>Internal and forwarded</SelectItem>
-            <SelectItem value="internal">*.temps.local</SelectItem>
-            <SelectItem value="external">Forwarded</SelectItem>
+            <SelectItem value={ALL}>
+              {t('settingsDns.queryLog.zoneAll')}
+            </SelectItem>
+            <SelectItem value="internal">
+              {t('settingsDns.queryLog.zoneInternal')}
+            </SelectItem>
+            <SelectItem value="external">
+              {t('settingsDns.queryLog.zoneExternal')}
+            </SelectItem>
           </SelectContent>
         </Select>
       </div>
 
       {query.isError ? (
         <ReadFailure
-          resource="DNS query log"
+          resource={t('settingsDns.queryLog.resource')}
           error={query.error}
           embedded
           onRetry={
@@ -287,27 +314,29 @@ export function DnsQueryLog({
           icon={ScrollText}
           title={
             filtered
-              ? 'No queries match these filters'
+              ? t('settingsDns.queryLog.emptyFiltered')
               : enabled
-                ? 'No queries yet'
-                : 'Cluster DNS is off'
+                ? t('settingsDns.queryLog.emptyTitle')
+                : t('settingsDns.summary.offLabel')
           }
           description={
             filtered
               ? undefined
               : enabled
-                ? `Queries for *.temps.local names, and failed forwarded queries, appear here and are kept for ${query.data?.retention_hours ?? 24} hours.`
-                : 'Turn on cluster DNS in Overview, and the queries apps make for *.temps.local names appear here.'
+                ? t('settingsDns.queryLog.emptyDesc', {
+                    hours: query.data?.retention_hours ?? 24,
+                  })
+                : t('settingsDns.queryLog.emptyOffDesc')
           }
           action={
             filtered ? (
               <Button size="sm" variant="outline" onClick={clearFilters}>
-                Clear filters
+                {t('settingsDns.queryLog.clearFilters')}
               </Button>
             ) : enabled ? undefined : (
               <Button asChild size="sm" variant="outline">
                 <Link to={withParams(search, { tab: undefined })}>
-                  Go to Overview
+                  {t('settingsDns.queryLog.goToOverview')}
                 </Link>
               </Button>
             )
@@ -315,7 +344,7 @@ export function DnsQueryLog({
         />
       ) : (
         <DataTable
-          aria-label="DNS queries"
+          aria-label={t('settingsDns.queryLog.tableAria')}
           columns={columns}
           rows={query.data?.items ?? []}
           rowKey={(entry) => entry.id}
@@ -332,7 +361,7 @@ export function DnsQueryLog({
                 [DNS_PARAMS.queryPageSize]: next === 20 ? undefined : next,
               }),
             pageSizeOptions: DNS_PAGE_SIZES,
-            ariaLabel: 'DNS query log pages',
+            ariaLabel: t('settingsDns.queryLog.paginationAria'),
           }}
         />
       )}

@@ -58,6 +58,7 @@ import {
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { PageHeader } from '@/components/layout/PageContainer'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useI18n } from '@/i18n'
 import {
   ArrowLeft,
   FolderGit2,
@@ -73,8 +74,9 @@ import { ReadFailure } from '@/components/ui/read-failure'
 import { isVerifiedNotFound } from '@/lib/read-failure'
 import { toast } from 'sonner'
 import {
-  ROLE_DESCRIPTIONS,
-  ROLE_ENFORCEMENT_NOTE,
+  getRoleDescriptions,
+  getRoleEnforcementNote,
+  getTeamRoleLabel,
   type AddMemberDialogProps,
   type EditTeamDialogProps,
 } from './TeamDetail-shared'
@@ -93,6 +95,8 @@ export function RoleSelect({
   disabled?: boolean
   id?: string
 }) {
+  const { t } = useI18n()
+  const roleDescriptions = getRoleDescriptions(t)
   return (
     <Select
       value={value}
@@ -105,9 +109,9 @@ export function RoleSelect({
       <SelectContent>
         {TEAM_ROLES.map((role) => (
           <SelectItem key={role} value={role}>
-            <span className="capitalize">{role}</span>
+            <span>{getTeamRoleLabel(role, t)}</span>
             <span className="ml-2 text-xs text-muted-foreground">
-              {ROLE_DESCRIPTIONS[role]}
+              {roleDescriptions[role]}
             </span>
           </SelectItem>
         ))}
@@ -122,6 +126,8 @@ function AddMemberDialog({
   open,
   onOpenChange,
 }: AddMemberDialogProps) {
+  const { t } = useI18n()
+  const roleDescriptions = getRoleDescriptions(t)
   const queryClient = useQueryClient()
   const [userId, setUserId] = useState<string>('')
   const [role, setRole] = useState<TeamRole>('viewer')
@@ -143,14 +149,19 @@ function AddMemberDialog({
         queryKey: listTeamMembersQueryKey({ path: { team_id: teamId } }),
       })
       toast.success(
-        `${member?.user_email ?? 'Member'} added as ${member?.role ?? role}`
+        t('teamDetail.memberAddedToast', {
+          member: member?.user_email ?? t('teamDetail.memberFallback'),
+          role: member?.role
+            ? getTeamRoleLabel(member.role, t)
+            : getTeamRoleLabel(role, t),
+        })
       )
       onOpenChange(false)
       setUserId('')
       setRole('viewer')
     },
     onError: (err: Error) => {
-      toast.error(err.message || 'Failed to add member')
+      toast.error(err.message || t('teamDetail.addMemberError'))
     },
   })
 
@@ -158,21 +169,22 @@ function AddMemberDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Add member</DialogTitle>
+          <DialogTitle>{t('teamDetail.addMemberTitle')}</DialogTitle>
           <DialogDescription>
-            Their role here is capped by the role this team holds on each
-            service — the narrower of the two applies.
+            {t('teamDetail.addMemberDescription')}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4 py-2">
           <div className="space-y-2">
-            <Label htmlFor="member-user">User</Label>
+            <Label htmlFor="member-user">{t('teamDetail.userLabel')}</Label>
             {usersLoading ? (
               <Skeleton className="h-9 w-full" />
             ) : (
               <Select value={userId} onValueChange={setUserId}>
                 <SelectTrigger id="member-user">
-                  <SelectValue placeholder="Select a user" />
+                  <SelectValue
+                    placeholder={t('teamDetail.selectUserPlaceholder')}
+                  />
                 </SelectTrigger>
                 <SelectContent>
                   {available.map((u) => (
@@ -185,18 +197,18 @@ function AddMemberDialog({
             )}
             {!usersLoading && available.length === 0 && (
               <p className="text-xs text-muted-foreground">
-                Every user is already a member of this team.
+                {t('teamDetail.allUsersAlreadyMembers')}
               </p>
             )}
           </div>
           <div className="space-y-2">
-            <Label htmlFor="member-role">Role</Label>
+            <Label htmlFor="member-role">{t('teamDetail.roleLabel')}</Label>
             <RoleSelect id="member-role" value={role} onChange={setRole} />
             <p className="text-xs text-muted-foreground">
-              {ROLE_DESCRIPTIONS[role]}
+              {roleDescriptions[role]}
             </p>
             <p className="text-xs text-muted-foreground">
-              {ROLE_ENFORCEMENT_NOTE}
+              {getRoleEnforcementNote(t)}
             </p>
           </div>
         </div>
@@ -206,7 +218,7 @@ function AddMemberDialog({
             onClick={() => onOpenChange(false)}
             disabled={addMutation.isPending}
           >
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button
             onClick={() =>
@@ -217,7 +229,9 @@ function AddMemberDialog({
             }
             disabled={!userId || addMutation.isPending}
           >
-            {addMutation.isPending ? 'Adding…' : 'Add member'}
+            {addMutation.isPending
+              ? t('teamDetail.adding')
+              : t('teamDetail.addMemberTitle')}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -237,6 +251,7 @@ function EditTeamDialog({
   open,
   onOpenChange,
 }: EditTeamDialogProps) {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const [draftName, setDraftName] = useState(name)
   const [draftDescription, setDraftDescription] = useState(description ?? '')
@@ -258,11 +273,13 @@ function EditTeamDialog({
         queryKey: getTeamQueryKey({ path: { team_id: teamId } }),
       })
       queryClient.invalidateQueries({ queryKey: listTeamsQueryKey() })
-      toast.success(`Team "${updated?.name ?? draftName}" updated`)
+      toast.success(
+        t('teamDetail.teamUpdatedToast', { name: updated?.name ?? draftName })
+      )
       onOpenChange(false)
     },
     onError: (err: Error) => {
-      toast.error(err.message || 'Failed to update team')
+      toast.error(err.message || t('teamDetail.updateTeamError'))
     },
   })
 
@@ -270,15 +287,14 @@ function EditTeamDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Edit team</DialogTitle>
+          <DialogTitle>{t('teamDetail.editTeamTitle')}</DialogTitle>
           <DialogDescription>
-            Changing the name doesn&apos;t affect who can reach what —
-            membership and service grants stay as they are.
+            {t('teamDetail.editTeamDescription')}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4 py-2">
           <div className="space-y-2">
-            <Label htmlFor="edit-team-name">Name</Label>
+            <Label htmlFor="edit-team-name">{t('teamDetail.nameLabel')}</Label>
             <Input
               id="edit-team-name"
               value={draftName}
@@ -287,12 +303,14 @@ function EditTeamDialog({
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="edit-team-description">Description</Label>
+            <Label htmlFor="edit-team-description">
+              {t('teamDetail.descriptionLabel')}
+            </Label>
             <Input
               id="edit-team-description"
               value={draftDescription}
               onChange={(e) => setDraftDescription(e.target.value)}
-              placeholder="What this team is for"
+              placeholder={t('teamDetail.descriptionPlaceholder')}
             />
           </div>
         </div>
@@ -302,7 +320,7 @@ function EditTeamDialog({
             onClick={() => onOpenChange(false)}
             disabled={updateMutation.isPending}
           >
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button
             onClick={() =>
@@ -316,7 +334,9 @@ function EditTeamDialog({
             }
             disabled={!draftName.trim() || updateMutation.isPending}
           >
-            {updateMutation.isPending ? 'Saving…' : 'Save changes'}
+            {updateMutation.isPending
+              ? t('teamDetail.saving')
+              : t('teamDetail.saveChanges')}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -332,6 +352,7 @@ function MemberRoleCell({
   teamId: number
   member: TeamMemberResponse
 }) {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
 
   const updateMutation = useMutation({
@@ -340,10 +361,10 @@ function MemberRoleCell({
       queryClient.invalidateQueries({
         queryKey: listTeamMembersQueryKey({ path: { team_id: teamId } }),
       })
-      toast.success('Role updated')
+      toast.success(t('teamDetail.roleUpdatedToast'))
     },
     onError: (err: Error) => {
-      toast.error(err.message || 'Failed to update role')
+      toast.error(err.message || t('teamDetail.updateRoleError'))
     },
   })
 
@@ -372,6 +393,7 @@ function MembersSkeleton() {
 }
 
 export function TeamDetail() {
+  const { t } = useI18n()
   const { teamId: teamIdParam } = useParams<{ teamId: string }>()
   const teamId = Number(teamIdParam)
   const navigate = useNavigate()
@@ -405,14 +427,18 @@ export function TeamDetail() {
     getProjectsOptions({ query: { per_page: 100 } })
   )
 
-  usePageTitle(team?.name ? `Team · ${team.name}` : 'Team')
+  usePageTitle(
+    team?.name
+      ? t('teamDetail.pageTitleWithName', { name: team.name })
+      : t('teamDetail.pageTitleDefault')
+  )
 
   useEffect(() => {
     setBreadcrumbs([
-      { label: 'Teams', href: '/settings/teams' },
-      { label: team?.name ?? 'Team' },
+      { label: t('teamDetail.breadcrumbTeams'), href: '/settings/teams' },
+      { label: team?.name ?? t('teamDetail.pageTitleDefault') },
     ])
-  }, [setBreadcrumbs, team?.name])
+  }, [setBreadcrumbs, team?.name, t])
 
   const removeMutation = useMutation({
     ...removeTeamMemberMutation(),
@@ -426,11 +452,11 @@ export function TeamDetail() {
       queryClient.invalidateQueries({
         queryKey: getTeamQueryKey({ path: { team_id: teamId } }),
       })
-      toast.success('Member removed')
+      toast.success(t('teamDetail.memberRemovedToast'))
       setMemberToRemove(null)
     },
     onError: (err: Error) => {
-      toast.error(err.message || 'Failed to remove member')
+      toast.error(err.message || t('teamDetail.removeMemberError'))
     },
   })
 
@@ -439,7 +465,8 @@ export function TeamDetail() {
   // project isn't in the caller's own visible list.
   const projectFor = (id: number) =>
     projects?.projects?.find((p) => p.id === id)
-  const projectName = (id: number) => projectFor(id)?.name ?? `Service ${id}`
+  const projectName = (id: number) =>
+    projectFor(id)?.name ?? t('teamDetail.serviceFallback', { id })
 
   const memberList = members ?? []
   const grantList = grants ?? []
@@ -453,24 +480,26 @@ export function TeamDetail() {
           <PageState
             variant="empty"
             icon={Users}
-            title="Team not found"
-            description={`No team has ID ${teamIdParam ?? ''}. It may have been deleted.`}
+            title={t('teamDetail.notFoundTitle')}
+            description={t('teamDetail.notFoundDescription', {
+              id: teamIdParam ?? '',
+            })}
             action={
               <Button asChild>
-                <Link to="/settings/teams">Back to teams</Link>
+                <Link to="/settings/teams">{t('teamDetail.backToTeams')}</Link>
               </Button>
             }
           />
         ) : (
           <>
             <ReadFailure
-              resource="Team"
+              resource={t('teamDetail.readFailureResource')}
               error={teamError}
               onRetry={() => void refetchTeam()}
               retrying={teamFetching}
             />
             <Button asChild variant="outline" size="sm">
-              <Link to="/settings/teams">Back to teams</Link>
+              <Link to="/settings/teams">{t('teamDetail.backToTeams')}</Link>
             </Button>
           </>
         )}
@@ -487,7 +516,7 @@ export function TeamDetail() {
           onClick={() => navigate('/settings/teams')}
         >
           <ArrowLeft className="mr-2 h-4 w-4" />
-          Back to teams
+          {t('teamDetail.backToTeams')}
         </Button>
       </div>
 
@@ -495,17 +524,17 @@ export function TeamDetail() {
         title={
           teamLoading ? (
             <>
-              <span className="sr-only">Loading team</span>
+              <span className="sr-only">{t('teamDetail.loadingTeamSr')}</span>
               <span
                 aria-hidden="true"
                 className="inline-block h-8 w-64 animate-pulse rounded-md bg-muted align-middle"
               />
             </>
           ) : (
-            (team?.name ?? 'Team')
+            (team?.name ?? t('teamDetail.pageTitleDefault'))
           )
         }
-        description={team?.description || 'No description'}
+        description={team?.description || t('teamDetail.noDescription')}
         actions={
           <Button
             variant="outline"
@@ -514,7 +543,7 @@ export function TeamDetail() {
             disabled={!team}
           >
             <Pencil className="mr-2 h-4 w-4" />
-            Edit team
+            {t('teamDetail.editTeamTitle')}
           </Button>
         }
       />
@@ -524,15 +553,15 @@ export function TeamDetail() {
           <div>
             <CardTitle className="flex items-center gap-2">
               <Users className="h-4 w-4" />
-              Members
+              {t('teamDetail.membersTitle')}
             </CardTitle>
             <CardDescription>
-              Everyone here reaches every service granted to this team.
+              {t('teamDetail.membersDescription')}
             </CardDescription>
           </div>
           <Button size="sm" onClick={() => setAddOpen(true)}>
             <Plus className="mr-2 h-4 w-4" />
-            Add member
+            {t('teamDetail.addMemberTitle')}
           </Button>
         </CardHeader>
         <CardContent>
@@ -541,12 +570,12 @@ export function TeamDetail() {
           ) : memberList.length === 0 ? (
             <EmptyState
               icon={Users}
-              title="No members"
-              description="Add users to this team so they inherit its service access."
+              title={t('teamDetail.noMembersTitle')}
+              description={t('teamDetail.noMembersDescription')}
               action={
                 <Button onClick={() => setAddOpen(true)}>
                   <Plus className="mr-2 h-4 w-4" />
-                  Add member
+                  {t('teamDetail.addMemberTitle')}
                 </Button>
               }
             />
@@ -555,11 +584,11 @@ export function TeamDetail() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Name</TableHead>
+                    <TableHead>{t('teamDetail.colName')}</TableHead>
                     <TableHead className="hidden md:table-cell">
-                      Email
+                      {t('teamDetail.colEmail')}
                     </TableHead>
-                    <TableHead>Role in team</TableHead>
+                    <TableHead>{t('teamDetail.colRoleInTeam')}</TableHead>
                     <TableHead className="w-10" />
                   </TableRow>
                 </TableHeader>
@@ -567,7 +596,10 @@ export function TeamDetail() {
                   {memberList.map((member) => (
                     <TableRow key={member.id}>
                       <TableCell className="font-medium">
-                        {member.user_name ?? `User ${member.user_id}`}
+                        {member.user_name ??
+                          t('teamDetail.userIdFallback', {
+                            id: member.user_id,
+                          })}
                       </TableCell>
                       <TableCell className="hidden text-muted-foreground md:table-cell">
                         {member.user_email ?? '—'}
@@ -579,7 +611,11 @@ export function TeamDetail() {
                         <Button
                           variant="ghost"
                           size="icon"
-                          aria-label={`Remove ${member.user_name ?? 'member'}`}
+                          aria-label={t('teamDetail.removeMemberAria', {
+                            name:
+                              member.user_name ??
+                              t('teamDetail.removeMemberDefaultName'),
+                          })}
                           onClick={() => setMemberToRemove(member)}
                         >
                           <Trash2 className="h-4 w-4 text-destructive" />
@@ -598,10 +634,10 @@ export function TeamDetail() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <FolderGit2 className="h-4 w-4" />
-            Services
+            {t('teamDetail.servicesTitle')}
           </CardTitle>
           <CardDescription>
-            Grants are added from each service&apos;s Access tab.
+            {t('teamDetail.servicesDescription')}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -610,16 +646,16 @@ export function TeamDetail() {
           ) : grantList.length === 0 ? (
             <EmptyState
               icon={FolderGit2}
-              title="No service access"
-              description="This team can't reach any service yet. Open a service's Access tab to grant it."
+              title={t('teamDetail.noServiceAccessTitle')}
+              description={t('teamDetail.noServiceAccessDescription')}
             />
           ) : (
             <div className="overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Service</TableHead>
-                    <TableHead>Team&apos;s role on it</TableHead>
+                    <TableHead>{t('teamDetail.colService')}</TableHead>
+                    <TableHead>{t('teamDetail.colTeamRole')}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -640,8 +676,8 @@ export function TeamDetail() {
                         {projectName(grant.project_id)}
                       </TableCell>
                       <TableCell>
-                        <Badge variant="outline" className="capitalize">
-                          {grant.role}
+                        <Badge variant="outline">
+                          {getTeamRoleLabel(grant.role, t)}
                         </Badge>
                       </TableCell>
                     </TableRow>
@@ -673,14 +709,18 @@ export function TeamDetail() {
         onOpenChange={(open) => {
           if (!open) setMemberToRemove(null)
         }}
-        resourceType="team member"
+        resourceType={t('teamDetail.removeResourceType')}
         resourceName={
           memberToRemove?.user_name ||
           memberToRemove?.user_email ||
-          (memberToRemove ? `user #${memberToRemove.user_id}` : '')
+          (memberToRemove
+            ? t('teamDetail.removeFallbackName', { id: memberToRemove.user_id })
+            : '')
         }
-        verb="Remove"
-        consequences={`They lose access to every service they could only reach through ${team?.name ?? 'this team'}. This takes effect immediately.`}
+        verb={t('teamDetail.removeVerb')}
+        consequences={t('teamDetail.removeConsequences', {
+          team: team?.name ?? t('teamDetail.thisTeam'),
+        })}
         irreversible={false}
         isPending={removeMutation.isPending}
         onConfirm={() => {

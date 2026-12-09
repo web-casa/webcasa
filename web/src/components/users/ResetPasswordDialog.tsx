@@ -16,6 +16,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { useSensitiveActionVerification } from '@/hooks/useSensitiveActionVerification'
+import { useI18n } from '@/i18n'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, KeyRound, Loader2 } from 'lucide-react'
 import { useState } from 'react'
@@ -44,6 +45,7 @@ export function ResetPasswordDialog({
   user,
   onClose,
 }: ResetPasswordDialogProps) {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const { handleSensitiveActionError, verificationDialog } =
     useSensitiveActionVerification()
@@ -53,12 +55,14 @@ export function ResetPasswordDialog({
     userId: number
     temporaryPassword: string
   } | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [errorState, setErrorState] = useState<
+    { kind: 'server'; message: string } | { kind: 'fallback' } | null
+  >(null)
 
   const resetPassword = useMutation({
     ...resetUserPasswordMutation(),
     onSuccess: (data, variables) => {
-      setError(null)
+      setErrorState(null)
       setResult({
         userId: variables.path.user_id,
         temporaryPassword: data.temporary_password,
@@ -77,10 +81,11 @@ export function ResetPasswordDialog({
       )
         return
       const problem = err as { detail?: string; message?: string }
-      setError(
-        problem.detail ||
-          problem.message ||
-          'The password could not be reset. Please try again.'
+      const serverMessage = problem.detail || problem.message
+      setErrorState(
+        serverMessage
+          ? { kind: 'server', message: serverMessage }
+          : { kind: 'fallback' }
       )
     },
   })
@@ -91,12 +96,18 @@ export function ResetPasswordDialog({
     if (resetPassword.isPending) return
     // Drop the credential from memory as soon as the dialog goes away.
     setResult(null)
-    setError(null)
+    setErrorState(null)
     resetPassword.reset()
     onClose()
   }
 
-  const displayName = user?.name || user?.email || 'this user'
+  const errorMessage =
+    errorState?.kind === 'server'
+      ? errorState.message
+      : errorState?.kind === 'fallback'
+        ? t('resetPassword.errorFallback')
+        : null
+  const displayName = user?.name || user?.email || t('resetPassword.thisUser')
   const temporaryPassword =
     result && user && result.userId === user.id
       ? result.temporaryPassword
@@ -120,11 +131,11 @@ export function ResetPasswordDialog({
           {temporaryPassword ? (
             <>
               <DialogHeader>
-                <DialogTitle>Temporary password for {displayName}</DialogTitle>
+                <DialogTitle>
+                  {t('resetPassword.tempTitle', { name: displayName })}
+                </DialogTitle>
                 <DialogDescription>
-                  Share it with {displayName} through a channel you trust. They
-                  will be asked to choose a new password as soon as they sign
-                  in.
+                  {t('resetPassword.tempDescription', { name: displayName })}
                 </DialogDescription>
               </DialogHeader>
               <div className="flex items-center gap-2 rounded-md border bg-muted/40 p-3">
@@ -136,45 +147,42 @@ export function ResetPasswordDialog({
                 </code>
                 <CopyButton
                   value={temporaryPassword}
-                  label="Copy temporary password"
+                  label={t('resetPassword.copyAria')}
                 />
               </div>
               <Alert>
                 <AlertTriangle className="h-4 w-4" />
                 <AlertDescription>
-                  This password is shown only once and cannot be retrieved
-                  later. Copy it now. If it gets lost, reset the password again.
+                  {t('resetPassword.oneTimeWarning')}
                 </AlertDescription>
               </Alert>
               <DialogFooter>
-                <Button onClick={close}>Done</Button>
+                <Button onClick={close}>{t('common.done')}</Button>
               </DialogFooter>
             </>
           ) : (
             <>
               <DialogHeader>
-                <DialogTitle>Reset password for {displayName}?</DialogTitle>
+                <DialogTitle>
+                  {t('resetPassword.confirmTitle', { name: displayName })}
+                </DialogTitle>
                 <DialogDescription>
-                  A new temporary password will be generated for{' '}
-                  {user?.email || displayName}.
+                  {t('resetPassword.confirmDescription', {
+                    target: user?.email || displayName,
+                  })}
                 </DialogDescription>
               </DialogHeader>
               <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
-                <li>Their current password stops working immediately.</li>
-                <li>They are signed out of every browser session.</li>
-                <li>
-                  API keys they created keep working. Revoke them from their API
-                  keys if you suspect they were compromised.
-                </li>
-                <li>
-                  They must choose a new password the next time they sign in.
-                </li>
-                <li>Any pending password reset link is cancelled.</li>
+                <li>{t('resetPassword.bullet1')}</li>
+                <li>{t('resetPassword.bullet2')}</li>
+                <li>{t('resetPassword.bullet3')}</li>
+                <li>{t('resetPassword.bullet4')}</li>
+                <li>{t('resetPassword.bullet5')}</li>
               </ul>
-              {error && (
+              {errorMessage && (
                 <Alert variant="destructive">
                   <AlertTriangle className="h-4 w-4" />
-                  <AlertDescription>{error}</AlertDescription>
+                  <AlertDescription>{errorMessage}</AlertDescription>
                 </Alert>
               )}
               <DialogFooter>
@@ -183,7 +191,7 @@ export function ResetPasswordDialog({
                   onClick={close}
                   disabled={resetPassword.isPending}
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </Button>
                 <Button
                   onClick={() =>
@@ -196,7 +204,7 @@ export function ResetPasswordDialog({
                   ) : (
                     <KeyRound className="mr-2 h-4 w-4" />
                   )}
-                  Reset password
+                  {t('resetPassword.confirmButton')}
                 </Button>
               </DialogFooter>
             </>

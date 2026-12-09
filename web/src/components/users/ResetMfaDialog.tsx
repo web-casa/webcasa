@@ -15,6 +15,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { useSensitiveActionVerification } from '@/hooks/useSensitiveActionVerification'
+import { useI18n } from '@/i18n'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Loader2, ShieldOff } from 'lucide-react'
 import { useState } from 'react'
@@ -43,20 +44,23 @@ interface ResetMfaDialogProps {
  * administrator find out from the user's failed login.
  */
 export function ResetMfaDialog({ user, onClose }: ResetMfaDialogProps) {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const { handleSensitiveActionError, verificationDialog } =
     useSensitiveActionVerification()
-  const [error, setError] = useState<string | null>(null)
+  const [errorState, setErrorState] = useState<
+    { kind: 'server'; message: string } | { kind: 'fallback' } | null
+  >(null)
   // Keyed by the user it applies to, so the warning is never shown under
   // another user's name.
   const [blockedUserId, setBlockedUserId] = useState<number | null>(null)
 
-  const displayName = user?.name || user?.email || 'this user'
+  const displayName = user?.name || user?.email || t('resetMfa.thisUser')
 
   const resetMfa = useMutation({
     ...resetUserMfaMutation(),
     onSuccess: (data, variables) => {
-      setError(null)
+      setErrorState(null)
       // Generated query keys are `[{ _id: 'listUsers', ...options }]`; match on
       // `_id` so every listUsers query (list page, detail page) refreshes.
       queryClient.invalidateQueries({
@@ -64,7 +68,9 @@ export function ResetMfaDialog({ user, onClose }: ResetMfaDialogProps) {
           (query.queryKey[0] as { _id?: string } | undefined)?._id ===
           'listUsers',
       })
-      toast.success(resetMfaSuccessMessage(displayName, data.sessions_revoked))
+      toast.success(
+        resetMfaSuccessMessage(displayName, data.sessions_revoked, t)
+      )
       if (data.password_sign_in_blocked) {
         setBlockedUserId(variables.path.user_id)
         return
@@ -75,16 +81,17 @@ export function ResetMfaDialog({ user, onClose }: ResetMfaDialogProps) {
       if (handleSensitiveActionError(err, () => resetMfa.mutate(variables)))
         return
       const problem = err as { detail?: string; message?: string }
-      setError(
-        problem.detail ||
-          problem.message ||
-          'MFA could not be reset. Please try again.'
+      const serverMessage = problem.detail || problem.message
+      setErrorState(
+        serverMessage
+          ? { kind: 'server', message: serverMessage }
+          : { kind: 'fallback' }
       )
     },
   })
 
   function finish() {
-    setError(null)
+    setErrorState(null)
     setBlockedUserId(null)
     resetMfa.reset()
     onClose()
@@ -95,6 +102,13 @@ export function ResetMfaDialog({ user, onClose }: ResetMfaDialogProps) {
     if (resetMfa.isPending) return
     finish()
   }
+
+  const errorMessage =
+    errorState?.kind === 'server'
+      ? errorState.message
+      : errorState?.kind === 'fallback'
+        ? t('resetMfa.errorFallback')
+        : null
 
   const passwordSignInBlocked = user !== null && blockedUserId === user.id
 
@@ -114,53 +128,49 @@ export function ResetMfaDialog({ user, onClose }: ResetMfaDialogProps) {
           {passwordSignInBlocked ? (
             <>
               <DialogHeader>
-                <DialogTitle>MFA removed for {displayName}</DialogTitle>
+                <DialogTitle>
+                  {t('resetMfa.removedTitle', { name: displayName })}
+                </DialogTitle>
                 <DialogDescription>
-                  One more step before they can sign in with a password.
+                  {t('resetMfa.removedDescription')}
                 </DialogDescription>
               </DialogHeader>
               <Alert>
                 <AlertTriangle className="h-4 w-4" />
                 <AlertDescription>
-                  This instance requires MFA for admins (
+                  {t('resetMfa.adminPolicyPrefix')}
                   <code className="font-mono text-xs">
                     require_mfa_for_admins
                   </code>
-                  ), so {displayName} cannot sign in with a password until they
-                  enroll again. They can sign in through SSO, or you can turn
-                  the setting off through the settings API until they have
-                  enrolled.
+                  {t('resetMfa.adminPolicySuffix', { name: displayName })}
                 </AlertDescription>
               </Alert>
               <DialogFooter>
-                <Button onClick={finish}>Done</Button>
+                <Button onClick={finish}>{t('common.done')}</Button>
               </DialogFooter>
             </>
           ) : (
             <>
               <DialogHeader>
-                <DialogTitle>Reset MFA for {displayName}?</DialogTitle>
+                <DialogTitle>
+                  {t('resetMfa.confirmTitle', { name: displayName })}
+                </DialogTitle>
                 <DialogDescription>
-                  Use this when {user?.email || displayName} has lost both their
-                  authenticator and their recovery codes.
+                  {t('resetMfa.confirmDescription', {
+                    target: user?.email || displayName,
+                  })}
                 </DialogDescription>
               </DialogHeader>
               <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
-                <li>
-                  Their authenticator app and recovery codes stop working
-                  immediately.
-                </li>
-                <li>They are signed out of every browser session.</li>
-                <li>
-                  Their password does not change: they sign in with it and can
-                  set up MFA again from their Account page.
-                </li>
-                <li>API keys they created keep working.</li>
+                <li>{t('resetMfa.bullet1')}</li>
+                <li>{t('resetMfa.bullet2')}</li>
+                <li>{t('resetMfa.bullet3')}</li>
+                <li>{t('resetMfa.bullet4')}</li>
               </ul>
-              {error && (
+              {errorMessage && (
                 <Alert variant="destructive">
                   <AlertTriangle className="h-4 w-4" />
-                  <AlertDescription>{error}</AlertDescription>
+                  <AlertDescription>{errorMessage}</AlertDescription>
                 </Alert>
               )}
               <DialogFooter>
@@ -169,7 +179,7 @@ export function ResetMfaDialog({ user, onClose }: ResetMfaDialogProps) {
                   onClick={close}
                   disabled={resetMfa.isPending}
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </Button>
                 <Button
                   variant="destructive"
@@ -183,7 +193,7 @@ export function ResetMfaDialog({ user, onClose }: ResetMfaDialogProps) {
                   ) : (
                     <ShieldOff className="mr-2 h-4 w-4" />
                   )}
-                  Reset MFA
+                  {t('resetMfa.confirmButton')}
                 </Button>
               </DialogFooter>
             </>

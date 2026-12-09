@@ -25,6 +25,7 @@ import type { ProjectGroupResponse } from '@/api/client/types.gen'
 import { getProjectGroupBySlugOptions } from '@/api/client/@tanstack/react-query.gen'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { selectPluralKey, useI18n } from '@/i18n'
 import { PageContainer, PageHeader } from '@/components/layout/PageContainer'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -34,7 +35,6 @@ import {
   groupConnectRepositoryHref,
   groupHref,
   IMPORT_PARAM,
-  serviceCount,
 } from '@/lib/terminology'
 import { AddServicesDialog } from '@/components/project-groups/AddServicesDialog'
 import { GroupServicesPanel } from '@/components/project-groups/GroupServicesPanel'
@@ -64,6 +64,7 @@ import { legacyGroupTabRedirect } from '@/lib/console-scope'
  * project sidebar's entries) live below it.
  */
 export function ProjectGroupDetail() {
+  const { t } = useI18n()
   const { slug = '', '*': route = '' } = useParams()
   const { search, hash } = useLocation()
   const legacyTab = legacyGroupTabRedirect(slug, search, hash)
@@ -104,21 +105,23 @@ export function ProjectGroupDetail() {
         <Alert variant={notFound ? 'default' : 'destructive'}>
           <AlertTitle>
             {notFound
-              ? 'Project not found'
-              : 'This project could not be loaded'}
+              ? t('projectGroupDetail.notFoundTitle')
+              : t('projectGroupDetail.loadErrorTitle')}
           </AlertTitle>
           <AlertDescription>
             <p>
               {notFound
-                ? `There is no project “${slug}”, or none of its services are visible to you.`
+                ? t('projectGroupDetail.notFoundDescription', { slug })
                 : getErrorMessage(
                     error,
-                    'Check your connection and try again.'
+                    t('projectGroupDetail.loadErrorFallback')
                   )}
             </p>
             <div className="mt-3 flex gap-2">
               <Button variant="outline" size="sm" asChild>
-                <Link to="/projects">Back to projects</Link>
+                <Link to="/projects">
+                  {t('projectGroupDetail.backToProjects')}
+                </Link>
               </Button>
               {!notFound && (
                 <Button
@@ -130,7 +133,7 @@ export function ProjectGroupDetail() {
                   <RefreshCw
                     className={isFetching ? 'size-4 animate-spin' : 'size-4'}
                   />
-                  Retry
+                  {t('common.retry')}
                 </Button>
               )}
             </div>
@@ -186,33 +189,38 @@ export function ProjectGroupDetail() {
 
 /** Breadcrumbs and title of one of the project's own pages. */
 function useGroupChrome(group: ProjectGroupResponse, page?: string) {
+  const { t } = useI18n()
   const { setBreadcrumbs } = useBreadcrumbs()
   useEffect(() => {
     setBreadcrumbs([
-      { label: 'Projects', href: '/projects' },
+      { label: t('nav.projects'), href: '/projects' },
       { label: group.name, href: groupHref(group.slug) },
       ...(page ? [{ label: page }] : []),
     ])
-  }, [group.name, group.slug, page, setBreadcrumbs])
+  }, [group.name, group.slug, page, setBreadcrumbs, t])
   usePageTitle(page ? `${page} · ${group.name}` : group.name)
 }
 
 function GroupVariablesPage({ group }: { group: ProjectGroupResponse }) {
-  useGroupChrome(group, 'Shared variables')
+  const { t } = useI18n()
+  const title = t('projectGroupDetail.sharedVariables')
+  useGroupChrome(group, title)
   return (
     <PageContainer innerClassName="space-y-6">
-      <PageHeader title="Shared variables" />
+      <PageHeader title={title} />
       <GroupVariablesPanel group={group} />
     </PageContainer>
   )
 }
 
 function GroupSettingsPage({ group }: { group: ProjectGroupResponse }) {
-  useGroupChrome(group, 'Settings')
+  const { t } = useI18n()
+  const title = t('nav.settings')
+  useGroupChrome(group, title)
   const navigate = useNavigate()
   return (
     <PageContainer innerClassName="space-y-6">
-      <PageHeader title="Settings" />
+      <PageHeader title={title} />
       <GroupSettingsPanel
         group={group}
         onConnectRepository={() =>
@@ -225,6 +233,7 @@ function GroupSettingsPage({ group }: { group: ProjectGroupResponse }) {
 
 /** The project's overview: its repository, services, routes and databases. */
 function GroupOverview({ group }: { group: ProjectGroupResponse }) {
+  const { locale, t } = useI18n()
   const slug = group.slug
   useGroupChrome(group)
   const [searchParams, setSearchParams] = useSearchParams()
@@ -257,13 +266,24 @@ function GroupOverview({ group }: { group: ProjectGroupResponse }) {
     <PageContainer innerClassName="space-y-6">
       <PageHeader
         title={group.name}
-        description={group.description ?? serviceCount(group.projects.length)}
+        description={
+          group.description ??
+          t(
+            selectPluralKey(
+              locale,
+              group.projects.length,
+              'projectGroupDetail.serviceCountOne',
+              'projectGroupDetail.serviceCountOther'
+            ),
+            { count: group.projects.length }
+          )
+        }
         actions={
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button>
                 <Plus className="size-4" />
-                Add services
+                {t('projectGroupDetail.addServices')}
                 <ChevronDown className="size-4" />
               </Button>
             </DropdownMenuTrigger>
@@ -272,10 +292,13 @@ function GroupOverview({ group }: { group: ProjectGroupResponse }) {
                 <Link to={newServiceInGroupHref(group.id)}>
                   <Rocket className="mt-0.5 size-4" />
                   <span>
-                    <span className="block font-medium">New service</span>
+                    <span className="block font-medium">
+                      {t('projectGroupDetail.newServiceTitle')}
+                    </span>
                     <span className="block text-xs text-muted-foreground">
-                      From a repository, template, Docker image or files; added
-                      to {group.name} when created
+                      {t('projectGroupDetail.newServiceDescription', {
+                        name: group.name,
+                      })}
                     </span>
                   </span>
                 </Link>
@@ -294,11 +317,15 @@ function GroupOverview({ group }: { group: ProjectGroupResponse }) {
               >
                 <FolderGit2 className="mt-0.5 size-4" />
                 <span>
-                  <span className="block font-medium">From the repository</span>
+                  <span className="block font-medium">
+                    {t('projectGroupDetail.fromRepoTitle')}
+                  </span>
                   <span className="block text-xs text-muted-foreground">
                     {group.repository
-                      ? `Apps in ${group.repository.repo_owner}/${group.repository.repo_name}`
-                      : 'Connect a monorepo and add its apps'}
+                      ? t('projectGroupDetail.fromRepoConnected', {
+                          repo: `${group.repository.repo_owner}/${group.repository.repo_name}`,
+                        })
+                      : t('projectGroupDetail.fromRepoUnconnected')}
                   </span>
                 </span>
               </DropdownMenuItem>
@@ -308,9 +335,11 @@ function GroupOverview({ group }: { group: ProjectGroupResponse }) {
               >
                 <Rows3 className="mt-0.5 size-4" />
                 <span>
-                  <span className="block font-medium">Existing services</span>
+                  <span className="block font-medium">
+                    {t('projectGroupDetail.existingServicesTitle')}
+                  </span>
                   <span className="block text-xs text-muted-foreground">
-                    Move services you already deploy into this project
+                    {t('projectGroupDetail.existingServicesDescription')}
                   </span>
                 </span>
               </DropdownMenuItem>

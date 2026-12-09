@@ -37,12 +37,14 @@ import {
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { PageHeader } from '@/components/layout/PageContainer'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useI18n } from '@/i18n'
 import {
+  type BackupCoverageErrorCode,
   type BackupCoverageMode,
-  coverageError,
+  coverageErrorCode,
   coverageRequest,
 } from '@/lib/backup-coverage'
-import { scheduleOptions } from '@/lib/schedule-options'
+import { getScheduleOptions, scheduleOptions } from '@/lib/schedule-options'
 import { returnToFromSearch } from '@/lib/safe-return-to'
 import { preselectedServiceId } from '@/lib/service-backup-setup'
 import { useMutation, useQuery } from '@tanstack/react-query'
@@ -70,11 +72,11 @@ interface NewScheduleForm {
   max_runtime_hours: number | ''
 }
 
-type ScheduleFieldErrors = {
-  name?: string
-  cron?: string
-  services?: string
-  maxRuntime?: string
+type ScheduleFieldErrorCodes = {
+  name?: 'required'
+  cron?: 'required'
+  services?: BackupCoverageErrorCode
+  maxRuntime?: 'must_be_positive'
 }
 
 // Ids focus moves to for each invalid field.
@@ -86,7 +88,7 @@ const FIELD_ERROR_IDS = {
 } as const
 
 // Fields in the order they appear on the page.
-const FIELD_ORDER: ReadonlyArray<keyof ScheduleFieldErrors> = [
+const FIELD_ORDER: ReadonlyArray<keyof ScheduleFieldErrorCodes> = [
   'name',
   'cron',
   'services',
@@ -98,6 +100,7 @@ export function CreateBackupSchedule() {
   const sourceId = id ? parseInt(id, 10) : undefined
   const navigate = useNavigate()
   const { setBreadcrumbs } = useBreadcrumbs()
+  const { t } = useI18n()
   const [searchParams] = useSearchParams()
   const preselectedService = preselectedServiceId(searchParams)
   const returnTo =
@@ -119,8 +122,8 @@ export function CreateBackupSchedule() {
     scheduleOptions[1].value
   )
   const [customCron, setCustomCron] = useState('')
-  const [fieldErrors, setFieldErrors] = useState<ScheduleFieldErrors>({})
-  const clearFieldError = (field: keyof ScheduleFieldErrors) =>
+  const [fieldErrors, setFieldErrors] = useState<ScheduleFieldErrorCodes>({})
+  const clearFieldError = (field: keyof ScheduleFieldErrorCodes) =>
     setFieldErrors((current) => ({ ...current, [field]: undefined }))
   // 'all' (default) means the schedule backs up every database — including
   // ones created after this schedule. 'specific' means it only backs up the
@@ -149,35 +152,49 @@ export function CreateBackupSchedule() {
   // by the legacy create-dialog this page replaces.
   const createMutation = useMutation({
     ...createBackupScheduleMutation(),
-    meta: { errorTitle: 'Failed to create backup schedule' },
+    meta: { errorTitle: t('backupSchedule.create.toast.errorTitle') },
     onSuccess: () => {
-      toast.success('Backup schedule created successfully')
+      toast.success(t('backupSchedule.create.toast.success'))
       navigate(returnTo)
     },
   })
 
   useEffect(() => {
     setBreadcrumbs([
-      { label: 'Backups', href: '/backups' },
+      { label: t('backups.title'), href: '/backups' },
       {
-        label: source?.name ?? 'S3 Source',
+        label: source?.name ?? t('backupDetail.s3SourceFallback'),
         href: `/backups/s3-sources/${id}`,
       },
-      { label: 'New schedule' },
+      { label: t('backupSchedule.create.breadcrumb') },
     ])
-  }, [setBreadcrumbs, id, source?.name])
+  }, [setBreadcrumbs, id, source?.name, t])
 
-  usePageTitle('New backup schedule')
+  usePageTitle(t('backupSchedule.create.pageTitle'))
 
   if (!sourceId) {
     return <Navigate to="/backups" replace />
   }
 
+  const localizedScheduleOptions = getScheduleOptions(t)
+  const nameError = fieldErrors.name
+    ? t('backupSchedule.error.nameRequired')
+    : undefined
+  const cronError = fieldErrors.cron
+    ? t('backupSchedule.error.customCronRequired')
+    : undefined
+  const servicesError = fieldErrors.services
+    ? t('backupCoverage.error.nothingToBackUp')
+    : undefined
+  const maxRuntimeError = fieldErrors.maxRuntime
+    ? t('backupSchedule.error.maxRuntimePositive')
+    : undefined
+
   function handleSubmit() {
     // Report every problem at once, each next to its own field.
-    const errors: ScheduleFieldErrors = {}
+    const errors: ScheduleFieldErrorCodes = {}
     if (!form.name?.trim()) {
-      errors.name = 'Schedule name is required'
+      errors.name = 'required'
     }
 
     const schedule_expression =
@@ -189,7 +206,7 @@ export function CreateBackupSchedule() {
       selectedPreset === 'custom' &&
       !schedule_expression.trim()
     ) {
-      errors.cron = 'Enter a custom cron expression'
+      errors.cron = 'required'
     }
 
     let max_runtime_secs: number | undefined
@@ -199,7 +216,7 @@ export function CreateBackupSchedule() {
       !Number.isNaN(form.max_runtime_hours)
     ) {
       if (Number(form.max_runtime_hours) <= 0) {
-        errors.maxRuntime = 'Max runtime must be a positive number of hours'
+        errors.maxRuntime = 'must_be_positive'
       } else {
         max_runtime_secs = Math.round(Number(form.max_runtime_hours) * 3600)
       }
@@ -207,7 +224,7 @@ export function CreateBackupSchedule() {
 
     // Only a schedule that would back up nothing is refused: no databases
     // and no control plane. Control plane alone is a valid schedule.
-    errors.services = coverageError(
+    errors.services = coverageErrorCode(
       backupMode,
       selectedServiceIds,
       includeControlPlane
@@ -243,54 +260,58 @@ export function CreateBackupSchedule() {
           <Link to={returnTo}>
             <ArrowLeft className="mr-2 h-4 w-4" />
             {returnTo === `/backups/s3-sources/${id}`
-              ? 'Back to S3 source'
-              : 'Back'}
+              ? t('backupSchedule.backToS3Source')
+              : t('common.back')}
           </Link>
         </Button>
       </div>
 
       <PageHeader
-        title="New backup schedule"
-        description="Run this S3 source's backup on a recurring cron schedule."
+        title={t('backupSchedule.create.pageTitle')}
+        description={t('backupSchedule.create.pageDesc')}
       />
 
       <div className="space-y-6">
         <section className="space-y-5 rounded-lg border p-5 sm:p-6">
           <div>
-            <h2 className="font-semibold">Schedule details</h2>
+            <h2 className="font-semibold">
+              {t('backupSchedule.section.detailsTitle')}
+            </h2>
             <p className="text-sm text-muted-foreground">
-              Give this recurring backup a recognizable name.
+              {t('backupSchedule.section.detailsDesc')}
             </p>
           </div>
           <div className="grid gap-5 md:grid-cols-2">
             <div className="grid gap-2">
-              <Label htmlFor="name">Schedule name</Label>
+              <Label htmlFor="name">{t('backupSchedule.field.name')}</Label>
               <Input
                 id="name"
-                placeholder="Daily Backup"
+                placeholder={t('backupSchedule.field.namePlaceholder')}
                 value={form.name ?? ''}
-                aria-invalid={fieldErrors.name ? true : undefined}
-                aria-describedby={fieldErrors.name ? 'name-error' : undefined}
+                aria-invalid={nameError ? true : undefined}
+                aria-describedby={nameError ? 'name-error' : undefined}
                 onChange={(e) => {
                   clearFieldError('name')
                   setForm({ ...form, name: e.target.value })
                 }}
               />
-              {fieldErrors.name && (
+              {nameError && (
                 <p
                   id="name-error"
                   className="text-sm font-medium text-destructive"
                 >
-                  {fieldErrors.name}
+                  {nameError}
                 </p>
               )}
             </div>
 
             <div className="grid gap-2">
-              <Label htmlFor="description">Description (optional)</Label>
+              <Label htmlFor="description">
+                {t('backupSchedule.field.descriptionOptional')}
+              </Label>
               <Input
                 id="description"
-                placeholder="Daily backup at midnight"
+                placeholder={t('backupSchedule.field.descriptionPlaceholder')}
                 value={form.description ?? ''}
                 onChange={(e) =>
                   setForm({ ...form, description: e.target.value })
@@ -302,13 +323,17 @@ export function CreateBackupSchedule() {
 
         <section className="space-y-5 rounded-lg border p-5 sm:p-6">
           <div>
-            <h2 className="font-semibold">Timing and retention</h2>
+            <h2 className="font-semibold">
+              {t('backupSchedule.section.timingTitle')}
+            </h2>
             <p className="text-sm text-muted-foreground">
-              Choose when backups run and how long they are kept.
+              {t('backupSchedule.section.timingDesc')}
             </p>
           </div>
           <div className="grid gap-2">
-            <Label htmlFor="backup-type">Backup type</Label>
+            <Label htmlFor="backup-type">
+              {t('backupSchedule.field.backupType')}
+            </Label>
             <Select
               value={form.backup_type ?? 'scheduled'}
               onValueChange={(value) =>
@@ -316,24 +341,30 @@ export function CreateBackupSchedule() {
               }
             >
               <SelectTrigger id="backup-type">
-                <SelectValue placeholder="Select type" />
+                <SelectValue
+                  placeholder={t('backupSchedule.field.backupTypePlaceholder')}
+                />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="manual">Manual</SelectItem>
-                <SelectItem value="scheduled">Scheduled</SelectItem>
+                <SelectItem value="manual">
+                  {t('backupSchedule.backupType.manual')}
+                </SelectItem>
+                <SelectItem value="scheduled">
+                  {t('backupSchedule.backupType.scheduled')}
+                </SelectItem>
               </SelectContent>
             </Select>
           </div>
 
           {form.backup_type === 'scheduled' && (
             <div className="grid gap-2">
-              <Label>Schedule</Label>
+              <Label>{t('backupSchedule.field.schedule')}</Label>
               <RadioGroup
                 value={selectedPreset}
                 onValueChange={setSelectedPreset}
                 className="gap-4"
               >
-                {scheduleOptions.map((option) => (
+                {localizedScheduleOptions.map((option) => (
                   <div
                     key={option.value}
                     className="flex items-start space-x-3 space-y-0"
@@ -355,14 +386,16 @@ export function CreateBackupSchedule() {
               </RadioGroup>
               {selectedPreset === 'custom' && (
                 <div className="mt-4">
-                  <Label htmlFor="custom-cron">Custom cron expression</Label>
+                  <Label htmlFor="custom-cron">
+                    {t('backupSchedule.field.customCron')}
+                  </Label>
                   <Input
                     id="custom-cron"
                     placeholder="0 0 * * *"
                     value={customCron}
-                    aria-invalid={fieldErrors.cron ? true : undefined}
+                    aria-invalid={cronError ? true : undefined}
                     aria-describedby={
-                      fieldErrors.cron ? 'custom-cron-error' : undefined
+                      cronError ? 'custom-cron-error' : undefined
                     }
                     onChange={(e) => {
                       clearFieldError('cron')
@@ -370,17 +403,16 @@ export function CreateBackupSchedule() {
                     }}
                     className="mt-1"
                   />
-                  {fieldErrors.cron && (
+                  {cronError && (
                     <p
                       id="custom-cron-error"
                       className="mt-1 text-sm font-medium text-destructive"
                     >
-                      {fieldErrors.cron}
+                      {cronError}
                     </p>
                   )}
                   <p className="text-xs text-muted-foreground mt-1">
-                    Format: second minute hour day month weekday. Use names such
-                    as SUN for weekdays.
+                    {t('backupSchedule.field.customCronHelp')}
                   </p>
                 </div>
               )}
@@ -388,7 +420,9 @@ export function CreateBackupSchedule() {
           )}
 
           <div className="grid gap-2">
-            <Label htmlFor="retention">Retention period (days)</Label>
+            <Label htmlFor="retention">
+              {t('backupSchedule.field.retention')}
+            </Label>
             <Input
               id="retention"
               type="number"
@@ -406,9 +440,11 @@ export function CreateBackupSchedule() {
 
         <section className="space-y-5 rounded-lg border p-5 sm:p-6">
           <div>
-            <h2 className="font-semibold">Backup coverage</h2>
+            <h2 className="font-semibold">
+              {t('backupSchedule.section.coverageTitle')}
+            </h2>
             <p className="text-sm text-muted-foreground">
-              Choose what every run backs up.
+              {t('backupSchedule.section.coverageDesc')}
             </p>
           </div>
           <BackupCoverageOptions
@@ -423,7 +459,7 @@ export function CreateBackupSchedule() {
               clearFieldError('services')
               setIncludeControlPlane(include)
             }}
-            error={fieldErrors.services}
+            error={servicesError}
             disabled={createMutation.isPending}
             servicesSelector={
               <ScheduleServicesSelector
@@ -438,17 +474,19 @@ export function CreateBackupSchedule() {
           />
 
           <div className="grid gap-2">
-            <Label htmlFor="max-runtime">Max runtime (hours)</Label>
+            <Label htmlFor="max-runtime">
+              {t('backupSchedule.field.maxRuntime')}
+            </Label>
             <Input
               id="max-runtime"
               type="number"
               min={1}
               step={1}
-              placeholder="auto"
+              placeholder={t('backupSchedule.field.maxRuntimePlaceholder')}
               value={form.max_runtime_hours ?? ''}
-              aria-invalid={fieldErrors.maxRuntime ? true : undefined}
+              aria-invalid={maxRuntimeError ? true : undefined}
               aria-describedby={
-                fieldErrors.maxRuntime ? 'max-runtime-error' : undefined
+                maxRuntimeError ? 'max-runtime-error' : undefined
               }
               onChange={(e) => {
                 clearFieldError('maxRuntime')
@@ -459,18 +497,16 @@ export function CreateBackupSchedule() {
                 })
               }}
             />
-            {fieldErrors.maxRuntime && (
+            {maxRuntimeError && (
               <p
                 id="max-runtime-error"
                 className="text-sm font-medium text-destructive"
               >
-                {fieldErrors.maxRuntime}
+                {maxRuntimeError}
               </p>
             )}
             <p className="text-xs text-muted-foreground">
-              Wall-clock ceiling for one backup attempt. Leave empty to use the
-              engine default (24h for Postgres, 4h for Redis/MongoDB, 12h for S3
-              mirror).
+              {t('backupSchedule.field.maxRuntimeHelpCreate')}
             </p>
           </div>
         </section>
@@ -478,10 +514,12 @@ export function CreateBackupSchedule() {
 
       <div className="flex justify-end gap-2">
         <Button variant="outline" asChild>
-          <Link to={returnTo}>Cancel</Link>
+          <Link to={returnTo}>{t('common.cancel')}</Link>
         </Button>
         <Button onClick={handleSubmit} disabled={createMutation.isPending}>
-          {createMutation.isPending ? 'Creating…' : 'Create schedule'}
+          {createMutation.isPending
+            ? t('backupSchedule.create.submitting')
+            : t('backupSchedule.create.submit')}
         </Button>
       </div>
     </div>

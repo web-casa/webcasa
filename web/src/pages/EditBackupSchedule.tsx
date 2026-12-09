@@ -44,13 +44,15 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { isVerifiedNotFound } from '@/lib/read-failure'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useI18n } from '@/i18n'
 import {
+  type BackupCoverageErrorCode,
   type BackupCoverageMode,
-  coverageError,
+  coverageErrorCode,
   coverageModeOf,
   coverageRequest,
 } from '@/lib/backup-coverage'
-import { scheduleOptions } from '@/lib/schedule-options'
+import { getScheduleOptions, scheduleOptions } from '@/lib/schedule-options'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -63,6 +65,7 @@ export function EditBackupSchedule() {
   const scheduleIdNum = scheduleId ? parseInt(scheduleId, 10) : undefined
   const navigate = useNavigate()
   const { setBreadcrumbs } = useBreadcrumbs()
+  const { t } = useI18n()
   const queryClient = useQueryClient()
 
   // All hooks before any early return.
@@ -100,7 +103,8 @@ export function EditBackupSchedule() {
   const [backupMode, setBackupMode] = useState<BackupCoverageMode>('all')
   const [selectedServiceIds, setSelectedServiceIds] = useState<number[]>([])
   const [includeControlPlane, setIncludeControlPlane] = useState(true)
-  const [coverageMessage, setCoverageMessage] = useState<string>()
+  const [coverageErrCode, setCoverageErrCode] =
+    useState<BackupCoverageErrorCode>()
   const [seeded, setSeeded] = useState(false)
 
   // Load the current explicit membership so we can diff it on save.
@@ -144,22 +148,26 @@ export function EditBackupSchedule() {
 
   useEffect(() => {
     setBreadcrumbs([
-      { label: 'Backups', href: '/backups' },
+      { label: t('backups.title'), href: '/backups' },
       {
-        label: source?.name ?? 'S3 Source',
+        label: source?.name ?? t('backupDetail.s3SourceFallback'),
         href: `/backups/s3-sources/${id}`,
       },
-      { label: schedule?.name ?? 'Edit Schedule' },
+      { label: schedule?.name ?? t('backupSchedule.edit.fallbackTitle') },
     ])
-  }, [setBreadcrumbs, id, source?.name, schedule?.name])
+  }, [setBreadcrumbs, id, source?.name, schedule?.name, t])
 
-  usePageTitle(schedule ? `Edit — ${schedule.name}` : 'Edit Schedule')
+  usePageTitle(
+    schedule
+      ? t('backupSchedule.edit.pageTitleNamed', { name: schedule.name })
+      : t('backupSchedule.edit.fallbackTitle')
+  )
 
   const mutation = useMutation({
     ...updateBackupScheduleMutation(),
-    meta: { errorTitle: 'Failed to update schedule' },
+    meta: { errorTitle: t('backupSchedule.edit.toast.errorTitle') },
     onSuccess: () => {
-      toast.success('Backup schedule updated')
+      toast.success(t('backupSchedule.edit.toast.success'))
       void queryClient.invalidateQueries({
         queryKey: ['list-backup-schedules'],
       })
@@ -186,18 +194,23 @@ export function EditBackupSchedule() {
       <div className="w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8">
         <Card>
           <CardHeader>
-            <CardTitle>Schedule not found</CardTitle>
+            <CardTitle>{t('backupSchedule.notFoundTitle')}</CardTitle>
             <CardDescription>
               {scheduleMissing
-                ? `Schedule ${scheduleIdNum} does not exist.`
-                : `Schedule ${scheduleIdNum} does not belong to S3 source ${sourceId}.`}
+                ? t('backupSchedule.edit.notFoundMissing', {
+                    id: scheduleIdNum,
+                  })
+                : t('backupSchedule.edit.notFoundMismatch', {
+                    id: scheduleIdNum,
+                    sourceId,
+                  })}
             </CardDescription>
           </CardHeader>
           <CardFooter>
             <Button variant="outline" asChild>
               <Link to={`/backups/s3-sources/${id}`}>
                 <ArrowLeft className="mr-2 h-4 w-4" />
-                Back to S3 source
+                {t('backupSchedule.backToS3Source')}
               </Link>
             </Button>
           </CardFooter>
@@ -206,17 +219,22 @@ export function EditBackupSchedule() {
     )
   }
 
+  const localizedScheduleOptions = getScheduleOptions(t)
+  const coverageMessage = coverageErrCode
+    ? t('backupCoverage.error.nothingToBackUp')
+    : undefined
+
   function handleSubmit() {
     if (!schedule) return
 
     const cron = selectedPreset === 'custom' ? customCron : selectedPreset
 
     if (!name.trim()) {
-      toast.error('Schedule name is required')
+      toast.error(t('backupSchedule.error.nameRequired'))
       return
     }
     if (!cron) {
-      toast.error('Please select or enter a schedule expression')
+      toast.error(t('backupSchedule.error.cronSelectOrEnter'))
       return
     }
 
@@ -241,13 +259,13 @@ export function EditBackupSchedule() {
 
     // Only a schedule that would back up nothing is refused: no databases
     // and no control plane. Control plane alone is a valid schedule.
-    const invalidCoverage = coverageError(
+    const invalidCoverage = coverageErrorCode(
       backupMode,
       selectedServiceIds,
       includeControlPlane
     )
     if (invalidCoverage) {
-      setCoverageMessage(invalidCoverage)
+      setCoverageErrCode(invalidCoverage)
       document.getElementById('edit-schedule-services')?.focus()
       return
     }
@@ -285,17 +303,15 @@ export function EditBackupSchedule() {
         <Button variant="ghost" size="sm" asChild>
           <Link to={`/backups/s3-sources/${id}`}>
             <ArrowLeft className="mr-2 h-4 w-4" />
-            Back to S3 source
+            {t('backupSchedule.backToS3Source')}
           </Link>
         </Button>
       </div>
 
       <Card>
         <CardHeader>
-          <CardTitle>Edit backup schedule</CardTitle>
-          <CardDescription>
-            Update this schedule&apos;s name, cadence, or retention settings.
-          </CardDescription>
+          <CardTitle>{t('backupSchedule.edit.cardTitle')}</CardTitle>
+          <CardDescription>{t('backupSchedule.edit.cardDesc')}</CardDescription>
         </CardHeader>
 
         <CardContent className="space-y-6">
@@ -332,7 +348,7 @@ export function EditBackupSchedule() {
             </div>
           ) : isScheduleError ? (
             <ReadFailure
-              resource="Backup schedule"
+              resource={t('backupSchedule.edit.readFailureResource')}
               error={scheduleError}
               onRetry={() => void refetchSchedule()}
               retrying={isFetchingSchedule}
@@ -341,7 +357,9 @@ export function EditBackupSchedule() {
           ) : (
             <>
               <div className="grid gap-2">
-                <Label htmlFor="edit-name">Schedule name</Label>
+                <Label htmlFor="edit-name">
+                  {t('backupSchedule.field.name')}
+                </Label>
                 <Input
                   id="edit-name"
                   value={name}
@@ -350,23 +368,25 @@ export function EditBackupSchedule() {
               </div>
 
               <div className="grid gap-2">
-                <Label htmlFor="edit-description">Description (Optional)</Label>
+                <Label htmlFor="edit-description">
+                  {t('backupSchedule.field.descriptionOptionalCap')}
+                </Label>
                 <Input
                   id="edit-description"
-                  placeholder="Daily backup at midnight"
+                  placeholder={t('backupSchedule.field.descriptionPlaceholder')}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                 />
               </div>
 
               <div className="grid gap-2">
-                <Label>Schedule</Label>
+                <Label>{t('backupSchedule.field.schedule')}</Label>
                 <RadioGroup
                   value={selectedPreset}
                   onValueChange={setSelectedPreset}
                   className="gap-4"
                 >
-                  {scheduleOptions.map((option) => (
+                  {localizedScheduleOptions.map((option) => (
                     <div
                       key={option.value}
                       className="flex items-start space-x-3 space-y-0"
@@ -392,7 +412,7 @@ export function EditBackupSchedule() {
                 {selectedPreset === 'custom' && (
                   <div className="mt-4">
                     <Label htmlFor="edit-custom-cron">
-                      Custom cron expression
+                      {t('backupSchedule.field.customCron')}
                     </Label>
                     <Input
                       id="edit-custom-cron"
@@ -402,8 +422,7 @@ export function EditBackupSchedule() {
                       className="mt-1"
                     />
                     <p className="text-xs text-muted-foreground mt-1">
-                      Format: second minute hour day month weekday. Use names
-                      such as SUN for weekdays.
+                      {t('backupSchedule.field.customCronHelp')}
                     </p>
                   </div>
                 )}
@@ -413,12 +432,12 @@ export function EditBackupSchedule() {
                 idPrefix="edit-"
                 mode={backupMode}
                 onModeChange={(mode) => {
-                  setCoverageMessage(undefined)
+                  setCoverageErrCode(undefined)
                   setBackupMode(mode)
                 }}
                 includeControlPlane={includeControlPlane}
                 onIncludeControlPlaneChange={(include) => {
-                  setCoverageMessage(undefined)
+                  setCoverageErrCode(undefined)
                   setIncludeControlPlane(include)
                 }}
                 error={coverageMessage}
@@ -430,7 +449,7 @@ export function EditBackupSchedule() {
                   <ScheduleServicesSelector
                     value={selectedServiceIds}
                     onChange={(next) => {
-                      setCoverageMessage(undefined)
+                      setCoverageErrCode(undefined)
                       setSelectedServiceIds(next)
                     }}
                     disabled={mutation.isPending || !seededServices}
@@ -439,7 +458,9 @@ export function EditBackupSchedule() {
               />
 
               <div className="grid gap-2">
-                <Label htmlFor="edit-retention">Retention Period (days)</Label>
+                <Label htmlFor="edit-retention">
+                  {t('backupSchedule.field.retentionCap')}
+                </Label>
                 <Input
                   id="edit-retention"
                   type="number"
@@ -452,13 +473,15 @@ export function EditBackupSchedule() {
               </div>
 
               <div className="grid gap-2">
-                <Label htmlFor="edit-max-runtime">Max runtime (hours)</Label>
+                <Label htmlFor="edit-max-runtime">
+                  {t('backupSchedule.field.maxRuntime')}
+                </Label>
                 <Input
                   id="edit-max-runtime"
                   type="number"
                   min={1}
                   step={1}
-                  placeholder="auto"
+                  placeholder={t('backupSchedule.field.maxRuntimePlaceholder')}
                   value={maxRuntimeHours}
                   onChange={(e) => {
                     const raw = e.target.value
@@ -466,8 +489,7 @@ export function EditBackupSchedule() {
                   }}
                 />
                 <p className="text-xs text-muted-foreground">
-                  Wall-clock ceiling for one backup attempt. Leave empty to use
-                  the engine default.
+                  {t('backupSchedule.field.maxRuntimeHelpEdit')}
                 </p>
               </div>
 
@@ -477,7 +499,9 @@ export function EditBackupSchedule() {
                   checked={enabled}
                   onCheckedChange={(checked) => setEnabled(checked === true)}
                 />
-                <Label htmlFor="edit-enabled">Enabled</Label>
+                <Label htmlFor="edit-enabled">
+                  {t('backupSchedule.field.enabled')}
+                </Label>
               </div>
             </>
           )}
@@ -485,7 +509,7 @@ export function EditBackupSchedule() {
 
         <CardFooter className="justify-end gap-2">
           <Button variant="outline" asChild>
-            <Link to={`/backups/s3-sources/${id}`}>Cancel</Link>
+            <Link to={`/backups/s3-sources/${id}`}>{t('common.cancel')}</Link>
           </Button>
           <Button
             onClick={handleSubmit}
@@ -496,7 +520,9 @@ export function EditBackupSchedule() {
               !seededServices
             }
           >
-            {mutation.isPending ? 'Saving…' : 'Save changes'}
+            {mutation.isPending
+              ? t('backupSchedule.edit.submitting')
+              : t('backupSchedule.edit.submit')}
           </Button>
         </CardFooter>
       </Card>

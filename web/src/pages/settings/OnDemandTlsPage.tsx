@@ -3,7 +3,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod'
 import { AlertCircle, RefreshCw } from 'lucide-react'
-import { useEffect } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
@@ -26,6 +26,7 @@ import { Switch } from '@/components/ui/switch'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useSettings, useUpdateSettings } from '@/hooks/useSettings'
+import { translate, useI18n, type TranslateFn } from '@/i18n'
 import {
   DEPLOYMENT_URL_MODES,
   HOURLY_CAP_RANGE,
@@ -34,31 +35,39 @@ import {
   isValidZoneInput,
   normalizeZoneInput,
   onDemandTlsBlockers,
+  type OnDemandTlsBlocker,
   type OnDemandTlsSettingsSource,
 } from '@/lib/on-demand-tls'
 
-const formSchema = z.object({
-  enabled: z.boolean(),
-  zone: z
-    .string()
-    .refine(
-      isValidZoneInput,
-      'Enter a bare domain such as apps.example.com, without a scheme, port, path or wildcard'
-    ),
-  max_concurrent: z
-    .number({ error: 'Enter a number' })
-    .int()
-    .min(MAX_CONCURRENT_RANGE.min)
-    .max(MAX_CONCURRENT_RANGE.max),
-  hourly_cap: z
-    .number({ error: 'Enter a number' })
-    .int()
-    .min(HOURLY_CAP_RANGE.min)
-    .max(HOURLY_CAP_RANGE.max),
-  deployment_url_mode: z.enum(DEPLOYMENT_URL_MODES),
-})
+const defaultT: TranslateFn = (key, vars) => translate('en', key, vars)
 
-type FormData = z.infer<typeof formSchema>
+function createOnDemandTlsSchema(t: TranslateFn = defaultT) {
+  const maxConcurrentMsg = t('settingsTls.validation.wholeRange', {
+    min: MAX_CONCURRENT_RANGE.min,
+    max: MAX_CONCURRENT_RANGE.max,
+  })
+  const hourlyCapMsg = t('settingsTls.validation.wholeRange', {
+    min: HOURLY_CAP_RANGE.min,
+    max: HOURLY_CAP_RANGE.max,
+  })
+  return z.object({
+    enabled: z.boolean(),
+    zone: z.string().refine(isValidZoneInput, t('settingsTls.validation.zone')),
+    max_concurrent: z
+      .number({ error: maxConcurrentMsg })
+      .int(maxConcurrentMsg)
+      .min(MAX_CONCURRENT_RANGE.min, maxConcurrentMsg)
+      .max(MAX_CONCURRENT_RANGE.max, maxConcurrentMsg),
+    hourly_cap: z
+      .number({ error: hourlyCapMsg })
+      .int(hourlyCapMsg)
+      .min(HOURLY_CAP_RANGE.min, hourlyCapMsg)
+      .max(HOURLY_CAP_RANGE.max, hourlyCapMsg),
+    deployment_url_mode: z.enum(DEPLOYMENT_URL_MODES),
+  })
+}
+
+type FormData = z.infer<ReturnType<typeof createOnDemandTlsSchema>>
 
 const DEFAULTS: FormData = {
   enabled: true,
@@ -68,24 +77,60 @@ const DEFAULTS: FormData = {
   deployment_url_mode: 'http',
 }
 
-const MODE_OPTIONS: Array<{
+function getModeOptions(t: TranslateFn): Array<{
   value: FormData['deployment_url_mode']
   title: string
   description: string
-}> = [
-  {
-    value: 'http',
-    title: 'Serve over HTTP',
-    description:
-      'Per-deployment URLs answer on plain HTTP. They never get a certificate of their own.',
-  },
-  {
-    value: 'redirect_to_env',
-    title: 'Redirect to the environment URL',
-    description:
-      'Per-deployment URLs redirect (308) to the stable environment URL, which does get a certificate.',
-  },
-]
+}> {
+  return [
+    {
+      value: 'http',
+      title: t('settingsTls.mode.httpTitle'),
+      description: t('settingsTls.mode.httpDesc'),
+    },
+    {
+      value: 'redirect_to_env',
+      title: t('settingsTls.mode.redirectTitle'),
+      description: t('settingsTls.mode.redirectDesc'),
+    },
+  ]
+}
+
+function externalHostOf(url: string | null | undefined): string {
+  const trimmed = url?.trim() ?? ''
+  if (!trimmed) return ''
+  try {
+    return new URL(trimmed).hostname.toLowerCase()
+  } catch {
+    return trimmed.split('/')[0].split(':')[0].toLowerCase()
+  }
+}
+
+function localizeBlocker(
+  blocker: OnDemandTlsBlocker,
+  externalUrl: string | null | undefined,
+  t: TranslateFn
+): { message: string; fixLabel: string | null } {
+  switch (blocker.id) {
+    case 'loopback':
+      return {
+        message: t('settingsTls.blocker.loopbackMessage', {
+          host: externalHostOf(externalUrl),
+        }),
+        fixLabel: t('settingsTls.blocker.loopbackFix'),
+      }
+    case 'no-zone':
+      return {
+        message: t('settingsTls.blocker.noZoneMessage'),
+        fixLabel: null,
+      }
+    case 'no-email':
+      return {
+        message: t('settingsTls.blocker.noEmailMessage'),
+        fixLabel: t('settingsTls.blocker.noEmailFix'),
+      }
+  }
+}
 
 function toFormData(
   settings: { on_demand_tls?: OnDemandTlsSettings } | undefined
@@ -111,9 +156,12 @@ function toFormData(
  * read per request.
  */
 export function OnDemandTlsPage() {
+  const { t, locale } = useI18n()
   const { setBreadcrumbs } = useBreadcrumbs()
   const { data: settings, isLoading, error, refetch } = useSettings()
   const updateSettings = useUpdateSettings()
+
+  const resolver = useMemo(() => zodResolver(createOnDemandTlsSchema(t)), [t])
 
   const {
     register,
@@ -121,21 +169,45 @@ export function OnDemandTlsPage() {
     handleSubmit,
     formState: { isDirty, isSubmitting, errors },
     reset,
+    trigger,
   } = useForm<FormData>({
-    resolver: zodResolver(formSchema),
+    resolver,
     // Seed from cached settings so a revisit renders the stored values on the
     // first paint; the effect below re-seeds when a fetch completes.
     defaultValues: toFormData(settings),
   })
 
+  const errorsRef = useRef(errors)
+  useEffect(() => {
+    errorsRef.current = errors
+  })
+  useEffect(() => {
+    const clientFields: Array<keyof FormData> = []
+    for (const key of [
+      'enabled',
+      'zone',
+      'max_concurrent',
+      'hourly_cap',
+      'deployment_url_mode',
+    ] as const) {
+      const err = errorsRef.current[key]
+      if (err && err.type !== 'server' && err.type !== 'manual') {
+        clientFields.push(key)
+      }
+    }
+    if (clientFields.length > 0) {
+      void trigger(clientFields)
+    }
+  }, [locale, trigger])
+
   useEffect(() => {
     setBreadcrumbs([
-      { label: 'Settings', href: '/settings' },
-      { label: 'On-demand TLS' },
+      { label: t('nav.settings'), href: '/settings' },
+      { label: t('settingsTls.pageTitle') },
     ])
-  }, [setBreadcrumbs])
+  }, [setBreadcrumbs, t])
 
-  usePageTitle('On-demand TLS')
+  usePageTitle(t('settingsTls.pageTitle'))
 
   useEffect(() => {
     if (settings) reset(toFormData(settings))
@@ -143,6 +215,7 @@ export function OnDemandTlsPage() {
 
   const enabled = useWatch({ control, name: 'enabled' })
   const zone = useWatch({ control, name: 'zone' })
+  const modeOptions = useMemo(() => getModeOptions(t), [t])
 
   const onSubmit = async (data: FormData) => {
     try {
@@ -156,9 +229,8 @@ export function OnDemandTlsPage() {
         },
       })
       reset(data)
-      toast.success('On-demand TLS saved', {
-        description:
-          'Restart Temps to apply the switch, zone and limits. The deployment URL mode applies right away.',
+      toast.success(t('settingsTls.toast.savedTitle'), {
+        description: t('settingsTls.toast.savedDesc'),
       })
     } catch {
       // useUpdateSettings already reports the server's reason in a toast.
@@ -183,17 +255,17 @@ export function OnDemandTlsPage() {
     return (
       <Alert variant="destructive">
         <AlertCircle className="h-4 w-4" />
-        <AlertTitle>Could not load on-demand TLS settings</AlertTitle>
+        <AlertTitle>{t('settingsTls.loadErrorTitle')}</AlertTitle>
         <AlertDescription className="space-y-3">
           <p>
             {error instanceof Error
               ? error.message
-              : 'The settings request failed.'}{' '}
-            Reading them needs permission to read platform settings.
+              : t('settingsTls.loadErrorFallback')}{' '}
+            {t('settingsTls.loadErrorPermission')}
           </p>
           <Button variant="outline" size="sm" onClick={() => refetch()}>
             <RefreshCw className="mr-2 h-4 w-4" />
-            Retry
+            {t('common.retry')}
           </Button>
         </AlertDescription>
       </Alert>
@@ -212,8 +284,8 @@ export function OnDemandTlsPage() {
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-10">
       <PageHeader
-        title="On-demand TLS"
-        description="Issue a Let's Encrypt certificate the first time a routed hostname is requested over HTTPS. Every attempt is listed under Certificates."
+        title={t('settingsTls.pageTitle')}
+        description={t('settingsTls.description')}
       />
       {/* Locked while saving: the form resets to the submitted values when
           the save completes, so edits made meanwhile would be lost. */}
@@ -222,17 +294,20 @@ export function OnDemandTlsPage() {
         className="min-w-0 max-w-5xl space-y-10 disabled:opacity-70"
       >
         <SettingsGroup
-          title="Issuance"
-          description={`Saved state: ${savedEnabled ? 'on' : 'off'}. Changes apply after Temps restarts.`}
+          title={t('settingsTls.group.issuanceTitle')}
+          description={
+            savedEnabled
+              ? t('settingsTls.group.issuanceDescOn')
+              : t('settingsTls.group.issuanceDescOff')
+          }
         >
           <div className="flex items-start justify-between gap-4">
             <div className="space-y-1">
               <Label htmlFor="on-demand-tls-enabled">
-                Issue certificates on demand
+                {t('settingsTls.enabledLabel')}
               </Label>
               <p className="text-xs text-muted-foreground">
-                Only stable hostnames get a certificate: environment URLs and
-                the console. Per-deployment URLs never do.
+                {t('settingsTls.enabledHelp')}
               </p>
             </div>
             <Controller
@@ -249,95 +324,144 @@ export function OnDemandTlsPage() {
           </div>
 
           {enabled && blockers.length > 0 && (
-            <Callout tone="warning" title="Issuance will not start yet">
+            <Callout tone="warning" title={t('settingsTls.blockersTitle')}>
               <ul className="space-y-2">
-                {blockers.map((blocker) => (
-                  <li key={blocker.id}>
-                    {blocker.message}{' '}
-                    {blocker.fixHref && blocker.fixLabel && (
-                      <Link
-                        to={blocker.fixHref}
-                        className="font-medium text-foreground underline"
-                      >
-                        {blocker.fixLabel}
-                      </Link>
-                    )}
-                  </li>
-                ))}
+                {blockers.map((blocker) => {
+                  const localized = localizeBlocker(
+                    blocker,
+                    settings.external_url,
+                    t
+                  )
+                  return (
+                    <li key={blocker.id}>
+                      {localized.message}{' '}
+                      {blocker.fixHref && localized.fixLabel && (
+                        <Link
+                          to={blocker.fixHref}
+                          className="font-medium text-foreground underline"
+                        >
+                          {localized.fixLabel}
+                        </Link>
+                      )}
+                    </li>
+                  )
+                })}
               </ul>
             </Callout>
           )}
 
           <div className="space-y-2">
-            <Label htmlFor="on-demand-tls-zone">Zone</Label>
+            <Label htmlFor="on-demand-tls-zone">
+              {t('settingsTls.zoneLabel')}
+            </Label>
             <Input
               id="on-demand-tls-zone"
               placeholder="apps.example.com"
               autoComplete="off"
               spellCheck={false}
+              aria-invalid={errors.zone ? true : undefined}
+              aria-describedby={
+                errors.zone ? 'on-demand-tls-zone-error' : undefined
+              }
               {...register('zone')}
             />
             <p className="text-xs text-muted-foreground">
-              Direct subdomains of this domain are eligible, for example{' '}
-              <code>myapp.apps.example.com</code> but not{' '}
-              <code>a.myapp.apps.example.com</code>. Leave empty to use the
-              external URL when it is a <code>*.sslip.io</code> address.{' '}
+              {t('settingsTls.zoneHelpPrefix')}
+              <code>myapp.apps.example.com</code>
+              {t('settingsTls.zoneHelpMid1')}
+              <code>a.myapp.apps.example.com</code>
+              {t('settingsTls.zoneHelpMid2')}
+              <code>*.sslip.io</code>
+              {t('settingsTls.zoneHelpMid3')}
               {derivedZone
-                ? `Effective zone: ${derivedZone}.`
-                : 'No zone can be derived from the current external URL.'}
+                ? t('settingsTls.zoneEffective', { zone: derivedZone })
+                : t('settingsTls.zoneNoneDerived')}
             </p>
             {errors.zone && (
-              <p className="text-xs text-destructive">{errors.zone.message}</p>
+              <p
+                id="on-demand-tls-zone-error"
+                className="text-xs text-destructive"
+              >
+                {errors.zone.message}
+              </p>
             )}
           </div>
         </SettingsGroup>
 
         <SettingsGroup
-          title="Limits"
-          description="Caps that keep a burst of new hostnames from exhausting the Let's Encrypt rate limit."
+          title={t('settingsTls.group.limitsTitle')}
+          description={t('settingsTls.group.limitsDesc')}
         >
           <div className="grid gap-6 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="on-demand-tls-max-concurrent">
-                Concurrent issuances
+                {t('settingsTls.maxConcurrentLabel')}
               </Label>
               <Input
                 id="on-demand-tls-max-concurrent"
                 type="number"
                 min={MAX_CONCURRENT_RANGE.min}
                 max={MAX_CONCURRENT_RANGE.max}
+                aria-invalid={errors.max_concurrent ? true : undefined}
+                aria-describedby={
+                  errors.max_concurrent
+                    ? 'on-demand-tls-max-concurrent-error'
+                    : undefined
+                }
                 {...register('max_concurrent', { valueAsNumber: true })}
               />
               <p className="text-xs text-muted-foreground">
-                {MAX_CONCURRENT_RANGE.min}–{MAX_CONCURRENT_RANGE.max}. Default
-                3.
+                {t('settingsTls.maxConcurrentHelp', {
+                  min: MAX_CONCURRENT_RANGE.min,
+                  max: MAX_CONCURRENT_RANGE.max,
+                })}
               </p>
               {errors.max_concurrent && (
-                <p className="text-xs text-destructive">
-                  Must be a whole number from {MAX_CONCURRENT_RANGE.min} to{' '}
-                  {MAX_CONCURRENT_RANGE.max}
+                <p
+                  id="on-demand-tls-max-concurrent-error"
+                  className="text-xs text-destructive"
+                >
+                  {errors.max_concurrent.message ??
+                    t('settingsTls.validation.wholeRange', {
+                      min: MAX_CONCURRENT_RANGE.min,
+                      max: MAX_CONCURRENT_RANGE.max,
+                    })}
                 </p>
               )}
             </div>
             <div className="space-y-2">
               <Label htmlFor="on-demand-tls-hourly-cap">
-                Issuances per hour
+                {t('settingsTls.hourlyCapLabel')}
               </Label>
               <Input
                 id="on-demand-tls-hourly-cap"
                 type="number"
                 min={HOURLY_CAP_RANGE.min}
                 max={HOURLY_CAP_RANGE.max}
+                aria-invalid={errors.hourly_cap ? true : undefined}
+                aria-describedby={
+                  errors.hourly_cap
+                    ? 'on-demand-tls-hourly-cap-error'
+                    : undefined
+                }
                 {...register('hourly_cap', { valueAsNumber: true })}
               />
               <p className="text-xs text-muted-foreground">
-                Across all hostnames. {HOURLY_CAP_RANGE.min}–
-                {HOURLY_CAP_RANGE.max}. Default 10.
+                {t('settingsTls.hourlyCapHelp', {
+                  min: HOURLY_CAP_RANGE.min,
+                  max: HOURLY_CAP_RANGE.max,
+                })}
               </p>
               {errors.hourly_cap && (
-                <p className="text-xs text-destructive">
-                  Must be a whole number from {HOURLY_CAP_RANGE.min} to{' '}
-                  {HOURLY_CAP_RANGE.max}
+                <p
+                  id="on-demand-tls-hourly-cap-error"
+                  className="text-xs text-destructive"
+                >
+                  {errors.hourly_cap.message ??
+                    t('settingsTls.validation.wholeRange', {
+                      min: HOURLY_CAP_RANGE.min,
+                      max: HOURLY_CAP_RANGE.max,
+                    })}
                 </p>
               )}
             </div>
@@ -345,8 +469,8 @@ export function OnDemandTlsPage() {
         </SettingsGroup>
 
         <SettingsGroup
-          title="Per-deployment URLs"
-          description="Applies to the next request; no restart needed."
+          title={t('settingsTls.group.perDeploymentTitle')}
+          description={t('settingsTls.group.perDeploymentDesc')}
         >
           <Controller
             control={control}
@@ -357,7 +481,7 @@ export function OnDemandTlsPage() {
                 onValueChange={field.onChange}
                 className="grid gap-3 sm:grid-cols-2"
               >
-                {MODE_OPTIONS.map((option) => (
+                {modeOptions.map((option) => (
                   <Label
                     key={option.value}
                     htmlFor={`deployment-url-mode-${option.value}`}

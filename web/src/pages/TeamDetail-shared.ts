@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import type { TeamRole } from '@/api/client/types.gen'
+import type { TranslateFn } from '@/i18n'
 
 /**
  * What each role actually restricts today.
@@ -36,6 +37,34 @@ export const ROLE_ENFORCEMENT_NOTE =
   'Roles currently restrict deployments, environment variables, service ' +
   'settings, domains and service deletion. Other actions still follow the ' +
   "member's instance-wide role."
+
+export function getRoleDescriptions(t?: TranslateFn): Record<TeamRole, string> {
+  if (!t) return ROLE_DESCRIPTIONS
+  return {
+    owner: t('teamDetail.roleDesc.owner'),
+    admin: t('teamDetail.roleDesc.admin'),
+    deployer: t('teamDetail.roleDesc.deployer'),
+    viewer: t('teamDetail.roleDesc.viewer'),
+  }
+}
+
+export function getRoleEnforcementNote(t?: TranslateFn): string {
+  return t ? t('teamDetail.roleEnforcementNote') : ROLE_ENFORCEMENT_NOTE
+}
+
+export function getTeamRoleLabel(role: TeamRole, t?: TranslateFn): string {
+  if (!t) return role
+  switch (role) {
+    case 'owner':
+      return t('teamDetail.roleLabel.owner')
+    case 'admin':
+      return t('teamDetail.roleLabel.admin')
+    case 'deployer':
+      return t('teamDetail.roleLabel.deployer')
+    case 'viewer':
+      return t('teamDetail.roleLabel.viewer')
+  }
+}
 
 export interface AddMemberDialogProps {
   teamId: number

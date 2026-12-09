@@ -15,32 +15,30 @@ import type { ReactNode } from 'react'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Switch } from '@/components/ui/switch'
+import { useI18n, type TranslationKey } from '@/i18n'
 import type { BackupCoverageMode } from '@/lib/backup-coverage'
 
 interface CoverageOption {
   value: BackupCoverageMode
-  label: string
-  description: string
+  labelKey: TranslationKey
+  descriptionKey: TranslationKey
 }
 
 const COVERAGE_OPTIONS: ReadonlyArray<CoverageOption> = [
   {
     value: 'all',
-    label: 'All databases (recommended)',
-    description:
-      'Back up every database currently on the host — and any new database you create later, automatically.',
+    labelKey: 'backupCoverage.mode.all.label',
+    descriptionKey: 'backupCoverage.mode.all.description',
   },
   {
     value: 'specific',
-    label: 'Specific databases',
-    description:
-      'Pick the databases this schedule should back up. New databases are not included unless you attach them.',
+    labelKey: 'backupCoverage.mode.specific.label',
+    descriptionKey: 'backupCoverage.mode.specific.description',
   },
   {
     value: 'control_plane',
-    label: 'Control plane only',
-    description:
-      "Only Temps's own database: projects, environment variables, domains and users, what you need to restore this instance. For databases backed up elsewhere, or a more frequent schedule.",
+    labelKey: 'backupCoverage.mode.controlPlane.label',
+    descriptionKey: 'backupCoverage.mode.controlPlane.description',
   },
 ]
 
@@ -73,11 +71,12 @@ export function BackupCoverageOptions({
   disabled,
   servicesSelector,
 }: BackupCoverageOptionsProps) {
+  const { t } = useI18n()
   const servicesId = `${idPrefix}schedule-services`
   const errorId = `${servicesId}-error`
   return (
     <div className="grid gap-2">
-      <Label>Backup targets</Label>
+      <Label>{t('backupCoverage.label')}</Label>
       <RadioGroup
         value={mode}
         disabled={disabled}
@@ -99,10 +98,10 @@ export function BackupCoverageOptions({
                   htmlFor={id}
                   className="text-sm font-medium leading-none"
                 >
-                  {option.label}
+                  {t(option.labelKey)}
                 </Label>
                 <p className="text-sm text-muted-foreground">
-                  {option.description}
+                  {t(option.descriptionKey)}
                 </p>
               </div>
             </div>
@@ -113,7 +112,7 @@ export function BackupCoverageOptions({
         <div
           id={servicesId}
           role="group"
-          aria-label="Databases to back up"
+          aria-label={t('backupCoverage.databasesGroupAria')}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? errorId : undefined}
           tabIndex={-1}
@@ -134,12 +133,10 @@ export function BackupCoverageOptions({
               htmlFor={`${idPrefix}include-control-plane`}
               className="text-sm font-medium"
             >
-              Also back up the Temps control plane
+              {t('backupCoverage.includeControlPlane.label')}
             </Label>
             <p className="text-xs text-muted-foreground">
-              Includes Temps&apos;s own database (users, projects, service
-              configs, audit logs, error groups). Recommended unless you use
-              Temps purely as a backup orchestrator for external databases.
+              {t('backupCoverage.includeControlPlane.description')}
             </p>
           </div>
           <Switch

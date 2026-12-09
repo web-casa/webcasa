@@ -451,4 +451,217 @@ export const enOps = {
   'proxyLogs.inline.userAgent': 'User Agent',
   'proxyLogs.inline.error': 'Error',
   'proxyLogs.inline.viewFullDetails': 'View full details',
+  'addRoute.validation.portNumber': 'Port must be a number',
+  'addRoute.validation.portMin': 'Port must be at least 1',
+  'addRoute.validation.subdomainRequired':
+    'Subdomain is required when selecting a wildcard domain',
+  'addRoute.createErrorTitle': 'Failed to create route',
+  'addRoute.createdToast': 'Route created successfully!',
+  'addRoute.description':
+    'Configure routing rules to direct traffic to your backend services',
+  'addRoute.routingTypeTitle': 'Routing type',
+  'addRoute.routingTypeDescription':
+    'Choose how incoming traffic should be matched and routed to your backend.',
+  'addRoute.httpRoutingTitle': 'HTTP routing',
+  'addRoute.recommendedBadge': 'Recommended',
+  'addRoute.httpRoutingDescription':
+    'Routes traffic based on the HTTP Host header. Works for both HTTP and HTTPS after TLS termination.',
+  'addRoute.httpLayer': 'Layer 7 (application layer)',
+  'addRoute.httpInspection': 'Full HTTP inspection & modification',
+  'addRoute.httpSsl': 'SSL termination at proxy',
+  'addRoute.tlsRoutingTitle': 'TLS/SNI routing',
+  'addRoute.passthroughBadge': 'Passthrough',
+  'addRoute.tlsRoutingDescription':
+    'Routes traffic based on TLS SNI (Server Name Indication) hostname. Traffic is passed through without TLS termination.',
+  'addRoute.tlsLayer': 'Layer 4/5 (transport layer)',
+  'addRoute.tlsPassthrough': 'TCP passthrough (no inspection)',
+  'addRoute.tlsE2e': 'End-to-end encryption preserved',
+  'addRoute.tlsAlertPrefix': 'TLS/SNI routing',
+  'addRoute.tlsAlertBody':
+    ' passes encrypted traffic directly to your backend without terminating TLS. Your backend service must handle its own SSL certificates. This is useful for services that require end-to-end encryption or have their own certificate management.',
+  'addRoute.domainSectionTitle': 'Domain configuration',
+  'addRoute.domainSectionDescription':
+    'Specify the domain that will be routed to your backend service.',
+  'addRoute.domainSourceLabel': 'Domain source',
+  'addRoute.domainSourceSelect': 'Select from managed domains',
+  'addRoute.domainSourceManual': 'Enter manually',
+  'addRoute.domainSelectPlaceholder': 'Select a domain',
+  'addRoute.domainManualPlaceholder': 'example.com or app.example.com',
+  'addRoute.domainReservedNote':
+    'Names Temps generates for your apps (everything under the preview domain) and domains a project already uses cannot be routed here.',
+  'addRoute.subdomainLabel': 'Subdomain',
+  'addRoute.subdomainPlaceholder': 'subdomain',
+  'addRoute.subdomainHelp':
+    'Specify the subdomain for this wildcard domain route',
+  'addRoute.backendSectionTitle': 'Backend configuration',
+  'addRoute.backendSectionDescription':
+    'Configure where traffic should be forwarded to.',
+  'addRoute.hostPlaceholder': 'localhost or 192.168.1.100',
+  'addRoute.hostHelpPrefix':
+    'IP address or hostname of your backend service. Private, loopback and link-local addresses are refused unless their network is listed under ',
+  'addRoute.hostHelpLink': 'trusted private networks',
+  'addRoute.hostHelpSuffix': '.',
+  'addRoute.portHelp': 'Port number your service is listening on',
+  'addRoute.previewTrafficPrefix': 'Traffic to ',
+  'addRoute.previewYourDomain': 'your domain',
+  'addRoute.previewForwardedTo': ' will be forwarded to ',
+  'addRoute.previewHostFallback': 'host',
+  'addRoute.previewPortFallback': 'port',
+  'addRoute.previewHttpNote':
+    'Using HTTP routing: TLS will be terminated at the proxy and traffic forwarded to your backend over HTTP.',
+  'addRoute.previewTlsNote':
+    'Using TLS passthrough: Encrypted traffic will be forwarded directly to your backend. Ensure your backend handles TLS.',
+  'addRoute.creating': 'Creating route...',
+  'addRoute.submit': 'Create route',
+  'domainFieldHint.localMode':
+    'Manual entry required in local development mode',
+  'domainFieldHint.pending': 'Checking your managed domains…',
+  'domainFieldHint.error':
+    'Your managed domains could not be loaded. Enter the domain manually, or reload the page to try again.',
+  'domainFieldHint.emptyPrefix':
+    'No managed domains yet, so enter the domain manually. To pick one from a list with a certificate, ',
+  'domainFieldHint.emptyLink': 'add a domain',
+  'domainFieldHint.emptySuffix': ' first.',
+  'domainFieldHint.availableSelect':
+    'Choose from your managed domains with SSL certificates',
+  'domainFieldHint.availableManual':
+    'Enter the full domain name for this route',
+  'domainSelector.placeholder': 'Select domain...',
+  'domainSelector.searchPlaceholder': 'Search domains...',
+  'domainSelector.loading': 'Loading...',
+  'domainSelector.empty': 'No domains found.',
+  'domainSelector.reservedTitle':
+    'Reserved by Temps — this is the console or preview domain',
+  'domainSelector.reservedBadge': 'Reserved',
+  'domainSelector.tunnelHeading': 'Through a tunnel (no certificate needed)',
+  'domainSelector.tunnelBadge': 'Tunnel {{via}}',
+  'domainSelector.showingCount':
+    'Showing {{shown}} of {{total}} — type to search',
+  'domainSelector.status.active': 'Active',
+  'domainSelector.status.activeRenewalFailed': 'Renewal failed',
+  'domainSelector.status.pending': 'Pending',
+  'domainSelector.status.pendingDns': 'DNS',
+  'domainSelector.status.failed': 'Failed',
+  'addProvider.pageTitle': 'Add notification provider',
+  'addProvider.breadcrumbProviders': 'Notification providers',
+  'addProvider.description':
+    'Choose a delivery method and configure where Temps sends notifications. Providers apply to all projects on this instance.',
+  'addProvider.stepChoose': 'Choose provider',
+  'addProvider.stepConfigure': 'Configure',
+  'addProvider.stepReady': 'Ready',
+  'addProvider.addingBusy': 'Adding provider…',
+  'addProvider.sendingTestBusy': 'Sending test…',
+  'addProvider.sendTest': 'Send test notification',
+  'addProvider.viewRoutes': 'View notification routes',
+  'addProvider.chooseHeading': 'How should notifications reach you?',
+  'addProvider.emailDesc': 'Send notifications via SMTP email server',
+  'addProvider.slackDesc': 'Send notifications to Slack channels via webhooks',
+  'addProvider.webhookDesc':
+    'Send JSON payloads to any HTTP endpoint for custom integrations',
+  'addProvider.cloudflareDesc':
+    'Send notification emails through Cloudflare Email Sending (no SMTP required)',
+  'addProvider.telegramDesc':
+    'Send notifications to a Telegram chat, group or channel through your bot',
+  'addProvider.comingSoonName': 'More Coming Soon',
+  'addProvider.comingSoonDesc':
+    'Additional providers like Discord, Teams, and more',
+  'addProvider.comingSoonBadge': 'Coming soon',
+  'addProvider.configureHeading': 'Configure {{provider}}',
+  'addProvider.addErrorTitle': 'Could not add provider',
+  'addProvider.addErrorBody': 'Check the configuration and try again.',
+  'addProvider.addedHeading': 'Provider added',
+  'addProvider.readyStatus': 'Ready to send notifications',
+  'addProvider.addedBody':
+    'A route that sends every notification to {{name}} was created. It applies to all projects. Send a test to confirm messages arrive before you rely on it.',
+  'addProvider.thisProvider': 'this provider',
+  'addProvider.addEmailError': 'Failed to add email provider',
+  'addProvider.addEmailSuccess':
+    'Email provider added with a route for all notifications.',
+  'addProvider.addSlackError': 'Failed to add Slack provider',
+  'addProvider.addSlackSuccess':
+    'Slack provider added with a route for all notifications.',
+  'addProvider.addWebhookError': 'Failed to add Webhook provider',
+  'addProvider.addWebhookSuccess':
+    'Webhook provider added with a route for all notifications.',
+  'addProvider.addCloudflareError': 'Failed to add Cloudflare provider',
+  'addProvider.addCloudflareSuccess':
+    'Cloudflare provider added with a route for all notifications.',
+  'addProvider.addTelegramError': 'Failed to add Telegram provider',
+  'addProvider.addTelegramSuccess':
+    'Telegram provider added with a route for all notifications.',
+  'addProvider.testSentFallback': 'Test notification sent',
+  'addProvider.testFailedFallback':
+    'The provider rejected the test notification. Check its configuration.',
+  'editProvider.pageTitle': 'Edit notification provider',
+  'editProvider.breadcrumbFallback': 'Edit Provider',
+  'editProvider.loadError':
+    'Failed to load provider. Please check the ID and try again.',
+  'editProvider.backToProviders': 'Back to providers',
+  'editProvider.description': 'Update your notification provider settings',
+  'editProvider.configTitle': 'Provider configuration',
+  'editProvider.configDescription':
+    'Update the configuration for your {{type}} notification provider',
+  'editProvider.deleteResourceType': '{{type}} notification provider',
+  'editProvider.deleteConfirmLabel': 'Delete provider',
+  'editProvider.deleteConsequences':
+    'Notification preferences that deliver through it will stop sending.',
+  'notificationRouteForm.pageTitleEdit': 'Edit notification route',
+  'notificationRouteForm.pageTitleCreate': 'Create notification route',
+  'notificationRouteForm.breadcrumbRoutes': 'Notification routes',
+  'notificationRouteForm.breadcrumbEditFallback': 'Edit Route',
+  'notificationRouteForm.createErrorTitle':
+    'Failed to create notification route',
+  'notificationRouteForm.createdToast': 'Notification route created',
+  'notificationRouteForm.updateErrorTitle':
+    'Failed to update notification route',
+  'notificationRouteForm.updatedToast': 'Notification route updated',
+  'notificationRouteForm.validation.nameRequired': 'Route name is required',
+  'notificationRouteForm.validation.providersRequired':
+    'Select at least one provider',
+  'notificationRouteForm.notFoundTitle': 'Notification route not found',
+  'notificationRouteForm.notFoundDescription':
+    'The requested route may have been deleted or is no longer available.',
+  'notificationRouteForm.backToRoutes': 'Back to routes',
+  'notificationRouteForm.readFailureResource': 'Notification route',
+  'notificationRouteForm.description':
+    'Match a severity range to one or more notification destinations. Routes apply to all projects.',
+  'notificationRouteForm.configTitle': 'Route configuration',
+  'notificationRouteForm.configDescription':
+    'Define when this route matches and where notifications go.',
+  'notificationRouteForm.nameLabel': 'Name',
+  'notificationRouteForm.namePlaceholder': 'Critical incidents',
+  'notificationRouteForm.severityRangeLabel': 'Severity range',
+  'notificationRouteForm.severityFrom': 'From',
+  'notificationRouteForm.severityThrough': 'Through',
+  'notificationRouteForm.destinationsLabel': 'Destinations',
+  'notificationRouteForm.destinationsDescription':
+    'Create one Slack provider per webhook-bound channel, then select the channel destinations for this route.',
+  'notificationRouteForm.noProvidersTitle': 'No providers available',
+  'notificationRouteForm.noProvidersDescription':
+    'Add a destination before creating a route.',
+  'notificationRouteForm.deliveryTitle': 'Delivery behavior',
+  'notificationRouteForm.routeEnabledLabel': 'Route enabled',
+  'notificationRouteForm.routeEnabledDescription':
+    'Disabled routes never deliver notifications.',
+  'notificationRouteForm.deliveryBehaviorNote':
+    'Every matching route sends once to each selected provider. For exclusive delivery, keep severity ranges non-overlapping or narrow the all-severities Default route.',
+  'notificationRouteForm.selectedDestinations': 'Selected destinations',
+  'notificationRouteForm.saving': 'Saving…',
+  'notificationRouteForm.createSubmit': 'Create route',
+  'routeTest.errorTitle': 'Failed to test route "{{name}}"',
+  'routeTest.ariaLabel': 'Send a test notification through {{name}}',
+  'routeTest.buttonLabel': 'Test route',
+  'routeTest.sentTo': 'Sent to {{providers}}.',
+  'routeTest.deliveryFailed': 'delivery failed',
+  'routeTest.skippedOne': 'Skipped disabled provider: {{providers}}.',
+  'routeTest.skippedOther': 'Skipped disabled providers: {{providers}}.',
+  'routeTest.routeDisabledNote':
+    'This route is disabled, so real alerts do not use it yet.',
+  'routeTest.reachedNoneTitle':
+    'Test through "{{routeName}}" reached no provider',
+  'routeTest.noProvidersAssigned':
+    'This route has no providers assigned to it.',
+  'routeTest.partialTitle': 'Test reached {{sent}} of {{total}} providers',
+  'routeTest.successTitle':
+    'Test {{severity}} notification sent through "{{routeName}}"',
 } as const

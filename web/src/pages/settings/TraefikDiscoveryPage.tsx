@@ -27,6 +27,7 @@ import {
 } from '@/components/ui/table'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useI18n, type TranslateFn } from '@/i18n'
 import {
   getTraefikDiscoveryStatusOptions,
   getTraefikDiscoveryStatusQueryKey,
@@ -41,7 +42,6 @@ import type {
   TraefikRouteTlsBlock,
 } from '@/api/client/types.gen'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { formatDistanceToNow } from 'date-fns'
 import { AlertCircle, AlertTriangle, CheckCircle2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
@@ -60,19 +60,12 @@ const EXAMPLE_LABELS = [
 ].join('\n')
 
 /** Machine-readable conflict discriminators from the discovery service. */
-const CONFLICT_REASONS: Record<string, string> = {
-  owned_by_temps_route: 'Host already owned by Temps',
-  claimed_by_another_container: 'Claimed by another container',
-}
-
-function humanizeConflictReason(reason: string): string {
-  return CONFLICT_REASONS[reason] ?? reason.replace(/_/g, ' ')
-}
-
-function formatRelative(iso: string): string {
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return iso
-  return formatDistanceToNow(date, { addSuffix: true })
+function humanizeConflictReason(reason: string, t: TranslateFn): string {
+  if (reason === 'owned_by_temps_route')
+    return t('settingsTraefik.conflict.ownedByTemps')
+  if (reason === 'claimed_by_another_container')
+    return t('settingsTraefik.conflict.claimedByAnother')
+  return reason.replace(/_/g, ' ')
 }
 
 /**
@@ -97,6 +90,7 @@ function TlsStatusCell({
   tls: boolean
   cert?: TraefikRouteTlsBlock | null
 }) {
+  const { t } = useI18n()
   if (!tls) {
     return <span className="text-xs text-muted-foreground">—</span>
   }
@@ -109,15 +103,15 @@ function TlsStatusCell({
           variant="outline"
           className="w-fit border-amber-500 text-xs text-amber-700 dark:text-amber-400"
         >
-          TLS
+          {t('settingsTraefik.tls.badge')}
         </Badge>
         <span className="text-xs text-amber-700 dark:text-amber-400">
-          HTTPS will fail — no cert authorized
+          {t('settingsTraefik.tls.noCertWarning')}
         </span>
         <span className="flex items-start justify-between gap-1 rounded-md bg-muted px-1.5 py-1">
           <ScrollRegion
             className="min-w-0"
-            regionLabel="Request-certificate command, scrollable"
+            regionLabel={t('settingsTraefik.tls.requestCmdRegionAria')}
           >
             <code className="block w-max whitespace-nowrap font-mono text-[11px] leading-relaxed">
               {requestCommand}
@@ -126,12 +120,12 @@ function TlsStatusCell({
           <CopyButton
             value={requestCommand}
             minimal
-            label="Copy the request-certificate command"
+            label={t('settingsTraefik.tls.copyRequestCmd')}
             className="shrink-0 rounded p-0.5"
           />
         </span>
         <span className="text-xs text-muted-foreground">
-          Already have a cert from Traefik?{' '}
+          {t('settingsTraefik.tls.alreadyHaveCert')}{' '}
           <span className="inline-flex items-center gap-1">
             <code className="rounded bg-muted px-1 py-0.5 font-mono text-[11px]">
               {importCommand}
@@ -139,7 +133,7 @@ function TlsStatusCell({
             <CopyButton
               value={importCommand}
               minimal
-              label="Copy the import-certificate command"
+              label={t('settingsTraefik.tls.copyImportCmd')}
               className="shrink-0 rounded p-0.5"
             />
           </span>
@@ -151,11 +145,13 @@ function TlsStatusCell({
     return (
       <span className="flex flex-col gap-0.5">
         <Badge variant="destructive" className="w-fit text-xs">
-          Drift
+          {t('settingsTraefik.tls.drift')}
         </Badge>
         {cert.current_container_name && (
           <span className="text-xs text-muted-foreground">
-            Now: {cert.current_container_name}
+            {t('settingsTraefik.tls.driftNow', {
+              container: cert.current_container_name,
+            })}
           </span>
         )}
       </span>
@@ -167,13 +163,13 @@ function TlsStatusCell({
         variant="outline"
         className="w-fit border-green-500 text-xs text-green-700 dark:text-green-400"
       >
-        Authorized
+        {t('settingsTraefik.tls.authorized')}
       </Badge>
     )
   }
   return (
     <Badge variant="secondary" className="w-fit text-xs">
-      Pending
+      {t('settingsTraefik.tls.pending')}
     </Badge>
   )
 }
@@ -205,13 +201,14 @@ function StatTile({
   value: number
   description?: string
 }) {
+  const { formatNumber } = useI18n()
   return (
     <div className="rounded-lg border bg-card p-4">
       <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
         {label}
       </p>
       <p className="mt-1 text-2xl font-semibold tabular-nums">
-        {value.toLocaleString()}
+        {formatNumber(value)}
       </p>
       {description && (
         <p className="mt-1 text-xs text-muted-foreground">{description}</p>
@@ -225,18 +222,20 @@ function ConflictList({
 }: {
   conflicts: TraefikDiscoveryConflictResponse[]
 }) {
+  const { t, tPlural, formatNumber } = useI18n()
   return (
     <Alert className="mt-4 border-amber-400">
       <AlertTriangle className="h-4 w-4 text-amber-500" />
       <AlertTitle>
-        {conflicts.length.toLocaleString()} labelled container
-        {conflicts.length === 1 ? '' : 's'} not adopted
+        {tPlural(
+          conflicts.length,
+          'settingsTraefik.conflicts.title.one',
+          'settingsTraefik.conflicts.title.other',
+          { count: formatNumber(conflicts.length) }
+        )}
       </AlertTitle>
       <AlertDescription>
-        <p className="mb-2">
-          These containers carry Traefik labels but were deliberately skipped,
-          so their hostnames are not being served from them.
-        </p>
+        <p className="mb-2">{t('settingsTraefik.conflicts.desc')}</p>
         <ul className="space-y-1.5">
           {conflicts.map((conflict) => (
             <li
@@ -246,7 +245,7 @@ function ConflictList({
               <span className="font-mono font-medium">{conflict.host}</span>
               <span className="text-muted-foreground">
                 {' '}
-                — {humanizeConflictReason(conflict.reason)}
+                — {humanizeConflictReason(conflict.reason, t)}
               </span>
               <span className="block text-muted-foreground">
                 {conflict.container_name}: {conflict.detail}
@@ -264,20 +263,19 @@ function SetupInstructions({
 }: {
   status: TraefikDiscoveryStatusResponse
 }) {
+  const { t, tPlural, formatNumber } = useI18n()
   return (
     <div className="space-y-4">
       <div className="rounded-lg border border-dashed p-4">
-        <p className="text-sm font-medium">What this would do</p>
+        <p className="text-sm font-medium">
+          {t('settingsTraefik.setup.whatTitle')}
+        </p>
         <p className="mt-1 text-sm text-muted-foreground">
-          A container you already run — from docker-compose, Coolify, Dokploy or
-          anything else — carrying a{' '}
+          {t('settingsTraefik.setup.whatPrefix')}
           <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">
             Host(`app.example.com`)
-          </code>{' '}
-          Traefik label becomes a working route on this Temps instance, with no
-          change to that container. Temps reads the labels; it never rewrites
-          them, and it never displaces a deployment, custom domain or the
-          console hostname.
+          </code>
+          {t('settingsTraefik.setup.whatSuffix')}
         </p>
         <div className="mt-3 flex items-start justify-between gap-2 rounded-md bg-muted p-3">
           <pre tabIndex={0} className="overflow-x-auto text-xs leading-relaxed">
@@ -286,7 +284,7 @@ function SetupInstructions({
           <CopyButton
             value={EXAMPLE_LABELS}
             minimal
-            label="Copy example labels"
+            label={t('settingsTraefik.setup.copyExampleLabels')}
             className="shrink-0 rounded p-1"
           />
         </div>
@@ -294,24 +292,27 @@ function SetupInstructions({
 
       <Alert>
         <AlertCircle className="h-4 w-4" />
-        <AlertTitle>Discovery is not running on this server</AlertTitle>
+        <AlertTitle>{t('settingsTraefik.setup.notRunningTitle')}</AlertTitle>
         <AlertDescription>
           {status.reason ??
-            `${status.setup.enable_env_var} is not set, so no containers are being watched.`}
+            t('settingsTraefik.setup.notRunningFallback', {
+              envVar: status.setup.enable_env_var,
+            })}
         </AlertDescription>
       </Alert>
 
       <div>
-        <p className="text-sm font-medium">How to turn it on</p>
+        <p className="text-sm font-medium">
+          {t('settingsTraefik.setup.howTitle')}
+        </p>
         <p className="mt-1 text-sm text-muted-foreground">
-          Which containers this machine may adopt is operator policy, so this is
-          not configurable from the console — it is read from the server&apos;s
-          environment at process start. Set these variables where{' '}
+          {t('settingsTraefik.setup.howPrefix')}
           <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">
             temps serve
-          </code>{' '}
-          is launched
-          {status.setup.requires_restart ? ' and restart the server' : ''}.
+          </code>
+          {status.setup.requires_restart
+            ? t('settingsTraefik.setup.howSuffixRestart')
+            : t('settingsTraefik.setup.howSuffix')}
         </p>
 
         <dl className="mt-3 space-y-2 text-sm">
@@ -320,8 +321,9 @@ function SetupInstructions({
               {status.setup.enable_env_var}
             </dt>
             <dd className="text-xs text-muted-foreground">
-              Set to <code className="font-mono">true</code> to opt this
-              installation in.
+              {t('settingsTraefik.setup.enableVarPrefix')}
+              <code className="font-mono">true</code>
+              {t('settingsTraefik.setup.enableVarSuffix')}
             </dd>
           </div>
           <div className="flex flex-col gap-0.5 sm:flex-row sm:gap-2">
@@ -329,8 +331,9 @@ function SetupInstructions({
               {status.setup.network_env_var}
             </dt>
             <dd className="text-xs text-muted-foreground">
-              Docker network to watch. Currently{' '}
-              <code className="font-mono">{status.network}</code>.
+              {t('settingsTraefik.setup.networkVarPrefix')}
+              <code className="font-mono">{status.network}</code>
+              {t('settingsTraefik.setup.networkVarSuffix')}
             </dd>
           </div>
         </dl>
@@ -342,15 +345,14 @@ function SetupInstructions({
           <CopyButton
             value={status.setup.example}
             minimal
-            label="Copy the enable command"
+            label={t('settingsTraefik.setup.copyEnableCmd')}
             className="shrink-0 rounded p-1"
           />
         </div>
 
         {status.setup.requires_restart && (
           <p className="mt-2 text-xs text-muted-foreground">
-            These are read once at process start — changing them requires
-            restarting the server.
+            {t('settingsTraefik.setup.restartNote')}
           </p>
         )}
       </div>
@@ -359,13 +361,15 @@ function SetupInstructions({
         <Alert>
           <AlertTriangle className="h-4 w-4 text-amber-500" />
           <AlertTitle>
-            {status.discovered_route_count.toLocaleString()} previously
-            discovered route
-            {status.discovered_route_count === 1 ? '' : 's'} still recorded
+            {tPlural(
+              status.discovered_route_count,
+              'settingsTraefik.setup.prevRoutesTitle.one',
+              'settingsTraefik.setup.prevRoutesTitle.other',
+              { count: formatNumber(status.discovered_route_count) }
+            )}
           </AlertTitle>
           <AlertDescription>
-            Discovery ran on this instance before. Those rows are kept, but
-            nothing is being served from them while discovery is off.
+            {t('settingsTraefik.setup.prevRoutesDesc')}
           </AlertDescription>
         </Alert>
       )}
@@ -374,6 +378,7 @@ function SetupInstructions({
 }
 
 function RunningStatus({ status }: { status: TraefikDiscoveryStatusResponse }) {
+  const { t, formatNumber, formatRelativeTime } = useI18n()
   const reconciliation = status.last_reconciliation
   const conflicts = reconciliation?.conflicts ?? []
 
@@ -382,42 +387,44 @@ function RunningStatus({ status }: { status: TraefikDiscoveryStatusResponse }) {
       <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="rounded-lg border bg-card p-4">
           <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            Watched network
+            {t('settingsTraefik.running.watchedNetwork')}
           </dt>
           <dd className="mt-1 font-mono text-sm">{status.network}</dd>
         </div>
         <div className="rounded-lg border bg-card p-4">
           <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            Poll interval
+            {t('settingsTraefik.running.pollInterval')}
           </dt>
           <dd className="mt-1 text-sm">
-            Every {status.poll_interval_seconds.toLocaleString()}&nbsp;s
+            {t('settingsTraefik.running.everySeconds', {
+              seconds: formatNumber(status.poll_interval_seconds),
+            })}
           </dd>
         </div>
       </dl>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <StatTile
-          label="Discovered"
+          label={t('settingsTraefik.running.statDiscovered')}
           value={status.discovered_route_count}
-          description="Rows found by discovery"
+          description={t('settingsTraefik.running.statDiscoveredDesc')}
         />
         <StatTile
-          label="Enabled"
+          label={t('settingsTraefik.running.statEnabled')}
           value={status.enabled_route_count}
-          description="In the live route table"
+          description={t('settingsTraefik.running.statEnabledDesc')}
         />
         {reconciliation && (
           <>
             <StatTile
-              label="Containers scanned"
+              label={t('settingsTraefik.running.statScanned')}
               value={reconciliation.containers_scanned}
-              description="Last reconciliation"
+              description={t('settingsTraefik.running.statScannedDesc')}
             />
             <StatTile
-              label="Temps-managed"
+              label={t('settingsTraefik.running.statTempsManaged')}
               value={reconciliation.skipped_temps_managed}
-              description="Skipped, already routed"
+              description={t('settingsTraefik.running.statTempsManagedDesc')}
             />
           </>
         )}
@@ -426,37 +433,43 @@ function RunningStatus({ status }: { status: TraefikDiscoveryStatusResponse }) {
       {reconciliation ? (
         <div className="rounded-lg border p-4">
           <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm font-medium">Last reconciliation</p>
+            <p className="text-sm font-medium">
+              {t('settingsTraefik.running.lastReconciliation')}
+            </p>
             <p className="text-xs text-muted-foreground">
-              {formatRelative(reconciliation.completed_at)} on{' '}
+              {t('settingsTraefik.running.completedOn', {
+                when:
+                  formatRelativeTime(reconciliation.completed_at) ||
+                  reconciliation.completed_at,
+              })}
               <span className="font-mono">{reconciliation.network}</span>
             </p>
           </div>
           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
             <span>
-              Upserted:{' '}
+              {t('settingsTraefik.running.upserted')}{' '}
               <span className="tabular-nums text-foreground">
-                {reconciliation.routes_upserted.toLocaleString()}
+                {formatNumber(reconciliation.routes_upserted)}
               </span>
             </span>
             <span>
-              Unchanged:{' '}
+              {t('settingsTraefik.running.unchanged')}{' '}
               <span className="tabular-nums text-foreground">
-                {reconciliation.routes_unchanged.toLocaleString()}
+                {formatNumber(reconciliation.routes_unchanged)}
               </span>
             </span>
             <span>
-              Removed:{' '}
+              {t('settingsTraefik.running.removed')}{' '}
               <span className="tabular-nums text-foreground">
-                {reconciliation.routes_removed.toLocaleString()}
+                {formatNumber(reconciliation.routes_removed)}
               </span>
             </span>
             <span>
-              Conflicts:{' '}
+              {t('settingsTraefik.running.conflicts')}{' '}
               <span
                 className={`tabular-nums ${conflicts.length > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-foreground'}`}
               >
-                {conflicts.length.toLocaleString()}
+                {formatNumber(conflicts.length)}
               </span>
             </span>
           </div>
@@ -464,7 +477,7 @@ function RunningStatus({ status }: { status: TraefikDiscoveryStatusResponse }) {
       ) : (
         <div className="flex items-center gap-2 rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
           <AlertCircle className="h-4 w-4" />
-          Discovery is running but has not completed a reconciliation pass yet.
+          {t('settingsTraefik.running.noReconciliationYet')}
         </div>
       )}
 
@@ -486,6 +499,7 @@ function RouteRow({
   onToggle: (host: string, enabled: boolean) => void
   isToggling: boolean
 }) {
+  const { t } = useI18n()
   return (
     <TableRow>
       <TableCell>
@@ -497,7 +511,9 @@ function RouteRow({
         </span>
         {route.contested_by.length > 0 && (
           <span className="mt-0.5 block text-xs text-amber-700 dark:text-amber-400">
-            Also claimed by {route.contested_by.join(', ')}
+            {t('settingsTraefik.route.alsoClaimedBy', {
+              containers: route.contested_by.join(', '),
+            })}
           </span>
         )}
       </TableCell>
@@ -506,7 +522,7 @@ function RouteRow({
           {route.target_container_name}
         </span>
         <span className="block text-xs text-muted-foreground">
-          router {route.router_name}
+          {t('settingsTraefik.route.router', { name: route.router_name })}
         </span>
       </TableCell>
       <TableCell className="hidden text-right tabular-nums sm:table-cell">
@@ -514,7 +530,9 @@ function RouteRow({
         {route.target_host_port !== null &&
           route.target_host_port !== undefined && (
             <span className="block text-xs text-muted-foreground">
-              host {route.target_host_port}
+              {t('settingsTraefik.route.hostPort', {
+                port: route.target_host_port,
+              })}
             </span>
           )}
       </TableCell>
@@ -528,12 +546,12 @@ function RouteRow({
       <TableCell>
         {route.active ? (
           <Badge variant="outline" className="text-xs">
-            Active
+            {t('settingsTraefik.route.active')}
           </Badge>
         ) : (
           <span className="flex flex-col gap-0.5">
             <Badge variant="secondary" className="w-fit text-xs">
-              Inactive
+              {t('settingsTraefik.route.inactive')}
             </Badge>
             {route.inactive_reason && (
               <span className="text-xs text-muted-foreground">
@@ -548,7 +566,12 @@ function RouteRow({
           checked={route.enabled}
           disabled={isToggling}
           onCheckedChange={(checked) => onToggle(route.host, checked)}
-          aria-label={`${route.enabled ? 'Disable' : 'Enable'} routing for ${route.host}`}
+          aria-label={t(
+            route.enabled
+              ? 'settingsTraefik.route.disableAria'
+              : 'settingsTraefik.route.enableAria',
+            { host: route.host }
+          )}
         />
       </TableCell>
     </TableRow>
@@ -570,18 +593,19 @@ function RoutesTableSkeleton() {
 // ---------------------------------------------------------------------------
 
 export function TraefikDiscoveryPage() {
+  const { t, tPlural } = useI18n()
   const { setBreadcrumbs } = useBreadcrumbs()
   const queryClient = useQueryClient()
   const [page, setPage] = useState(1)
 
   useEffect(() => {
     setBreadcrumbs([
-      { label: 'Settings', href: '/settings' },
-      { label: 'Traefik discovery' },
+      { label: t('nav.settings'), href: '/settings' },
+      { label: t('settingsTraefik.title') },
     ])
-  }, [setBreadcrumbs])
+  }, [setBreadcrumbs, t])
 
-  usePageTitle('Traefik discovery')
+  usePageTitle(t('settingsTraefik.title'))
 
   const {
     data: status,
@@ -612,7 +636,8 @@ export function TraefikDiscoveryPage() {
   const toggleRoute = useMutation({
     ...setTraefikDiscoveredRouteEnabledMutation(),
     onSuccess: (_data, variables) => {
-      const host = variables.path?.host ?? 'route'
+      const host =
+        variables.path?.host ?? t('settingsTraefik.toast.routeFallback')
       const enabled = variables.body?.enabled
       void queryClient.invalidateQueries({
         queryKey: listTraefikDiscoveredRoutesQueryKey(),
@@ -622,21 +647,21 @@ export function TraefikDiscoveryPage() {
       })
       toast.success(
         enabled
-          ? `Routing enabled for ${host}`
-          : `Routing disabled for ${host}`,
+          ? t('settingsTraefik.toast.enabled', { host })
+          : t('settingsTraefik.toast.disabled', { host }),
         {
           description: enabled
-            ? 'The proxy reloads its route table automatically.'
-            : 'The container keeps its labels; Temps just stops serving the host.',
+            ? t('settingsTraefik.toast.enabledDesc')
+            : t('settingsTraefik.toast.disabledDesc'),
         }
       )
     },
     onError: (error, variables) => {
-      const host = variables.path?.host ?? 'route'
-      toast.error(`Could not update ${host}`, {
+      const host =
+        variables.path?.host ?? t('settingsTraefik.toast.routeFallback')
+      toast.error(t('settingsTraefik.toast.updateFailed', { host }), {
         description:
-          describeError(error) ??
-          'The server rejected the change. Try again, or check the server logs.',
+          describeError(error) ?? t('settingsTraefik.toast.updateFailedDesc'),
       })
     },
   })
@@ -659,15 +684,8 @@ export function TraefikDiscoveryPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Traefik discovery"
-        description={
-          <>
-            Route containers Temps did not deploy by reading the Traefik labels
-            they already carry, so an existing docker-compose, Coolify or
-            Dokploy stack becomes reachable through this instance without
-            changing those containers.
-          </>
-        }
+        title={t('settingsTraefik.title')}
+        description={t('settingsTraefik.description')}
       />
 
       {/* Status — always rendered. When discovery is off this is the onboarding
@@ -676,10 +694,11 @@ export function TraefikDiscoveryPage() {
         <CardHeader className="pb-3">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <CardTitle className="text-base">Status</CardTitle>
+              <CardTitle className="text-base">
+                {t('settingsTraefik.statusCard.title')}
+              </CardTitle>
               <CardDescription>
-                Whether this server is watching a Docker network for Traefik
-                labels.
+                {t('settingsTraefik.statusCard.desc')}
               </CardDescription>
             </div>
             {!statusLoading && status && (
@@ -690,10 +709,10 @@ export function TraefikDiscoveryPage() {
                 {status.configured ? (
                   <>
                     <CheckCircle2 className="mr-1 h-3 w-3 text-green-600 dark:text-green-500" />
-                    Running
+                    {t('settingsTraefik.statusCard.running')}
                   </>
                 ) : (
-                  'Not enabled'
+                  t('settingsTraefik.statusCard.notEnabled')
                 )}
               </Badge>
             )}
@@ -703,10 +722,12 @@ export function TraefikDiscoveryPage() {
           {statusError ? (
             <Alert variant="destructive">
               <AlertCircle className="h-4 w-4" />
-              <AlertTitle>Failed to load discovery status</AlertTitle>
+              <AlertTitle>
+                {t('settingsTraefik.statusCard.loadErrorTitle')}
+              </AlertTitle>
               <AlertDescription>
                 {describeError(statusError) ??
-                  'Could not fetch Traefik discovery status. The server may be unavailable, or you may not have permission to view it.'}
+                  t('settingsTraefik.statusCard.loadErrorFallback')}
               </AlertDescription>
             </Alert>
           ) : statusLoading || !status ? (
@@ -726,21 +747,23 @@ export function TraefikDiscoveryPage() {
       {discoveryOn && (
         <Card>
           <CardHeader className="pb-3">
-            <CardTitle className="text-base">Discovered routes</CardTitle>
+            <CardTitle className="text-base">
+              {t('settingsTraefik.routesCard.title')}
+            </CardTitle>
             <CardDescription>
-              Containers adopted from their Traefik labels. Disabling a route
-              stops Temps serving that host without touching the
-              container&apos;s labels, so the row stays visible.
+              {t('settingsTraefik.routesCard.desc')}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             {routesError ? (
               <Alert variant="destructive">
                 <AlertCircle className="h-4 w-4" />
-                <AlertTitle>Failed to load discovered routes</AlertTitle>
+                <AlertTitle>
+                  {t('settingsTraefik.routesCard.loadErrorTitle')}
+                </AlertTitle>
                 <AlertDescription>
                   {describeError(routesError) ??
-                    'The route list could not be fetched. The status above is unaffected.'}
+                    t('settingsTraefik.routesCard.loadErrorFallback')}
                 </AlertDescription>
               </Alert>
             ) : routesLoading ? (
@@ -748,19 +771,18 @@ export function TraefikDiscoveryPage() {
             ) : routes.length === 0 ? (
               <div className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
                 <p className="font-medium text-foreground">
-                  No containers discovered yet
+                  {t('settingsTraefik.routesCard.emptyTitle')}
                 </p>
                 <p className="mt-1">
-                  Nothing on{' '}
+                  {t('settingsTraefik.routesCard.emptyPrefix')}
                   <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">
                     {status?.network}
-                  </code>{' '}
-                  carries a{' '}
+                  </code>
+                  {t('settingsTraefik.routesCard.emptyMiddle')}
                   <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">
                     traefik.enable=true
-                  </code>{' '}
-                  label that Temps can adopt. Add the labels below to a running
-                  container and it appears here on the next reconciliation.
+                  </code>
+                  {t('settingsTraefik.routesCard.emptySuffix')}
                 </p>
                 <div className="mt-3 flex items-start justify-between gap-2 rounded-md bg-muted p-3">
                   <pre
@@ -772,7 +794,7 @@ export function TraefikDiscoveryPage() {
                   <CopyButton
                     value={EXAMPLE_LABELS}
                     minimal
-                    label="Copy example labels"
+                    label={t('settingsTraefik.setup.copyExampleLabels')}
                     className="shrink-0 rounded p-1"
                   />
                 </div>
@@ -782,14 +804,14 @@ export function TraefikDiscoveryPage() {
                 {driftRoutes.length > 0 && (
                   <Alert variant="destructive" className="mb-4">
                     <AlertCircle className="h-4 w-4" />
-                    <AlertTitle>Certificate drift detected</AlertTitle>
+                    <AlertTitle>{t('settingsTraefik.drift.title')}</AlertTitle>
                     <AlertDescription>
                       <p className="mb-1">
-                        The following{' '}
-                        {driftRoutes.length === 1 ? 'host is' : 'hosts are'} now
-                        served by a different container than the one that was
-                        authorized for TLS. HTTPS will fail until the
-                        certificate is re-authorized.
+                        {tPlural(
+                          driftRoutes.length,
+                          'settingsTraefik.drift.desc.one',
+                          'settingsTraefik.drift.desc.other'
+                        )}
                       </p>
                       <ul className="list-disc pl-4 text-sm">
                         {driftRoutes.map((r) => (
@@ -797,8 +819,7 @@ export function TraefikDiscoveryPage() {
                             <span className="font-mono">{r.host}</span>
                             {r.tls_certificate?.current_container_name && (
                               <span className="text-muted-foreground">
-                                {' '}
-                                — now served by{' '}
+                                {t('settingsTraefik.drift.nowServedBy')}
                                 <span className="font-mono">
                                   {r.tls_certificate.current_container_name}
                                 </span>
@@ -814,18 +835,24 @@ export function TraefikDiscoveryPage() {
                   <Table className="min-w-[560px]">
                     <TableHeader>
                       <TableRow>
-                        <TableHead>Host</TableHead>
+                        <TableHead>
+                          {t('settingsTraefik.table.colHost')}
+                        </TableHead>
                         <TableHead className="hidden md:table-cell">
-                          Container
+                          {t('settingsTraefik.table.colContainer')}
                         </TableHead>
                         <TableHead className="hidden text-right sm:table-cell">
-                          Port
+                          {t('settingsTraefik.table.colPort')}
                         </TableHead>
                         <TableHead className="hidden md:table-cell">
-                          TLS
+                          {t('settingsTraefik.table.colTls')}
                         </TableHead>
-                        <TableHead>State</TableHead>
-                        <TableHead className="text-right">Enabled</TableHead>
+                        <TableHead>
+                          {t('settingsTraefik.table.colState')}
+                        </TableHead>
+                        <TableHead className="text-right">
+                          {t('settingsTraefik.table.colEnabled')}
+                        </TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -847,7 +874,7 @@ export function TraefikDiscoveryPage() {
                     pageSize={PAGE_SIZE}
                     total={total}
                     totalPages={totalPages}
-                    ariaLabel="Discovered route pagination"
+                    ariaLabel={t('settingsTraefik.table.paginationAria')}
                     onPageChange={setPage}
                   />
                 )}

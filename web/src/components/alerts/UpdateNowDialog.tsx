@@ -23,6 +23,7 @@ import type {
   SelfUpdatePhase,
   SelfUpdateRestartMode,
 } from '@/api/client/types.gen'
+import { useI18n, type TranslateFn } from '@/i18n'
 import {
   AlertTriangle,
   ArrowUpCircle,
@@ -40,16 +41,29 @@ const POLL_MS = 2000
  *  waiting and tell the user to go look at the host. */
 const RESTART_GRACE_SECS = 60
 
-const PHASE_LABEL: Record<SelfUpdatePhase, string> = {
-  idle: 'Starting…',
-  resolving: 'Finding the release…',
-  downloading: 'Downloading…',
-  verifying: 'Verifying checksum…',
-  installing: 'Installing…',
-  migrating: 'Applying database migrations…',
-  restarting: 'Restarting the server…',
-  pending_restart: 'Installed — waiting for you to restart temps',
-  failed: 'Failed',
+function phaseLabel(phase: SelfUpdatePhase, t: TranslateFn): string {
+  switch (phase) {
+    case 'idle':
+      return t('updateDialog.phase.idle')
+    case 'resolving':
+      return t('updateDialog.phase.resolving')
+    case 'downloading':
+      return t('updateDialog.phase.downloading')
+    case 'verifying':
+      return t('updateDialog.phase.verifying')
+    case 'installing':
+      return t('updateDialog.phase.installing')
+    case 'migrating':
+      return t('updateDialog.phase.migrating')
+    case 'restarting':
+      return t('updateDialog.phase.restarting')
+    case 'pending_restart':
+      return t('updateDialog.phase.pending_restart')
+    case 'failed':
+      return t('updateDialog.phase.failed')
+    default:
+      return t('updateDialog.phase.working')
+  }
 }
 
 interface UpdateNowDialogProps {
@@ -75,6 +89,7 @@ export function UpdateNowDialog({
   latestVersion,
   currentVersion,
 }: UpdateNowDialogProps) {
+  const { t } = useI18n()
   const [watching, setWatching] = useState(false)
   const [waitedTooLong, setWaitedTooLong] = useState(false)
   // `last_attempt` as it looked before we started, so a result left over from a
@@ -125,13 +140,13 @@ export function UpdateNowDialog({
   const blockedReason = useMemo(() => {
     if (!capability) return null
     if (!capability.allowed) {
-      return 'Your account does not have permission to update the platform (platform:update).'
+      return t('updateDialog.blocked.noPermission')
     }
     if (!capability.can_apply) {
-      return capability.reason ?? 'Updating from the console is not available.'
+      return capability.reason ?? t('updateDialog.blocked.unavailable')
     }
     return null
-  }, [capability])
+  }, [capability, t])
 
   const handleStart = async () => {
     setBaselineAttempt(capability?.last_attempt?.started_at ?? null)
@@ -173,14 +188,14 @@ export function UpdateNowDialog({
               <ArrowUpCircle className="h-5 w-5" />
             )}
             {result?.status === 'succeeded'
-              ? 'Update complete'
+              ? t('updateDialog.title.succeeded')
               : result?.status === 'installed_pending_restart'
-                ? 'Update installed'
+                ? t('updateDialog.title.installed')
                 : result?.status === 'failed'
-                  ? 'Update failed'
+                  ? t('updateDialog.title.failed')
                   : watching
-                    ? 'Updating temps'
-                    : 'Update temps'}
+                    ? t('updateDialog.title.updating')
+                    : t('updateDialog.title.confirm')}
           </AlertDialogTitle>
           <AlertDialogDescription asChild>
             <div className="space-y-3 text-sm">
@@ -212,7 +227,7 @@ export function UpdateNowDialog({
 
               {startError ? (
                 <p className="rounded border border-destructive/40 bg-destructive/10 p-2 text-destructive">
-                  {errorDetail(startError)}
+                  {errorDetail(startError, t)}
                 </p>
               ) : null}
             </div>
@@ -222,18 +237,20 @@ export function UpdateNowDialog({
         <AlertDialogFooter>
           {result?.status === 'succeeded' ? (
             <>
-              <AlertDialogCancel>Close</AlertDialogCancel>
+              <AlertDialogCancel>{t('common.close')}</AlertDialogCancel>
               <Button onClick={() => window.location.reload()}>
-                Reload console
+                {t('updateDialog.action.reloadConsole')}
               </Button>
             </>
           ) : result ? (
-            <AlertDialogCancel>Close</AlertDialogCancel>
+            <AlertDialogCancel>{t('common.close')}</AlertDialogCancel>
           ) : watching ? (
-            <AlertDialogCancel>Hide</AlertDialogCancel>
+            <AlertDialogCancel>
+              {t('updateDialog.action.hide')}
+            </AlertDialogCancel>
           ) : (
             <>
-              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
               <Button
                 onClick={handleStart}
                 disabled={
@@ -246,8 +263,8 @@ export function UpdateNowDialog({
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                 )}
                 {capability?.restart_mode === 'manual'
-                  ? 'Install update'
-                  : 'Update and restart'}
+                  ? t('updateDialog.action.install')
+                  : t('updateDialog.action.updateAndRestart')}
               </Button>
             </>
           )}
@@ -276,27 +293,31 @@ function ConfirmBody({
   restartMode?: SelfUpdateRestartMode
   loading: boolean
 }) {
+  const { t } = useI18n()
   const willRestart = restartMode !== 'manual'
   return (
     <>
       <p>
-        temps will download{' '}
+        {t('updateDialog.confirm.downloadPrefix')}
         <strong className="font-mono">
-          {latestVersion ?? 'the latest release'}
+          {latestVersion ?? t('updateDialog.confirm.latestReleaseFallback')}
         </strong>
-        , verify its checksum and replace the binary
+        {t('updateDialog.confirm.verifyMiddle')}
         {currentVersion && (
           <>
-            {' '}
-            (currently <span className="font-mono">{currentVersion}</span>)
+            {t('updateDialog.confirm.currentlyPrefix')}
+            <span className="font-mono">{currentVersion}</span>
+            {t('updateDialog.confirm.currentlySuffix')}
           </>
         )}
-        {willRestart ? ', then restart.' : '.'}
+        {willRestart
+          ? t('updateDialog.confirm.thenRestart')
+          : t('updateDialog.confirm.period')}
       </p>
       <p className="text-muted-foreground">
         {willRestart
-          ? 'The server — including proxied traffic to your deployed apps — is unavailable for a few seconds while it restarts. The previous binary is kept alongside the new one so you can roll back by hand.'
-          : 'Nothing goes offline: temps keeps serving the current version until you restart it yourself, which is when the new version takes over. The previous binary is kept alongside the new one so you can roll back by hand.'}
+          ? t('updateDialog.confirm.willRestartNote')
+          : t('updateDialog.confirm.manualRestartNote')}
       </p>
 
       {caveat && (
@@ -307,7 +328,9 @@ function ConfirmBody({
       )}
 
       {loading ? (
-        <p className="text-muted-foreground">Checking this server…</p>
+        <p className="text-muted-foreground">
+          {t('updateDialog.confirm.checkingServer')}
+        </p>
       ) : (
         blockedReason && (
           <div className="space-y-2 rounded border border-amber-300 bg-amber-50 p-2 text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
@@ -330,7 +353,8 @@ function ConfirmBody({
 
       {binaryPath && !blockedReason && (
         <p className="text-xs text-muted-foreground">
-          Replaces <span className="font-mono">{binaryPath}</span>
+          {t('updateDialog.confirm.replacesPrefix')}
+          <span className="font-mono">{binaryPath}</span>
         </p>
       )}
     </>
@@ -352,11 +376,12 @@ function WatchingBody({
   migrationsTotal: number | null
   currentMigrationName: string | null
 }) {
+  const { t } = useI18n()
   return (
     <>
       <p className="flex items-center gap-2">
         <Loader2 className="h-4 w-4 animate-spin" />
-        {PHASE_LABEL[phase] ?? 'Working…'}
+        {phaseLabel(phase, t)}
       </p>
 
       {phase === 'migrating' && (
@@ -369,19 +394,20 @@ function WatchingBody({
 
       <p className="text-muted-foreground">
         {expectRestart
-          ? 'The console loses contact with the server while it restarts — that is expected. This dialog reports the result as soon as it is back.'
-          : 'temps stays up while this runs; the new version takes over when you restart it.'}
+          ? t('updateDialog.watching.expectRestartNote')
+          : t('updateDialog.watching.manualRestartNote')}
       </p>
       {waitedTooLong && expectRestart && (
         <p className="flex gap-2 rounded border border-destructive/40 bg-destructive/10 p-2 text-destructive">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>
-            The server has not come back yet. Check the service on the host (
-            <span className="font-mono">systemctl status temps</span> and{' '}
-            <span className="font-mono">journalctl -u temps</span>). The
-            previous binary was kept as a{' '}
-            <span className="font-mono">.bak</span> file next to the current
-            one.
+            {t('updateDialog.watching.waitedTooLongPrefix')}
+            <span className="font-mono">systemctl status temps</span>
+            {t('updateDialog.watching.waitedTooLongAnd')}
+            <span className="font-mono">journalctl -u temps</span>
+            {t('updateDialog.watching.waitedTooLongMiddle')}
+            <span className="font-mono">.bak</span>
+            {t('updateDialog.watching.waitedTooLongSuffix')}
           </span>
         </p>
       )}
@@ -398,6 +424,7 @@ function MigrationProgress({
   total: number | null
   currentName: string | null
 }) {
+  const { t, tPlural } = useI18n()
   const hasCounts = applied !== null && total !== null && total > 0
 
   return (
@@ -405,7 +432,12 @@ function MigrationProgress({
       {hasCounts ? (
         <>
           <p className="font-medium text-foreground">
-            {applied} of {total} migration{total !== 1 ? 's' : ''} applied
+            {tPlural(
+              total,
+              'updateDialog.migrations.progress.one',
+              'updateDialog.migrations.progress.other',
+              { applied, total }
+            )}
           </p>
           {/* Progress bar */}
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
@@ -416,7 +448,7 @@ function MigrationProgress({
           </div>
         </>
       ) : (
-        <p>Checking for pending migrations…</p>
+        <p>{t('updateDialog.migrations.checking')}</p>
       )}
       {currentName && (
         <p className="truncate font-mono" title={currentName}>
@@ -428,23 +460,24 @@ function MigrationProgress({
 }
 
 function ResultBody({ result }: { result: SelfUpdateAttempt }) {
+  const { t } = useI18n()
   if (result.status === 'installed_pending_restart') {
     // The most important case to be blunt about: the bytes are on disk but the
     // running server is unchanged, and only the operator can finish the job.
     return (
       <>
         <p>
-          <strong className="font-mono">{result.to_version}</strong> is
-          installed, but temps is still running{' '}
-          <span className="font-mono">{result.from_version}</span>.
+          <strong className="font-mono">{result.to_version}</strong>
+          {t('updateDialog.result.pendingRestartMiddle')}
+          <span className="font-mono">{result.from_version}</span>
+          {t('updateDialog.confirm.period')}
         </p>
         <p className="text-muted-foreground">
-          Nothing on this host restarts temps automatically, so the update goes
-          live the next time you restart it yourself.
+          {t('updateDialog.result.pendingRestartNote')}
         </p>
         {result.previous_binary_path && (
           <p className="text-xs text-muted-foreground">
-            Previous binary kept at{' '}
+            {t('updateDialog.result.previousBinaryPrefix')}
             <span className="font-mono">{result.previous_binary_path}</span>
           </p>
         )}
@@ -455,29 +488,34 @@ function ResultBody({ result }: { result: SelfUpdateAttempt }) {
     return (
       <>
         <p>
-          temps is now running{' '}
-          <strong className="font-mono">{result.to_version}</strong> (was{' '}
-          <span className="font-mono">{result.from_version}</span>).
+          {t('updateDialog.result.succeededPrefix')}
+          <strong className="font-mono">{result.to_version}</strong>
+          {t('updateDialog.result.succeededWas')}
+          <span className="font-mono">{result.from_version}</span>
+          {t('updateDialog.result.succeededSuffix')}
         </p>
         <p className="text-muted-foreground">
-          Reload the console to pick up the matching web assets.
+          {t('updateDialog.result.succeededNote')}
         </p>
       </>
     )
   }
   return (
     <>
-      <p>{result.error ?? 'The update did not complete.'}</p>
+      <p>{result.error ?? t('updateDialog.result.failedFallback')}</p>
       <p className="text-muted-foreground">
-        The server is still running{' '}
-        <span className="font-mono">{result.from_version}</span>.
+        {t('updateDialog.result.stillRunningPrefix')}
+        <span className="font-mono">{result.from_version}</span>
+        {t('updateDialog.confirm.period')}
       </p>
     </>
   )
 }
 
 /** Pull the Problem Details `detail` out of a failed mutation. */
-function errorDetail(error: unknown): string {
+function errorDetail(error: unknown, t: TranslateFn): string {
   const problem = error as { detail?: string; message?: string } | null
-  return problem?.detail ?? problem?.message ?? 'Could not start the update.'
+  return (
+    problem?.detail ?? problem?.message ?? t('updateDialog.error.startFallback')
+  )
 }

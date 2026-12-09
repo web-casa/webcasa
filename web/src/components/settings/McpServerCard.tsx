@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { useSettingsPage, useUpdateSettings } from '@/hooks/useSettings'
+import { useI18n } from '@/i18n'
 import { ReadFailure } from '@/components/ui/read-failure'
 import { isForbiddenRead } from '@/lib/read-failure'
 import { Bot, ExternalLink } from 'lucide-react'
@@ -54,6 +55,7 @@ function connectExamples(baseUrl: string): CodeExample[] {
 }
 
 export function McpServerCard() {
+  const { t } = useI18n()
   const { data: settings, isLoading, error, refetch } = useSettingsPage()
   const updateSettings = useUpdateSettings()
   const [connectClientId, setConnectClientId] = useState(MCP_CLIENTS[0].id)
@@ -73,7 +75,7 @@ export function McpServerCard() {
       <Card>
         <CardContent>
           <ReadFailure
-            resource="MCP server settings"
+            resource={t('settingsMcp.resource')}
             error={error}
             onRetry={isForbiddenRead(error) ? undefined : () => void refetch()}
           />
@@ -96,7 +98,11 @@ export function McpServerCard() {
       },
       {
         onSuccess: () =>
-          toast.success(checked ? 'MCP server enabled' : 'MCP server disabled'),
+          toast.success(
+            checked
+              ? t('settingsMcp.toastEnabled')
+              : t('settingsMcp.toastDisabled')
+          ),
       }
     )
   }
@@ -112,11 +118,16 @@ export function McpServerCard() {
       {
         onSuccess: () =>
           toast.success(
-            checked ? 'MCP write tools enabled' : 'MCP write tools disabled'
+            checked
+              ? t('settingsMcp.toastWriteEnabled')
+              : t('settingsMcp.toastWriteDisabled')
           ),
       }
     )
   }
+
+  const activeClientLabel =
+    MCP_CLIENTS.find((c) => c.id === connectClientId)?.label ?? ''
 
   return (
     <Card>
@@ -124,11 +135,10 @@ export function McpServerCard() {
         <div className="flex items-start justify-between rounded-lg border p-3">
           <div className="space-y-0.5">
             <Label htmlFor="mcp-server-enabled" className="text-sm">
-              Enable MCP server
+              {t('settingsMcp.enableLabel')}
             </Label>
             <p className="text-xs text-muted-foreground max-w-prose">
-              Off by default — a fresh install never exposes the MCP endpoint
-              until an admin turns it on here.
+              {t('settingsMcp.enableDesc')}
             </p>
           </div>
           <Switch
@@ -142,15 +152,26 @@ export function McpServerCard() {
         <div className="flex items-start justify-between rounded-lg border p-3">
           <div className="space-y-0.5">
             <Label htmlFor="mcp-server-write-enabled" className="text-sm">
-              Allow MCP write tools
+              {t('settingsMcp.writeEnableLabel')}
             </Label>
             <p className="text-xs text-muted-foreground max-w-prose">
-              Off by default (read-only). When enabled, MCP clients connecting
-              with <code className="px-1 py-0.5 bg-muted rounded text-xs">?write=1</code>{' '}
-              may call write tools (<code className="px-1 py-0.5 bg-muted rounded text-xs">temps_write</code>,{' '}
-              <code className="px-1 py-0.5 bg-muted rounded text-xs">webcasa_memory_record</code>,{' '}
-              <code className="px-1 py-0.5 bg-muted rounded text-xs">webcasa_ssh_request_action</code>).
-              Remote SSH actions still never execute automatically and require human approval in SSH Servers.
+              {t('settingsMcp.writeEnablePrefix')}
+              <code className="px-1 py-0.5 bg-muted rounded text-xs">
+                ?write=1
+              </code>
+              {t('settingsMcp.writeEnableMiddle')}
+              <code className="px-1 py-0.5 bg-muted rounded text-xs">
+                temps_write
+              </code>
+              ,{' '}
+              <code className="px-1 py-0.5 bg-muted rounded text-xs">
+                webcasa_memory_record
+              </code>
+              ,{' '}
+              <code className="px-1 py-0.5 bg-muted rounded text-xs">
+                webcasa_ssh_request_action
+              </code>
+              {t('settingsMcp.writeEnableSuffix')}
             </p>
           </div>
           <Switch
@@ -164,7 +185,9 @@ export function McpServerCard() {
         {enabled ? (
           <div className="space-y-3 rounded-lg border p-3">
             <div className="space-y-1">
-              <Label className="text-sm">MCP endpoint</Label>
+              <Label className="text-sm">
+                {t('settingsMcp.endpointLabel')}
+              </Label>
               <div className="flex items-center gap-2">
                 <code className="flex-1 truncate rounded bg-muted px-2 py-1 text-xs">
                   {baseUrl}/mcp
@@ -172,14 +195,16 @@ export function McpServerCard() {
                 <CopyButton
                   value={`${baseUrl}/mcp`}
                   minimal
-                  label="Copy MCP endpoint"
+                  label={t('settingsMcp.copyEndpoint')}
                   className="shrink-0"
                 />
               </div>
             </div>
             <ConnectAgentPanel />
             <div className="space-y-1">
-              <Label className="text-sm">Or run it yourself</Label>
+              <Label className="text-sm">
+                {t('settingsMcp.runYourselfLabel')}
+              </Label>
               <CodeTabs
                 value={connectClientId}
                 onValueChange={setConnectClientId}
@@ -187,44 +212,45 @@ export function McpServerCard() {
                 showLineNumbers={false}
               />
               <p className="text-xs text-muted-foreground">
-                Runs an installer wizard that mints a scoped API key and writes
-                the right config for{' '}
-                {MCP_CLIENTS.find((c) => c.id === connectClientId)?.label}.{' '}
+                {t('settingsMcp.installerHintPrefix', {
+                  client: activeClientLabel,
+                })}
                 <code className="px-1 py-0.5 bg-muted rounded text-xs">
                   --url
-                </code>{' '}
-                targets this instance directly, regardless of which CLI context
-                is currently active on your machine.
+                </code>
+                {t('settingsMcp.installerHintSuffix')}
               </p>
             </div>
             <div className="space-y-2 rounded-md bg-muted/40 p-3">
               <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Web.Casa AI Ops Tools (8)
+                {t('settingsMcp.toolsHeading')}
               </Label>
               <div className="grid gap-1.5 text-xs sm:grid-cols-2">
                 <div>
-                  <code>webcasa_project_diagnose</code> — root-cause logs,
-                  containers &amp; memory recall
+                  <code>webcasa_project_diagnose</code> —{' '}
+                  {t('settingsMcp.toolDiagnoseDesc')}
                 </div>
                 <div>
-                  <code>webcasa_verify_production</code> — live routing,
-                  container &amp; HTTP readiness probe
+                  <code>webcasa_verify_production</code> —{' '}
+                  {t('settingsMcp.toolVerifyDesc')}
                 </div>
                 <div>
-                  <code>webcasa_deploy_plan</code> — managed DB diff, env keys
-                  &amp; server headroom plan
+                  <code>webcasa_deploy_plan</code> —{' '}
+                  {t('settingsMcp.toolDeployPlanDesc')}
                 </div>
                 <div>
                   <code>webcasa_memory_search</code> /{' '}
-                  <code>webcasa_memory_record</code> — Turso vector ops memory
+                  <code>webcasa_memory_record</code> —{' '}
+                  {t('settingsMcp.toolMemoryDesc')}
                 </div>
                 <div>
                   <code>webcasa_ssh_list_servers</code> /{' '}
-                  <code>webcasa_ssh_inspect_server</code> — agentless SSH read
+                  <code>webcasa_ssh_inspect_server</code> —{' '}
+                  {t('settingsMcp.toolSshReadDesc')}
                 </div>
                 <div>
-                  <code>webcasa_ssh_request_action</code> — proposes remote
-                  Docker/Compose (human-approved)
+                  <code>webcasa_ssh_request_action</code> —{' '}
+                  {t('settingsMcp.toolSshActionDesc')}
                 </div>
               </div>
             </div>
@@ -234,20 +260,20 @@ export function McpServerCard() {
               rel="noreferrer"
               className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
             >
-              Full setup guide
+              {t('settingsMcp.fullSetupGuide')}
               <ExternalLink className="h-3 w-3" />
             </a>
           </div>
         ) : (
           <Alert>
             <Bot className="h-4 w-4" />
-            <AlertTitle>MCP is off</AlertTitle>
+            <AlertTitle>{t('settingsMcp.offTitle')}</AlertTitle>
             <AlertDescription>
-              Turn it on above, then run{' '}
+              {t('settingsMcp.offDescPrefix')}
               <code className="px-1 py-0.5 bg-muted rounded text-xs">
                 bunx @temps-sdk/cli mcp add --url {baseUrl}
-              </code>{' '}
-              to connect an AI client.
+              </code>
+              {t('settingsMcp.offDescSuffix')}
             </AlertDescription>
           </Alert>
         )}

@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useSettingsPage, useUpdateSettings } from '@/hooks/useSettings'
+import { useI18n } from '@/i18n'
 import { Switch } from '@/components/ui/switch'
 import type {
   RequestTimeoutSettings,
@@ -62,6 +63,7 @@ const CEILING_DEFAULTS: TenantResourceCeilings = {
  * project/environment) — it never creates one on its own.
  */
 export function RequestTimeoutsPage() {
+  const { t } = useI18n()
   const { setBreadcrumbs } = useBreadcrumbs()
   const { data: settings, isLoading, error, refetch } = useSettingsPage()
   const updateSettings = useUpdateSettings()
@@ -82,12 +84,12 @@ export function RequestTimeoutsPage() {
 
   useEffect(() => {
     setBreadcrumbs([
-      { label: 'Settings', href: '/settings' },
-      { label: 'Request timeouts' },
+      { label: t('nav.settings'), href: '/settings' },
+      { label: t('settingsTimeouts.pageTitle') },
     ])
-  }, [setBreadcrumbs])
+  }, [setBreadcrumbs, t])
 
-  usePageTitle('Request timeouts')
+  usePageTitle(t('settingsTimeouts.pageTitle'))
 
   useEffect(() => {
     if (settings) {
@@ -105,7 +107,7 @@ export function RequestTimeoutsPage() {
     try {
       await updateSettings.mutateAsync(data)
       reset(data)
-      toast.success('Request timeouts saved — applies to the next request')
+      toast.success(t('settingsTimeouts.savedToast'))
     } catch {
       // useUpdateSettings already toasts this failure, with the server's reason.
     }
@@ -114,8 +116,8 @@ export function RequestTimeoutsPage() {
   if (isLoading) {
     return (
       <SettingsFormSkeleton
-        title="Request timeouts"
-        label="Loading request timeouts"
+        title={t('settingsTimeouts.pageTitle')}
+        label={t('settingsTimeouts.loadingLabel')}
       />
     )
   }
@@ -131,13 +133,13 @@ export function RequestTimeoutsPage() {
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-10">
-      <PageHeader title="Request timeouts" />
+      <PageHeader title={t('settingsTimeouts.pageTitle')} />
       <div className="max-w-5xl space-y-10">
-        <SettingsGroup title="Timeout defaults">
+        <SettingsGroup title={t('settingsTimeouts.group.defaultsTitle')}>
           <div className="space-y-6">
             <div className="space-y-2">
               <Label htmlFor="max_request_timeout_seconds">
-                Hard ceiling (seconds)
+                {t('settingsTimeouts.hardCeilingLabel')}
               </Label>
               <Input
                 id="max_request_timeout_seconds"
@@ -152,13 +154,11 @@ export function RequestTimeoutsPage() {
                 })}
               />
               <p className="text-xs text-muted-foreground">
-                No service/environment override, and no default below, can
-                exceed this — but only applies once a timeout is actually
-                configured. Min 5, max 86400 (24h). Default 600 (10m).
+                {t('settingsTimeouts.hardCeilingHelp')}
               </p>
               {errors.request_timeouts?.max_request_timeout_seconds && (
                 <p className="text-xs text-destructive">
-                  Must be between 5 and 86400 seconds
+                  {t('settingsTimeouts.hardCeilingError')}
                 </p>
               )}
             </div>
@@ -166,7 +166,7 @@ export function RequestTimeoutsPage() {
             <div className="space-y-5">
               <div className="space-y-2">
                 <Label htmlFor="default_http_timeout_seconds">
-                  Regular HTTP (seconds)
+                  {t('settingsTimeouts.httpLabel')}
                 </Label>
                 <Input
                   id="default_http_timeout_seconds"
@@ -182,18 +182,18 @@ export function RequestTimeoutsPage() {
                   )}
                 />
                 <p className="text-xs text-muted-foreground">
-                  Non-streaming requests. 0 = no timeout (default).
+                  {t('settingsTimeouts.httpHelp')}
                 </p>
                 {errors.request_timeouts?.default_http_timeout_seconds && (
                   <p className="text-xs text-destructive">
-                    Must be 0 (no timeout) or greater
+                    {t('settingsTimeouts.zeroOrGreaterNoTimeoutError')}
                   </p>
                 )}
               </div>
 
               <div className="space-y-2">
                 <Label htmlFor="default_sse_idle_timeout_seconds">
-                  SSE idle (seconds)
+                  {t('settingsTimeouts.sseLabel')}
                 </Label>
                 <Input
                   id="default_sse_idle_timeout_seconds"
@@ -205,18 +205,18 @@ export function RequestTimeoutsPage() {
                   )}
                 />
                 <p className="text-xs text-muted-foreground">
-                  Server-Sent Events streams. 0 = no timeout (default).
+                  {t('settingsTimeouts.sseHelp')}
                 </p>
                 {errors.request_timeouts?.default_sse_idle_timeout_seconds && (
                   <p className="text-xs text-destructive">
-                    Must be 0 (no timeout) or greater
+                    {t('settingsTimeouts.zeroOrGreaterNoTimeoutError')}
                   </p>
                 )}
               </div>
 
               <div className="space-y-2">
                 <Label htmlFor="default_websocket_idle_timeout_seconds">
-                  WebSocket idle (seconds)
+                  {t('settingsTimeouts.wsLabel')}
                 </Label>
                 <Input
                   id="default_websocket_idle_timeout_seconds"
@@ -228,12 +228,12 @@ export function RequestTimeoutsPage() {
                   )}
                 />
                 <p className="text-xs text-muted-foreground">
-                  WebSocket connections. 0 = no timeout (default).
+                  {t('settingsTimeouts.wsHelp')}
                 </p>
                 {errors.request_timeouts
                   ?.default_websocket_idle_timeout_seconds && (
                   <p className="text-xs text-destructive">
-                    Must be 0 (no timeout) or greater
+                    {t('settingsTimeouts.zeroOrGreaterNoTimeoutError')}
                   </p>
                 )}
               </div>
@@ -241,10 +241,10 @@ export function RequestTimeoutsPage() {
           </div>
         </SettingsGroup>
 
-        <SettingsGroup title="Connection limit">
+        <SettingsGroup title={t('settingsTimeouts.group.connectionTitle')}>
           <div className="space-y-2">
             <Label htmlFor="default_max_concurrent_connections">
-              Max concurrent connections
+              {t('settingsTimeouts.maxConnLabel')}
             </Label>
             <Input
               id="default_max_concurrent_connections"
@@ -256,46 +256,36 @@ export function RequestTimeoutsPage() {
               )}
             />
             <p className="text-xs text-muted-foreground">
-              0 = unlimited (default). Requests over the limit get an immediate
-              503 instead of queuing.
+              {t('settingsTimeouts.maxConnHelp')}
             </p>
             {errors.connection_limits?.default_max_concurrent_connections && (
               <p className="text-xs text-destructive">
-                Must be 0 (unlimited) or greater
+                {t('settingsTimeouts.zeroOrGreaterUnlimitedError')}
               </p>
             )}
           </div>
         </SettingsGroup>
 
         <SettingsSection
-          title="Service override ceilings"
-          description="Bound the resource and timeout overrides services and environments can configure"
+          title={t('settingsTimeouts.ceilings.title')}
+          description={t('settingsTimeouts.ceilings.description')}
           icon={ShieldCheck}
           hasError={Boolean(errors.tenant_resource_ceilings)}
         >
           <div className="mb-6 text-sm text-muted-foreground">
-            The two settings above are <em>defaults</em> — anyone who can edit a
-            service or environment&apos;s Deployment Config can override them,
-            including overriding them to unlimited. These ceilings bound those
-            overrides. All three are off by default, so nothing changes until
-            you set one, and holders of the Settings write permission are never
-            blocked by them. An override that breaks a ceiling is rejected with
-            an explanation, never silently reduced.
+            {t('settingsTimeouts.ceilings.introPart1')}
+            <em>{t('settingsTimeouts.ceilings.introEmphasis')}</em>
+            {t('settingsTimeouts.ceilings.introPart2')}
             <br />
             <br />
-            <strong>
-              Applied when a config is saved, not retroactively.
-            </strong>{' '}
-            Setting a ceiling here does not change services that already exceed
-            it — they keep running as configured until someone next edits them.
-            Note also that the memory ceiling is per container, so a service
-            with several replicas can still total more than the ceiling.
+            <strong>{t('settingsTimeouts.ceilings.introStrong')}</strong>
+            {t('settingsTimeouts.ceilings.introPart3')}
           </div>
           <div className="space-y-6">
             <div className="grid gap-6 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="max_memory_limit_mb">
-                  Max memory limit (MB)
+                  {t('settingsTimeouts.ceilings.maxMemoryLabel')}
                 </Label>
                 <Input
                   id="max_memory_limit_mb"
@@ -308,19 +298,18 @@ export function RequestTimeoutsPage() {
                   })}
                 />
                 <p className="text-xs text-muted-foreground">
-                  0 = no ceiling (default). When set, a service cannot request
-                  more than this, nor set its memory limit to unlimited.
+                  {t('settingsTimeouts.ceilings.maxMemoryHelp')}
                 </p>
                 {errors.tenant_resource_ceilings?.max_memory_limit_mb && (
                   <p className="text-xs text-destructive">
-                    Must be 0 (no ceiling) or greater
+                    {t('settingsTimeouts.ceilings.zeroOrGreaterNoCeilingError')}
                   </p>
                 )}
               </div>
 
               <div className="space-y-2">
                 <Label htmlFor="max_concurrent_connections">
-                  Max concurrent connections
+                  {t('settingsTimeouts.maxConnLabel')}
                 </Label>
                 <Input
                   id="max_concurrent_connections"
@@ -332,13 +321,12 @@ export function RequestTimeoutsPage() {
                   )}
                 />
                 <p className="text-xs text-muted-foreground">
-                  0 = no ceiling (default). Bounds the per-service override of
-                  the connection limit above.
+                  {t('settingsTimeouts.ceilings.maxConnHelp')}
                 </p>
                 {errors.tenant_resource_ceilings
                   ?.max_concurrent_connections && (
                   <p className="text-xs text-destructive">
-                    Must be 0 (no ceiling) or greater
+                    {t('settingsTimeouts.ceilings.zeroOrGreaterNoCeilingError')}
                   </p>
                 )}
               </div>
@@ -347,13 +335,10 @@ export function RequestTimeoutsPage() {
             <div className="flex items-start justify-between gap-4">
               <div className="space-y-1">
                 <Label htmlFor="allow_unlimited_request_timeouts">
-                  Allow services to disable timeouts
+                  {t('settingsTimeouts.ceilings.allowUnlimitedLabel')}
                 </Label>
                 <p className="text-xs text-muted-foreground">
-                  On by default. Turn it off to stop a service from setting its
-                  request, SSE, or WebSocket timeout to 0 — the value that opts
-                  out of the hard ceiling above entirely. Timeouts a service
-                  sets to a real number are already clamped to that ceiling.
+                  {t('settingsTimeouts.ceilings.allowUnlimitedHelp')}
                 </p>
               </div>
               <Controller

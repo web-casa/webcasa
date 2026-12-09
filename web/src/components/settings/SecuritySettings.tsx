@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { SettingsSection } from '@/components/ui/settings-section'
 import { RateLimitFields } from '@/components/settings/RateLimitFields'
-import { RATE_LIMITING_DESCRIPTION } from '@/components/settings/rate-limiting'
+import { getRateLimitingDescription } from '@/components/settings/rate-limiting'
 import {
   Select,
   SelectContent,
@@ -15,7 +15,9 @@ import {
 } from '@/components/ui/select'
 import { Separator } from '@/components/ui/separator'
 import { Switch } from '@/components/ui/switch'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { Gauge, Info, ListFilter, ShieldCheck } from 'lucide-react'
+import { useMemo } from 'react'
 import {
   Control,
   Controller,
@@ -24,67 +26,64 @@ import {
 } from 'react-hook-form'
 import { IpAccessControl } from './IpAccessControl'
 
-const SECURITY_PRESET_DESCRIPTIONS: Record<
-  string,
-  { title: string; description: string; details: string[] }
-> = {
-  strict: {
-    title: '🔒 Maximum Security',
-    description:
-      'Most restrictive configuration for high-security production environments.',
-    details: [
-      'CSP: Very restrictive - only allows resources from same origin',
-      'X-Frame-Options: DENY - prevents clickjacking attacks',
-      'Referrer-Policy: no-referrer - minimal referrer information',
-      'Permissions-Policy: Disables most browser features by default',
-      'Best for: Production apps with full control over all resources',
-    ],
-  },
-  moderate: {
-    title: '⚖️ Balanced Security',
-    description:
-      'Balanced approach between security and functionality for most production apps.',
-    details: [
-      'CSP: Allows inline scripts with nonces/hashes and certain external domains',
-      'X-Frame-Options: SAMEORIGIN - allows framing from same origin',
-      'Referrer-Policy: strict-origin-when-cross-origin - balanced sharing',
-      'Permissions-Policy: Selective feature restrictions',
-      'Best for: Production apps with third-party integrations (analytics, CDNs)',
-    ],
-  },
-  permissive: {
-    title: '🛠️ Development Friendly',
-    description:
-      'Relaxed security headers for local development and testing environments.',
-    details: [
-      'CSP: Very permissive - allows unsafe-inline and unsafe-eval for debugging',
-      'X-Frame-Options: May be disabled or set to SAMEORIGIN',
-      'Allows hot-reload, eval() for debugging tools',
-      'Easier integration with third-party development tools',
-      'Best for: Local development and testing environments only',
-    ],
-  },
-  custom: {
-    title: '⚙️ Custom Configuration',
-    description: 'Manually configure each security header with custom values.',
-    details: [
-      'Full control over each header value',
-      'Define your own Content Security Policy',
-      'Configure frame options, referrer policy, and more',
-      'Best for: Specific security requirements or compliance needs (PCI-DSS, SOC 2)',
-    ],
-  },
-  disabled: {
-    title: '❌ Disabled',
-    description:
-      'No security headers applied - use only for debugging. Never use in production.',
-    details: [
-      'No HTTP security header protection',
-      'Application runs without any security headers',
-      'Vulnerable to XSS, clickjacking, and other attacks',
-      '⚠️ Warning: Only for local development or debugging',
-    ],
-  },
+function buildSecurityPresetDescriptions(
+  t: TranslateFn
+): Record<string, { title: string; description: string; details: string[] }> {
+  return {
+    strict: {
+      title: t('settingsSecurity.headers.preset.strict.title'),
+      description: t('settingsSecurity.headers.preset.strict.description'),
+      details: [
+        t('settingsSecurity.headers.preset.strict.detail1'),
+        t('settingsSecurity.headers.preset.strict.detail2'),
+        t('settingsSecurity.headers.preset.strict.detail3'),
+        t('settingsSecurity.headers.preset.strict.detail4'),
+        t('settingsSecurity.headers.preset.strict.detail5'),
+      ],
+    },
+    moderate: {
+      title: t('settingsSecurity.headers.preset.moderate.title'),
+      description: t('settingsSecurity.headers.preset.moderate.description'),
+      details: [
+        t('settingsSecurity.headers.preset.moderate.detail1'),
+        t('settingsSecurity.headers.preset.moderate.detail2'),
+        t('settingsSecurity.headers.preset.moderate.detail3'),
+        t('settingsSecurity.headers.preset.moderate.detail4'),
+        t('settingsSecurity.headers.preset.moderate.detail5'),
+      ],
+    },
+    permissive: {
+      title: t('settingsSecurity.headers.preset.permissive.title'),
+      description: t('settingsSecurity.headers.preset.permissive.description'),
+      details: [
+        t('settingsSecurity.headers.preset.permissive.detail1'),
+        t('settingsSecurity.headers.preset.permissive.detail2'),
+        t('settingsSecurity.headers.preset.permissive.detail3'),
+        t('settingsSecurity.headers.preset.permissive.detail4'),
+        t('settingsSecurity.headers.preset.permissive.detail5'),
+      ],
+    },
+    custom: {
+      title: t('settingsSecurity.headers.preset.custom.title'),
+      description: t('settingsSecurity.headers.preset.custom.description'),
+      details: [
+        t('settingsSecurity.headers.preset.custom.detail1'),
+        t('settingsSecurity.headers.preset.custom.detail2'),
+        t('settingsSecurity.headers.preset.custom.detail3'),
+        t('settingsSecurity.headers.preset.custom.detail4'),
+      ],
+    },
+    disabled: {
+      title: t('settingsSecurity.headers.preset.disabled.title'),
+      description: t('settingsSecurity.headers.preset.disabled.description'),
+      details: [
+        t('settingsSecurity.headers.preset.disabled.detail1'),
+        t('settingsSecurity.headers.preset.disabled.detail2'),
+        t('settingsSecurity.headers.preset.disabled.detail3'),
+        t('settingsSecurity.headers.preset.disabled.detail4'),
+      ],
+    },
+  }
 }
 
 export interface SecurityHeadersSettings {
@@ -134,23 +133,29 @@ export function SecuritySettings({
   securityHeaders,
   rateLimiting,
 }: SecuritySettingsProps) {
+  const { t } = useI18n()
+  const presetDescriptions = useMemo(
+    () => buildSecurityPresetDescriptions(t),
+    [t]
+  )
+
   return (
     // Follows other groups on the Security page: draw the rule its first
     // group drops.
     <div className="space-y-6 border-t pt-8">
       <SettingsSection
-        title="Security headers"
+        title={t('settingsSecurity.headers.title')}
         icon={ShieldCheck}
-        description="Configure HTTP security headers for all deployments"
+        description={t('settingsSecurity.headers.description')}
       >
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <div className="space-y-0.5">
               <Label htmlFor="security-headers-enabled">
-                Enable security headers
+                {t('settingsSecurity.headers.enableLabel')}
               </Label>
               <p className="text-sm text-muted-foreground">
-                Apply security headers to HTTP responses
+                {t('settingsSecurity.headers.enableDesc')}
               </p>
             </div>
             <Switch
@@ -168,62 +173,65 @@ export function SecuritySettings({
             <>
               <Separator />
               <div className="space-y-2">
-                <Label htmlFor="security-preset">Security preset</Label>
+                <Label htmlFor="security-preset">
+                  {t('settingsSecurity.headers.presetLabel')}
+                </Label>
                 <Controller
                   name="security_headers.preset"
                   control={control}
                   render={({ field }) => (
                     <Select value={field.value} onValueChange={field.onChange}>
                       <SelectTrigger id="security-preset">
-                        <SelectValue placeholder="Select preset" />
+                        <SelectValue
+                          placeholder={t(
+                            'settingsSecurity.headers.presetPlaceholder'
+                          )}
+                        />
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="strict">
-                          Strict - Maximum security
+                          {t('settingsSecurity.headers.optionStrict')}
                         </SelectItem>
                         <SelectItem value="moderate">
-                          Moderate - Balanced security
+                          {t('settingsSecurity.headers.optionModerate')}
                         </SelectItem>
                         <SelectItem value="permissive">
-                          Permissive - Development friendly
+                          {t('settingsSecurity.headers.optionPermissive')}
                         </SelectItem>
                         <SelectItem value="custom">
-                          Custom - Manual configuration
+                          {t('settingsSecurity.headers.optionCustom')}
                         </SelectItem>
-                        <SelectItem value="disabled">Disabled</SelectItem>
+                        <SelectItem value="disabled">
+                          {t('settingsSecurity.headers.optionDisabled')}
+                        </SelectItem>
                       </SelectContent>
                     </Select>
                   )}
                 />
                 <p className="text-sm text-muted-foreground">
-                  Choose a preset or customize individual headers
+                  {t('settingsSecurity.headers.presetHelp')}
                 </p>
               </div>
 
               {securityHeaders?.preset &&
-                SECURITY_PRESET_DESCRIPTIONS[securityHeaders.preset] && (
+                presetDescriptions[securityHeaders.preset] && (
                   <div className="rounded-lg border bg-muted/50 p-4 space-y-3">
                     <div className="flex items-start gap-2">
                       <Info className="h-5 w-5 text-muted-foreground mt-0.5 flex-shrink-0" />
                       <div className="space-y-2 flex-1">
                         <div>
                           <h4 className="font-semibold text-sm">
-                            {
-                              SECURITY_PRESET_DESCRIPTIONS[
-                                securityHeaders.preset
-                              ].title
-                            }
+                            {presetDescriptions[securityHeaders.preset].title}
                           </h4>
                           <p className="text-sm text-muted-foreground mt-1">
                             {
-                              SECURITY_PRESET_DESCRIPTIONS[
-                                securityHeaders.preset
-                              ].description
+                              presetDescriptions[securityHeaders.preset]
+                                .description
                             }
                           </p>
                         </div>
                         <div className="space-y-1">
-                          {SECURITY_PRESET_DESCRIPTIONS[
+                          {presetDescriptions[
                             securityHeaders.preset
                           ].details.map((detail, index) => (
                             <div
@@ -243,14 +251,16 @@ export function SecuritySettings({
               {securityHeaders?.preset === 'custom' && (
                 <>
                   <div className="space-y-2">
-                    <Label htmlFor="csp">Content security policy</Label>
+                    <Label htmlFor="csp">
+                      {t('settingsSecurity.headers.cspLabel')}
+                    </Label>
                     <Input
                       id="csp"
                       placeholder="default-src 'self'; script-src 'self'"
                       {...register('security_headers.content_security_policy')}
                     />
                     <p className="text-sm text-muted-foreground">
-                      Control which resources can be loaded on your site
+                      {t('settingsSecurity.headers.cspHelp')}
                     </p>
                   </div>
 
@@ -324,9 +334,9 @@ export function SecuritySettings({
 
       <SettingsSection
         id="rate-limiting"
-        title="Rate limiting"
+        title={t('settingsSecurity.rateLimiting.title')}
         icon={Gauge}
-        description={RATE_LIMITING_DESCRIPTION}
+        description={getRateLimitingDescription(t)}
       >
         <RateLimitFields
           value={rateLimiting}
@@ -338,8 +348,8 @@ export function SecuritySettings({
 
       <SettingsSection
         id="ip-access"
-        title="IP access control"
-        description="Allow or block access by IP address and network range"
+        title={t('settingsSecurity.ipAccess.title')}
+        description={t('settingsSecurity.ipAccess.description')}
         icon={ListFilter}
       >
         <IpAccessControl />

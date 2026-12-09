@@ -26,6 +26,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { usePlatformCapabilities } from '@/hooks/usePlatformCapabilities'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { reportRouteSaveError } from '@/lib/proxy-write-problems'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery } from '@tanstack/react-query'
@@ -43,46 +44,49 @@ import {
   DomainFieldHint,
   type ManagedDomainsStatus,
 } from '@/components/routes/DomainFieldHint'
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { z } from 'zod'
 
-const addRouteSchema = z
-  .object({
-    routeType: z.enum(['http', 'tls']),
-    domainInputType: z.enum(['select', 'manual']),
-    domain: z.string().min(1, 'Domain is required'),
-    subdomain: z.string().optional(),
-    host: z.string().min(1, 'Host is required'),
-    port: z
-      .number({ message: 'Port must be a number' })
-      .min(1, 'Port must be at least 1')
-      .max(65535, 'Port must be at most 65535'),
-  })
-  .refine(
-    (data) => {
-      // Only require subdomain when selecting a wildcard domain from dropdown
-      // Manual entry allows wildcards directly (e.g., *.example.com)
-      if (
-        data.domainInputType === 'select' &&
-        data.domain &&
-        data.domain.includes('*.')
-      ) {
-        return data.subdomain && data.subdomain.trim().length > 0
+function createAddRouteSchema(t: TranslateFn) {
+  return z
+    .object({
+      routeType: z.enum(['http', 'tls']),
+      domainInputType: z.enum(['select', 'manual']),
+      domain: z.string().min(1, t('routesPage.validation.domainRequired')),
+      subdomain: z.string().optional(),
+      host: z.string().min(1, t('routesPage.validation.hostRequired')),
+      port: z
+        .number({ message: t('addRoute.validation.portNumber') })
+        .min(1, t('addRoute.validation.portMin'))
+        .max(65535, t('routesPage.validation.portMax')),
+    })
+    .refine(
+      (data) => {
+        // Only require subdomain when selecting a wildcard domain from dropdown
+        // Manual entry allows wildcards directly (e.g., *.example.com)
+        if (
+          data.domainInputType === 'select' &&
+          data.domain &&
+          data.domain.includes('*.')
+        ) {
+          return data.subdomain && data.subdomain.trim().length > 0
+        }
+        return true
+      },
+      {
+        message: t('addRoute.validation.subdomainRequired'),
+        path: ['subdomain'],
       }
-      return true
-    },
-    {
-      message: 'Subdomain is required when selecting a wildcard domain',
-      path: ['subdomain'],
-    }
-  )
+    )
+}
 
-type AddRouteFormData = z.infer<typeof addRouteSchema>
+type AddRouteFormData = z.infer<ReturnType<typeof createAddRouteSchema>>
 
 export function AddRoute() {
+  const { locale, t } = useI18n()
   const { setBreadcrumbs } = useBreadcrumbs()
   const navigate = useNavigate()
   const { accessMode } = usePlatformCapabilities()
@@ -114,15 +118,20 @@ export function AddRoute() {
 
   useEffect(() => {
     setBreadcrumbs([
-      { label: 'Load balancer', href: '/settings/load-balancer' },
-      { label: 'Add route' },
+      {
+        label: t('routesPage.breadcrumbParent'),
+        href: '/settings/load-balancer',
+      },
+      { label: t('routesPage.addRoute') },
     ])
-  }, [setBreadcrumbs])
+  }, [setBreadcrumbs, t])
 
-  usePageTitle('Add route')
+  usePageTitle(t('routesPage.addRoute'))
+
+  const resolver = useMemo(() => zodResolver(createAddRouteSchema(t)), [t])
 
   const form = useForm<AddRouteFormData>({
-    resolver: zodResolver(addRouteSchema),
+    resolver,
     defaultValues: {
       routeType: 'http',
       domainInputType:
@@ -134,6 +143,26 @@ export function AddRoute() {
     },
   })
 
+  // Re-translate active client-side validation messages on locale switch without
+  // overwriting backend refusal errors (`type: 'server'`) or resetting input.
+  const previousLocaleRef = useRef(locale)
+  useEffect(() => {
+    if (previousLocaleRef.current === locale) return
+    previousLocaleRef.current = locale
+    const clientErrorFields = (
+      Object.entries(form.formState.errors) as Array<
+        [keyof AddRouteFormData, { type?: string } | undefined]
+      >
+    )
+      .filter(
+        ([, err]) => err && err.type !== 'server' && err.type !== 'manual'
+      )
+      .map(([field]) => field)
+    if (clientErrorFields.length > 0) {
+      void form.trigger(clientErrorFields)
+    }
+  }, [locale, form])
+
   // Update domainInputType when hasAvailableDomains or isLocalMode changes
   useEffect(() => {
     if (isLocalMode || !hasAvailableDomains) {
@@ -144,10 +173,10 @@ export function AddRoute() {
   const createRoute = useMutation({
     ...createRouteMutation(),
     meta: {
-      errorTitle: 'Failed to create route',
+      errorTitle: t('addRoute.createErrorTitle'),
     },
     onSuccess: () => {
-      toast.success('Route created successfully!')
+      toast.success(t('addRoute.createdToast'))
       navigate('/settings/load-balancer')
     },
     // A refusal about the domain or the backend is shown on that field, where
@@ -187,20 +216,24 @@ export function AddRoute() {
     // If selecting a wildcard domain from dropdown, construct the final domain with subdomain
     if (showSubdomainField) {
       if (!data.subdomain || data.subdomain.trim() === '') {
-        toast.error('Subdomain is required when selecting a wildcard domain')
+        toast.error(t('addRoute.validation.subdomainRequired'))
         return
       }
       finalDomain = data.domain.replace('*.', `${data.subdomain}.`)
     }
 
-    await createRoute.mutateAsync({
-      body: {
-        domain: finalDomain,
-        host: data.host,
-        port: data.port,
-        route_type: data.routeType,
-      },
-    })
+    try {
+      await createRoute.mutateAsync({
+        body: {
+          domain: finalDomain,
+          host: data.host,
+          port: data.port,
+          route_type: data.routeType,
+        },
+      })
+    } catch {
+      /* Handled by createRoute.onError via reportRouteSaveError. */
+    }
   }
 
   return (
@@ -209,7 +242,7 @@ export function AddRoute() {
         {/* Header */}
         <div className="flex items-center gap-4">
           <Button
-            aria-label="Back"
+            aria-label={t('common.back')}
             variant="ghost"
             size="icon"
             onClick={() => navigate('/settings/load-balancer')}
@@ -218,8 +251,8 @@ export function AddRoute() {
           </Button>
           <PageHeader
             className="min-w-0 flex-1"
-            title="Add route"
-            description="Configure routing rules to direct traffic to your backend services"
+            title={t('routesPage.addRoute')}
+            description={t('addRoute.description')}
           />
         </div>
 
@@ -233,11 +266,12 @@ export function AddRoute() {
               <div className="p-6 space-y-4">
                 <div className="flex items-center gap-2">
                   <Router className="h-5 w-5 text-primary" />
-                  <h2 className="text-lg font-semibold">Routing type</h2>
+                  <h2 className="text-lg font-semibold">
+                    {t('addRoute.routingTypeTitle')}
+                  </h2>
                 </div>
                 <p className="text-sm text-muted-foreground">
-                  Choose how incoming traffic should be matched and routed to
-                  your backend.
+                  {t('addRoute.routingTypeDescription')}
                 </p>
 
                 <FormField
@@ -270,31 +304,29 @@ export function AddRoute() {
                                   <div className="flex items-center gap-2">
                                     <Globe className="h-5 w-5 text-blue-500" />
                                     <span className="font-semibold">
-                                      HTTP routing
+                                      {t('addRoute.httpRoutingTitle')}
                                     </span>
                                     <span className="text-xs bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300 px-2 py-0.5 rounded">
-                                      Recommended
+                                      {t('addRoute.recommendedBadge')}
                                     </span>
                                   </div>
                                   <p className="text-sm text-muted-foreground">
-                                    Routes traffic based on the HTTP Host
-                                    header. Works for both HTTP and HTTPS after
-                                    TLS termination.
+                                    {t('addRoute.httpRoutingDescription')}
                                   </p>
                                   <div className="space-y-1 text-sm pt-2">
                                     <div className="flex items-center gap-2 text-muted-foreground">
                                       <Layers className="h-4 w-4" />
-                                      <span>Layer 7 (application layer)</span>
+                                      <span>{t('addRoute.httpLayer')}</span>
                                     </div>
                                     <div className="flex items-center gap-2 text-muted-foreground">
                                       <Server className="h-4 w-4" />
                                       <span>
-                                        Full HTTP inspection & modification
+                                        {t('addRoute.httpInspection')}
                                       </span>
                                     </div>
                                     <div className="flex items-center gap-2 text-muted-foreground">
                                       <Lock className="h-4 w-4" />
-                                      <span>SSL termination at proxy</span>
+                                      <span>{t('addRoute.httpSsl')}</span>
                                     </div>
                                   </div>
                                 </div>
@@ -321,33 +353,29 @@ export function AddRoute() {
                                   <div className="flex items-center gap-2">
                                     <Lock className="h-5 w-5 text-green-500" />
                                     <span className="font-semibold">
-                                      TLS/SNI routing
+                                      {t('addRoute.tlsRoutingTitle')}
                                     </span>
                                     <span className="text-xs bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300 px-2 py-0.5 rounded">
-                                      Passthrough
+                                      {t('addRoute.passthroughBadge')}
                                     </span>
                                   </div>
                                   <p className="text-sm text-muted-foreground">
-                                    Routes traffic based on TLS SNI (Server Name
-                                    Indication) hostname. Traffic is passed
-                                    through without TLS termination.
+                                    {t('addRoute.tlsRoutingDescription')}
                                   </p>
                                   <div className="space-y-1 text-sm pt-2">
                                     <div className="flex items-center gap-2 text-muted-foreground">
                                       <Layers className="h-4 w-4" />
-                                      <span>Layer 4/5 (transport layer)</span>
+                                      <span>{t('addRoute.tlsLayer')}</span>
                                     </div>
                                     <div className="flex items-center gap-2 text-muted-foreground">
                                       <Server className="h-4 w-4" />
                                       <span>
-                                        TCP passthrough (no inspection)
+                                        {t('addRoute.tlsPassthrough')}
                                       </span>
                                     </div>
                                     <div className="flex items-center gap-2 text-muted-foreground">
                                       <Lock className="h-4 w-4" />
-                                      <span>
-                                        End-to-end encryption preserved
-                                      </span>
+                                      <span>{t('addRoute.tlsE2e')}</span>
                                     </div>
                                   </div>
                                 </div>
@@ -365,11 +393,8 @@ export function AddRoute() {
                   <Alert>
                     <Info className="h-4 w-4" />
                     <AlertDescription>
-                      <strong>TLS/SNI routing</strong> passes encrypted traffic
-                      directly to your backend without terminating TLS. Your
-                      backend service must handle its own SSL certificates. This
-                      is useful for services that require end-to-end encryption
-                      or have their own certificate management.
+                      <strong>{t('addRoute.tlsAlertPrefix')}</strong>
+                      {t('addRoute.tlsAlertBody')}
                     </AlertDescription>
                   </Alert>
                 )}
@@ -382,12 +407,11 @@ export function AddRoute() {
                 <div className="flex items-center gap-2">
                   <Globe className="h-5 w-5 text-primary" />
                   <h2 className="text-lg font-semibold">
-                    Domain configuration
+                    {t('addRoute.domainSectionTitle')}
                   </h2>
                 </div>
                 <p className="text-sm text-muted-foreground">
-                  Specify the domain that will be routed to your backend
-                  service.
+                  {t('addRoute.domainSectionDescription')}
                 </p>
 
                 {/* Domain Input Type Selection */}
@@ -397,7 +421,7 @@ export function AddRoute() {
                     name="domainInputType"
                     render={({ field }) => (
                       <FormItem className="space-y-3">
-                        <FormLabel>Domain source</FormLabel>
+                        <FormLabel>{t('addRoute.domainSourceLabel')}</FormLabel>
                         <FormControl>
                           <RadioGroup
                             onValueChange={(value) => {
@@ -414,7 +438,7 @@ export function AddRoute() {
                                 id="domain-select"
                               />
                               <Label htmlFor="domain-select">
-                                Select from managed domains
+                                {t('addRoute.domainSourceSelect')}
                               </Label>
                             </div>
                             <div className="flex items-center space-x-2">
@@ -423,7 +447,7 @@ export function AddRoute() {
                                 id="domain-manual"
                               />
                               <Label htmlFor="domain-manual">
-                                Enter manually
+                                {t('addRoute.domainSourceManual')}
                               </Label>
                             </div>
                           </RadioGroup>
@@ -440,7 +464,7 @@ export function AddRoute() {
                   name="domain"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Domain</FormLabel>
+                      <FormLabel>{t('routesPage.domainLabel')}</FormLabel>
                       <FormControl>
                         {watchedDomainInputType === 'select' &&
                         hasAvailableDomains &&
@@ -448,13 +472,13 @@ export function AddRoute() {
                           <DomainSelector
                             value={field.value}
                             onValueChange={field.onChange}
-                            placeholder="Select a domain"
+                            placeholder={t('addRoute.domainSelectPlaceholder')}
                             className="w-full"
                           />
                         ) : (
                           <Input
                             {...field}
-                            placeholder="example.com or app.example.com"
+                            placeholder={t('addRoute.domainManualPlaceholder')}
                           />
                         )}
                       </FormControl>
@@ -465,9 +489,7 @@ export function AddRoute() {
                           inputType={watchedDomainInputType}
                         />
                         <span className="mt-1 block">
-                          Names Temps generates for your apps (everything under
-                          the preview domain) and domains a project already uses
-                          cannot be routed here.
+                          {t('addRoute.domainReservedNote')}
                         </span>
                       </FormDescription>
                       <FormMessage />
@@ -482,12 +504,12 @@ export function AddRoute() {
                     name="subdomain"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Subdomain</FormLabel>
+                        <FormLabel>{t('addRoute.subdomainLabel')}</FormLabel>
                         <FormControl>
                           <div className="flex items-center gap-2">
                             <Input
                               {...field}
-                              placeholder="subdomain"
+                              placeholder={t('addRoute.subdomainPlaceholder')}
                               className="max-w-[200px]"
                             />
                             <span className="text-sm text-muted-foreground">
@@ -496,7 +518,7 @@ export function AddRoute() {
                           </div>
                         </FormControl>
                         <FormDescription>
-                          Specify the subdomain for this wildcard domain route
+                          {t('addRoute.subdomainHelp')}
                         </FormDescription>
                         <FormMessage />
                       </FormItem>
@@ -512,11 +534,11 @@ export function AddRoute() {
                 <div className="flex items-center gap-2">
                   <Server className="h-5 w-5 text-primary" />
                   <h2 className="text-lg font-semibold">
-                    Backend configuration
+                    {t('addRoute.backendSectionTitle')}
                   </h2>
                 </div>
                 <p className="text-sm text-muted-foreground">
-                  Configure where traffic should be forwarded to.
+                  {t('addRoute.backendSectionDescription')}
                 </p>
 
                 <div className="grid gap-4 md:grid-cols-2">
@@ -525,24 +547,22 @@ export function AddRoute() {
                     name="host"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Host</FormLabel>
+                        <FormLabel>{t('routesPage.hostLabel')}</FormLabel>
                         <FormControl>
                           <Input
                             {...field}
-                            placeholder="localhost or 192.168.1.100"
+                            placeholder={t('addRoute.hostPlaceholder')}
                           />
                         </FormControl>
                         <FormDescription>
-                          IP address or hostname of your backend service.
-                          Private, loopback and link-local addresses are refused
-                          unless their network is listed under{' '}
+                          {t('addRoute.hostHelpPrefix')}
                           <Link
                             to="/settings/security"
                             className="underline underline-offset-2"
                           >
-                            trusted private networks
+                            {t('addRoute.hostHelpLink')}
                           </Link>
-                          .
+                          {t('addRoute.hostHelpSuffix')}
                         </FormDescription>
                         <FormMessage />
                       </FormItem>
@@ -554,7 +574,7 @@ export function AddRoute() {
                     name="port"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Port</FormLabel>
+                        <FormLabel>{t('routesPage.portLabel')}</FormLabel>
                         <FormControl>
                           <NumberInput
                             min={1}
@@ -571,7 +591,7 @@ export function AddRoute() {
                           />
                         </FormControl>
                         <FormDescription>
-                          Port number your service is listening on
+                          {t('addRoute.portHelp')}
                         </FormDescription>
                         <FormMessage />
                       </FormItem>
@@ -584,24 +604,24 @@ export function AddRoute() {
                   <AlertDescription>
                     <div className="space-y-2">
                       <p>
-                        Traffic to{' '}
-                        <strong>{watchedDomain || 'your domain'}</strong> will
-                        be forwarded to{' '}
+                        {t('addRoute.previewTrafficPrefix')}
                         <strong>
-                          {watchedHost || 'host'}:{watchedPort || 'port'}
+                          {watchedDomain || t('addRoute.previewYourDomain')}
+                        </strong>
+                        {t('addRoute.previewForwardedTo')}
+                        <strong>
+                          {watchedHost || t('addRoute.previewHostFallback')}:
+                          {watchedPort || t('addRoute.previewPortFallback')}
                         </strong>
                       </p>
                       {watchedRouteType === 'http' && (
                         <p className="text-xs">
-                          Using HTTP routing: TLS will be terminated at the
-                          proxy and traffic forwarded to your backend over HTTP.
+                          {t('addRoute.previewHttpNote')}
                         </p>
                       )}
                       {watchedRouteType === 'tls' && (
                         <p className="text-xs">
-                          Using TLS passthrough: Encrypted traffic will be
-                          forwarded directly to your backend. Ensure your
-                          backend handles TLS.
+                          {t('addRoute.previewTlsNote')}
                         </p>
                       )}
                     </div>
@@ -617,14 +637,14 @@ export function AddRoute() {
                 variant="outline"
                 onClick={() => navigate('/settings/load-balancer')}
               >
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button type="submit" disabled={createRoute.isPending}>
                 {createRoute.isPending ? (
-                  'Creating route...'
+                  t('addRoute.creating')
                 ) : (
                   <>
-                    Create route
+                    {t('addRoute.submit')}
                     <ArrowRight className="ml-2 h-4 w-4" />
                   </>
                 )}

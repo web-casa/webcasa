@@ -6,35 +6,27 @@ import { McpServerCard } from '@/components/settings/McpServerCard'
 import { OpsMemorySettingsCard } from '@/components/settings/OpsMemorySettingsCard'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useI18n } from '@/i18n'
 import { useEffect } from 'react'
 
 export function McpServerPage() {
+  const { t } = useI18n()
   const { setBreadcrumbs } = useBreadcrumbs()
 
   useEffect(() => {
     setBreadcrumbs([
-      { label: 'Settings', href: '/settings' },
-      { label: 'MCP server' },
+      { label: t('nav.settings'), href: '/settings' },
+      { label: t('settingsMcp.title') },
     ])
-  }, [setBreadcrumbs])
+  }, [setBreadcrumbs, t])
 
-  usePageTitle('MCP server')
+  usePageTitle(t('settingsMcp.title'))
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="MCP server"
-        description={
-          <>
-            Lets AI clients (Claude Code, Claude Desktop, Codex, Cursor, VS
-            Code, Windsurf, Zed) connect to this Web.Casa instance over the
-            Model Context Protocol — e.g. ask &quot;list my Web.Casa
-            services&quot;, &quot;diagnose the latest deployment&quot;, or
-            &quot;deploy the latest commit&quot; and have the assistant call
-            real tools against this instance. Every write action still requires
-            a separate confirmation or human approval before it executes.
-          </>
-        }
+        title={t('settingsMcp.title')}
+        description={t('settingsMcp.description')}
       />
       <SettingsSurface>
         <div className="space-y-6">

@@ -41,8 +41,8 @@ import {
 } from '@/api/client/@tanstack/react-query.gen'
 import type { IpAccessControlResponse } from '@/api/client/types.gen'
 import { Ban, Plus, Shield, Trash2, Edit, Loader2 } from 'lucide-react'
-import { useMemo, useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useForm, type FieldErrors } from 'react-hook-form'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { ReadFailure } from '@/components/ui/read-failure'
 import { isForbiddenRead } from '@/lib/read-failure'
@@ -54,23 +54,41 @@ import {
 } from '@/lib/proxy-write-problems'
 import { useCurrentUserRole } from '@/hooks/useCurrentUserRole'
 import { useIsInstanceAdmin } from '@/hooks/useIsInstanceAdmin'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { toast } from 'sonner'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 
-const ipAccessControlSchema = z.object({
-  // IPv4/IPv6 + CIDR format is validated server-side (temps_proxy's
-  // IpAccessControlService parses via ipnetwork::IpNetwork); a client-side
-  // regex here would either reject valid IPv6 forms or need to reimplement
-  // that parser, so invalid input surfaces via the mutation's error toast.
-  ip_address: z.string().min(1, 'IP address is required'),
-  action: z.enum(['block', 'allow'], {
-    message: 'Action is required',
-  }),
-  reason: z.string().optional(),
-})
+function createIpAccessControlSchema(t: TranslateFn) {
+  return z.object({
+    // IPv4/IPv6 + CIDR format is validated server-side (temps_proxy's
+    // IpAccessControlService parses via ipnetwork::IpNetwork); a client-side
+    // regex here would either reject valid IPv6 forms or need to reimplement
+    // that parser, so invalid input surfaces via the mutation's error toast.
+    ip_address: z.string().min(1, t('settingsIpAccess.validation.ipRequired')),
+    action: z.enum(['block', 'allow'], {
+      message: t('settingsIpAccess.validation.actionRequired'),
+    }),
+    reason: z.string().optional(),
+  })
+}
 
-type IpAccessControlFormData = z.infer<typeof ipAccessControlSchema>
+type IpAccessControlFormData = z.infer<
+  ReturnType<typeof createIpAccessControlSchema>
+>
+
+function clientErrorFields(
+  errors: FieldErrors<IpAccessControlFormData>
+): Array<keyof IpAccessControlFormData> {
+  const fields: Array<keyof IpAccessControlFormData> = []
+  for (const key of ['ip_address', 'action', 'reason'] as const) {
+    const err = errors[key]
+    if (err && err.type !== 'server' && err.type !== 'manual') {
+      fields.push(key)
+    }
+  }
+  return fields
+}
 
 /** Stable fallback so memoised lists do not recompute on every render. */
 const NO_RULES: IpAccessControlResponse[] = []
@@ -82,25 +100,31 @@ const NO_RULES: IpAccessControlResponse[] = []
  */
 interface PendingConfirmation {
   kind: IpRuleConfirmation
-  detail: string
+  detail: string | null
+  fallback: 'create' | 'edit'
   resubmit: () => void
 }
 
-const CONFIRMATION_COPY: Record<
-  IpRuleConfirmation,
-  { title: string; action: string }
-> = {
-  broad_range: {
-    title: 'Block this much of the internet?',
-    action: 'Block anyway',
-  },
-  lockout: {
-    title: 'This rule would lock you out',
-    action: 'Block my address anyway',
-  },
+function confirmationCopy(
+  kind: IpRuleConfirmation,
+  t: TranslateFn
+): { title: string; action: string } {
+  switch (kind) {
+    case 'broad_range':
+      return {
+        title: t('settingsIpAccess.confirm.broadRangeTitle'),
+        action: t('settingsIpAccess.confirm.broadRangeAction'),
+      }
+    case 'lockout':
+      return {
+        title: t('settingsIpAccess.confirm.lockoutTitle'),
+        action: t('settingsIpAccess.confirm.lockoutAction'),
+      }
+  }
 }
 
 export function IpAccessControl() {
+  const { t, locale } = useI18n()
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false)
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false)
   const [editingRule, setEditingRule] =
@@ -134,7 +158,7 @@ export function IpAccessControl() {
     ...createIpAccessControlMutation(),
     onSuccess: async () => {
       await refetch()
-      toast.success('IP access control rule created successfully')
+      toast.success(t('settingsIpAccess.toast.created'))
       setIsCreateDialogOpen(false)
       setConfirmation(null)
     },
@@ -143,7 +167,8 @@ export function IpAccessControl() {
       if (kind) {
         setConfirmation({
           kind,
-          detail: problemDetail(error, 'This rule needs confirmation.'),
+          detail: problemDetail(error, '') || null,
+          fallback: 'create',
           resubmit: () =>
             createMutation.mutate({
               ...variables,
@@ -154,7 +179,7 @@ export function IpAccessControl() {
       }
       setConfirmation(null)
       toast.error(
-        problemDetail(error, 'Failed to create IP access control rule')
+        problemDetail(error, t('settingsIpAccess.toast.createFailed'))
       )
     },
   })
@@ -163,7 +188,7 @@ export function IpAccessControl() {
     ...updateIpAccessControlMutation(),
     onSuccess: async () => {
       await refetch()
-      toast.success('IP access control rule updated successfully')
+      toast.success(t('settingsIpAccess.toast.updated'))
       setIsEditDialogOpen(false)
       setEditingRule(null)
       setConfirmation(null)
@@ -173,7 +198,8 @@ export function IpAccessControl() {
       if (kind) {
         setConfirmation({
           kind,
-          detail: problemDetail(error, 'This change needs confirmation.'),
+          detail: problemDetail(error, '') || null,
+          fallback: 'edit',
           resubmit: () =>
             updateMutation.mutate({
               ...variables,
@@ -184,7 +210,7 @@ export function IpAccessControl() {
       }
       setConfirmation(null)
       toast.error(
-        problemDetail(error, 'Failed to update IP access control rule')
+        problemDetail(error, t('settingsIpAccess.toast.updateFailed'))
       )
     },
   })
@@ -193,15 +219,20 @@ export function IpAccessControl() {
     ...deleteIpAccessControlMutation(),
     onSuccess: async () => {
       await refetch()
-      toast.success('IP access control rule deleted successfully')
+      toast.success(t('settingsIpAccess.toast.deleted'))
       setDeletingRule(null)
     },
     onError: (error) => {
       toast.error(
-        problemDetail(error, 'Failed to delete IP access control rule')
+        problemDetail(error, t('settingsIpAccess.toast.deleteFailed'))
       )
     },
   })
+
+  const resolver = useMemo(
+    () => zodResolver(createIpAccessControlSchema(t)),
+    [t]
+  )
 
   const {
     register: registerCreate,
@@ -209,8 +240,9 @@ export function IpAccessControl() {
     formState: { errors: createErrors },
     reset: resetCreate,
     setValue: setCreateValue,
+    trigger: triggerCreate,
   } = useForm<IpAccessControlFormData>({
-    resolver: zodResolver(ipAccessControlSchema),
+    resolver,
     defaultValues: {
       action: 'block',
     },
@@ -222,9 +254,27 @@ export function IpAccessControl() {
     formState: { errors: editErrors },
     reset: resetEdit,
     setValue: setEditValue,
+    trigger: triggerEdit,
   } = useForm<IpAccessControlFormData>({
-    resolver: zodResolver(ipAccessControlSchema),
+    resolver,
   })
+
+  const createErrorsRef = useRef(createErrors)
+  const editErrorsRef = useRef(editErrors)
+  useEffect(() => {
+    createErrorsRef.current = createErrors
+    editErrorsRef.current = editErrors
+  })
+  useEffect(() => {
+    const createFields = clientErrorFields(createErrorsRef.current)
+    if (createFields.length > 0) {
+      void triggerCreate(createFields)
+    }
+    const editFields = clientErrorFields(editErrorsRef.current)
+    if (editFields.length > 0) {
+      void triggerEdit(editFields)
+    }
+  }, [locale, triggerCreate, triggerEdit])
 
   const onCreateSubmit = (data: IpAccessControlFormData) => {
     createMutation.mutate({
@@ -295,6 +345,10 @@ export function IpAccessControl() {
     [rules]
   )
 
+  const currentConfirmationCopy = confirmation
+    ? confirmationCopy(confirmation.kind, t)
+    : null
+
   return (
     <Card>
       <CardContent className="space-y-6">
@@ -308,19 +362,19 @@ export function IpAccessControl() {
                 onClick={() => handleCreateDialogOpen(true)}
               >
                 <Plus className="h-4 w-4 mr-2" />
-                Add IP rule
+                {t('settingsIpAccess.addRule')}
               </Button>
             </div>
           ) : (
             <AdminOnlyNote
-              action="add, edit or remove IP rules"
+              action={t('settingsIpAccess.adminOnlyAction')}
               role={currentRole}
             />
           ))}
 
         {showFailureOnly ? (
           <ReadFailure
-            resource="IP access control rules"
+            resource={t('settingsIpAccess.resource')}
             error={readError}
             onRetry={
               isForbiddenRead(readError) ? undefined : () => void refetch()
@@ -336,7 +390,7 @@ export function IpAccessControl() {
           <div className="space-y-6">
             {readFailed && (
               <ReadFailure
-                resource="IP access control rules"
+                resource={t('settingsIpAccess.resource')}
                 error={readError}
                 cached
                 onRetry={
@@ -351,16 +405,18 @@ export function IpAccessControl() {
               <div className="flex items-center gap-2 mb-3">
                 <Ban className="h-4 w-4 text-destructive" />
                 <Label className="text-base font-semibold">
-                  Blocked IPs ({blockedRules.length})
+                  {t('settingsIpAccess.blockedHeading', {
+                    count: blockedRules.length,
+                  })}
                 </Label>
               </div>
               <p className="text-sm text-muted-foreground mb-3">
-                IPs that are completely blocked from accessing Temps
+                {t('settingsIpAccess.blockedHelp')}
               </p>
               <div className="space-y-2">
                 {blockedRules.length === 0 ? (
                   <div className="text-sm text-muted-foreground py-4 text-center border border-dashed rounded-md">
-                    No blocked IPs configured
+                    {t('settingsIpAccess.blockedEmpty')}
                   </div>
                 ) : (
                   blockedRules.map((rule) => (
@@ -382,7 +438,7 @@ export function IpAccessControl() {
                         {canManageRules && (
                           <>
                             <Button
-                              aria-label="Edit rule"
+                              aria-label={t('settingsIpAccess.editRuleAria')}
                               type="button"
                               variant="ghost"
                               size="icon"
@@ -391,7 +447,7 @@ export function IpAccessControl() {
                               <Edit className="h-4 w-4" />
                             </Button>
                             <Button
-                              aria-label="Delete rule"
+                              aria-label={t('settingsIpAccess.deleteRuleAria')}
                               type="button"
                               variant="ghost"
                               size="icon"
@@ -414,17 +470,18 @@ export function IpAccessControl() {
               <div className="flex items-center gap-2 mb-3">
                 <Shield className="h-4 w-4 text-green-600" />
                 <Label className="text-base font-semibold">
-                  Allowed IPs ({allowedRules.length})
+                  {t('settingsIpAccess.allowedHeading', {
+                    count: allowedRules.length,
+                  })}
                 </Label>
               </div>
               <p className="text-sm text-muted-foreground mb-3">
-                IPs that are explicitly allowed (useful with default deny
-                policies)
+                {t('settingsIpAccess.allowedHelp')}
               </p>
               <div className="space-y-2">
                 {allowedRules.length === 0 ? (
                   <div className="text-sm text-muted-foreground py-4 text-center border border-dashed rounded-md">
-                    No allowed IPs configured
+                    {t('settingsIpAccess.allowedEmpty')}
                   </div>
                 ) : (
                   allowedRules.map((rule) => (
@@ -446,7 +503,7 @@ export function IpAccessControl() {
                         {canManageRules && (
                           <>
                             <Button
-                              aria-label="Edit rule"
+                              aria-label={t('settingsIpAccess.editRuleAria')}
                               type="button"
                               variant="ghost"
                               size="icon"
@@ -455,7 +512,7 @@ export function IpAccessControl() {
                               <Edit className="h-4 w-4" />
                             </Button>
                             <Button
-                              aria-label="Delete rule"
+                              aria-label={t('settingsIpAccess.deleteRuleAria')}
                               type="button"
                               variant="ghost"
                               size="icon"
@@ -486,17 +543,25 @@ export function IpAccessControl() {
               }}
             >
               <DialogHeader>
-                <DialogTitle>Add IP access control rule</DialogTitle>
+                <DialogTitle>
+                  {t('settingsIpAccess.createDialogTitle')}
+                </DialogTitle>
                 <DialogDescription>
-                  Block or allow specific IPs from accessing your platform
+                  {t('settingsIpAccess.createDialogDesc')}
                 </DialogDescription>
               </DialogHeader>
               <div className="space-y-4 py-4">
                 <div className="space-y-2">
-                  <Label htmlFor="create-ip">IP address</Label>
+                  <Label htmlFor="create-ip">
+                    {t('settingsIpAccess.ipLabel')}
+                  </Label>
                   <Input
                     id="create-ip"
-                    placeholder="192.168.1.1, 10.0.0.0/24, or 2001:db8::/32"
+                    placeholder={t('settingsIpAccess.ipPlaceholder')}
+                    aria-invalid={createErrors.ip_address ? true : undefined}
+                    aria-describedby={
+                      createErrors.ip_address ? 'create-ip-error' : undefined
+                    }
                     {...registerCreate('ip_address')}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
@@ -507,17 +572,22 @@ export function IpAccessControl() {
                     }}
                   />
                   {createErrors.ip_address && (
-                    <p className="text-sm text-destructive">
+                    <p
+                      id="create-ip-error"
+                      className="text-sm text-destructive"
+                    >
                       {createErrors.ip_address.message}
                     </p>
                   )}
                   <p className="text-xs text-muted-foreground">
-                    Supports IPv4 and IPv6 addresses, and CIDR notation
+                    {t('settingsIpAccess.ipHelp')}
                   </p>
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="create-action">Action</Label>
+                  <Label htmlFor="create-action">
+                    {t('settingsIpAccess.actionLabel')}
+                  </Label>
                   <Select
                     defaultValue="block"
                     onValueChange={(value) =>
@@ -528,17 +598,23 @@ export function IpAccessControl() {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="block">Block</SelectItem>
-                      <SelectItem value="allow">Allow</SelectItem>
+                      <SelectItem value="block">
+                        {t('settingsIpAccess.actionBlock')}
+                      </SelectItem>
+                      <SelectItem value="allow">
+                        {t('settingsIpAccess.actionAllow')}
+                      </SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="create-reason">Reason (Optional)</Label>
+                  <Label htmlFor="create-reason">
+                    {t('settingsIpAccess.reasonLabel')}
+                  </Label>
                   <Textarea
                     id="create-reason"
-                    placeholder="Why is this IP being blocked/allowed?"
+                    placeholder={t('settingsIpAccess.reasonPlaceholder')}
                     {...registerCreate('reason')}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
@@ -556,16 +632,16 @@ export function IpAccessControl() {
                   variant="outline"
                   onClick={() => handleCreateDialogOpen(false)}
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </Button>
                 <Button type="submit" disabled={createMutation.isPending}>
                   {createMutation.isPending ? (
                     <>
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      Creating...
+                      {t('settingsIpAccess.creating')}
                     </>
                   ) : (
-                    'Create Rule'
+                    t('settingsIpAccess.createSubmit')
                   )}
                 </Button>
               </DialogFooter>
@@ -584,17 +660,25 @@ export function IpAccessControl() {
               }}
             >
               <DialogHeader>
-                <DialogTitle>Edit IP access control rule</DialogTitle>
+                <DialogTitle>
+                  {t('settingsIpAccess.editDialogTitle')}
+                </DialogTitle>
                 <DialogDescription>
-                  Update the IP address, action, or reason
+                  {t('settingsIpAccess.editDialogDesc')}
                 </DialogDescription>
               </DialogHeader>
               <div className="space-y-4 py-4">
                 <div className="space-y-2">
-                  <Label htmlFor="edit-ip">IP address</Label>
+                  <Label htmlFor="edit-ip">
+                    {t('settingsIpAccess.ipLabel')}
+                  </Label>
                   <Input
                     id="edit-ip"
-                    placeholder="192.168.1.1, 10.0.0.0/24, or 2001:db8::/32"
+                    placeholder={t('settingsIpAccess.ipPlaceholder')}
+                    aria-invalid={editErrors.ip_address ? true : undefined}
+                    aria-describedby={
+                      editErrors.ip_address ? 'edit-ip-error' : undefined
+                    }
                     {...registerEdit('ip_address')}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
@@ -605,14 +689,16 @@ export function IpAccessControl() {
                     }}
                   />
                   {editErrors.ip_address && (
-                    <p className="text-sm text-destructive">
+                    <p id="edit-ip-error" className="text-sm text-destructive">
                       {editErrors.ip_address.message}
                     </p>
                   )}
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="edit-action">Action</Label>
+                  <Label htmlFor="edit-action">
+                    {t('settingsIpAccess.actionLabel')}
+                  </Label>
                   <Select
                     value={editingRule?.action}
                     onValueChange={(value) =>
@@ -623,17 +709,23 @@ export function IpAccessControl() {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="block">Block</SelectItem>
-                      <SelectItem value="allow">Allow</SelectItem>
+                      <SelectItem value="block">
+                        {t('settingsIpAccess.actionBlock')}
+                      </SelectItem>
+                      <SelectItem value="allow">
+                        {t('settingsIpAccess.actionAllow')}
+                      </SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="edit-reason">Reason (Optional)</Label>
+                  <Label htmlFor="edit-reason">
+                    {t('settingsIpAccess.reasonLabel')}
+                  </Label>
                   <Textarea
                     id="edit-reason"
-                    placeholder="Why is this IP being blocked/allowed?"
+                    placeholder={t('settingsIpAccess.reasonPlaceholder')}
                     {...registerEdit('reason')}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
@@ -651,16 +743,16 @@ export function IpAccessControl() {
                   variant="outline"
                   onClick={() => handleEditDialogOpen(false)}
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </Button>
                 <Button type="submit" disabled={updateMutation.isPending}>
                   {updateMutation.isPending ? (
                     <>
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      Updating...
+                      {t('settingsIpAccess.updating')}
                     </>
                   ) : (
-                    'Update Rule'
+                    t('settingsIpAccess.updateSubmit')
                   )}
                 </Button>
               </DialogFooter>
@@ -677,18 +769,25 @@ export function IpAccessControl() {
           <AlertDialogContent>
             <AlertDialogHeader>
               <AlertDialogTitle>
-                {confirmation ? CONFIRMATION_COPY[confirmation.kind].title : ''}
+                {currentConfirmationCopy ? currentConfirmationCopy.title : ''}
               </AlertDialogTitle>
               <AlertDialogDescription>
-                {confirmation?.detail}
+                {confirmation
+                  ? (confirmation.detail ??
+                    t(
+                      confirmation.fallback === 'create'
+                        ? 'settingsIpAccess.confirm.createDetailFallback'
+                        : 'settingsIpAccess.confirm.editDetailFallback'
+                    ))
+                  : ''}
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
-              <AlertDialogCancel>Keep editing</AlertDialogCancel>
+              <AlertDialogCancel>
+                {t('settingsIpAccess.confirm.keepEditing')}
+              </AlertDialogCancel>
               <AlertDialogAction onClick={() => confirmation?.resubmit()}>
-                {confirmation
-                  ? CONFIRMATION_COPY[confirmation.kind].action
-                  : ''}
+                {currentConfirmationCopy ? currentConfirmationCopy.action : ''}
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
@@ -700,13 +799,15 @@ export function IpAccessControl() {
             if (!open) setDeletingRule(null)
           }}
           resourceType={
-            deletingRule?.action === 'allow' ? 'IP allow rule' : 'IP block rule'
+            deletingRule?.action === 'allow'
+              ? t('settingsIpAccess.deleteAllowType')
+              : t('settingsIpAccess.deleteBlockType')
           }
           resourceName={deletingRule?.ip_address ?? ''}
           consequences={
             deletingRule?.action === 'allow'
-              ? 'The rule will no longer be enforced at the proxy; this address is no longer explicitly allowed.'
-              : 'The rule will no longer be enforced at the proxy; this address will no longer be blocked.'
+              ? t('settingsIpAccess.deleteAllowConsequences')
+              : t('settingsIpAccess.deleteBlockConsequences')
           }
           isPending={deleteMutation.isPending}
           onConfirm={confirmDelete}

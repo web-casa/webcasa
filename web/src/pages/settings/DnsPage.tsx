@@ -24,6 +24,7 @@ import { DnsTraffic } from '@/components/settings/dns/DnsTraffic'
 import { ReadFailure } from '@/components/ui/read-failure'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useI18n } from '@/i18n'
 import {
   DNS_PARAMS,
   dnsKeys,
@@ -72,6 +73,7 @@ function SummaryBadge({
   summary: DnsSummary | undefined
   search: URLSearchParams
 }) {
+  const { t } = useI18n()
   if (!summary) return <Skeleton className="h-6 w-44" />
   const badge = <Status tone={summary.tone} label={summary.label} />
   const first = summary.affected[0]
@@ -79,7 +81,10 @@ function SummaryBadge({
   return (
     <Link
       to={withParams(search, { tab: undefined, node: first.nodeId })}
-      aria-label={`${summary.label}: show ${first.nodeName}`}
+      aria-label={t('settingsDns.summaryBadgeAria', {
+        label: summary.label,
+        node: first.nodeName,
+      })}
       className="w-fit rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       {badge}
@@ -93,11 +98,15 @@ function SummaryBadge({
  * Queries (traffic and the query log) and Test resolution.
  */
 export function DnsPage() {
+  const { t } = useI18n()
   const { setBreadcrumbs } = useBreadcrumbs()
-  usePageTitle('DNS')
+  usePageTitle(t('settingsDns.title'))
   useEffect(() => {
-    setBreadcrumbs([{ label: 'Settings', href: '/settings' }, { label: 'DNS' }])
-  }, [setBreadcrumbs])
+    setBreadcrumbs([
+      { label: t('nav.settings'), href: '/settings' },
+      { label: t('settingsDns.title') },
+    ])
+  }, [setBreadcrumbs, t])
 
   const { get, patch, params: search } = useUrlState<DnsParam>()
   const tab = parseDnsTab(get(DNS_PARAMS.tab))
@@ -114,7 +123,7 @@ export function DnsPage() {
     queryKey: dnsKeys.resolvers,
     queryFn: getDnsResolvers,
     refetchInterval: 30_000,
-    meta: { errorTitle: 'Could not load the DNS resolvers' },
+    meta: { errorTitle: t('settingsDns.loadErrorTitle') },
   })
 
   const alertRouting = (
@@ -123,16 +132,16 @@ export function DnsPage() {
       className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
     >
       <Bell className="size-4" aria-hidden />
-      Where DNS alerts are sent
+      {t('settingsDns.alertRouting')}
     </Link>
   )
 
   if (resolvers.isError) {
     return (
       <div className="w-full min-w-0 space-y-6">
-        <PageHeader title="DNS" />
+        <PageHeader title={t('settingsDns.title')} />
         <ReadFailure
-          resource="DNS resolvers"
+          resource={t('settingsDns.resourceResolvers')}
           error={resolvers.error}
           onRetry={
             isForbiddenRead(resolvers.error)
@@ -148,31 +157,37 @@ export function DnsPage() {
   const data = resolvers.data
   const rows = data?.resolvers ?? []
   const enabled = data?.cluster_dns_enabled ?? true
-  const summary = data ? dnsSummary(rows, data.cluster_dns_enabled) : undefined
+  const summary = data
+    ? dnsSummary(rows, data.cluster_dns_enabled, t)
+    : undefined
   const alarming = summary?.tone === 'error' || summary?.tone === 'warn'
 
   return (
     <div className="w-full min-w-0 space-y-4">
       <PageHeader
-        title="DNS"
+        title={t('settingsDns.title')}
         verdict={<SummaryBadge summary={summary} search={search} />}
         actions={alertRouting}
       />
 
       <Tabs value={tab} onValueChange={onTabChange}>
-        <TabsList aria-label="DNS views" className="flex-wrap">
+        <TabsList aria-label={t('settingsDns.tabsAria')} className="flex-wrap">
           <TabsTrigger value="overview">
-            Overview
+            {t('settingsDns.tab.overview')}
             {alarming && summary ? <StatusDot tone={summary.tone} /> : null}
           </TabsTrigger>
           <TabsTrigger value="records" count={data?.zone_record_count}>
-            Records
+            {t('settingsDns.tab.records')}
           </TabsTrigger>
-          <TabsTrigger value="queries">Queries</TabsTrigger>
+          <TabsTrigger value="queries">
+            {t('settingsDns.tab.queries')}
+          </TabsTrigger>
           <TabsTrigger value="test">
             {/* One row of tabs on a phone: the short name below `sm`. */}
-            <span className="sm:hidden">Test</span>
-            <span className="max-sm:hidden">Test resolution</span>
+            <span className="sm:hidden">{t('settingsDns.tab.testShort')}</span>
+            <span className="max-sm:hidden">
+              {t('settingsDns.tab.testFull')}
+            </span>
           </TabsTrigger>
         </TabsList>
 
@@ -185,7 +200,7 @@ export function DnsPage() {
         </TabsContent>
 
         <TabsContent value="queries" className="space-y-8">
-          <Section id="dns-traffic" title="Traffic">
+          <Section id="dns-traffic" title={t('settingsDns.section.traffic')}>
             {data ? (
               <DnsTraffic resolvers={rows} />
             ) : (
@@ -194,10 +209,10 @@ export function DnsPage() {
           </Section>
           <Section
             id="dns-queries"
-            title="Recent queries"
+            title={t('settingsDns.section.recentQueries')}
             aside={
               <span className="text-xs text-muted-foreground">
-                Kept 24 hours · forwarded names are not logged
+                {t('settingsDns.section.recentQueriesAside')}
               </span>
             }
           >

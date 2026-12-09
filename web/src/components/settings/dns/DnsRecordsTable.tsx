@@ -24,11 +24,12 @@ import { Link } from 'react-router'
 import { CopyButton } from '@/components/ui/copy-button'
 import { ReadFailure } from '@/components/ui/read-failure'
 import { useDebounce } from '@/hooks/useDebounce'
+import { useI18n, type TranslateFn } from '@/i18n'
 import {
   DNS_PAGE_SIZES,
   DNS_PARAMS,
-  DNS_RECORD_OWNER_KINDS,
   dnsKeys,
+  getDnsRecordOwnerKinds,
   getDnsRecords,
   parseIntParam,
   parsePageSize,
@@ -46,17 +47,21 @@ import { isForbiddenRead } from '@/lib/read-failure'
 const ALL = 'all'
 
 function NameCell({ record }: { record: DnsRecordEntry }) {
+  const { t } = useI18n()
   return (
     <div className="min-w-0 space-y-0.5">
       <div className="flex items-center gap-1">
         <span className="font-mono text-xs [overflow-wrap:anywhere]">
           {record.fqdn}
         </span>
-        <CopyButton value={record.fqdn} label="Copy name" />
+        <CopyButton
+          value={record.fqdn}
+          label={t('settingsDns.records.copyName')}
+        />
       </div>
       {/* What the hidden columns say, for a narrow table. */}
       <p className="text-xs text-muted-foreground @2xl:hidden [overflow-wrap:anywhere]">
-        {recordOwner(record)}
+        {recordOwner(record, t)}
         {record.node_name ? ` · ${record.node_name}` : ''}
       </p>
     </div>
@@ -64,17 +69,19 @@ function NameCell({ record }: { record: DnsRecordEntry }) {
 }
 
 function recordColumns(
-  testHref: (record: DnsRecordEntry) => string
+  testHref: (record: DnsRecordEntry) => string,
+  t: TranslateFn,
+  formatRelativeTime: (value: string) => string
 ): DataTableColumn<DnsRecordEntry>[] {
   return [
     {
       key: 'name',
-      header: 'Name',
+      header: t('settingsDns.records.colName'),
       render: (record) => <NameCell record={record} />,
     },
     {
       key: 'target',
-      header: 'Target',
+      header: t('settingsDns.records.colTarget'),
       render: (record) => (
         <span className="font-mono text-xs [overflow-wrap:anywhere]">
           <span className="mr-1.5 text-muted-foreground">
@@ -87,38 +94,46 @@ function recordColumns(
     },
     {
       key: 'owner',
-      header: 'Owner',
+      header: t('settingsDns.records.colOwner'),
       className: 'hidden @2xl:table-cell',
       render: (record) => (
-        <span className="[overflow-wrap:anywhere]">{recordOwner(record)}</span>
+        <span className="[overflow-wrap:anywhere]">
+          {recordOwner(record, t)}
+        </span>
       ),
     },
     {
       key: 'node',
-      header: 'Node',
+      header: t('settingsDns.records.colNode'),
       className: 'hidden @3xl:table-cell',
-      render: (record) => record.node_name ?? 'Control plane',
+      render: (record) =>
+        record.node_name ?? t('settingsDns.records.controlPlane'),
     },
     {
       key: 'updated',
-      header: 'Last updated',
+      header: t('settingsDns.records.colUpdated'),
       className: 'hidden @4xl:table-cell text-muted-foreground',
-      render: (record) =>
-        formatDistanceToNow(new Date(record.updated_at), { addSuffix: true }),
+      render: (record) => formatRelativeTime(record.updated_at),
     },
     {
       key: 'test',
-      header: <span className="sr-only">Actions</span>,
+      header: (
+        <span className="sr-only">{t('settingsDns.records.colActions')}</span>
+      ),
       className: 'w-0 text-right',
       render: (record) => (
         <Button asChild size="sm" variant="ghost">
           <Link
             to={testHref(record)}
-            aria-label={`Test ${record.fqdn}`}
-            title={`Test ${record.fqdn}`}
+            aria-label={t('settingsDns.records.testAria', {
+              fqdn: record.fqdn,
+            })}
+            title={t('settingsDns.records.testAria', { fqdn: record.fqdn })}
           >
             <Search className="size-4" aria-hidden />
-            <span className="max-sm:sr-only">Test</span>
+            <span className="max-sm:sr-only">
+              {t('settingsDns.records.testButton')}
+            </span>
           </Link>
         </Button>
       ),
@@ -135,6 +150,12 @@ export function DnsRecordsTable({
 }: {
   resolvers: DnsResolverEntry[]
 }) {
+  const { locale, t, formatRelativeTime } = useI18n()
+  const formatUpdatedAt = (value: string) =>
+    locale === 'en'
+      ? formatDistanceToNow(new Date(value), { addSuffix: true })
+      : formatRelativeTime(value)
+  const ownerKinds = getDnsRecordOwnerKinds(t)
   const urlState = useUrlState<DnsParam>()
   const { get, params: search, patch } = urlState
   const [searchText, setSearchText] = useUrlSearchText(
@@ -158,7 +179,7 @@ export function DnsRecordsTable({
     queryKey: dnsKeys.records(request),
     queryFn: () => getDnsRecords(request),
     placeholderData: keepPreviousData,
-    meta: { errorTitle: 'Could not load the DNS records' },
+    meta: { errorTitle: t('settingsDns.records.loadErrorTitle') },
   })
   const total = query.data?.total ?? 0
   const filtered =
@@ -190,8 +211,8 @@ export function DnsRecordsTable({
     <div className="space-y-4">
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
         <Input
-          aria-label="Search records"
-          placeholder="Search names…"
+          aria-label={t('settingsDns.records.searchAria')}
+          placeholder={t('settingsDns.records.searchPlaceholder')}
           className="w-full sm:w-[240px]"
           value={searchText}
           onChange={(event) => setSearchText(event.target.value)}
@@ -204,12 +225,17 @@ export function DnsRecordsTable({
             })
           }
         >
-          <SelectTrigger className="w-full sm:w-[200px]" aria-label="Owner">
+          <SelectTrigger
+            className="w-full sm:w-[200px]"
+            aria-label={t('settingsDns.records.ownerAria')}
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={ALL}>All owners</SelectItem>
-            {DNS_RECORD_OWNER_KINDS.map((kind) => (
+            <SelectItem value={ALL}>
+              {t('settingsDns.records.allOwners')}
+            </SelectItem>
+            {ownerKinds.map((kind) => (
               <SelectItem key={kind.value} value={kind.value}>
                 {kind.label}
               </SelectItem>
@@ -227,11 +253,16 @@ export function DnsRecordsTable({
               })
             }
           >
-            <SelectTrigger className="w-full sm:w-[200px]" aria-label="Node">
+            <SelectTrigger
+              className="w-full sm:w-[200px]"
+              aria-label={t('settingsDns.records.nodeAria')}
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={ALL}>All nodes</SelectItem>
+              <SelectItem value={ALL}>
+                {t('settingsDns.records.allNodes')}
+              </SelectItem>
               {workers.map((resolver) => (
                 <SelectItem
                   key={resolver.node_id}
@@ -247,7 +278,7 @@ export function DnsRecordsTable({
 
       {query.isError ? (
         <ReadFailure
-          resource="DNS records"
+          resource={t('settingsDns.records.resource')}
           error={query.error}
           embedded
           onRetry={
@@ -262,24 +293,26 @@ export function DnsRecordsTable({
           variant="empty"
           size="compact"
           icon={BookOpen}
-          title={filtered ? 'No records match these filters' : 'No records yet'}
-          description={
+          title={
             filtered
-              ? undefined
-              : 'A record appears for each environment, database and node once it is deployed, for example production.shop.temps.local.'
+              ? t('settingsDns.records.emptyFiltered')
+              : t('settingsDns.records.emptyTitle')
+          }
+          description={
+            filtered ? undefined : t('settingsDns.records.emptyDesc')
           }
           action={
             filtered ? (
               <Button size="sm" variant="outline" onClick={clearFilters}>
-                Clear filters
+                {t('settingsDns.records.clearFilters')}
               </Button>
             ) : undefined
           }
         />
       ) : (
         <DataTable
-          aria-label="DNS records"
-          columns={recordColumns(testHref)}
+          aria-label={t('settingsDns.records.tableAria')}
+          columns={recordColumns(testHref, t, formatUpdatedAt)}
           rows={query.data?.items ?? []}
           rowKey={(record) => record.id}
           isLoading={query.isPending}
@@ -295,7 +328,7 @@ export function DnsRecordsTable({
                 [DNS_PARAMS.recordPageSize]: next === 20 ? undefined : next,
               }),
             pageSizeOptions: DNS_PAGE_SIZES,
-            ariaLabel: 'DNS record pages',
+            ariaLabel: t('settingsDns.records.paginationAria'),
           }}
         />
       )}

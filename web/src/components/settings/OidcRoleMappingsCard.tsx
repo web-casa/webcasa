@@ -27,6 +27,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { useSensitiveActionVerification } from '@/hooks/useSensitiveActionVerification'
+import { useI18n } from '@/i18n'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowRight, Loader2, Plus, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
@@ -47,6 +48,7 @@ export function OidcRoleMappingsCard({
   readOnly?: boolean
   defaultRole: string
 }) {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const { handleSensitiveActionError, verificationDialog } =
     useSensitiveActionVerification()
@@ -73,7 +75,12 @@ export function OidcRoleMappingsCard({
   const createMapping = useMutation({
     ...createOidcRoleMappingMutation(),
     onSuccess: async () => {
-      toast.success(`Added rule: ${draftGroup} → ${draftRole}`)
+      toast.success(
+        t('settingsOidc.roleMappings.toastAdded', {
+          group: draftGroup,
+          role: draftRole,
+        })
+      )
       setDraftGroup('')
       setDraftPriority(nextDefaultPriority(mappings) + 10)
       await queryClient.invalidateQueries({ queryKey })
@@ -84,14 +91,18 @@ export function OidcRoleMappingsCard({
       ) {
         return
       }
-      toast.error(error instanceof Error ? error.message : 'Failed to add rule')
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : t('settingsOidc.roleMappings.toastAddFailed')
+      )
     },
   })
 
   const deleteMapping = useMutation({
     ...deleteOidcRoleMappingMutation(),
     onSuccess: async () => {
-      toast.success('Rule removed')
+      toast.success(t('settingsOidc.roleMappings.toastRemoved'))
       await queryClient.invalidateQueries({ queryKey })
     },
     onError: (error, variables) => {
@@ -101,7 +112,9 @@ export function OidcRoleMappingsCard({
         return
       }
       toast.error(
-        error instanceof Error ? error.message : 'Failed to delete rule'
+        error instanceof Error
+          ? error.message
+          : t('settingsOidc.roleMappings.toastDeleteFailed')
       )
     },
     onSettled: () => setMappingToRemove(null),
@@ -112,7 +125,13 @@ export function OidcRoleMappingsCard({
     if (!idpGroup) return
     const priorityError = rolePriorityError(draftPriority)
     if (priorityError) {
-      toast.error(priorityError)
+      toast.error(
+        draftPriority !== undefined
+          ? t('settingsOidc.roleMappings.priorityWholeNumber', {
+              value: draftPriority,
+            })
+          : priorityError
+      )
       return
     }
     createMapping.mutate({
@@ -130,25 +149,22 @@ export function OidcRoleMappingsCard({
       {verificationDialog}
       <Card>
         <CardHeader>
-          <CardTitle>Group → role mapping</CardTitle>
+          <CardTitle>{t('settingsOidc.roleMappings.title')}</CardTitle>
           <CardDescription>
-            IdP groups from the configured group claim are matched in priority
-            order; first match wins. Use{' '}
-            <code className="rounded bg-muted px-1">*</code> as a fallback for
-            any user. Unmatched users fall back to the provider default role (
-            {defaultRole}).
+            {t('settingsOidc.roleMappings.descPrefix')}
+            <code className="rounded bg-muted px-1">*</code>
+            {t('settingsOidc.roleMappings.descSuffix', { defaultRole })}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           {mappingsQuery.isLoading ? (
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
               <Loader2 className="h-4 w-4 animate-spin" />
-              Loading role mappings...
+              {t('settingsOidc.roleMappings.loading')}
             </div>
           ) : mappings.length === 0 ? (
             <div className="rounded-md border p-3 text-sm text-muted-foreground">
-              No rules yet. Users will receive the default role ({defaultRole})
-              unless the IdP sends a matching roles claim.
+              {t('settingsOidc.roleMappings.empty', { defaultRole })}
             </div>
           ) : (
             <div className="space-y-2">
@@ -168,7 +184,7 @@ export function OidcRoleMappingsCard({
                     {mapping.role}
                   </span>
                   <Button
-                    aria-label="Remove rule"
+                    aria-label={t('settingsOidc.roleMappings.removeAria')}
                     variant="ghost"
                     size="sm"
                     disabled={readOnly || deleteMapping.isPending}
@@ -185,7 +201,7 @@ export function OidcRoleMappingsCard({
             <div className="grid items-end gap-2 md:grid-cols-[auto_1fr_auto_auto]">
               <div className="space-y-1">
                 <label className="text-xs text-muted-foreground">
-                  Priority
+                  {t('settingsOidc.roleMappings.priorityLabel')}
                 </label>
                 <NumberInput
                   className="w-24"
@@ -197,16 +213,20 @@ export function OidcRoleMappingsCard({
               </div>
               <div className="space-y-1">
                 <label className="text-xs text-muted-foreground">
-                  IdP group
+                  {t('settingsOidc.roleMappings.idpGroupLabel')}
                 </label>
                 <Input
                   value={draftGroup}
                   onChange={(event) => setDraftGroup(event.target.value)}
-                  placeholder="temps-admins (or * for any)"
+                  placeholder={t(
+                    'settingsOidc.roleMappings.idpGroupPlaceholder'
+                  )}
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs text-muted-foreground">Role</label>
+                <label className="text-xs text-muted-foreground">
+                  {t('settingsOidc.roleMappings.roleLabel')}
+                </label>
                 <Select
                   value={draftRole}
                   onValueChange={(value: 'admin' | 'user') =>
@@ -217,8 +237,12 @@ export function OidcRoleMappingsCard({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="admin">admin</SelectItem>
-                    <SelectItem value="user">user</SelectItem>
+                    <SelectItem value="admin">
+                      {t('settingsOidc.roleMappings.roleAdmin')}
+                    </SelectItem>
+                    <SelectItem value="user">
+                      {t('settingsOidc.roleMappings.roleUser')}
+                    </SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -229,7 +253,7 @@ export function OidcRoleMappingsCard({
                 }
               >
                 <Plus className="mr-2 h-4 w-4" />
-                Add
+                {t('common.add')}
               </Button>
             </div>
           </div>
@@ -240,14 +264,18 @@ export function OidcRoleMappingsCard({
         onOpenChange={(open) => {
           if (!open) setMappingToRemove(null)
         }}
-        resourceType="role mapping rule"
+        resourceType={t('settingsOidc.roleMappings.deleteResourceType')}
         resourceName={
           mappingToRemove
             ? `${mappingToRemove.idp_group} → ${mappingToRemove.role}`
             : ''
         }
-        verb="Remove"
-        consequences={`Users in the IdP group "${mappingToRemove?.idp_group ?? ''}" will no longer be granted the ${mappingToRemove?.role ?? ''} role by this rule; their role is re-evaluated on next sign-in against the remaining rules and the provider default (${defaultRole}).`}
+        verb={t('settingsOidc.roleMappings.deleteVerb')}
+        consequences={t('settingsOidc.roleMappings.deleteConsequences', {
+          group: mappingToRemove?.idp_group ?? '',
+          role: mappingToRemove?.role ?? '',
+          defaultRole,
+        })}
         isPending={deleteMapping.isPending}
         onConfirm={() => {
           if (mappingToRemove)

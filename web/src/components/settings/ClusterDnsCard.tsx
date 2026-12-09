@@ -12,6 +12,7 @@ import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { useSettings, useUpdateSettings } from '@/hooks/useSettings'
+import { useI18n } from '@/i18n'
 import { AlertTriangle, Globe } from 'lucide-react'
 import { ClusterDnsCoverageSection } from './ClusterDnsCoverage'
 import { toast } from 'sonner'
@@ -25,6 +26,7 @@ import { toast } from 'sonner'
  * still running without it are listed with a redeploy action.
  */
 export function ClusterDnsCard() {
+  const { t } = useI18n()
   const { data: settings, isLoading, error } = useSettings()
   const updateSettings = useUpdateSettings()
 
@@ -34,7 +36,7 @@ export function ClusterDnsCard() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Globe className="h-5 w-5" />
-            Cluster DNS
+            {t('settingsClusterDns.title')}
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -50,16 +52,15 @@ export function ClusterDnsCard() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Globe className="h-5 w-5" />
-            Cluster DNS
+            {t('settingsClusterDns.title')}
           </CardTitle>
         </CardHeader>
         <CardContent>
           <Alert variant="destructive">
             <AlertTriangle className="h-4 w-4" />
-            <AlertTitle>Failed to load settings</AlertTitle>
+            <AlertTitle>{t('settingsClusterDns.loadErrorTitle')}</AlertTitle>
             <AlertDescription>
-              The server returned an error. Check console logs or contact your
-              administrator.
+              {t('settingsClusterDns.loadErrorDesc')}
             </AlertDescription>
           </Alert>
         </CardContent>
@@ -75,7 +76,9 @@ export function ClusterDnsCard() {
       {
         onSuccess: () =>
           toast.success(
-            checked ? 'Cluster DNS enabled' : 'Cluster DNS disabled'
+            checked
+              ? t('settingsClusterDns.toastEnabled')
+              : t('settingsClusterDns.toastDisabled')
           ),
       }
     )
@@ -86,41 +89,35 @@ export function ClusterDnsCard() {
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Globe className="h-5 w-5" />
-          Cluster DNS
+          {t('settingsClusterDns.title')}
           <span className="text-xs font-normal text-muted-foreground">
-            (experimental)
+            {t('settingsClusterDns.experimental')}
           </span>
         </CardTitle>
         <CardDescription>
-          Lets applications reach other services by their{' '}
-          <code>*.temps.local</code> names, on any node — for example a managed
-          Postgres cluster at <code>primary.pg-orders.temps.local</code>,
-          wherever its members run.
+          {t('settingsClusterDns.descriptionPrefix')}
+          <code>*.temps.local</code>
+          {t('settingsClusterDns.descriptionMiddle')}
+          <code>primary.pg-orders.temps.local</code>
+          {t('settingsClusterDns.descriptionSuffix')}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <Alert>
           <AlertTriangle className="h-4 w-4" />
-          <AlertTitle>Cluster-wide setting</AlertTitle>
+          <AlertTitle>{t('settingsClusterDns.warningTitle')}</AlertTitle>
           <AlertDescription>
-            Incorrect DNS configuration can break service discovery across the
-            cluster. Verify node and application health before and after
-            changing it.
+            {t('settingsClusterDns.warningDesc')}
           </AlertDescription>
         </Alert>
 
         <div className="flex items-start justify-between rounded-lg border p-3">
           <div className="space-y-0.5">
             <Label htmlFor="cluster-dns-enabled" className="text-sm">
-              Enable cluster DNS
+              {t('settingsClusterDns.enableLabel')}
             </Label>
             <p className="text-xs text-muted-foreground max-w-prose">
-              Starts the resolver on every node and makes it the first
-              nameserver of each application container created from now on. No
-              restart is needed. Running applications keep their nameservers
-              until redeployed; databases do not need it. Turned on
-              automatically when the first worker joins, unless you have already
-              chosen here.
+              {t('settingsClusterDns.enableHelp')}
             </p>
           </div>
           <Switch

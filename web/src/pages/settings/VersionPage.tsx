@@ -33,6 +33,7 @@ import {
 } from '@/hooks/useSelfUpdate'
 import { useSettings, useUpdateSettings } from '@/hooks/useSettings'
 import { useUpdateStatus } from '@/hooks/useUpdateStatus'
+import { useI18n, type TranslateFn } from '@/i18n'
 import {
   AlertTriangle,
   ArrowUpCircle,
@@ -50,18 +51,21 @@ import { toast } from 'sonner'
 const CHANNELS = [
   {
     value: 'stable',
-    label: 'Stable',
-    hint: 'Tagged releases only. Recommended for production.',
+    labelKey: 'settingsVersion.channel.stableLabel',
+    hintKey: 'settingsVersion.channel.stableHint',
+    nameKey: 'settingsVersion.channel.name.stable',
   },
   {
     value: 'beta',
-    label: 'Beta',
-    hint: 'Pre-release cuts plus stable. Excludes nightly builds.',
+    labelKey: 'settingsVersion.channel.betaLabel',
+    hintKey: 'settingsVersion.channel.betaHint',
+    nameKey: 'settingsVersion.channel.name.beta',
   },
   {
     value: 'nightly',
-    label: 'Nightly',
-    hint: 'Automated daily builds from main. Least stable.',
+    labelKey: 'settingsVersion.channel.nightlyLabel',
+    hintKey: 'settingsVersion.channel.nightlyHint',
+    nameKey: 'settingsVersion.channel.name.nightly',
   },
 ] as const
 
@@ -76,6 +80,7 @@ const INHERIT = '__inherit__'
  * release page and the host's service manager.
  */
 export function VersionPage() {
+  const { t } = useI18n()
   const { setBreadcrumbs } = useBreadcrumbs()
   const { data: settings } = useSettings()
   const updateSettings = useUpdateSettings()
@@ -93,12 +98,12 @@ export function VersionPage() {
 
   useEffect(() => {
     setBreadcrumbs([
-      { label: 'Settings', href: '/settings' },
-      { label: 'Version' },
+      { label: t('nav.settings'), href: '/settings' },
+      { label: t('settingsVersion.title') },
     ])
-  }, [setBreadcrumbs])
+  }, [setBreadcrumbs, t])
 
-  usePageTitle('Version')
+  usePageTitle(t('settingsVersion.title'))
 
   const selfUpdate = settings?.self_update
   const enabled = selfUpdate?.enabled ?? true
@@ -137,18 +142,13 @@ export function VersionPage() {
       <SettingsSurface>
         <div className="space-y-6">
           <PageHeader
-            title="Version"
-            description={
-              <>
-                What this server is running, and what is available on its
-                channel.
-              </>
-            }
+            title={t('settingsVersion.title')}
+            description={t('settingsVersion.description')}
           />
           <Card>
             <CardContent>
               <ReadFailure
-                resource="Version and update status"
+                resource={t('settingsVersion.resource')}
                 error={capabilityError}
                 onRetry={() => void refetchCapability()}
                 retrying={capabilityFetching}
@@ -164,12 +164,8 @@ export function VersionPage() {
     <SettingsSurface>
       <div className="space-y-6">
         <PageHeader
-          title="Version"
-          description={
-            <>
-              What this server is running, and what is available on its channel.
-            </>
-          }
+          title={t('settingsVersion.title')}
+          description={t('settingsVersion.description')}
         />
         <Card>
           <CardContent className="space-y-4">
@@ -184,24 +180,25 @@ export function VersionPage() {
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono text-lg">
-                        {capability?.current_version ?? 'unknown'}
+                        {capability?.current_version ??
+                          t('settingsVersion.unknownVersion')}
                       </span>
                       <Badge variant="secondary">{capability?.channel}</Badge>
                       {!capability?.channel_is_pinned && (
                         <span className="text-xs text-muted-foreground">
-                          (from the installed version)
+                          {t('settingsVersion.fromInstalledVersion')}
                         </span>
                       )}
                     </div>
                     <p className="text-sm text-muted-foreground">
-                      Managed by{' '}
+                      {t('settingsVersion.managedByPrefix')}
                       <span className="font-mono">
                         {capability?.supervisor}
                       </span>{' '}
                       ·{' '}
                       {capability?.restart_mode === 'manual'
-                        ? 'updates install but do not restart temps'
-                        : 'updates restart temps automatically'}
+                        ? t('settingsVersion.restartManual')
+                        : t('settingsVersion.restartAuto')}
                     </p>
                   </div>
                   <Button
@@ -215,13 +212,13 @@ export function VersionPage() {
                     ) : (
                       <RefreshCw className="mr-2 h-4 w-4" />
                     )}
-                    Check for updates
+                    {t('settingsVersion.checkForUpdates')}
                   </Button>
                 </div>
 
                 {capability?.binary_path && (
                   <p className="text-xs text-muted-foreground">
-                    Binary{' '}
+                    {t('settingsVersion.binaryPrefix')}
                     <span className="font-mono">{capability.binary_path}</span>
                   </p>
                 )}
@@ -238,7 +235,7 @@ export function VersionPage() {
                     latest?.release_url ?? status?.release_url ?? null
                   }
                   checked={Boolean(latest)}
-                  error={problemDetail(checkForUpdate.error)}
+                  error={problemDetail(checkForUpdate.error, t)}
                   canApply={canApply}
                   onUpdate={() => setUpdateOpen(true)}
                 />
@@ -249,34 +246,44 @@ export function VersionPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Release channel</CardTitle>
+            <CardTitle>{t('settingsVersion.channel.title')}</CardTitle>
             <CardDescription>
-              Which releases this server tracks. Changing it takes effect on the
-              next check.
+              {t('settingsVersion.channel.desc')}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
             <Select
               value={selfUpdate?.channel ?? INHERIT}
-              onValueChange={(value) =>
-                saveSelfUpdate(
+              onValueChange={(value) => {
+                const matched = CHANNELS.find((c) => c.value === value)
+                const channelDisplay = matched ? t(matched.nameKey) : value
+                return saveSelfUpdate(
                   { channel: value === INHERIT ? null : value },
                   value === INHERIT
-                    ? 'Channel now follows the installed version'
-                    : `Now tracking the ${value} channel`
+                    ? t('settingsVersion.channel.followToast')
+                    : t('settingsVersion.channel.trackingToast', {
+                        channel: channelDisplay,
+                      })
                 )
-              }
+              }}
             >
               <SelectTrigger className="w-full sm:w-[320px]">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={INHERIT}>
-                  Follow the installed version ({capability?.channel ?? 'auto'})
+                  {t('settingsVersion.channel.inheritOption', {
+                    channel:
+                      capability?.channel ??
+                      t('settingsVersion.channel.autoFallback'),
+                  })}
                 </SelectItem>
                 {CHANNELS.map((channel) => (
                   <SelectItem key={channel.value} value={channel.value}>
-                    {channel.label} — {channel.hint}
+                    {t('settingsVersion.channel.optionFormat', {
+                      label: t(channel.labelKey),
+                      hint: t(channel.hintKey),
+                    })}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -287,33 +294,28 @@ export function VersionPage() {
               bug unless we say so first. */}
             <p className="flex gap-2 text-sm text-muted-foreground">
               <Info className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>
-                Moving to a more stable channel does not downgrade this server.
-                Its newest release may be older than what you are running, in
-                which case nothing is offered until that channel catches up.
-              </span>
+              <span>{t('settingsVersion.channel.downgradeNote')}</span>
             </p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader>
-            <CardTitle>Updating from the console</CardTitle>
+            <CardTitle>{t('settingsVersion.console.title')}</CardTitle>
             <CardDescription>
-              Whether admins can install a release from here. The banner and the
-              manual command are shown either way.
+              {t('settingsVersion.console.desc')}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="flex items-center justify-between gap-4">
               <div className="space-y-1">
                 <Label htmlFor="self-update-enabled">
-                  Allow updates from the console
+                  {t('settingsVersion.console.enableLabel')}
                 </Label>
                 <p className="text-sm text-muted-foreground">
-                  Requires the{' '}
-                  <span className="font-mono">platform:update</span> permission.
-                  Every attempt is audited.
+                  {t('settingsVersion.console.requiresPrefix')}
+                  <span className="font-mono">platform:update</span>
+                  {t('settingsVersion.console.requiresSuffix')}
                 </p>
               </div>
               <Switch
@@ -324,8 +326,8 @@ export function VersionPage() {
                   saveSelfUpdate(
                     { enabled: next },
                     next
-                      ? 'Updates can now be applied from the console'
-                      : 'Console updates disabled'
+                      ? t('settingsVersion.console.toastEnabled')
+                      : t('settingsVersion.console.toastDisabled')
                   )
                 }
               />
@@ -335,11 +337,11 @@ export function VersionPage() {
               <p className="flex gap-2 rounded border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>
-                  This server was started with{' '}
-                  <span className="font-mono">--disable-self-update</span> (or{' '}
-                  <span className="font-mono">TEMPS_DISABLE_SELF_UPDATE</span>),
-                  which overrides this setting. Remove the flag or variable and
-                  restart temps to allow console updates.
+                  {t('settingsVersion.console.flagOverridePrefix')}
+                  <span className="font-mono">--disable-self-update</span>
+                  {t('settingsVersion.console.flagOverrideOr')}
+                  <span className="font-mono">TEMPS_DISABLE_SELF_UPDATE</span>
+                  {t('settingsVersion.console.flagOverrideSuffix')}
                 </span>
               </p>
             )}
@@ -385,14 +387,14 @@ export function VersionPage() {
  * renders "[object Object]" — i.e. the user is told something failed but never
  * why, which is exactly the state this page exists to avoid.
  */
-function problemDetail(error: unknown): string | null {
+function problemDetail(error: unknown, t: TranslateFn): string | null {
   if (!error) return null
   const problem = error as { detail?: string; title?: string; message?: string }
   return (
     problem.detail ??
     problem.title ??
     problem.message ??
-    'The release check failed.'
+    t('settingsVersion.checkFailedFallback')
   )
 }
 
@@ -429,6 +431,7 @@ function UpdateAvailability({
   canApply: boolean
   onUpdate: () => void
 }) {
+  const { t } = useI18n()
   if (error) {
     return (
       <p className="flex gap-2 rounded border border-destructive/40 bg-destructive/10 p-2 text-sm text-destructive">
@@ -444,11 +447,13 @@ function UpdateAvailability({
         <p className="flex gap-2 text-sm text-blue-900 dark:text-blue-200">
           <ArrowUpCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>
-            <strong className="font-mono">{latestVersion}</strong> is available
+            <strong className="font-mono">{latestVersion}</strong>
+            {t('settingsVersion.availability.isAvailable')}
             {currentVersion && (
               <>
-                {' '}
-                (you have <span className="font-mono">{currentVersion}</span>)
+                {t('settingsVersion.availability.youHavePrefix')}
+                <span className="font-mono">{currentVersion}</span>
+                {t('settingsVersion.availability.youHaveSuffix')}
               </>
             )}
             {releaseUrl && (
@@ -460,7 +465,7 @@ function UpdateAvailability({
                   rel="noreferrer"
                   className="underline underline-offset-2"
                 >
-                  Release notes
+                  {t('settingsVersion.availability.releaseNotes')}
                 </a>
               </>
             )}
@@ -468,7 +473,7 @@ function UpdateAvailability({
         </p>
         {canApply && (
           <Button onClick={onUpdate} className="shrink-0">
-            Update now
+            {t('settingsVersion.availability.updateNow')}
           </Button>
         )}
       </div>
@@ -482,8 +487,12 @@ function UpdateAvailability({
       <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
       <span>
         {checked
-          ? `Up to date${latestVersion ? ` — the newest release on this channel is ${latestVersion}` : ''}.`
-          : 'No newer release has been found. The server re-checks periodically, or check now.'}
+          ? latestVersion
+            ? t('settingsVersion.availability.upToDateWithLatest', {
+                version: latestVersion,
+              })
+            : t('settingsVersion.availability.upToDate')
+          : t('settingsVersion.availability.notCheckedYet')}
       </span>
     </p>
   )
@@ -496,6 +505,7 @@ function LastAttemptCard({
     ReturnType<typeof useSelfUpdateCapability>['data']
   >['last_attempt']
 }) {
+  const { t, formatDate } = useI18n()
   if (!attempt) return null
 
   const tone =
@@ -507,17 +517,17 @@ function LastAttemptCard({
 
   const label =
     attempt.status === 'succeeded'
-      ? 'Succeeded'
+      ? t('settingsVersion.lastAttempt.succeeded')
       : attempt.status === 'failed'
-        ? 'Failed'
+        ? t('settingsVersion.lastAttempt.failed')
         : attempt.status === 'installed_pending_restart'
-          ? 'Installed — restart temps to apply'
-          : 'In progress'
+          ? t('settingsVersion.lastAttempt.pendingRestart')
+          : t('settingsVersion.lastAttempt.inProgress')
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Last update attempt</CardTitle>
+        <CardTitle>{t('settingsVersion.lastAttempt.title')}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-2 text-sm">
         <p className={tone}>{label}</p>
@@ -530,12 +540,12 @@ function LastAttemptCard({
             </>
           )}
           {' · '}
-          {new Date(attempt.started_at).toLocaleString()}
+          {formatDate(attempt.started_at, 'dateTime')}
         </p>
         {attempt.error && <p className="text-destructive">{attempt.error}</p>}
         {attempt.previous_binary_path && (
           <p className="text-xs text-muted-foreground">
-            Previous binary kept at{' '}
+            {t('settingsVersion.lastAttempt.previousBinaryPrefix')}
             <span className="font-mono">{attempt.previous_binary_path}</span>
           </p>
         )}

@@ -9,6 +9,8 @@
  * it is always preferred over a generic sentence.
  */
 
+import type { TranslateFn } from '@/i18n'
+
 export type ProviderTestResult =
   { success: boolean; message?: string | null } | undefined
 
@@ -19,13 +21,20 @@ export function providerTestSucceeded(result: ProviderTestResult): boolean {
   return result?.success === true
 }
 
-export function providerTestSuccessMessage(result: ProviderTestResult): string {
-  return result?.message || 'Test notification sent'
+export function providerTestSuccessMessage(
+  result: ProviderTestResult,
+  t?: TranslateFn
+): string {
+  return (
+    result?.message ||
+    (t ? t('addProvider.testSentFallback') : 'Test notification sent')
+  )
 }
 
 export function providerTestFailureMessage(
   result: ProviderTestResult,
-  error?: unknown
+  error?: unknown,
+  t?: TranslateFn
 ): string {
   if (result?.message) return result.message
   if (error && typeof error === 'object') {
@@ -34,5 +43,5 @@ export function providerTestFailureMessage(
       if (typeof value === 'string' && value) return value
     }
   }
-  return FAILURE_FALLBACK
+  return t ? t('addProvider.testFailedFallback') : FAILURE_FALLBACK
 }
