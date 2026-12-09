@@ -28,16 +28,11 @@ import { queryKeyPrefix } from '@/lib/refresh'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { format } from 'date-fns'
-import {
-  ArrowRight,
-  ExternalLink,
-  Globe,
-  Layers,
-  Rocket,
-} from 'lucide-react'
+import { ArrowRight, ExternalLink, Globe, Layers, Rocket } from 'lucide-react'
 import { useMemo } from 'react'
 import { Link } from 'react-router'
 import { formatAxisNumber } from '@/lib/chart-axis-ticks'
+import { useI18n } from '@/i18n'
 import { useProjectDeploy } from './project-deploy-context'
 
 interface ProjectOverviewProps {
@@ -56,6 +51,7 @@ export function ProjectOverview({
   lastDeployment,
   environmentId,
 }: ProjectOverviewProps) {
+  const { t } = useI18n()
   const deploy = useProjectDeploy()
   const external =
     project.hosting === 'external' || project.source_type === 'external'
@@ -75,7 +71,7 @@ export function ProjectOverview({
   return (
     <>
       <PageHeader
-        title="Overview"
+        title={t('projectOverview.title')}
         actions={
           <div className="flex items-center gap-2">
             <RefreshButton
@@ -96,7 +92,7 @@ export function ProjectOverview({
                 onClick={() => deploy.openDeploy({ environmentId })}
               >
                 <Rocket className="size-4 shrink-0" />
-                Deploy
+                {t('projectBar.deploy')}
               </Button>
             )}
           </div>
@@ -111,15 +107,15 @@ export function ProjectOverview({
             <CardHeader className="flex flex-row items-start justify-between gap-4 pb-2">
               <div className="min-w-0">
                 <h2 className="truncate text-base font-semibold">
-                  Environments
+                  {t('projectOverview.environmentsTitle')}
                 </h2>
                 <p className="text-base text-pretty text-muted-foreground sm:text-sm">
-                  Active environments and live URLs for this service.
+                  {t('projectOverview.environmentsDescription')}
                 </p>
               </div>
               <Button variant="ghost" size="sm" asChild>
                 <Link to={`/projects/${project.slug}/environments`}>
-                  Manage
+                  {t('projectOverview.manage')}
                   <ArrowRight className="size-4 shrink-0" />
                 </Link>
               </Button>
@@ -131,9 +127,11 @@ export function ProjectOverview({
                   <Skeleton className="h-12 w-full" />
                 </div>
               ) : environmentsQuery.isError ? (
-                <SignalError message="Environments are temporarily unavailable." />
+                <SignalError
+                  message={t('projectOverview.environmentsUnavailable')}
+                />
               ) : environments.length === 0 ? (
-                <CompactEmpty label="No environments configured yet." />
+                <CompactEmpty label={t('projectOverview.noEnvironments')} />
               ) : (
                 <ul className="divide-y divide-border/60">
                   {environments.map((env) => {
@@ -153,19 +151,28 @@ export function ProjectOverview({
                               {env.name}
                             </Link>
                             {env.is_preview && (
-                              <Badge variant="outline">Preview</Badge>
+                              <Badge variant="outline">
+                                {t('projectOverview.badgePreview')}
+                              </Badge>
                             )}
                             {env.sleeping ? (
-                              <Badge variant="secondary">Sleeping</Badge>
+                              <Badge variant="secondary">
+                                {t('projectOverview.badgeSleeping')}
+                              </Badge>
                             ) : env.current_deployment_id ? (
-                              <Badge variant="default">Live</Badge>
+                              <Badge variant="default">
+                                {t('projectOverview.badgeLive')}
+                              </Badge>
                             ) : (
-                              <Badge variant="outline">Not deployed</Badge>
+                              <Badge variant="outline">
+                                {t('projectOverview.badgeNotDeployed')}
+                              </Badge>
                             )}
                           </div>
                           {env.branch && (
                             <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                              Branch: <span className="font-mono">{env.branch}</span>
+                              {t('projectOverview.branchPrefix')}{' '}
+                              <span className="font-mono">{env.branch}</span>
                             </p>
                           )}
                         </div>
@@ -178,7 +185,7 @@ export function ProjectOverview({
                                 rel="noopener noreferrer"
                               >
                                 <ExternalLink className="size-3.5 shrink-0" />
-                                Visit
+                                {t('projectOverview.visit')}
                               </a>
                             </Button>
                           )}
@@ -191,7 +198,7 @@ export function ProjectOverview({
                               }
                             >
                               <Rocket className="size-3.5 shrink-0" />
-                              Deploy
+                              {t('projectBar.deploy')}
                             </Button>
                           )}
                         </div>
@@ -206,14 +213,16 @@ export function ProjectOverview({
           <Card className="@5xl/overview:col-span-2">
             <CardHeader className="flex flex-row items-start justify-between gap-4 pb-2">
               <div className="min-w-0">
-                <h2 className="truncate text-base font-semibold">Domains</h2>
+                <h2 className="truncate text-base font-semibold">
+                  {t('projectOverview.domainsTitle')}
+                </h2>
                 <p className="text-base text-pretty text-muted-foreground sm:text-sm">
-                  Custom domains routed to this service.
+                  {t('projectOverview.domainsDescription')}
                 </p>
               </div>
               <Button variant="ghost" size="sm" asChild>
                 <Link to={`/projects/${project.slug}/domains`}>
-                  Configure
+                  {t('projectOverview.configure')}
                   <ArrowRight className="size-4 shrink-0" />
                 </Link>
               </Button>
@@ -225,15 +234,17 @@ export function ProjectOverview({
                   <Skeleton className="h-10 w-full" />
                 </div>
               ) : domainsQuery.isError ? (
-                <SignalError message="Domains are temporarily unavailable." />
+                <SignalError
+                  message={t('projectOverview.domainsUnavailable')}
+                />
               ) : domains.length === 0 ? (
                 <div className="flex flex-col items-start gap-3 rounded-md border border-dashed p-4">
                   <p className="text-sm text-muted-foreground">
-                    No custom domains added yet.
+                    {t('projectOverview.noDomains')}
                   </p>
                   <Button variant="outline" size="sm" asChild>
                     <Link to={`/projects/${project.slug}/domains`}>
-                      Add domain
+                      {t('projectOverview.addDomain')}
                     </Link>
                   </Button>
                 </div>
@@ -297,6 +308,7 @@ function EnvironmentHealthCard({
   project: ProjectResponse
   environmentId?: number
 }) {
+  const { t, tPlural } = useI18n()
   const environmentsQuery = useQuery({
     ...getEnvironmentsOptions({ path: { project_id: project.id } }),
     enabled: !!project.id,
@@ -380,18 +392,23 @@ function EnvironmentHealthCard({
       <CardHeader className="flex flex-row items-start justify-between gap-4 pb-2">
         <div className="min-w-0">
           <h2 className="truncate text-base font-semibold">
-            {environment ? `${environment.name} environment` : 'Environment'}{' '}
-            health
+            {environment
+              ? t('projectOverview.envHealthTitle', { name: environment.name })
+              : t('projectOverview.envHealthDefaultTitle')}
           </h2>
           <p className="text-base text-pretty text-muted-foreground sm:text-sm">
             {currentContainers.length === 0
-              ? 'CPU and memory usage over the last hour.'
-              : `${currentContainers.length} running container${currentContainers.length === 1 ? '' : 's'} over the last hour.`}
+              ? t('projectOverview.envHealthEmptySubtitle')
+              : tPlural(
+                  currentContainers.length,
+                  'projectOverview.envHealthContainers.one',
+                  'projectOverview.envHealthContainers.other'
+                )}
           </p>
         </div>
         <Button variant="ghost" size="sm" asChild>
           <Link to={`/projects/${project.slug}/environments?view=metrics`}>
-            Explore
+            {t('projectOverview.explore')}
             <ArrowRight className="size-4 shrink-0" />
           </Link>
         </Button>
@@ -400,54 +417,70 @@ function EnvironmentHealthCard({
         {isLoading ? (
           <Skeleton className="h-52 w-full" />
         ) : !environment ? (
-          <SignalError message="No environments found for this service." />
+          <SignalError message={t('projectOverview.noEnvironmentsFound')} />
         ) : notConfigured ? (
           <div className="flex h-52 flex-col items-start justify-center gap-3 rounded-md border border-dashed p-5">
             <div>
-              <p className="font-medium">Track CPU and memory over time</p>
+              <p className="font-medium">
+                {t('projectOverview.metricsDisabledTitle')}
+              </p>
               <p className="mt-1 text-base text-pretty text-muted-foreground sm:text-sm">
-                Once enabled, this card shows CPU and memory usage for{' '}
-                {environment.name} sampled over the last hour.
+                {t('projectOverview.metricsDisabledDescription', {
+                  name: environment.name,
+                })}
               </p>
             </div>
             <Button variant="outline" size="sm" asChild>
               <Link to="/settings/metrics-monitoring">
-                Enable metrics collection
+                {t('projectOverview.enableMetrics')}
               </Link>
             </Button>
           </div>
         ) : currentContainers.length === 0 ? (
-          <CompactEmpty label="No running containers in this environment" />
+          <CompactEmpty label={t('projectOverview.noRunningContainers')} />
         ) : (
           <div className="grid gap-5 @3xl/overview:grid-cols-2">
             <div className="min-w-0">
-              <h3 className="truncate text-sm font-medium">CPU usage</h3>
+              <h3 className="truncate text-sm font-medium">
+                {t('projectOverview.cpuUsage')}
+              </h3>
               {hasCpuTrend ? (
                 <ThresholdLineChart
                   data={cpuData}
                   xKey="time"
-                  series={{ dataKey: 'value', label: 'CPU', tone: 'neutral' }}
+                  series={{
+                    dataKey: 'value',
+                    label: t('projectOverview.cpuLabel'),
+                    tone: 'neutral',
+                  }}
                   height={150}
                   connectNulls={false}
                   yTickFormatter={(value, ctx) =>
                     `${formatAxisNumber(value, ctx.decimals)}%`
                   }
                   tooltipValueFormatter={(value) => `${value.toFixed(1)}%`}
-                  emptyMessage={<CompactEmpty label="No CPU samples" />}
+                  emptyMessage={
+                    <CompactEmpty label={t('projectOverview.noCpuSamples')} />
+                  }
                 />
               ) : (
-                <SparseTrendState samples={cpuSamples} label="CPU" />
+                <SparseTrendState
+                  samples={cpuSamples}
+                  label={t('projectOverview.cpuLabel')}
+                />
               )}
             </div>
             <div className="min-w-0">
-              <h3 className="truncate text-sm font-medium">Memory usage</h3>
+              <h3 className="truncate text-sm font-medium">
+                {t('projectOverview.memoryUsage')}
+              </h3>
               {hasMemTrend ? (
                 <ThresholdLineChart
                   data={memData}
                   xKey="time"
                   series={{
                     dataKey: 'value',
-                    label: 'Memory',
+                    label: t('projectOverview.memoryLabel'),
                     tone: 'neutral',
                   }}
                   height={150}
@@ -456,10 +489,17 @@ function EnvironmentHealthCard({
                     `${formatAxisNumber(value, ctx.decimals)} MB`
                   }
                   tooltipValueFormatter={(value) => `${value.toFixed(0)} MB`}
-                  emptyMessage={<CompactEmpty label="No memory samples" />}
+                  emptyMessage={
+                    <CompactEmpty
+                      label={t('projectOverview.noMemorySamples')}
+                    />
+                  }
                 />
               ) : (
-                <SparseTrendState samples={memSamples} label="memory" />
+                <SparseTrendState
+                  samples={memSamples}
+                  label={t('projectOverview.memoryLabelLower')}
+                />
               )}
             </div>
           </div>
@@ -480,13 +520,18 @@ function SparseTrendState({
   samples: number
   label: string
 }) {
+  const { t, tPlural } = useI18n()
   return (
     <div className="flex h-[190px] flex-col items-center justify-center rounded-md border border-dashed px-5 text-center">
-      <p className="text-sm font-medium">Not enough data for a trend</p>
+      <p className="text-sm font-medium">{t('projectOverview.sparseTitle')}</p>
       <p className="mt-1 max-w-xs text-sm text-muted-foreground">
         {samples === 0
-          ? `No ${label} samples were recorded in this window.`
-          : `${samples} sampled ${samples === 1 ? 'bucket is' : 'buckets are'} not enough to show a reliable chart.`}
+          ? t('projectOverview.sparseZero', { label })
+          : tPlural(
+              samples,
+              'projectOverview.sparseCount.one',
+              'projectOverview.sparseCount.other'
+            )}
       </p>
     </div>
   )

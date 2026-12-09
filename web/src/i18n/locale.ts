@@ -1,7 +1,11 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { en, type TranslationDictionary, type TranslationKey } from './locales/en'
+import {
+  en,
+  type TranslationDictionary,
+  type TranslationKey,
+} from './locales/en'
 import { zhCN } from './locales/zh-CN'
 
 export type Locale = 'en' | 'zh-CN'
@@ -209,6 +213,13 @@ const ZH_REGISTRY_LABEL_ENTRIES: ReadonlyArray<readonly [string, string]> = [
   ['General', '常规设置'],
   ['Cron Jobs', '定时任务'],
   ['HTTP Checks', 'HTTP 健康检查'],
+  ['Application', '应用'],
+  ['Build', '构建'],
+  ['Deploy tokens', '部署令牌'],
+  ['Protection', '访问保护'],
+  ['Schedule', '定时调度'],
+  ['Variables', '环境变量'],
+  ['Service', '服务'],
   // Command palette actions
   ['Toggle theme', '切换浅色/深色主题'],
   ['Operations', '后台任务'],

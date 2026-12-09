@@ -59,6 +59,7 @@ import { Link, useSearchParams } from 'react-router'
 import { IpLink } from '@/components/data-display/IpLink'
 import { useWindowQuery } from '@/hooks/useWindowQuery'
 import { usePageInRange } from '@/hooks/usePageInRange'
+import { useI18n, type TranslationKey } from '@/i18n'
 
 interface ProxyLogsDataTableProps {
   projectId?: number
@@ -97,15 +98,15 @@ type TimeRange = '30m' | '1h' | '6h' | '12h' | '24h' | '3d' | '7d' | 'custom'
  */
 const DEFAULT_TIME_RANGE: TimeRange = '1h'
 
-const TIME_RANGES: { value: TimeRange; label: string }[] = [
-  { value: '30m', label: 'Last 30 minutes' },
-  { value: '1h', label: 'Last hour' },
-  { value: '6h', label: 'Last 6 hours' },
-  { value: '12h', label: 'Last 12 hours' },
-  { value: '24h', label: 'Last 24 hours' },
-  { value: '3d', label: 'Last 3 days' },
-  { value: '7d', label: 'Last 7 days' },
-  { value: 'custom', label: 'Custom range' },
+const TIME_RANGES: { value: TimeRange; labelKey: TranslationKey }[] = [
+  { value: '30m', labelKey: 'proxyLogs.range.30m' },
+  { value: '1h', labelKey: 'proxyLogs.range.1h' },
+  { value: '6h', labelKey: 'proxyLogs.range.6h' },
+  { value: '12h', labelKey: 'proxyLogs.range.12h' },
+  { value: '24h', labelKey: 'proxyLogs.range.24h' },
+  { value: '3d', labelKey: 'proxyLogs.range.3d' },
+  { value: '7d', labelKey: 'proxyLogs.range.7d' },
+  { value: 'custom', labelKey: 'proxyLogs.range.custom' },
 ]
 
 const RANGE_MS: Record<Exclude<TimeRange, 'custom'>, number> = {
@@ -323,6 +324,7 @@ export function ProxyLogsDataTable({
   onRowClick,
   refreshedAt,
 }: ProxyLogsDataTableProps) {
+  const { t, locale } = useI18n()
   const [searchParams, setSearchParams] = useSearchParams()
   const isInitialMount = useRef(true)
   const scopedProjectId =
@@ -633,21 +635,41 @@ export function ProxyLogsDataTable({
 
   const columns: Array<{ key: ColumnKey; label: string; sortable?: boolean }> =
     [
-      { key: 'timestamp', label: 'Timestamp', sortable: true },
-      { key: 'method', label: 'Method', sortable: true },
-      { key: 'host', label: 'Host', sortable: true },
-      { key: 'path', label: 'Path', sortable: true },
-      { key: 'status_code', label: 'Status', sortable: true },
-      { key: 'routing_status', label: 'Routing', sortable: true },
-      { key: 'request_source', label: 'Source', sortable: true },
-      { key: 'client_ip', label: 'IP', sortable: true },
-      { key: 'response_time_ms', label: 'Response time', sortable: true },
-      { key: 'device_type', label: 'Device', sortable: true },
-      { key: 'browser', label: 'Browser', sortable: true },
-      { key: 'is_bot', label: 'Bot', sortable: true },
-      { key: 'bot_name', label: 'Bot name' },
-      { key: 'cache_status', label: 'Cache' },
-      { key: 'upstream_host', label: 'Upstream' },
+      { key: 'timestamp', label: t('proxyLogs.col.timestamp'), sortable: true },
+      { key: 'method', label: t('proxyLogs.col.method'), sortable: true },
+      { key: 'host', label: t('proxyLogs.col.host'), sortable: true },
+      { key: 'path', label: t('proxyLogs.col.path'), sortable: true },
+      {
+        key: 'status_code',
+        label: t('proxyLogs.col.status_code'),
+        sortable: true,
+      },
+      {
+        key: 'routing_status',
+        label: t('proxyLogs.col.routing_status'),
+        sortable: true,
+      },
+      {
+        key: 'request_source',
+        label: t('proxyLogs.col.request_source'),
+        sortable: true,
+      },
+      { key: 'client_ip', label: t('proxyLogs.col.client_ip'), sortable: true },
+      {
+        key: 'response_time_ms',
+        label: t('proxyLogs.col.response_time_ms'),
+        sortable: true,
+      },
+      {
+        key: 'device_type',
+        label: t('proxyLogs.col.device_type'),
+        sortable: true,
+      },
+      { key: 'browser', label: t('proxyLogs.col.browser'), sortable: true },
+      { key: 'is_bot', label: t('proxyLogs.col.is_bot'), sortable: true },
+      { key: 'bot_name', label: t('proxyLogs.col.bot_name') },
+      { key: 'cache_status', label: t('proxyLogs.col.cache_status') },
+      { key: 'upstream_host', label: t('proxyLogs.col.upstream_host') },
     ]
 
   const aiAgentActive =
@@ -660,20 +682,26 @@ export function ProxyLogsDataTable({
         filters.path_exact ||
         filters.exclude_synthetic === true) && (
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          <span>Scoped to:</span>
+          <span>{t('proxyLogs.scopedTo')}</span>
           {scopedProjectId !== undefined && (
-            <Badge variant="outline">Service {scopedProjectId}</Badge>
+            <Badge variant="outline">
+              {t('proxyLogs.serviceBadge', { id: scopedProjectId })}
+            </Badge>
           )}
           {scopedEnvironmentId !== undefined && (
-            <Badge variant="outline">Environment {scopedEnvironmentId}</Badge>
+            <Badge variant="outline">
+              {t('proxyLogs.environmentBadge', { id: scopedEnvironmentId })}
+            </Badge>
           )}
           {filters.path_exact && (
             <Badge variant="outline" className="font-mono">
-              Exact path: {filters.path_exact}
+              {t('proxyLogs.exactPathBadge', { path: filters.path_exact })}
             </Badge>
           )}
           {filters.exclude_synthetic === true && (
-            <Badge variant="outline">Temps monitor excluded</Badge>
+            <Badge variant="outline">
+              {t('proxyLogs.monitorExcludedBadge')}
+            </Badge>
           )}
         </div>
       )}
@@ -681,7 +709,9 @@ export function ProxyLogsDataTable({
           ai_provider + flips is_ai_agent so the table re-fetches with the
           server-side `bot_name IN (agents_of_provider)` predicate. */}
       <div className="flex items-center gap-2 flex-wrap">
-        <span className="text-xs text-muted-foreground mr-1">AI agents:</span>
+        <span className="text-xs text-muted-foreground mr-1">
+          {t('proxyLogs.aiAgentsLabel')}
+        </span>
         <Button
           variant={
             filters.is_ai_agent === true && !filters.ai_provider
@@ -703,7 +733,7 @@ export function ProxyLogsDataTable({
           }}
         >
           <AiAgentLogo provider="OpenAI" size={14} className="opacity-60" />
-          All AI traffic
+          {t('proxyLogs.allAiTraffic')}
         </Button>
         {AI_PROVIDERS.slice(0, 8).map((p) => {
           const active = filters.ai_provider === p.provider
@@ -748,7 +778,7 @@ export function ProxyLogsDataTable({
             }}
           >
             <X className="h-3 w-3 mr-1" />
-            Clear AI
+            {t('proxyLogs.clearAi')}
           </Button>
         )}
       </div>
@@ -789,7 +819,7 @@ export function ProxyLogsDataTable({
             onClick={() => setShowFilters(!showFilters)}
           >
             <Filter className="h-4 w-4 mr-2" />
-            Filters
+            {t('proxyLogs.filtersButton')}
             {hasActiveFilters && (
               <Badge variant="secondary" className="ml-2">
                 {
@@ -803,7 +833,7 @@ export function ProxyLogsDataTable({
           {hasActiveFilters && (
             <Button variant="ghost" size="sm" onClick={clearFilters}>
               <X className="h-4 w-4 mr-2" />
-              Clear
+              {t('proxyLogs.clear')}
             </Button>
           )}
         </div>
@@ -812,7 +842,7 @@ export function ProxyLogsDataTable({
             <DropdownMenuTrigger asChild>
               <Button variant="outline" size="sm">
                 <Columns className="h-4 w-4 mr-2" />
-                Columns
+                {t('proxyLogs.columnsButton')}
                 <ChevronDown className="h-4 w-4 ml-2" />
               </Button>
             </DropdownMenuTrigger>
@@ -835,7 +865,10 @@ export function ProxyLogsDataTable({
               setPage(1)
             }}
           >
-            <SelectTrigger aria-label="Rows per page" className="w-[100px]">
+            <SelectTrigger
+              aria-label={t('proxyLogs.rowsPerPageAria')}
+              className="w-[100px]"
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -855,7 +888,7 @@ export function ProxyLogsDataTable({
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
               {/* HTTP Fields */}
               <div>
-                <Label>Method</Label>
+                <Label>{t('proxyLogs.filter.method')}</Label>
                 <Select
                   value={pendingFilters.method || 'all'}
                   onValueChange={(v) =>
@@ -869,7 +902,9 @@ export function ProxyLogsDataTable({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">All</SelectItem>
+                    <SelectItem value="all">
+                      {t('proxyLogs.allOption')}
+                    </SelectItem>
                     <SelectItem value="GET">GET</SelectItem>
                     <SelectItem value="POST">POST</SelectItem>
                     <SelectItem value="PUT">PUT</SelectItem>
@@ -882,7 +917,7 @@ export function ProxyLogsDataTable({
               </div>
 
               <div>
-                <Label>Host</Label>
+                <Label>{t('proxyLogs.filter.host')}</Label>
                 <Input
                   placeholder="example.com"
                   value={pendingFilters.host || ''}
@@ -897,7 +932,7 @@ export function ProxyLogsDataTable({
               </div>
 
               <div>
-                <Label>Path</Label>
+                <Label>{t('proxyLogs.filter.path')}</Label>
                 <Input
                   placeholder="/api/..."
                   value={pendingFilters.path || ''}
@@ -912,7 +947,7 @@ export function ProxyLogsDataTable({
               </div>
 
               <div>
-                <Label>Exact path</Label>
+                <Label>{t('proxyLogs.filter.exactPath')}</Label>
                 <Input
                   placeholder="/api/orders"
                   value={pendingFilters.path_exact || ''}
@@ -927,7 +962,7 @@ export function ProxyLogsDataTable({
               </div>
 
               <div>
-                <Label>Status Code</Label>
+                <Label>{t('proxyLogs.filter.statusCode')}</Label>
                 <Input
                   type="number"
                   placeholder="200"
@@ -944,7 +979,7 @@ export function ProxyLogsDataTable({
 
               {/* Routing */}
               <div>
-                <Label>Routing status</Label>
+                <Label>{t('proxyLogs.filter.routingStatus')}</Label>
                 <Select
                   value={pendingFilters.routing_status || 'all'}
                   onValueChange={(v) =>
@@ -958,18 +993,30 @@ export function ProxyLogsDataTable({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">All</SelectItem>
-                    <SelectItem value="routed">Routed</SelectItem>
-                    <SelectItem value="failed">Failed</SelectItem>
-                    <SelectItem value="not_found">Not Found</SelectItem>
-                    <SelectItem value="no_project">No service</SelectItem>
-                    <SelectItem value="error">Error</SelectItem>
+                    <SelectItem value="all">
+                      {t('proxyLogs.allOption')}
+                    </SelectItem>
+                    <SelectItem value="routed">
+                      {t('proxyLogs.routing.routed')}
+                    </SelectItem>
+                    <SelectItem value="failed">
+                      {t('proxyLogs.routing.failed')}
+                    </SelectItem>
+                    <SelectItem value="not_found">
+                      {t('proxyLogs.routing.notFound')}
+                    </SelectItem>
+                    <SelectItem value="no_project">
+                      {t('proxyLogs.routing.noProject')}
+                    </SelectItem>
+                    <SelectItem value="error">
+                      {t('proxyLogs.routing.error')}
+                    </SelectItem>
                   </SelectContent>
                 </Select>
               </div>
 
               <div>
-                <Label>Request source</Label>
+                <Label>{t('proxyLogs.filter.requestSource')}</Label>
                 <Select
                   value={pendingFilters.request_source || 'all'}
                   onValueChange={(v) =>
@@ -983,18 +1030,28 @@ export function ProxyLogsDataTable({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">All</SelectItem>
-                    <SelectItem value="proxy">Proxy</SelectItem>
-                    <SelectItem value="api">API</SelectItem>
-                    <SelectItem value="console">Console</SelectItem>
-                    <SelectItem value="cli">CLI</SelectItem>
+                    <SelectItem value="all">
+                      {t('proxyLogs.allOption')}
+                    </SelectItem>
+                    <SelectItem value="proxy">
+                      {t('proxyLogs.source.proxy')}
+                    </SelectItem>
+                    <SelectItem value="api">
+                      {t('proxyLogs.source.api')}
+                    </SelectItem>
+                    <SelectItem value="console">
+                      {t('proxyLogs.source.console')}
+                    </SelectItem>
+                    <SelectItem value="cli">
+                      {t('proxyLogs.source.cli')}
+                    </SelectItem>
                   </SelectContent>
                 </Select>
               </div>
 
               {/* Performance */}
               <div>
-                <Label>Min Response Time (ms)</Label>
+                <Label>{t('proxyLogs.filter.minResponseTime')}</Label>
                 <Input
                   type="number"
                   placeholder="0"
@@ -1010,7 +1067,7 @@ export function ProxyLogsDataTable({
               </div>
 
               <div>
-                <Label>Max Response Time (ms)</Label>
+                <Label>{t('proxyLogs.filter.maxResponseTime')}</Label>
                 <Input
                   type="number"
                   placeholder="1000"
@@ -1027,7 +1084,7 @@ export function ProxyLogsDataTable({
 
               {/* Client Info */}
               <div>
-                <Label>Client IP</Label>
+                <Label>{t('proxyLogs.filter.clientIp')}</Label>
                 <Input
                   placeholder="192.168.1.1"
                   value={pendingFilters.client_ip || ''}
@@ -1042,7 +1099,7 @@ export function ProxyLogsDataTable({
               </div>
 
               <div>
-                <Label>Device type</Label>
+                <Label>{t('proxyLogs.filter.deviceType')}</Label>
                 <Select
                   value={pendingFilters.device_type || 'all'}
                   onValueChange={(v) =>
@@ -1056,16 +1113,24 @@ export function ProxyLogsDataTable({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">All</SelectItem>
-                    <SelectItem value="mobile">Mobile</SelectItem>
-                    <SelectItem value="desktop">Desktop</SelectItem>
-                    <SelectItem value="tablet">Tablet</SelectItem>
+                    <SelectItem value="all">
+                      {t('proxyLogs.allOption')}
+                    </SelectItem>
+                    <SelectItem value="mobile">
+                      {t('requestLogs.detail.deviceMobile')}
+                    </SelectItem>
+                    <SelectItem value="desktop">
+                      {t('requestLogs.detail.deviceDesktop')}
+                    </SelectItem>
+                    <SelectItem value="tablet">
+                      {t('requestLogs.detail.deviceTablet')}
+                    </SelectItem>
                   </SelectContent>
                 </Select>
               </div>
 
               <div>
-                <Label>Browser</Label>
+                <Label>{t('proxyLogs.filter.browser')}</Label>
                 <Input
                   placeholder="Chrome"
                   value={pendingFilters.browser || ''}
@@ -1080,7 +1145,7 @@ export function ProxyLogsDataTable({
               </div>
 
               <div>
-                <Label>Operating system</Label>
+                <Label>{t('proxyLogs.filter.operatingSystem')}</Label>
                 <Input
                   placeholder="Windows"
                   value={pendingFilters.operating_system || ''}
@@ -1095,7 +1160,7 @@ export function ProxyLogsDataTable({
               </div>
 
               <div>
-                <Label>User agent</Label>
+                <Label>{t('proxyLogs.filter.userAgent')}</Label>
                 <Input
                   placeholder="Mozilla/5.0..."
                   value={pendingFilters.user_agent || ''}
@@ -1111,7 +1176,7 @@ export function ProxyLogsDataTable({
 
               {/* Bot Detection */}
               <div>
-                <Label>Bot name</Label>
+                <Label>{t('proxyLogs.filter.botName')}</Label>
                 <Input
                   placeholder="Googlebot"
                   value={pendingFilters.bot_name || ''}
@@ -1126,7 +1191,7 @@ export function ProxyLogsDataTable({
               </div>
 
               <div>
-                <Label>AI provider</Label>
+                <Label>{t('proxyLogs.filter.aiProvider')}</Label>
                 <Select
                   value={pendingFilters.ai_provider || 'all'}
                   onValueChange={(v) =>
@@ -1141,7 +1206,9 @@ export function ProxyLogsDataTable({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">All providers</SelectItem>
+                    <SelectItem value="all">
+                      {t('proxyLogs.filter.allProviders')}
+                    </SelectItem>
                     {AI_PROVIDERS.map((p) => (
                       <SelectItem key={p.provider} value={p.provider}>
                         {p.provider}
@@ -1152,7 +1219,7 @@ export function ProxyLogsDataTable({
               </div>
 
               <div>
-                <Label>AI agent</Label>
+                <Label>{t('proxyLogs.filter.aiAgent')}</Label>
                 <Select
                   value={pendingFilters.ai_agent || 'all'}
                   onValueChange={(v) =>
@@ -1166,7 +1233,9 @@ export function ProxyLogsDataTable({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">All agents</SelectItem>
+                    <SelectItem value="all">
+                      {t('proxyLogs.filter.allAgents')}
+                    </SelectItem>
                     {(pendingFilters.ai_provider
                       ? (AI_PROVIDERS.find(
                           (p) => p.provider === pendingFilters.ai_provider
@@ -1183,7 +1252,7 @@ export function ProxyLogsDataTable({
 
               {/* Infrastructure */}
               <div>
-                <Label>Cache status</Label>
+                <Label>{t('proxyLogs.filter.cacheStatus')}</Label>
                 <Input
                   placeholder="HIT"
                   value={pendingFilters.cache_status || ''}
@@ -1198,7 +1267,7 @@ export function ProxyLogsDataTable({
               </div>
 
               <div>
-                <Label>Container ID</Label>
+                <Label>{t('proxyLogs.filter.containerId')}</Label>
                 <Input
                   placeholder="abc123..."
                   value={pendingFilters.container_id || ''}
@@ -1213,7 +1282,7 @@ export function ProxyLogsDataTable({
               </div>
 
               <div>
-                <Label>Upstream host</Label>
+                <Label>{t('proxyLogs.filter.upstreamHost')}</Label>
                 <Input
                   placeholder="backend:8080"
                   value={pendingFilters.upstream_host || ''}
@@ -1228,7 +1297,7 @@ export function ProxyLogsDataTable({
               </div>
 
               <div>
-                <Label>Deployment ID</Label>
+                <Label>{t('proxyLogs.filter.deploymentId')}</Label>
                 <Input
                   type="number"
                   placeholder="123"
@@ -1245,7 +1314,7 @@ export function ProxyLogsDataTable({
 
               {/* Size Filters */}
               <div>
-                <Label>Min Request Size (bytes)</Label>
+                <Label>{t('proxyLogs.filter.minRequestSize')}</Label>
                 <Input
                   type="number"
                   placeholder="0"
@@ -1261,7 +1330,7 @@ export function ProxyLogsDataTable({
               </div>
 
               <div>
-                <Label>Max Request Size (bytes)</Label>
+                <Label>{t('proxyLogs.filter.maxRequestSize')}</Label>
                 <Input
                   type="number"
                   placeholder="1000000"
@@ -1277,7 +1346,7 @@ export function ProxyLogsDataTable({
               </div>
 
               <div>
-                <Label>Min Response Size (bytes)</Label>
+                <Label>{t('proxyLogs.filter.minResponseSize')}</Label>
                 <Input
                   type="number"
                   placeholder="0"
@@ -1293,7 +1362,7 @@ export function ProxyLogsDataTable({
               </div>
 
               <div>
-                <Label>Max Response Size (bytes)</Label>
+                <Label>{t('proxyLogs.filter.maxResponseSize')}</Label>
                 <Input
                   type="number"
                   placeholder="1000000"
@@ -1320,7 +1389,7 @@ export function ProxyLogsDataTable({
                     })
                   }
                 />
-                <Label htmlFor="is-bot">Is bot</Label>
+                <Label htmlFor="is-bot">{t('proxyLogs.filter.isBot')}</Label>
               </div>
 
               <div className="flex items-center space-x-2">
@@ -1334,7 +1403,9 @@ export function ProxyLogsDataTable({
                     })
                   }
                 />
-                <Label htmlFor="is-ai-agent">Is AI agent</Label>
+                <Label htmlFor="is-ai-agent">
+                  {t('proxyLogs.filter.isAiAgent')}
+                </Label>
               </div>
 
               <div className="flex items-center space-x-2">
@@ -1348,7 +1419,9 @@ export function ProxyLogsDataTable({
                     })
                   }
                 />
-                <Label htmlFor="is-system">System request</Label>
+                <Label htmlFor="is-system">
+                  {t('proxyLogs.filter.systemRequest')}
+                </Label>
               </div>
 
               <div className="flex items-center space-x-2">
@@ -1362,7 +1435,9 @@ export function ProxyLogsDataTable({
                     })
                   }
                 />
-                <Label htmlFor="exclude-synthetic">Exclude Temps monitor</Label>
+                <Label htmlFor="exclude-synthetic">
+                  {t('proxyLogs.filter.excludeMonitor')}
+                </Label>
               </div>
 
               <div className="flex items-center space-x-2">
@@ -1376,23 +1451,25 @@ export function ProxyLogsDataTable({
                     })
                   }
                 />
-                <Label htmlFor="has-error">Has error</Label>
+                <Label htmlFor="has-error">
+                  {t('proxyLogs.filter.hasError')}
+                </Label>
               </div>
             </div>
 
             {/* Apply Filters Button */}
             <div className="flex flex-wrap items-center justify-between gap-2 pt-4 border-t mt-4">
               <Button variant="outline" onClick={clearFilters}>
-                Clear all filters
+                {t('proxyLogs.clearAllFilters')}
               </Button>
               <Button onClick={applyFilters} disabled={!hasPendingChanges}>
-                Apply filters
+                {t('proxyLogs.applyFilters')}
                 {hasPendingChanges && (
                   <Badge
                     variant="secondary"
                     className="ml-2 bg-orange-500 text-white"
                   >
-                    Unsaved
+                    {t('proxyLogs.unsavedBadge')}
                   </Badge>
                 )}
               </Button>
@@ -1411,26 +1488,37 @@ export function ProxyLogsDataTable({
           ) : error ? (
             <div className="flex flex-col items-center justify-center py-12 text-center">
               <AlertCircle className="h-12 w-12 text-destructive mb-4" />
-              <p className="text-lg font-semibold">Failed to load proxy logs</p>
+              <p className="text-lg font-semibold">
+                {t('proxyLogs.loadErrorTitle')}
+              </p>
               <p className="text-sm text-muted-foreground max-w-md">
                 {(error as { detail?: string })?.detail ||
-                  'Please try again later.'}
+                  t('proxyLogs.loadErrorFallback')}
               </p>
             </div>
           ) : !data || data.logs.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-12 text-center">
               <Search className="h-12 w-12 text-muted-foreground mb-4" />
-              <p className="text-lg font-semibold">No proxy logs found</p>
+              <p className="text-lg font-semibold">
+                {t('proxyLogs.emptyTitle')}
+              </p>
               <p className="text-sm text-muted-foreground">
                 {timeRange === 'custom'
-                  ? 'No requests in the selected date range.'
-                  : `No requests in the ${(
-                      TIME_RANGES.find((r) => r.value === timeRange)?.label ??
-                      'selected range'
-                    ).toLowerCase()}.`}{' '}
+                  ? t('proxyLogs.emptyCustomRange')
+                  : t('proxyLogs.emptyPresetRange', {
+                      range: (() => {
+                        const match = TIME_RANGES.find(
+                          (r) => r.value === timeRange
+                        )
+                        const label = match
+                          ? t(match.labelKey)
+                          : t('proxyLogs.range.fallback')
+                        return locale === 'en' ? label.toLowerCase() : label
+                      })(),
+                    })}{' '}
                 {hasActiveFilters
-                  ? 'Try widening the time range or clearing filters.'
-                  : 'Try widening the time range.'}
+                  ? t('proxyLogs.emptyHintWithFilters')
+                  : t('proxyLogs.emptyHintNoFilters')}
               </p>
             </div>
           ) : (
@@ -1504,7 +1592,7 @@ export function ProxyLogsDataTable({
                 total={data.total}
                 totalPages={data.total_pages}
                 onPageChange={setPage}
-                ariaLabel="Proxy logs pagination"
+                ariaLabel={t('proxyLogs.paginationAria')}
               />
             </>
           )}
@@ -1535,6 +1623,7 @@ function ProxyLogTableRow({
   getStatusBadgeVariant,
   getRoutingStatusBadge,
 }: ProxyLogTableRowProps) {
+  const { t } = useI18n()
   return (
     <>
       <TableRow className="cursor-pointer hover:bg-muted/50" onClick={onToggle}>
@@ -1602,7 +1691,9 @@ function ProxyLogTableRow({
         )}
         {visibleColumns.has('is_bot') && (
           <TableCell>
-            {log.is_bot && <Badge variant="secondary">Bot</Badge>}
+            {log.is_bot && (
+              <Badge variant="secondary">{t('proxyLogs.botBadge')}</Badge>
+            )}
           </TableCell>
         )}
         {visibleColumns.has('bot_name') && (
@@ -1688,6 +1779,7 @@ function DetailField({
 }
 
 function ProxyLogInlineDetail({ log }: { log: ProxyLogResponse }) {
+  const { t } = useI18n()
   const fullUrl = `${log.host}${log.path}${log.query_string ? `?${log.query_string}` : ''}`
 
   return (
@@ -1717,38 +1809,58 @@ function ProxyLogInlineDetail({ log }: { log: ProxyLogResponse }) {
       {/* Details grid */}
       <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-x-6 gap-y-3">
         <DetailField
-          label="Timestamp"
+          label={t('proxyLogs.col.timestamp')}
           value={format(new Date(log.timestamp), 'PPpp')}
         />
         <DetailField
-          label="Response time"
+          label={t('proxyLogs.col.response_time_ms')}
           value={log.response_time_ms ? `${log.response_time_ms}ms` : null}
         />
         <DetailField
-          label="Request size"
+          label={t('requestLogs.detail.requestSize')}
           value={formatBytes(log.request_size_bytes)}
         />
         <DetailField
-          label="Response size"
+          label={t('requestLogs.detail.responseSize')}
           value={formatBytes(log.response_size_bytes)}
         />
-        <DetailField label="Source" value={log.request_source} />
-        <DetailField label="Routing" value={log.routing_status} />
-
-        <DetailField label="Client IP" value={log.client_ip} mono copyable ip />
-        <DetailField label="Device" value={log.device_type} />
         <DetailField
-          label="Browser"
+          label={t('proxyLogs.col.request_source')}
+          value={log.request_source}
+        />
+        <DetailField
+          label={t('proxyLogs.col.routing_status')}
+          value={log.routing_status}
+        />
+
+        <DetailField
+          label={t('proxyLogs.filter.clientIp')}
+          value={log.client_ip}
+          mono
+          copyable
+          ip
+        />
+        <DetailField
+          label={t('proxyLogs.col.device_type')}
+          value={log.device_type}
+        />
+        <DetailField
+          label={t('proxyLogs.col.browser')}
           value={
             log.browser
               ? `${log.browser}${log.browser_version ? ` ${log.browser_version}` : ''}`
               : null
           }
         />
-        <DetailField label="OS" value={log.operating_system} />
+        <DetailField
+          label={t('proxyLogs.inline.os')}
+          value={log.operating_system}
+        />
         {log.is_bot && (
           <div className="space-y-0.5 min-w-0">
-            <p className="text-xs text-muted-foreground">Bot</p>
+            <p className="text-xs text-muted-foreground">
+              {t('proxyLogs.botBadge')}
+            </p>
             <div className="flex items-center gap-1.5 min-w-0">
               {log.bot_name && AGENT_TO_PROVIDER[log.bot_name] && (
                 <AiAgentLogo
@@ -1758,24 +1870,48 @@ function ProxyLogInlineDetail({ log }: { log: ProxyLogResponse }) {
                 />
               )}
               <p className="text-sm truncate">
-                {log.bot_name || 'Detected as bot'}
+                {log.bot_name || t('proxyLogs.inline.detectedAsBot')}
               </p>
             </div>
           </div>
         )}
-        <DetailField label="Referrer" value={log.referrer} mono />
+        <DetailField
+          label={t('requestLogs.detail.referrer')}
+          value={log.referrer}
+          mono
+        />
 
-        <DetailField label="Service ID" value={log.project_id} />
-        <DetailField label="Environment ID" value={log.environment_id} />
-        <DetailField label="Deployment ID" value={log.deployment_id} />
-        <DetailField label="Container" value={log.container_id} mono />
-        <DetailField label="Upstream" value={log.upstream_host} mono />
-        <DetailField label="Cache" value={log.cache_status} />
+        <DetailField
+          label={t('proxyLogs.inline.serviceId')}
+          value={log.project_id}
+        />
+        <DetailField
+          label={t('requestLogs.detail.environmentId')}
+          value={log.environment_id}
+        />
+        <DetailField
+          label={t('requestLogs.detail.deploymentId')}
+          value={log.deployment_id}
+        />
+        <DetailField
+          label={t('proxyLogs.inline.container')}
+          value={log.container_id}
+          mono
+        />
+        <DetailField
+          label={t('proxyLogs.col.upstream_host')}
+          value={log.upstream_host}
+          mono
+        />
+        <DetailField
+          label={t('proxyLogs.col.cache_status')}
+          value={log.cache_status}
+        />
       </div>
 
       {/* Request ID */}
       <div className="flex items-center gap-2 text-xs text-muted-foreground">
-        <span>Request ID:</span>
+        <span>{t('proxyLogs.inline.requestId')}</span>
         <code className="font-mono">{log.request_id}</code>
         <CopyButton value={log.request_id} minimal className="h-4 w-4 p-0" />
       </div>
@@ -1783,7 +1919,9 @@ function ProxyLogInlineDetail({ log }: { log: ProxyLogResponse }) {
       {/* User Agent */}
       {log.user_agent && (
         <div className="space-y-1">
-          <p className="text-xs text-muted-foreground">User Agent</p>
+          <p className="text-xs text-muted-foreground">
+            {t('proxyLogs.inline.userAgent')}
+          </p>
           <div className="bg-muted rounded-md px-3 py-1.5 font-mono text-xs break-all flex items-center gap-2">
             <span className="flex-1">{log.user_agent}</span>
             <CopyButton
@@ -1798,7 +1936,9 @@ function ProxyLogInlineDetail({ log }: { log: ProxyLogResponse }) {
       {/* Error */}
       {log.error_message && (
         <div className="bg-destructive/10 border border-destructive/20 rounded-md px-3 py-2">
-          <p className="text-xs font-medium text-destructive mb-1">Error</p>
+          <p className="text-xs font-medium text-destructive mb-1">
+            {t('proxyLogs.inline.error')}
+          </p>
           <p className="font-mono text-xs">{log.error_message}</p>
         </div>
       )}
@@ -1814,7 +1954,7 @@ function ProxyLogInlineDetail({ log }: { log: ProxyLogResponse }) {
           className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
           onClick={(e) => e.stopPropagation()}
         >
-          View full details
+          {t('proxyLogs.inline.viewFullDetails')}
           <ExternalLink className="h-3 w-3" />
         </Link>
       </div>

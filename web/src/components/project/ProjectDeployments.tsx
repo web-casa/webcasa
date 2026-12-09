@@ -244,10 +244,10 @@ export function ProjectDeployments({
   const createDeployment = useMutation({
     ...triggerProjectPipelineMutation(),
     meta: {
-      errorTitle: 'Failed to trigger deployment',
+      errorTitle: t('projectDetail.triggerDeploymentError'),
     },
     onSuccess: () => {
-      announceOperation(queryClient, 'Deployment triggered')
+      announceOperation(queryClient, t('deployments.triggeredOp'))
       setIsRedeployModalOpen(false)
 
       // Clear any existing interval
@@ -279,10 +279,10 @@ export function ProjectDeployments({
   const redeployImage = useMutation({
     ...deployFromImageMutation(),
     meta: {
-      errorTitle: 'Failed to redeploy image',
+      errorTitle: t('deployments.redeployImageError'),
     },
     onSuccess: () => {
-      announceOperation(queryClient, 'Deployment triggered')
+      announceOperation(queryClient, t('deployments.triggeredOp'))
       setIsRedeployModalOpen(false)
       refetch()
     },
@@ -291,10 +291,10 @@ export function ProjectDeployments({
   const redeployStatic = useMutation({
     ...deployFromStaticMutation(),
     meta: {
-      errorTitle: 'Failed to redeploy static files',
+      errorTitle: t('deployments.redeployStaticError'),
     },
     onSuccess: () => {
-      announceOperation(queryClient, 'Deployment triggered')
+      announceOperation(queryClient, t('deployments.triggeredOp'))
       setIsRedeployModalOpen(false)
       refetch()
     },
@@ -303,10 +303,10 @@ export function ProjectDeployments({
   const cancelDeployment = useMutation({
     ...cancelDeploymentMutation(),
     meta: {
-      errorTitle: 'Failed to cancel deployment',
+      errorTitle: t('deployments.cancelError'),
     },
     onSuccess: () => {
-      toast.success('Deployment cancelled successfully')
+      toast.success(t('deployments.cancelSuccess'))
       refetch()
     },
     onError: (error: any) => {
@@ -317,7 +317,7 @@ export function ProjectDeployments({
       } else {
         const errorMessage = getErrorMessage(
           error,
-          'Failed to cancel deployment'
+          t('deployments.cancelError')
         )
         toast.error(errorMessage)
       }
@@ -327,7 +327,7 @@ export function ProjectDeployments({
   const rollbackDeployment = useMutation({
     ...rollbackToDeploymentMutation(),
     meta: {
-      errorTitle: 'Failed to rollback deployment',
+      errorTitle: t('deployments.rollbackError'),
     },
     onSuccess: () => {
       setRollbackTarget(null)
@@ -343,7 +343,7 @@ export function ProjectDeployments({
       } else {
         const errorMessage = getErrorMessage(
           error,
-          'Failed to rollback deployment'
+          t('deployments.rollbackError')
         )
         toast.error(errorMessage)
       }
@@ -501,7 +501,7 @@ export function ProjectDeployments({
     // which can differ from the project's current/default source.
     const redeployPlan = selectedRedeployPlan
     if (!redeployPlan) {
-      toast.error('The selected deployment is no longer available')
+      toast.error(t('deployments.selectedUnavailable'))
       return
     }
     switch (redeployPlan.kind) {
@@ -511,7 +511,7 @@ export function ProjectDeployments({
           : serviceTemplateDeployOverrides(project)
         const ref = editedImageRef?.trim() || resolveImageRef()
         if (!ref) {
-          toast.error('No image reference found for this service')
+          toast.error(t('projectDetail.noImageRefError'))
           return
         }
         await redeployImage.mutateAsync({
@@ -522,7 +522,7 @@ export function ProjectDeployments({
       }
       case 'static_files':
         if (!staticBundleId || staticBundleId !== redeployPlan.staticBundleId) {
-          toast.error('The stored static bundle is no longer available')
+          toast.error(t('deployments.storedBundleUnavailable'))
           return
         }
         await redeployStatic.mutateAsync({
@@ -537,8 +537,8 @@ export function ProjectDeployments({
       case 'unsupported':
         toast.error(
           redeployPlan.sourceType === 'uploaded_source'
-            ? 'Upload the source archive again to redeploy it'
-            : 'This manual deployment has no reusable source artifact'
+            ? t('deployments.uploadArchiveAgainError')
+            : t('deployments.manualNoReusableSource')
         )
         return
       case 'git':
@@ -567,7 +567,7 @@ export function ProjectDeployments({
     // One toast for the whole lifecycle: loading, then replaced by the
     // success toast (with the tray action) or dismissed in favour of the
     // mutation's own error toast.
-    const toastId = toast.loading('Rolling back deployment...')
+    const toastId = toast.loading(t('deployments.rollingBackToast'))
     rollbackDeployment.mutate(
       {
         path: {
@@ -577,7 +577,7 @@ export function ProjectDeployments({
       },
       {
         onSuccess: () =>
-          announceOperation(queryClient, 'Deployment rollback initiated', {
+          announceOperation(queryClient, t('deployments.rollbackInitiated'), {
             id: toastId,
           }),
         onError: () => toast.dismiss(toastId),
@@ -604,7 +604,7 @@ export function ProjectDeployments({
   const promoteDeploymentMut = useMutation({
     ...promoteDeploymentMutation(),
     meta: {
-      errorTitle: 'Failed to promote deployment',
+      errorTitle: t('deployments.promoteError'),
     },
     onSuccess: () => {
       setPromoteDeploymentId(null)
@@ -617,14 +617,14 @@ export function ProjectDeployments({
       } else if (error.detail) {
         toast.error(error.detail)
       } else {
-        toast.error(getErrorMessage(error, 'Failed to promote deployment'))
+        toast.error(getErrorMessage(error, t('deployments.promoteError')))
       }
     },
   })
 
   const handlePromoteDeployment = async () => {
     if (!promoteDeploymentId || !promoteTargetEnv) return
-    const toastId = toast.loading('Promoting deployment...')
+    const toastId = toast.loading(t('deployments.promotingToast'))
     promoteDeploymentMut.mutate(
       {
         path: {
@@ -637,7 +637,7 @@ export function ProjectDeployments({
       },
       {
         onSuccess: () =>
-          announceOperation(queryClient, 'Deployment promotion started', {
+          announceOperation(queryClient, t('deployments.promotionStarted'), {
             id: toastId,
           }),
         onError: () => toast.dismiss(toastId),
@@ -647,12 +647,12 @@ export function ProjectDeployments({
 
   const deployFromStaticMut = useMutation({
     ...deployFromStaticMutation(),
-    meta: { errorTitle: 'Failed to deploy static files' },
+    meta: { errorTitle: t('deployments.deployStaticError') },
   })
 
   const deployImageMut = useMutation({
     ...deployFromImageMutation(),
-    meta: { errorTitle: 'Failed to deploy image' },
+    meta: { errorTitle: t('projectDetail.deployImageError') },
   })
 
   // Deploy a specific image ref (may differ from the last one) to an environment.
@@ -670,7 +670,7 @@ export function ProjectDeployments({
           image_ref: ref,
         },
       })
-      announceOperation(queryClient, 'Image deployment started')
+      announceOperation(queryClient, t('deployments.imageDeployStarted'))
       setImageDialogOpen(false)
       setImageEnv('')
       refetch()
@@ -697,8 +697,10 @@ export function ProjectDeployments({
           detail?: string
         } | null
         // Not a mutation, so the app-wide handler never sees this failure.
-        toast.error('Failed to upload static files', {
-          description: d?.detail || `Upload failed (HTTP ${uploadRes.status})`,
+        toast.error(t('deployments.uploadStaticError'), {
+          description:
+            d?.detail ||
+            t('deployments.uploadHttpError', { status: uploadRes.status }),
         })
         return
       }
@@ -707,7 +709,7 @@ export function ProjectDeployments({
         path: { project_id: project.id, environment_id: parseInt(staticEnv) },
         body: { static_bundle_id: bundle.id },
       })
-      announceOperation(queryClient, 'Static deployment started')
+      announceOperation(queryClient, t('deployments.staticDeployStarted'))
       setStaticDialogOpen(false)
       setStaticFile(null)
       setStaticEnv('')
@@ -746,16 +748,15 @@ export function ProjectDeployments({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Upload className="h-5 w-5" />
-            Deploy image
+            {t('deployments.deployImageTitle')}
           </DialogTitle>
           <DialogDescription>
-            Pull a prebuilt Docker image from a registry and deploy it to an
-            environment.
+            {t('deployments.deployImageDescription')}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4 py-4">
           <div className="space-y-2">
-            <Label htmlFor="image-ref">Image reference</Label>
+            <Label htmlFor="image-ref">{t('deployments.imageRefLabel')}</Label>
             <Input
               id="image-ref"
               placeholder="ghcr.io/org/app:v1.2.3"
@@ -765,10 +766,12 @@ export function ProjectDeployments({
             />
           </div>
           <div className="space-y-2">
-            <Label>Environment</Label>
+            <Label>{t('deployments.environmentLabel')}</Label>
             <Select value={effectiveImageEnv} onValueChange={setImageEnv}>
               <SelectTrigger>
-                <SelectValue placeholder="Select environment..." />
+                <SelectValue
+                  placeholder={t('deployments.selectEnvironmentPlaceholder')}
+                />
               </SelectTrigger>
               <SelectContent>
                 {(
@@ -791,7 +794,7 @@ export function ProjectDeployments({
               setImageEnv('')
             }}
           >
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button
             onClick={handleDeployImage}
@@ -804,7 +807,9 @@ export function ProjectDeployments({
             {deployImageMut.isPending && (
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
             )}
-            {deployImageMut.isPending ? 'Deploying...' : 'Deploy image'}
+            {deployImageMut.isPending
+              ? t('deployments.deploying')
+              : t('deployments.deployImageTitle')}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -828,16 +833,17 @@ export function ProjectDeployments({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Upload className="h-5 w-5" />
-            Deploy static files
+            {t('deployments.deployStaticTitle')}
           </DialogTitle>
           <DialogDescription>
-            Upload a .zip or .tar.gz of your built static site and deploy it to
-            an environment.
+            {t('deployments.deployStaticDescription')}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4 py-4">
           <div className="space-y-2">
-            <Label htmlFor="static-bundle">Bundle</Label>
+            <Label htmlFor="static-bundle">
+              {t('deployments.bundleLabel')}
+            </Label>
             <Input
               id="static-bundle"
               type="file"
@@ -853,10 +859,12 @@ export function ProjectDeployments({
             )}
           </div>
           <div className="space-y-2">
-            <Label>Environment</Label>
+            <Label>{t('deployments.environmentLabel')}</Label>
             <Select value={staticEnv} onValueChange={setStaticEnv}>
               <SelectTrigger>
-                <SelectValue placeholder="Select environment..." />
+                <SelectValue
+                  placeholder={t('deployments.selectEnvironmentPlaceholder')}
+                />
               </SelectTrigger>
               <SelectContent>
                 {(
@@ -880,7 +888,7 @@ export function ProjectDeployments({
               setStaticEnv('')
             }}
           >
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button
             onClick={handleDeployStatic}
@@ -889,7 +897,9 @@ export function ProjectDeployments({
             {staticUploading && (
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
             )}
-            {staticUploading ? 'Deploying...' : 'Upload & deploy'}
+            {staticUploading
+              ? t('deployments.deploying')
+              : t('deployments.uploadAndDeploy')}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -899,11 +909,9 @@ export function ProjectDeployments({
   if (error) {
     return (
       <ErrorAlert
-        title="Failed to load deployments"
+        title={t('deployments.loadErrorTitle')}
         description={
-          error instanceof Error
-            ? error.message
-            : 'An unexpected error occurred'
+          error instanceof Error ? error.message : t('env.loadErrorFallback')
         }
         retry={() => refetch()}
       />
@@ -941,18 +949,18 @@ export function ProjectDeployments({
       <EmptyPlaceholder
         className="border-2 border-dashed"
         icon={Globe}
-        title="Runs outside Temps"
-        description="This app is hosted elsewhere, so Temps does not deploy it. Its analytics, errors and traces arrive through an ingest key."
+        title={t('deployments.externalTitle')}
+        description={t('deployments.externalDescription')}
         action={
           <div className="flex flex-wrap justify-center gap-2">
             <Button asChild>
               <Link to={`/projects/${project.slug}/analytics`}>
-                Set up analytics
+                {t('deployments.setupAnalytics')}
               </Link>
             </Button>
             <Button asChild variant="outline">
               <Link to={`/projects/${project.slug}/settings/delivery`}>
-                Let Temps host it
+                {t('deployments.letHostIt')}
               </Link>
             </Button>
           </div>
@@ -969,25 +977,25 @@ export function ProjectDeployments({
           icon={PlusIcon}
           title={
             environmentId === undefined
-              ? 'No deployments'
-              : 'No deployments to this environment'
+              ? t('deployments.emptyAllTitle')
+              : t('deployments.emptyEnvTitle')
           }
           description={
             environmentId === undefined
-              ? 'Get started by creating your first deployment'
-              : 'Pick "All environments" above to see deployments to the others.'
+              ? t('deployments.emptyAllDescription')
+              : t('deployments.emptyEnvDescription')
           }
           action={
             project.source_type === 'static_files' ? (
               <Button onClick={() => setStaticDialogOpen(true)}>
                 <Upload className="h-4 w-4 mr-2" />
-                Deploy static files
+                {t('deployments.deployStaticTitle')}
               </Button>
             ) : project.source_type === 'uploaded_source' ? (
               <Button asChild>
                 <Link to={`/projects/${project.slug}/drop`}>
                   <UploadCloud className="h-4 w-4 mr-2" />
-                  Upload new source
+                  {t('deployments.uploadNewSource')}
                 </Link>
               </Button>
             ) : projectDeploysImage(project) ? (
@@ -998,12 +1006,12 @@ export function ProjectDeployments({
                 }}
               >
                 <PlusIcon className="h-4 w-4 mr-2" />
-                New deployment
+                {t('deployments.newDeployment')}
               </Button>
             ) : (
               <Button onClick={handleOpenNewDeployment}>
                 <PlusIcon className="h-4 w-4 mr-2" />
-                New deployment
+                {t('deployments.newDeployment')}
                 <KeyboardShortcut
                   shortcut="N"
                   onTrigger={handleOpenNewDeployment}
@@ -1059,8 +1067,8 @@ export function ProjectDeployments({
     <>
       <PageHeader
         className="mb-6"
-        title="Deployments"
-        description="Every build and rollout of this service, newest first."
+        title={t('deployments.title')}
+        description={t('deployments.description')}
         actions={
           <RefreshButton
             queryKeys={[
@@ -1070,7 +1078,7 @@ export function ProjectDeployments({
         }
       />
 
-      <ul aria-label="Deployments" className="space-y-3">
+      <ul aria-label={t('deployments.listAria')} className="space-y-3">
         {deploymentsData.deployments.map((deployment) => (
           <li
             key={deployment.id}
@@ -1126,9 +1134,14 @@ export function ProjectDeployments({
         <div className="flex items-center justify-between mt-4">
           <p className="text-sm text-muted-foreground">
             <span className="hidden sm:inline">
-              Showing {(currentPage - 1) * ITEMS_PER_PAGE + 1}–
-              {Math.min(currentPage * ITEMS_PER_PAGE, deploymentsData.total)} of{' '}
-              {deploymentsData.total}
+              {t('deployments.showingRange', {
+                start: (currentPage - 1) * ITEMS_PER_PAGE + 1,
+                end: Math.min(
+                  currentPage * ITEMS_PER_PAGE,
+                  deploymentsData.total
+                ),
+                total: deploymentsData.total,
+              })}
             </span>
             <span className="sm:hidden">
               {currentPage} / {totalPages}
@@ -1138,21 +1151,25 @@ export function ProjectDeployments({
             <Button
               variant="outline"
               size="sm"
-              aria-label="Previous"
+              aria-label={t('deployments.previous')}
               onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
               disabled={currentPage <= 1 || isFetching}
             >
               <ChevronLeft className="h-4 w-4" />
-              <span className="max-sm:sr-only ml-1">Previous</span>
+              <span className="max-sm:sr-only ml-1">
+                {t('deployments.previous')}
+              </span>
             </Button>
             <Button
               variant="outline"
               size="sm"
-              aria-label="Next"
+              aria-label={t('deployments.next')}
               onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
               disabled={currentPage >= totalPages || isFetching}
             >
-              <span className="max-sm:sr-only mr-1">Next</span>
+              <span className="max-sm:sr-only mr-1">
+                {t('deployments.next')}
+              </span>
               <ChevronRight className="h-4 w-4" />
             </Button>
           </div>
@@ -1211,22 +1228,23 @@ export function ProjectDeployments({
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <ArrowUpRight className="h-5 w-5" />
-              Promote deployment
+              {t('deployments.promoteTitle')}
             </DialogTitle>
             <DialogDescription>
-              Deploy the same image to another environment. This is useful for
-              promoting a validated deployment to production.
+              {t('deployments.promoteDescription')}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
             <div className="space-y-2">
-              <Label>Target environment</Label>
+              <Label>{t('deployments.targetEnvironmentLabel')}</Label>
               <Select
                 value={promoteTargetEnv}
                 onValueChange={setPromoteTargetEnv}
               >
                 <SelectTrigger>
-                  <SelectValue placeholder="Select environment..." />
+                  <SelectValue
+                    placeholder={t('deployments.selectEnvironmentPlaceholder')}
+                  />
                 </SelectTrigger>
                 <SelectContent>
                   {promoteDeploymentId &&
@@ -1234,7 +1252,7 @@ export function ProjectDeployments({
                       (env) => (
                         <SelectItem key={env.id} value={String(env.id)}>
                           {env.name}
-                          {env.protected && ' (protected)'}
+                          {env.protected && t('deployments.protectedSuffix')}
                         </SelectItem>
                       )
                     )}
@@ -1250,13 +1268,15 @@ export function ProjectDeployments({
                 setPromoteTargetEnv('')
               }}
             >
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               onClick={handlePromoteDeployment}
               disabled={!promoteTargetEnv || promoteDeploymentMut.isPending}
             >
-              {promoteDeploymentMut.isPending ? 'Promoting...' : 'Promote'}
+              {promoteDeploymentMut.isPending
+                ? t('deployments.promoting')
+                : t('deployments.promoteButton')}
             </Button>
           </DialogFooter>
         </DialogContent>

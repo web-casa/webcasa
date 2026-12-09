@@ -12,10 +12,10 @@ import { AppWindow, SquareTerminal } from 'lucide-react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { type ReactNode, useState } from 'react'
 import {
-  AGENT_PATHS,
   type AgentPath,
   AGENT_PATH_LOGOS,
   agentConnection,
+  getAgentPaths,
   mcpClientFor,
 } from './agents'
 import { LogoStack } from './LogoStack'
@@ -26,9 +26,10 @@ import {
   LATER_REASONS,
   connectAgentPrompt,
   harnessCommands,
-  reachHint,
 } from './onboarding'
 import { useUpdateOnboarding } from './useOnboarding'
+import { consoleReach } from '@/lib/network-address'
+import { useI18n } from '@/i18n'
 
 /**
  * One mark per tab, beside its label (above it on a phone): a terminal for coding agents (there are
@@ -48,6 +49,7 @@ const TAB_ICONS: Record<AgentPath, ReactNode> = {
  * connected. "Do this later" leaves the step for the Setup page.
  */
 export function AgentsStep({ onContinue }: { onContinue: () => void }) {
+  const { t } = useI18n()
   const [path, setPath] = useState<AgentPath>('coding_agent')
   // Held here so the connection is checked against the key of the app
   // picked under Another app, not any app's.
@@ -78,8 +80,15 @@ export function AgentsStep({ onContinue }: { onContinue: () => void }) {
 
   const commands = harnessCommands(window.location.origin)
   const prompt = connectAgentPrompt(window.location.origin)
-  const hint = reachHint(window.location.origin)
-  const connection = agentConnection(path, harness.data, client)
+  const reachKind = consoleReach(window.location.origin)
+  const hint =
+    reachKind === 'loopback'
+      ? t('welcome.reachHintLoopback')
+      : reachKind === 'private'
+        ? t('welcome.reachHintPrivate')
+        : null
+  const agentPaths = getAgentPaths(t)
+  const connection = agentConnection(path, harness.data, client, t)
   const connected = connection.kind === 'connected'
   const canContinue =
     connected || (connection.kind === 'waiting' && connection.canContinue)
@@ -89,7 +98,7 @@ export function AgentsStep({ onContinue }: { onContinue: () => void }) {
     <div className="space-y-6">
       {/* The stepper already names the step; the heading asks its question. */}
       <h2 id="agents-question" className="text-lg font-semibold">
-        What do you use?
+        {t('welcome.agentsQuestion')}
       </h2>
 
       <div className="space-y-4">
@@ -101,7 +110,7 @@ export function AgentsStep({ onContinue }: { onContinue: () => void }) {
             aria-labelledby="agents-question"
             className="grid grid-cols-3 gap-0 sm:flex sm:gap-5"
           >
-            {AGENT_PATHS.map((choice) => (
+            {agentPaths.map((choice) => (
               <TabsTrigger
                 key={choice.id}
                 value={choice.id}
@@ -116,7 +125,7 @@ export function AgentsStep({ onContinue }: { onContinue: () => void }) {
               </TabsTrigger>
             ))}
           </TabsList>
-          {AGENT_PATHS.map((choice) => (
+          {agentPaths.map((choice) => (
             <TabsContent
               key={choice.id}
               value={choice.id}
@@ -143,15 +152,12 @@ export function AgentsStep({ onContinue }: { onContinue: () => void }) {
           ))}
         </Tabs>
         {connected ? (
-          <Callout tone="success" title="Your agent is connected">
+          <Callout tone="success" title={t('welcome.agentConnectedTitle')}>
             {describeHarnessConnection(harness.data?.connected_via)}
           </Callout>
         ) : harness.isError ? (
           <p className="text-sm text-destructive" role="status">
-            {problemDetail(
-              harness.error,
-              'Could not check whether your agent has logged in.'
-            )}
+            {problemDetail(harness.error, t('welcome.agentCheckError'))}
           </p>
         ) : (
           <p className="text-sm text-muted-foreground" role="status">
@@ -163,26 +169,26 @@ export function AgentsStep({ onContinue }: { onContinue: () => void }) {
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <Button
           busy={done.isPending}
-          busyLabel="Saving…"
+          busyLabel={t('welcome.saving')}
           aria-disabled={!canContinue || pending || undefined}
           onClick={() => canContinue && !pending && done.mutate()}
         >
-          Continue
+          {t('common.continue')}
         </Button>
         <Button
           variant="ghost"
           busy={skip.isPending}
-          busyLabel="Saving…"
+          busyLabel={t('welcome.saving')}
           aria-disabled={pending || undefined}
           onClick={() => !pending && skip.mutate()}
         >
-          Do this later
+          {t('welcome.doThisLater')}
         </Button>
         {(skip.isError || done.isError) && (
           <p className="text-sm text-destructive">
             {problemDetail(
               skip.error ?? done.error,
-              'Could not save. Try again.'
+              t('welcome.saveErrorFallback')
             )}
           </p>
         )}
@@ -201,27 +207,26 @@ function CodingAgentSetup({
   hint: string | null
   commands: string[]
 }) {
+  const { t } = useI18n()
   return (
     <>
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm font-medium">
-            Paste this prompt into your agent
-          </p>
+          <p className="text-sm font-medium">{t('welcome.pastePrompt')}</p>
           <CopyButton
             value={prompt}
             minimal
-            label="Copy prompt"
+            label={t('welcome.copyPrompt')}
             className="h-8 rounded-md border px-3"
           >
-            Copy prompt
+            {t('welcome.copyPrompt')}
           </CopyButton>
         </div>
         {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
         {/* Focusable, so the keyboard can scroll it. */}
         <pre
           role="region"
-          aria-label="Prompt for your agent"
+          aria-label={t('welcome.promptAria')}
           tabIndex={0}
           className="max-h-48 overflow-y-auto whitespace-pre-wrap rounded-md border bg-muted/40 p-3 font-mono text-xs [overflow-wrap:anywhere]"
         >
@@ -229,7 +234,7 @@ function CodingAgentSetup({
         </pre>
       </div>
       <p className="text-sm text-muted-foreground">
-        Or run these yourself. The login creates an API key for your agent.
+        {t('welcome.runYourselfHint')}
       </p>
       <ol className="space-y-2">
         {commands.map((command) => (

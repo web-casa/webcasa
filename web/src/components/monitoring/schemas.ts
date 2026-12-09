@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { z } from 'zod'
+import { translate, type TranslateFn } from '@/i18n'
+
+const defaultT: TranslateFn = (key, vars) => translate('en', key, vars)
 
 export const projectAlertsSchema = z.object({
   deploymentFailures: z.boolean(),
@@ -99,10 +102,13 @@ export const notificationRouteSeveritySchema = z.enum([
 const optionalNumber = (schema: z.ZodNumber) =>
   z.union([schema, z.nan().transform(() => undefined)]).optional()
 
-const buildProviderSchema = (allowMaskedValues: boolean) =>
+const buildProviderSchema = (
+  allowMaskedValues: boolean,
+  t: TranslateFn = defaultT
+) =>
   z
     .object({
-      name: z.string().min(1, 'Name is required'),
+      name: z.string().min(1, t('providerForm.validation.nameRequired')),
       provider_type: z.enum([
         'email',
         'slack',
@@ -252,8 +258,7 @@ const buildProviderSchema = (allowMaskedValues: boolean) =>
         return false
       },
       {
-        message:
-          'Please fill in all required fields for the selected provider type',
+        message: t('providerForm.validation.requiredFields'),
         path: ['config'],
       }
     )
@@ -265,7 +270,7 @@ const buildProviderSchema = (allowMaskedValues: boolean) =>
       if (!botToken) {
         ctx.addIssue({
           code: 'custom',
-          message: 'Bot token is required. Create a bot with @BotFather.',
+          message: t('providerForm.validation.telegramTokenRequired'),
           path: ['config', 'bot_token'],
         })
       } else if (
@@ -274,22 +279,20 @@ const buildProviderSchema = (allowMaskedValues: boolean) =>
       ) {
         ctx.addIssue({
           code: 'custom',
-          message:
-            'Bot token must look like 123456789:AA… as issued by @BotFather.',
+          message: t('providerForm.validation.telegramTokenFormat'),
           path: ['config', 'bot_token'],
         })
       }
       if (!chatId) {
         ctx.addIssue({
           code: 'custom',
-          message: 'Chat ID is required.',
+          message: t('providerForm.validation.telegramChatIdRequired'),
           path: ['config', 'chat_id'],
         })
       } else if (!TELEGRAM_CHAT_ID_PATTERN.test(chatId)) {
         ctx.addIssue({
           code: 'custom',
-          message:
-            'Use a numeric chat ID (e.g. -1001234567890) or a public @channelusername.',
+          message: t('providerForm.validation.telegramChatIdFormat'),
           path: ['config', 'chat_id'],
         })
       }
@@ -300,11 +303,17 @@ const buildProviderSchema = (allowMaskedValues: boolean) =>
       ) {
         ctx.addIssue({
           code: 'custom',
-          message: 'Topic ID must be a positive whole number, e.g. 42.',
+          message: t('providerForm.validation.telegramTopicIdPositive'),
           path: ['config', 'message_thread_id'],
         })
       }
     })
+
+export const createProviderSchema = (t: TranslateFn) =>
+  buildProviderSchema(false, t)
+
+export const createProviderUpdateSchema = (t: TranslateFn) =>
+  buildProviderSchema(true, t)
 
 export const providerSchema = buildProviderSchema(false)
 

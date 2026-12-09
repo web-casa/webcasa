@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { ReadFailure } from '@/components/ui/read-failure'
+import { useI18n } from '@/i18n'
 
 /**
  * Shown by a settings page in place of its form when the settings could not
@@ -15,7 +16,12 @@ export function SettingsLoadFailure({
   error: unknown
   onRetry?: () => void
 }) {
+  const { t } = useI18n()
   return (
-    <ReadFailure resource="Platform settings" error={error} onRetry={onRetry} />
+    <ReadFailure
+      resource={t('settingsPage.loadFailureResource')}
+      error={error}
+      onRetry={onRetry}
+    />
   )
 }

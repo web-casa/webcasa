@@ -10,10 +10,12 @@ import { SampleDeployTracker } from '@/components/first-deploy/SampleDeployTrack
 import { WorkerNodeRequiredBanner } from '@/components/nodes/WorkerNodeRequiredBanner'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useI18n } from '@/i18n'
 import { FIRST_DEPLOY_PATH } from '@/lib/first-deploy'
 
 /** Feature entry points, preserving existing sample-deployment tracking links. */
 export function GetStarted() {
+  const { t } = useI18n()
   const { setBreadcrumbs } = useBreadcrumbs()
   const [searchParams] = useSearchParams()
   const location = useLocation()
@@ -25,27 +27,32 @@ export function GetStarted() {
     setBreadcrumbs(
       projectSlug
         ? [
-            { label: 'Deploy your first app', href: FIRST_DEPLOY_PATH },
+            {
+              label: t('getStarted.breadcrumbFirstApp'),
+              href: FIRST_DEPLOY_PATH,
+            },
             { label: projectSlug },
           ]
-        : [{ label: 'Get started' }]
+        : [{ label: t('getStarted.breadcrumb') }]
     )
-  }, [projectSlug, setBreadcrumbs])
+  }, [projectSlug, setBreadcrumbs, t])
 
-  usePageTitle(projectSlug ? 'Deploy your first app' : 'Get started')
+  usePageTitle(
+    projectSlug
+      ? t('getStarted.breadcrumbFirstApp')
+      : t('getStarted.breadcrumb')
+  )
 
   return (
     <PageContainer innerClassName="space-y-6">
       <PageHeader
         title={
           projectSlug
-            ? 'Deploy your first app'
-            : 'What would you like to try first?'
+            ? t('getStarted.breadcrumbFirstApp')
+            : t('getStarted.titleFirst')
         }
         description={
-          projectSlug
-            ? 'Temps is pulling the image, starting the container and routing a URL to it.'
-            : undefined
+          projectSlug ? t('getStarted.trackingDescription') : undefined
         }
       />
 
@@ -57,12 +64,12 @@ export function GetStarted() {
             startError={startError}
           />
           <p className="text-sm text-muted-foreground">
-            Want to deploy something else?{' '}
+            {t('getStarted.wantSomethingElse')}
             <Link
               className="underline underline-offset-4"
               to={FIRST_DEPLOY_PATH}
             >
-              Explore the other features
+              {t('getStarted.exploreOtherFeatures')}
             </Link>
             .
           </p>

@@ -25,14 +25,17 @@ import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { ProjectResponse } from '@/api/client'
 import { BranchSelector } from '@/components/deployments/BranchSelector'
-import { useState } from 'react'
+import { useI18n, type I18nContextValue } from '@/i18n'
+import { useEffect, useMemo, useState } from 'react'
 
-const formSchema = z.object({
-  name: z.string().min(1, 'Environment name is required').max(50),
-  branch: z.string().min(1, 'Branch name is required'),
-})
+function buildEnvironmentFormSchema(t: I18nContextValue['t']) {
+  return z.object({
+    name: z.string().min(1, t('env.nameRequired')).max(50),
+    branch: z.string().min(1, t('env.branchRequired')),
+  })
+}
 
-type FormValues = z.infer<typeof formSchema>
+type FormValues = z.infer<ReturnType<typeof buildEnvironmentFormSchema>>
 
 interface CreateEnvironmentDialogProps {
   onSubmit: (values: FormValues) => Promise<void>
@@ -47,14 +50,29 @@ export function CreateEnvironmentDialog({
   onOpenChange,
   project,
 }: CreateEnvironmentDialogProps) {
+  const { t, locale } = useI18n()
   const [branchError, setBranchError] = useState<string | null>(null)
+  const resolver = useMemo(
+    () => zodResolver(buildEnvironmentFormSchema(t)),
+    [t]
+  )
   const form = useForm<FormValues>({
-    resolver: zodResolver(formSchema),
+    resolver,
     defaultValues: {
       name: '',
       branch: project?.main_branch || 'main',
     },
   })
+
+  // Refresh existing validation error messages when language changes without resetting form state.
+  useEffect(() => {
+    const errorFields = Object.keys(form.formState.errors) as Array<
+      keyof FormValues
+    >
+    if (errorFields.length > 0) {
+      void form.trigger(errorFields)
+    }
+  }, [locale, form])
 
   const handleSubmit = async (values: FormValues) => {
     await onSubmit(values)
@@ -72,10 +90,9 @@ export function CreateEnvironmentDialog({
             className="space-y-4"
           >
             <DialogHeader>
-              <DialogTitle>Create environment</DialogTitle>
+              <DialogTitle>{t('env.createTitle')}</DialogTitle>
               <DialogDescription>
-                Add a new environment to your service for different deployment
-                stages.
+                {t('env.createDescription')}
               </DialogDescription>
             </DialogHeader>
 
@@ -84,12 +101,9 @@ export function CreateEnvironmentDialog({
               name="name"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Environment name</FormLabel>
+                  <FormLabel>{t('env.nameLabel')}</FormLabel>
                   <FormControl>
-                    <Input
-                      placeholder="e.g., Production, Staging, Development"
-                      {...field}
-                    />
+                    <Input placeholder={t('env.namePlaceholder')} {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -101,7 +115,7 @@ export function CreateEnvironmentDialog({
               name="branch"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Git branch</FormLabel>
+                  <FormLabel>{t('env.branchLabel')}</FormLabel>
                   <FormControl>
                     {project?.repo_owner && project?.repo_name ? (
                       <BranchSelector
@@ -118,7 +132,7 @@ export function CreateEnvironmentDialog({
                       />
                     ) : (
                       <Input
-                        placeholder="e.g., main, develop, feature/branch"
+                        placeholder={t('env.branchPlaceholder')}
                         {...field}
                       />
                     )}
@@ -136,8 +150,8 @@ export function CreateEnvironmentDialog({
             <DialogFooter>
               <Button type="submit" disabled={form.formState.isSubmitting}>
                 {form.formState.isSubmitting
-                  ? 'Creating...'
-                  : 'Create Environment'}
+                  ? t('env.creating')
+                  : t('env.createSubmit')}
               </Button>
             </DialogFooter>
           </form>

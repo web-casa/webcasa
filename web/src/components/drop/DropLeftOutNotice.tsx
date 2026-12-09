@@ -4,21 +4,18 @@
 import { Info } from 'lucide-react'
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { useI18n, type TranslationKey } from '@/i18n'
 import type { DropLeftOutPath, DropLeftOutReason } from '@/lib/drop-archive'
 
 /** Lines shown before the list collapses into "and N more". */
 const VISIBLE_PATHS = 6
 
-const REASON_LABEL: Record<DropLeftOutReason, string> = {
-  version_control: 'version control',
-  dependencies: 'dependencies, installed by the build',
-  environment_file: 'environment file, may hold secrets',
-  os_metadata: 'OS metadata',
-  private_key: 'private key or credentials',
-}
-
-function filesLabel(files: number): string {
-  return files === 1 ? '' : ` (${files.toLocaleString()} files)`
+const REASON_KEY: Record<DropLeftOutReason, TranslationKey> = {
+  version_control: 'drop.leftOutReason.version_control',
+  dependencies: 'drop.leftOutReason.dependencies',
+  environment_file: 'drop.leftOutReason.environment_file',
+  os_metadata: 'drop.leftOutReason.os_metadata',
+  private_key: 'drop.leftOutReason.private_key',
 }
 
 /**
@@ -32,6 +29,7 @@ export function DropLeftOutNotice({
   leftOut: DropLeftOutPath[]
   fileCount: number
 }) {
+  const { t, tPlural } = useI18n()
   if (leftOut.length === 0) return null
   const visible = leftOut.slice(0, VISIBLE_PATHS)
   const listedFiles = visible.reduce((sum, entry) => sum + entry.files, 0)
@@ -43,8 +41,14 @@ export function DropLeftOutNotice({
     <Alert>
       <Info className="size-4" aria-hidden="true" />
       <AlertTitle>
-        Left out of the upload ({fileCount.toLocaleString()}{' '}
-        {fileCount === 1 ? 'file' : 'files'})
+        {tPlural(
+          fileCount,
+          'drop.leftOutTitle.one',
+          'drop.leftOutTitle.other',
+          {
+            count: fileCount.toLocaleString(),
+          }
+        )}
       </AlertTitle>
       <AlertDescription className="space-y-2">
         <ul className="space-y-0.5">
@@ -52,22 +56,29 @@ export function DropLeftOutNotice({
             <li key={entry.path} className="break-all">
               <span className="font-mono text-xs">{entry.path}</span>
               <span className="text-muted-foreground">
-                {filesLabel(entry.files)} — {REASON_LABEL[entry.reason]}
+                {entry.files === 1
+                  ? ''
+                  : t('drop.leftOutFilesSuffix', {
+                      count: entry.files.toLocaleString(),
+                    })}{' '}
+                — {t(REASON_KEY[entry.reason])}
               </span>
             </li>
           ))}
           {remaining > 0 && (
             <li className="text-muted-foreground">
-              and {remaining.toLocaleString()} more{' '}
-              {remaining === 1 ? 'file' : 'files'}
+              {tPlural(
+                remaining,
+                'drop.leftOutMore.one',
+                'drop.leftOutMore.other',
+                { count: remaining.toLocaleString() }
+              )}
             </li>
           )}
         </ul>
         <p className="text-muted-foreground">
-          {hasEnvironmentFile
-            ? 'Add the variables your app needs under Environment variables. '
-            : ''}
-          Templates such as .env.example are kept.
+          {hasEnvironmentFile ? t('drop.leftOutEnvHint') : ''}
+          {t('drop.leftOutTemplatesKept')}
         </p>
       </AlertDescription>
     </Alert>

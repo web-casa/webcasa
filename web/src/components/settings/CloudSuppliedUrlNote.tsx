@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import { useI18n } from '@/i18n'
+
 interface CloudSuppliedUrlNoteProps {
   /** The saved external URL. */
   current: string | null | undefined
@@ -17,20 +19,17 @@ export function CloudSuppliedUrlNote({
   current,
   supplied,
 }: CloudSuppliedUrlNoteProps) {
+  const { t } = useI18n()
   if (!supplied) return null
+  const note =
+    current === supplied
+      ? t('settingsPage.cloudUrl.managed')
+      : !current?.trim()
+        ? t('settingsPage.cloudUrl.unset')
+        : t('settingsPage.cloudUrl.custom', { supplied })
   return (
     <p className="mt-2 text-sm text-muted-foreground [overflow-wrap:anywhere]">
-      {noteFor(current, supplied)}
+      {note}
     </p>
   )
-}
-
-function noteFor(current: string | null | undefined, supplied: string) {
-  if (current === supplied) {
-    return 'Managed by Temps Cloud. Save another URL to use your own instead.'
-  }
-  if (!current?.trim()) {
-    return 'Not set. The address from Temps Cloud is filled in again by the next upgrade, or sooner if Temps Cloud restarts this control plane.'
-  }
-  return `You set this yourself. The address from Temps Cloud is ${supplied}.`
 }

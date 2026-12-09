@@ -123,7 +123,7 @@ export default function DeploymentCompactRow({
           {deployment.is_current && (
             <Badge className="bg-green-600 hover:bg-green-700 flex shrink-0 items-center gap-1 text-xs px-2 py-0 h-6">
               <CheckCircle2 className="h-2.5 w-2.5" />
-              Current
+              {t('deployments.currentBadge')}
             </Badge>
           )}
           {deployment.pinned && (
@@ -230,7 +230,7 @@ export default function DeploymentCompactRow({
               }}
             >
               <MoreHorizontal className="h-3.5 w-3.5" />
-              <span className="sr-only">Open menu</span>
+              <span className="sr-only">{t('deployments.openMenuSr')}</span>
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
@@ -243,7 +243,7 @@ export default function DeploymentCompactRow({
                 }}
               >
                 <X className="mr-2 h-4 w-4" />
-                Cancel
+                {t('common.cancel')}
               </DropdownMenuItem>
             )}
             <DropdownMenuItem
@@ -253,7 +253,7 @@ export default function DeploymentCompactRow({
               }}
             >
               <RefreshCw className="mr-2 h-4 w-4" />
-              Redeploy
+              {t('deployments.redeployAction')}
             </DropdownMenuItem>
             {canRollbackTo(deployment) && (
               <DropdownMenuItem
@@ -263,29 +263,27 @@ export default function DeploymentCompactRow({
                 }}
               >
                 <RotateCcw className="mr-2 h-4 w-4" />
-                Rollback to this
+                {t('deployments.rollbackToThis')}
               </DropdownMenuItem>
             )}
-            {canWriteDeployments &&
-              onTogglePin &&
-              canTogglePin(deployment) && (
-                <DropdownMenuItem
-                  disabled={pinPending}
-                  onClick={(e) => {
-                    e.preventDefault()
-                    onTogglePin()
-                  }}
-                >
-                  {deployment.pinned ? (
-                    <PinOff className="mr-2 h-4 w-4" />
-                  ) : (
-                    <Pin className="mr-2 h-4 w-4" />
-                  )}
-                  {deployment.pinned
-                    ? t('deploymentPin.unpinAction')
-                    : t('deploymentPin.pinAction')}
-                </DropdownMenuItem>
-              )}
+            {canWriteDeployments && onTogglePin && canTogglePin(deployment) && (
+              <DropdownMenuItem
+                disabled={pinPending}
+                onClick={(e) => {
+                  e.preventDefault()
+                  onTogglePin()
+                }}
+              >
+                {deployment.pinned ? (
+                  <PinOff className="mr-2 h-4 w-4" />
+                ) : (
+                  <Pin className="mr-2 h-4 w-4" />
+                )}
+                {deployment.pinned
+                  ? t('deploymentPin.unpinAction')
+                  : t('deploymentPin.pinAction')}
+              </DropdownMenuItem>
+            )}
             {(deployment.status === 'superseded' ||
               deployment.status === 'completed') && (
               <DropdownMenuItem
@@ -295,7 +293,7 @@ export default function DeploymentCompactRow({
                 }}
               >
                 <ArrowUpRight className="mr-2 h-4 w-4" />
-                Promote to...
+                {t('deployments.promoteTo')}
               </DropdownMenuItem>
             )}
           </DropdownMenuContent>

@@ -16,6 +16,7 @@ import {
   type JobLogNotice,
   MAX_VIEWER_LINES,
 } from './job-log-state'
+import { useI18n } from '@/i18n'
 
 /**
  * Shown when the lines on screen do not start at the beginning of the log:
@@ -30,23 +31,24 @@ export function JobLogTruncationNote({
   firstLine: number | undefined
   missingLines?: number
 }) {
+  const { t } = useI18n()
   const truncated = firstLine !== undefined && firstLine > 1
   if (!truncated && missingLines <= 0) return null
   return (
     <div role="status" className="space-y-1 text-xs text-muted-foreground">
       {truncated ? (
         <p>
-          Showing the most recent lines, from line{' '}
-          {firstLine.toLocaleString('en-US')}. Up to{' '}
-          {MAX_VIEWER_LINES.toLocaleString('en-US')} lines are kept in the
-          browser.
+          {t('jobLog.truncationNote', {
+            firstLine: firstLine.toLocaleString('en-US'),
+            maxLines: MAX_VIEWER_LINES.toLocaleString('en-US'),
+          })}
         </p>
       ) : null}
       {missingLines > 0 ? (
         <p>
-          {missingLines.toLocaleString('en-US')} lines are missing between the
-          displayed sections. Live output exceeded the fallback polling window.
-          These lines are not included in the displayed log.
+          {t('jobLog.missingLinesNote', {
+            count: missingLines.toLocaleString('en-US'),
+          })}
         </p>
       ) : null}
     </div>
@@ -69,10 +71,15 @@ export function JobLogPlaceholder({
   detail,
   onRetry,
 }: JobLogPlaceholderProps) {
+  const { t } = useI18n()
   switch (body) {
     case 'loading':
       return (
-        <div className="space-y-2" aria-label="Loading logs" role="status">
+        <div
+          className="space-y-2"
+          aria-label={t('jobLog.loadingAria')}
+          role="status"
+        >
           {SKELETON_WIDTHS.map((width) => (
             <Skeleton key={width} className={`h-3 ${width}`} />
           ))}
@@ -81,40 +88,39 @@ export function JobLogPlaceholder({
     case 'connecting':
       return (
         <PlaceholderMessage icon={Radio}>
-          Connecting to the live log stream…
+          {t('jobLog.connecting')}
         </PlaceholderMessage>
       )
     case 'waiting-for-output':
       return (
         <PlaceholderMessage icon={Radio}>
-          Connected. Waiting for log output…
+          {t('jobLog.waitingOutput')}
         </PlaceholderMessage>
       )
     case 'polling-for-output':
       return (
         <PlaceholderMessage icon={Clock}>
-          No log output yet. Checking again every few seconds…
+          {t('jobLog.pollingOutput')}
         </PlaceholderMessage>
       )
     case 'not-started':
       return (
         <PlaceholderMessage icon={Clock}>
-          This stage hasn&apos;t started yet. Its logs will appear here once it
-          runs.
+          {t('jobLog.notStarted')}
         </PlaceholderMessage>
       )
     case 'no-output':
       return (
         <PlaceholderMessage icon={FileX}>
           {jobStatus === 'cancelled' || jobStatus === 'skipped'
-            ? `This stage was ${jobStatus} before it wrote any log output.`
-            : 'This stage finished without writing any log output.'}
+            ? t('jobLog.noOutputStatus', { status: jobStatus })
+            : t('jobLog.noOutputFinished')}
         </PlaceholderMessage>
       )
     case 'gone':
       return (
         <PlaceholderMessage icon={FileX} detail={detail}>
-          The logs for this stage are no longer available.
+          {t('jobLog.gone')}
         </PlaceholderMessage>
       )
     case 'error':
@@ -131,11 +137,11 @@ export function JobLogPlaceholder({
               className="font-sans"
             >
               <RefreshCw className="h-3.5 w-3.5" />
-              Retry
+              {t('common.retry')}
             </Button>
           }
         >
-          Couldn&apos;t load the logs for this stage.
+          {t('jobLog.error')}
         </PlaceholderMessage>
       )
   }
@@ -183,6 +189,7 @@ interface JobLogNoticeBarProps {
 
 /** Transport status above the pane while lines are being shown. */
 export function JobLogNoticeBar({ notice, onRetry }: JobLogNoticeBarProps) {
+  const { t } = useI18n()
   if (notice === 'none') return null
   return (
     <div
@@ -198,7 +205,7 @@ export function JobLogNoticeBar({ notice, onRetry }: JobLogNoticeBarProps) {
           onClick={onRetry}
         >
           <RefreshCw className="h-3.5 w-3.5" />
-          Retry
+          {t('common.retry')}
         </Button>
       ) : null}
     </div>
@@ -206,35 +213,34 @@ export function JobLogNoticeBar({ notice, onRetry }: JobLogNoticeBarProps) {
 }
 
 function NoticeContent({ notice }: { notice: Exclude<JobLogNotice, 'none'> }) {
+  const { t } = useI18n()
   switch (notice) {
     case 'connecting':
       return (
         <>
           <Radio className="h-4 w-4 shrink-0" aria-hidden="true" />
-          Connecting to the live log stream…
+          {t('jobLog.connecting')}
         </>
       )
     case 'polling':
       return (
         <>
           <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
-          Live stream unavailable. Refreshing logs every few seconds while Temps
-          reconnects.
+          {t('jobLog.noticePolling')}
         </>
       )
     case 'partial-log':
       return (
         <>
           <FileX className="h-4 w-4 shrink-0" aria-hidden="true" />
-          The complete log for this stage is no longer available. Showing only
-          the lines received while it ran.
+          {t('jobLog.noticePartial')}
         </>
       )
     case 'refresh-failed':
       return (
         <>
           <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-          Couldn&apos;t refresh the logs. Showing the lines already received.
+          {t('jobLog.noticeRefreshFailed')}
         </>
       )
   }

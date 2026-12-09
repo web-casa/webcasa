@@ -62,6 +62,7 @@ import {
 } from '@/lib/container-cpu'
 import { formatCpuUsage } from '@/lib/cpu-format'
 import { serviceBackupsHref } from '@/lib/service-backup-setup'
+import { useI18n } from '@/i18n'
 import { toast } from 'sonner'
 
 type ResourceSparklineProps = {
@@ -148,6 +149,7 @@ export function ServiceRow({
   onToggle: () => Promise<void>
   link?: ProjectServiceInfo
 }) {
+  const { t } = useI18n()
   const navigate = useNavigate()
 
   const primaryHref = isLinked
@@ -201,7 +203,7 @@ export function ServiceRow({
               variant="outline"
               className="shrink-0 border-emerald-600/20 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
             >
-              Linked
+              {t('projectStorage.linkedBadge')}
             </Badge>
           ) : null}
         </div>
@@ -215,10 +217,10 @@ export function ServiceRow({
                 {' '}
                 ·{' '}
                 {link?.database_provisioning_mode === 'custom'
-                  ? 'Custom database'
+                  ? t('projectStorage.modeCustom')
                   : link?.database_provisioning_mode === 'project'
-                    ? 'Per service'
-                    : 'Per environment'}
+                    ? t('projectStorage.modeProject')
+                    : t('projectStorage.modeEnvironment')}
               </span>
             )}
           {isLinked
@@ -236,13 +238,13 @@ export function ServiceRow({
               CONTAINER_CPU_METRIC,
               cpuMetric
             )}
-            label="CPU"
+            label={t('projectOverview.cpuLabel')}
             format={(v) => formatCpuUsage(v, null)}
           />
           <ResourceSparkline
             serviceId={service.id}
             metric="container.memory_used_bytes"
-            label="Mem"
+            label={t('projectStorage.memLabel')}
             format={formatBytes}
           />
         </>
@@ -263,7 +265,7 @@ export function ServiceRow({
             }}
           >
             <Database className="size-3.5" />
-            <span className="max-sm:sr-only">Browse</span>
+            <span className="max-sm:sr-only">{t('projectStorage.browse')}</span>
           </Button>
         ) : (
           <Button
@@ -277,7 +279,7 @@ export function ServiceRow({
             }}
           >
             <Link2 className="size-3.5" />
-            Link
+            {t('projectStorage.link')}
           </Button>
         )}
 
@@ -287,7 +289,9 @@ export function ServiceRow({
               variant="ghost"
               size="sm"
               className="relative size-8 p-0 text-muted-foreground hover:text-foreground"
-              aria-label={`Actions for ${service.name}`}
+              aria-label={t('projectStorage.actionsAria', {
+                name: service.name,
+              })}
               onClick={(e) => e.stopPropagation()}
             >
               <MoreHorizontal className="size-4" />
@@ -301,7 +305,7 @@ export function ServiceRow({
             <DropdownMenuItem
               onSelect={() => navigate(`/storage/${service.id}`)}
             >
-              View details
+              {t('projectStorage.viewDetails')}
             </DropdownMenuItem>
             {isLinked ? (
               <DropdownMenuItem
@@ -318,7 +322,7 @@ export function ServiceRow({
                   )
                 }
               >
-                Browse data
+                {t('projectStorage.browseData')}
               </DropdownMenuItem>
             ) : null}
             {isLinked ? (
@@ -327,13 +331,13 @@ export function ServiceRow({
                   onSelect={() => navigate(serviceBackupsHref(service.id))}
                 >
                   <HardDrive className="size-3.5" />
-                  Backups
+                  {t('projectStorage.backups')}
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onSelect={() => navigate(`/storage/${service.id}/restore`)}
                 >
                   <RotateCcw className="size-3.5" />
-                  Restore…
+                  {t('projectStorage.restore')}
                 </DropdownMenuItem>
               </>
             ) : null}
@@ -345,7 +349,7 @@ export function ServiceRow({
                 onSelect={() => void onToggle()}
               >
                 <Link2Off className="size-3.5" />
-                Unlink from service
+                {t('projectStorage.unlinkFromService')}
               </DropdownMenuItem>
             ) : (
               <DropdownMenuItem
@@ -353,7 +357,7 @@ export function ServiceRow({
                 onSelect={() => void onToggle()}
               >
                 <Link2 className="size-3.5" />
-                Link to service
+                {t('projectStorage.linkToService')}
               </DropdownMenuItem>
             )}
           </DropdownMenuContent>
@@ -372,6 +376,7 @@ export function ServiceRow({
 const LINKABLE_ROWS = 6
 
 export function ProjectStorage({ project }: { project: ProjectResponse }) {
+  const { t, tPlural } = useI18n()
   const { setBreadcrumbs } = useBreadcrumbs()
   const [isCreateDropdownOpen, setIsCreateDropdownOpen] = useState(false)
   const [search, setSearch] = useState('')
@@ -386,8 +391,8 @@ export function ProjectStorage({ project }: { project: ProjectResponse }) {
     useState<ExternalServiceInfo | null>(null)
 
   useEffect(() => {
-    setBreadcrumbs([{ label: 'Databases' }])
-  }, [setBreadcrumbs])
+    setBreadcrumbs([{ label: t('projectStorage.breadcrumb') }])
+  }, [setBreadcrumbs, t])
 
   useKeyboardShortcut({
     key: 'n',
@@ -418,13 +423,13 @@ export function ProjectStorage({ project }: { project: ProjectResponse }) {
 
   const linkServiceMutation = useMutation({
     ...linkServiceToProjectMutation(),
-    meta: { errorTitle: 'Failed to link database to service' },
+    meta: { errorTitle: t('projectStorage.linkErrorTitle') },
     onSuccess: () => refetchServicesLinked(),
   })
 
   const unlinkServiceMutation = useMutation({
     ...unlinkServiceFromProjectMutation(),
-    meta: { errorTitle: 'Failed to unlink database from service' },
+    meta: { errorTitle: t('projectStorage.unlinkErrorTitle') },
     onSuccess: () => refetchServicesLinked(),
   })
 
@@ -432,7 +437,7 @@ export function ProjectStorage({ project }: { project: ProjectResponse }) {
     servicesLinked?.find((link) => link.service.id === serviceId)?.service
       .name ??
     services?.find((item) => item.id === serviceId)?.name ??
-    'The service'
+    t('projectStorage.fallbackServiceName')
 
   const linkService = async (
     serviceId: number,
@@ -443,8 +448,8 @@ export function ProjectStorage({ project }: { project: ProjectResponse }) {
       body: { project_id: project.id, ...selection },
     })
     toast.promise(promise, {
-      loading: 'Linking service...',
-      success: 'Service linked',
+      loading: t('projectStorage.linkingToast'),
+      success: t('projectStorage.linkedToast'),
     })
     await promise
     setLinkChange({ kind: 'linked', serviceName: serviceName(serviceId) })
@@ -456,8 +461,8 @@ export function ProjectStorage({ project }: { project: ProjectResponse }) {
       path: { id: serviceId, project_id: project.id },
     })
     toast.promise(promise, {
-      loading: 'Unlinking service...',
-      success: 'Service unlinked',
+      loading: t('projectStorage.unlinkingToast'),
+      success: t('projectStorage.unlinkedToast'),
     })
     await promise.then(
       () =>
@@ -499,31 +504,39 @@ export function ProjectStorage({ project }: { project: ProjectResponse }) {
   const databaseTypes = (
     <DatabaseTypeCards
       projectId={project.id}
-      heading={linkedCount ? 'Create a new database' : 'Create a database'}
-      description={`Choose a database type to configure a new database linked to ${project.name}.`}
+      heading={
+        linkedCount
+          ? t('projectStorage.createNewHeading')
+          : t('projectStorage.createHeading')
+      }
+      description={t('projectStorage.createDescription', {
+        name: project.name,
+      })}
     />
   )
 
   const header = (
     <PageHeader
-      title="Databases"
+      title={t('projectStorage.title')}
       description={
         <span className="tabular-nums">
-          {linkedCount === 1
-            ? '1 database linked to this service.'
-            : `${linkedCount} databases linked to this service.`}
+          {tPlural(
+            linkedCount,
+            'projectStorage.linkedCount.one',
+            'projectStorage.linkedCount.other'
+          )}
         </span>
       }
       actions={
         <div className="flex flex-wrap items-center gap-2">
           <Button asChild variant="outline" size="sm">
-            <Link to="/storage" title="Every database on this server">
-              All databases
+            <Link to="/storage" title={t('projectStorage.allDatabasesTitle')}>
+              {t('projectStorage.allDatabases')}
             </Link>
           </Button>
           <CreateServiceButton
             projectId={project.id}
-            label="Create database"
+            label={t('projectStorage.createDatabase')}
             open={isCreateDropdownOpen}
             onOpenChange={setIsCreateDropdownOpen}
           />
@@ -537,16 +550,16 @@ export function ProjectStorage({ project }: { project: ProjectResponse }) {
       <div className="space-y-6">
         {header}
         <Alert variant="destructive">
-          <AlertTitle>Databases could not be loaded</AlertTitle>
+          <AlertTitle>{t('projectStorage.loadErrorTitle')}</AlertTitle>
           <AlertDescription>
-            Could not determine which databases are linked to this service.
+            {t('projectStorage.loadErrorDescription')}
             <Button
               variant="outline"
               size="sm"
               className="ml-3"
               onClick={() => void refetchServicesLinked()}
             >
-              Retry
+              {t('common.retry')}
             </Button>
           </AlertDescription>
         </Alert>
@@ -612,7 +625,7 @@ export function ProjectStorage({ project }: { project: ProjectResponse }) {
               id="linked-databases"
               className="text-sm font-medium text-foreground"
             >
-              Linked
+              {t('projectStorage.linkedSection')}
             </h2>
             <span className="text-xs text-muted-foreground tabular-nums">
               {linkedServices.length}
@@ -639,7 +652,7 @@ export function ProjectStorage({ project }: { project: ProjectResponse }) {
             </ul>
           ) : (
             <p className="rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
-              No databases are linked to this service yet.
+              {t('projectStorage.noLinkedDatabases')}
             </p>
           )}
         </section>
@@ -653,36 +666,35 @@ export function ProjectStorage({ project }: { project: ProjectResponse }) {
               id="link-existing-database"
               className="text-sm font-medium text-foreground"
             >
-              Link an existing database
+              {t('projectStorage.linkExistingSection')}
             </h2>
             {servicesError ? (
               <Alert variant="destructive">
                 <AlertTitle>
-                  The databases on this server could not be loaded
+                  {t('projectStorage.serverListErrorTitle')}
                 </AlertTitle>
                 <AlertDescription>
-                  The databases linked above are unaffected.
+                  {t('projectStorage.serverListErrorDescription')}
                   <Button
                     variant="outline"
                     size="sm"
                     className="ml-3"
                     onClick={() => void refetchServices()}
                   >
-                    Retry
+                    {t('common.retry')}
                   </Button>
                 </AlertDescription>
               </Alert>
             ) : (
               <>
                 <p className="text-xs text-muted-foreground">
-                  Linking gives this service its connection settings from the
-                  next deployment.
+                  {t('projectStorage.linkHint')}
                 </p>
                 {/* A few are read at a glance; more are found by name. */}
                 {(linkableCount > LINKABLE_ROWS || search !== '') && (
                   <Input
-                    aria-label="Search existing databases"
-                    placeholder="Search by name or database type…"
+                    aria-label={t('projectStorage.searchAria')}
+                    placeholder={t('projectStorage.searchPlaceholder')}
                     className="max-w-md"
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
@@ -690,7 +702,7 @@ export function ProjectStorage({ project }: { project: ProjectResponse }) {
                 )}
                 {availableServices.length === 0 ? (
                   <p className="py-4 text-sm text-muted-foreground">
-                    No databases match your search.
+                    {t('projectStorage.noSearchMatch')}
                   </p>
                 ) : (
                   <>
@@ -713,7 +725,9 @@ export function ProjectStorage({ project }: { project: ProjectResponse }) {
                     </ul>
                     {availableServices.length > LINKABLE_ROWS && (
                       <p className="text-xs text-muted-foreground">
-                        {`${availableServices.length - LINKABLE_ROWS} more. Search to find them.`}
+                        {t('projectStorage.moreCount', {
+                          count: availableServices.length - LINKABLE_ROWS,
+                        })}
                       </p>
                     )}
                   </>
@@ -731,7 +745,9 @@ export function ProjectStorage({ project }: { project: ProjectResponse }) {
           verb="Unlink"
           resourceType="database service"
           resourceName={serviceToUnlink?.name ?? ''}
-          consequences={`${project.slug} stops receiving its connection variables, and the running app loses access after its next deployment. The service itself and its data are kept.`}
+          consequences={t('projectStorage.unlinkConsequences', {
+            slug: project.slug,
+          })}
           irreversible={false}
           onConfirm={() => {
             if (serviceToUnlink) void unlinkService(serviceToUnlink.id)

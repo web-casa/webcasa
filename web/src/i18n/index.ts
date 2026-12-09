@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 export { I18nProvider, useI18n, type I18nContextValue } from './context'
+import type { I18nContextValue } from './context'
+export type TranslateFn = I18nContextValue['t']
 export {
   formatLocalizedDate,
   formatLocalizedNumber,

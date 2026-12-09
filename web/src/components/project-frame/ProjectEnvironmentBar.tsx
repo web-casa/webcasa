@@ -48,16 +48,11 @@ import {
   HOST_DOCKER_ACCESS_SHORT_LABEL,
 } from '@/lib/docker-socket'
 import { projectRoot } from '@/lib/project-navigation'
+import { useI18n } from '@/i18n'
 import { useProjectEnvironment } from './project-environment-context'
 import { RepositoryProviderIcon } from './RepositoryProviderIcon'
 import { useEnvironmentHealth } from './use-environment-health'
 import { useProjectRepository } from './use-project-repository'
-
-const SCOPE_HINT = {
-  single: undefined,
-  all: undefined,
-  project: 'Applies to every environment',
-} as const
 
 /** Whether Temps never deploys this project: it runs somewhere else. */
 function isExternallyHosted(project: ProjectResponse): boolean {
@@ -105,6 +100,7 @@ export function ProjectEnvironmentBar({
   project: ProjectResponse
   onDeploy: () => void
 }) {
+  const { t } = useI18n()
   const {
     environments,
     isPending,
@@ -117,7 +113,7 @@ export function ProjectEnvironmentBar({
   } = useProjectEnvironment()
   const environment = selection.all ? undefined : selection.environment
   const isDefault = !!environment && environment.id === defaultEnvironment?.id
-  const hint = SCOPE_HINT[scope]
+  const hint = scope === 'project' ? t('projectBar.scopeProject') : undefined
   const membership = useServiceGroup(project.id)
   const group = membership.data?.group
   const canGroup = membership.isSuccess && !group
@@ -154,7 +150,7 @@ export function ProjectEnvironmentBar({
     // edges line up with the page below it at every breakpoint.
     <header className="flex shrink-0 items-center gap-3 border-b px-4 py-2 sm:px-6 lg:px-8">
       <nav
-        aria-label="Project and environment"
+        aria-label={t('projectBar.navAria')}
         className="flex min-w-0 items-center gap-1.5"
       >
         <h1 className="min-w-0 truncate text-sm font-semibold">
@@ -196,14 +192,14 @@ export function ProjectEnvironmentBar({
           <Skeleton className="h-8 w-36" />
         ) : isError ? (
           <Button variant="outline" size="sm" onClick={retry}>
-            Environments failed to load · Retry
+            {t('projectBar.environmentsLoadError')}
           </Button>
         ) : environments.length === 0 ? (
           <Link
             to={`${projectRoot(project.slug)}/environments`}
             className="text-sm text-muted-foreground underline underline-offset-4"
           >
-            No environments yet
+            {t('projectBar.noEnvironmentsYet')}
           </Link>
         ) : (
           <ProjectEnvironmentSelect />
@@ -249,8 +245,10 @@ export function ProjectEnvironmentBar({
               href={visit}
               target="_blank"
               rel="noopener noreferrer"
-              title={`Visit ${visit}`}
-              aria-label={`Visit ${environment?.name}`}
+              title={t('projectBar.visitTitle', { url: visit })}
+              aria-label={t('projectBar.visitAria', {
+                name: environment?.name ?? '',
+              })}
             >
               <ExternalLink className="size-4" aria-hidden="true" />
             </a>
@@ -260,7 +258,7 @@ export function ProjectEnvironmentBar({
         {!external && (
           <Button size="sm" className="max-sm:hidden" onClick={onDeploy}>
             <Rocket className="size-4" aria-hidden="true" />
-            Deploy
+            {t('projectBar.deploy')}
           </Button>
         )}
         <DropdownMenu>
@@ -269,7 +267,7 @@ export function ProjectEnvironmentBar({
               variant="ghost"
               size="icon"
               className="size-8"
-              aria-label="Project actions"
+              aria-label={t('projectBar.actionsAria')}
             >
               <MoreHorizontal className="size-4" aria-hidden="true" />
             </Button>
@@ -280,14 +278,16 @@ export function ProjectEnvironmentBar({
             {!external && (
               <DropdownMenuItem className="sm:hidden" onSelect={onDeploy}>
                 <Rocket className="size-4" aria-hidden="true" />
-                Deploy
+                {t('projectBar.deploy')}
               </DropdownMenuItem>
             )}
             {visit && (
               <DropdownMenuItem className="sm:hidden" asChild>
                 <a href={visit} target="_blank" rel="noopener noreferrer">
                   <ExternalLink className="size-4" aria-hidden="true" />
-                  Visit {environment?.name}
+                  {t('projectBar.visitEnvironment', {
+                    name: environment?.name ?? '',
+                  })}
                 </a>
               </DropdownMenuItem>
             )}
@@ -302,20 +302,20 @@ export function ProjectEnvironmentBar({
                     provider={repository.provider}
                     className="size-4"
                   />
-                  Open repository
+                  {t('projectBar.openRepository')}
                 </a>
               </DropdownMenuItem>
             )}
             {environment && !isDefault && (
               <DropdownMenuItem onSelect={() => setDefault(environment.slug)}>
                 <Star className="size-4" aria-hidden="true" />
-                Make {environment.name} the default
+                {t('projectBar.makeDefault', { name: environment.name })}
               </DropdownMenuItem>
             )}
             {canGroup && (
               <DropdownMenuItem onSelect={() => setAddingToProject(true)}>
                 <Boxes className="size-4" aria-hidden="true" />
-                Add to project…
+                {t('projectBar.addToProject')}
               </DropdownMenuItem>
             )}
           </DropdownMenuContent>
@@ -335,6 +335,7 @@ export function ProjectEnvironmentBar({
  * projects show it in their header, without the bar's deploy actions.
  */
 export function ProjectEnvironmentSelect() {
+  const { t } = useI18n()
   const { environments, scope, selection, select, defaultEnvironment } =
     useProjectEnvironment()
   const production = environments.filter((env) => !env.is_preview)
@@ -345,34 +346,42 @@ export function ProjectEnvironmentSelect() {
   return (
     <Select value={selectValue} onValueChange={select}>
       <SelectTrigger
-        aria-label="Environment"
+        aria-label={t('projectBar.environmentAria')}
         className="h-8 w-auto min-w-0 gap-2 font-medium sm:min-w-36"
       >
         {/* "(default)" is for choosing, in the list; here it only takes width. */}
-        <SelectValue placeholder="Select environment">
-          {selection.all ? 'All environments' : selection.environment?.name}
+        <SelectValue placeholder={t('projectBar.selectEnvironment')}>
+          {selection.all
+            ? t('projectBar.allEnvironments')
+            : selection.environment?.name}
         </SelectValue>
       </SelectTrigger>
       <SelectContent>
         {scope === 'all' && (
           <>
-            <SelectItem value={ALL_ENVIRONMENTS}>All environments</SelectItem>
+            <SelectItem value={ALL_ENVIRONMENTS}>
+              {t('projectBar.allEnvironments')}
+            </SelectItem>
             <SelectSeparator />
           </>
         )}
         <SelectGroup>
-          {previews.length > 0 && <SelectLabel>Environments</SelectLabel>}
+          {previews.length > 0 && (
+            <SelectLabel>{t('projectBar.environmentsGroup')}</SelectLabel>
+          )}
           {production.map((env) => (
             <SelectItem key={env.id} value={env.slug}>
               {env.name}
-              {env.id === defaultEnvironment?.id ? ' (default)' : ''}
+              {env.id === defaultEnvironment?.id
+                ? t('projectBar.defaultSuffix')
+                : ''}
             </SelectItem>
           ))}
         </SelectGroup>
         {previews.length > 0 && (
           <SelectGroup>
             <SelectSeparator />
-            <SelectLabel>Previews</SelectLabel>
+            <SelectLabel>{t('projectBar.previewsGroup')}</SelectLabel>
             {previews.map((env) => (
               <SelectItem key={env.id} value={env.slug}>
                 {env.name}

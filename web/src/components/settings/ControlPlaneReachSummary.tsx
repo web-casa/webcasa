@@ -9,6 +9,7 @@ import { ReadFailure } from '@/components/ui/read-failure'
 import { Skeleton } from '@/components/ui/skeleton'
 import { httpStatusOf } from '@/lib/http-error-status'
 import { ROUTE_FAILURE_IGNORE } from '@/lib/route-query-failures'
+import { useI18n } from '@/i18n'
 
 /**
  * Under the External URL field: what deployed apps are given as
@@ -16,6 +17,7 @@ import { ROUTE_FAILURE_IGNORE } from '@/lib/route-query-failures'
  * is for and whether the saved value works from inside a container.
  */
 export function ControlPlaneReachSummary() {
+  const { t } = useI18n()
   const {
     data: reach,
     isPending,
@@ -36,7 +38,7 @@ export function ControlPlaneReachSummary() {
     return (
       <div className="mt-2">
         <ReadFailure
-          resource="Reach check for deployed apps"
+          resource={t('settingsPage.reach.resource')}
           error={error}
           onRetry={() => void refetch()}
           retrying={isFetching}
@@ -48,16 +50,16 @@ export function ControlPlaneReachSummary() {
   return (
     <div className="mt-2 space-y-2">
       <p className="text-sm text-muted-foreground">
-        Deployed apps call Temps, send telemetry and report errors at{' '}
+        {t('settingsPage.reach.appsCallPrefix')}
         <code className="rounded bg-muted px-1 py-0.5 text-xs [overflow-wrap:anywhere]">
           {reach.api_url}
         </code>
-        .
+        {t('settingsPage.reach.appsCallSuffix')}
       </p>
       {reach.state === 'not_reachable' && (
         <Alert variant="warning">
           <AlertTriangle className="h-4 w-4" />
-          <AlertTitle>Deployed apps cannot reach Temps</AlertTitle>
+          <AlertTitle>{t('settingsPage.reach.unreachableTitle')}</AlertTitle>
           <AlertDescription>
             <p className="[overflow-wrap:anywhere]">{reach.reason}</p>
             {reach.fix && (

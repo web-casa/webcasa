@@ -11,6 +11,10 @@
  * Pure: the facts come from `GET /platform/host-facts`.
  */
 
+import { translate, type TranslateFn } from '@/i18n'
+
+const defaultT: TranslateFn = (key, vars) => translate('en', key, vars)
+
 export type Audience = 'public' | 'private'
 export type WayIn = 'tunnel' | 'direct' | 'tailnet_domain' | 'tailnet_name'
 export type Naming = 'wildcard' | 'per_app'
@@ -227,26 +231,30 @@ export interface WayOption {
   note?: string
 }
 
-export const AUDIENCES: Array<{ id: Audience; label: string; detail: string }> =
-  [
+export function getAudiences(
+  t: TranslateFn = defaultT
+): Array<{ id: Audience; label: string; detail: string }> {
+  return [
     {
       id: 'public',
-      label: 'Anyone on the internet',
-      detail: 'A website, an API, something you share.',
+      label: t('welcome.reach.audiencePublicLabel'),
+      detail: t('welcome.reach.audiencePublicDetail'),
     },
     {
       id: 'private',
-      label: 'Only my devices',
-      detail:
-        'Over your private network: Tailscale, WireGuard, your LAN… The names set up here answer only there; apps keep their generated addresses.',
+      label: t('welcome.reach.audiencePrivateLabel'),
+      detail: t('welcome.reach.audiencePrivateDetail'),
     },
   ]
+}
 
-const TAILSCALE_MISSING =
-  'Tailscale isn’t running on this box. Install it and sign in, then check again.'
+export const AUDIENCES: Array<{ id: Audience; label: string; detail: string }> =
+  getAudiences()
 
-export const NO_PRIVATE_NETWORK =
-  'This box is on no private network it can serve on. Join one (Tailscale, WireGuard, NetBird or your LAN), then check again.'
+export const NO_PRIVATE_NETWORK = translate(
+  'en',
+  'welcome.reach.noPrivateNetwork'
+)
 
 /**
  * The ways in this version of Temps can set up. Private ways need the
@@ -258,42 +266,48 @@ export const SERVED_WAYS: readonly WayIn[] = [
   'direct',
   'tailnet_domain',
 ]
-export const NOT_YET_SERVED =
-  'Not in this version of Temps yet. Use your domain on your private network for now.'
+export const NOT_YET_SERVED = translate('en', 'welcome.reach.notYetServed')
 
 function tailnetName(facts: BoxFacts): string | null {
   const ts = facts.tailscale
   return ts?.machine && ts.tailnet ? `${ts.machine}.${ts.tailnet}` : null
 }
 
-export function waysFor(audience: Audience, facts: BoxFacts): WayOption[] {
+export function waysFor(
+  audience: Audience,
+  facts: BoxFacts,
+  t: TranslateFn = defaultT
+): WayOption[] {
   if (audience === 'public') {
-    const ip = facts.publicIp ?? 'this box’s public address'
+    const ip = facts.publicIp ?? t('welcome.reach.publicAddressFallback')
     const directNote =
       facts.inbound === true
-        ? 'Ports 80 and 443 answer from the internet.'
+        ? t('welcome.reach.directNoteReachable')
         : facts.inbound === false
-          ? `Ports 80 and 443 don’t answer from the internet. Forward them on your router${facts.lanIp ? ` to ${facts.lanIp}` : ''} first.`
-          : `Not checked from outside: open http://${ip} from a phone off this network to see if it answers.`
+          ? t('welcome.reach.directNoteUnreachable', {
+              lanSuffix: facts.lanIp
+                ? t('welcome.reach.directNoteLanSuffix', {
+                    lanIp: facts.lanIp,
+                  })
+                : '',
+            })
+          : t('welcome.reach.directNoteUnchecked', { ip })
     return [
       {
         way: 'tunnel',
         audience,
-        label: 'Cloudflare Tunnel',
-        detail:
-          'This box dials out to Cloudflare; no port is opened. Needs a domain on Cloudflare.',
+        label: t('welcome.reach.wayTunnelLabel'),
+        detail: t('welcome.reach.wayTunnelDetail'),
         available: true,
         recommended: facts.inbound !== true,
         note:
-          facts.inbound === true
-            ? undefined
-            : 'Works behind a router or firewall: nothing has to reach this box.',
+          facts.inbound === true ? undefined : t('welcome.reach.wayTunnelNote'),
       },
       {
         way: 'direct',
         audience,
-        label: 'Open ports 80 and 443',
-        detail: `A wildcard record to ${ip}. Any DNS provider; certificates from Let’s Encrypt.`,
+        label: t('welcome.reach.wayDirectLabel'),
+        detail: t('welcome.reach.wayDirectDetail', { ip }),
         available: true,
         recommended: facts.inbound === true,
         note: directNote,
@@ -307,35 +321,38 @@ export function waysFor(audience: Audience, facts: BoxFacts): WayOption[] {
     {
       way: 'tailnet_domain',
       audience,
-      label: 'My domain, on my private network',
+      label: t('welcome.reach.wayTailnetDomainLabel'),
       detail: net
-        ? `A wildcard record to this box’s ${net.label} address, ${net.address}. One certificate for all apps.`
-        : 'A wildcard record to this box’s private address.',
+        ? t('welcome.reach.wayTailnetDomainDetail', {
+            label: net.label,
+            address: net.address,
+          })
+        : t('welcome.reach.wayTailnetDomainDetailGeneric'),
       available: net !== null && SERVED_WAYS.includes('tailnet_domain'),
       recommended: net !== null && SERVED_WAYS.includes('tailnet_domain'),
       note: !net
-        ? (facts.privateUnavailable ?? NO_PRIVATE_NETWORK)
+        ? (facts.privateUnavailable ?? t('welcome.reach.noPrivateNetwork'))
         : SERVED_WAYS.includes('tailnet_domain')
           ? undefined
-          : NOT_YET_SERVED,
+          : t('welcome.reach.notYetServed'),
     },
     {
       way: 'tailnet_name',
       audience,
-      label: 'The tailnet name, no domain',
+      label: t('welcome.reach.wayTailnetNameLabel'),
       detail: name
-        ? `${name}, through Tailscale Serve.`
-        : 'The machine’s name on the tailnet, through Tailscale Serve.',
+        ? t('welcome.reach.wayTailnetNameDetail', { name })
+        : t('welcome.reach.wayTailnetNameDetailGeneric'),
       available:
         ts !== null && name !== null && SERVED_WAYS.includes('tailnet_name'),
       recommended: false,
       note: !ts
-        ? TAILSCALE_MISSING
+        ? t('welcome.reach.tailscaleMissing')
         : !SERVED_WAYS.includes('tailnet_name')
-          ? NOT_YET_SERVED
+          ? t('welcome.reach.notYetServed')
           : name
-            ? 'One app per machine name. More apps need a Tailscale Service each.'
-            : 'MagicDNS didn’t answer for this box, so it has no tailnet name yet. Turn on MagicDNS in the tailnet’s DNS settings.',
+            ? t('welcome.reach.wayTailnetNameNote')
+            : t('welcome.reach.wayTailnetMagicDnsNote'),
     },
   ]
 }
@@ -347,9 +364,10 @@ export function waysFor(audience: Audience, facts: BoxFacts): WayOption[] {
  */
 export function audienceStatus(
   audience: Audience,
-  facts: BoxFacts
+  facts: BoxFacts,
+  t: TranslateFn = defaultT
 ): { available: boolean; note?: string } {
-  const ways = waysFor(audience, facts)
+  const ways = waysFor(audience, facts, t)
   if (ways.some((w) => w.available)) return { available: true }
   return { available: false, note: ways[0]?.note }
 }
@@ -489,11 +507,15 @@ export function flatNames(
 }
 
 export function flatNote(
-  choice: Pick<AccessChoice, 'way' | 'domain' | 'naming'>
+  choice: Pick<AccessChoice, 'way' | 'domain' | 'naming'>,
+  t: TranslateFn = defaultT
 ): string | null {
   if (!flatNames(choice)) return null
   const zone = zoneOf(choice.domain)
-  return `Cloudflare’s free certificate covers one level under ${zone}, so apps will be at hello-${choice.domain.split('.')[0]}.${zone}. Use ${zone} itself for hello.${zone}.`
+  return t('welcome.reach.flatNote', {
+    zone,
+    sub: choice.domain.split('.')[0],
+  })
 }
 
 export const needsDomain = (way: WayIn) => way !== 'tailnet_name'
@@ -506,42 +528,49 @@ export const needsToken = (way: WayIn) => way === 'tailnet_domain'
 
 /** The two ways to name apps, said for this way in: who adds each record differs. */
 export function namingsFor(
-  way: WayIn
+  way: WayIn,
+  t: TranslateFn = defaultT
 ): Array<{ id: Naming; label: string; detail: string; example: string }> {
   const temps = way !== 'direct'
   return [
     {
       id: 'wildcard',
-      label: 'All apps under one domain',
+      label: t('welcome.reach.namingWildcardLabel'),
       detail: temps
-        ? 'Temps adds one wildcard record. Every new app gets a name straight away.'
-        : 'You add one wildcard record, once. Every new app gets a name straight away.',
+        ? t('welcome.reach.namingWildcardDetailTemps')
+        : t('welcome.reach.namingWildcardDetailDirect'),
       example: 'shop.apps.example.com, api.apps.example.com',
     },
     {
       id: 'per_app',
-      label: 'A name for each app',
+      label: t('welcome.reach.namingPerAppLabel'),
       detail: temps
-        ? 'You pick each app’s full name, on any domain the token covers. Temps adds one record per app; nothing else in the zone changes.'
-        : 'You pick each app’s full name, on any domain, and add its record when you add the app. Nothing else on the domain changes.',
+        ? t('welcome.reach.namingPerAppDetailTemps')
+        : t('welcome.reach.namingPerAppDetailDirect'),
       example: 'shop.com, api.example.org',
     },
   ]
 }
 
-export function domainField(choice: Pick<AccessChoice, 'way' | 'naming'>): {
+export function domainField(
+  choice: Pick<AccessChoice, 'way' | 'naming'>,
+  t: TranslateFn = defaultT
+): {
   label: string
   placeholder: string
 } {
   if (choice.naming === 'per_app')
     return {
-      label: 'Name for your first app',
+      label: t('welcome.reach.domainFieldPerApp'),
       placeholder: 'hello.example.com',
     }
   if (choice.way === 'tunnel')
-    return { label: 'Domain on Cloudflare', placeholder: 'example.com' }
+    return {
+      label: t('welcome.reach.domainFieldCloudflare'),
+      placeholder: 'example.com',
+    }
   return {
-    label: 'Domain',
+    label: t('welcome.reach.domainFieldGeneric'),
     placeholder:
       choice.way === 'direct' ? 'apps.example.com' : 'home.example.com',
   }
@@ -549,11 +578,11 @@ export function domainField(choice: Pick<AccessChoice, 'way' | 'naming'>): {
 
 /** Null when it is a usable domain; otherwise why not, and what probably was meant. */
 export function domainProblem(
-  input: string
+  input: string,
+  t: TranslateFn = defaultT
 ): { reason: string; suggestion?: string } | null {
   const domain = input.trim()
-  if (!domain)
-    return { reason: 'Enter a domain you control, such as apps.example.com.' }
+  if (!domain) return { reason: t('welcome.reach.domainProblemEmpty') }
   const bare = domain
     .toLowerCase()
     .replace(/^[a-z]+:\/\//, '')
@@ -561,23 +590,24 @@ export function domainProblem(
     .replace(/^\*\./, '')
   if (bare !== domain)
     return {
-      reason: 'Just the domain: no https://, path or wildcard.',
+      reason: t('welcome.reach.domainProblemBare'),
       suggestion: bare || undefined,
     }
   if (!/^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/.test(domain)) {
     return {
-      reason:
-        'That is not a domain name. Use lowercase letters, numbers, dashes and dots, like apps.example.com.',
+      reason: t('welcome.reach.domainProblemInvalid'),
     }
   }
   // The server's limits (`domain_problem`): refused there, the provider
   // and consent written before it would be left behind.
   if (domain.length > 253)
-    return { reason: 'A domain name is at most 253 characters.' }
+    return { reason: t('welcome.reach.domainProblemTooLong') }
   const long = domain.split('.').find((label) => label.length > 63)
   if (long)
     return {
-      reason: `'${long.slice(0, 20)}…' is longer than 63 characters, the most one part of a domain name can be.`,
+      reason: t('welcome.reach.domainProblemLabelTooLong', {
+        label: long.slice(0, 20),
+      }),
     }
   return null
 }
@@ -589,11 +619,14 @@ export function recordName(choice: AccessChoice): string {
 }
 
 /** What is wrong with the domain or name for this way in. */
-export function nameProblem(choice: AccessChoice): string | null {
-  const problem = domainProblem(choice.domain)
+export function nameProblem(
+  choice: AccessChoice,
+  t: TranslateFn = defaultT
+): string | null {
+  const problem = domainProblem(choice.domain, t)
   if (problem) {
     return choice.naming === 'per_app' && !choice.domain.trim()
-      ? 'Enter the full name for your first app, such as hello.example.com.'
+      ? t('welcome.reach.nameProblemPerAppEmpty')
       : problem.reason
   }
   if (
@@ -605,7 +638,11 @@ export function nameProblem(choice: AccessChoice): string | null {
     const zone = zoneOf(choice.domain)
     const [first, ...rest] = choice.domain.split('.')
     const middle = rest.slice(0, rest.length - zone.split('.').length)
-    return `Cloudflare’s free certificate covers one level under ${zone}. Use ${first}.${zone}, or ${first}-${middle.join('-')}.${zone}.`
+    return t('welcome.reach.nameProblemTunnelDepth', {
+      zone,
+      first,
+      middle: middle.join('-'),
+    })
   }
   return null
 }
@@ -616,17 +653,23 @@ export function tokenPermissions(way: WayIn): string[] {
   return way === 'tunnel' ? [...dns, 'Account · Cloudflare Tunnel · Edit'] : dns
 }
 
-export function tokenProblem(token: string): string | null {
-  const t = token.trim()
-  if (!t) return 'Paste the token.'
-  if (!/^[A-Za-z0-9_-]{40}$/.test(t))
-    return 'Cloudflare API tokens are 40 characters: letters, numbers, - and _. Copy the whole token.'
+export function tokenProblem(
+  token: string,
+  t: TranslateFn = defaultT
+): string | null {
+  const trimmed = token.trim()
+  if (!trimmed) return t('welcome.reach.tokenProblemEmpty')
+  if (!/^[A-Za-z0-9_-]{40}$/.test(trimmed))
+    return t('welcome.reach.tokenProblemFormat')
   return null
 }
 
 /** Every way in, public first; what fits the box best leads. */
-export function allWays(facts: BoxFacts): WayOption[] {
-  return [...waysFor('public', facts), ...waysFor('private', facts)].sort(
+export function allWays(
+  facts: BoxFacts,
+  t: TranslateFn = defaultT
+): WayOption[] {
+  return [...waysFor('public', facts, t), ...waysFor('private', facts, t)].sort(
     (a, b) =>
       Number(b.recommended && b.available) -
       Number(a.recommended && a.available)
@@ -636,21 +679,25 @@ export function allWays(facts: BoxFacts): WayOption[] {
 /** Everything wrong with the choice, in words. Empty when it can go ahead. */
 export function accessProblems(
   choice: AccessChoice,
-  facts: BoxFacts
+  facts: BoxFacts,
+  t: TranslateFn = defaultT
 ): string[] {
   const problems: string[] = []
-  const option = waysFor(choice.audience, facts).find(
+  const option = waysFor(choice.audience, facts, t).find(
     (o) => o.way === choice.way
   )
-  if (!option) return ['Pick how traffic gets in.']
+  if (!option) return [t('welcome.reach.problemPickWay')]
   if (!option.available)
-    problems.push(option.note ?? `${option.label} isn’t available here.`)
+    problems.push(
+      option.note ??
+        t('welcome.reach.problemOptionUnavailable', { label: option.label })
+    )
   if (needsDomain(choice.way)) {
-    const problem = nameProblem(choice)
+    const problem = nameProblem(choice, t)
     if (problem) problems.push(problem)
   }
   if (needsToken(choice.way)) {
-    const problem = tokenProblem(choice.token)
+    const problem = tokenProblem(choice.token, t)
     if (problem) problems.push(problem)
   }
   return problems
@@ -675,14 +722,20 @@ export function appAddress(
 /** Who can open an app, in one line. */
 export function whoCanReach(
   choice: AccessChoice | null,
-  facts: BoxFacts
+  facts: BoxFacts,
+  t: TranslateFn = defaultT
 ): string {
   if (!choice)
-    return `Only devices on this network${facts.lanIp ? ` (${facts.lanIp})` : ''}`
-  if (choice.audience === 'public') return 'Anyone on the internet'
+    return t('welcome.reach.whoLocalOnly', {
+      lanSuffix: facts.lanIp ? ` (${facts.lanIp})` : '',
+    })
+  if (choice.audience === 'public')
+    return t('welcome.reach.audiencePublicLabel')
   if (choice.way === 'tailnet_domain' && facts.privateNetwork)
-    return `Devices in ${facts.privateNetwork.admit.join(', ')} that can reach this box on port 443`
-  return `Devices on your tailnet that its access rules let reach this box on port 443`
+    return t('welcome.reach.whoPrivateNet', {
+      admit: facts.privateNetwork.admit.join(', '),
+    })
+  return t('welcome.reach.whoTailnet')
 }
 
 export interface DnsRecord {
@@ -709,27 +762,30 @@ export interface AccessPlan {
  * one per environment and one per deployment, which this step does not
  * change. They answer wherever this box answers from the internet.
  */
-export function generatedAddressesCaveat(facts: BoxFacts): string {
+export function generatedAddressesCaveat(
+  facts: BoxFacts,
+  t: TranslateFn = defaultT
+): string {
   const where =
     facts.inbound === false
-      ? 'This box doesn’t answer from the internet now, so nothing reaches them from there until it does.'
-      : 'They are public wherever this box answers from the internet.'
-  return `Every app still gets its generated addresses, one for each environment and one for each deployment, and a private name doesn’t replace them. ${where}`
+      ? t('welcome.reach.generatedCaveatUnreachable')
+      : t('welcome.reach.generatedCaveatPublic')
+  return t('welcome.reach.generatedCaveatBase', { where })
 }
 
-export function accessPlan(choice: AccessChoice, facts: BoxFacts): AccessPlan {
+export function accessPlan(
+  choice: AccessChoice,
+  facts: BoxFacts,
+  t: TranslateFn = defaultT
+): AccessPlan {
   const name = recordName(choice)
   const perApp = choice.naming === 'per_app'
   const zone = zoneOf(choice.domain)
   const base = {
-    who: whoCanReach(choice, facts),
+    who: whoCanReach(choice, facts, t),
     example: appAddress('hello', choice, facts),
   }
-  const eachNew = perApp
-    ? [
-        'Each new app asks for its own name when you add it, and gets its own record.',
-      ]
-    : []
+  const eachNew = perApp ? [t('welcome.reach.planEachNewApp')] : []
   if (choice.way === 'direct') {
     return {
       ...base,
@@ -739,30 +795,33 @@ export function accessPlan(choice: AccessChoice, facts: BoxFacts): AccessPlan {
           // holds IPv4 only, and DNS providers refuse anything else.
           type: facts.publicIp?.includes(':') ? 'AAAA' : 'A',
           name,
-          value: facts.publicIp ?? 'this box’s public IP',
+          value: facts.publicIp ?? t('welcome.reach.planPublicIpFallback'),
           by: 'you',
         },
       ],
       you: [
         perApp
-          ? 'Add the record below at your DNS provider, and one like it for each new app'
-          : 'Add the record below at your DNS provider',
+          ? t('welcome.reach.planDirectYouPerApp')
+          : t('welcome.reach.planDirectYouWildcard'),
         ...(facts.inbound === true
           ? []
           : [
-              `Make sure ports 80 and 443 reach this box${facts.lanIp ? ` (forward them on your router to ${facts.lanIp})` : ''}`,
+              t('welcome.reach.planDirectYouPorts', {
+                forward: facts.lanIp
+                  ? t('welcome.reach.planDirectYouForward', {
+                      lanIp: facts.lanIp,
+                    })
+                  : '',
+              }),
             ]),
       ],
       temps: [
         perApp
-          ? `Serve ${name} on ports 80 and 443`
-          : `Serve every app under ${name} on ports 80 and 443`,
-        'Get each app a certificate from Let’s Encrypt on its first visit',
+          ? t('welcome.reach.planDirectTempsPerApp', { name })
+          : t('welcome.reach.planDirectTempsWildcard', { name }),
+        t('welcome.reach.planDirectTempsCert'),
       ],
-      caveats: [
-        ...eachNew,
-        'Each app’s name appears in public certificate logs.',
-      ],
+      caveats: [...eachNew, t('welcome.reach.planDirectCaveatCt')],
     }
   }
   if (choice.way === 'tunnel') {
@@ -777,21 +836,23 @@ export function accessPlan(choice: AccessChoice, facts: BoxFacts): AccessPlan {
         },
       ],
       you: [
-        `Create a Cloudflare API token limited to ${perApp ? 'the zones your apps’ names are in' : zone}, with the permissions below`,
-        'Paste it on the tunnel page, and pick the machines that run it',
+        t('welcome.reach.planCfTokenYou', {
+          scope: perApp ? t('welcome.reach.planZonesPerApp') : zone,
+        }),
+        t('welcome.reach.planTunnelYouPaste'),
       ],
       temps: [
-        'Create a tunnel in your Cloudflare account and run its connector on this box',
+        t('welcome.reach.planTunnelTempsCreate'),
         perApp
-          ? `Point ${name} at the tunnel, and each new app’s name as you add it`
-          : `Point ${name} at the tunnel`,
-        'Serve HTTPS only; Cloudflare holds the certificate',
+          ? t('welcome.reach.planTunnelTempsPointPerApp', { name })
+          : t('welcome.reach.planTunnelTempsPointWildcard', { name }),
+        t('welcome.reach.planTunnelTempsHttps'),
       ],
       caveats: [
         ...eachNew,
-        'The tunnel permission covers every tunnel in that Cloudflare account. If others live there, use a separate account for Temps.',
-        'Visitors’ traffic passes through Cloudflare.',
-        'This console is never put behind the tunnel; it stays on your network and tailnet.',
+        t('welcome.reach.planTunnelCaveatPerm'),
+        t('welcome.reach.planTunnelCaveatTraffic'),
+        t('welcome.reach.planTunnelCaveatConsole'),
       ],
     }
   }
@@ -807,37 +868,50 @@ export function accessPlan(choice: AccessChoice, facts: BoxFacts): AccessPlan {
         },
       ],
       you: [
-        `Create a Cloudflare API token limited to ${perApp ? 'the zones your apps’ names are in' : zone}, with the permissions below`,
-        'Paste it here',
+        t('welcome.reach.planCfTokenYou', {
+          scope: perApp ? t('welcome.reach.planZonesPerApp') : zone,
+        }),
+        t('welcome.reach.planTailnetYouPaste'),
       ],
       temps: [
-        `Serve the apps under ${name} only to connections on ${facts.privateNetwork?.label} (${facts.privateNetwork?.address}:443), never on a public address${facts.privateNetwork?.consented ? ', as the private-ingress consent already given says' : ''}`,
+        t('welcome.reach.planTailnetTempsServe', {
+          name,
+          label: facts.privateNetwork?.label ?? '',
+          address: facts.privateNetwork?.address ?? '',
+          consented: facts.privateNetwork?.consented
+            ? t('welcome.reach.planTailnetTempsConsented')
+            : '',
+        }),
         perApp
-          ? `Get ${name} a certificate by DNS challenge, and one for each new app`
-          : `Get one certificate for ${name} by DNS challenge, since the private address can’t be reached from the internet`,
-        `Refuse any request from outside ${facts.privateNetwork?.admit.join(', ')}`,
+          ? t('welcome.reach.planTailnetTempsCertPerApp', { name })
+          : t('welcome.reach.planTailnetTempsCertWildcard', { name }),
+        t('welcome.reach.planTailnetTempsRefuse', {
+          admit: facts.privateNetwork?.admit.join(', ') ?? '',
+        }),
       ],
       caveats: [
         // Nothing moves a new app here by itself, and its generated
         // addresses keep serving it beside the private name.
-        `To reach an app on this network, add ${perApp ? 'its private name' : `its name under ${name}`} on the app’s Domains page.`,
-        generatedAddressesCaveat(facts),
+        perApp
+          ? t('welcome.reach.planTailnetCaveatAddPerApp')
+          : t('welcome.reach.planTailnetCaveatAddWildcard', { name }),
+        generatedAddressesCaveat(facts, t),
         ...eachNew,
-        `The record${perApp ? 's are' : ' is'} public but point${perApp ? '' : 's'} at a private address: only devices on that network can connect.`,
+        perApp
+          ? t('welcome.reach.planTailnetCaveatRecordMany')
+          : t('welcome.reach.planTailnetCaveatRecordOne'),
       ],
     }
   }
   return {
     ...base,
     records: [],
-    you: [
-      'Turn on HTTPS certificates in your tailnet’s DNS settings (it needs MagicDNS)',
-    ],
-    temps: [`Serve the app at ${base.example} through Tailscale Serve`],
+    you: [t('welcome.reach.planTailnetNameYou')],
+    temps: [t('welcome.reach.planTailnetNameTemps', { example: base.example })],
     caveats: [
-      'One app per machine name. Each further app needs a Tailscale Service: a tagged machine and an OAuth client.',
-      generatedAddressesCaveat(facts),
-      'The machine’s name appears in public certificate logs.',
+      t('welcome.reach.planTailnetNameCaveatOne'),
+      generatedAddressesCaveat(facts, t),
+      t('welcome.reach.planTailnetNameCaveatCt'),
     ],
   }
 }
@@ -904,28 +978,36 @@ export function stagesFor(way: WayIn): AccessStage[] {
 export function stageProblems(
   choice: AccessChoice,
   stage: AccessStage,
-  facts: BoxFacts
+  facts: BoxFacts,
+  t: TranslateFn = defaultT
 ): string[] {
   if (stage === 'naming') return []
   if (stage === 'who') {
-    const status = audienceStatus(choice.audience, facts)
-    return status.available ? [] : [status.note ?? 'Not available on this box.']
+    const status = audienceStatus(choice.audience, facts, t)
+    return status.available
+      ? []
+      : [status.note ?? t('welcome.reach.problemNotAvailableOnBox')]
   }
   if (stage === 'way') {
-    const option = allWays(facts).find((w) => w.way === choice.way)
+    const option = allWays(facts, t).find((w) => w.way === choice.way)
     return option && !option.available
-      ? [option.note ?? `${option.label} isn’t available here.`]
+      ? [
+          option.note ??
+            t('welcome.reach.problemOptionUnavailable', {
+              label: option.label,
+            }),
+        ]
       : []
   }
   if (stage === 'domain') {
-    const problem = nameProblem(choice)
+    const problem = nameProblem(choice, t)
     return problem ? [problem] : []
   }
   if (stage === 'token') {
-    const problem = tokenProblem(choice.token)
+    const problem = tokenProblem(choice.token, t)
     return problem ? [problem] : []
   }
-  return accessProblems(choice, facts)
+  return accessProblems(choice, facts, t)
 }
 
 /** The `default_reach` record the server stores for this choice. */

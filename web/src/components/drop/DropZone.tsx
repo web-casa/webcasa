@@ -9,6 +9,7 @@ import {
 } from '@/lib/drop-archive'
 import { filesFromDrop, filesFromInput } from '@/lib/drop-files'
 import { cn } from '@/lib/utils'
+import { useI18n } from '@/i18n'
 import {
   FileArchive,
   FileCode2,
@@ -43,6 +44,7 @@ export function DropZone({
   onError,
   disabled = false,
 }: DropZoneProps) {
+  const { t, tPlural } = useI18n()
   const folderInputRef = useRef<HTMLInputElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [isDragging, setIsDragging] = useState(false)
@@ -83,9 +85,7 @@ export function DropZone({
           onSelect(await filesFromDrop(event))
         } catch (caught) {
           onError(
-            caught instanceof Error
-              ? caught.message
-              : 'Those files could not be read'
+            caught instanceof Error ? caught.message : t('drop.zoneReadError')
           )
         }
       }}
@@ -98,25 +98,24 @@ export function DropZone({
               <UploadCloud className="size-10 text-primary" strokeWidth={1.5} />
             </div>
             <h2 className="text-2xl font-semibold tracking-tight">
-              Drag your app here
+              {t('drop.zoneHeading')}
             </h2>
             <p className="mt-3 max-w-md text-sm leading-6 text-muted-foreground">
-              A source folder, one HTML file, or a .zip archive. Folders are
-              packaged locally before upload.
+              {t('drop.zoneDescription')}
             </p>
             <div className="mt-7 flex flex-wrap justify-center gap-3">
               <Button
                 disabled={disabled}
                 onClick={() => folderInputRef.current?.click()}
               >
-                <FolderOpen className="mr-2 size-4" /> Choose folder
+                <FolderOpen className="mr-2 size-4" /> {t('drop.chooseFolder')}
               </Button>
               <Button
                 variant="outline"
                 disabled={disabled}
                 onClick={() => fileInputRef.current?.click()}
               >
-                <FileArchive className="mr-2 size-4" /> Choose file
+                <FileArchive className="mr-2 size-4" /> {t('drop.chooseFile')}
               </Button>
             </div>
           </>
@@ -127,7 +126,7 @@ export function DropZone({
               className="absolute right-5 top-5 rounded-full border bg-background p-2 text-muted-foreground transition-colors hover:text-foreground"
               onClick={() => onSelect([])}
               disabled={disabled}
-              aria-label="Clear selected files"
+              aria-label={t('drop.clearSelectedAria')}
             >
               <X className="size-4" />
             </button>
@@ -141,7 +140,7 @@ export function DropZone({
             <h2 className="max-w-xl truncate text-2xl font-semibold tracking-tight">
               {files.length === 1
                 ? files[0].file.name
-                : `${files.length} files ready`}
+                : t('drop.filesReady', { count: files.length })}
             </h2>
             <p className="mt-3 font-mono text-xs uppercase tracking-wider text-muted-foreground">
               {(totalBytes / 1024).toLocaleString(undefined, {
@@ -149,7 +148,11 @@ export function DropZone({
               })}{' '}
               KB
               {!isArchive &&
-                ` · ${htmlPages.length} HTML page${htmlPages.length === 1 ? '' : 's'}`}
+                tPlural(
+                  htmlPages.length,
+                  'drop.htmlPages.one',
+                  'drop.htmlPages.other'
+                )}
             </p>
           </>
         )}
@@ -157,7 +160,7 @@ export function DropZone({
 
       <input
         ref={fileInputRef}
-        aria-label="Project archive or HTML"
+        aria-label={t('drop.archiveInputAria')}
         id={`${inputId}-file`}
         type="file"
         className="hidden"
@@ -166,7 +169,7 @@ export function DropZone({
       />
       <input
         ref={folderInputRef}
-        aria-label="Project folder"
+        aria-label={t('drop.folderInputAria')}
         id={`${inputId}-folder`}
         type="file"
         className="hidden"

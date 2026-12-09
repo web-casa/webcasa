@@ -2,7 +2,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import type { HostFacts } from '@/api/client/types.gen'
+import { translate, type TranslateFn } from '@/i18n'
 import { formatBytes } from './onboarding'
+
+const defaultT: TranslateFn = (key, vars) => translate('en', key, vars)
 
 export interface FactRow {
   label: string
@@ -12,18 +15,27 @@ export interface FactRow {
 }
 
 /** Rows for what the server read about its machine; nothing to fill in. */
-export function hostRows(facts: HostFacts): FactRow[] {
+export function hostRows(
+  facts: HostFacts,
+  t: TranslateFn = defaultT
+): FactRow[] {
   const rows: FactRow[] = [
     {
-      label: 'Processor',
-      value: `${facts.cpu_cores} ${facts.cpu_cores === 1 ? 'core' : 'cores'}`,
+      label: t('welcome.host.processorLabel'),
+      value:
+        facts.cpu_cores === 1
+          ? t('welcome.host.coresOne', { count: facts.cpu_cores })
+          : t('welcome.host.coresOther', { count: facts.cpu_cores }),
     },
     {
-      label: 'Memory',
-      value: `${formatBytes(facts.memory.total_bytes)}, ${formatBytes(facts.memory.available_bytes)} available`,
+      label: t('welcome.host.memoryLabel'),
+      value: t('welcome.host.memoryValue', {
+        total: formatBytes(facts.memory.total_bytes),
+        available: formatBytes(facts.memory.available_bytes),
+      }),
       ...(facts.memory.total_bytes < 2 * 1024 ** 3
         ? {
-            note: 'Temps needs about 2 GB with an external database, 4 GB with its own.',
+            note: t('welcome.host.memoryLowNote'),
             tone: 'warning' as const,
           }
         : {}),
@@ -32,27 +44,32 @@ export function hostRows(facts: HostFacts): FactRow[] {
   rows.push(
     facts.disk
       ? {
-          label: 'Disk',
-          value: `${formatBytes(facts.disk.total_bytes)}, ${formatBytes(facts.disk.available_bytes)} free on ${facts.disk.mount_point}`,
+          label: t('welcome.host.diskLabel'),
+          value: t('welcome.host.diskValue', {
+            total: formatBytes(facts.disk.total_bytes),
+            free: formatBytes(facts.disk.available_bytes),
+            mount: facts.disk.mount_point,
+          }),
         }
       : {
-          label: 'Disk',
-          value: 'unknown',
-          note: 'The data directory’s disk could not be read.',
+          label: t('welcome.host.diskLabel'),
+          value: t('welcome.host.diskUnknown'),
+          note: t('welcome.host.diskUnknownNote'),
         }
   )
   rows.push(
     facts.docker.running
       ? {
-          label: 'Docker',
-          value: `${facts.docker.version ?? 'version unknown'}, running`,
+          label: t('welcome.host.dockerLabel'),
+          value: t('welcome.host.dockerRunning', {
+            version:
+              facts.docker.version ?? t('welcome.host.dockerVersionUnknown'),
+          }),
         }
       : {
-          label: 'Docker',
-          value: 'not reachable',
-          note:
-            facts.docker.error ??
-            'Start Docker, then check again. Apps run as containers.',
+          label: t('welcome.host.dockerLabel'),
+          value: t('welcome.host.dockerNotReachable'),
+          note: facts.docker.error ?? t('welcome.host.dockerStartNote'),
           tone: 'error',
         }
   )
@@ -62,43 +79,54 @@ export function hostRows(facts: HostFacts): FactRow[] {
   rows.push(
     busy.length
       ? {
-          label: 'Ports 80 and 443',
-          value: `${busy.join(' and ')} in use by another program`,
-          note: 'Open ports won’t work until it stops. A tunnel still does.',
+          label: t('welcome.host.portsLabel'),
+          value: t('welcome.host.portsInUse', {
+            ports: busy.join(t('welcome.host.portsJoiner')),
+          }),
+          note: t('welcome.host.portsInUseNote'),
           tone: 'warning',
         }
       : {
-          label: 'Ports 80 and 443',
+          label: t('welcome.host.portsLabel'),
           value: facts.ports.every((p) => p.holder === 'temps')
-            ? 'served by Temps'
-            : 'free on this box',
+            ? t('welcome.host.portsServedByTemps')
+            : t('welcome.host.portsFree'),
         }
   )
   rows.push({
-    label: 'From the internet',
-    value: facts.public_ip ?? 'no public address found',
+    label: t('welcome.host.internetLabel'),
+    value: facts.public_ip ?? t('welcome.host.noPublicAddress'),
     note: facts.inbound.note,
   })
   rows.push(
     facts.tailscale.running
       ? {
-          label: 'Tailscale',
-          value: `running · ${facts.tailscale.ip ?? ''}${facts.tailscale.machine && facts.tailscale.tailnet ? ` · ${facts.tailscale.machine}.${facts.tailscale.tailnet}` : ''}`,
+          label: t('welcome.host.tailscaleLabel'),
+          value: t('welcome.host.tailscaleRunningPrefix', {
+            ip: facts.tailscale.ip ?? '',
+            suffix:
+              facts.tailscale.machine && facts.tailscale.tailnet
+                ? ` · ${facts.tailscale.machine}.${facts.tailscale.tailnet}`
+                : '',
+          }),
           note: facts.tailscale.note ?? undefined,
         }
       : {
-          label: 'Tailscale',
-          value: 'not running',
+          label: t('welcome.host.tailscaleLabel'),
+          value: t('welcome.host.tailscaleNotRunning'),
           note: facts.tailscale.note ?? undefined,
         }
   )
   rows.push(
     facts.swap_total_bytes > 0
-      ? { label: 'Swap', value: formatBytes(facts.swap_total_bytes) }
+      ? {
+          label: t('welcome.host.swapLabel'),
+          value: formatBytes(facts.swap_total_bytes),
+        }
       : {
-          label: 'Swap',
-          value: 'none',
-          note: 'Fine to start. Without swap, a memory spike stops a container instead of slowing it down.',
+          label: t('welcome.host.swapLabel'),
+          value: t('welcome.host.swapNone'),
+          note: t('welcome.host.swapNoneNote'),
         }
   )
   return rows

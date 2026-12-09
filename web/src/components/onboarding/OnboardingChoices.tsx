@@ -3,50 +3,56 @@
 
 import { Button } from '@temps-sdk/ds'
 import { Badge, Card, CardContent, CardHeader } from '@temps-sdk/ui'
+import { useI18n, type TranslationKey } from '@/i18n'
 import { Activity, ArrowRight, Box, Clock, Mail, Rocket } from 'lucide-react'
 import { Link } from 'react-router'
 
-const choices = [
+const choices: ReadonlyArray<{
+  titleKey: TranslationKey
+  icon: typeof Rocket
+  estimateKey: TranslationKey
+  descriptionKey: TranslationKey
+  prerequisiteKey: TranslationKey
+  actionKey: TranslationKey
+  href: string
+}> = [
   {
-    title: 'Deploy an app',
+    titleKey: 'getStarted.choiceDeployTitle',
     icon: Rocket,
-    estimate: '5–10 min',
-    description:
-      'Create a project from a starter template and deploy your app.',
-    prerequisite: 'Choose a template. Deployment needs an available worker.',
-    action: 'Create project',
+    estimateKey: 'getStarted.choiceDeployEstimate',
+    descriptionKey: 'getStarted.choiceDeployDesc',
+    prerequisiteKey: 'getStarted.choiceDeployPrereq',
+    actionKey: 'getStarted.choiceDeployAction',
     href: '/projects/new?source=templates',
   },
   {
-    title: 'Send email',
+    titleKey: 'getStarted.choiceEmailTitle',
     icon: Mail,
-    estimate: '5–10 min',
-    description: 'Connect an email provider and send your first test message.',
-    prerequisite: 'Needs provider credentials and a verified sender domain.',
-    action: 'Set up email',
+    estimateKey: 'getStarted.choiceEmailEstimate',
+    descriptionKey: 'getStarted.choiceEmailDesc',
+    prerequisiteKey: 'getStarted.choiceEmailPrereq',
+    actionKey: 'getStarted.choiceEmailAction',
     href: '/email',
   },
   {
-    title: 'Run a sandbox',
+    titleKey: 'getStarted.choiceSandboxTitle',
     icon: Box,
-    estimate: '3–5 min',
-    description:
-      'Create an isolated environment, then use its terminal or API.',
-    prerequisite: 'Needs an available worker. No AI provider is required.',
-    action: 'Create sandbox',
+    estimateKey: 'getStarted.choiceSandboxEstimate',
+    descriptionKey: 'getStarted.choiceSandboxDesc',
+    prerequisiteKey: 'getStarted.choiceSandboxPrereq',
+    actionKey: 'getStarted.choiceSandboxAction',
     href: '/sandboxes?new=sandbox',
   },
   {
-    title: 'Monitor an app',
+    titleKey: 'getStarted.choiceMonitorTitle',
     icon: Activity,
-    estimate: '5–15 min',
-    description:
-      'Connect an existing app for errors, analytics or OpenTelemetry.',
-    prerequisite: 'Needs access to your app’s SDK or exporter configuration.',
-    action: 'Connect app',
+    estimateKey: 'getStarted.choiceMonitorEstimate',
+    descriptionKey: 'getStarted.choiceMonitorDesc',
+    prerequisiteKey: 'getStarted.choiceMonitorPrereq',
+    actionKey: 'getStarted.choiceMonitorAction',
     href: '/projects/new?source=monitor',
   },
-] as const
+]
 
 /** Navigation only: each feature's existing flow owns setup and progress. */
 export function OnboardingChoices({
@@ -54,16 +60,20 @@ export function OnboardingChoices({
 }: {
   showHeading?: boolean
 }) {
+  const { t } = useI18n()
   const ChoiceHeading = showHeading ? 'h3' : 'h2'
   return (
-    <section aria-label="Get started with Temps" className="min-w-0 space-y-4">
+    <section
+      aria-label={t('getStarted.sectionAria')}
+      className="min-w-0 space-y-4"
+    >
       {showHeading && (
         <h2 className="text-lg font-semibold tracking-tight">
-          What would you like to try first?
+          {t('getStarted.titleFirst')}
         </h2>
       )}
       <nav
-        aria-label="Choose a starting point"
+        aria-label={t('getStarted.navAria')}
         className="grid gap-4 md:grid-cols-2"
       >
         {choices.map((choice) => (
@@ -72,27 +82,30 @@ export function OnboardingChoices({
               <div className="flex flex-wrap items-center gap-3">
                 <choice.icon className="size-5 shrink-0" aria-hidden />
                 <ChoiceHeading className="text-base font-semibold">
-                  {choice.title}
+                  {t(choice.titleKey)}
                 </ChoiceHeading>
                 <Badge variant="outline" className="gap-1.5 sm:ml-auto">
                   <Clock className="size-3" aria-hidden />
                   <span>
-                    <span className="sr-only">Estimated hands-on effort: </span>
-                    {choice.estimate}
+                    <span className="sr-only">
+                      {t('getStarted.effortSrPrefix')}
+                    </span>
+                    {t(choice.estimateKey)}
                   </span>
                 </Badge>
               </div>
               <p className="text-sm text-muted-foreground">
-                {choice.description}
+                {t(choice.descriptionKey)}
               </p>
             </CardHeader>
             <CardContent className="flex flex-1 flex-col items-start gap-4">
               <p className="text-sm text-muted-foreground">
-                {choice.prerequisite}
+                {t(choice.prerequisiteKey)}
               </p>
               <Button asChild className="mt-auto min-h-11">
                 <Link to={choice.href}>
-                  {choice.action} <ArrowRight className="size-4" aria-hidden />
+                  {t(choice.actionKey)}{' '}
+                  <ArrowRight className="size-4" aria-hidden />
                 </Link>
               </Button>
             </CardContent>
@@ -100,19 +113,17 @@ export function OnboardingChoices({
         ))}
       </nav>
       <p className="text-xs leading-relaxed text-muted-foreground">
-        Estimated hands-on effort with prerequisites ready; not a
-        completion-time guarantee. Templates and required services vary. Builds,
-        downloads, DNS verification and app releases can add waiting time.
+        {t('getStarted.effortDisclaimer')}
       </p>
       <div className="flex flex-wrap items-center gap-4 border-t pt-4 text-sm">
         <Link to="/resources" className="underline underline-offset-4">
-          Just exploring
+          {t('getStarted.justExploring')}
         </Link>
         <Link
           to="/projects/new"
           className="text-muted-foreground underline underline-offset-4"
         >
-          Other ways to create a project
+          {t('getStarted.otherWays')}
         </Link>
       </div>
     </section>

@@ -51,29 +51,34 @@ import {
   pendingUploadEnvironments,
   projectUploadSearch,
 } from '@/lib/project-deploy-action'
+import { useI18n, type I18nContextValue } from '@/i18n'
 
 type Stage =
   'idle' | 'packing' | 'detecting' | 'saving' | 'uploading' | 'deploying'
 
 function stageLabel(
+  t: I18nContextValue['t'],
   stage: Stage,
   detectedLabel?: string,
   hasFiles = false
 ): string {
   switch (stage) {
     case 'packing':
-      return 'Packing files locally'
+      return t('drop.stagePacking')
     case 'detecting':
-      return 'Detecting preset'
+      return t('drop.stageDetecting')
     case 'saving':
-      return 'Updating build configuration'
+      return t('drop.stageSaving')
     case 'uploading':
-      return 'Uploading source'
+      return t('drop.stageUploadingSource')
     case 'deploying':
-      return 'Starting deployment'
+      return t('drop.stageDeploying')
     default:
-      if (detectedLabel) return `Deploy ${detectedLabel}`
-      return hasFiles ? 'Retry preset detection' : 'Select source files'
+      if (detectedLabel)
+        return t('drop.stageDeployLabel', { label: detectedLabel })
+      return hasFiles
+        ? t('drop.stageRetryDetection')
+        : t('drop.stageSelectSourceFiles')
   }
 }
 
@@ -95,6 +100,7 @@ function stageLabel(
  * source is not an invitation to silently re-provision the service.
  */
 export function ProjectDrop({ project }: { project: ProjectResponse }) {
+  const { t } = useI18n()
   const navigate = useNavigate()
   const platformFeatures = usePlatformFeatures()
   const sourceUploadsSupported = sourceArchiveUploadsSupported(
@@ -131,7 +137,7 @@ export function ProjectDrop({ project }: { project: ProjectResponse }) {
   const detectionRunRef = useRef(0)
   const detectionAbortRef = useRef<AbortController | null>(null)
 
-  usePageTitle(`Upload source · ${project.name}`)
+  usePageTitle(t('drop.projectDropTitle', { name: project.name }))
 
   const isBusy = stage !== 'idle'
   const htmlPages = useMemo(() => htmlRootCandidates(files), [files])
@@ -263,7 +269,7 @@ export function ProjectDrop({ project }: { project: ProjectResponse }) {
     setStartedDeploy({
       environmentName:
         environments.find(({ id }) => id === deployedTo)?.name ??
-        'the environment',
+        t('drop.theEnvironment'),
       href,
     })
     setEnvironmentId(String(next.id))
@@ -288,7 +294,7 @@ export function ProjectDrop({ project }: { project: ProjectResponse }) {
         return
       }
 
-      if (!candidate) throw new Error('Choose a detected app')
+      if (!candidate) throw new Error(t('drop.chooseDetectedApp'))
 
       // Only persist directory/preset, and only when they actually changed.
       const currentDirectory =
@@ -316,7 +322,7 @@ export function ProjectDrop({ project }: { project: ProjectResponse }) {
           body: { file: preparedArchive },
         })
         const bundle = uploadResponse.data
-        if (!bundle) throw new Error('Static upload returned no bundle')
+        if (!bundle) throw new Error(t('drop.staticNoBundle'))
 
         setStage('deploying')
         await deployFromStatic({
@@ -338,7 +344,7 @@ export function ProjectDrop({ project }: { project: ProjectResponse }) {
         body: { file: preparedArchive },
       })
       const deployment = response.data
-      if (!deployment) throw new Error('Source deployment returned no result')
+      if (!deployment) throw new Error(t('drop.sourceNoResult'))
       afterDeployStarted(
         targetEnvironment,
         `/projects/${project.slug}/deployments/${deployment.id}`
@@ -353,27 +359,24 @@ export function ProjectDrop({ project }: { project: ProjectResponse }) {
     <div className="space-y-6">
       {sourceUploadsUnavailable && (
         <Alert>
-          <AlertTitle>Source uploads need persistent storage</AlertTitle>
+          <AlertTitle>{t('drop.sourceUploadsNeedStorageTitle')}</AlertTitle>
           <AlertDescription>
-            This stateless control plane accepts prebuilt images from a
-            registry. Push an image from CI or the Temps CLI, then deploy it by
-            image reference.
+            {t('drop.uploadsNeedStorageDesc')}
           </AlertDescription>
         </Alert>
       )}
       <header className="border-b pb-6">
         <p className="mb-2 font-mono text-xs uppercase tracking-[0.28em] text-primary">
-          Repository optional
+          {t('drop.kickerRepoOptional')}
         </p>
         {/* h2, not h1 — the project shell already renders the page's h1. */}
         <h2 className="text-balance text-xl font-semibold tracking-tight">
-          Upload new source
+          {t('drop.uploadNewSourceHeading')}
         </h2>
         <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">
-          Drop a folder or ZIP to build and deploy a new version of{' '}
-          <span className="font-medium text-foreground">{project.name}</span>.
-          Only the build directory and preset can change here — ports, resources
-          and environment variables stay as configured.
+          {t('drop.projectDropDescStart')}
+          <span className="font-medium text-foreground">{project.name}</span>
+          {t('drop.projectDropDescEnd')}
         </p>
       </header>
 
@@ -402,17 +405,17 @@ export function ProjectDrop({ project }: { project: ProjectResponse }) {
                 className="absolute right-5 top-5 z-10 rounded-full border bg-background p-2 text-muted-foreground transition-colors hover:text-foreground"
                 onClick={() => select([])}
                 disabled={['saving', 'uploading', 'deploying'].includes(stage)}
-                aria-label="Clear selected files"
+                aria-label={t('drop.clearSelectedAria')}
               >
                 <X className="size-4" />
               </button>
               <div className="flex items-center justify-between border-b pb-5">
                 <div>
                   <p className="font-mono text-[0.68rem] uppercase tracking-[0.24em] text-muted-foreground">
-                    Deployment card
+                    {t('drop.cardKicker')}
                   </p>
                   <h2 className="mt-1 text-xl font-semibold">
-                    Configure upload
+                    {t('drop.configureUpload')}
                   </h2>
                 </div>
                 <div
@@ -425,14 +428,18 @@ export function ProjectDrop({ project }: { project: ProjectResponse }) {
 
               <div className="flex-1 space-y-6 py-6">
                 <div className="space-y-2">
-                  <Label>Environment</Label>
+                  <Label>{t('deployments.environmentLabel')}</Label>
                   <Select
                     value={environmentId}
                     onValueChange={setEnvironmentId}
                     disabled={isBusy}
                   >
                     <SelectTrigger>
-                      <SelectValue placeholder="Select environment..." />
+                      <SelectValue
+                        placeholder={t(
+                          'deployments.selectEnvironmentPlaceholder'
+                        )}
+                      />
                     </SelectTrigger>
                     <SelectContent>
                       {environments.map((env) => (
@@ -446,7 +453,7 @@ export function ProjectDrop({ project }: { project: ProjectResponse }) {
 
                 {!isArchive && !hasRootIndex && htmlPages.length > 0 && (
                   <div className="space-y-2">
-                    <Label>Root page</Label>
+                    <Label>{t('drop.rootPageLabel')}</Label>
                     <Select
                       value={rootPage}
                       onValueChange={(value) => {
@@ -461,7 +468,9 @@ export function ProjectDrop({ project }: { project: ProjectResponse }) {
                       disabled={isBusy}
                     >
                       <SelectTrigger>
-                        <SelectValue placeholder="Choose the landing page" />
+                        <SelectValue
+                          placeholder={t('drop.rootPagePlaceholder')}
+                        />
                       </SelectTrigger>
                       <SelectContent>
                         {htmlPages.map((page) => (
@@ -476,7 +485,7 @@ export function ProjectDrop({ project }: { project: ProjectResponse }) {
 
                 {inspection && inspection.candidates.length > 1 && (
                   <div className="space-y-2">
-                    <Label>Detected apps</Label>
+                    <Label>{t('drop.detectedAppsLabel')}</Label>
                     <DetectedPresetGrid
                       candidates={inspection.candidates}
                       selectedIndex={Number(candidateIndex)}
@@ -507,7 +516,7 @@ export function ProjectDrop({ project }: { project: ProjectResponse }) {
                 <div className="rounded-xl border bg-muted/35 p-4 text-sm">
                   <div className="flex items-center justify-between gap-3">
                     <span className="text-muted-foreground">
-                      Build directory
+                      {t('drop.buildDirectoryLabel')}
                     </span>
                     <span className="font-medium">
                       {candidate
@@ -516,19 +525,23 @@ export function ProjectDrop({ project }: { project: ProjectResponse }) {
                     </span>
                   </div>
                   <div className="mt-3 flex items-center justify-between gap-3">
-                    <span className="text-muted-foreground">Preset</span>
+                    <span className="text-muted-foreground">
+                      {t('drop.presetLabel')}
+                    </span>
                     <span className="font-medium">
                       {candidate
                         ? candidate.label
                         : detectionGap
-                          ? 'Nothing detected'
-                          : 'Pending detection'}
+                          ? t('drop.nothingDetected')
+                          : t('drop.pendingDetection')}
                     </span>
                   </div>
                   <div className="mt-3 flex items-center justify-between gap-3">
-                    <span className="text-muted-foreground">Upload limit</span>
+                    <span className="text-muted-foreground">
+                      {t('drop.uploadLimitLabel')}
+                    </span>
                     <span className="font-medium">
-                      500 MB ZIP / 100 MB folder
+                      {t('drop.uploadLimitValue')}
                     </span>
                   </div>
                 </div>
@@ -565,8 +578,8 @@ export function ProjectDrop({ project }: { project: ProjectResponse }) {
                   <UploadCloud className="mr-2 size-4" />
                 )}
                 {detectionGap
-                  ? 'Choose different files'
-                  : stageLabel(stage, candidate?.label, files.length > 0)}
+                  ? t('drop.chooseDifferentFiles')
+                  : stageLabel(t, stage, candidate?.label, files.length > 0)}
               </Button>
             </aside>
           )}

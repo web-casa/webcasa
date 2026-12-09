@@ -9,10 +9,8 @@ import {
   shouldShowWorkerNodeBanner,
   WORKER_NODES_DOCS_URL,
   WORKER_NODES_URL,
-  WORKER_NODE_ASK_ADMIN_MESSAGE,
-  WORKER_NODE_REQUIRED_MESSAGE,
-  WORKER_NODE_REQUIRED_TITLE,
 } from '@/lib/worker-nodes'
+import { useI18n } from '@/i18n'
 import { ExternalLink, Network } from 'lucide-react'
 import { Link } from 'react-router'
 
@@ -42,19 +40,20 @@ export function WorkerNodeRequiredAlert({
    */
   canManageNodes?: boolean
 }) {
+  const { t } = useI18n()
   return (
     <Alert variant="warning">
       <Network className="h-4 w-4" />
-      <AlertTitle>{WORKER_NODE_REQUIRED_TITLE}</AlertTitle>
+      <AlertTitle>{t('workerBanner.title')}</AlertTitle>
       <AlertDescription>
-        <p>{reason || WORKER_NODE_REQUIRED_MESSAGE}</p>
+        <p>{reason || t('workerBanner.message')}</p>
         {!canManageNodes && (
-          <p className="mt-2 font-medium">{WORKER_NODE_ASK_ADMIN_MESSAGE}</p>
+          <p className="mt-2 font-medium">{t('workerBanner.askAdmin')}</p>
         )}
         <div className="mt-3 flex flex-col gap-2 sm:flex-row">
           {showSetupAction && canManageNodes && (
             <Button asChild size="sm" className="min-h-11 sm:min-h-9">
-              <Link to={setupPath}>Add worker node</Link>
+              <Link to={setupPath}>{t('workerBanner.addWorkerNode')}</Link>
             </Button>
           )}
           <Button
@@ -68,7 +67,7 @@ export function WorkerNodeRequiredAlert({
               target="_blank"
               rel="noopener noreferrer"
             >
-              Learn how
+              {t('workerBanner.learnHow')}
               <ExternalLink className="h-3 w-3" />
             </a>
           </Button>

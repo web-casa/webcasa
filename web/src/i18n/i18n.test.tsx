@@ -10,6 +10,18 @@ import { ConfirmDeleteDialog } from '@/components/ui/confirm-delete-dialog'
 import { ReadFailure } from '@/components/ui/read-failure'
 import { TimeAgo } from '@/components/utils/TimeAgo'
 import { installBrowserWindow } from '@/test/dom'
+import { enBase } from './locales/en/base'
+import { enDeployments } from './locales/en/deployments'
+import { enOnboarding } from './locales/en/onboarding'
+import { enOps } from './locales/en/ops'
+import { enProject } from './locales/en/project'
+import { enSettings } from './locales/en/settings'
+import { zhCNBase } from './locales/zh-CN/base'
+import { zhCNDeployments } from './locales/zh-CN/deployments'
+import { zhCNOnboarding } from './locales/zh-CN/onboarding'
+import { zhCNOps } from './locales/zh-CN/ops'
+import { zhCNProject } from './locales/zh-CN/project'
+import { zhCNSettings } from './locales/zh-CN/settings'
 import {
   I18nProvider,
   LOCALE_STORAGE_KEY,
@@ -40,6 +52,24 @@ function extractPlaceholders(text: string): string[] {
   return Array.from(text.matchAll(/\{\{(\w+)\}\}/g), (m) => m[1]).sort()
 }
 
+const EN_LOCALE_MODULES = {
+  base: enBase,
+  project: enProject,
+  deployments: enDeployments,
+  onboarding: enOnboarding,
+  settings: enSettings,
+  ops: enOps,
+} as const
+
+const ZH_CN_LOCALE_MODULES = {
+  base: zhCNBase,
+  project: zhCNProject,
+  deployments: zhCNDeployments,
+  onboarding: zhCNOnboarding,
+  settings: zhCNSettings,
+  ops: zhCNOps,
+} as const
+
 describe('i18n dictionaries', () => {
   test('en and zh-CN have identical keys and non-empty translations', () => {
     const enKeys = Object.keys(en).sort()
@@ -52,12 +82,48 @@ describe('i18n dictionaries', () => {
     }
   })
 
+  test('locale modules have no duplicate keys across domains and match 1-to-1 between en and zh-CN', () => {
+    const enModuleNames = Object.keys(EN_LOCALE_MODULES).sort()
+    const zhModuleNames = Object.keys(ZH_CN_LOCALE_MODULES).sort()
+    expect(zhModuleNames).toEqual(enModuleNames)
+
+    const seenEn = new Map<string, string>()
+    const seenZh = new Map<string, string>()
+
+    for (const [moduleName, mod] of Object.entries(EN_LOCALE_MODULES)) {
+      const modKeys = Object.keys(mod).sort()
+      const zhMod =
+        ZH_CN_LOCALE_MODULES[moduleName as keyof typeof ZH_CN_LOCALE_MODULES]
+      expect(Object.keys(zhMod).sort()).toEqual(modKeys)
+
+      for (const key of modKeys) {
+        expect(seenEn.has(key)).toBe(false)
+        seenEn.set(key, moduleName)
+      }
+      for (const key of Object.keys(zhMod)) {
+        expect(seenZh.has(key)).toBe(false)
+        seenZh.set(key, moduleName)
+      }
+    }
+
+    expect(seenEn.size).toBe(Object.keys(en).length)
+    expect(seenZh.size).toBe(Object.keys(zhCN).length)
+  })
+
   test('every zh-CN translation preserves the exact {{var}} placeholders from en', () => {
     for (const key of Object.keys(en) as Array<keyof typeof en>) {
       expect(extractPlaceholders(zhCN[key])).toEqual(
         extractPlaceholders(en[key])
       )
     }
+  })
+
+  test('TranslationKey rejects unknown keys at compile time', () => {
+    const verifyTypeSafety = () => {
+      // @ts-expect-error unknown key must be rejected by TranslationKey
+      return translate('en', 'nonexistent.phase3.key')
+    }
+    expect(typeof verifyTypeSafety).toBe('function')
   })
 })
 
@@ -280,7 +346,10 @@ describe('I18nProvider', () => {
           error={{ title: 'Forbidden', status: 403 }}
           onRetry={() => {}}
         />
-        <AdminOnlyNote action="add, test or delete DNS providers" role="viewer" />
+        <AdminOnlyNote
+          action="add, test or delete DNS providers"
+          role="viewer"
+        />
         <TimeAgo date="not-a-date" />
       </I18nProvider>
     )
@@ -339,7 +408,9 @@ describe('Intl formatting & plural helpers', () => {
       )
     )
     expect(formatLocalizedRelativeTime('zh-CN', 'bad-date', now)).toBe('')
-    expect(formatLocalizedRelativeTime('zh-CN', threeHoursAgo, Number.NaN)).toBe('')
+    expect(
+      formatLocalizedRelativeTime('zh-CN', threeHoursAgo, Number.NaN)
+    ).toBe('')
     expect(
       formatLocalizedRelativeTime('zh-CN', threeHoursAgo, new Date('bad-now'))
     ).toBe('')
@@ -347,10 +418,20 @@ describe('Intl formatting & plural helpers', () => {
 
   test('selectPluralKey follows Intl.PluralRules for en and zh-CN', () => {
     expect(
-      selectPluralKey('en', 1, 'domains.tunnelFail.one', 'domains.tunnelFail.other')
+      selectPluralKey(
+        'en',
+        1,
+        'domains.tunnelFail.one',
+        'domains.tunnelFail.other'
+      )
     ).toBe('domains.tunnelFail.one')
     expect(
-      selectPluralKey('en', 3, 'domains.tunnelFail.one', 'domains.tunnelFail.other')
+      selectPluralKey(
+        'en',
+        3,
+        'domains.tunnelFail.one',
+        'domains.tunnelFail.other'
+      )
     ).toBe('domains.tunnelFail.other')
     expect(
       selectPluralKey(

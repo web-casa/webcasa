@@ -17,6 +17,7 @@ import {
   type DropDeliveryChoice,
 } from '@/lib/drop-delivery'
 import { ExternalLink } from 'lucide-react'
+import { useI18n } from '@/i18n'
 import { useEffect } from 'react'
 import { Link } from 'react-router'
 
@@ -34,6 +35,7 @@ export function DropDeliveryRow({
   onChange: (value: DropDeliveryChoice | undefined) => void
   disabled?: boolean
 }) {
+  const { t } = useI18n()
   const capability = useDeliveryProjectCapability()
   const choices = dropDeliveryChoices(capability.data)
   const selected = value ?? effectiveDropDeliveryDefault(capability.data)
@@ -48,12 +50,14 @@ export function DropDeliveryRow({
 
   return (
     <div className="mt-3 flex items-center justify-between gap-3">
-      <span className="text-muted-foreground">CDN delivery</span>
+      <span className="text-muted-foreground">
+        {t('drop.cdnDeliveryLabel')}
+      </span>
       {capability.isPending ? (
         <Skeleton className="h-4 w-20" />
       ) : capability.isError ? (
         <span className="font-medium">
-          {value ? DROP_DELIVERY_LABELS[value] : 'Project default'}
+          {value ? DROP_DELIVERY_LABELS[value] : t('drop.projectDefault')}
         </span>
       ) : choices.length > 1 ? (
         <Select
@@ -62,7 +66,7 @@ export function DropDeliveryRow({
           disabled={disabled}
         >
           <SelectTrigger
-            aria-label="CDN delivery"
+            aria-label={t('drop.cdnDeliveryLabel')}
             className="-my-1 h-7 w-auto min-w-[8.5rem] bg-background"
           >
             <SelectValue />
@@ -77,15 +81,15 @@ export function DropDeliveryRow({
         </Select>
       ) : (
         <span className="flex items-center gap-2">
-          <span className="font-medium">None</span>
+          <span className="font-medium">{t('drop.none')}</span>
           <Link
             to="/delivery-profiles"
             target="_blank"
             rel="noreferrer"
-            title="Opens in a new tab so your dropped files stay here"
+            title={t('drop.cdnNewTabTitle')}
             className="inline-flex items-center gap-1 text-xs text-muted-foreground underline hover:text-foreground"
           >
-            Set up a CDN
+            {t('drop.setupCdn')}
             <ExternalLink className="size-3" aria-hidden="true" />
           </Link>
         </span>

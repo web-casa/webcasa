@@ -22,10 +22,9 @@ import {
   type ProjectsBaseline,
 } from './ship'
 import { useUpdateOnboarding } from './useOnboarding'
+import { useI18n } from '@/i18n'
 
 type Source = 'agent' | 'project'
-
-const QUESTION = 'What should go live first?'
 
 /**
  * Step 4: your own app live, two ways. The agent connected in step 3 deploys
@@ -34,6 +33,7 @@ const QUESTION = 'What should go live first?'
  * rather than a second copy of it here.
  */
 export function ShipStep() {
+  const { t } = useI18n()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const updateOnboarding = useUpdateOnboarding()
@@ -114,32 +114,30 @@ export function ShipStep() {
     openCreated.isPending || goToNewProject.isPending || later.isPending
   const error = openCreated.error ?? goToNewProject.error ?? later.error
 
+  const question = t('welcome.shipQuestion')
+
   return (
     <div className="space-y-6">
-      <h2 className="text-lg font-semibold">{QUESTION}</h2>
+      <h2 className="text-lg font-semibold">{question}</h2>
       <ChoiceList<Source>
-        label={QUESTION}
+        label={question}
         columns={2}
         value={source}
         onChange={setPicked}
         choices={[
           {
             id: 'agent',
-            label: 'Ask your agent',
-            detail:
-              'It asks what you want to deploy or build, then creates the project and puts it live. You watch here.',
+            label: t('welcome.shipAgentLabel'),
+            detail: t('welcome.shipAgentDetail'),
             badge: agentConnected ? (
-              <Badge variant="secondary">Recommended</Badge>
+              <Badge variant="secondary">{t('welcome.recommended')}</Badge>
             ) : undefined,
-            note: agentConnected
-              ? undefined
-              : 'No agent is connected yet: the step before connects one.',
+            note: agentConnected ? undefined : t('welcome.shipAgentNote'),
           },
           {
             id: 'project',
-            label: 'A new project',
-            detail:
-              'From a repository, a template or an image, on the New project page.',
+            label: t('welcome.shipProjectLabel'),
+            detail: t('welcome.shipProjectDetail'),
           },
         ]}
       />
@@ -147,19 +145,19 @@ export function ShipStep() {
       {source === 'agent' && (
         <div className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm font-medium">Paste this into your agent</p>
+            <p className="text-sm font-medium">{t('welcome.pasteIntoAgent')}</p>
             <CopyButton
               value={prompt}
               minimal
-              label="Copy prompt"
+              label={t('welcome.copyPrompt')}
               className="h-8 rounded-md border px-3"
             >
-              Copy prompt
+              {t('welcome.copyPrompt')}
             </CopyButton>
           </div>
           <pre
             role="region"
-            aria-label="Prompt for your agent"
+            aria-label={t('welcome.promptAria')}
             tabIndex={0}
             className="max-h-72 overflow-y-auto whitespace-pre-wrap rounded-md border bg-muted/40 p-3 font-mono text-xs [overflow-wrap:anywhere]"
           >
@@ -168,9 +166,12 @@ export function ShipStep() {
           {appeared.length > 0 ? (
             <div className="space-y-2">
               <p className="text-sm font-medium" id="ship-agent-status">
-                New since this step opened. Open the one your agent created.
+                {t('welcome.shipAppearedTitle')}
               </p>
-              <ul className="space-y-2" aria-label="New projects">
+              <ul
+                className="space-y-2"
+                aria-label={t('welcome.shipNewProjectsAria')}
+              >
                 {appeared.map((p) => (
                   <li
                     key={p.id}
@@ -185,13 +186,13 @@ export function ShipStep() {
                         openCreated.isPending &&
                         openCreated.variables?.slug === p.slug
                       }
-                      busyLabel="Opening…"
+                      busyLabel={t('welcome.opening')}
                       aria-disabled={pending || undefined}
                       onClick={() => !pending && openCreated.mutate(p)}
-                      title={`Open ${p.name}`}
-                      aria-label={`Open ${p.name}`}
+                      title={t('welcome.openNamed', { name: p.name })}
+                      aria-label={t('welcome.openNamed', { name: p.name })}
                     >
-                      Open
+                      {t('welcome.open')}
                     </Button>
                   </li>
                 ))}
@@ -204,46 +205,43 @@ export function ShipStep() {
               role="status"
             >
               {projects.isError
-                ? problemDetail(
-                    projects.error,
-                    'Could not check for a new project.'
-                  )
-                : 'Waiting for a new project…'}
+                ? problemDetail(projects.error, t('welcome.shipCheckError'))
+                : t('welcome.shipWaiting')}
             </p>
           )}
         </div>
       )}
 
       {error ? (
-        <Callout tone="error" title="That didn’t work">
-          {problemDetail(error, 'Try again.')}
+        <Callout tone="error" title={t('welcome.thatDidntWork')}>
+          {problemDetail(error, t('welcome.tryAgain'))}
         </Callout>
       ) : null}
 
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         {source === 'agent' && appeared.length === 0 && (
           <Button aria-disabled aria-describedby="ship-agent-status">
-            Open the project
+            {t('welcome.openTheProject')}
           </Button>
         )}
         {source === 'project' && (
           <Button
             busy={goToNewProject.isPending}
-            busyLabel="Opening…"
+            busyLabel={t('welcome.opening')}
             aria-disabled={pending || undefined}
             onClick={() => !pending && goToNewProject.mutate()}
           >
-            Go to New project
+            {t('welcome.goToNewProject')}
           </Button>
         )}
         <Button
           variant="ghost"
           busy={later.isPending}
-          busyLabel="Saving…"
+          busyLabel={t('welcome.saving')}
           aria-disabled={pending || undefined}
           onClick={() => !pending && later.mutate()}
         >
-          Do this later
+          {t('welcome.doThisLater')}
         </Button>
       </div>
     </div>

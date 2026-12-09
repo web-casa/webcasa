@@ -38,6 +38,7 @@ import {
 import { useEffect } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
+import { useI18n, type I18nContextValue } from '@/i18n'
 import { redeployImage } from './sample-deploy-api'
 
 /** Poll while a deployment runs; give a just-started one a few tries to appear. */
@@ -56,6 +57,7 @@ export function SampleDeployTracker({
   projectSlug: string
   startError?: string
 }) {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
 
   const projectQuery = useQuery({
@@ -114,13 +116,13 @@ export function SampleDeployTracker({
   const retry = useMutation({
     mutationFn: (projectId: number) =>
       redeployImage(projectId, SAMPLE_APP.image),
-    meta: { errorTitle: 'Could not start the deployment' },
+    meta: { errorTitle: t('sampleDeploy.startErrorTitle') },
     onSuccess: async (result) => {
       if (result.status === 'no_environment') {
-        toast.error('The project has no environment to deploy to.')
+        toast.error(t('sampleDeploy.noEnvError'))
         return
       }
-      toast.success('Deployment started')
+      toast.success(t('projectDetail.deploymentStarted'))
       if (project) {
         await queryClient.invalidateQueries({
           queryKey: getLastDeploymentQueryKey({ path: { id: project.id } }),
@@ -133,11 +135,14 @@ export function SampleDeployTracker({
 
   if (projectQuery.isError || !project) {
     return (
-      <Callout tone="error" title={`Project “${projectSlug}” was not found`}>
+      <Callout
+        tone="error"
+        title={t('sampleDeploy.projectNotFoundTitle', { slug: projectSlug })}
+      >
         <p>
-          It may have been deleted.{' '}
+          {t('sampleDeploy.projectDeletedLead')}
           <Link className="underline underline-offset-4" to={FIRST_DEPLOY_PATH}>
-            Start a new first deploy
+            {t('sampleDeploy.startNewFirstDeploy')}
           </Link>
           .
         </p>
@@ -148,7 +153,7 @@ export function SampleDeployTracker({
   const deployButton = (label: string) => (
     <Button
       busy={retry.isPending}
-      busyLabel="Starting…"
+      busyLabel={t('sampleDeploy.starting')}
       onClick={() => retry.mutate(project.id)}
     >
       <RotateCcw className="size-4" aria-hidden />
@@ -171,7 +176,9 @@ export function SampleDeployTracker({
     return (
       <TrackerSurface
         project={project}
-        status={<Status tone="warn" label="Not deployed" />}
+        status={
+          <Status tone="warn" label={t('sampleDeploy.statusNotDeployed')} />
+        }
       >
         <Callout
           tone={startError || readFailed ? 'error' : 'warning'}
@@ -179,8 +186,8 @@ export function SampleDeployTracker({
             startError
               ? hint.title
               : readFailed
-                ? 'Could not read the deployment status'
-                : 'No deployment has started yet'
+                ? t('sampleDeploy.couldNotReadStatus')
+                : t('sampleDeploy.noDeployStartedYet')
           }
         >
           {startError ? (
@@ -189,15 +196,9 @@ export function SampleDeployTracker({
               <p className="mt-2">{hint.remedy}</p>
             </>
           ) : readFailed ? (
-            <p>
-              Temps could not read this project&apos;s latest deployment. Check
-              again, or start the sample deployment.
-            </p>
+            <p>{t('sampleDeploy.readFailedBody')}</p>
           ) : (
-            <p>
-              The project exists but nothing has been deployed to it. Start the
-              sample deployment to get a live URL.
-            </p>
+            <p>{t('sampleDeploy.existsNothingDeployedBody')}</p>
           )}
         </Callout>
         <div className="flex flex-wrap gap-2">
@@ -206,11 +207,13 @@ export function SampleDeployTracker({
               variant="outline"
               onClick={() => void deploymentQuery.refetch()}
             >
-              Check again
+              {t('welcome.checkAgain')}
             </LinkButton>
           )}
           {deployButton(
-            startError ? 'Retry deployment' : 'Deploy the sample image'
+            startError
+              ? t('sampleDeploy.retryDeployment')
+              : t('sampleDeploy.deploySampleImage')
           )}
         </div>
       </TrackerSurface>
@@ -222,7 +225,7 @@ export function SampleDeployTracker({
       <FailedDeployment
         project={project}
         deployment={deployment}
-        retryButton={deployButton('Retry deployment')}
+        retryButton={deployButton(t('sampleDeploy.retryDeployment'))}
       />
     )
   }
@@ -234,22 +237,26 @@ export function SampleDeployTracker({
   return (
     <TrackerSurface
       project={project}
-      status={<Status tone="running" label="Deploying" />}
+      status={
+        <Status tone="running" label={t('sampleDeploy.statusDeploying')} />
+      }
     >
-      <ol className="space-y-3" aria-label="Deployment progress">
-        <ProgressStep done label="Project created" />
+      <ol className="space-y-3" aria-label={t('sampleDeploy.progressAria')}>
+        <ProgressStep done label={t('sampleDeploy.stepProjectCreated')} />
         <ProgressStep
           active
-          label={`Pulling ${SAMPLE_APP.image} and starting the container`}
-          detail="A fresh server downloads the image first; this usually takes under a minute."
+          label={t('sampleDeploy.stepPullingImage', {
+            image: SAMPLE_APP.image,
+          })}
+          detail={t('sampleDeploy.stepPullingDetail')}
         />
-        <ProgressStep label="Live at a public URL" />
+        <ProgressStep label={t('sampleDeploy.stepLiveUrl')} />
       </ol>
       <div className="flex flex-wrap gap-2">
         <LinkButton asChild variant="outline">
           <Link to={`/projects/${project.slug}/deployments/${deployment.id}`}>
             <ScrollText className="size-4" aria-hidden />
-            Watch the logs
+            {t('sampleDeploy.watchLogs')}
           </Link>
         </LinkButton>
       </div>
@@ -293,6 +300,7 @@ function ProgressStep({
   done?: boolean
   active?: boolean
 }) {
+  const { t } = useI18n()
   const Icon: LucideIcon = done ? CircleCheck : LoaderCircle
   return (
     <li className="flex items-start gap-3">
@@ -321,7 +329,11 @@ function ProgressStep({
         >
           {label}
           <span className="sr-only">
-            {done ? ' (done)' : active ? ' (in progress)' : ' (pending)'}
+            {done
+              ? t('sampleDeploy.stepDoneSr')
+              : active
+                ? t('sampleDeploy.stepInProgressSr')
+                : t('sampleDeploy.stepPendingSr')}
           </span>
         </p>
         {detail && (
@@ -341,6 +353,7 @@ function FailedDeployment({
   deployment: DeploymentResponse
   retryButton: React.ReactNode
 }) {
+  const { t } = useI18n()
   const reason = deployment.cancelled_reason ?? ''
   const hint = firstDeployFailureHint(reason)
   const summary = reason ? deploymentFailureSummary(reason).summary : null
@@ -352,10 +365,10 @@ function FailedDeployment({
           tone="error"
           label={
             deployment.status === 'stopped'
-              ? 'Stopped'
+              ? t('sampleDeploy.statusStopped')
               : deployment.status === 'cancelled'
-                ? 'Cancelled'
-                : 'Failed'
+                ? t('sampleDeploy.statusCancelled')
+                : t('sampleDeploy.statusFailed')
           }
         />
       }
@@ -371,7 +384,7 @@ function FailedDeployment({
         <LinkButton asChild variant="outline">
           <Link to={`/projects/${project.slug}/deployments/${deployment.id}`}>
             <ScrollText className="size-4" aria-hidden />
-            Open deployment logs
+            {t('sampleDeploy.openDeploymentLogs')}
           </Link>
         </LinkButton>
       </div>
@@ -387,27 +400,29 @@ interface NextStep {
   icon: LucideIcon
 }
 
-function nextSteps(project: ProjectResponse): NextStep[] {
+function nextSteps(
+  project: ProjectResponse,
+  t: I18nContextValue['t']
+): NextStep[] {
   return [
     {
       key: 'domain',
-      title: 'Add a custom domain',
-      description: 'Serve this app on your own hostname with automatic HTTPS.',
+      title: t('sampleDeploy.nextDomainTitle'),
+      description: t('sampleDeploy.nextDomainDesc'),
       href: `/projects/${project.slug}/domains`,
       icon: Globe,
     },
     {
       key: 'database',
-      title: 'Add a database',
-      description:
-        'Provision Postgres, Redis or MongoDB and attach it to a project.',
+      title: t('sampleDeploy.nextDatabaseTitle'),
+      description: t('sampleDeploy.nextDatabaseDesc'),
       href: '/storage/create',
       icon: Database,
     },
     {
       key: 'git',
-      title: 'Connect Git',
-      description: 'Deploy your own code on every push, with preview URLs.',
+      title: t('sampleDeploy.nextGitTitle'),
+      description: t('sampleDeploy.nextGitDesc'),
       href: '/git-providers/add',
       icon: GitBranch,
     },
@@ -421,14 +436,15 @@ function LiveDeployment({
   project: ProjectResponse
   deployment: DeploymentResponse
 }) {
+  const { t } = useI18n()
   const url = resolvePrimaryUrl(deployment)
   return (
     <TrackerSurface
       project={project}
-      status={<Status tone="ok" label="Live" />}
+      status={<Status tone="ok" label={t('sampleDeploy.statusLive')} />}
     >
       <div className="space-y-2">
-        <p className="text-sm font-medium">Your first app is live</p>
+        <p className="text-sm font-medium">{t('sampleDeploy.firstAppLive')}</p>
         {url ? (
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <a
@@ -439,39 +455,45 @@ function LiveDeployment({
             >
               {displayUrl(url)}
             </a>
-            <CopyButton value={url} minimal label="Copy app URL" />
+            <CopyButton
+              value={url}
+              minimal
+              label={t('sampleDeploy.copyAppUrl')}
+            />
             <LinkButton asChild size="sm">
               <a href={url} target="_blank" rel="noopener noreferrer">
-                Open app
+                {t('sampleDeploy.openApp')}
                 <ExternalLink className="size-3.5" aria-hidden />
               </a>
             </LinkButton>
           </div>
         ) : (
           <p className="text-sm text-muted-foreground">
-            The deployment finished, but this environment has no public URL yet.{' '}
+            {t('sampleDeploy.noPublicUrlStart')}
             <Link
               className="underline underline-offset-4"
               to={`/projects/${project.slug}/domains`}
             >
-              Add a domain
-            </Link>{' '}
-            to reach it.
+              {t('sampleDeploy.noPublicUrlLink')}
+            </Link>
+            {t('sampleDeploy.noPublicUrlEnd')}
           </p>
         )}
         <p className="text-sm text-muted-foreground">
-          “Deploy your first app” is now checked off in{' '}
+          {t('sampleDeploy.checkedOffStart')}
           <Link className="underline underline-offset-4" to="/setup">
-            Platform setup
+            {t('sampleDeploy.platformSetup')}
           </Link>
           .
         </p>
       </div>
 
       <div className="space-y-3 border-t pt-4">
-        <h3 className="text-sm font-semibold">Next steps</h3>
+        <h3 className="text-sm font-semibold">
+          {t('sampleDeploy.nextStepsHeading')}
+        </h3>
         <ul className="grid gap-x-6 gap-y-3 md:grid-cols-3">
-          {nextSteps(project).map((step) => (
+          {nextSteps(project, t).map((step) => (
             <li key={step.key} className="min-w-0">
               <Link
                 to={step.href}
@@ -498,11 +520,11 @@ function LiveDeployment({
       <div className="flex flex-wrap gap-2 border-t pt-4">
         <LinkButton asChild variant="outline">
           <Link to={`/projects/${project.slug}`}>
-            Open the {project.name} project
+            {t('sampleDeploy.openProjectButton', { name: project.name })}
           </Link>
         </LinkButton>
         <LinkButton asChild variant="ghost">
-          <Link to="/projects/new">Deploy your own app</Link>
+          <Link to="/projects/new">{t('sampleDeploy.deployYourOwnApp')}</Link>
         </LinkButton>
       </div>
     </TrackerSurface>
@@ -510,11 +532,12 @@ function LiveDeployment({
 }
 
 function TrackerSkeleton() {
+  const { t } = useI18n()
   return (
     <div
       role="status"
       className="space-y-4 rounded-lg border bg-card p-5"
-      aria-label="Loading deployment"
+      aria-label={t('sampleDeploy.loadingDeploymentAria')}
       aria-busy="true"
     >
       <Skeleton className="h-6 w-48" />

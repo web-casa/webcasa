@@ -37,6 +37,7 @@ import {
   User,
 } from 'lucide-react'
 import { ProjectResponse } from '@/api/client'
+import { useI18n } from '@/i18n'
 
 interface RequestLogDetailProps {
   project: ProjectResponse
@@ -92,6 +93,7 @@ export default function RequestLogDetail({
   project: projectResponse,
   listState,
 }: RequestLogDetailProps) {
+  const { t } = useI18n()
   const { logId } = useParams<{ logId: string }>()
   const [searchParams] = useSearchParams()
   // Row timestamp forwarded by the list; bounds the backend's hypertable
@@ -137,7 +139,7 @@ export default function RequestLogDetail({
   const backAction = (
     <Button onClick={handleBack} variant="ghost" size="sm">
       <ArrowLeft className="h-4 w-4 mr-2" />
-      Back to logs
+      {t('requestLogs.detail.backToLogs')}
     </Button>
   )
 
@@ -166,15 +168,19 @@ export default function RequestLogDetail({
       <PageState
         variant="failed"
         icon={AlertCircle}
-        title="Couldn't load log details"
+        title={t('requestLogs.detail.loadErrorTitle')}
         description={
           error
-            ? 'The request log could not be loaded.'
-            : 'No log data is available for this request.'
+            ? t('requestLogs.detail.loadErrorDesc')
+            : t('requestLogs.detail.noDataDesc')
         }
         action={
           <div className="flex flex-wrap items-center gap-2">
-            {error && <Button onClick={() => void refetch()}>Retry</Button>}
+            {error && (
+              <Button onClick={() => void refetch()}>
+                {t('common.retry')}
+              </Button>
+            )}
             {backAction}
           </div>
         }
@@ -186,22 +192,25 @@ export default function RequestLogDetail({
 
   const facts: DetailFact[] = [
     {
-      label: 'Method',
+      label: t('requestLogs.detail.factMethod'),
       value: <Badge variant="outline">{logDetail.method}</Badge>,
     },
     {
-      label: 'Duration',
+      label: t('requestLogs.detail.factDuration'),
       value: logDetail.response_time_ms
         ? `${logDetail.response_time_ms}ms`
-        : 'N/A',
+        : t('requestLogs.detail.na'),
     },
-    { label: 'Timestamp', value: fmtDateTime(logDetail.timestamp) },
     {
-      label: 'Routing status',
+      label: t('requestLogs.detail.factTimestamp'),
+      value: fmtDateTime(logDetail.timestamp),
+    },
+    {
+      label: t('requestLogs.detail.factRoutingStatus'),
       value: <Badge variant="outline">{logDetail.routing_status}</Badge>,
     },
     {
-      label: 'Request source',
+      label: t('requestLogs.detail.factRequestSource'),
       value: <Badge variant="outline">{logDetail.request_source}</Badge>,
     },
   ]
@@ -215,7 +224,7 @@ export default function RequestLogDetail({
 
   return (
     <Detail
-      title="Request log"
+      title={t('requestLogs.detail.title')}
       description={
         <span className="font-mono text-xs break-all">
           {logDetail.request_id}
@@ -227,7 +236,10 @@ export default function RequestLogDetail({
       main={
         <>
           {logDetail.error_message ? (
-            <Callout tone="error" title="Error message">
+            <Callout
+              tone="error"
+              title={t('requestLogs.detail.errorMessageTitle')}
+            >
               {logDetail.error_message}
             </Callout>
           ) : null}
@@ -236,13 +248,13 @@ export default function RequestLogDetail({
             <CardHeader>
               <CardTitle className="text-base flex items-center gap-2">
                 <Activity className="h-4 w-4" />
-                Request information
+                {t('requestLogs.detail.requestInfoTitle')}
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-2">
                 <h4 className="text-sm font-medium text-muted-foreground">
-                  Full URL
+                  {t('requestLogs.detail.fullUrl')}
                 </h4>
                 <div className="p-3 bg-muted rounded-md">
                   <p className="text-sm font-mono break-all">
@@ -255,7 +267,7 @@ export default function RequestLogDetail({
               {logDetail.referrer && (
                 <div className="space-y-2">
                   <h4 className="text-sm font-medium text-muted-foreground">
-                    Referrer
+                    {t('requestLogs.detail.referrer')}
                   </h4>
                   <div className="p-3 bg-muted rounded-md">
                     <p className="text-sm break-all flex items-center gap-2">
@@ -264,7 +276,7 @@ export default function RequestLogDetail({
                         href={logDetail.referrer}
                         target="_blank"
                         rel="noopener noreferrer"
-                        aria-label="Open referrer in a new tab"
+                        aria-label={t('requestLogs.detail.openReferrerAria')}
                       >
                         <ExternalLink className="h-3 w-3" />
                       </a>
@@ -279,7 +291,7 @@ export default function RequestLogDetail({
             <CardHeader>
               <CardTitle className="text-base flex items-center gap-2">
                 <Activity className="h-4 w-4" />
-                Routing & deployment
+                {t('requestLogs.detail.routingDeploymentTitle')}
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -287,7 +299,7 @@ export default function RequestLogDetail({
                 {logDetail.environment_id && (
                   <div className="space-y-1">
                     <h4 className="text-sm font-medium text-muted-foreground">
-                      Environment ID
+                      {t('requestLogs.detail.environmentId')}
                     </h4>
                     <p className="text-sm">{logDetail.environment_id}</p>
                   </div>
@@ -295,21 +307,23 @@ export default function RequestLogDetail({
                 {logDetail.deployment_id && (
                   <div className="space-y-1">
                     <h4 className="text-sm font-medium text-muted-foreground">
-                      Deployment ID
+                      {t('requestLogs.detail.deploymentId')}
                     </h4>
                     <p className="text-sm">{logDetail.deployment_id}</p>
                   </div>
                 )}
                 <div className="space-y-1">
                   <h4 className="text-sm font-medium text-muted-foreground">
-                    System request
+                    {t('requestLogs.detail.systemRequest')}
                   </h4>
                   <Badge
                     variant={
                       logDetail.is_system_request ? 'default' : 'secondary'
                     }
                   >
-                    {logDetail.is_system_request ? 'Yes' : 'No'}
+                    {logDetail.is_system_request
+                      ? t('requestLogs.detail.yes')
+                      : t('requestLogs.detail.no')}
                   </Badge>
                 </div>
               </div>
@@ -318,7 +332,7 @@ export default function RequestLogDetail({
                   {logDetail.cache_status && (
                     <div className="space-y-1">
                       <h4 className="text-sm font-medium text-muted-foreground">
-                        Cache status
+                        {t('requestLogs.detail.cacheStatus')}
                       </h4>
                       <Badge variant="outline">{logDetail.cache_status}</Badge>
                     </div>
@@ -326,7 +340,7 @@ export default function RequestLogDetail({
                   {logDetail.upstream_host && (
                     <div className="space-y-1">
                       <h4 className="text-sm font-medium text-muted-foreground">
-                        Upstream host
+                        {t('requestLogs.detail.upstreamHost')}
                       </h4>
                       <p className="text-sm font-mono break-all">
                         {logDetail.upstream_host}
@@ -336,7 +350,7 @@ export default function RequestLogDetail({
                   {logDetail.container_id && (
                     <div className="space-y-1">
                       <h4 className="text-sm font-medium text-muted-foreground">
-                        Container ID
+                        {t('requestLogs.detail.containerId')}
                       </h4>
                       <p className="text-sm font-mono break-all">
                         {logDetail.container_id}
@@ -355,36 +369,39 @@ export default function RequestLogDetail({
             <CardHeader>
               <CardTitle className="text-base flex items-center gap-2">
                 <User className="h-4 w-4" />
-                Visitor information
+                {t('requestLogs.detail.visitorInfoTitle')}
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1">
                   <h4 className="text-sm font-medium text-muted-foreground">
-                    IP address
+                    {t('requestLogs.detail.ipAddress')}
                   </h4>
                   <p className="text-sm font-mono">
-                    {logDetail.client_ip || 'N/A'}
+                    {logDetail.client_ip || t('requestLogs.detail.na')}
                   </p>
                 </div>
                 {logDetail.device_type && (
                   <div className="space-y-1">
                     <h4 className="text-sm font-medium text-muted-foreground">
-                      Device type
+                      {t('requestLogs.detail.deviceType')}
                     </h4>
                     <Badge variant="outline">
                       {logDetail.device_type === 'mobile' ? (
                         <>
-                          <Smartphone className="h-3 w-3 mr-1" /> Mobile
+                          <Smartphone className="h-3 w-3 mr-1" />{' '}
+                          {t('requestLogs.detail.deviceMobile')}
                         </>
                       ) : logDetail.device_type === 'tablet' ? (
                         <>
-                          <Smartphone className="h-3 w-3 mr-1" /> Tablet
+                          <Smartphone className="h-3 w-3 mr-1" />{' '}
+                          {t('requestLogs.detail.deviceTablet')}
                         </>
                       ) : (
                         <>
-                          <Monitor className="h-3 w-3 mr-1" /> Desktop
+                          <Monitor className="h-3 w-3 mr-1" />{' '}
+                          {t('requestLogs.detail.deviceDesktop')}
                         </>
                       )}
                     </Badge>
@@ -392,22 +409,23 @@ export default function RequestLogDetail({
                 )}
                 <div className="space-y-1">
                   <h4 className="text-sm font-medium text-muted-foreground">
-                    Is bot
+                    {t('requestLogs.detail.isBot')}
                   </h4>
                   <Badge variant={logDetail.is_bot ? 'destructive' : 'default'}>
                     {logDetail.is_bot ? (
                       <>
-                        <Bot className="h-3 w-3 mr-1" /> Yes
+                        <Bot className="h-3 w-3 mr-1" />{' '}
+                        {t('requestLogs.detail.yes')}
                       </>
                     ) : (
-                      'No'
+                      t('requestLogs.detail.no')
                     )}
                   </Badge>
                 </div>
                 {logDetail.bot_name && (
                   <div className="space-y-1">
                     <h4 className="text-sm font-medium text-muted-foreground">
-                      Bot name
+                      {t('requestLogs.detail.botName')}
                     </h4>
                     <p className="text-sm">{logDetail.bot_name}</p>
                   </div>
@@ -416,7 +434,7 @@ export default function RequestLogDetail({
               {logDetail.browser && (
                 <div className="space-y-2">
                   <h4 className="text-sm font-medium text-muted-foreground">
-                    Browser
+                    {t('requestLogs.detail.browser')}
                   </h4>
                   <p className="text-sm">
                     {logDetail.browser}{' '}
@@ -428,18 +446,18 @@ export default function RequestLogDetail({
               {logDetail.operating_system && (
                 <div className="space-y-2">
                   <h4 className="text-sm font-medium text-muted-foreground">
-                    Operating system
+                    {t('requestLogs.detail.operatingSystem')}
                   </h4>
                   <p className="text-sm">{logDetail.operating_system}</p>
                 </div>
               )}
               <div className="space-y-2">
                 <h4 className="text-sm font-medium text-muted-foreground">
-                  User agent
+                  {t('requestLogs.detail.userAgent')}
                 </h4>
                 <div className="p-3 bg-muted rounded-md">
                   <p className="text-xs font-mono break-all">
-                    {logDetail.user_agent || 'N/A'}
+                    {logDetail.user_agent || t('requestLogs.detail.na')}
                   </p>
                 </div>
               </div>
@@ -451,7 +469,7 @@ export default function RequestLogDetail({
               <CardHeader>
                 <CardTitle className="text-base flex items-center gap-2">
                   <Activity className="h-4 w-4" />
-                  Request & response size
+                  {t('requestLogs.detail.sizesTitle')}
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
@@ -459,7 +477,7 @@ export default function RequestLogDetail({
                   {logDetail.request_size_bytes && (
                     <div className="space-y-1">
                       <h4 className="text-sm font-medium text-muted-foreground">
-                        Request size
+                        {t('requestLogs.detail.requestSize')}
                       </h4>
                       <p className="text-sm">
                         {fmtBytes(logDetail.request_size_bytes)}
@@ -469,7 +487,7 @@ export default function RequestLogDetail({
                   {logDetail.response_size_bytes && (
                     <div className="space-y-1">
                       <h4 className="text-sm font-medium text-muted-foreground">
-                        Response size
+                        {t('requestLogs.detail.responseSize')}
                       </h4>
                       <p className="text-sm">
                         {fmtBytes(logDetail.response_size_bytes)}

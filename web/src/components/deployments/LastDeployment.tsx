@@ -22,6 +22,7 @@ import {
   resolveStableLink,
 } from '@/lib/deployment-url'
 import { deploymentSourceLabel } from '@/lib/deployment-source-label'
+import { useI18n } from '@/i18n'
 import { DeploymentStatusBadge } from '../deployment/DeploymentStatusBadge'
 
 interface LastDeploymentProps {
@@ -35,6 +36,7 @@ export function LastDeployment({
   projectName,
   screenshotsEnabled,
 }: LastDeploymentProps) {
+  const { t } = useI18n()
   // ADR 068 D4: when nobody can reach the environment there is no URL to
   // show or open, only the reason.
   const { url: stableUrl, unavailableReason } = resolveStableLink(deployment)
@@ -67,7 +69,7 @@ export function LastDeployment({
           <DeploymentPreview
             screenshotUrl={screenshotUrl}
             primaryHref={primaryHref}
-            alt={`${projectName} latest deployment preview`}
+            alt={t('deployments.latestPreviewAlt', { project: projectName })}
             status={deployment.status}
             screenshotsEnabled={screenshotsEnabled}
           />
@@ -75,18 +77,23 @@ export function LastDeployment({
           <div className="flex min-w-0 flex-col justify-between gap-5 p-4 sm:p-5 lg:p-6">
             <div className="min-w-0 space-y-4">
               <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-sm font-semibold">Latest deployment</h3>
+                <h3 className="text-sm font-semibold">
+                  {t('deployments.latestHeading')}
+                </h3>
                 <DeploymentStatusBadge deployment={deployment} />
                 <span className="text-xs text-muted-foreground">
                   <TimeAgo date={deployment.created_at} />
                   {deployment.commit_author
-                    ? ` by ${deployment.commit_author}`
+                    ? t('deployments.byAuthor', {
+                        author: deployment.commit_author,
+                      })
                     : ''}
                 </span>
               </div>
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium">
-                  {deployment.commit_message || 'Manual deployment'}
+                  {deployment.commit_message ||
+                    t('deployments.manualDeployment')}
                 </p>
                 <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
                   <SourceIcon className="size-3.5 shrink-0" />
@@ -101,7 +108,9 @@ export function LastDeployment({
               {primaryUrl && <DeploymentUrlRow value={primaryUrl} />}
               {unavailableReason && (
                 <p className="text-xs text-muted-foreground">
-                  Nobody can open it yet: {unavailableReason}
+                  {t('deployments.cannotOpenYet', {
+                    reason: unavailableReason,
+                  })}
                 </p>
               )}
               {serviceUrls.map((route) => (
@@ -117,9 +126,13 @@ export function LastDeployment({
               {unavailableReason && (
                 // The span carries the tooltip, which a disabled button
                 // would not show.
-                <span title={`Nothing to open yet: ${unavailableReason}`}>
+                <span
+                  title={t('deployments.nothingToOpenYet', {
+                    reason: unavailableReason,
+                  })}
+                >
                   <Button variant="outline" size="sm" disabled>
-                    Open site
+                    {t('deployments.openSite')}
                     <ExternalLink className="ml-1.5 size-3.5" />
                   </Button>
                 </span>
@@ -131,7 +144,7 @@ export function LastDeployment({
                     target="_blank"
                     rel="noopener noreferrer"
                   >
-                    Open site
+                    {t('deployments.openSite')}
                     <ExternalLink className="ml-1.5 size-3.5" />
                   </a>
                 </Button>
@@ -140,7 +153,7 @@ export function LastDeployment({
                 <Link
                   to={`/projects/${projectName}/deployments/${deployment.id}`}
                 >
-                  Details
+                  {t('deployments.details')}
                   <ArrowRight className="ml-1.5 size-3.5" />
                 </Link>
               </Button>
@@ -165,6 +178,7 @@ function DeploymentPreview({
   status: DeploymentResponse['status']
   screenshotsEnabled: boolean | undefined
 }) {
+  const { t } = useI18n()
   const preview = screenshotUrl ? (
     <ReloadableImage
       src={screenshotUrl}
@@ -174,9 +188,9 @@ function DeploymentPreview({
   ) : screenshotsEnabled === false ? (
     <div className="flex size-full flex-col items-center justify-center gap-2 bg-muted/35 px-6 text-center text-muted-foreground">
       <Camera className="size-5" />
-      <span className="text-xs">Screenshot previews are off</span>
+      <span className="text-xs">{t('deployments.screenshotsOff')}</span>
       <Button variant="outline" size="sm" asChild>
-        <Link to="/settings">Enable in settings</Link>
+        <Link to="/settings">{t('deployments.enableInSettings')}</Link>
       </Button>
     </div>
   ) : (
@@ -184,8 +198,8 @@ function DeploymentPreview({
       <Camera className="size-5" />
       <span className="text-xs">
         {status === 'completed'
-          ? 'Generating preview…'
-          : 'Preview available after deployment'}
+          ? t('deployments.generatingPreview')
+          : t('deployments.previewAfterDeploy')}
       </span>
     </div>
   )
@@ -199,7 +213,7 @@ function DeploymentPreview({
       target="_blank"
       rel="noopener noreferrer"
       className={`block ${className}`}
-      aria-label="Open latest deployment"
+      aria-label={t('deployments.openLatestAria')}
     >
       {preview}
     </a>
@@ -209,6 +223,7 @@ function DeploymentPreview({
 }
 
 function DeploymentUrlRow({ value, label }: { value: string; label?: string }) {
+  const { t } = useI18n()
   const href = normalizeUrl(value)
   return (
     <div className="flex min-w-0 items-center gap-1">
@@ -236,7 +251,7 @@ function DeploymentUrlRow({ value, label }: { value: string; label?: string }) {
           <CopyButton
             value={href}
             minimal
-            label="Copy URL"
+            label={t('deployments.copyUrl')}
             className="h-6 w-6 shrink-0 p-0 text-muted-foreground"
           />
         </>

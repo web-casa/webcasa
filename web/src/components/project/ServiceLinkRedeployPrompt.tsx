@@ -25,6 +25,7 @@ import {
   projectUploadPath,
 } from '@/lib/project-deploy-action'
 import { useProjectDeploy } from './project-deploy-context'
+import { useI18n } from '@/i18n'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
@@ -58,6 +59,7 @@ export function ServiceLinkRedeployPrompt({
   change: ServiceLinkChange | null
   onDismiss: () => void
 }) {
+  const { t, locale } = useI18n()
   const queryClient = useQueryClient()
   const deployDialog = useProjectDeploy()
   const completed = useRef(new Set<number>())
@@ -80,7 +82,7 @@ export function ServiceLinkRedeployPrompt({
         undefined,
         completed.current
       ),
-    meta: { errorTitle: 'Failed to start the redeploy' },
+    meta: { errorTitle: t('serviceLinkPrompt.errorTitle') },
     onSuccess: (outcomes) => {
       const summary = redeploySummary(outcomes)
       if (summary.started > 0) toast.success(summary.message)
@@ -139,12 +141,50 @@ export function ServiceLinkRedeployPrompt({
   // only while Other sources is on and has it off (a Git project whose
   // archive deployment outlived the setting): send the user to the setting.
   const uploadAccepted = acceptsSourceArchive(project)
-  const { title, description } = serviceLinkRedeployMessage(
+  const names = targets.map((environment) => environment.name)
+  const fallbackMessage = serviceLinkRedeployMessage(
     change,
     targets,
     redeployable,
     uploadAccepted
   )
+  const title =
+    locale === 'en'
+      ? fallbackMessage.title
+      : change.kind === 'linked'
+        ? change.appName
+          ? t('serviceLinkPrompt.titleLinkedApp', {
+              service: change.serviceName,
+              app: change.appName,
+            })
+          : t('serviceLinkPrompt.titleLinked', { service: change.serviceName })
+        : change.appName
+          ? t('serviceLinkPrompt.titleUnlinkedApp', {
+              service: change.serviceName,
+              app: change.appName,
+            })
+          : t('serviceLinkPrompt.titleUnlinked', {
+              service: change.serviceName,
+            })
+  const effect =
+    change.kind === 'linked'
+      ? t('serviceLinkPrompt.effectLinked')
+      : t('serviceLinkPrompt.effectUnlinked')
+  const where =
+    names.length === 0
+      ? ''
+      : !redeployable
+        ? uploadAccepted
+          ? t('serviceLinkPrompt.whereUpload')
+          : t('serviceLinkPrompt.whereOtherSources')
+        : names.length === 1
+          ? t('serviceLinkPrompt.whereSingle', { name: names[0] })
+          : t('serviceLinkPrompt.whereMultiple', {
+              count: names.length,
+              names: names.join(', '),
+            })
+  const description =
+    locale === 'en' ? fallbackMessage.description : `${effect}${where}`
   const firstTarget = defaultDeployEnvironment(targets)
   const uploadAgainPath = (environmentId: number | undefined) =>
     projectUploadPath(
@@ -172,19 +212,14 @@ export function ServiceLinkRedeployPrompt({
       <AlertTitle>{title}</AlertTitle>
       <AlertDescription>
         <p>{description}</p>
-        {environments.isError && (
-          <p>
-            Could not load environments. Running apps keep their old connection
-            variables until redeployed.
-          </p>
-        )}
+        {environments.isError && <p>{t('serviceLinkPrompt.envError')}</p>}
         {environments.isError && (
           <Button
             size="sm"
             variant="outline"
             onClick={() => environments.refetch()}
           >
-            Retry loading environments
+            {t('serviceLinkPrompt.retryEnvironments')}
           </Button>
         )}
         {redeploy.data
@@ -201,7 +236,7 @@ export function ServiceLinkRedeployPrompt({
                 to={`/projects/${project.slug}/settings/delivery?section=source#setting-alternate-sources`}
               >
                 <Settings2 className="size-3.5" />
-                Open Other sources settings
+                {t('serviceLinkPrompt.openOtherSources')}
               </Link>
             </Button>
           ) : !redeployable ? (
@@ -220,7 +255,9 @@ export function ServiceLinkRedeployPrompt({
                 >
                   <Link to={uploadAgainPath(environment.id)}>
                     <Upload className="size-3.5" />
-                    Upload source again for {environment.name}
+                    {t('serviceLinkPrompt.uploadSourceFor', {
+                      name: environment.name,
+                    })}
                   </Link>
                 </Button>
               ))
@@ -228,7 +265,7 @@ export function ServiceLinkRedeployPrompt({
               <Button size="sm" asChild>
                 <Link to={uploadAgainPath(firstTarget?.id)}>
                   <Upload className="size-3.5" />
-                  Upload source again
+                  {t('serviceLinkPrompt.uploadSourceAgain')}
                 </Link>
               </Button>
             )
@@ -248,7 +285,7 @@ export function ServiceLinkRedeployPrompt({
                 ) : (
                   <RefreshCw className="size-3.5" />
                 )}
-                Redeploy {environment.name}
+                {t('serviceLinkPrompt.redeployEnv', { name: environment.name })}
               </Button>
             ))
           ) : (
@@ -269,12 +306,12 @@ export function ServiceLinkRedeployPrompt({
               ) : (
                 <RefreshCw className="size-3.5" />
               )}
-              Redeploy now
+              {t('serviceLinkPrompt.redeployNow')}
             </Button>
           )}
           <Button size="sm" variant="outline" asChild>
             <Link to={`/projects/${project.slug}/deployments`}>
-              View deployments
+              {t('serviceLinkPrompt.viewDeployments')}
             </Link>
           </Button>
           <Button
@@ -284,7 +321,7 @@ export function ServiceLinkRedeployPrompt({
             disabled={redeploy.isPending}
           >
             <X className="size-3.5" />
-            Later
+            {t('serviceLinkPrompt.later')}
           </Button>
         </div>
       </AlertDescription>

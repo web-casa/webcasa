@@ -23,6 +23,7 @@ import {
   resolveEnvironmentSelection,
   updateEnvironmentSearchParams,
 } from '@/lib/environment-navigation'
+import { useI18n } from '@/i18n'
 
 export function EnvironmentsTabsView({
   project,
@@ -32,6 +33,7 @@ export function EnvironmentsTabsView({
   /** The environment picked in the project bar. */
   selectedEnvironmentId?: number
 }) {
+  const { t } = useI18n()
   const [searchParams, setSearchParams] = useSearchParams()
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false)
 
@@ -51,12 +53,12 @@ export function EnvironmentsTabsView({
   const createEnv = useMutation({
     ...createEnvironmentMutation(),
     onSuccess: () => {
-      toast.success('Environment created successfully')
+      toast.success(t('env.createdSuccess'))
       refetchEnvironments()
       setIsCreateDialogOpen(false)
     },
     onError: (error: Error) => {
-      toast.error(error.message || 'Failed to create environment')
+      toast.error(error.message || t('env.createdError'))
     },
   })
 
@@ -78,12 +80,12 @@ export function EnvironmentsTabsView({
           variant="empty"
           size="compact"
           icon={Layers}
-          title="No environments"
-          description="Environments are where this service runs: production, staging or a preview."
+          title={t('env.emptyTitle')}
+          description={t('env.emptyDescription')}
           action={
             <Button onClick={() => setIsCreateDialogOpen(true)}>
               <Plus className="size-4" aria-hidden="true" />
-              New environment
+              {t('env.newEnvironment')}
             </Button>
           }
         />

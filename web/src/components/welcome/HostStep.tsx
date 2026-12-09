@@ -4,6 +4,7 @@
 import type { HostFacts } from '@/api/client/types.gen'
 import { Skeleton } from '@/components/ui/skeleton'
 import { problemDetail } from '@/lib/api-problem'
+import { useI18n } from '@/i18n'
 import { Button, Callout } from '@temps-sdk/ds'
 import { hostRows } from './host'
 
@@ -24,12 +25,13 @@ export function HostStep({
   onContinue: () => void
   saving: boolean
 }) {
+  const { t } = useI18n()
   if (isPending) {
     return (
       <div
         className="space-y-3"
         role="status"
-        aria-label="Reading this machine"
+        aria-label={t('welcome.readingMachineAria')}
       >
         {Array.from({ length: 8 }, (_, i) => (
           <Skeleton key={i} className="h-10 w-full" />
@@ -39,17 +41,19 @@ export function HostStep({
   }
   if (error || !facts) {
     return (
-      <Callout tone="error" title="Couldn’t read this machine">
-        {problemDetail(error, 'The host facts are unavailable. Try again.')}
+      <Callout tone="error" title={t('welcome.readMachineErrorTitle')}>
+        {problemDetail(error, t('welcome.readMachineHostFallback'))}
       </Callout>
     )
   }
-  const rows = hostRows(facts)
+  const rows = hostRows(facts, t)
   const dockerDown = !facts.docker.running
   return (
     <div className="space-y-6">
       <h2 className="text-lg font-semibold [overflow-wrap:anywhere]">
-        {facts.hostname ? `This is ${facts.hostname}` : 'This machine'}
+        {facts.hostname
+          ? t('welcome.hostHeadingNamed', { hostname: facts.hostname })
+          : t('welcome.hostHeadingGeneric')}
       </h2>
       <dl className="divide-y rounded-lg border">
         {rows.map((row) => (
@@ -82,25 +86,25 @@ export function HostStep({
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <Button
           busy={saving}
-          busyLabel="Saving…"
+          busyLabel={t('welcome.saving')}
           // Wired, not disabled: it stays focusable and says why below.
           aria-disabled={dockerDown || undefined}
           aria-describedby={dockerDown ? 'host-blocked' : undefined}
           onClick={() => !dockerDown && !saving && onContinue()}
         >
-          Continue
+          {t('common.continue')}
         </Button>
         <Button
           variant="outline"
           busy={rechecking}
-          busyLabel="Checking…"
+          busyLabel={t('welcome.checking')}
           onClick={onRecheck}
         >
-          Check again
+          {t('welcome.checkAgain')}
         </Button>
         {dockerDown && (
           <p id="host-blocked" className="text-sm text-muted-foreground">
-            Start Docker first: apps run as containers.
+            {t('welcome.startDockerFirst')}
           </p>
         )}
       </div>

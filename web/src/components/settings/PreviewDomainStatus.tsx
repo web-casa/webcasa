@@ -9,12 +9,10 @@
 import { AlertTriangle, CheckCircle2, Globe } from 'lucide-react'
 import { Link } from 'react-router'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { useI18n, type TranslationKey } from '@/i18n'
 
 export type PreviewDomainStatusKind =
-  | 'local_only'
-  | 'unresolved'
-  | 'no_way_in'
-  | 'usable'
+  'local_only' | 'unresolved' | 'no_way_in' | 'usable'
 
 export interface PreviewDomainStatusResponse {
   checked_at: string
@@ -24,11 +22,14 @@ export interface PreviewDomainStatusResponse {
   tunnel_environment_hosts?: string | null
 }
 
-const TITLES: Record<PreviewDomainStatusResponse['status'], string> = {
-  local_only: 'Only this machine can open these names',
-  unresolved: 'These names do not resolve yet',
-  no_way_in: 'Not reachable from the internet',
-  usable: 'Anyone can open these names',
+const TITLE_KEYS: Record<
+  PreviewDomainStatusResponse['status'],
+  TranslationKey
+> = {
+  local_only: 'settingsPage.previewDomain.localOnlyTitle',
+  unresolved: 'settingsPage.previewDomain.unresolvedTitle',
+  no_way_in: 'settingsPage.previewDomain.noWayInTitle',
+  usable: 'settingsPage.previewDomain.usableTitle',
 }
 
 export function PreviewDomainStatus() {
@@ -40,6 +41,7 @@ export function PreviewDomainStatusView({
 }: {
   status: PreviewDomainStatusResponse
 }) {
+  const { t } = useI18n()
   if (status.status === 'usable') {
     return (
       <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
@@ -48,7 +50,7 @@ export function PreviewDomainStatusView({
           className="size-4 shrink-0 text-emerald-600"
         />
         <span>
-          {TITLES.usable}. {status.reason}
+          {t(TITLE_KEYS.usable)}. {status.reason}
         </span>
       </p>
     )
@@ -63,10 +65,12 @@ export function PreviewDomainStatusView({
           className="size-4 shrink-0 text-emerald-600"
         />
         <span>
-          Tunnel {status.tunnel_environment_hosts} gives every environment an
-          address, so apps are reachable without this domain. {status.reason}{' '}
+          {t('settingsPage.previewDomain.tunnelPrefix', {
+            hosts: status.tunnel_environment_hosts,
+            reason: status.reason,
+          })}
           <Link className="underline" to="/settings/nodes/ingress">
-            Manage tunnels
+            {t('settingsPage.previewDomain.manageTunnels')}
           </Link>
         </span>
       </p>
@@ -77,16 +81,15 @@ export function PreviewDomainStatusView({
     return (
       <Alert variant="warning">
         <AlertTriangle className="h-4 w-4" />
-        <AlertTitle>{TITLES.unresolved}</AlertTitle>
+        <AlertTitle>{t(TITLE_KEYS.unresolved)}</AlertTitle>
         <AlertDescription className="space-y-1">
           <p>{status.reason}</p>
           <p>
-            Point the wildcard DNS for this domain here, or let a tunnel publish
-            each environment from{' '}
+            {t('settingsPage.previewDomain.unresolvedHintPrefix')}
             <Link className="underline" to="/settings/nodes/ingress">
-              Ingress
+              {t('settingsPage.previewDomain.ingressLink')}
             </Link>
-            .
+            {t('settingsPage.previewDomain.hintSuffix')}
           </p>
         </AlertDescription>
       </Alert>
@@ -99,12 +102,12 @@ export function PreviewDomainStatusView({
     <p className="flex items-start gap-1.5 text-sm text-muted-foreground">
       <Globe aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
       <span>
-        {TITLES[status.status]}. {status.reason} To publish them, set a wildcard
-        domain whose DNS points here, or use a tunnel from{' '}
+        {t(TITLE_KEYS[status.status])}. {status.reason}
+        {t('settingsPage.previewDomain.privateHintPrefix')}
         <Link className="underline" to="/settings/nodes/ingress">
-          Ingress
+          {t('settingsPage.previewDomain.ingressLink')}
         </Link>
-        .
+        {t('settingsPage.previewDomain.hintSuffix')}
       </span>
     </p>
   )

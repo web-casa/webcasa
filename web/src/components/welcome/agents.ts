@@ -3,7 +3,10 @@
 
 import type { AiHarnessState, AiHarnessStatusResponse } from '@/api/client'
 import type { McpAppId } from '@/lib/mcp-clients'
+import { translate, type TranslateFn } from '@/i18n'
 import type { Choice } from './ChoiceList'
+
+const defaultT: TranslateFn = (key, vars) => translate('en', key, vars)
 
 /**
  * Agents that can load the Temps skill, by the id their logo is under.
@@ -26,10 +29,11 @@ export const CONNECTABLE_AGENTS: Array<{ id: string; name: string }> = [
  */
 export function agentWaitingLine(
   state: AiHarnessState | undefined,
-  reason: string | null | undefined
+  reason: string | null | undefined,
+  t: TranslateFn = defaultT
 ): string {
   if (state === 'waiting' && reason) return reason
-  return 'Waiting for your agent to log in…'
+  return t('welcome.agents.waitingLogin')
 }
 
 export type AgentPath = 'coding_agent' | 'claude_app' | 'other_app'
@@ -40,23 +44,27 @@ export type AgentPath = 'coding_agent' | 'claude_app' | 'other_app'
  * that cannot reach a console on localhost or a tailnet, so it gets an
  * extension that Claude runs on this computer instead.
  */
-export const AGENT_PATHS: Choice<AgentPath>[] = [
-  {
-    id: 'coding_agent',
-    label: 'Coding agent',
-    detail: 'Claude Code, Codex, Copilot and more. Paste one prompt.',
-  },
-  {
-    id: 'claude_app',
-    label: 'Claude app',
-    detail: 'Install the Temps extension. Works on localhost too.',
-  },
-  {
-    id: 'other_app',
-    label: 'Another app',
-    detail: 'Cursor, VS Code, Windsurf or Zed.',
-  },
-]
+export function getAgentPaths(t: TranslateFn = defaultT): Choice<AgentPath>[] {
+  return [
+    {
+      id: 'coding_agent',
+      label: t('welcome.agents.pathCodingLabel'),
+      detail: t('welcome.agents.pathCodingDetail'),
+    },
+    {
+      id: 'claude_app',
+      label: t('welcome.agents.pathClaudeLabel'),
+      detail: t('welcome.agents.pathClaudeDetail'),
+    },
+    {
+      id: 'other_app',
+      label: t('welcome.agents.pathOtherLabel'),
+      detail: t('welcome.agents.pathOtherDetail'),
+    },
+  ]
+}
+
+export const AGENT_PATHS: Choice<AgentPath>[] = getAgentPaths()
 
 /** What the step says about the connection, for the path the user picked. */
 export type AgentConnection =
@@ -88,14 +96,15 @@ export function agentConnection(
   data:
     | Pick<AiHarnessStatusResponse, 'status' | 'reason' | 'connected_via'>
     | undefined,
-  client: string | null = null
+  client: string | null = null,
+  t: TranslateFn = defaultT
 ): AgentConnection {
   if (path === 'coding_agent') {
     return data?.status === 'connected'
       ? { kind: 'connected' }
       : {
           kind: 'waiting',
-          line: agentWaitingLine(data?.status, data?.reason),
+          line: agentWaitingLine(data?.status, data?.reason, t),
           canContinue: false,
         }
   }
@@ -107,17 +116,20 @@ export function agentConnection(
   ) {
     return { kind: 'connected' }
   }
-  const app = path === 'claude_app' ? 'the Claude app' : 'your app'
+  const app =
+    path === 'claude_app'
+      ? t('welcome.agents.claudeAppName')
+      : t('welcome.agents.yourAppName')
   if (data?.status === 'connected') {
     return {
       kind: 'waiting',
-      line: `Waiting for ${app} to call Temps. Another agent is already connected, so you can continue without it.`,
+      line: t('welcome.agents.waitingOtherConnected', { app }),
       canContinue: true,
     }
   }
   return {
     kind: 'waiting',
-    line: `Waiting for ${app} to call Temps…`,
+    line: t('welcome.agents.waitingAppCall', { app }),
     canContinue: false,
   }
 }

@@ -31,6 +31,7 @@ import {
   severityRangeLabel,
 } from './notificationRouteUtils'
 import { RouteTestButton } from './RouteTestButton'
+import { useI18n } from '@/i18n'
 
 interface NotificationRoutesManagementProps {
   /** Forwarded to route and provider setup so they return to the task. */
@@ -40,6 +41,7 @@ interface NotificationRoutesManagementProps {
 export function NotificationRoutesManagement({
   returnTo = null,
 }: NotificationRoutesManagementProps = {}) {
+  const { t } = useI18n()
   const navigate = useNavigate()
   const {
     data: routePage,
@@ -77,9 +79,9 @@ export function NotificationRoutesManagement({
 
   const deleteMutation = useMutation({
     ...deleteNotificationRouteMutation(),
-    meta: { errorTitle: 'Failed to delete notification route' },
+    meta: { errorTitle: t('notifications.routes.deleteErrorTitle') },
     onSuccess: () => {
-      toast.success('Notification route deleted')
+      toast.success(t('notifications.routes.deletedToast'))
       refetchRoutes()
     },
   })
@@ -115,10 +117,11 @@ export function NotificationRoutesManagement({
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-4">
         <div>
-          <h2 className="text-base font-semibold">Routes</h2>
+          <h2 className="text-base font-semibold">
+            {t('notifications.routes.title')}
+          </h2>
           <p className="text-sm text-muted-foreground">
-            Routes apply to all projects: every alert whose severity is in a
-            route&apos;s range goes to that route&apos;s providers.
+            {t('notifications.routes.description')}
           </p>
         </div>
         {canManage &&
@@ -127,18 +130,21 @@ export function NotificationRoutesManagement({
           routes.length > 0 && (
             <Button onClick={startCreate}>
               <Plus className="mr-2 h-4 w-4" />
-              Add route
+              {t('notifications.routes.addRoute')}
             </Button>
           )}
       </div>
 
       {!canManage && (
-        <AdminOnlyNote action="add or change routes" role={currentRole} />
+        <AdminOnlyNote
+          action={t('notifications.routes.adminAction')}
+          role={currentRole}
+        />
       )}
 
       {readError ? (
         <ReadFailure
-          resource="Notification routes"
+          resource={t('notifications.routes.readFailureResource')}
           error={readError}
           onRetry={isForbiddenRead(readError) ? undefined : retryReads}
           retrying={routesFetching || providersFetching}
@@ -146,7 +152,7 @@ export function NotificationRoutesManagement({
       ) : isLoading ? (
         <div
           role="status"
-          aria-label="Loading notification routes"
+          aria-label={t('notifications.routes.loadingAria')}
           className="space-y-3 rounded-lg border p-4"
         >
           {Array.from({ length: 3 }, (_, index) => (
@@ -157,8 +163,8 @@ export function NotificationRoutesManagement({
         <EmptyState
           size="compact"
           icon={BellRing}
-          title="Add a destination first"
-          description="Routes send alerts to providers. Add an email, Slack, webhook, or Cloudflare destination before creating a route."
+          title={t('notifications.routes.noProviderTitle')}
+          description={t('notifications.routes.noProviderDescription')}
           action={
             canManage ? (
               <Button
@@ -168,7 +174,7 @@ export function NotificationRoutesManagement({
                   )
                 }
               >
-                Add provider
+                {t('notifications.routes.addProvider')}
               </Button>
             ) : undefined
           }
@@ -177,11 +183,13 @@ export function NotificationRoutesManagement({
         <EmptyState
           size="compact"
           icon={BellRing}
-          title="No notification routes configured"
-          description="Providers do not receive alert notifications until an enabled route assigns them."
+          title={t('notifications.routes.emptyTitle')}
+          description={t('notifications.routes.emptyDescription')}
           action={
             canManage ? (
-              <Button onClick={startCreate}>Create Route</Button>
+              <Button onClick={startCreate}>
+                {t('notifications.routes.createRoute')}
+              </Button>
             ) : undefined
           }
         />
@@ -196,12 +204,17 @@ export function NotificationRoutesManagement({
                     <Badge variant="secondary">
                       {severityRangeLabel(
                         route.min_severity,
-                        route.max_severity
+                        route.max_severity,
+                        t
                       )}
                     </Badge>
-                    <Badge variant="outline">All projects</Badge>
+                    <Badge variant="outline">
+                      {t('notifications.routes.allProjectsBadge')}
+                    </Badge>
                     {!route.enabled && (
-                      <Badge variant="outline">Disabled</Badge>
+                      <Badge variant="outline">
+                        {t('notifications.routes.disabledBadge')}
+                      </Badge>
                     )}
                   </div>
                 </div>
@@ -214,7 +227,9 @@ export function NotificationRoutesManagement({
                   <Button
                     variant="ghost"
                     size="icon"
-                    aria-label={`Edit ${route.name}`}
+                    aria-label={t('notifications.routes.editAria', {
+                      name: route.name,
+                    })}
                     onClick={() => startEdit(route.id)}
                   >
                     <Pencil className="h-4 w-4" />
@@ -222,7 +237,9 @@ export function NotificationRoutesManagement({
                   <Button
                     variant="ghost"
                     size="icon"
-                    aria-label={`Delete ${route.name}`}
+                    aria-label={t('notifications.routes.deleteAria', {
+                      name: route.name,
+                    })}
                     disabled={deleteMutation.isPending}
                     onClick={() =>
                       setRouteToDelete({ id: route.id, name: route.name })
@@ -244,7 +261,10 @@ export function NotificationRoutesManagement({
                       className="flex items-center justify-between gap-3 text-sm"
                     >
                       <span className="text-muted-foreground">
-                        {provider?.name || `Provider ${providerId}`}
+                        {provider?.name ||
+                          t('notifications.routes.providerFallback', {
+                            id: providerId,
+                          })}
                       </span>
                       {channel && (
                         <Badge variant="outline" className="font-mono">
@@ -264,9 +284,9 @@ export function NotificationRoutesManagement({
         onOpenChange={(open) => {
           if (!open) setRouteToDelete(null)
         }}
-        resourceType="notification route"
+        resourceType={t('notifications.routes.deleteResourceType')}
         resourceName={routeToDelete?.name ?? ''}
-        consequences="Alerts matching it will no longer be delivered through it."
+        consequences={t('notifications.routes.deleteConsequences')}
         onConfirm={handleConfirmDelete}
       />
     </div>

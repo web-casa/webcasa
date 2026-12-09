@@ -21,11 +21,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { PageContainer } from '@/components/layout/PageContainer'
 import { NewProjectShell } from '@/components/project/NewProjectShell'
 import { ProviderLogo } from '@/components/git/ProviderLogo'
+import { useI18n } from '@/i18n'
 import { useEffect } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
 
 export function ImportProject() {
+  const { t } = useI18n()
   const { repositoryId: repositoryIdParam } = useParams<{
     repositoryId: string
   }>()
@@ -36,11 +38,11 @@ export function ImportProject() {
 
   useEffect(() => {
     setBreadcrumbs([
-      { label: 'Projects', href: '/projects' },
-      { label: 'New service', href: '/projects/new' },
-      { label: 'Import repository' },
+      { label: t('nav.projects'), href: '/projects' },
+      { label: t('nav.newService'), href: '/projects/new' },
+      { label: t('importProject.breadcrumb') },
     ])
-  }, [setBreadcrumbs])
+  }, [setBreadcrumbs, t])
 
   // Fetch repository by ID. The backend derives owner/name/full_name and the
   // git provider connection from the row itself, so the frontend doesn't need
@@ -71,7 +73,12 @@ export function ImportProject() {
     (p) => p.id === connectionProviderId
   )?.provider_type
 
-  usePageTitle(`Import ${selectedRepository?.full_name || 'Repository'}`)
+  usePageTitle(
+    t('importProject.pageTitle', {
+      name:
+        selectedRepository?.full_name || t('importProject.repositoryFallback'),
+    })
+  )
 
   // Importing a project whose slug this host grants the Docker socket to is
   // a sensitive action (ADR 045); the create can come back 428 asking the
@@ -89,7 +96,7 @@ export function ImportProject() {
   const createProjectMutationM = useMutation({
     ...createProjectMutation(),
     meta: {
-      errorTitle: 'Failed to create service',
+      errorTitle: t('importProject.createErrorTitle'),
     },
     onSuccess: async (data) => {
       // The server queues a Git service's first deployment as part of
@@ -97,7 +104,7 @@ export function ImportProject() {
       // before anything else (cache refreshes included) to keep the window in
       // which that deployment is planned without the project's shared
       // variables as short as possible.
-      toast.success('Service created')
+      toast.success(t('importProject.serviceCreatedToast'))
       await finish(data, `/projects/${data.slug}?new=true`)
       // Invalidate services queries to refresh the command palette
       await invalidateProjectLists(queryClient)
@@ -135,7 +142,8 @@ export function ImportProject() {
                 className="h-5 w-5 shrink-0"
               />
               <span className="font-medium truncate">
-                {selectedRepository?.full_name || 'Loading repository…'}
+                {selectedRepository?.full_name ||
+                  t('importProject.loadingRepository')}
               </span>
             </div>
           </div>
@@ -143,9 +151,9 @@ export function ImportProject() {
             <div
               className={`w-2 h-2 rounded-full ${selectedRepository ? 'bg-primary' : 'bg-muted'}`}
             ></div>
-            <span>Configure service</span>
+            <span>{t('importProject.configureService')}</span>
             <div className="w-2 h-2 bg-muted rounded-full ml-4"></div>
-            <span>Deploy</span>
+            <span>{t('projectBar.deploy')}</span>
           </div>
         </div>
 
@@ -154,7 +162,7 @@ export function ImportProject() {
             <Card>
               <CardContent className="pt-6">
                 <p className="text-sm text-destructive">
-                  Invalid repository id in URL.
+                  {t('importProject.invalidRepoId')}
                 </p>
               </CardContent>
             </Card>
@@ -162,17 +170,22 @@ export function ImportProject() {
             <Card>
               <CardContent className="pt-6">
                 <p className="text-sm text-destructive">
-                  Failed to load repository:{' '}
-                  {(repositoryError as Error)?.message || 'unknown error'}
+                  {t('importProject.loadRepoError', {
+                    message:
+                      (repositoryError as Error)?.message ||
+                      t('importProject.unknownError'),
+                  })}
                 </p>
               </CardContent>
             </Card>
           ) : isRepositoryPending || !selectedRepository || !branchesData ? (
             <div className="space-y-6">
               <div>
-                <h2 className="text-2xl font-bold">Configure service</h2>
+                <h2 className="text-2xl font-bold">
+                  {t('importProject.configureService')}
+                </h2>
                 <p className="text-sm text-muted-foreground mt-1">
-                  Loading service configuration...
+                  {t('importProject.loadingServiceConfig')}
                 </p>
               </div>
               <Card>
@@ -268,7 +281,8 @@ export function ImportProject() {
                         build_command: data.buildCommand || undefined,
                         install_command: data.installCommand || undefined,
                         output_dir: data.outputDir || undefined,
-                        target_ssh_server_id: data.targetSshServerId ?? undefined,
+                        target_ssh_server_id:
+                          data.targetSshServerId ?? undefined,
                         storage_service_ids: data.storageServices || [],
                         environment_variables: data.environmentVariables?.map(
                           (env) => ({

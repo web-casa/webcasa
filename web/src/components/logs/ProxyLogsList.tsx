@@ -65,6 +65,23 @@ import {
   type ListReturnState,
 } from '@/components/table/list-navigation'
 import { useWindowQuery } from '@/hooks/useWindowQuery'
+import { useI18n, type TranslationKey } from '@/i18n'
+
+const REQUEST_LOG_COLUMN_LABEL_KEYS: Record<RequestLogColumn, TranslationKey> =
+  {
+    path: 'requestLogs.col.path',
+    timestamp: 'requestLogs.col.timestamp',
+    method: 'requestLogs.col.method',
+    status_code: 'requestLogs.col.status_code',
+    routing_status: 'requestLogs.col.routing_status',
+    response_time_ms: 'requestLogs.col.response_time_ms',
+    host: 'requestLogs.col.host',
+    client_ip: 'requestLogs.col.client_ip',
+    user_agent: 'requestLogs.col.user_agent',
+    environment_id: 'requestLogs.col.environment_id',
+    request_source: 'requestLogs.col.request_source',
+    cache_status: 'requestLogs.col.cache_status',
+  }
 
 interface ProxyLogsListProps {
   project: ProjectResponse
@@ -107,6 +124,7 @@ export default function ProxyLogsList({
   onRememberList,
   showEnvironmentFilter = true,
 }: ProxyLogsListProps) {
+  const { t } = useI18n()
   const { state, patch } = useUrlState()
   const location = useLocation()
   const url = location.pathname + location.search
@@ -158,8 +176,16 @@ export default function ProxyLogsList({
   const showFilters =
     state.filters === 'open' ||
     (state.filters !== 'closed' && activeFilterCount > 0)
+  const localizedColumnOptions = useMemo(
+    () =>
+      REQUEST_LOG_COLUMNS.map((col) => ({
+        ...col,
+        label: t(REQUEST_LOG_COLUMN_LABEL_KEYS[col.key]),
+      })),
+    [t]
+  )
   const { visibleKeys, changeColumns, resetColumns } = useTableColumns({
-    options: REQUEST_LOG_COLUMNS,
+    options: localizedColumnOptions,
     defaults: DEFAULT_REQUEST_LOG_COLUMNS,
     storageKey: REQUEST_LOG_COLUMNS_STORAGE_KEY,
   })
@@ -262,7 +288,10 @@ export default function ProxyLogsList({
             to={`/projects/${project.slug}/request-logs/${encodeURIComponent(log.request_id)}?${detailParams}`}
             state={{ listReturnTo: url }}
             onClick={rememberList}
-            aria-label={`View ${log.method} ${log.path} request details`}
+            aria-label={t('requestLogs.viewDetailsAria', {
+              method: log.method,
+              path: log.path,
+            })}
             title={`${log.host}${log.path}${log.query_string ? `?${log.query_string}` : ''}`}
             className="font-mono"
           >
@@ -323,10 +352,9 @@ export default function ProxyLogsList({
     }
   }
 
-  const columns: DataTableColumn<ProxyLogResponse>[] =
-    REQUEST_LOG_COLUMNS.filter((column) =>
-      visibleKeys.includes(column.key)
-    ).map(({ key, label }) => {
+  const columns: DataTableColumn<ProxyLogResponse>[] = localizedColumnOptions
+    .filter((column) => visibleKeys.includes(column.key))
+    .map(({ key, label }) => {
       const sortable =
         key === 'timestamp' ||
         key === 'status_code' ||
@@ -343,7 +371,13 @@ export default function ProxyLogsList({
           <button
             type="button"
             className="inline-flex min-h-9 items-center gap-1 rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            aria-label={`Sort by ${label}, ${active && sortOrder === 'desc' ? 'ascending' : 'descending'}`}
+            aria-label={t('requestLogs.sortByAria', {
+              label,
+              direction:
+                active && sortOrder === 'desc'
+                  ? t('requestLogs.sortAsc')
+                  : t('requestLogs.sortDesc'),
+            })}
             onClick={() => handleSort(key)}
           >
             {label}
@@ -367,11 +401,11 @@ export default function ProxyLogsList({
     <div ref={container} className="w-full min-w-0 space-y-6">
       <PageHeader
         headingLevel="h2"
-        title="Request logs"
+        title={t('requestLogs.title')}
         description={
           logs
-            ? `${fmtNumber(logs.total)} requests`
-            : 'Browse requests handled by this project.'
+            ? t('requestLogs.countSummary', { count: fmtNumber(logs.total) })
+            : t('requestLogs.defaultDescription')
         }
         actions={
           <RefreshButton
@@ -385,7 +419,10 @@ export default function ProxyLogsList({
         }
       />
       <div className="flex flex-wrap items-center gap-2">
-        <fieldset aria-label="Time range" className="min-w-0">
+        <fieldset
+          aria-label={t('requestLogs.timeRangeAria')}
+          className="min-w-0"
+        >
           <TimeRangeFilter value={timeRange} onChange={handleTimeRangeChange} />
         </fieldset>
         <Button
@@ -397,7 +434,7 @@ export default function ProxyLogsList({
           onClick={() => patch({ filters: showFilters ? 'closed' : 'open' })}
         >
           <SlidersHorizontal className="mr-2 size-4" aria-hidden="true" />
-          Filters
+          {t('requestLogs.filtersButton')}
           {activeFilterCount > 0 && (
             <Badge variant="secondary" className="ml-2 tabular-nums">
               {activeFilterCount}
@@ -406,7 +443,7 @@ export default function ProxyLogsList({
         </Button>
         <div className="ml-auto">
           <TableColumnPicker
-            options={REQUEST_LOG_COLUMNS}
+            options={localizedColumnOptions}
             visibleKeys={visibleKeys}
             onChange={changeColumns}
             onReset={resetColumns}
@@ -425,17 +462,21 @@ export default function ProxyLogsList({
                 htmlFor="filter-method"
                 className="text-xs font-medium text-muted-foreground"
               >
-                Method
+                {t('requestLogs.filterMethodLabel')}
               </label>
               <Select value={method} onValueChange={handleMethodChange}>
                 <SelectTrigger
                   id="filter-method"
                   className="w-full sm:w-[140px]"
                 >
-                  <SelectValue placeholder="HTTP method" />
+                  <SelectValue
+                    placeholder={t('requestLogs.filterMethodPlaceholder')}
+                  />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All methods</SelectItem>
+                  <SelectItem value="all">
+                    {t('requestLogs.allMethods')}
+                  </SelectItem>
                   <SelectItem value="GET">GET</SelectItem>
                   <SelectItem value="POST">POST</SelectItem>
                   <SelectItem value="PUT">PUT</SelectItem>
@@ -450,26 +491,30 @@ export default function ProxyLogsList({
                 htmlFor="filter-status"
                 className="text-xs font-medium text-muted-foreground"
               >
-                Status
+                {t('requestLogs.filterStatusLabel')}
               </label>
               <Select value={statusCode} onValueChange={handleStatusCodeChange}>
                 <SelectTrigger
                   id="filter-status"
                   className="w-full sm:w-[180px]"
                 >
-                  <SelectValue placeholder="Status code" />
+                  <SelectValue
+                    placeholder={t('requestLogs.filterStatusPlaceholder')}
+                  />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All status codes</SelectItem>
+                  <SelectItem value="all">
+                    {t('requestLogs.allStatusCodes')}
+                  </SelectItem>
                   <SelectGroup>
-                    <SelectLabel>Success (2xx)</SelectLabel>
+                    <SelectLabel>{t('requestLogs.statusGroup2xx')}</SelectLabel>
                     <SelectItem value="200">200 OK</SelectItem>
                     <SelectItem value="201">201 Created</SelectItem>
                     <SelectItem value="202">202 Accepted</SelectItem>
                     <SelectItem value="204">204 No Content</SelectItem>
                   </SelectGroup>
                   <SelectGroup>
-                    <SelectLabel>Redirection (3xx)</SelectLabel>
+                    <SelectLabel>{t('requestLogs.statusGroup3xx')}</SelectLabel>
                     <SelectItem value="301">301 Moved Permanently</SelectItem>
                     <SelectItem value="302">302 Found</SelectItem>
                     <SelectItem value="304">304 Not Modified</SelectItem>
@@ -477,7 +522,7 @@ export default function ProxyLogsList({
                     <SelectItem value="308">308 Permanent Redirect</SelectItem>
                   </SelectGroup>
                   <SelectGroup>
-                    <SelectLabel>Client Error (4xx)</SelectLabel>
+                    <SelectLabel>{t('requestLogs.statusGroup4xx')}</SelectLabel>
                     <SelectItem value="400">400 Bad Request</SelectItem>
                     <SelectItem value="401">401 Unauthorized</SelectItem>
                     <SelectItem value="403">403 Forbidden</SelectItem>
@@ -490,7 +535,7 @@ export default function ProxyLogsList({
                     <SelectItem value="429">429 Too Many Requests</SelectItem>
                   </SelectGroup>
                   <SelectGroup>
-                    <SelectLabel>Server Error (5xx)</SelectLabel>
+                    <SelectLabel>{t('requestLogs.statusGroup5xx')}</SelectLabel>
                     <SelectItem value="500">
                       500 Internal Server Error
                     </SelectItem>
@@ -508,7 +553,7 @@ export default function ProxyLogsList({
                   htmlFor="filter-environment"
                   className="text-xs font-medium text-muted-foreground"
                 >
-                  Environment
+                  {t('requestLogs.filterEnvironmentLabel')}
                 </label>
                 {environmentsLoading ? (
                   <Skeleton className="h-9 w-full sm:w-[180px]" />
@@ -521,10 +566,16 @@ export default function ProxyLogsList({
                       id="filter-environment"
                       className="w-full sm:w-[180px]"
                     >
-                      <SelectValue placeholder="Environment" />
+                      <SelectValue
+                        placeholder={t(
+                          'requestLogs.filterEnvironmentPlaceholder'
+                        )}
+                      />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="all">All environments</SelectItem>
+                      <SelectItem value="all">
+                        {t('requestLogs.allEnvironments')}
+                      </SelectItem>
                       {environmentsData?.map((env) => (
                         <SelectItem key={env.id} value={env.id.toString()}>
                           {env.name}
@@ -541,16 +592,24 @@ export default function ProxyLogsList({
                 htmlFor="filter-bots"
                 className="text-xs font-medium text-muted-foreground"
               >
-                Bots
+                {t('requestLogs.filterBotsLabel')}
               </label>
               <Select value={showBots} onValueChange={handleShowBotsChange}>
                 <SelectTrigger id="filter-bots" className="w-full sm:w-[150px]">
-                  <SelectValue placeholder="Bot filter" />
+                  <SelectValue
+                    placeholder={t('requestLogs.filterBotsPlaceholder')}
+                  />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="no">Hide bots</SelectItem>
-                  <SelectItem value="all">All traffic</SelectItem>
-                  <SelectItem value="yes">Only bots</SelectItem>
+                  <SelectItem value="no">
+                    {t('requestLogs.botsHide')}
+                  </SelectItem>
+                  <SelectItem value="all">
+                    {t('requestLogs.botsAll')}
+                  </SelectItem>
+                  <SelectItem value="yes">
+                    {t('requestLogs.botsOnly')}
+                  </SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -564,7 +623,7 @@ export default function ProxyLogsList({
                 className="text-muted-foreground"
               >
                 <X className="mr-1.5 size-4" />
-                Clear filters
+                {t('requestLogs.clearFilters')}
               </Button>
             )}
           </div>
@@ -576,7 +635,9 @@ export default function ProxyLogsList({
           silently and the user can't tell why the list is scoped. */}
       {(hasAiContext || pathFilter) && (
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs text-muted-foreground">Filtered to:</span>
+          <span className="text-xs text-muted-foreground">
+            {t('requestLogs.filteredTo')}
+          </span>
           {aiAgent && (
             <ContextChip
               icon={<AiAgentLogo agent={aiAgent} size={14} />}
@@ -601,7 +662,7 @@ export default function ProxyLogsList({
           )}
           {!aiAgent && !aiProvider && isAiAgent && (
             <ContextChip
-              label="All AI agents"
+              label={t('requestLogs.allAiAgents')}
               onRemove={() => {
                 setIsAiAgent(false)
                 setPage(1)
@@ -631,21 +692,21 @@ export default function ProxyLogsList({
               setPage(1)
             }}
           >
-            Clear all
+            {t('requestLogs.clearAll')}
           </Button>
         </div>
       )}
 
       {error && logs && (
-        <Callout tone="error" title="Request logs could not refresh">
+        <Callout tone="error" title={t('requestLogs.refreshErrorTitle')}>
           <div className="flex flex-wrap items-center gap-3">
-            <span>Showing previously loaded requests.</span>
+            <span>{t('requestLogs.refreshErrorDescription')}</span>
             <Button
               variant="outline"
               size="sm"
               onClick={() => void query.refetch()}
             >
-              Retry
+              {t('common.retry')}
             </Button>
           </div>
         </Callout>
@@ -656,9 +717,13 @@ export default function ProxyLogsList({
             size="compact"
             variant="failed"
             icon={AlertCircle}
-            title="Could not load request logs"
-            description="Try again to load requests for this project."
-            action={<Button onClick={() => void query.refetch()}>Retry</Button>}
+            title={t('requestLogs.loadErrorTitle')}
+            description={t('requestLogs.loadErrorDescription')}
+            action={
+              <Button onClick={() => void query.refetch()}>
+                {t('common.retry')}
+              </Button>
+            }
           />
         </div>
       ) : !isLoading && logs?.logs.length === 0 ? (
@@ -668,17 +733,19 @@ export default function ProxyLogsList({
             variant="empty"
             icon={FileSearch}
             title={
-              hasFilters ? 'No matching request logs' : 'No request logs yet'
+              hasFilters
+                ? t('requestLogs.emptyFilteredTitle')
+                : t('requestLogs.emptyTitle')
             }
             description={
               hasFilters
-                ? 'Try another time range or clear the filters.'
-                : 'Requests handled by this project will appear here.'
+                ? t('requestLogs.emptyFilteredDescription')
+                : t('requestLogs.emptyDescription')
             }
             action={
               hasFilters ? (
                 <Button variant="outline" onClick={clearFilters}>
-                  Clear filters
+                  {t('requestLogs.clearFilters')}
                 </Button>
               ) : undefined
             }
@@ -686,7 +753,7 @@ export default function ProxyLogsList({
         </div>
       ) : (
         <DataTable
-          aria-label="Request logs"
+          aria-label={t('requestLogs.tableAria')}
           columns={columns}
           rows={logs?.logs ?? []}
           rowKey={(log) => log.request_id}
@@ -707,8 +774,8 @@ export default function ProxyLogsList({
             })
           }
           pageSizeOptions={[10, 25, 50, 100]}
-          ariaLabel="Request log pagination"
-          pageSizeAriaLabel="Request logs per page"
+          ariaLabel={t('requestLogs.paginationAria')}
+          pageSizeAriaLabel={t('requestLogs.pageSizeAria')}
         />
       )}
     </div>
@@ -723,6 +790,7 @@ interface ContextChipProps {
 }
 
 function ContextChip({ label, icon, mono, onRemove }: ContextChipProps) {
+  const { t } = useI18n()
   return (
     <span className="inline-flex max-w-[240px] items-center gap-1.5 rounded-full border bg-muted/40 py-1 pr-1 pl-2 text-xs">
       {icon}
@@ -731,7 +799,7 @@ function ContextChip({ label, icon, mono, onRemove }: ContextChipProps) {
       </span>
       <button
         type="button"
-        aria-label={`Remove ${label} filter`}
+        aria-label={t('requestLogs.removeFilterAria', { label })}
         onClick={onRemove}
         className="rounded-full p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
       >

@@ -11,22 +11,35 @@ import { ALERTS_URL } from '@/lib/server-navigation'
 import { useEffect } from 'react'
 import { Outlet, useLocation } from 'react-router'
 import { PageContainer } from '@/components/layout/PageContainer'
+import { useI18n, type TranslationKey } from '@/i18n'
+
+const SECTION_LABEL_KEYS: Record<string, TranslationKey> = {
+  alarms: 'monitoringPage.sectionAlarms',
+  rules: 'monitoringPage.sectionRules',
+  alerts: 'monitoringPage.sectionEvents',
+  notifications: 'monitoringPage.sectionPreferences',
+  server: 'monitoringPage.sectionServer',
+}
 
 export function Monitoring() {
+  const { t } = useI18n()
   const { setBreadcrumbs } = useBreadcrumbs()
   const location = useLocation()
   const sectionId =
     location.pathname.split('/')[2] || DEFAULT_MONITORING_SECTION
-  const sectionLabel = monitoringSectionLabel(sectionId)
+  const sectionLabelKey = SECTION_LABEL_KEYS[sectionId]
+  const sectionLabel = sectionLabelKey
+    ? t(sectionLabelKey)
+    : monitoringSectionLabel(sectionId)
 
   useEffect(() => {
     setBreadcrumbs([
-      { label: 'Alerts', href: ALERTS_URL },
+      { label: t('monitoringPage.breadcrumbRoot'), href: ALERTS_URL },
       ...(sectionLabel ? [{ label: sectionLabel }] : []),
     ])
-  }, [sectionLabel, setBreadcrumbs])
+  }, [sectionLabel, setBreadcrumbs, t])
 
-  usePageTitle('Alerts')
+  usePageTitle(t('monitoringPage.pageTitle'))
 
   return (
     <div className="flex-1 overflow-auto">

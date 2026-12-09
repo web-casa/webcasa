@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { useI18n } from '@/i18n'
 import { FileQuestion } from 'lucide-react'
 
 /**
@@ -16,22 +17,21 @@ export function DropNoProjectFound({
 }: {
   supportedFiles: string[]
 }) {
+  const { t } = useI18n()
   return (
     <Alert role="alert">
       <FileQuestion className="size-4" />
-      <AlertTitle>
-        Nothing in these files tells Temps how to build them
-      </AlertTitle>
+      <AlertTitle>{t('drop.noProjectTitle')}</AlertTitle>
       <AlertDescription className="space-y-3">
         <p>
-          Add a <code className="font-mono">Dockerfile</code> at the root of
-          your project to deploy any application, or add the manifest your
-          language uses, then drop the files again.
+          {t('drop.noProjectDescStart')}
+          <code className="font-mono">Dockerfile</code>
+          {t('drop.noProjectDescEnd')}
         </p>
         {supportedFiles.length > 0 && (
           <div>
             <p className="mb-1.5 text-xs text-muted-foreground">
-              Temps recognises:
+              {t('drop.recognisesLabel')}
             </p>
             <ul className="flex flex-wrap gap-1.5">
               {supportedFiles.map((name) => (

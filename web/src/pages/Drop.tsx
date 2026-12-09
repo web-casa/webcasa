@@ -64,6 +64,7 @@ import {
 } from '@/lib/drop-preset-detection'
 import type { DropDeliveryChoice } from '@/lib/drop-delivery'
 import { ensureDropProjectName } from '@/lib/drop-project-name'
+import { useI18n, type I18nContextValue } from '@/i18n'
 import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
 import {
@@ -88,30 +89,35 @@ type DropStage =
   | 'done'
 
 function stageLabel(
+  t: I18nContextValue['t'],
   stage: DropStage,
   detectedLabel?: string,
   hasFiles = false
 ): string {
   switch (stage) {
     case 'packing':
-      return 'Packing files locally'
+      return t('drop.stagePacking')
     case 'creating':
-      return 'Creating service'
+      return t('drop.stageCreating')
     case 'detecting':
-      return 'Detecting preset'
+      return t('drop.stageDetecting')
     case 'uploading':
-      return 'Uploading files'
+      return t('drop.stageUploadingFiles')
     case 'deploying':
-      return 'Starting deployment'
+      return t('drop.stageDeploying')
     case 'done':
-      return 'Deployment started'
+      return t('drop.stageDone')
     default:
-      if (detectedLabel) return `Deploy ${detectedLabel}`
-      return hasFiles ? 'Retry preset detection' : 'Select files'
+      if (detectedLabel)
+        return t('drop.stageDeployLabel', { label: detectedLabel })
+      return hasFiles
+        ? t('drop.stageRetryDetection')
+        : t('drop.stageSelectFiles')
   }
 }
 
 export function Drop({ embedded = false }: { embedded?: boolean }) {
+  const { t } = useI18n()
   const platformFeatures = usePlatformFeatures()
   const sourceUploadsSupported = sourceArchiveUploadsSupported(
     platformFeatures.data
@@ -166,14 +172,14 @@ export function Drop({ embedded = false }: { embedded?: boolean }) {
     continueTo,
   } = useJoinGroupAfterCreate()
 
-  usePageTitle(embedded ? 'New service' : 'Drop')
+  usePageTitle(embedded ? t('nav.newService') : t('drop.pageTitle'))
   useEffect(() => {
     if (embedded) return
     setBreadcrumbs([
-      { label: 'Projects', href: '/projects' },
-      { label: 'Drop' },
+      { label: t('nav.projects'), href: '/projects' },
+      { label: t('drop.pageTitle') },
     ])
-  }, [embedded, setBreadcrumbs])
+  }, [embedded, setBreadcrumbs, t])
   useEffect(
     () => () => {
       detectionAbortRef.current?.abort()
@@ -344,7 +350,7 @@ export function Drop({ embedded = false }: { embedded?: boolean }) {
       }
 
       const candidate = detected.candidates[Number(selectedCandidateIndex)]
-      if (!candidate) throw new Error('Choose a detected preset')
+      if (!candidate) throw new Error(t('drop.chooseDetectedPreset'))
 
       setStage('creating')
       const projectResult = await createProject({
@@ -368,7 +374,7 @@ export function Drop({ embedded = false }: { embedded?: boolean }) {
         },
       })
       createdProject = projectResult.data
-      if (!createdProject) throw new Error('Temps created no service record')
+      if (!createdProject) throw new Error(t('drop.noServiceRecord'))
 
       const environmentsResult = await getEnvironments({
         throwOnError: true,
@@ -379,8 +385,7 @@ export function Drop({ embedded = false }: { embedded?: boolean }) {
         environments.find((item) => item.name.toLowerCase() === 'production') ||
         environments.find((item) => !item.is_preview) ||
         environments[0]
-      if (!targetEnvironment)
-        throw new Error('The service has no deployment environment')
+      if (!targetEnvironment) throw new Error(t('drop.noDeployEnv'))
 
       // Into the target project before any deployment is planned. A failure
       // lands in the catch below: nothing was deployed, the incomplete
@@ -390,7 +395,10 @@ export function Drop({ embedded = false }: { embedded?: boolean }) {
         const joined = await addToGroup(createdProject)
         if (joined.status === 'failed') {
           throw new Error(
-            `The service could not be added to ${targetGroup?.name ?? 'the project'}, so nothing was deployed. ${joined.message}`
+            t('drop.groupJoinError', {
+              group: targetGroup?.name ?? t('drop.theProject'),
+              message: joined.message,
+            })
           )
         }
         joinedGroup = joined.group
@@ -407,11 +415,15 @@ export function Drop({ embedded = false }: { embedded?: boolean }) {
           body: { file: archive },
         })
         const sourceDeployment = sourceResponse.data
-        if (!sourceDeployment)
-          throw new Error('Source deployment returned no result')
+        if (!sourceDeployment) throw new Error(t('drop.sourceNoResult'))
         deploymentAccepted = true
         if (joinedGroup) {
-          toast.success(`${createdProject.name} added to ${joinedGroup.name}`)
+          toast.success(
+            t('drop.addedToGroupToast', {
+              service: createdProject.name,
+              group: joinedGroup.name,
+            })
+          )
         }
         continueTo(
           `/projects/${createdProject.slug}/deployments/${sourceDeployment.id}`
@@ -424,7 +436,7 @@ export function Drop({ embedded = false }: { embedded?: boolean }) {
         body: { file: archive },
       })
       const bundle = uploadResponse.data
-      if (!bundle) throw new Error('Static upload returned no bundle')
+      if (!bundle) throw new Error(t('drop.staticNoBundle'))
 
       setStage('deploying')
       await deployFromStatic({
@@ -438,7 +450,12 @@ export function Drop({ embedded = false }: { embedded?: boolean }) {
       deploymentAccepted = true
       // Into a project: land on it.
       if (joinedGroup) {
-        toast.success(`${createdProject.name} added to ${joinedGroup.name}`)
+        toast.success(
+          t('drop.addedToGroupToast', {
+            service: createdProject.name,
+            group: joinedGroup.name,
+          })
+        )
         continueTo('')
         return
       }
@@ -453,9 +470,11 @@ export function Drop({ embedded = false }: { embedded?: boolean }) {
             throwOnError: true,
             path: { id: createdProject.id },
           })
-          message += ' The incomplete service was removed.'
+          message += t('drop.incompleteRemoved')
         } catch (cleanupError) {
-          message += ` Cleanup also failed: ${dropErrorMessage(cleanupError)}`
+          message += t('drop.cleanupFailed', {
+            message: dropErrorMessage(cleanupError),
+          })
         }
       }
       setError(message)
@@ -472,28 +491,28 @@ export function Drop({ embedded = false }: { embedded?: boolean }) {
             <Check className="size-7" />
           </div>
           <p className="mb-3 font-mono text-xs uppercase tracking-[0.28em] text-emerald-700 dark:text-emerald-400">
-            Drop accepted
+            {t('drop.acceptedKicker')}
           </p>
           <h1 className="text-balance text-4xl font-semibold tracking-tight sm:text-6xl">
-            {project.name} is on its way live.
+            {t('drop.onItsWayLive', { name: project.name })}
           </h1>
           <p className="mt-5 max-w-2xl text-lg leading-8 text-muted-foreground">
-            Temps accepted the bundle and started the deployment. The service
-            page has the live build log and final status.
+            {t('drop.acceptedDescription')}
           </p>
           <div className="mt-9 flex flex-wrap gap-3">
             <Button asChild size="lg">
               <Link to={`/projects/${project.slug}`}>
-                Watch deployment <ArrowRight className="ml-2 size-4" />
+                {t('drop.watchDeployment')}{' '}
+                <ArrowRight className="ml-2 size-4" />
               </Link>
             </Button>
             <Button asChild size="lg" variant="outline">
               <a href={environment.main_url} target="_blank" rel="noreferrer">
-                Open URL
+                {t('drop.openUrl')}
               </a>
             </Button>
             <Button size="lg" variant="ghost" onClick={reset}>
-              <RotateCcw className="mr-2 size-4" /> Drop another
+              <RotateCcw className="mr-2 size-4" /> {t('drop.dropAnother')}
             </Button>
           </div>
         </div>
@@ -513,11 +532,9 @@ export function Drop({ embedded = false }: { embedded?: boolean }) {
     <>
       {sourceUploadsUnavailable && (
         <Alert>
-          <AlertTitle>File uploads need persistent storage</AlertTitle>
+          <AlertTitle>{t('drop.uploadsNeedStorageTitle')}</AlertTitle>
           <AlertDescription>
-            This stateless control plane accepts prebuilt images from a
-            registry. Push an image from CI or the Temps CLI, then deploy it by
-            image reference.
+            {t('drop.uploadsNeedStorageDesc')}
           </AlertDescription>
         </Alert>
       )}
@@ -525,21 +542,19 @@ export function Drop({ embedded = false }: { embedded?: boolean }) {
         <header className="grid gap-6 border-b pb-8 lg:grid-cols-[1fr_auto] lg:items-end">
           <div>
             <p className="mb-3 font-mono text-xs uppercase tracking-[0.28em] text-primary">
-              Repository optional
+              {t('drop.kickerRepoOptional')}
             </p>
             <h1 className="text-balance text-4xl font-semibold tracking-tight sm:text-5xl">
-              Drop files. Get a deployment.
+              {t('drop.heroHeading')}
             </h1>
             <p className="mt-4 max-w-2xl text-base leading-7 text-muted-foreground">
-              Ship a static site or application without Git or a CLI. Temps
-              detects the preset, creates a service, and starts the right build
-              pipeline in one pass.
+              {t('drop.heroDescription')}
             </p>
           </div>
           <div className="flex gap-6 font-mono text-xs uppercase tracking-wider text-muted-foreground">
-            <span>01 Select</span>
-            <span>02 Name</span>
-            <span>03 Deploy</span>
+            <span>{t('drop.step01')}</span>
+            <span>{t('drop.step02')}</span>
+            <span>{t('drop.step03')}</span>
           </div>
         </header>
       )}
@@ -564,16 +579,18 @@ export function Drop({ embedded = false }: { embedded?: boolean }) {
                 disabled={['creating', 'uploading', 'deploying'].includes(
                   stage
                 )}
-                aria-label="Clear selected files"
+                aria-label={t('drop.clearSelectedAria')}
               >
                 <X className="size-4" />
               </button>
               <div className="flex items-center justify-between border-b pb-5">
                 <div>
                   <p className="font-mono text-[0.68rem] uppercase tracking-[0.24em] text-muted-foreground">
-                    Deployment card
+                    {t('drop.cardKicker')}
                   </p>
-                  <h2 className="mt-1 text-xl font-semibold">Configure drop</h2>
+                  <h2 className="mt-1 text-xl font-semibold">
+                    {t('drop.configureDrop')}
+                  </h2>
                 </div>
                 <div
                   className={cn(
@@ -585,7 +602,9 @@ export function Drop({ embedded = false }: { embedded?: boolean }) {
 
               <div className="flex-1 space-y-6 py-6">
                 <div className="space-y-2">
-                  <Label htmlFor="drop-name">Service name</Label>
+                  <Label htmlFor="drop-name">
+                    {t('drop.serviceNameLabel')}
+                  </Label>
                   <Input
                     id="drop-name"
                     value={projectName}
@@ -611,7 +630,7 @@ export function Drop({ embedded = false }: { embedded?: boolean }) {
                   !hasRootIndex &&
                   normalizedCandidates.length > 0 && (
                     <div className="space-y-2">
-                      <Label>Root page</Label>
+                      <Label>{t('drop.rootPageLabel')}</Label>
                       <Select
                         value={rootPage}
                         onValueChange={(value) => {
@@ -626,7 +645,9 @@ export function Drop({ embedded = false }: { embedded?: boolean }) {
                         disabled={isBusy}
                       >
                         <SelectTrigger>
-                          <SelectValue placeholder="Choose the landing page" />
+                          <SelectValue
+                            placeholder={t('drop.rootPagePlaceholder')}
+                          />
                         </SelectTrigger>
                         <SelectContent>
                           {normalizedCandidates.map((candidate) => (
@@ -637,15 +658,14 @@ export function Drop({ embedded = false }: { embedded?: boolean }) {
                         </SelectContent>
                       </Select>
                       <p className="text-xs leading-5 text-muted-foreground">
-                        Temps adds a small index redirect; your selected file
-                        stays in place.
+                        {t('drop.rootPageHint')}
                       </p>
                     </div>
                   )}
 
                 {inspection && inspection.candidates.length > 1 && (
                   <div className="space-y-2">
-                    <Label>Detected apps</Label>
+                    <Label>{t('drop.detectedAppsLabel')}</Label>
                     <DetectedPresetGrid
                       candidates={inspection.candidates}
                       selectedIndex={Number(selectedCandidateIndex)}
@@ -677,20 +697,22 @@ export function Drop({ embedded = false }: { embedded?: boolean }) {
 
                 <div className="rounded-xl border bg-muted/35 p-4 text-sm">
                   <div className="flex items-center justify-between gap-3">
-                    <span className="text-muted-foreground">Source</span>
+                    <span className="text-muted-foreground">
+                      {t('drop.sourceLabel')}
+                    </span>
                     <span className="font-medium">
                       {inspection
                         ? selectedCandidate?.label
                         : detectionGap
-                          ? 'Nothing detected'
-                          : 'Pending detection'}
+                          ? t('drop.nothingDetected')
+                          : t('drop.pendingDetection')}
                     </span>
                   </div>
                   <div className="mt-3 flex items-center justify-between gap-3">
                     <span className="text-muted-foreground">
-                      Git connection
+                      {t('drop.gitConnectionLabel')}
                     </span>
-                    <span className="font-medium">None</span>
+                    <span className="font-medium">{t('drop.none')}</span>
                   </div>
                   <DropDeliveryRow
                     value={deliveryProvider}
@@ -699,16 +721,18 @@ export function Drop({ embedded = false }: { embedded?: boolean }) {
                   />
                   <div className="mt-3 flex items-center justify-between gap-3">
                     <span className="text-muted-foreground">
-                      Environment variables
+                      {t('drop.envVarsLabel')}
                     </span>
                     <span className="font-medium tabular-nums">
                       {environmentVariables.length}
                     </span>
                   </div>
                   <div className="mt-3 flex items-center justify-between gap-3">
-                    <span className="text-muted-foreground">Upload limit</span>
+                    <span className="text-muted-foreground">
+                      {t('drop.uploadLimitLabel')}
+                    </span>
                     <span className="font-medium">
-                      500 MB ZIP / 100 MB folder
+                      {t('drop.uploadLimitValue')}
                     </span>
                   </div>
                 </div>
@@ -746,17 +770,18 @@ export function Drop({ embedded = false }: { embedded?: boolean }) {
                   <UploadCloud className="mr-2 size-4" />
                 )}
                 {archiveErrorDetails !== null
-                  ? 'Choose another archive'
+                  ? t('drop.chooseAnotherArchive')
                   : detectionGap
-                    ? 'Choose different files'
+                    ? t('drop.chooseDifferentFiles')
                     : stageLabel(
+                        t,
                         stage,
                         selectedCandidate?.label,
                         files.length > 0
                       )}
               </Button>
               <p className="mt-3 text-center text-xs text-muted-foreground">
-                Failed setup is rolled back automatically.
+                {t('drop.rollbackHint')}
               </p>
             </aside>
           )}

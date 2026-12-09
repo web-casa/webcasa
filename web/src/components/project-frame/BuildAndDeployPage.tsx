@@ -10,6 +10,7 @@ import { CombinedProjectSettings } from '@/components/project/settings/CombinedP
 import { environmentRuntimeFacts } from '@/lib/environment-runtime'
 import { ENVIRONMENT_PARAM } from '@/lib/project-environment-selection'
 import { projectRoot } from '@/lib/project-navigation'
+import { useI18n } from '@/i18n'
 import { useProjectEnvironment } from './project-environment-context'
 
 /**
@@ -19,6 +20,7 @@ import { useProjectEnvironment } from './project-environment-context'
  * under "Build & deploy" finds them.
  */
 function EnvironmentRuntimeSummary({ project }: { project: ProjectResponse }) {
+  const { t } = useI18n()
   const { selection, isPending } = useProjectEnvironment()
   const environment = selection.environment
   if (isPending)
@@ -32,12 +34,12 @@ function EnvironmentRuntimeSummary({ project }: { project: ProjectResponse }) {
   const facts = environmentRuntimeFacts(project, environment)
   return (
     <section
-      aria-label={`How ${environment.name} deploys`}
+      aria-label={t('buildDeploy.summaryAria', { name: environment.name })}
       className="flex min-w-0 flex-col gap-2 rounded-lg border px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between"
     >
       <p className="min-w-0 text-muted-foreground">
         <span className="font-medium text-foreground">{environment.name}</span>{' '}
-        deploys{' '}
+        {t('buildDeploy.deploysWord')}{' '}
         <code className="font-mono text-foreground">{facts.branch}</code>{' '}
         {facts.trigger} · {facts.details.join(' · ')}
       </p>
@@ -48,7 +50,7 @@ function EnvironmentRuntimeSummary({ project }: { project: ProjectResponse }) {
         className="shrink-0 self-start sm:self-auto"
       >
         <Link to={settingsHref}>
-          Edit {environment.name} settings
+          {t('buildDeploy.editSettings', { name: environment.name })}
           <ArrowRight className="size-4" aria-hidden="true" />
         </Link>
       </Button>

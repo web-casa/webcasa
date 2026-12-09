@@ -44,6 +44,7 @@ import {
   JobLogTruncationNote,
 } from './JobLogStatus'
 import { useDeploymentJobLogs } from './useDeploymentJobLogs'
+import { useI18n } from '@/i18n'
 
 interface DeploymentStagesProps {
   project: ProjectResponse
@@ -57,6 +58,7 @@ interface LogViewerProps {
 }
 
 function LogViewer({ project, deployment, job }: LogViewerProps) {
+  const { t } = useI18n()
   const scrollAreaRef = useRef<HTMLDivElement>(null)
   const {
     entries: logs,
@@ -212,7 +214,7 @@ function LogViewer({ project, deployment, job }: LogViewerProps) {
         <div className="relative flex-1">
           <input
             type="text"
-            placeholder="Search logs"
+            placeholder={t('stages.searchPlaceholder')}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full h-9 px-3 py-2 text-sm bg-background border border-input rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
@@ -228,7 +230,7 @@ function LogViewer({ project, deployment, job }: LogViewerProps) {
             className="gap-2"
           >
             <Info className="text-blue-500" />
-            Info
+            {t('stages.filterInfo')}
             {logCounts.info > 0 && (
               <span className="ml-1 px-1.5 py-0.5 text-xs rounded-full bg-blue-500/20">
                 {logCounts.info}
@@ -242,7 +244,7 @@ function LogViewer({ project, deployment, job }: LogViewerProps) {
             className="gap-2"
           >
             <CheckCircle2 className="text-green-500" />
-            Success
+            {t('stages.filterSuccess')}
             {logCounts.success > 0 && (
               <span className="ml-1 px-1.5 py-0.5 text-xs rounded-full bg-green-500/20">
                 {logCounts.success}
@@ -256,7 +258,7 @@ function LogViewer({ project, deployment, job }: LogViewerProps) {
             className="gap-2"
           >
             <AlertTriangle className="text-yellow-500" />
-            Warning
+            {t('stages.filterWarning')}
             {logCounts.warning > 0 && (
               <span className="ml-1 px-1.5 py-0.5 text-xs rounded-full bg-yellow-500/20">
                 {logCounts.warning}
@@ -270,7 +272,7 @@ function LogViewer({ project, deployment, job }: LogViewerProps) {
             className="gap-2"
           >
             <XCircle className="text-red-500" />
-            Error
+            {t('stages.filterError')}
             {logCounts.error > 0 && (
               <span className="ml-1 px-1.5 py-0.5 text-xs rounded-full bg-red-500/20">
                 {logCounts.error}
@@ -290,11 +292,11 @@ function LogViewer({ project, deployment, job }: LogViewerProps) {
       <div className="relative group">
         <CopyButton
           value={plainTextLogs}
-          label="Copy logs"
+          label={t('stages.copyLogsAria')}
           disabled={logs.length === 0}
           className="absolute top-2 right-2 z-10 h-7 gap-1 rounded-md px-2 bg-background/80 text-muted-foreground opacity-100 backdrop-blur-sm sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 dark:bg-zinc-800/50 [&_svg]:h-3 [&_svg]:w-3"
         >
-          <span className="text-xs">Copy</span>
+          <span className="text-xs">{t('stages.copyButton')}</span>
         </CopyButton>
 
         {/* Native scroll container (not Radix ScrollArea) — Radix only wires
@@ -319,7 +321,7 @@ function LogViewer({ project, deployment, job }: LogViewerProps) {
               />
             ) : filteredLogs.length === 0 ? (
               <div className="text-muted-foreground">
-                No logs match the current filters
+                {t('stages.noMatchingLogs')}
               </div>
             ) : (
               filteredLogs.map((log) => (
@@ -365,6 +367,7 @@ interface ConfigModalProps {
 }
 
 function ConfigModal({ isOpen, onClose, stage }: ConfigModalProps) {
+  const { t } = useI18n()
   const configJson = useMemo(() => {
     const config = {
       id: stage.id,
@@ -387,9 +390,9 @@ function ConfigModal({ isOpen, onClose, stage }: ConfigModalProps) {
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="max-w-3xl max-h-[80vh] flex flex-col gap-4 p-6">
         <DialogHeader>
-          <DialogTitle>Stage details</DialogTitle>
+          <DialogTitle>{t('stages.detailsModalTitle')}</DialogTitle>
           <DialogDescription>
-            Execution details for{' '}
+            {t('stages.detailsModalDescription')}
             <span className="font-mono">{stage.name}</span>
           </DialogDescription>
         </DialogHeader>
@@ -411,6 +414,7 @@ export function DeploymentStages({
   project,
   deployment,
 }: DeploymentStagesProps) {
+  const { t } = useI18n()
   const stagesQuery = useQuery({
     ...getDeploymentJobsOptions({
       path: {
@@ -516,7 +520,7 @@ export function DeploymentStages({
   if (stagesQuery.isError) {
     return (
       <div className="p-4">
-        Error loading deployment stages: {stagesQuery.error.message}
+        {t('stages.loadError', { message: stagesQuery.error.message })}
       </div>
     )
   }
@@ -545,7 +549,7 @@ export function DeploymentStages({
       case 'failure':
         return (
           <Badge variant="destructive" className="capitalize">
-            Failed
+            {t('stages.statusFailed')}
           </Badge>
         )
       case 'running':
@@ -554,19 +558,19 @@ export function DeploymentStages({
             variant="secondary"
             className="capitalize bg-orange-500/10 text-orange-700 dark:text-orange-600 border-orange-500/20"
           >
-            In progress
+            {t('stages.statusInProgress')}
           </Badge>
         )
       case 'pending':
         return (
           <Badge variant="outline" className="capitalize">
-            Pending
+            {t('stages.statusPending')}
           </Badge>
         )
       case 'cancelled':
         return (
           <Badge variant="outline" className="capitalize">
-            Cancelled
+            {t('stages.statusCancelled')}
           </Badge>
         )
       default:
@@ -622,10 +626,12 @@ export function DeploymentStages({
                       e.stopPropagation()
                       debugWithAi()
                     }}
-                    title="Debug this failure with AI"
+                    title={t('stages.debugWithAiTitle')}
                   >
                     <Sparkles className="h-4 w-4" />
-                    <span className="max-sm:sr-only">Debug with AI</span>
+                    <span className="max-sm:sr-only">
+                      {t('stages.debugWithAi')}
+                    </span>
                   </Button>
                 )}
                 <ElapsedTime
@@ -640,7 +646,7 @@ export function DeploymentStages({
                     e.stopPropagation()
                     setConfigModalStage(stage)
                   }}
-                  title="View stage details"
+                  title={t('stages.viewDetailsTitle')}
                 >
                   <Settings className="h-4 w-4" />
                 </Button>
@@ -648,7 +654,11 @@ export function DeploymentStages({
                   type="button"
                   onClick={() => toggleStage(stage.id)}
                   aria-expanded={expandedStageIds.has(stage.id)}
-                  aria-label={`${expandedStageIds.has(stage.id) ? 'Hide' : 'Show'} logs for ${stage.name}`}
+                  aria-label={
+                    expandedStageIds.has(stage.id)
+                      ? t('stages.hideLogsAria', { name: stage.name })
+                      : t('stages.showLogsAria', { name: stage.name })
+                  }
                   className="cursor-pointer rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                 >
                   {expandedStageIds.has(stage.id) ? (

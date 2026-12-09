@@ -44,6 +44,7 @@ import { toast } from 'sonner'
 import { PageHeader } from '@/components/layout/PageContainer'
 import { LocalScreenshotNote } from '@/components/settings/LocalScreenshotNote'
 import { scrollToElementId } from '@/lib/scroll-to-element'
+import { useI18n, type TranslateFn } from '@/i18n'
 
 type SettingsFormData = Pick<
   PlatformSettings,
@@ -67,19 +68,22 @@ function optionalString(value: string | null | undefined): string | null {
  * caught before the save round-trip. The server stays authoritative: it also
  * refuses unreachable hosts and hostnames a project already uses.
  */
-function validatePublicIngressUrl(value: string | null | undefined) {
+function validatePublicIngressUrl(
+  value: string | null | undefined,
+  t: TranslateFn
+) {
   const trimmed = value?.trim() ?? ''
   if (!trimmed) return true // optional — falls back to the external URL
   if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://'))
-    return 'Must start with http:// or https://'
+    return t('settingsPage.validation.urlProtocol')
   if (trimmed.includes('#') || trimmed.includes('?'))
-    return 'Must not contain # or ? characters'
+    return t('settingsPage.validation.urlNoHashOrQuery')
   try {
     const parsed = new URL(trimmed)
     if (parsed.pathname !== '/' && parsed.pathname !== '')
-      return 'Must be a bare origin such as https://hooks.example.com, without a path'
+      return t('settingsPage.validation.urlBareOrigin')
   } catch {
-    return 'Must be a valid URL'
+    return t('settingsPage.validation.urlValid')
   }
   return true
 }
@@ -96,6 +100,7 @@ function PublicIngressSummary({
   status: PublicIngressStatusResponse | undefined
   isPending: boolean
 }) {
+  const { t } = useI18n()
   if (isPending) {
     return <Skeleton className="mt-2 h-4 w-72 max-w-full" />
   }
@@ -104,18 +109,20 @@ function PublicIngressSummary({
   return (
     <div className="mt-2 space-y-2">
       <p className="text-sm text-muted-foreground">
-        Callbacks are currently sent to{' '}
+        {t('settingsPage.publicIngress.callbacksSentPrefix')}
         <code className="rounded bg-muted px-1 py-0.5 text-xs">
           {status.effective_url}
         </code>
         {status.source === 'external_url_fallback'
-          ? ' (the external URL, because no public ingress URL is set).'
-          : '.'}
+          ? t('settingsPage.publicIngress.callbacksFallbackSuffix')
+          : t('settingsPage.publicIngress.callbacksSuffix')}
       </p>
       {!status.configured && (
         <Alert variant="warning">
           <AlertTriangle className="h-4 w-4" />
-          <AlertTitle>Third parties cannot reach this URL</AlertTitle>
+          <AlertTitle>
+            {t('settingsPage.publicIngress.unreachableTitle')}
+          </AlertTitle>
           <AlertDescription>{status.reason}</AlertDescription>
         </Alert>
       )}
@@ -124,6 +131,7 @@ function PublicIngressSummary({
 }
 
 export function Settings() {
+  const { t, locale } = useI18n()
   const { setBreadcrumbs } = useBreadcrumbs()
   const { data: settings, isLoading, error, refetch } = useSettingsPage()
   const updateSettings = useUpdateSettings()
@@ -139,6 +147,7 @@ export function Settings() {
     formState: { isDirty, isSubmitting, errors },
     reset,
     setValue,
+    trigger,
   } = useForm<SettingsFormData>({
     defaultValues: {
       external_url: '',
@@ -175,10 +184,28 @@ export function Settings() {
   })
 
   useEffect(() => {
-    setBreadcrumbs([{ label: 'Settings' }])
-  }, [setBreadcrumbs])
+    setBreadcrumbs([{ label: t('settingsPage.breadcrumb') }])
+  }, [setBreadcrumbs, t])
 
-  usePageTitle('Settings')
+  usePageTitle(t('settingsPage.pageTitle'))
+
+  useEffect(() => {
+    const errorFields: Array<
+      | 'external_url'
+      | 'public_ingress_url'
+      | 'internal_url'
+      | 'letsencrypt.email'
+    > = []
+    if (errors.external_url) errorFields.push('external_url')
+    if (errors.public_ingress_url) errorFields.push('public_ingress_url')
+    if (errors.internal_url) errorFields.push('internal_url')
+    if (errors.letsencrypt?.email) errorFields.push('letsencrypt.email')
+    if (errorFields.length > 0) {
+      void trigger(errorFields)
+    }
+    // Re-translate only currently errored fields when switching language.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [locale, trigger])
 
   useEffect(() => {
     if (settings) {
@@ -226,12 +253,11 @@ export function Settings() {
       // The address deployed apps are given, shown under the field, and the
       // effective callback URL are derived from what was just saved.
       await Promise.all(
-        [
-          getControlPlaneReachQueryKey(),
-          getPublicIngressStatusQueryKey(),
-        ].map((queryKey) => queryClient.invalidateQueries({ queryKey }))
+        [getControlPlaneReachQueryKey(), getPublicIngressStatusQueryKey()].map(
+          (queryKey) => queryClient.invalidateQueries({ queryKey })
+        )
       )
-      toast.success('Settings saved successfully')
+      toast.success(t('settingsPage.savedToast'))
     } catch {
       // useUpdateSettings already toasts this failure, with the server's reason.
     }
@@ -256,7 +282,7 @@ export function Settings() {
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-      <PageHeader title="Instance" />
+      <PageHeader title={t('settingsPage.instanceTitle')} />
       <div className="max-w-5xl space-y-10">
         <section
           aria-labelledby="platform-settings-heading"
@@ -266,18 +292,17 @@ export function Settings() {
             id="platform-settings-heading"
             className="text-base font-semibold"
           >
-            Platform
+            {t('settingsPage.platformHeading')}
           </h2>
           <div className="min-w-0 space-y-5">
             <div id="external-url" className="scroll-mt-24">
               <Field
-                label="External URL"
+                label={t('settingsPage.externalUrl.label')}
                 optional
                 error={errors.external_url?.message}
                 help={{
-                  label: 'About the external URL',
-                  content:
-                    'The address of this Temps instance. Deployed apps are given it as TEMPS_API_URL and send their telemetry and error reports to it, so it must be reachable from inside a container: use this machine’s domain or LAN address, not localhost. Also used for OAuth callbacks, webhooks and external integrations.',
+                  label: t('settingsPage.externalUrl.helpLabel'),
+                  content: t('settingsPage.externalUrl.helpContent'),
                 }}
               >
                 {(fieldProps) => (
@@ -294,13 +319,13 @@ export function Settings() {
                           !trimmed.startsWith('http://') &&
                           !trimmed.startsWith('https://')
                         )
-                          return 'Must start with http:// or https://'
+                          return t('settingsPage.validation.urlProtocol')
                         if (trimmed.includes('#') || trimmed.includes('?'))
-                          return 'Must not contain # or ? characters'
+                          return t('settingsPage.validation.urlNoHashOrQuery')
                         try {
                           new URL(trimmed)
                         } catch {
-                          return 'Must be a valid URL'
+                          return t('settingsPage.validation.urlValid')
                         }
                         return true
                       },
@@ -317,13 +342,12 @@ export function Settings() {
 
             <div id="public-ingress" className="scroll-mt-24">
               <Field
-                label="Public ingress URL"
+                label={t('settingsPage.publicIngress.label')}
                 optional
                 error={errors.public_ingress_url?.message}
                 help={{
-                  label: 'About the public ingress URL',
-                  content:
-                    'The address third parties call back: email open and click tracking, git provider webhooks, SES delivery events, revenue webhooks and error-tracking DSNs. Set it when the console is restricted (VPN, firewall, allowlist), so only this hostname has to be public. Temps serves nothing but those callback routes on it. Use a hostname outside the preview domain, which is reserved for the names Temps generates.',
+                  label: t('settingsPage.publicIngress.helpLabel'),
+                  content: t('settingsPage.publicIngress.helpContent'),
                 }}
               >
                 {(fieldProps) => (
@@ -332,7 +356,7 @@ export function Settings() {
                     type="url"
                     placeholder="https://hooks.your-domain.com"
                     {...register('public_ingress_url', {
-                      validate: validatePublicIngressUrl,
+                      validate: (value) => validatePublicIngressUrl(value, t),
                     })}
                   />
                 )}
@@ -344,7 +368,9 @@ export function Settings() {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="preview-domain">Preview domain</Label>
+              <Label htmlFor="preview-domain">
+                {t('settingsPage.previewDomain.label')}
+              </Label>
               <Input
                 id="preview-domain"
                 type="text"
@@ -352,19 +378,20 @@ export function Settings() {
                 {...register('preview_domain')}
               />
               <p className="text-sm text-muted-foreground">
-                Deployments will be accessible at subdomain.
-                {settings?.preview_domain || 'localho.st'}
+                {t('settingsPage.previewDomain.description', {
+                  domain: settings?.preview_domain || 'localho.st',
+                })}
               </p>
               <PreviewDomainStatus />
             </div>
             <SettingsSection
-              title="Advanced networking"
+              title={t('settingsPage.advancedNetworking.title')}
               icon={ShieldCheck}
               hasError={Boolean(errors.internal_url)}
             >
               <div className="space-y-2 pt-4">
                 <Label htmlFor="console-force-https">
-                  Redirect console to HTTPS
+                  {t('settingsPage.forceHttps.label')}
                 </Label>
                 <Select
                   value={consoleForceHttpsValue}
@@ -384,27 +411,30 @@ export function Settings() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="auto">
-                      Automatic — once a certificate exists
+                      {t('settingsPage.forceHttps.auto')}
                     </SelectItem>
-                    <SelectItem value="always">Always redirect</SelectItem>
-                    <SelectItem value="never">Never redirect</SelectItem>
+                    <SelectItem value="always">
+                      {t('settingsPage.forceHttps.always')}
+                    </SelectItem>
+                    <SelectItem value="never">
+                      {t('settingsPage.forceHttps.never')}
+                    </SelectItem>
                   </SelectContent>
                 </Select>
                 <p className="text-sm text-muted-foreground">
-                  Use Always only when Temps terminates TLS. A CDN or reverse
-                  proxy terminating TLS can cause redirect loops.
+                  {t('settingsPage.forceHttps.help')}
                 </p>
-                <Disclosure label="How automatic redirects work">
-                  <p>
-                    Automatic redirects HTTP requests only after Temps has
-                    issued a certificate for the console hostname. HTTP-only
-                    installations keep working.
-                  </p>
+                <Disclosure
+                  label={t('settingsPage.forceHttps.disclosureLabel')}
+                >
+                  <p>{t('settingsPage.forceHttps.disclosureBody')}</p>
                 </Disclosure>
               </div>
 
               <div className="space-y-2 pt-4">
-                <Label htmlFor="internal-url">Internal URL</Label>
+                <Label htmlFor="internal-url">
+                  {t('settingsPage.internalUrl.label')}
+                </Label>
                 <Input
                   id="internal-url"
                   type="url"
@@ -418,13 +448,13 @@ export function Settings() {
                         !trimmed.startsWith('http://') &&
                         !trimmed.startsWith('https://')
                       )
-                        return 'Must start with http:// or https://'
+                        return t('settingsPage.validation.urlProtocol')
                       if (trimmed.includes('#') || trimmed.includes('?'))
-                        return 'Must not contain # or ? characters'
+                        return t('settingsPage.validation.urlNoHashOrQuery')
                       try {
                         new URL(trimmed)
                       } catch {
-                        return 'Must be a valid URL'
+                        return t('settingsPage.validation.urlValid')
                       }
                       return true
                     },
@@ -436,13 +466,11 @@ export function Settings() {
                   </p>
                 )}
                 <p className="text-sm text-muted-foreground">
-                  How service containers reach the Temps API from inside the
-                  Docker network (OTLP metrics ingest, agent callbacks). Leave
-                  blank to use{' '}
+                  {t('settingsPage.internalUrl.helpPrefix')}
                   <code className="font-mono text-xs">
                     http://host.docker.internal:&lt;proxy-port&gt;
                   </code>
-                  .
+                  {t('settingsPage.internalUrl.helpSuffix')}
                 </p>
               </div>
             </SettingsSection>
@@ -457,11 +485,13 @@ export function Settings() {
             id="certificate-settings-heading"
             className="text-base font-semibold"
           >
-            Certificates
+            {t('settingsPage.certificates.heading')}
           </h2>
           <div className="min-w-0 space-y-5">
             <div className="space-y-2">
-              <Label htmlFor="letsencrypt-email">Contact email</Label>
+              <Label htmlFor="letsencrypt-email">
+                {t('settingsPage.certificates.emailLabel')}
+              </Label>
               <Input
                 id="letsencrypt-email"
                 type="email"
@@ -472,7 +502,7 @@ export function Settings() {
                     const trimmed = value.trim()
                     if (!trimmed) return true
                     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed))
-                      return 'Must be a valid email address'
+                      return t('settingsPage.validation.emailValid')
                     return true
                   },
                 })}
@@ -484,20 +514,20 @@ export function Settings() {
               )}
               {!settings?.letsencrypt?.email && (
                 <p className="text-sm text-amber-700 dark:text-amber-500">
-                  No contact email configured — certificate issuance and
-                  automatic renewal will fail until this is set.
+                  {t('settingsPage.certificates.noEmailWarning')}
                 </p>
               )}
-              <Disclosure label="How certificate provisioning works">
-                <p>
-                  Let&apos;s Encrypt uses this email to register the account
-                  used for certificate issuance and automatic renewal.
-                </p>
+              <Disclosure
+                label={t('settingsPage.certificates.disclosureLabel')}
+              >
+                <p>{t('settingsPage.certificates.disclosureBody')}</p>
               </Disclosure>
             </div>
 
             <div className="space-y-2 pt-4">
-              <Label htmlFor="letsencrypt-environment">Environment</Label>
+              <Label htmlFor="letsencrypt-environment">
+                {t('settingsPage.certificates.envLabel')}
+              </Label>
               <Select
                 value={letsencryptEnvironment}
                 onValueChange={(value: 'production' | 'staging') =>
@@ -507,38 +537,42 @@ export function Settings() {
                 }
               >
                 <SelectTrigger id="letsencrypt-environment">
-                  <SelectValue placeholder="Select environment" />
+                  <SelectValue
+                    placeholder={t('settingsPage.certificates.envPlaceholder')}
+                  />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="production">Production</SelectItem>
+                  <SelectItem value="production">
+                    {t('settingsPage.certificates.envProduction')}
+                  </SelectItem>
                   <SelectItem value="staging">
-                    Staging (testing, avoids rate limits)
+                    {t('settingsPage.certificates.envStaging')}
                   </SelectItem>
                 </SelectContent>
               </Select>
               {letsencryptEnvironment === 'staging' && (
                 <p className="text-sm text-muted-foreground">
-                  Staging certificates are not trusted by browsers. Use only for
-                  testing.
+                  {t('settingsPage.certificates.stagingNote')}
                 </p>
               )}
             </div>
 
-            <SettingsSection title="Advanced DNS settings" icon={ShieldCheck}>
+            <SettingsSection
+              title={t('settingsPage.dns.title')}
+              icon={ShieldCheck}
+            >
               <div className="space-y-2">
-                <Label htmlFor="edge-target">Edge target (for DNS sync)</Label>
+                <Label htmlFor="edge-target">
+                  {t('settingsPage.dns.edgeTargetLabel')}
+                </Label>
                 <Input
                   id="edge-target"
                   type="text"
-                  placeholder="203.0.113.10 or edge.example.com"
+                  placeholder={t('settingsPage.dns.edgeTargetPlaceholder')}
                   {...register('edge_target')}
                 />
                 <p className="text-sm text-muted-foreground">
-                  Public address that generated DNS records point at when a
-                  managed domain opts into record sync. An IP creates A/AAAA
-                  records; a hostname creates CNAME records. Leave blank to
-                  disable DNS sync. The Standard vs Flat hostname layout is
-                  configured per managed domain under DNS providers.
+                  {t('settingsPage.dns.edgeTargetHelp')}
                 </p>
               </div>
             </SettingsSection>
@@ -554,17 +588,17 @@ export function Settings() {
             id="screenshot-settings-heading"
             className="text-base font-semibold"
           >
-            Screenshots
+            {t('settingsPage.screenshots.heading')}
           </h2>
           <div className="min-w-0 space-y-5">
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <div className="space-y-0.5">
                   <Label htmlFor="screenshots-enabled">
-                    Enable screenshots
+                    {t('settingsPage.screenshots.enableLabel')}
                   </Label>
                   <p className="text-sm text-muted-foreground">
-                    Generate screenshots of deployments for previews
+                    {t('settingsPage.screenshots.enableDescription')}
                   </p>
                 </div>
                 <Switch
@@ -581,7 +615,9 @@ export function Settings() {
               {screenshots?.enabled && (
                 <>
                   <div className="space-y-2">
-                    <Label htmlFor="screenshot-provider">Provider</Label>
+                    <Label htmlFor="screenshot-provider">
+                      {t('settingsPage.screenshots.providerLabel')}
+                    </Label>
                     <Select
                       value={screenshots?.provider}
                       onValueChange={(value: 'local' | 'external') =>
@@ -591,14 +627,18 @@ export function Settings() {
                       }
                     >
                       <SelectTrigger id="screenshot-provider">
-                        <SelectValue placeholder="Select provider" />
+                        <SelectValue
+                          placeholder={t(
+                            'settingsPage.screenshots.providerPlaceholder'
+                          )}
+                        />
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="local">
-                          Local screenshot service
+                          {t('settingsPage.screenshots.providerLocal')}
                         </SelectItem>
                         <SelectItem value="external">
-                          External screenshot API
+                          {t('settingsPage.screenshots.providerExternal')}
                         </SelectItem>
                       </SelectContent>
                     </Select>
@@ -608,7 +648,9 @@ export function Settings() {
 
                   {screenshots.provider === 'external' && (
                     <div className="space-y-2">
-                      <Label htmlFor="screenshot-url">Screenshot API URL</Label>
+                      <Label htmlFor="screenshot-url">
+                        {t('settingsPage.screenshots.apiUrlLabel')}
+                      </Label>
                       <Input
                         id="screenshot-url"
                         type="url"
@@ -616,11 +658,11 @@ export function Settings() {
                         {...register('screenshots.url')}
                       />
                       <p className="text-sm text-muted-foreground">
-                        Configure your API endpoint with{' '}
+                        {t('settingsPage.screenshots.apiUrlHelpPrefix')}
                         <code className="px-1 py-0.5 bg-muted rounded text-xs">
                           {'{url}'}
-                        </code>{' '}
-                        placeholder.
+                        </code>
+                        {t('settingsPage.screenshots.apiUrlHelpSuffix')}
                       </p>
                     </div>
                   )}
@@ -635,19 +677,17 @@ export function Settings() {
           className="grid min-w-0 gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] md:gap-10"
         >
           <h2 id="route-table-heading" className="text-base font-semibold">
-            Route table
+            {t('settingsPage.routeTable.heading')}
           </h2>
           <div className="min-w-0 space-y-4">
             <p className="text-sm text-muted-foreground">
-              The proxy uses the route table to send requests to deployments and
-              services. Reload it from saved configuration if traffic is
-              reaching an outdated destination.
+              {t('settingsPage.routeTable.description')}
             </p>
             <Button
               type="button"
               variant="outline"
               busy={isRefreshingRoutes}
-              busyLabel="Reloading…"
+              busyLabel={t('settingsPage.routeTable.reloadingLabel')}
               onClick={async () => {
                 setIsRefreshingRoutes(true)
                 try {
@@ -658,10 +698,10 @@ export function Settings() {
                   const data = response.data as
                     { route_count: number; message: string } | undefined
                   toast.success(
-                    data?.message || 'Route table refreshed successfully'
+                    data?.message || t('settingsPage.routeTable.refreshedToast')
                   )
                 } catch {
-                  toast.error('Failed to refresh route table')
+                  toast.error(t('settingsPage.routeTable.refreshErrorToast'))
                 } finally {
                   setIsRefreshingRoutes(false)
                 }
@@ -670,12 +710,12 @@ export function Settings() {
               {isRefreshingRoutes ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Refreshing...
+                  {t('settingsPage.routeTable.refreshingLabel')}
                 </>
               ) : (
                 <>
                   <RefreshCw className="mr-2 h-4 w-4" />
-                  Reload route table
+                  {t('settingsPage.routeTable.reloadButton')}
                 </>
               )}
             </Button>
@@ -685,9 +725,10 @@ export function Settings() {
 
       <FormErrors
         errors={{
-          'External URL': errors.external_url?.message,
-          'Internal URL': errors.internal_url?.message,
-          'Contact email': errors.letsencrypt?.email?.message,
+          [t('settingsPage.externalUrl.label')]: errors.external_url?.message,
+          [t('settingsPage.internalUrl.label')]: errors.internal_url?.message,
+          [t('settingsPage.certificates.emailLabel')]:
+            errors.letsencrypt?.email?.message,
         }}
       />
       <SaveRow sticky dirty={isDirty} saving={isSubmitting} />

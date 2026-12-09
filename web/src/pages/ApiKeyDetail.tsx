@@ -38,6 +38,7 @@ import {
 } from '@temps-sdk/ds'
 import { ArrowLeft, Check, Key, Shield, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
+import { useI18n, type TranslateFn } from '@/i18n'
 
 // Helper component to display permissions with show more/less functionality
 interface PermissionsDisplayProps {
@@ -45,6 +46,7 @@ interface PermissionsDisplayProps {
 }
 
 function PermissionsDisplay({ permissions }: PermissionsDisplayProps) {
+  const { t } = useI18n()
   const [showAll, setShowAll] = useState(false)
   const displayPermissions = showAll ? permissions : permissions.slice(0, 10)
   const hasMore = permissions.length > 10
@@ -60,8 +62,13 @@ function PermissionsDisplay({ permissions }: PermissionsDisplayProps) {
       </div>
       <div className="mt-2 flex items-center justify-between">
         <p className="text-sm text-muted-foreground">
-          Total: {permissions.length} permission
-          {permissions.length !== 1 ? 's' : ''}
+          {permissions.length === 1
+            ? t('apiKeyCreate.totalPermissionsOne', {
+                count: permissions.length,
+              })
+            : t('apiKeyCreate.totalPermissionsOther', {
+                count: permissions.length,
+              })}
         </p>
         {hasMore && (
           <Button
@@ -70,7 +77,9 @@ function PermissionsDisplay({ permissions }: PermissionsDisplayProps) {
             className="h-auto p-0 text-sm"
             onClick={() => setShowAll(!showAll)}
           >
-            {showAll ? 'Show less' : `Show ${permissions.length - 10} more`}
+            {showAll
+              ? t('apiKeyDetail.showLess')
+              : t('apiKeyDetail.showMore', { count: permissions.length - 10 })}
           </Button>
         )}
       </div>
@@ -78,31 +87,42 @@ function PermissionsDisplay({ permissions }: PermissionsDisplayProps) {
   )
 }
 
-function apiKeyVerdict(apiKey: { is_active: boolean }): {
+function apiKeyVerdict(
+  apiKey: { is_active: boolean },
+  t: TranslateFn
+): {
   tone: StatusTone
   label: string
 } {
   return apiKey.is_active
-    ? { tone: 'ok', label: 'Active' }
-    : { tone: 'idle', label: 'Inactive' }
+    ? { tone: 'ok', label: t('apiKeyDetail.statusActive') }
+    : { tone: 'idle', label: t('apiKeyDetail.statusInactive') }
 }
 
-function apiKeyFacts(apiKey: {
-  id: number
-  role_type: string
-  created_at: string
-  last_used_at?: string | null
-  expires_at?: string | null
-}): DetailFact[] {
+function apiKeyFacts(
+  apiKey: {
+    id: number
+    role_type: string
+    created_at: string
+    last_used_at?: string | null
+    expires_at?: string | null
+  },
+  t: TranslateFn
+): DetailFact[] {
   return [
-    { label: 'ID', value: <span className="font-mono">{apiKey.id}</span> },
     {
-      label: 'Access level',
-      value:
-        apiKey.role_type === 'custom' ? 'Custom Permissions' : apiKey.role_type,
+      label: t('apiKeyDetail.factId'),
+      value: <span className="font-mono">{apiKey.id}</span>,
     },
     {
-      label: 'Created',
+      label: t('apiKeyDetail.factAccessLevel'),
+      value:
+        apiKey.role_type === 'custom'
+          ? t('apiKeyDetail.customPermissions')
+          : apiKey.role_type,
+    },
+    {
+      label: t('apiKeyDetail.factCreated'),
       value: (
         <span title={fmtDateTime(apiKey.created_at)}>
           {fmtRelativeTime(apiKey.created_at)}
@@ -110,23 +130,23 @@ function apiKeyFacts(apiKey: {
       ),
     },
     {
-      label: 'Last used',
+      label: t('apiKeyDetail.factLastUsed'),
       value: apiKey.last_used_at ? (
         <span title={fmtDateTime(apiKey.last_used_at)}>
           {fmtRelativeTime(apiKey.last_used_at)}
         </span>
       ) : (
-        'Never'
+        t('apiKeyDetail.never')
       ),
     },
     {
-      label: 'Expires',
+      label: t('apiKeyDetail.factExpires'),
       value: apiKey.expires_at ? (
         <span title={fmtDateTime(apiKey.expires_at)}>
           {fmtRelativeTime(apiKey.expires_at)}
         </span>
       ) : (
-        'Never'
+        t('apiKeyDetail.never')
       ),
     },
   ]
@@ -159,7 +179,8 @@ function ApiKeyDetailSkeleton({ backAction }: { backAction: React.ReactNode }) {
 }
 
 export default function ApiKeyDetail() {
-  usePageTitle('API key details')
+  const { t } = useI18n()
+  usePageTitle(t('apiKeyDetail.pageTitle'))
   const navigate = useNavigate()
   const { id } = useParams<{ id: string }>()
   const queryClient = useQueryClient()
@@ -185,11 +206,14 @@ export default function ApiKeyDetail() {
 
   useEffect(() => {
     if (apiKey && apiKeyError) {
-      toast.error('Failed to refresh API key', {
-        action: { label: 'Retry', onClick: () => void refetchApiKey() },
+      toast.error(t('apiKeyDetail.refreshError'), {
+        action: {
+          label: t('common.retry'),
+          onClick: () => void refetchApiKey(),
+        },
       })
     }
-  }, [apiKey, apiKeyError, refetchApiKey])
+  }, [apiKey, apiKeyError, refetchApiKey, t])
 
   const { data: permissionsData } = useApiKeyPermissions()
 
@@ -197,11 +221,11 @@ export default function ApiKeyDetail() {
     mutationFn: () =>
       deleteApiKey({ path: { id: parseInt(id!) }, throwOnError: true }),
     meta: {
-      errorTitle: 'Failed to delete API key',
+      errorTitle: t('apiKeyDetail.deleteErrorTitle'),
     },
     onSuccess: () => {
       invalidateApiKeyQueries(queryClient)
-      toast.success('API key deleted successfully')
+      toast.success(t('apiKeyDetail.deletedToast'))
       navigate('/settings/keys')
     },
   })
@@ -210,12 +234,12 @@ export default function ApiKeyDetail() {
     mutationFn: () =>
       activateApiKey({ path: { id: parseInt(id!) }, throwOnError: true }),
     meta: {
-      errorTitle: 'Failed to activate API key',
+      errorTitle: t('apiKeyDetail.activateErrorTitle'),
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: apiKeyKey })
       invalidateApiKeyQueries(queryClient)
-      toast.success('API key activated')
+      toast.success(t('apiKeyDetail.activatedToast'))
     },
   })
 
@@ -223,12 +247,12 @@ export default function ApiKeyDetail() {
     mutationFn: () =>
       deactivateApiKey({ path: { id: parseInt(id!) }, throwOnError: true }),
     meta: {
-      errorTitle: 'Failed to deactivate API key',
+      errorTitle: t('apiKeyDetail.deactivateErrorTitle'),
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: apiKeyKey })
       invalidateApiKeyQueries(queryClient)
-      toast.success('API key deactivated')
+      toast.success(t('apiKeyDetail.deactivatedToast'))
     },
   })
 
@@ -239,7 +263,7 @@ export default function ApiKeyDetail() {
       onClick={() => navigate('/settings/keys')}
     >
       <ArrowLeft className="mr-2 h-4 w-4" />
-      Back to API keys
+      {t('apiKeyDetail.backToKeys')}
     </Button>
   )
 
@@ -251,7 +275,7 @@ export default function ApiKeyDetail() {
     return (
       <div className="space-y-4">
         <ReadFailure
-          resource="API key"
+          resource={t('apiKeyDetail.readFailureResource')}
           error={apiKeyError}
           onRetry={() => void refetchApiKey()}
           retrying={apiKeyQuery.isFetching}
@@ -266,20 +290,20 @@ export default function ApiKeyDetail() {
       <PageState
         variant="empty"
         icon={Key}
-        title="API key not found"
-        description="This API key does not exist or has been deleted."
+        title={t('apiKeyDetail.notFoundTitle')}
+        description={t('apiKeyDetail.notFoundDescription')}
         action={backAction}
       />
     )
   }
 
-  const verdict = apiKeyVerdict(apiKey)
+  const verdict = apiKeyVerdict(apiKey, t)
 
   return (
     <Detail
       embedded
       title={apiKey.name}
-      description="API key details and permissions"
+      description={t('apiKeyDetail.description')}
       verdict={<Status tone={verdict.tone} label={verdict.label} />}
       actions={
         <>
@@ -290,10 +314,10 @@ export default function ApiKeyDetail() {
               size="sm"
               onClick={() => deactivateMutation.mutate()}
               busy={deactivateMutation.isPending}
-              busyLabel="Deactivating…"
+              busyLabel={t('apiKeyDetail.deactivating')}
             >
               <X className="mr-2 h-4 w-4" />
-              Deactivate
+              {t('apiKeyDetail.deactivate')}
             </Button>
           ) : (
             <Button
@@ -301,10 +325,10 @@ export default function ApiKeyDetail() {
               size="sm"
               onClick={() => activateMutation.mutate()}
               busy={activateMutation.isPending}
-              busyLabel="Activating…"
+              busyLabel={t('apiKeyDetail.activating')}
             >
               <Check className="mr-2 h-4 w-4" />
-              Activate
+              {t('apiKeyDetail.activate')}
             </Button>
           )}
           <Button
@@ -313,25 +337,27 @@ export default function ApiKeyDetail() {
             onClick={() => setConfirmingDelete(true)}
           >
             <Trash2 className="mr-2 h-4 w-4" />
-            Delete
+            {t('common.delete')}
           </Button>
           <ConfirmDeleteDialog
             open={confirmingDelete}
             onOpenChange={setConfirmingDelete}
-            resourceType="API key"
+            resourceType={t('apiKeyDetail.deleteResourceType')}
             resourceName={apiKey.name}
-            consequences={`Key ${apiKey.key_prefix}... stops working immediately; any application using it loses access.`}
+            consequences={t('apiKeyDetail.deleteConsequences', {
+              prefix: apiKey.key_prefix,
+            })}
             isPending={deleteMutation.isPending}
             onConfirm={() => deleteMutation.mutate()}
           />
         </>
       }
-      facts={apiKeyFacts(apiKey)}
+      facts={apiKeyFacts(apiKey, t)}
       main={
         <>
           {apiKeyError && (
             <ReadFailure
-              resource="API key"
+              resource={t('apiKeyDetail.readFailureResource')}
               error={apiKeyError}
               cached
               onRetry={() => apiKeyQuery.refetch()}
@@ -339,8 +365,8 @@ export default function ApiKeyDetail() {
             />
           )}
           {!apiKey.is_active && (
-            <Callout tone="warning" title="This API key is inactive">
-              It cannot be used for authentication until reactivated.
+            <Callout tone="warning" title={t('apiKeyDetail.inactiveTitle')}>
+              {t('apiKeyDetail.inactiveDescription')}
             </Callout>
           )}
 
@@ -348,18 +374,19 @@ export default function ApiKeyDetail() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Shield className="h-5 w-5" />
-                Permissions & access
+                {t('apiKeyDetail.permissionsCardTitle')}
               </CardTitle>
               <CardDescription>
-                Current permissions and access level
+                {t('apiKeyDetail.permissionsCardDescription')}
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
               <div>
-                <Label className="text-muted-foreground">Permissions</Label>
+                <Label className="text-muted-foreground">
+                  {t('apiKeyDetail.permissionsLabel')}
+                </Label>
                 <p className="mb-2 mt-1 text-xs text-muted-foreground">
-                  Permissions cannot be changed after creation. To change
-                  permissions, delete this key and create a new one.
+                  {t('apiKeyDetail.permissionsImmutableNote')}
                 </p>
                 <PermissionsDisplay
                   permissions={

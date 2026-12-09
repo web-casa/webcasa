@@ -2,15 +2,31 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { DeploymentResponse } from '@/api/client'
+import { useI18n, type TranslationKey } from '@/i18n'
 import { Loader2 } from 'lucide-react'
 import { useState, useEffect } from 'react'
+
+const STATUS_KEYS: Record<string, TranslationKey> = {
+  completed: 'deployments.status.completed',
+  failed: 'deployments.status.failed',
+  pending: 'deployments.status.pending',
+  running: 'deployments.status.running',
+  cancelled: 'deployments.status.cancelled',
+  paused: 'deployments.status.paused',
+  stopped: 'deployments.status.stopped',
+  superseded: 'deployments.status.superseded',
+  building: 'deployments.status.building',
+}
 
 interface DeploymentStatusProps {
   deployment: DeploymentResponse
 }
 
 export function DeploymentStatus({ deployment }: DeploymentStatusProps) {
+  const { t } = useI18n()
   const [elapsedTime, setElapsedTime] = useState<number>(0)
+  const statusKey = STATUS_KEYS[deployment.status]
+  const statusLabel = statusKey ? t(statusKey) : deployment.status
 
   useEffect(() => {
     let intervalId: ReturnType<typeof setInterval> | undefined
@@ -38,14 +54,14 @@ export function DeploymentStatus({ deployment }: DeploymentStatusProps) {
     return (
       <>
         <Loader2 className="h-3 w-3 animate-spin mr-1 inline-block" />
-        {deployment.status} • {elapsedTime}s
+        {statusLabel} • {elapsedTime}s
       </>
     )
   }
 
   return (
     <>
-      {deployment.status}
+      {statusLabel}
       {deployment.finished_at && deployment.started_at && (
         <>
           {' '}

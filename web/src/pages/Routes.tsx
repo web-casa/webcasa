@@ -7,8 +7,10 @@ import { usePageTitle } from '@/hooks/usePageTitle'
 import { useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { listRoutesOptions } from '@/api/client/@tanstack/react-query.gen'
+import { useI18n } from '@/i18n'
 
 export function Routes() {
+  const { t } = useI18n()
   const { setBreadcrumbs } = useBreadcrumbs()
 
   // The generated options throw the server's Problem Details on a non-2xx
@@ -27,12 +29,15 @@ export function Routes() {
 
   useEffect(() => {
     setBreadcrumbs([
-      { label: 'Load balancer', href: '/settings/load-balancer' },
-      { label: 'Routes' },
+      {
+        label: t('routesPage.breadcrumbParent'),
+        href: '/settings/load-balancer',
+      },
+      { label: t('routesPage.breadcrumbCurrent') },
     ])
-  }, [setBreadcrumbs])
+  }, [setBreadcrumbs, t])
 
-  usePageTitle('Routes')
+  usePageTitle(t('routesPage.pageTitle'))
 
   return (
     <div className="flex-1 overflow-auto">

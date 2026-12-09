@@ -50,13 +50,14 @@ import {
   Router,
   Trash2,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { z } from 'zod'
 import { useCurrentUserRole } from '@/hooks/useCurrentUserRole'
 import { useIsInstanceAdmin } from '@/hooks/useIsInstanceAdmin'
+import { useI18n, type TranslateFn } from '@/i18n'
 
 interface RoutesManagementProps {
   routes?: ListRoutesResponse
@@ -68,16 +69,17 @@ interface RoutesManagementProps {
   reloadRoutes: () => void
 }
 
-const editRouteSchema = z.object({
-  domain: z.string().min(1, 'Domain is required'),
-  host: z.string().min(1, 'Host is required'),
-  port: z
-    .number({ message: 'Port is required' })
-    .min(1, 'Port is required')
-    .max(65535, 'Port must be at most 65535'),
-})
+const createEditRouteSchema = (t: TranslateFn) =>
+  z.object({
+    domain: z.string().min(1, t('routesPage.validation.domainRequired')),
+    host: z.string().min(1, t('routesPage.validation.hostRequired')),
+    port: z
+      .number({ message: t('routesPage.validation.portRequired') })
+      .min(1, t('routesPage.validation.portRequired'))
+      .max(65535, t('routesPage.validation.portMax')),
+  })
 
-type EditRouteFormData = z.infer<typeof editRouteSchema>
+type EditRouteFormData = z.infer<ReturnType<typeof createEditRouteSchema>>
 
 export function RoutesManagement({
   routes,
@@ -86,6 +88,7 @@ export function RoutesManagement({
   retrying = false,
   reloadRoutes,
 }: RoutesManagementProps) {
+  const { t, locale } = useI18n()
   // Checked before the empty branch: a refused or failed read must not claim
   // no routes are configured and invite the operator to add one.
   const readFailed = error != null
@@ -108,11 +111,11 @@ export function RoutesManagement({
         throwOnError: true,
       }),
     meta: {
-      errorTitle: 'Failed to update route',
+      errorTitle: t('routesPage.updateErrorTitle'),
     },
     onSuccess: () => {
       setEditRoute(null)
-      toast.success('Route updated successfully')
+      toast.success(t('routesPage.updatedToast'))
       reloadRoutes()
     },
   })
@@ -121,23 +124,35 @@ export function RoutesManagement({
     mutationFn: (domain: string) =>
       deleteRoute({ path: { domain }, throwOnError: true }),
     meta: {
-      errorTitle: 'Failed to delete route',
+      errorTitle: t('routesPage.deleteErrorTitle'),
     },
     onSuccess: () => {
-      toast.success('Route deleted successfully')
+      toast.success(t('routesPage.deletedToast'))
       reloadRoutes()
       setRouteToDelete(null)
     },
   })
 
+  const editResolver = useMemo(() => zodResolver(createEditRouteSchema(t)), [t])
+
   const editForm = useForm<EditRouteFormData>({
-    resolver: zodResolver(editRouteSchema),
+    resolver: editResolver,
     defaultValues: {
       domain: '',
       host: '',
       port: 80,
     },
   })
+
+  useEffect(() => {
+    const errorFields = Object.keys(editForm.formState.errors) as Array<
+      keyof EditRouteFormData
+    >
+    if (errorFields.length > 0) {
+      void editForm.trigger(errorFields)
+    }
+    // Re-validate only currently errored fields when switching language.
+  }, [locale, editForm])
 
   useEffect(() => {
     if (editRoute) {
@@ -178,26 +193,29 @@ export function RoutesManagement({
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-lg font-semibold">Routes</h2>
+          <h2 className="text-lg font-semibold">{t('routesPage.title')}</h2>
           <p className="text-sm text-muted-foreground">
-            Configure custom domain routing and load balancing
+            {t('routesPage.description')}
           </p>
         </div>
         {canManageRoutes && (
           <CreateActionButton
             to="/settings/load-balancer/add"
-            label="Add route"
+            label={t('routesPage.addRoute')}
           />
         )}
       </div>
 
       {!canManageRoutes && (
-        <AdminOnlyNote action="add, edit or remove routes" role={currentRole} />
+        <AdminOnlyNote
+          action={t('routesPage.adminAction')}
+          role={currentRole}
+        />
       )}
 
       {readFailed && !!routes?.length && (
         <ReadFailure
-          resource="Routes"
+          resource={t('routesPage.readFailureResource')}
           error={error}
           cached
           onRetry={reloadRoutes}
@@ -224,7 +242,7 @@ export function RoutesManagement({
         </Card>
       ) : readFailed && !routes?.length ? (
         <ReadFailure
-          resource="Routes"
+          resource={t('routesPage.readFailureResource')}
           error={error}
           onRetry={reloadRoutes}
           retrying={retrying}
@@ -233,14 +251,14 @@ export function RoutesManagement({
         <EmptyState
           size="compact"
           icon={Router}
-          title="No routes configured"
-          description="Get started by adding a new route to direct traffic to your backend services"
+          title={t('routesPage.emptyTitle')}
+          description={t('routesPage.emptyDescription')}
           action={
             canManageRoutes ? (
               <Button asChild>
                 <Link to="/settings/load-balancer/add">
                   <Plus className="mr-2 h-4 w-4" />
-                  Add route
+                  {t('routesPage.addRoute')}
                 </Link>
               </Button>
             ) : undefined
@@ -274,20 +292,22 @@ export function RoutesManagement({
                     <DropdownMenuTrigger asChild>
                       <Button variant="ghost" size="icon">
                         <MoreHorizontal className="h-4 w-4" />
-                        <span className="sr-only">Open menu</span>
+                        <span className="sr-only">
+                          {t('routesPage.openMenuSr')}
+                        </span>
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
                       <DropdownMenuItem onClick={() => setEditRoute(route)}>
                         <Pencil className="mr-2 h-4 w-4" />
-                        Edit
+                        {t('common.edit')}
                       </DropdownMenuItem>
                       <DropdownMenuItem
                         onClick={() => setRouteToDelete(route.domain)}
                         className="text-destructive"
                       >
                         <Trash2 className="mr-2 h-4 w-4" />
-                        Delete
+                        {t('common.delete')}
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
@@ -305,7 +325,7 @@ export function RoutesManagement({
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Edit route</DialogTitle>
+            <DialogTitle>{t('routesPage.editDialogTitle')}</DialogTitle>
           </DialogHeader>
           <Form {...editForm}>
             <form
@@ -317,7 +337,7 @@ export function RoutesManagement({
                 name="domain"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Domain</FormLabel>
+                    <FormLabel>{t('routesPage.domainLabel')}</FormLabel>
                     <FormControl>
                       <Input disabled {...field} />
                     </FormControl>
@@ -331,9 +351,12 @@ export function RoutesManagement({
                 name="host"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Host</FormLabel>
+                    <FormLabel>{t('routesPage.hostLabel')}</FormLabel>
                     <FormControl>
-                      <Input placeholder="localhost or IP address" {...field} />
+                      <Input
+                        placeholder={t('routesPage.hostPlaceholder')}
+                        {...field}
+                      />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -345,7 +368,7 @@ export function RoutesManagement({
                 name="port"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Port</FormLabel>
+                    <FormLabel>{t('routesPage.portLabel')}</FormLabel>
                     <FormControl>
                       <NumberInput
                         placeholder="8080"
@@ -368,7 +391,9 @@ export function RoutesManagement({
 
               <div className="flex justify-end">
                 <Button type="submit" disabled={updateRouteMutation.isPending}>
-                  {updateRouteMutation.isPending ? 'Saving…' : 'Save'}
+                  {updateRouteMutation.isPending
+                    ? t('routesPage.saving')
+                    : t('common.save')}
                 </Button>
               </div>
             </form>
@@ -381,9 +406,9 @@ export function RoutesManagement({
         onOpenChange={(open) => {
           if (!open) setRouteToDelete(null)
         }}
-        resourceType="route"
+        resourceType={t('routesPage.deleteResourceType')}
         resourceName={routeToDelete ?? ''}
-        consequences="Requests to this domain stop being routed by this configuration."
+        consequences={t('routesPage.deleteConsequences')}
         isPending={deleteRouteMutation.isPending}
         onConfirm={() => {
           if (routeToDelete) deleteRouteMutation.mutate(routeToDelete)

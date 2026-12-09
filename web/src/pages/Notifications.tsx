@@ -14,8 +14,10 @@ import { useEffect } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { returnNavigation, safeReturnTo } from '@/lib/safe-return-to'
 import { ALERTS_URL } from '@/lib/server-navigation'
+import { useI18n } from '@/i18n'
 
 export function Notifications() {
+  const { t } = useI18n()
   const { setBreadcrumbs } = useBreadcrumbs()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -26,22 +28,22 @@ export function Notifications() {
 
   useEffect(() => {
     setBreadcrumbs([
-      { label: 'Alerts', href: ALERTS_URL },
-      { label: 'Channels' },
+      { label: t('notifications.breadcrumbRoot'), href: ALERTS_URL },
+      { label: t('notifications.breadcrumbChannels') },
     ])
-  }, [setBreadcrumbs])
+  }, [setBreadcrumbs, t])
 
-  usePageTitle('Alert channels')
+  usePageTitle(t('notifications.pageTitle'))
 
   return (
     <div className="w-full min-w-0 space-y-6">
       <PageHeader
-        title="Channels"
-        description="Providers and routes apply to all projects on this instance. Alert rules are set per project and deliver through these routes."
+        title={t('notifications.title')}
+        description={t('notifications.description')}
         actions={
           returnTo ? (
             <Button onClick={() => navigate(returnTo, returnNavigation())}>
-              Return to your task
+              {t('notifications.returnToTask')}
             </Button>
           ) : undefined
         }
@@ -58,10 +60,10 @@ export function Notifications() {
         >
           <TabsList className="mb-6">
             <TabsTrigger value="providers" icon={Webhook}>
-              Providers
+              {t('notifications.tabs.providers')}
             </TabsTrigger>
             <TabsTrigger value="routes" icon={Route}>
-              Routes
+              {t('notifications.tabs.routes')}
             </TabsTrigger>
           </TabsList>
           <TabsContent value="providers">

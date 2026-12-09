@@ -5,6 +5,7 @@ import { Info } from 'lucide-react'
 import { Link } from 'react-router'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { useI18n } from '@/i18n'
 
 /**
  * Keeps a run of redeploys in view on the upload page. An upload deploys one
@@ -27,31 +28,39 @@ export function UploadQueueNotice({
   /** Whether this upload is part of a run of redeploys at all. */
   pending: boolean
 }) {
+  const { t } = useI18n()
   if (!pending || !next) return null
   return (
     <Alert role="status">
       <Info className="size-4" />
       <AlertTitle>
         {started
-          ? `Deployment to ${started.environmentName} started`
-          : `Redeploying ${after.length + 1} environments`}
+          ? t('drop.queueStartedTitle', { env: started.environmentName })
+          : after.length + 1 === 1
+            ? t('drop.queueRedeployingTitle.one', { count: after.length + 1 })
+            : t('drop.queueRedeployingTitle.other', {
+                count: after.length + 1,
+              })}
       </AlertTitle>
       <AlertDescription>
         <p>
           {started
-            ? `${next.name} still needs its redeploy. Your files are still selected, so deploy them to ${next.name}, or clear them to upload something else.`
-            : `An upload deploys one environment, so this starts with ${next.name}.`}
+            ? t('drop.queueStartedBody', { env: next.name })
+            : t('drop.queuePendingBody', { env: next.name })}
         </p>
         {after.length > 0 && (
           <p>
-            Still to redeploy after that:{' '}
-            {after.map(({ name }) => name).join(', ')}.
+            {t('drop.queueStillAfter', {
+              envs: after.map(({ name }) => name).join(', '),
+            })}
           </p>
         )}
         {started && (
           <div className="mt-3">
             <Button size="sm" variant="outline" asChild>
-              <Link to={started.href}>View deployment</Link>
+              <Link to={started.href}>
+                {t('projectFailure.viewDeployment')}
+              </Link>
             </Button>
           </div>
         )}

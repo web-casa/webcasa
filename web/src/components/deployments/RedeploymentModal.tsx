@@ -64,6 +64,7 @@ import {
   isValidCommitSha,
   redeployGitReference,
 } from '@/lib/redeploy-reference'
+import { useI18n } from '@/i18n'
 
 function formatCommitDate(date: string) {
   const parsedDate = new Date(date)
@@ -86,6 +87,7 @@ function CommitDetailsCard({
   reference?: string
   referenceType?: 'branch' | 'tag'
 }) {
+  const { t } = useI18n()
   return (
     <div className="overflow-hidden rounded-md border bg-muted/20">
       <div className="flex items-center justify-between gap-3 border-b bg-muted/40 px-3 py-2">
@@ -115,7 +117,7 @@ function CommitDetailsCard({
       <div className="space-y-2.5 px-3 py-3">
         <ScrollRegion
           className="max-h-24"
-          regionLabel="Commit message, scrollable"
+          regionLabel={t('redeploy.commitScrollAria')}
         >
           <p className="whitespace-pre-wrap text-sm leading-relaxed">
             {commit.message}
@@ -189,6 +191,7 @@ export function RedeploymentModal({
   imageFromEnvironment = false,
   staticBundleId,
 }: RedeploymentModalProps) {
+  const { t } = useI18n()
   // A historical deployment can use a different source than the project's
   // current default. Redeploy the selected workload according to its source.
   const sourceType =
@@ -295,7 +298,7 @@ export function RedeploymentModal({
       await onConfirm(reference)
     } catch (error) {
       setSubmissionError({
-        message: problemDetail(error, 'Could not start the deployment.'),
+        message: problemDetail(error, t('redeploy.startErrorFallback')),
         setupPath: gitProviderSetupPath(error),
       })
     }
@@ -332,8 +335,8 @@ export function RedeploymentModal({
     readsRunningImage && environmentImage.isSuccess && !runningImage
   const imageRefInput = editedImageRef ?? runningImage ?? imageRef ?? ''
   const runningImageFallback = imageRef
-    ? "so this is the service's last deployed image. Check it before deploying."
-    : 'so enter the image to deploy.'
+    ? t('redeploy.runningFallbackSaved')
+    : t('redeploy.runningFallbackEnter')
   const normalizedCommit = selectedCommit.trim()
   const normalizedTag = selectedTag.trim()
   const commitFormatIsValid = isValidCommitSha(normalizedCommit)
@@ -625,12 +628,12 @@ export function RedeploymentModal({
       const envId =
         mode === 'redeploy' ? defaultEnvironment : effectiveEnvironment
       if (!envId) {
-        toast.error('No environment specified for deployment')
+        toast.error(t('redeploy.noEnvDeploy'))
         return
       }
       const ref = imageRefInput.trim()
       if (!ref) {
-        toast.error('Enter an image reference')
+        toast.error(t('redeploy.enterImageRef'))
         return
       }
       await submit({ environmentId: envId, imageRef: ref })
@@ -639,11 +642,11 @@ export function RedeploymentModal({
 
     if (isStaticRedeploy) {
       if (!defaultEnvironment) {
-        toast.error('No environment specified for redeployment')
+        toast.error(t('redeploy.noEnvRedeploy'))
         return
       }
       if (!staticBundleId) {
-        toast.error('The stored static bundle is no longer available')
+        toast.error(t('deployments.storedBundleUnavailable'))
         return
       }
       await submit({
@@ -656,7 +659,7 @@ export function RedeploymentModal({
     // In redeploy mode, use the default values directly
     if (mode === 'redeploy') {
       if (!defaultEnvironment) {
-        toast.error('No environment specified for redeployment')
+        toast.error(t('redeploy.noEnvRedeploy'))
         return
       }
 
@@ -669,9 +672,7 @@ export function RedeploymentModal({
         tag: defaultTag,
       })
       if (!reference) {
-        toast.error(
-          'This deployment has no recorded commit to redeploy. Start a new deployment instead.'
-        )
+        toast.error(t('redeploy.noRecordedCommit'))
         return
       }
       await submit({ ...reference, environmentId: defaultEnvironment })
@@ -680,9 +681,7 @@ export function RedeploymentModal({
 
     // In new mode, validate and use selected/effective values
     if (deploymentType === 'commit' && !validateCommit(selectedCommit)) {
-      toast.error(
-        'Enter a commit hash containing 7 to 40 hexadecimal characters'
-      )
+      toast.error(t('redeploy.invalidCommitLength'))
       return
     }
     if (
@@ -690,11 +689,11 @@ export function RedeploymentModal({
       shouldLookUpGitReference &&
       !commitIsVerified
     ) {
-      toast.error('Wait for the commit to be verified before deploying')
+      toast.error(t('redeploy.waitCommitVerify'))
       return
     }
     if (deploymentType === 'tag' && !tagHasValue) {
-      toast.error('Enter a tag name')
+      toast.error(t('redeploy.enterTagName'))
       return
     }
     if (
@@ -702,7 +701,7 @@ export function RedeploymentModal({
       shouldLookUpGitReference &&
       !tagIsVerified
     ) {
-      toast.error('Wait for the tag to be verified before deploying')
+      toast.error(t('redeploy.waitTagVerify'))
       return
     }
     if (!effectiveEnvironment) {
@@ -713,7 +712,7 @@ export function RedeploymentModal({
       (env: EnvironmentResponse) => env.id === effectiveEnvironment
     )
     if (!environmentExists) {
-      toast.error('Invalid environment selected')
+      toast.error(t('redeploy.invalidEnvSelected'))
       return
     }
 
@@ -744,7 +743,9 @@ export function RedeploymentModal({
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-[640px]">
         <DialogHeader>
           <DialogTitle>
-            {mode === 'redeploy' ? 'Redeploy' : 'Deploy Service'}
+            {mode === 'redeploy'
+              ? t('redeploy.titleRedeploy')
+              : t('redeploy.titleNew')}
           </DialogTitle>
         </DialogHeader>
 
@@ -759,7 +760,7 @@ export function RedeploymentModal({
                   onClick={closeDialog}
                   className="inline-block font-medium underline underline-offset-4"
                 >
-                  Connect repository
+                  {t('redeploy.connectRepository')}
                 </Link>
               )}
             </AlertDescription>
@@ -770,11 +771,13 @@ export function RedeploymentModal({
           <div className="space-y-4">
             <p className="text-sm text-muted-foreground">
               {mode === 'redeploy'
-                ? 'Re-pull and run an image. Defaults to the one currently deployed — change it to deploy a different image or tag.'
-                : 'Pull and deploy a prebuilt image.'}
+                ? t('redeploy.imageRedeployDesc')
+                : t('redeploy.imageNewDesc')}
             </p>
             <div className="space-y-2">
-              <Label htmlFor="redeploy-image-ref">Image reference</Label>
+              <Label htmlFor="redeploy-image-ref">
+                {t('deployments.imageRefLabel')}
+              </Label>
               <Input
                 id="redeploy-image-ref"
                 placeholder="ghcr.io/org/app:v1.2.3"
@@ -785,26 +788,34 @@ export function RedeploymentModal({
               />
               {readsRunningImage && environmentImage.isError && (
                 <p role="status" className="text-sm text-muted-foreground">
-                  Could not load the image this environment runs now,{' '}
-                  {runningImageFallback}
+                  {t('redeploy.runningImageLoadError', {
+                    fallback: runningImageFallback,
+                  })}
                 </p>
               )}
               {runningImageMissing && (
                 <p role="status" className="text-sm text-muted-foreground">
-                  What this environment runs now records no image,{' '}
-                  {runningImageFallback}
+                  {t('redeploy.runningImageMissing', {
+                    fallback: runningImageFallback,
+                  })}
                 </p>
               )}
             </div>
             {mode === 'redeploy' ? (
               <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 rounded-md border bg-muted/50 p-4">
-                <div className="text-sm font-medium">Environment:</div>
-                <div className="text-sm">{environmentName || 'Loading...'}</div>
+                <div className="text-sm font-medium">
+                  {t('redeploy.environmentColon')}
+                </div>
+                <div className="text-sm">
+                  {environmentName || t('redeploy.loadingEllipsis')}
+                </div>
               </div>
             ) : null}
             {mode !== 'redeploy' && (
               <div className="space-y-2">
-                <Label htmlFor="image-environment">Environment</Label>
+                <Label htmlFor="image-environment">
+                  {t('deployments.environmentLabel')}
+                </Label>
                 <Select
                   value={effectiveEnvironment?.toString() || ''}
                   onValueChange={handleEnvironmentChange}
@@ -814,8 +825,8 @@ export function RedeploymentModal({
                     <SelectValue
                       placeholder={
                         environmentsQuery.isLoading
-                          ? 'Loading...'
-                          : 'Select environment'
+                          ? t('redeploy.loadingEllipsis')
+                          : t('projectBar.selectEnvironment')
                       }
                     />
                   </SelectTrigger>
@@ -835,7 +846,7 @@ export function RedeploymentModal({
                 onClick={closeDialog}
                 disabled={isLoading}
               >
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button
                 onClick={handleConfirm}
@@ -850,31 +861,36 @@ export function RedeploymentModal({
               >
                 {isLoading
                   ? mode === 'redeploy'
-                    ? 'Redeploying...'
-                    : 'Deploying...'
+                    ? t('redeploy.redeploying')
+                    : t('deployments.deploying')
                   : mode === 'redeploy'
-                    ? 'Redeploy'
-                    : 'Deploy'}
+                    ? t('deployments.redeployAction')
+                    : t('projectBar.deploy')}
               </Button>
             </DialogFooter>
           </div>
         ) : isStaticRedeploy ? (
           <div className="space-y-4">
             <p className="text-sm text-muted-foreground">
-              Redeploy the stored static bundle to the same environment.
+              {t('redeploy.staticRedeployDesc')}
             </p>
             <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 rounded-md border bg-muted/50 p-4">
-              <div className="text-sm font-medium">Source:</div>
-              <div className="text-sm">Static bundle</div>
-              <div className="text-sm font-medium">Environment:</div>
-              <div className="text-sm">{environmentName || 'Loading...'}</div>
+              <div className="text-sm font-medium">
+                {t('redeploy.sourceColon')}
+              </div>
+              <div className="text-sm">{t('redeploy.staticBundleValue')}</div>
+              <div className="text-sm font-medium">
+                {t('redeploy.environmentColon')}
+              </div>
+              <div className="text-sm">
+                {environmentName || t('redeploy.loadingEllipsis')}
+              </div>
             </div>
             {!staticBundleId && (
               <Alert variant="destructive">
                 <AlertTriangle className="h-4 w-4" />
                 <AlertDescription>
-                  The stored static bundle is unavailable. Upload the files
-                  again to create a new deployment.
+                  {t('redeploy.staticBundleMissingAlert')}
                 </AlertDescription>
               </Alert>
             )}
@@ -884,13 +900,15 @@ export function RedeploymentModal({
                 onClick={closeDialog}
                 disabled={isLoading}
               >
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button
                 onClick={handleConfirm}
                 disabled={isLoading || !defaultEnvironment || !staticBundleId}
               >
-                {isLoading ? 'Redeploying...' : 'Redeploy'}
+                {isLoading
+                  ? t('redeploy.redeploying')
+                  : t('deployments.redeployAction')}
               </Button>
             </DialogFooter>
           </div>
@@ -900,13 +918,13 @@ export function RedeploymentModal({
               <AlertTriangle className="h-4 w-4" />
               <AlertDescription>
                 {sourceType === 'uploaded_source'
-                  ? 'Uploaded source archives cannot be redeployed without uploading the source again.'
-                  : 'This manual deployment has no reusable source artifact. Start a new deployment instead.'}
+                  ? t('redeploy.uploadedUnsupported')
+                  : t('redeploy.manualUnsupported')}
               </AlertDescription>
             </Alert>
             <DialogFooter>
               <Button variant="outline" onClick={closeDialog}>
-                Close
+                {t('common.close')}
               </Button>
               <Button asChild>
                 <Link
@@ -918,8 +936,8 @@ export function RedeploymentModal({
                   }
                 >
                   {sourceType === 'uploaded_source'
-                    ? 'Upload source again'
-                    : 'Start new deployment'}
+                    ? t('serviceLinkPrompt.uploadSourceAgain')
+                    : t('redeploy.startNewDeployment')}
                 </Link>
               </Button>
             </DialogFooter>
@@ -927,11 +945,13 @@ export function RedeploymentModal({
         ) : mode === 'redeploy' ? (
           <div className="space-y-4">
             <p className="text-sm text-muted-foreground">
-              This will redeploy using the following configuration:
+              {t('redeploy.redeployConfigIntro')}
             </p>
             <div className="space-y-3 border rounded-md p-4 bg-muted/50">
               <div className="grid grid-cols-2 gap-2">
-                <div className="text-sm font-medium">Deploy from:</div>
+                <div className="text-sm font-medium">
+                  {t('redeploy.deployFromColon')}
+                </div>
                 <div className="text-sm">
                   {defaultType === 'branch' && (
                     <span className="font-mono">{defaultBranch || 'N/A'}</span>
@@ -944,21 +964,37 @@ export function RedeploymentModal({
                   )}
                 </div>
 
-                <div className="text-sm font-medium">Type:</div>
-                <div className="text-sm capitalize">{defaultType}</div>
+                <div className="text-sm font-medium">
+                  {t('redeploy.typeColon')}
+                </div>
+                <div className="text-sm capitalize">
+                  {defaultType === 'branch'
+                    ? t('redeploy.tabBranch')
+                    : defaultType === 'commit'
+                      ? t('redeploy.tabCommit')
+                      : defaultType === 'tag'
+                        ? t('redeploy.tabTag')
+                        : defaultType}
+                </div>
 
                 {/* Show commit hash if available */}
                 {defaultCommit && (
                   <>
-                    <div className="text-sm font-medium">Commit:</div>
+                    <div className="text-sm font-medium">
+                      {t('redeploy.commitColon')}
+                    </div>
                     <div className="text-sm font-mono text-muted-foreground">
                       {defaultCommit.substring(0, 7)}
                     </div>
                   </>
                 )}
 
-                <div className="text-sm font-medium">Environment:</div>
-                <div className="text-sm">{environmentName || 'Loading...'}</div>
+                <div className="text-sm font-medium">
+                  {t('redeploy.environmentColon')}
+                </div>
+                <div className="text-sm">
+                  {environmentName || t('redeploy.loadingEllipsis')}
+                </div>
               </div>
             </div>
             <DialogFooter>
@@ -967,13 +1003,15 @@ export function RedeploymentModal({
                 onClick={closeDialog}
                 disabled={isLoading}
               >
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button
                 onClick={handleConfirm}
                 disabled={isLoading || !defaultEnvironment}
               >
-                {isLoading ? 'Redeploying...' : 'Redeploy'}
+                {isLoading
+                  ? t('redeploy.redeploying')
+                  : t('deployments.redeployAction')}
               </Button>
             </DialogFooter>
           </div>
@@ -982,7 +1020,7 @@ export function RedeploymentModal({
           <>
             <div className="space-y-4">
               <div className="space-y-2">
-                <Label>Deploy from</Label>
+                <Label>{t('redeploy.deployFromLabel')}</Label>
                 <Tabs
                   value={deploymentType}
                   onValueChange={(v) =>
@@ -991,13 +1029,13 @@ export function RedeploymentModal({
                 >
                   <TabsList className="grid w-full grid-cols-3">
                     <TabsTrigger value="branch" icon={GitBranch}>
-                      Branch
+                      {t('redeploy.tabBranch')}
                     </TabsTrigger>
                     <TabsTrigger value="commit" icon={GitCommitHorizontal}>
-                      Commit
+                      {t('redeploy.tabCommit')}
                     </TabsTrigger>
                     <TabsTrigger value="tag" icon={Tag}>
-                      Tag
+                      {t('redeploy.tabTag')}
                     </TabsTrigger>
                   </TabsList>
                   <TabsContent value="branch" className="space-y-2">
@@ -1006,10 +1044,9 @@ export function RedeploymentModal({
                         <AlertTriangle className="h-4 w-4 text-amber-700 dark:text-amber-600" />
                         <AlertDescription className="flex items-center justify-between gap-3 text-amber-800 dark:text-amber-400">
                           <span>
-                            The branch “{effectiveBranch}” for this environment
-                            was not found in the repository. You can continue
-                            with the current branch name, or switch to deploy by
-                            commit hash.
+                            {t('redeploy.branchNotFound', {
+                              branch: effectiveBranch,
+                            })}
                           </span>
                           {/* A branch created upstream since the lookup is
                               found by asking again, without retyping it. */}
@@ -1021,7 +1058,7 @@ export function RedeploymentModal({
                             disabled={isLoading}
                             onClick={() => void branchVerification.refresh()}
                           >
-                            Check again
+                            {t('redeploy.checkAgain')}
                           </Button>
                         </AlertDescription>
                       </Alert>
@@ -1031,11 +1068,10 @@ export function RedeploymentModal({
                         <AlertTriangle className="h-4 w-4 text-amber-700 dark:text-amber-600" />
                         <AlertDescription className="flex items-center justify-between gap-3 text-amber-800 dark:text-amber-400">
                           <span>
-                            The branch “{effectiveBranch}” could not be
-                            verified: this repository returns more branches than
-                            the {availableBranches.length} the list above holds,
-                            and the branch lookup did not answer. Deploying this
-                            branch still works if it exists.
+                            {t('redeploy.branchUnverified', {
+                              branch: effectiveBranch,
+                              count: availableBranches.length,
+                            })}
                           </span>
                           {/* The only retry while the field is free text:
                               the combobox and its refresh control are not
@@ -1048,7 +1084,7 @@ export function RedeploymentModal({
                             disabled={isLoading}
                             onClick={() => void branchVerification.refresh()}
                           >
-                            Check again
+                            {t('redeploy.checkAgain')}
                           </Button>
                         </AlertDescription>
                       </Alert>
@@ -1063,7 +1099,7 @@ export function RedeploymentModal({
                         <Input
                           value={effectiveBranch}
                           onChange={(e) => setSelectedBranch(e.target.value)}
-                          placeholder="Enter branch name manually"
+                          placeholder={t('redeploy.enterBranchPlaceholder')}
                           disabled={isLoading}
                         />
                       </div>
@@ -1098,7 +1134,9 @@ export function RedeploymentModal({
                       {branchChecking && (
                         <div className="flex items-center gap-2 rounded-md border bg-muted/30 px-3 py-2.5 text-sm text-muted-foreground">
                           <Loader2 className="h-4 w-4 animate-spin" />
-                          Checking “{effectiveBranch}” with the Git provider…
+                          {t('redeploy.checkingBranch', {
+                            branch: effectiveBranch,
+                          })}
                         </div>
                       )}
                       {selectedBranchCommitSha && shouldLookUpGitReference && (
@@ -1108,7 +1146,7 @@ export function RedeploymentModal({
                             !repositoryQuery.isError && (
                               <div className="flex items-center gap-2 rounded-md border bg-muted/30 px-3 py-2.5 text-sm text-muted-foreground">
                                 <Loader2 className="h-4 w-4 animate-spin" />
-                                Loading the branch head commit…
+                                {t('redeploy.loadingHeadCommit')}
                               </div>
                             )}
 
@@ -1117,10 +1155,7 @@ export function RedeploymentModal({
                             <Alert variant="destructive">
                               <AlertTriangle className="h-4 w-4" />
                               <AlertDescription className="flex items-center justify-between gap-3">
-                                <span>
-                                  Commit details could not be loaded. Check the
-                                  Git provider connection and try again.
-                                </span>
+                                <span>{t('redeploy.commitLoadError')}</span>
                                 <Button
                                   type="button"
                                   variant="outline"
@@ -1135,7 +1170,7 @@ export function RedeploymentModal({
                                   }}
                                 >
                                   <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
-                                  Retry
+                                  {t('common.retry')}
                                 </Button>
                               </AlertDescription>
                             </Alert>
@@ -1146,13 +1181,14 @@ export function RedeploymentModal({
                               <Alert variant="destructive">
                                 <AlertTriangle className="h-4 w-4" />
                                 <AlertDescription>
-                                  The head commit for “{effectiveBranch}” was
-                                  not found in{' '}
+                                  {t('redeploy.headCommitNotFoundPrefix', {
+                                    branch: effectiveBranch,
+                                  })}
                                   <span className="font-medium">
                                     {projectDetails.repo_owner}/
                                     {projectDetails.repo_name}
                                   </span>
-                                  . Refresh the branches and try again.
+                                  {t('redeploy.headCommitNotFoundSuffix')}
                                 </AlertDescription>
                               </Alert>
                             )}
@@ -1161,7 +1197,7 @@ export function RedeploymentModal({
                             branchCommitQuery.data.commit && (
                               <CommitDetailsCard
                                 commit={branchCommitQuery.data.commit}
-                                label="Commit to deploy"
+                                label={t('redeploy.commitToDeploy')}
                                 reference={effectiveBranch}
                                 referenceType="branch"
                               />
@@ -1175,7 +1211,7 @@ export function RedeploymentModal({
                       <Input
                         value={selectedCommit}
                         onChange={(e) => setSelectedCommit(e.target.value)}
-                        placeholder="Enter commit hash"
+                        placeholder={t('redeploy.enterCommitPlaceholder')}
                         spellCheck={false}
                         autoComplete="off"
                         className="font-mono"
@@ -1186,7 +1222,7 @@ export function RedeploymentModal({
                       />
                       {normalizedCommit.length > 0 && !commitFormatIsValid && (
                         <p className="text-xs text-destructive">
-                          Use 7 to 40 hexadecimal characters.
+                          {t('redeploy.commitFormatHint')}
                         </p>
                       )}
                     </div>
@@ -1200,7 +1236,7 @@ export function RedeploymentModal({
                             !repositoryQuery.isError && (
                               <div className="flex items-center gap-2 rounded-md border bg-muted/30 px-3 py-2.5 text-sm text-muted-foreground">
                                 <Loader2 className="h-4 w-4 animate-spin" />
-                                Checking commit with the Git provider…
+                                {t('redeploy.checkingCommit')}
                               </div>
                             )}
 
@@ -1208,10 +1244,7 @@ export function RedeploymentModal({
                             <Alert variant="destructive">
                               <AlertTriangle className="h-4 w-4" />
                               <AlertDescription className="flex items-center justify-between gap-3">
-                                <span>
-                                  Commit details could not be loaded. Check the
-                                  Git provider connection and try again.
-                                </span>
+                                <span>{t('redeploy.commitLoadError')}</span>
                                 <Button
                                   type="button"
                                   variant="outline"
@@ -1226,7 +1259,7 @@ export function RedeploymentModal({
                                   }}
                                 >
                                   <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
-                                  Retry
+                                  {t('common.retry')}
                                 </Button>
                               </AlertDescription>
                             </Alert>
@@ -1238,7 +1271,7 @@ export function RedeploymentModal({
                               <Alert variant="destructive">
                                 <AlertTriangle className="h-4 w-4" />
                                 <AlertDescription>
-                                  This commit was not found in{' '}
+                                  {t('redeploy.commitNotFoundPrefix')}
                                   <span className="font-medium">
                                     {projectDetails.repo_owner}/
                                     {projectDetails.repo_name}
@@ -1251,7 +1284,7 @@ export function RedeploymentModal({
                           {commitIsVerified && commitQuery.data?.commit && (
                             <CommitDetailsCard
                               commit={commitQuery.data.commit}
-                              label="Commit found"
+                              label={t('redeploy.commitFound')}
                             />
                           )}
                         </>
@@ -1263,7 +1296,7 @@ export function RedeploymentModal({
                       <Input
                         value={selectedTag}
                         onChange={(e) => setSelectedTag(e.target.value)}
-                        placeholder="Enter tag name"
+                        placeholder={t('redeploy.enterTagPlaceholder')}
                         spellCheck={false}
                         autoComplete="off"
                         className="font-mono"
@@ -1272,7 +1305,7 @@ export function RedeploymentModal({
                       />
                       {selectedTag.length > 0 && !tagHasValue && (
                         <p className="text-xs text-destructive">
-                          Enter a non-empty tag name.
+                          {t('redeploy.tagEmptyHint')}
                         </p>
                       )}
                     </div>
@@ -1289,7 +1322,7 @@ export function RedeploymentModal({
                             !tagCommitQuery.isError && (
                               <div className="flex items-center gap-2 rounded-md border bg-muted/30 px-3 py-2.5 text-sm text-muted-foreground">
                                 <Loader2 className="h-4 w-4 animate-spin" />
-                                Checking tag with the Git provider…
+                                {t('redeploy.checkingTag')}
                               </div>
                             )}
 
@@ -1299,10 +1332,7 @@ export function RedeploymentModal({
                             <Alert variant="destructive">
                               <AlertTriangle className="h-4 w-4" />
                               <AlertDescription className="flex items-center justify-between gap-3">
-                                <span>
-                                  Tag details could not be loaded. Check the Git
-                                  provider connection and try again.
-                                </span>
+                                <span>{t('redeploy.tagLoadError')}</span>
                                 <Button
                                   type="button"
                                   variant="outline"
@@ -1319,7 +1349,7 @@ export function RedeploymentModal({
                                   }}
                                 >
                                   <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
-                                  Retry
+                                  {t('common.retry')}
                                 </Button>
                               </AlertDescription>
                             </Alert>
@@ -1331,12 +1361,14 @@ export function RedeploymentModal({
                               <Alert variant="destructive">
                                 <AlertTriangle className="h-4 w-4" />
                                 <AlertDescription>
-                                  Tag “{normalizedTag}” was not found in{' '}
+                                  {t('redeploy.tagNotFoundPrefix', {
+                                    tag: normalizedTag,
+                                  })}
                                   <span className="font-medium">
                                     {projectDetails.repo_owner}/
                                     {projectDetails.repo_name}
                                   </span>
-                                  . Tag names are case-sensitive.
+                                  {t('redeploy.tagNotFoundSuffix')}
                                 </AlertDescription>
                               </Alert>
                             )}
@@ -1348,8 +1380,9 @@ export function RedeploymentModal({
                               <Alert variant="destructive">
                                 <AlertTriangle className="h-4 w-4" />
                                 <AlertDescription>
-                                  Tag “{normalizedTag}” exists, but its commit
-                                  could not be found.
+                                  {t('redeploy.tagCommitNotFound', {
+                                    tag: normalizedTag,
+                                  })}
                                 </AlertDescription>
                               </Alert>
                             )}
@@ -1357,7 +1390,7 @@ export function RedeploymentModal({
                           {tagIsVerified && tagCommitQuery.data?.commit && (
                             <CommitDetailsCard
                               commit={tagCommitQuery.data.commit}
-                              label="Tag found"
+                              label={t('redeploy.tagFound')}
                               reference={normalizedTag}
                             />
                           )}
@@ -1369,7 +1402,9 @@ export function RedeploymentModal({
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="environment">Environment</Label>
+                <Label htmlFor="environment">
+                  {t('deployments.environmentLabel')}
+                </Label>
                 <Select
                   value={effectiveEnvironment?.toString() || ''}
                   onValueChange={handleEnvironmentChange}
@@ -1379,8 +1414,8 @@ export function RedeploymentModal({
                     <SelectValue
                       placeholder={
                         environmentsQuery.isLoading
-                          ? 'Loading...'
-                          : 'Select environment'
+                          ? t('redeploy.loadingEllipsis')
+                          : t('projectBar.selectEnvironment')
                       }
                     />
                   </SelectTrigger>
@@ -1396,7 +1431,7 @@ export function RedeploymentModal({
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={closeDialog}>
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button
                 onClick={handleConfirm}
@@ -1412,7 +1447,9 @@ export function RedeploymentModal({
                       (shouldLookUpGitReference && !tagIsVerified)))
                 }
               >
-                {isLoading ? 'Deploying...' : 'Deploy'}
+                {isLoading
+                  ? t('deployments.deploying')
+                  : t('projectBar.deploy')}
               </Button>
             </DialogFooter>
           </>

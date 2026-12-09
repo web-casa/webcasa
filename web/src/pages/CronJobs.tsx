@@ -29,6 +29,7 @@ import {
 } from '@/components/ui/dialog'
 import { RedirectWithQuery } from '@/components/routing/RedirectWithQuery'
 import { useProjectEnvironment } from '@/components/project-frame/project-environment-context'
+import { useI18n } from '@/i18n'
 import { readFailureServerDetail } from '@/lib/read-failure'
 
 function InlineCode({ children }: { children: string }) {
@@ -42,11 +43,15 @@ function InlineCode({ children }: { children: string }) {
  * "How to add a job" dialog once there are jobs.
  */
 function Instructions() {
+  const { t } = useI18n()
   return (
     <div className="space-y-4">
       <p className="text-sm">
-        List the jobs under <InlineCode>cron:</InlineCode> in the{' '}
-        <InlineCode>.temps.yaml</InlineCode> file at your repository root:
+        {t('cron.instructionsLeadStart')}
+        <InlineCode>cron:</InlineCode>
+        {t('cron.instructionsLeadMiddle')}
+        <InlineCode>.temps.yaml</InlineCode>
+        {t('cron.instructionsLeadEnd')}
       </p>
       <CodeBlock
         language="yaml"
@@ -63,21 +68,21 @@ function Instructions() {
       />
       <ul className="list-inside list-disc space-y-1 text-sm text-muted-foreground">
         <li>
-          <InlineCode>schedule</InlineCode> uses the five cron fields: minute,
-          hour, day of month, month, weekday.
+          <InlineCode>schedule</InlineCode>
+          {t('cron.instructionsSchedule')}
         </li>
         <li>
-          <InlineCode>path</InlineCode> is an endpoint of your app; Temps calls
-          it with a POST request.
+          <InlineCode>path</InlineCode>
+          {t('cron.instructionsPath')}
         </li>
-        <li>Changes apply on your next deployment.</li>
+        <li>{t('cron.instructionsNextDeploy')}</li>
       </ul>
     </div>
   )
 }
 
-function formatRun(value: string | null | undefined) {
-  return value ? new Date(value).toLocaleString() : 'Not scheduled'
+function formatRun(value: string | null | undefined, notScheduled: string) {
+  return value ? new Date(value).toLocaleString() : notScheduled
 }
 
 /** How to declare a job in `.temps.yaml`, once the page lists some. */
@@ -88,13 +93,14 @@ function HowToAddDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
+  const { t } = useI18n()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[500px]">
         <DialogHeader>
-          <DialogTitle>Add a cron job</DialogTitle>
+          <DialogTitle>{t('cron.addDialogTitle')}</DialogTitle>
           <DialogDescription>
-            Temps calls your endpoint on the schedule you set.
+            {t('cron.addDialogDescription')}
           </DialogDescription>
         </DialogHeader>
         <Instructions />
@@ -110,6 +116,7 @@ function HowToAddDialog({
  * Check-ins, a different feature with its own tab.
  */
 export function CronJobs({ project }: { project: ProjectResponse }) {
+  const { t } = useI18n()
   const bar = useProjectEnvironment()
   const environment = bar.selection.environment
   const cronsPath = { project_id: project.id, env_id: environment?.id ?? 0 }
@@ -126,11 +133,12 @@ export function CronJobs({ project }: { project: ProjectResponse }) {
   return (
     <PageContainer>
       <PageHeader
-        title="Cron jobs"
+        title={t('cron.title')}
         description={
           <>
-            Endpoints of your app that Temps calls on a schedule, from{' '}
-            <InlineCode>cron:</InlineCode> in{' '}
+            {t('cron.descriptionStart')}
+            <InlineCode>cron:</InlineCode>
+            {t('cron.descriptionMiddle')}
             <InlineCode>.temps.yaml</InlineCode>
             {environment ? ` (${environment.name})` : ''}.
           </>
@@ -147,7 +155,7 @@ export function CronJobs({ project }: { project: ProjectResponse }) {
                   onClick={() => setShowInstructions(true)}
                 >
                   <FileCode className="size-4" />
-                  How to add a job
+                  {t('cron.howToAdd')}
                 </Button>
               )}
             </>
@@ -156,27 +164,28 @@ export function CronJobs({ project }: { project: ProjectResponse }) {
       />
 
       {bar.isError ? (
-        <Callout tone="error" title="Could not load environments">
-          The cron jobs are listed per environment, and this service&apos;s
-          environments did not load.{' '}
+        <Callout tone="error" title={t('cron.envLoadErrorTitle')}>
+          {t('cron.envLoadErrorDescription')}{' '}
           <button
             type="button"
             className="underline underline-offset-4"
             onClick={bar.retry}
           >
-            Retry
+            {t('common.retry')}
           </button>
         </Callout>
       ) : crons.isError ? (
-        <Callout tone="error" title="Could not load cron jobs">
+        <Callout tone="error" title={t('cron.loadErrorTitle')}>
           {readFailureServerDetail(crons.error) ??
-            `The cron jobs of ${environment?.name ?? 'this environment'} did not load.`}{' '}
+            t('cron.loadErrorFallback', {
+              env: environment?.name ?? t('cron.thisEnvironment'),
+            })}{' '}
           <button
             type="button"
             className="underline underline-offset-4"
             onClick={() => void crons.refetch()}
           >
-            Retry
+            {t('common.retry')}
           </button>
         </Callout>
       ) : empty ? (
@@ -193,13 +202,12 @@ export function CronJobs({ project }: { project: ProjectResponse }) {
             <div className="min-w-0 space-y-1">
               <h2 id="cron-jobs-empty" className="text-base font-semibold">
                 {environment
-                  ? `No cron jobs in ${environment.name}`
-                  : 'No cron jobs yet'}
+                  ? t('cron.emptyInEnv', { env: environment.name })
+                  : t('cron.emptyYet')}
               </h2>
               {!environment && (
                 <p className="text-sm text-muted-foreground">
-                  This service has no environments yet; the jobs start running
-                  once it is deployed.
+                  {t('cron.noEnvironmentsHint')}
                 </p>
               )}
             </div>
@@ -214,7 +222,7 @@ export function CronJobs({ project }: { project: ProjectResponse }) {
           columns={[
             {
               key: 'path',
-              header: 'Endpoint',
+              header: t('cron.colEndpoint'),
               render: (cron) => (
                 <RecordLink
                   className="font-mono"
@@ -226,29 +234,30 @@ export function CronJobs({ project }: { project: ProjectResponse }) {
             },
             {
               key: 'schedule',
-              header: 'Schedule',
+              header: t('cron.colSchedule'),
               render: (cron) => (
                 <code className="text-sm">{cron.schedule}</code>
               ),
             },
             {
               key: 'next',
-              header: 'Next run',
-              render: (cron) => formatRun(cron.next_run),
+              header: t('cron.colNextRun'),
+              render: (cron) =>
+                formatRun(cron.next_run, t('cron.notScheduled')),
             },
           ]}
         />
       )}
 
       <p className="text-sm text-muted-foreground">
-        Scheduling the job somewhere else?{' '}
+        {t('cron.checkInsLead')}
         <Link
           className="underline underline-offset-4"
           to={`/projects/${project.slug}/check-ins`}
         >
-          Set up a check-in
-        </Link>{' '}
-        to be alerted when it fails or does not run.
+          {t('cron.checkInsLink')}
+        </Link>
+        {t('cron.checkInsTail')}
       </p>
 
       <HowToAddDialog

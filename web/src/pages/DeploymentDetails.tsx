@@ -69,7 +69,7 @@ import {
   deploymentMenuHasActions,
 } from '@/lib/deployment-rollback'
 import { useCurrentUserRole } from '@/hooks/useCurrentUserRole'
-import { useI18n } from '@/i18n'
+import { useI18n, type I18nContextValue, type TranslationKey } from '@/i18n'
 import { getErrorMessage } from '@/utils/errorHandling'
 import {
   canRedeploySameSource,
@@ -218,16 +218,39 @@ interface StatItem {
   value: ReactNode
 }
 
-function buildSummaryStats(deployment: DeploymentResponse): StatItem[] {
+const DEPLOYMENT_STATUS_KEYS: Record<string, TranslationKey> = {
+  completed: 'deployments.status.completed',
+  failed: 'deployments.status.failed',
+  pending: 'deployments.status.pending',
+  running: 'deployments.status.running',
+  cancelled: 'deployments.status.cancelled',
+  paused: 'deployments.status.paused',
+  stopped: 'deployments.status.stopped',
+  superseded: 'deployments.status.superseded',
+  building: 'deployments.status.building',
+}
+
+function buildSummaryStats(
+  deployment: DeploymentResponse,
+  t: I18nContextValue['t']
+): StatItem[] {
   const md = deployment.metadata
   const stats: StatItem[] = []
   const buildTime = formatDurationMs(md?.buildDurationMs)
-  if (buildTime) stats.push({ label: 'Build time', value: buildTime })
+  if (buildTime)
+    stats.push({
+      label: t('deploymentDetails.statBuildTime'),
+      value: buildTime,
+    })
   const deployTime = formatDurationMs(md?.deploymentDurationMs)
-  if (deployTime) stats.push({ label: 'Deploy time', value: deployTime })
+  if (deployTime)
+    stats.push({
+      label: t('deploymentDetails.statDeployTime'),
+      value: deployTime,
+    })
   if (deployment.finished_at) {
     stats.push({
-      label: 'Total',
+      label: t('deploymentDetails.statTotal'),
       value: formatRange(deployment.created_at, deployment.finished_at),
     })
   }
@@ -385,18 +408,19 @@ function StatusBadges({
 }) {
   const { t } = useI18n()
   const md = deployment.metadata
+  const statusKey = DEPLOYMENT_STATUS_KEYS[deployment.status]
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Badge
         variant={statusBadgeVariant(deployment.status)}
         className="capitalize"
       >
-        {deployment.status}
+        {statusKey ? t(statusKey) : deployment.status}
       </Badge>
       {deployment.is_current && (
         <Badge variant="success" className="gap-1 py-1 pl-1.5 pr-2.5">
           <CheckCircle2 className="h-3.5 w-3.5" />
-          Current
+          {t('deployments.currentBadge')}
         </Badge>
       )}
       {deployment.pinned && (
@@ -415,7 +439,9 @@ function StatusBadges({
         </Badge>
       )}
       {md?.deploymentSourceType === 'manual' && (
-        <Badge variant="outline">Manual deploy</Badge>
+        <Badge variant="outline">
+          {t('deploymentDetails.manualDeployBadge')}
+        </Badge>
       )}
       <RootUserBadge
         runsAsRoot={deployment.runs_as_root}
@@ -429,7 +455,7 @@ function StatusBadges({
       {isLive && (
         <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
           <span className="h-2 w-2 animate-pulse rounded-full bg-orange-500" />
-          Live
+          {t('deploymentDetails.liveStatus')}
         </span>
       )}
     </div>
@@ -438,7 +464,7 @@ function StatusBadges({
 
 function VisitButton({
   url,
-  label = 'Visit',
+  label,
   full = false,
   className,
 }: {
@@ -447,10 +473,11 @@ function VisitButton({
   full?: boolean
   className?: string
 }) {
+  const { t } = useI18n()
   return (
     <Button asChild className={cn(full && 'w-full', className)}>
       <a href={url} target="_blank" rel="noreferrer">
-        {label}
+        {label ?? t('deploymentDetails.visit')}
         <ExternalLink className="h-4 w-4" />
       </a>
     </Button>
@@ -466,8 +493,7 @@ function SecondaryActions({
 }) {
   const { t } = useI18n()
   const showMenu = deploymentMenuHasActions(deployment)
-  const showPinButton =
-    actions.canWriteDeployments && canTogglePin(deployment)
+  const showPinButton = actions.canWriteDeployments && canTogglePin(deployment)
   return (
     <>
       {showPinButton && (
@@ -496,14 +522,24 @@ function SecondaryActions({
           </span>
         </Button>
       )}
-      <Button variant="outline" onClick={actions.onRedeploy} title="Redeploy">
+      <Button
+        variant="outline"
+        onClick={actions.onRedeploy}
+        title={t('deployments.redeployAction')}
+      >
         <RotateCw className="h-4 w-4" />
-        <span className="max-sm:sr-only">Redeploy</span>
+        <span className="max-sm:sr-only">
+          {t('deployments.redeployAction')}
+        </span>
       </Button>
       {showMenu && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="icon" title="More actions">
+            <Button
+              variant="outline"
+              size="icon"
+              title={t('deploymentDetails.moreActionsTitle')}
+            >
               <MoreVertical className="h-4 w-4" />
             </Button>
           </DropdownMenuTrigger>
@@ -515,7 +551,7 @@ function SecondaryActions({
                 disabled={actions.cancelPending}
               >
                 <X className="mr-2 h-4 w-4" />
-                Cancel deployment
+                {t('deploymentDetails.cancelDeployment')}
               </DropdownMenuItem>
             )}
             {deployment.status === 'completed' && (
@@ -524,7 +560,7 @@ function SecondaryActions({
                 disabled={actions.pausePending}
               >
                 <Pause className="mr-2 h-4 w-4" />
-                Pause deployment
+                {t('deploymentDetails.pauseDeployment')}
               </DropdownMenuItem>
             )}
             {canRollbackTo(deployment) && (
@@ -533,7 +569,7 @@ function SecondaryActions({
                 disabled={actions.rollbackPending}
               >
                 <RotateCcw className="mr-2 h-4 w-4" />
-                Rollback to this
+                {t('deployments.rollbackToThis')}
               </DropdownMenuItem>
             )}
             {deployment.status === 'paused' && (
@@ -542,7 +578,7 @@ function SecondaryActions({
                 disabled={actions.resumePending}
               >
                 <Play className="mr-2 h-4 w-4" />
-                Resume deployment
+                {t('deploymentDetails.resumeDeployment')}
               </DropdownMenuItem>
             )}
           </DropdownMenuContent>
@@ -569,6 +605,7 @@ export function CancelledReason({
   /** Redeploys this deployment's source unchanged, for a one-click fix. */
   onRedeploySameSource?: () => Promise<void>
 }) {
+  const { t, tLabel } = useI18n()
   // The user's choice belongs to the deployment it was made on: opening a
   // different deployment falls back to that failure's own default, while
   // refreshes of the same deployment keep the choice.
@@ -606,10 +643,12 @@ export function CancelledReason({
         <div className="flex flex-wrap items-center gap-2">
           <p className="text-sm font-medium text-destructive">
             {isCancelled
-              ? 'Deployment cancelled'
+              ? t('deploymentDetails.deploymentCancelled')
               : failure
-                ? `Deployment failed: ${failure.title}`
-                : 'Deployment failed'}
+                ? t('deploymentDetails.deploymentFailedTitle', {
+                    title: failure.title,
+                  })
+                : t('deploymentDetails.deploymentFailed')}
           </p>
           {failure && (
             <Badge
@@ -631,14 +670,18 @@ export function CancelledReason({
         {failure && (
           <div className="space-y-1.5" data-testid="deployment-failure-fix">
             <p className="text-sm text-foreground">
-              <span className="font-medium">How to fix: </span>
+              <span className="font-medium">
+                {t('projectFailure.howToFix')}
+              </span>
               {failure.remediation}
             </p>
             {(timeoutSummary || failure.failed_job) && (
               <p className="text-xs text-muted-foreground">
                 {[
                   failure.failed_job
-                    ? `Failed step: ${failure.failed_job}`
+                    ? t('deploymentDetails.failedStep', {
+                        step: failure.failed_job,
+                      })
                     : null,
                   timeoutSummary,
                 ]
@@ -651,7 +694,7 @@ export function CancelledReason({
                 className="text-xs text-muted-foreground"
                 data-testid="deployment-failure-image"
               >
-                Image:{' '}
+                {t('deploymentDetails.imagePrefix')}
                 <code className="break-all rounded bg-muted px-1 py-0.5 font-mono text-foreground">
                   {failedImageRef}
                 </code>
@@ -675,13 +718,15 @@ export function CancelledReason({
                   className="h-7"
                   onClick={onEditImage}
                 >
-                  Edit image and redeploy
+                  {t('deploymentDetails.editImageAndRedeploy')}
                 </Button>
               )}
               {settingsLink && (
                 <Button asChild variant="outline" size="sm" className="h-7">
                   <Link to={settingsLink.href}>
-                    Open {settingsLink.label}
+                    {t('projectFailure.openSettings', {
+                      label: tLabel(settingsLink.label),
+                    })}
                     <ExternalLink className="ml-1.5 h-3 w-3" />
                   </Link>
                 </Button>
@@ -697,7 +742,9 @@ export function CancelledReason({
         )}
         <div>
           {failure && (
-            <p className="text-xs font-medium text-muted-foreground">Error</p>
+            <p className="text-xs font-medium text-muted-foreground">
+              {t('deploymentDetails.errorHeading')}
+            </p>
           )}
           <p className="whitespace-pre-wrap break-words text-sm text-destructive">
             {isExpanded ? failureReason.fullReason : failureReason.summary}
@@ -716,7 +763,9 @@ export function CancelledReason({
                 })
               }
             >
-              {isExpanded ? 'Collapse error' : 'Show full error'}
+              {isExpanded
+                ? t('deploymentDetails.collapseError')
+                : t('deploymentDetails.showFullError')}
             </Button>
           )}
         </div>
@@ -736,6 +785,7 @@ function DeployFailureReport({
   project: ProjectResponse
   deployment: DeploymentResponse
 }) {
+  const { t } = useI18n()
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   // `null` until the user types — the textarea then falls back to the fetched
   // preview, so we never need an effect to "seed" state from the query.
@@ -766,10 +816,10 @@ function DeployFailureReport({
   const sendReport = useMutation({
     ...sendFailureReportMutation(),
     meta: {
-      errorTitle: 'Failed to send failure report',
+      errorTitle: t('deploymentDetails.reportSendError'),
     },
     onSuccess: () => {
-      toast.success('Failure report sent — thank you for helping us fix this')
+      toast.success(t('deploymentDetails.reportSentSuccess'))
       setIsDialogOpen(false)
       setEditedText(null)
     },
@@ -782,7 +832,7 @@ function DeployFailureReport({
     const title = previewQuery.data?.github_issue_title ?? 'Deploy failure'
     if (previewQuery.data?.redacted_log) {
       await writeToClipboard(previewQuery.data.redacted_log)
-      toast.info('Redacted log copied — paste it into the issue body')
+      toast.info(t('deploymentDetails.reportCopiedToast'))
     }
     const url = `https://github.com/gotempsh/temps/issues/new?title=${encodeURIComponent(
       title
@@ -795,11 +845,10 @@ function DeployFailureReport({
       <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
           <p className="text-sm font-medium">
-            Help us fix this in the next release
+            {t('deploymentDetails.reportCardTitle')}
           </p>
           <p className="mt-0.5 text-sm text-muted-foreground">
-            Send a redacted copy of the failure trace to the Temps team, or open
-            a GitHub issue.
+            {t('deploymentDetails.reportCardDescription')}
           </p>
         </div>
         <div className="flex flex-col gap-2 sm:flex-row">
@@ -816,33 +865,32 @@ function DeployFailureReport({
                         }
                       >
                         <Send className="mr-2 h-4 w-4" />
-                        Send failure report
+                        {t('deploymentDetails.sendReportButton')}
                       </Button>
                     </DialogTrigger>
                   </span>
                 </TooltipTrigger>
                 {previewQuery.data?.reporting_enabled === false && (
                   <TooltipContent>
-                    Outbound reporting is disabled on this instance
-                    (TEMPS_TELEMETRY).
+                    {t('deploymentDetails.reportingDisabledTooltip')}
                   </TooltipContent>
                 )}
               </Tooltip>
             </TooltipProvider>
             <DialogContent className="max-h-[90dvh] max-w-2xl overflow-y-auto">
               <DialogHeader>
-                <DialogTitle>Send failure report</DialogTitle>
+                <DialogTitle>
+                  {t('deploymentDetails.sendReportButton')}
+                </DialogTitle>
                 <DialogDescription>
-                  This is a redacted copy of the build trace for the failed
-                  stage. Review and edit it before sending — nothing is sent
-                  until you press Send.
+                  {t('deploymentDetails.reportDialogDescription')}
                 </DialogDescription>
               </DialogHeader>
               {previewQuery.isLoading ? (
                 <Skeleton className="h-64 w-full" />
               ) : (
                 <Textarea
-                  aria-label="Failure report"
+                  aria-label={t('deploymentDetails.reportTextareaAria')}
                   value={reportText}
                   onChange={(e) => setEditedText(e.target.value)}
                   className="h-64 font-mono text-xs"
@@ -862,14 +910,16 @@ function DeployFailureReport({
                   }
                   disabled={sendReport.isPending || !reportText}
                 >
-                  {sendReport.isPending ? 'Sending...' : 'Send'}
+                  {sendReport.isPending
+                    ? t('deploymentDetails.sending')
+                    : t('deploymentDetails.send')}
                 </Button>
               </DialogFooter>
             </DialogContent>
           </Dialog>
           <Button variant="outline" size="sm" onClick={handleOpenGithubIssue}>
             <GithubIcon className="mr-2 h-4 w-4" />
-            Open a GitHub issue instead
+            {t('deploymentDetails.openGithubIssue')}
           </Button>
         </div>
       </CardContent>
@@ -877,13 +927,15 @@ function DeployFailureReport({
   )
 }
 
-function urlEntryLabel(entry: UrlEntry): string {
+function urlEntryLabel(entry: UrlEntry, t: I18nContextValue['t']): string {
   const service = entry.service
     ? `${entry.service.name}:${entry.service.port}`
     : null
   if (entry.kind === 'primary')
-    return service ? `Primary · ${service}` : 'Primary'
-  return service ?? 'Preview'
+    return service
+      ? t('deploymentDetails.urlPrimaryService', { service })
+      : t('deploymentDetails.urlPrimary')
+  return service ?? t('deploymentDetails.urlPreview')
 }
 
 // A screenshot rendered inside browser chrome, with the live URL in the address
@@ -904,6 +956,7 @@ function BrowserFrameScreenshot({
   entries: UrlEntry[]
   screenshotsEnabled: boolean
 }) {
+  const { t } = useI18n()
   const [selectedUrl, setSelectedUrl] = useState<string | null>(null)
   const selected =
     entries.find((entry) => entry.url === selectedUrl) ?? entries[0] ?? null
@@ -926,7 +979,10 @@ function BrowserFrameScreenshot({
     body = (
       <ReloadableImage
         src={screenshotSrc(location)}
-        alt={`${project.name} deployment ${deployment.id}`}
+        alt={t('deploymentDetails.screenshotAlt', {
+          project: project.name,
+          id: deployment.id,
+        })}
         className="block max-h-[420px] w-full bg-muted object-cover object-top"
       />
     )
@@ -936,8 +992,8 @@ function BrowserFrameScreenshot({
         <Camera className="h-5 w-5" />
         <span className="text-sm">
           {deployment.status === 'completed'
-            ? 'Generating preview screenshot…'
-            : 'Deployment in progress…'}
+            ? t('deploymentDetails.generatingScreenshot')
+            : t('deploymentDetails.deploymentInProgress')}
         </span>
       </div>
     )
@@ -957,18 +1013,25 @@ function BrowserFrameScreenshot({
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
-                  aria-label={`Deployment URL: ${display}. ${entries.length} URLs available`}
+                  aria-label={t('deploymentDetails.urlPickerAria', {
+                    display,
+                    count: entries.length,
+                  })}
                   className="flex min-w-0 flex-1 items-center gap-2 rounded-md border border-gray-950/5 dark:border-white/5 bg-background px-2.5 py-1 text-left text-xs text-muted-foreground transition-colors hover:text-foreground"
                 >
                   <Globe className="h-3.5 w-3.5 shrink-0" />
                   <span className="truncate">{display}</span>
                   {selected && (
                     <span className="shrink-0 rounded border border-gray-950/10 dark:border-white/10 px-1.5 font-mono text-[10px] leading-4 max-sm:hidden">
-                      {urlEntryLabel(selected)}
+                      {urlEntryLabel(selected, t)}
                     </span>
                   )}
                   <span className="ml-auto flex shrink-0 items-center gap-1 pl-2">
-                    <span className="tabular-nums">{entries.length} URLs</span>
+                    <span className="tabular-nums">
+                      {t('deploymentDetails.urlCount', {
+                        count: entries.length,
+                      })}
+                    </span>
                     <ChevronsUpDown className="h-3 w-3" />
                   </span>
                 </button>
@@ -991,7 +1054,7 @@ function BrowserFrameScreenshot({
                     />
                     <span className="truncate">{entry.display}</span>
                     <span className="ml-auto shrink-0 rounded border border-gray-950/10 dark:border-white/10 px-1.5 font-mono text-[10px] leading-4 text-muted-foreground">
-                      {urlEntryLabel(entry)}
+                      {urlEntryLabel(entry, t)}
                     </span>
                   </DropdownMenuItem>
                 ))}
@@ -1001,8 +1064,8 @@ function BrowserFrameScreenshot({
               href={activeUrl}
               target="_blank"
               rel="noreferrer"
-              aria-label={`Open ${display}`}
-              title={`Open ${display}`}
+              aria-label={t('deploymentDetails.openUrlAria', { display })}
+              title={t('deploymentDetails.openUrlAria', { display })}
               className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
             >
               <ExternalLink className="h-3.5 w-3.5" />
@@ -1044,7 +1107,7 @@ function BrowserFrameScreenshot({
             {body}
             {showsOtherUrl && url && (
               <span className="pointer-events-none absolute left-2 top-2 rounded bg-background/90 px-1.5 py-0.5 text-[11px] text-muted-foreground">
-                Screenshot of {displayUrl(url)}
+                {t('deploymentDetails.screenshotOf', { url: displayUrl(url) })}
               </span>
             )}
             <span className="pointer-events-none absolute inset-0 bg-foreground/0 transition-colors group-hover:bg-foreground/5" />
@@ -1082,6 +1145,7 @@ function DeploymentHeader({
   buildStats: StatItem[]
   actions: OverviewActions
 }) {
+  const { t } = useI18n()
   const shortHash = deployment.commit_hash?.slice(0, 7)
   const firstLine = deployment.commit_message?.split('\n')[0]
   const hasCommit = Boolean(shortHash || firstLine || deployment.branch)
@@ -1100,7 +1164,7 @@ function DeploymentHeader({
         >
           <Link to={`/projects/${project.slug}/deployments`}>
             <ArrowLeft className="h-4 w-4" />
-            Back
+            {t('common.back')}
           </Link>
         </Button>
         <span
@@ -1206,7 +1270,7 @@ export function DeploymentDetails({ project }: DeploymentDetailsProps) {
   const { setBreadcrumbs } = useBreadcrumbs()
   const [isRedeployModalOpen, setIsRedeployModalOpen] = useState(false)
   const [isRollbackDialogOpen, setIsRollbackDialogOpen] = useState(false)
-  const { locale, t } = useI18n()
+  const { locale, t, tPlural } = useI18n()
   const currentUserRole = useCurrentUserRole()
   const canWriteDeployments = currentUserRole !== 'reader'
   const navigate = useNavigate()
@@ -1246,11 +1310,11 @@ export function DeploymentDetails({ project }: DeploymentDetailsProps) {
   const createDeployment = useMutation({
     ...triggerProjectPipelineMutation(),
     meta: {
-      errorTitle: 'Failed to create deployment',
+      errorTitle: t('deploymentDetails.createError'),
     },
     onSuccess: () => {
       setIsRedeployModalOpen(false)
-      announceOperation(queryClient, 'Redeploy started')
+      announceOperation(queryClient, t('deploymentDetails.redeployStarted'))
     },
   })
 
@@ -1259,22 +1323,22 @@ export function DeploymentDetails({ project }: DeploymentDetailsProps) {
   const redeployImage = useMutation({
     ...deployFromImageMutation(),
     meta: {
-      errorTitle: 'Failed to redeploy image',
+      errorTitle: t('deployments.redeployImageError'),
     },
     onSuccess: () => {
       setIsRedeployModalOpen(false)
-      announceOperation(queryClient, 'Redeploy started')
+      announceOperation(queryClient, t('deploymentDetails.redeployStarted'))
     },
   })
 
   const redeployStatic = useMutation({
     ...deployFromStaticMutation(),
     meta: {
-      errorTitle: 'Failed to redeploy static files',
+      errorTitle: t('deployments.redeployStaticError'),
     },
     onSuccess: () => {
       setIsRedeployModalOpen(false)
-      announceOperation(queryClient, 'Redeploy started')
+      announceOperation(queryClient, t('deploymentDetails.redeployStarted'))
     },
   })
 
@@ -1288,10 +1352,10 @@ export function DeploymentDetails({ project }: DeploymentDetailsProps) {
   const pauseDeployment = useMutation({
     ...pauseDeploymentMutation(),
     meta: {
-      errorTitle: 'Failed to pause deployment',
+      errorTitle: t('deploymentDetails.pauseError'),
     },
     onSuccess: () => {
-      toast.success('Deployment paused successfully')
+      toast.success(t('deploymentDetails.pauseSuccess'))
       refetch()
     },
   })
@@ -1299,10 +1363,10 @@ export function DeploymentDetails({ project }: DeploymentDetailsProps) {
   const resumeDeployment = useMutation({
     ...resumeDeploymentMutation(),
     meta: {
-      errorTitle: 'Failed to resume deployment',
+      errorTitle: t('deploymentDetails.resumeError'),
     },
     onSuccess: () => {
-      toast.success('Deployment resumed successfully')
+      toast.success(t('deploymentDetails.resumeSuccess'))
       refetch()
     },
   })
@@ -1310,10 +1374,10 @@ export function DeploymentDetails({ project }: DeploymentDetailsProps) {
   const cancelDeployment = useMutation({
     ...cancelDeploymentMutation(),
     meta: {
-      errorTitle: 'Failed to cancel deployment',
+      errorTitle: t('deployments.cancelError'),
     },
     onSuccess: () => {
-      toast.success('Deployment cancelled successfully')
+      toast.success(t('deployments.cancelSuccess'))
       refetch()
     },
   })
@@ -1321,11 +1385,11 @@ export function DeploymentDetails({ project }: DeploymentDetailsProps) {
   const rollbackDeployment = useMutation({
     ...rollbackToDeploymentMutation(),
     meta: {
-      errorTitle: 'Failed to rollback deployment',
+      errorTitle: t('deployments.rollbackError'),
     },
     onSuccess: () => {
       setIsRollbackDialogOpen(false)
-      announceOperation(queryClient, 'Deployment rollback initiated')
+      announceOperation(queryClient, t('deployments.rollbackInitiated'))
       navigate(`/projects/${project.slug}/deployments?autoRefresh=true`)
     },
   })
@@ -1388,7 +1452,7 @@ export function DeploymentDetails({ project }: DeploymentDetailsProps) {
     staticBundleId?: number
   }): Promise<boolean> => {
     if (!redeployPlan) {
-      toast.error('This deployment is no longer available')
+      toast.error(t('deploymentDetails.unavailableError'))
       return false
     }
     switch (redeployPlan.kind) {
@@ -1397,7 +1461,7 @@ export function DeploymentDetails({ project }: DeploymentDetailsProps) {
         const ref =
           editedImageRef?.trim() || deployment?.metadata?.externalImageRef
         if (!ref) {
-          toast.error('No image reference found for this deployment')
+          toast.error(t('deploymentDetails.noImageForDeployment'))
           return false
         }
         await redeployImage.mutateAsync({
@@ -1412,7 +1476,7 @@ export function DeploymentDetails({ project }: DeploymentDetailsProps) {
       }
       case 'static_files':
         if (!staticBundleId || staticBundleId !== redeployPlan.staticBundleId) {
-          toast.error('The stored static bundle is no longer available')
+          toast.error(t('deployments.storedBundleUnavailable'))
           return false
         }
         await redeployStatic.mutateAsync({
@@ -1427,8 +1491,8 @@ export function DeploymentDetails({ project }: DeploymentDetailsProps) {
       case 'unsupported':
         toast.error(
           redeployPlan.sourceType === 'uploaded_source'
-            ? 'Upload the source archive again to redeploy it'
-            : 'This manual deployment has no reusable source artifact'
+            ? t('deployments.uploadArchiveAgainError')
+            : t('deployments.manualNoReusableSource')
         )
         return false
       case 'git':
@@ -1497,12 +1561,19 @@ export function DeploymentDetails({ project }: DeploymentDetailsProps) {
 
   useEffect(() => {
     setBreadcrumbs([
-      { label: 'Projects', href: '/projects' },
+      { label: t('nav.projects'), href: '/projects' },
       { label: project.slug, href: `/projects/${project.slug}` },
-      { label: 'Deployments', href: `/projects/${project.slug}/deployments` },
-      { label: `Deployment ${deploymentId}` },
+      {
+        label: t('deployments.title'),
+        href: `/projects/${project.slug}/deployments`,
+      },
+      {
+        label: t('deploymentDetails.breadcrumbDeployment', {
+          id: deploymentId ?? '',
+        }),
+      },
     ])
-  }, [setBreadcrumbs, project.slug, deploymentId])
+  }, [setBreadcrumbs, project.slug, deploymentId, t])
 
   // Declare what is on the page once, for "Hand off to agent" and the
   // built-in assistant alike. The details below go to the assistant only: the
@@ -1553,7 +1624,12 @@ export function DeploymentDetails({ project }: DeploymentDetailsProps) {
     }
   }, [deployment?.status, deployment?.id, deployment, project.id, queryClient])
 
-  usePageTitle(`${project.slug} - Deployment ${deploymentId}`)
+  usePageTitle(
+    t('deploymentDetails.pageTitle', {
+      slug: project.slug,
+      id: deploymentId ?? '',
+    })
+  )
 
   if (error) {
     return (
@@ -1563,16 +1639,16 @@ export function DeploymentDetails({ project }: DeploymentDetailsProps) {
             <Button variant="outline" size="sm" asChild>
               <Link to={`/projects/${project.slug}/deployments`}>
                 <ArrowLeft className="mr-2 h-4 w-4" />
-                Back to deployments
+                {t('deploymentDetails.backToDeployments')}
               </Link>
             </Button>
           </div>
           <ErrorAlert
-            title="Failed to load deployment details"
+            title={t('deploymentDetails.loadErrorTitle')}
             description={
               error instanceof Error
                 ? error.message
-                : 'An unexpected error occurred'
+                : t('env.loadErrorFallback')
             }
             retry={() => refetch()}
           />
@@ -1590,7 +1666,7 @@ export function DeploymentDetails({ project }: DeploymentDetailsProps) {
               <Button variant="outline" size="sm" asChild>
                 <Link to={`/projects/${project.slug}/deployments`}>
                   <ArrowLeft className="mr-2 h-4 w-4" />
-                  Back to deployments
+                  {t('deploymentDetails.backToDeployments')}
                 </Link>
               </Button>
               <Skeleton className="h-6 w-24" />
@@ -1641,7 +1717,7 @@ export function DeploymentDetails({ project }: DeploymentDetailsProps) {
   const cfg = deployment.deployment_config
   const primaryUrl = resolvePrimaryUrl(deployment)
   const urlEntries = buildUrlEntries(deployment, primaryUrl)
-  const buildStats = buildSummaryStats(deployment)
+  const buildStats = buildSummaryStats(deployment, t)
   const isLive =
     deployment.status === 'pending' || deployment.status === 'running'
 
@@ -1669,13 +1745,17 @@ export function DeploymentDetails({ project }: DeploymentDetailsProps) {
   if (cfg?.memoryRequest != null) {
     const memoryLabel =
       cfg.memoryLimit != null && cfg.memoryLimit !== cfg.memoryRequest
-        ? `${cfg.memoryRequest}-${cfg.memoryLimit} MB memory`
-        : `${cfg.memoryRequest} MB memory`
+        ? `${cfg.memoryRequest}-${cfg.memoryLimit} ${t('deploymentDetails.cpuMemorySuffix')}`
+        : `${cfg.memoryRequest} ${t('deploymentDetails.cpuMemorySuffix')}`
     resourceBadges.push(memoryLabel)
   }
   if (cfg?.replicas != null)
     resourceBadges.push(
-      `${cfg.replicas} replica${cfg.replicas === 1 ? '' : 's'}`
+      tPlural(
+        cfg.replicas,
+        'deploymentDetails.replica.one',
+        'deploymentDetails.replica.other'
+      )
     )
 
   const overviewProps: OverviewProps = {
@@ -1739,9 +1819,7 @@ export function DeploymentDetails({ project }: DeploymentDetailsProps) {
                         : undefined,
                   })
                   if (!started) {
-                    throw new Error(
-                      'The source of this deployment can no longer be redeployed'
-                    )
+                    throw new Error(t('deploymentDetails.cannotRedeploySource'))
                   }
                 }
               : undefined
@@ -1797,16 +1875,17 @@ export function DeploymentDetails({ project }: DeploymentDetailsProps) {
           <div className="flex items-center gap-2 rounded-md border border-gray-950/5 dark:border-white/5 bg-muted/40 px-3 py-2 text-sm">
             <RotateCcw className="h-4 w-4 shrink-0 text-muted-foreground" />
             <span className="text-muted-foreground">
-              This is a rollback deployment
+              {t('deploymentDetails.rollbackNoticePrefix')}
               {md.rolledBackFromId ? (
                 <>
-                  {' '}
-                  restoring{' '}
+                  {t('deploymentDetails.rollbackNoticeRestoring')}
                   <Link
                     to={`/projects/${project.slug}/deployments/${md.rolledBackFromId}`}
                     className="font-medium text-foreground hover:underline"
                   >
-                    deployment #{md.rolledBackFromId}
+                    {t('deploymentDetails.rollbackDeploymentLink', {
+                      id: md.rolledBackFromId,
+                    })}
                   </Link>
                 </>
               ) : null}
@@ -1822,18 +1901,20 @@ export function DeploymentDetails({ project }: DeploymentDetailsProps) {
         {hasBuildConfig && md && (
           <Card>
             <CardContent className="space-y-4 p-6">
-              <h2 className="text-base font-semibold">Build configuration</h2>
+              <h2 className="text-base font-semibold">
+                {t('deploymentDetails.buildConfigHeading')}
+              </h2>
               <dl className="grid grid-cols-1 gap-x-4 gap-y-4 sm:grid-cols-2">
                 {md.builder && (
                   <Field
-                    label="Builder"
+                    label={t('deploymentDetails.fieldBuilder')}
                     value={<span className="capitalize">{md.builder}</span>}
                   />
                 )}
                 {md.deploymentSourceType && (
                   <div className="space-y-0.5">
                     <dt className="text-sm font-medium text-foreground">
-                      Source type
+                      {t('deploymentDetails.fieldSourceType')}
                     </dt>
                     <dd>
                       <Badge variant="outline" className="capitalize">
@@ -1843,18 +1924,22 @@ export function DeploymentDetails({ project }: DeploymentDetailsProps) {
                   </div>
                 )}
                 {md.dockerfilePath && (
-                  <Field label="Dockerfile" value={md.dockerfilePath} mono />
+                  <Field
+                    label={t('deploymentDetails.fieldDockerfile')}
+                    value={md.dockerfilePath}
+                    mono
+                  />
                 )}
                 {md.healthCheckPath && (
                   <Field
-                    label="Health check path"
+                    label={t('deploymentDetails.fieldHealthCheckPath')}
                     value={md.healthCheckPath}
                     mono
                   />
                 )}
                 {md.staticBundlePath && (
                   <Field
-                    label="Static bundle"
+                    label={t('deploymentDetails.fieldStaticBundle')}
                     value={md.staticBundlePath}
                     mono
                   />
@@ -1862,7 +1947,7 @@ export function DeploymentDetails({ project }: DeploymentDetailsProps) {
                 {md.externalImageRef && (
                   <div className="space-y-0.5 sm:col-span-2">
                     <dt className="text-sm font-medium text-foreground">
-                      Image
+                      {t('deploymentDetails.fieldImage')}
                     </dt>
                     <dd className="flex items-center gap-2">
                       <span className="truncate font-mono text-sm text-muted-foreground">
@@ -1879,7 +1964,7 @@ export function DeploymentDetails({ project }: DeploymentDetailsProps) {
               </dl>
               {md.imageUploadedLocally && (
                 <p className="text-sm text-muted-foreground">
-                  Image was loaded locally and not pulled from a registry.
+                  {t('deploymentDetails.imageLoadedLocally')}
                 </p>
               )}
             </CardContent>

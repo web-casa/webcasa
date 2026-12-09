@@ -10,10 +10,10 @@ import { problemDetail } from '@/lib/api-problem'
 import { SAMPLE_APP, firstDeployTrackingPath } from '@/lib/first-deploy'
 import {
   WORKER_NODES_URL,
-  WORKER_NODE_ASK_ADMIN_MESSAGE,
   canAddWorkerNode,
   shouldShowWorkerNodeBanner,
 } from '@/lib/worker-nodes'
+import { useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Network, Rocket } from 'lucide-react'
@@ -34,6 +34,7 @@ export interface SampleDeployNavigationState {
  * work before the operator brings their own code.
  */
 export function SampleDeployCard({ className }: { className?: string }) {
+  const { t } = useI18n()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const capability = useNodeCapability()
@@ -41,21 +42,23 @@ export function SampleDeployCard({ className }: { className?: string }) {
 
   const deploy = useMutation({
     mutationFn: createAndDeploySample,
-    meta: { errorTitle: 'Could not create the sample app' },
+    meta: { errorTitle: t('sampleDeploy.createErrorTitle') },
     onSuccess: async (result) => {
       await queryClient.invalidateQueries({ queryKey: getProjectsQueryKey() })
       const path = firstDeployTrackingPath(result.projectSlug)
       if (result.status === 'started') {
-        toast.success(`Deploying the sample app to ${result.environmentName}`)
+        toast.success(
+          t('sampleDeploy.deployingToast', { env: result.environmentName })
+        )
         navigate(path)
         return
       }
       const startError =
         result.status === 'deploy_failed'
-          ? problemDetail(result.error, 'The deployment did not start.')
-          : 'The project has no environment to deploy to.'
+          ? problemDetail(result.error, t('sampleDeploy.notStartedFallback'))
+          : t('sampleDeploy.noEnvError')
       toast.error(
-        `Sample project created, but it did not deploy: ${startError}`
+        t('sampleDeploy.createdButFailedToast', { error: startError })
       )
       navigate(path, {
         state: { startError } satisfies SampleDeployNavigationState,
@@ -78,56 +81,58 @@ export function SampleDeployCard({ className }: { className?: string }) {
           </div>
           <div className="min-w-0">
             <h2 id="sample-deploy-title" className="text-base font-semibold">
-              Deploy a sample app in one click
+              {t('sampleDeploy.cardTitle')}
             </h2>
             <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-              No code needed. Temps creates a project named{' '}
+              {t('sampleDeploy.cardDescStart')}
               <span className="font-medium text-foreground">
                 {SAMPLE_APP.baseName}
               </span>
-              , runs the public{' '}
+              {t('sampleDeploy.cardDescMid')}
               <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">
                 {SAMPLE_APP.image}
-              </code>{' '}
-              image in production and gives you its live URL — usually within a
-              minute. Delete it whenever you like.
+              </code>
+              {t('sampleDeploy.cardDescEnd')}
             </p>
           </div>
         </div>
         {capability.isPending ? (
-          <div role="status" aria-label="Checking deployment availability">
+          <div
+            role="status"
+            aria-label={t('sampleDeploy.checkingAvailabilityAria')}
+          >
             <Skeleton className="h-9 w-40" />
           </div>
         ) : cannotSchedule && !canAddWorkerNode(capability.data) ? (
           <p className="text-sm text-muted-foreground">
-            {WORKER_NODE_ASK_ADMIN_MESSAGE}
+            {t('workerBanner.askAdmin')}
           </p>
         ) : cannotSchedule ? (
           <LinkButton asChild variant="outline" className="shrink-0">
             <Link to={capability.data?.setup_path ?? WORKER_NODES_URL}>
               <Network className="size-4" aria-hidden />
-              Add a worker node first
+              {t('sampleDeploy.addWorkerFirst')}
             </Link>
           </LinkButton>
         ) : (
           <Button
             className="shrink-0"
             busy={deploy.isPending}
-            busyLabel="Starting deployment…"
+            busyLabel={t('sampleDeploy.startingDeployment')}
             onClick={() => deploy.mutate()}
           >
             <Rocket className="size-4" aria-hidden />
-            Deploy sample app
+            {t('sampleDeploy.deploySampleApp')}
           </Button>
         )}
       </div>
       {deploy.isError && (
         <Callout
           tone="error"
-          title="The sample project could not be created"
+          title={t('sampleDeploy.createFailedCalloutTitle')}
           className="mt-4"
         >
-          {problemDetail(deploy.error, 'Unknown error. Try again.')}
+          {problemDetail(deploy.error, t('sampleDeploy.unknownErrorTryAgain'))}
         </Callout>
       )}
     </section>

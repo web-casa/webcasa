@@ -45,9 +45,10 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { Bell, EllipsisVertical } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import { withReturnTo } from '@/lib/safe-return-to'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { toast } from 'sonner'
+import { useI18n, type TranslateFn } from '@/i18n'
 import {
   providerTestFailureMessage,
   providerTestSucceeded,
@@ -57,7 +58,7 @@ import { ProviderForm } from './ProviderForm'
 import { NotificationProviderIcon } from './NotificationProviderIcon'
 import {
   ProviderFormData,
-  providerUpdateSchema,
+  createProviderUpdateSchema,
   telegramConfigFromForm,
 } from './schemas'
 
@@ -97,12 +98,16 @@ interface ExtendedNotificationProvider extends NotificationProviderResponse {
 
 /** Where a Telegram provider posts, as shown in the providers list. */
 function telegramDestination(
-  config: ExtendedNotificationProvider['config'] | undefined
+  config: ExtendedNotificationProvider['config'] | undefined,
+  t: TranslateFn
 ): string {
-  if (!config?.chat_id) return 'No chat configured'
+  if (!config?.chat_id) return t('notifications.providers.telegramNoChat')
   return config.message_thread_id
-    ? `Chat ${config.chat_id}, topic ${config.message_thread_id}`
-    : `Chat ${config.chat_id}`
+    ? t('notifications.providers.telegramChatTopic', {
+        chatId: config.chat_id,
+        topicId: config.message_thread_id,
+      })
+    : t('notifications.providers.telegramChat', { chatId: config.chat_id })
 }
 
 interface ProvidersManagementProps {
@@ -113,6 +118,7 @@ interface ProvidersManagementProps {
 export function ProvidersManagement({
   returnTo = null,
 }: ProvidersManagementProps = {}) {
+  const { t, locale } = useI18n()
   const navigate = useNavigate()
   const addProviderHref = withReturnTo('/settings/notifications/new', returnTo)
   const [editingProvider, setEditingProvider] =
@@ -136,10 +142,10 @@ export function ProvidersManagement({
   const updateEmailMutation = useMutation({
     ...updateNotificationEmailProviderMutation(),
     meta: {
-      errorTitle: 'Failed to update email provider',
+      errorTitle: t('notifications.providers.updateEmailError'),
     },
     onSuccess: () => {
-      toast.success('Email provider updated successfully')
+      toast.success(t('notifications.providers.updateEmailSuccess'))
       setIsEditDialogOpen(false)
       setEditingProvider(null)
       refetch()
@@ -149,10 +155,10 @@ export function ProvidersManagement({
   const updateSlackMutation = useMutation({
     ...updateSlackProviderMutation(),
     meta: {
-      errorTitle: 'Failed to update Slack provider',
+      errorTitle: t('notifications.providers.updateSlackError'),
     },
     onSuccess: () => {
-      toast.success('Slack provider updated successfully')
+      toast.success(t('notifications.providers.updateSlackSuccess'))
       setIsEditDialogOpen(false)
       setEditingProvider(null)
       refetch()
@@ -162,10 +168,10 @@ export function ProvidersManagement({
   const updateWebhookMutation = useMutation({
     ...updateWebhookProviderMutation(),
     meta: {
-      errorTitle: 'Failed to update Webhook provider',
+      errorTitle: t('notifications.providers.updateWebhookError'),
     },
     onSuccess: () => {
-      toast.success('Webhook provider updated successfully')
+      toast.success(t('notifications.providers.updateWebhookSuccess'))
       setIsEditDialogOpen(false)
       setEditingProvider(null)
       refetch()
@@ -177,10 +183,10 @@ export function ProvidersManagement({
   const updateCloudflareMutation = useMutation({
     ...updateNotificationProviderMutation(),
     meta: {
-      errorTitle: 'Failed to update Cloudflare provider',
+      errorTitle: t('notifications.providers.updateCloudflareError'),
     },
     onSuccess: () => {
-      toast.success('Cloudflare provider updated successfully')
+      toast.success(t('notifications.providers.updateCloudflareSuccess'))
       setIsEditDialogOpen(false)
       setEditingProvider(null)
       refetch()
@@ -190,10 +196,10 @@ export function ProvidersManagement({
   const updateTelegramMutation = useMutation({
     ...updateNotificationProviderMutation(),
     meta: {
-      errorTitle: 'Failed to update Telegram provider',
+      errorTitle: t('notifications.providers.updateTelegramError'),
     },
     onSuccess: () => {
-      toast.success('Telegram provider updated successfully')
+      toast.success(t('notifications.providers.updateTelegramSuccess'))
       setIsEditDialogOpen(false)
       setEditingProvider(null)
       refetch()
@@ -203,10 +209,10 @@ export function ProvidersManagement({
   const toggleEnabledMutation = useMutation({
     ...updateNotificationProviderMutation(),
     meta: {
-      errorTitle: 'Failed to update provider status',
+      errorTitle: t('notifications.providers.toggleError'),
     },
     onSuccess: () => {
-      toast.success('Provider status updated successfully')
+      toast.success(t('notifications.providers.toggleSuccess'))
       refetch()
     },
   })
@@ -214,10 +220,10 @@ export function ProvidersManagement({
   const deleteMutation = useMutation({
     ...deleteProviderSafelyMutation(),
     meta: {
-      errorTitle: 'Failed to delete provider',
+      errorTitle: t('notifications.providers.deleteError'),
     },
     onSuccess: () => {
-      toast.success('Provider deleted successfully')
+      toast.success(t('notifications.providers.deleteSuccess'))
       refetch()
     },
   })
@@ -229,14 +235,28 @@ export function ProvidersManagement({
     onError: () => {},
   })
 
+  const editResolver = useMemo(
+    () => zodResolver(createProviderUpdateSchema(t)),
+    [t]
+  )
+
   const editForm = useForm<ProviderFormData>({
-    resolver: zodResolver(providerUpdateSchema),
+    resolver: editResolver,
     defaultValues: {
       name: '',
       provider_type: 'email',
       config: {},
     },
   })
+
+  useEffect(() => {
+    const errors = editForm.formState.errors
+    if (Object.keys(errors).length > 0) {
+      void editForm.trigger()
+    }
+    // Re-validate only when errors already exist so language switch translates
+    // validation messages without clearing typed inputs.
+  }, [locale, editForm])
 
   const onEditSubmit = async (data: ProviderFormData) => {
     if (!editingProvider) return
@@ -326,7 +346,7 @@ export function ProvidersManagement({
 
   const handleRevealCredential = async (field: string) => {
     if (!editingProvider) {
-      throw new Error('No notification provider is selected')
+      throw new Error(t('notifications.providers.noSelectedError'))
     }
 
     const { data } = await revealNotificationProviderConfig({
@@ -351,8 +371,11 @@ export function ProvidersManagement({
   }
 
   const handleTest = async (provider: ExtendedNotificationProvider) => {
-    const toastId = toast.loading('Sending test notification...')
-    const retry = { label: 'Retry', onClick: () => void handleTest(provider) }
+    const toastId = toast.loading(t('notifications.providers.sendingTestToast'))
+    const retry = {
+      label: t('common.retry'),
+      onClick: () => void handleTest(provider),
+    }
     try {
       const result = await testMutation.mutateAsync({
         path: { id: provider.id },
@@ -360,14 +383,14 @@ export function ProvidersManagement({
       if (providerTestSucceeded(result)) {
         toast.success(providerTestSuccessMessage(result), { id: toastId })
       } else {
-        toast.error('Test notification failed', {
+        toast.error(t('notifications.providers.testFailedToast'), {
           id: toastId,
           description: providerTestFailureMessage(result),
           action: retry,
         })
       }
     } catch (error) {
-      toast.error('Test notification failed', {
+      toast.error(t('notifications.providers.testFailedToast'), {
         id: toastId,
         description: providerTestFailureMessage(undefined, error),
         action: retry,
@@ -421,28 +444,30 @@ export function ProvidersManagement({
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-4">
         <p className="text-sm text-muted-foreground">
-          Providers apply to all projects. A route decides which alerts reach
-          each one.
+          {t('notifications.providers.description')}
         </p>
         {/* Only one of this and the empty-state button is ever mounted, so
             the `N` shortcut is registered exactly once either way. */}
         {hasProviders && canManageProviders && (
           <CreateActionButton
             onClick={() => navigate(addProviderHref)}
-            label="Add provider"
+            label={t('notifications.providers.addProvider')}
           />
         )}
       </div>
 
       {!canManageProviders && (
-        <AdminOnlyNote action="add or change providers" role={currentRole} />
+        <AdminOnlyNote
+          action={t('notifications.providers.adminAction')}
+          role={currentRole}
+        />
       )}
 
       {providersError && !hasProviders ? (
         // A failed or refused read is not an empty list: it must not claim no
         // provider exists and invite the user to add one.
         <ReadFailure
-          resource="Notification providers"
+          resource={t('notifications.providers.readFailureResource')}
           error={providersError}
           onRetry={
             isForbiddenRead(providersError) ? undefined : () => void refetch()
@@ -452,7 +477,7 @@ export function ProvidersManagement({
       ) : isLoading ? (
         <div
           role="status"
-          aria-label="Loading notification providers"
+          aria-label={t('notifications.providers.loadingAria')}
           className="space-y-3 rounded-lg border p-4"
         >
           {Array.from({ length: 3 }, (_, index) => (
@@ -463,20 +488,20 @@ export function ProvidersManagement({
         <EmptyState
           size="compact"
           icon={Bell}
-          title="No notification providers configured"
-          description="Add your first notification provider to start receiving alerts about your deployments and infrastructure."
+          title={t('notifications.providers.emptyTitle')}
+          description={t('notifications.providers.emptyDescription')}
           action={
             canManageProviders ? (
               <CreateActionButton
                 onClick={() => navigate(addProviderHref)}
-                label="Add provider"
+                label={t('notifications.providers.addProvider')}
               />
             ) : undefined
           }
         />
       ) : (
         <ul
-          aria-label="Notification providers"
+          aria-label={t('notifications.providers.listAria')}
           className="divide-y rounded-lg border"
         >
           {providers?.map((provider) => {
@@ -486,19 +511,21 @@ export function ProvidersManagement({
               provider.provider_type === 'email' ||
               provider.provider_type === 'cloudflare'
                 ? config?.from_address
-                  ? `From ${config.from_address}`
-                  : 'No sender address configured'
+                  ? t('notifications.providers.fromAddress', {
+                      address: config.from_address,
+                    })
+                  : t('notifications.providers.noSenderAddress')
                 : provider.provider_type === 'telegram'
-                  ? telegramDestination(config)
+                  ? telegramDestination(config, t)
                   : provider.provider_type === 'slack'
                     ? config?.channel && config.channel !== '***'
                       ? config.channel
                       : config?.webhook_url
-                        ? 'Webhook configured'
-                        : 'No webhook configured'
+                        ? t('notifications.providers.webhookConfigured')
+                        : t('notifications.providers.noWebhookConfigured')
                     : config?.url
-                      ? 'Webhook configured'
-                      : 'No webhook configured'
+                      ? t('notifications.providers.webhookConfigured')
+                      : t('notifications.providers.noWebhookConfigured')
             return (
               <li
                 key={provider.id}
@@ -521,14 +548,16 @@ export function ProvidersManagement({
                     {Array.isArray(config?.to_addresses) &&
                       config.to_addresses.length > 0 && (
                         <span>
-                          {config.to_addresses.length}{' '}
                           {config.to_addresses.length === 1
-                            ? 'recipient'
-                            : 'recipients'}{' '}
-                          ·{' '}
+                            ? t('notifications.providers.recipientOne', {
+                                count: config.to_addresses.length,
+                              })
+                            : t('notifications.providers.recipientOther', {
+                                count: config.to_addresses.length,
+                              })}
                         </span>
                       )}
-                    Updated{' '}
+                    {t('notifications.providers.updatedPrefix')}
                     <time
                       dateTime={new Date(provider.updated_at).toISOString()}
                       title={fmtDateTime(provider.updated_at)}
@@ -539,10 +568,14 @@ export function ProvidersManagement({
                 </div>
                 <div className="flex shrink-0 items-center gap-3">
                   <span className="text-xs text-muted-foreground">
-                    {provider.enabled ? 'Enabled' : 'Disabled'}
+                    {provider.enabled
+                      ? t('notifications.providers.enabled')
+                      : t('notifications.providers.disabled')}
                   </span>
                   <Switch
-                    aria-label={`Enable ${provider.name}`}
+                    aria-label={t('notifications.providers.enableAria', {
+                      name: provider.name,
+                    })}
                     checked={provider.enabled}
                     onCheckedChange={() => handleToggleEnabled(typedProvider)}
                     disabled={toggleEnabledMutation.isPending}
@@ -554,7 +587,9 @@ export function ProvidersManagement({
                         variant="ghost"
                         size="icon"
                         className="h-8 w-8"
-                        aria-label={`Actions for ${provider.name}`}
+                        aria-label={t('notifications.providers.actionsAria', {
+                          name: provider.name,
+                        })}
                       >
                         <EllipsisVertical className="h-4 w-4" />
                       </Button>
@@ -563,19 +598,19 @@ export function ProvidersManagement({
                       <DropdownMenuItem
                         onClick={() => handleEdit(typedProvider)}
                       >
-                        Edit
+                        {t('common.edit')}
                       </DropdownMenuItem>
                       <DropdownMenuItem
                         onClick={() => handleTest(typedProvider)}
                       >
-                        Test
+                        {t('notifications.providers.actionTest')}
                       </DropdownMenuItem>
                       <DropdownMenuSeparator />
                       <DropdownMenuItem
                         className="text-destructive"
                         onClick={() => setProviderToDelete(typedProvider)}
                       >
-                        Delete
+                        {t('common.delete')}
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
@@ -589,9 +624,11 @@ export function ProvidersManagement({
       <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
         <DialogContent className="max-w-2xl max-h-[90vh] flex flex-col">
           <DialogHeader>
-            <DialogTitle>Edit provider</DialogTitle>
+            <DialogTitle>
+              {t('notifications.providers.editDialogTitle')}
+            </DialogTitle>
             <DialogDescription>
-              Update your notification provider settings.
+              {t('notifications.providers.editDialogDescription')}
             </DialogDescription>
           </DialogHeader>
           <div className="flex-1 overflow-y-auto">
@@ -612,9 +649,9 @@ export function ProvidersManagement({
         onOpenChange={(open) => {
           if (!open) setProviderToDelete(null)
         }}
-        resourceType="notification provider"
+        resourceType={t('notifications.providers.deleteResourceType')}
         resourceName={providerToDelete?.name ?? ''}
-        consequences="Notification routes that use it will stop delivering to it."
+        consequences={t('notifications.providers.deleteConsequences')}
         onConfirm={handleConfirmDelete}
       />
     </div>

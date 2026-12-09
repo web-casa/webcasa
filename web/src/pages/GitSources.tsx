@@ -42,6 +42,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { reportSubmitFailure } from '@/lib/unhandled-rejections'
+import { useI18n } from '@/i18n'
 
 // Helper function to check if provider is GitHub App
 const isGitHubApp = (provider: ProviderResponse) =>
@@ -49,6 +50,7 @@ const isGitHubApp = (provider: ProviderResponse) =>
   (provider.auth_method === 'app' || provider.auth_method === 'github_app')
 
 export function GitSources() {
+  const { t } = useI18n()
   const { setBreadcrumbs } = useBreadcrumbs()
   const navigate = useNavigate()
   const { feedback, clearFeedback, showError } = useFeedback()
@@ -60,10 +62,8 @@ export function GitSources() {
       '',
       window.location.pathname + window.location.search
     )
-    showError(
-      'Reauthorization could not be completed. The authorization was already used, is invalid, or the connection was removed. Start Reauthorize again from the connection.'
-    )
-  }, [showError])
+    showError(t('gitSources.reauthorizeError'))
+  }, [showError, t])
   const queryClient = useQueryClient()
   const [providerToDelete, setProviderToDelete] =
     useState<ProviderResponse | null>(null)
@@ -81,7 +81,7 @@ export function GitSources() {
   const deleteProviderMut = useMutation({
     ...deleteProviderSafelyMutation(),
     meta: {
-      errorTitle: 'Failed to remove git provider',
+      errorTitle: t('gitSources.removeErrorTitle'),
     },
     // NOTE: the success/error/loading toasts are owned by the `toast.promise`
     // wrapper in `handleConfirmDeleteProvider`. Don't toast here too, or every
@@ -115,7 +115,7 @@ export function GitSources() {
         path: { provider_id: providerToDelete.id },
       })
       if (checkResult.error) {
-        toast.error('Failed to check provider', {
+        toast.error(t('gitSources.checkErrorTitle'), {
           description: (checkResult.error as any).detail,
           duration: 6000,
         })
@@ -124,16 +124,16 @@ export function GitSources() {
       }
       const checkResultData = checkResult.data
       if (!checkResultData) {
-        toast.error('Failed to check provider', {
-          description: 'An unexpected error occurred',
+        toast.error(t('gitSources.checkErrorTitle'), {
+          description: t('env.loadErrorFallback'),
           duration: 6000,
         })
         setProviderToDelete(null)
         return
       }
-      // If provi	der cannot be deleted, show error and return
+      // If provider cannot be deleted, show error and return
       if (!checkResultData.can_delete) {
-        toast.error('Cannot delete provider', {
+        toast.error(t('gitSources.cannotDeleteTitle'), {
           description: checkResultData.message,
           duration: 6000,
         })
@@ -151,8 +151,8 @@ export function GitSources() {
       // No `error` message here: the app-wide mutation handler announces the
       // failure, and toast.promise dismisses its loading toast without one.
       toast.promise(deletion, {
-        loading: 'Removing Git provider...',
-        success: 'Git provider removed successfully',
+        loading: t('gitSources.removingToast'),
+        success: t('gitSources.removedToast'),
       })
       await deletion
 
@@ -169,32 +169,32 @@ export function GitSources() {
   }
 
   useEffect(() => {
-    setBreadcrumbs([{ label: 'Git providers' }])
-  }, [setBreadcrumbs])
+    setBreadcrumbs([{ label: t('gitSources.title') }])
+  }, [setBreadcrumbs, t])
 
-  usePageTitle('Git providers')
+  usePageTitle(t('gitSources.title'))
 
   return (
     <div className="flex-1 overflow-auto">
       <PageContainer>
         <PageHeader
-          title="Git providers"
-          description="Manage your Git providers for repository access and deployments"
+          title={t('gitSources.title')}
+          description={t('gitSources.description')}
           actions={
             <>
               <Button
                 variant="outline"
                 size="icon"
                 onClick={() => refetch()}
-                aria-label="Refresh"
-                title="Refresh"
+                aria-label={t('common.refresh')}
+                title={t('common.refresh')}
               >
                 <RefreshCw className="h-4 w-4" />
               </Button>
               <CreateActionButton
                 size="sm"
                 onClick={() => navigate('/git-providers/add')}
-                label="Add Git provider"
+                label={t('gitSources.addProvider')}
               />
             </>
           }
@@ -205,11 +205,8 @@ export function GitSources() {
         {error ? (
           <Alert variant="destructive">
             <AlertCircle className="h-4 w-4" />
-            <AlertTitle>Error</AlertTitle>
-            <AlertDescription>
-              Failed to load Git providers. Please try again later or contact
-              support if the issue persists.
-            </AlertDescription>
+            <AlertTitle>{t('gitSources.errorTitle')}</AlertTitle>
+            <AlertDescription>{t('gitSources.loadError')}</AlertDescription>
           </Alert>
         ) : isLoading ? (
           <div className="divide-y rounded-lg border">
@@ -229,12 +226,12 @@ export function GitSources() {
         ) : !gitProviders?.length ? (
           <EmptyPlaceholder
             icon={GitBranch}
-            title="No git providers found"
-            description="Get started by setting up a Git provider like GitHub or GitLab"
+            title={t('gitSources.emptyTitle')}
+            description={t('gitSources.emptyDescription')}
           >
             <Button onClick={() => navigate('/git-providers/add')}>
               <Plus className="mr-2 h-4 w-4" />
-              Add Git provider
+              {t('gitSources.addProvider')}
             </Button>
           </EmptyPlaceholder>
         ) : (
@@ -270,13 +267,13 @@ export function GitSources() {
                     className="gap-2 hidden lg:inline-flex"
                   >
                     <GithubIcon className="h-4 w-4" />
-                    Install GitHub App
+                    {t('gitSources.installGithubApp')}
                   </Button>
                 )}
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
-                      aria-label="Open menu"
+                      aria-label={t('deployments.openMenuSr')}
                       variant="ghost"
                       size="icon"
                       className="h-8 w-8"
@@ -294,7 +291,7 @@ export function GitSources() {
                           }}
                         >
                           <GithubIcon className="h-4 w-4 mr-2" />
-                          Install GitHub App
+                          {t('gitSources.installGithubApp')}
                         </DropdownMenuItem>
                         <DropdownMenuSeparator />
                       </>
@@ -312,7 +309,7 @@ export function GitSources() {
                       }}
                     >
                       <Trash2 className="h-4 w-4 mr-2" />
-                      Remove provider
+                      {t('gitSources.removeProvider')}
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
@@ -351,19 +348,19 @@ export function GitSources() {
                           </Badge>
                           {!provider.is_active && (
                             <Badge variant="destructive" className="text-xs">
-                              Inactive
+                              {t('gitSources.inactiveBadge')}
                             </Badge>
                           )}
                           {provider.is_default && (
                             <Badge variant="outline" className="text-xs">
-                              Default
+                              {t('gitSources.defaultBadge')}
                             </Badge>
                           )}
                         </div>
                         <p className="mt-0.5 truncate text-xs text-muted-foreground">
                           {provider.auth_method}
                           {provider.base_url ? ` · ${provider.base_url}` : ''}
-                          {' · created '}
+                          {t('gitSources.createdPrefix')}
                           <TimeAgo date={provider.created_at} />
                         </p>
                       </div>
@@ -391,7 +388,7 @@ export function GitSources() {
         resourceName={providerToDelete?.name ?? ''}
         verb="Remove"
         confirmLabel="Remove provider"
-        consequences="All of its connections and synced repositories are removed with it. Providers still used by deployed services cannot be removed."
+        consequences={t('gitSources.deleteConsequences')}
         isPending={deleteProviderMut.isPending}
         onConfirm={handleConfirmDeleteProvider}
       />

@@ -40,6 +40,7 @@ import {
   updateEnvironmentSearchParams,
   type EnvironmentView,
 } from '@/lib/environment-navigation'
+import { useI18n, type TranslationKey } from '@/i18n'
 
 interface EnvironmentDashboardProps {
   project: ProjectResponse
@@ -59,6 +60,7 @@ export function EnvironmentDashboard({
   onCreateEnvironment,
   onDelete,
 }: EnvironmentDashboardProps) {
+  const { t } = useI18n()
   const [searchParams, setSearchParams] = useSearchParams()
   const activeView = resolveEnvironmentView(searchParams.get('view'))
 
@@ -100,11 +102,11 @@ export function EnvironmentDashboard({
     return (
       <div>
         <ErrorAlert
-          title="Failed to load environment"
+          title={t('env.loadErrorTitle')}
           description={
             environmentError instanceof Error
               ? environmentError.message
-              : 'An unexpected error occurred'
+              : t('env.loadErrorFallback')
           }
           retry={() => refetch()}
         />
@@ -120,8 +122,8 @@ export function EnvironmentDashboard({
     return (
       <div>
         <ErrorAlert
-          title="Environment not found"
-          description="The environment you're looking for does not exist"
+          title={t('env.notFoundTitle')}
+          description={t('env.notFoundDescription')}
           retry={() => refetch()}
         />
       </div>
@@ -152,7 +154,7 @@ export function EnvironmentDashboard({
           >
             <TabsList
               className="border-b-0"
-              aria-label={`${environment.name} pages`}
+              aria-label={t('env.pagesAria', { name: environment.name })}
             >
               {ENVIRONMENT_VIEWS.map((view) => (
                 <TabsTrigger
@@ -160,7 +162,7 @@ export function EnvironmentDashboard({
                   value={view.value}
                   icon={view.icon}
                 >
-                  {view.label}
+                  {t(view.labelKey)}
                 </TabsTrigger>
               ))}
             </TabsList>
@@ -197,7 +199,9 @@ export function EnvironmentDashboard({
                 onClick={onCreateEnvironment}
               >
                 <Plus className="size-4" aria-hidden="true" />
-                <span className="max-sm:sr-only">New environment</span>
+                <span className="max-sm:sr-only">
+                  {t('env.newEnvironment')}
+                </span>
               </Button>
             )}
           </div>
@@ -218,13 +222,13 @@ export function EnvironmentDashboard({
 
 const ENVIRONMENT_VIEWS: {
   value: EnvironmentView
-  label: string
+  labelKey: TranslationKey
   icon: LucideIcon
 }[] = [
-  { value: 'containers', label: 'Containers', icon: Boxes },
-  { value: 'metrics', label: 'Metrics', icon: LineChart },
-  { value: 'shield', label: 'Shield', icon: Shield },
-  { value: 'settings', label: 'Settings', icon: Settings2 },
+  { value: 'containers', labelKey: 'env.tabContainers', icon: Boxes },
+  { value: 'metrics', labelKey: 'env.tabMetrics', icon: LineChart },
+  { value: 'shield', labelKey: 'env.tabShield', icon: Shield },
+  { value: 'settings', labelKey: 'env.tabSettings', icon: Settings2 },
 ]
 
 function EnvironmentViewContent({
@@ -244,6 +248,7 @@ function EnvironmentViewContent({
   onViewChange: (view: EnvironmentView) => void
   onDelete?: () => void
 }) {
+  const { t } = useI18n()
   return activeView === 'settings' ? (
     <EnvironmentSettingsContent
       environment={environment}
@@ -260,10 +265,10 @@ function EnvironmentViewContent({
   ) : isStatic ? (
     <div className="flex flex-col items-center justify-center h-72 rounded-lg border border-neutral-950/10 bg-neutral-50 p-6 text-center dark:border-white/10 dark:bg-white/5">
       <p className="text-sm font-semibold text-neutral-900 dark:text-white">
-        Static site
+        {t('env.staticSiteTitle')}
       </p>
       <p className="mt-1 text-sm text-neutral-600 dark:text-neutral-400">
-        This service does not have running containers to manage.
+        {t('env.staticSiteDescription')}
       </p>
     </div>
   ) : activeView === 'metrics' ? (
@@ -280,11 +285,12 @@ function EnvironmentViewContent({
 }
 
 export function EnvironmentDashboardSkeleton() {
+  const { t } = useI18n()
   return (
     <div
       role="status"
       className="min-w-0 space-y-6"
-      aria-label="Loading environment"
+      aria-label={t('env.loadingAria')}
     >
       <div className="flex items-center gap-3 border-b pb-2">
         {ENVIRONMENT_VIEWS.map((view) => (

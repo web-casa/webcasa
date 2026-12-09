@@ -21,6 +21,7 @@ import {
   RotateCw,
   Settings,
 } from 'lucide-react'
+import { useI18n } from '@/i18n'
 import { useState } from 'react'
 import { Link } from 'react-router'
 
@@ -102,6 +103,7 @@ function FailedDeploymentNotice({
   rollbackTarget: DeploymentResponse | undefined
   onAction: (action: RecoveryAction) => void
 }) {
+  const { t, tLabel } = useI18n()
   const failure = deployment.failure
   const reason = deployment.cancelled_reason
     ? deploymentFailureSummary(deployment.cancelled_reason).summary
@@ -116,8 +118,12 @@ function FailedDeploymentNotice({
   const environmentName = deployment.environment?.name ?? environment?.name
   const liveNote =
     liveId != null
-      ? `#${liveId} is still serving traffic${environmentName ? ` in ${environmentName}` : ''}.`
-      : `Nothing is live${environmentName ? ` in ${environmentName}` : ''}.`
+      ? environmentName
+        ? t('projectFailure.liveWithEnv', { id: liveId, env: environmentName })
+        : t('projectFailure.liveNoEnv', { id: liveId })
+      : environmentName
+        ? t('projectFailure.noneLiveWithEnv', { env: environmentName })
+        : t('projectFailure.noneLiveNoEnv')
 
   return (
     <div
@@ -128,12 +134,12 @@ function FailedDeploymentNotice({
       <AlertTriangle className="mt-0.5 size-4 shrink-0 text-destructive" />
       <div className="min-w-0 flex-1 space-y-2">
         <p className="text-sm font-medium text-destructive">
-          {`Latest deployment #${deployment.id} failed`}
+          {t('projectFailure.latestFailed', { id: deployment.id })}
           {failure ? `: ${failure.title}` : ''}
         </p>
         {failure ? (
           <p className="text-sm">
-            <span className="font-medium">How to fix: </span>
+            <span className="font-medium">{t('projectFailure.howToFix')}</span>
             {failure.remediation}
           </p>
         ) : reason ? (
@@ -157,7 +163,7 @@ function FailedDeploymentNotice({
               }
             >
               <RotateCw className="size-3.5" />
-              Redeploy
+              {t('projectFailure.redeploy')}
             </Button>
           )}
           {rollbackTarget && (
@@ -174,20 +180,22 @@ function FailedDeploymentNotice({
               }
             >
               <RotateCcw className="size-3.5" />
-              {`Roll back to #${rollbackTarget.id} (last successful)`}
+              {t('projectFailure.rollbackTo', { id: rollbackTarget.id })}
             </Button>
           )}
           {settingsLink && (
             <Button size="sm" variant="outline" asChild>
               <Link to={settingsLink.href}>
                 <Settings className="size-3.5" />
-                {`Open ${settingsLink.label}`}
+                {t('projectFailure.openSettings', {
+                  label: tLabel(settingsLink.label),
+                })}
               </Link>
             </Button>
           )}
           <Button size="sm" variant="ghost" asChild>
             <Link to={`/projects/${project.slug}/deployments/${deployment.id}`}>
-              View deployment
+              {t('projectFailure.viewDeployment')}
               <ArrowRight className="size-3.5" />
             </Link>
           </Button>
@@ -208,7 +216,7 @@ function DegradedContainersNotice({
   issues: ContainerHealthIssue[]
   onAction: (action: RecoveryAction) => void
 }) {
-  const noun = issues.length === 1 ? 'container is' : 'containers are'
+  const { t, tPlural } = useI18n()
   return (
     <div
       role="alert"
@@ -218,7 +226,12 @@ function DegradedContainersNotice({
       <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-400" />
       <div className="min-w-0 flex-1 space-y-2">
         <p className="text-sm font-medium text-amber-700 dark:text-amber-400">
-          {`${issues.length} ${noun} down or restarting in ${environment.name}`}
+          {tPlural(
+            issues.length,
+            'projectFailure.degraded.one',
+            'projectFailure.degraded.other',
+            { env: environment.name }
+          )}
         </p>
         <ul className="divide-y divide-amber-500/20">
           {issues.map((issue) => (
@@ -249,13 +262,13 @@ function DegradedContainersNotice({
                   }
                 >
                   <RotateCw className="size-3.5" />
-                  Restart
+                  {t('projectFailure.restart')}
                 </Button>
                 <Button size="sm" variant="ghost" asChild>
                   <Link
                     to={`/projects/${project.slug}/environments/containers/${encodeURIComponent(issue.containerId)}?env=${environment.id}`}
                   >
-                    Logs
+                    {t('projectFailure.logs')}
                     <ArrowRight className="size-3.5" />
                   </Link>
                 </Button>

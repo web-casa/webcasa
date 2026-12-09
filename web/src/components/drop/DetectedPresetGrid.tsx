@@ -4,6 +4,7 @@
 import type { DropPresetCandidate } from '@/api/client'
 import { PresetIcon } from '@/components/presets/PresetIcon'
 import { cn } from '@/lib/utils'
+import { useI18n } from '@/i18n'
 import { Check, Folder } from 'lucide-react'
 
 export function DetectedPresetGrid({
@@ -17,11 +18,12 @@ export function DetectedPresetGrid({
   onSelect: (index: number) => void
   disabled?: boolean
 }) {
+  const { t } = useI18n()
   return (
     <div
       className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3"
       role="radiogroup"
-      aria-label="Detected apps"
+      aria-label={t('drop.detectedAppsLabel')}
     >
       {candidates.map((candidate, index) => {
         const selected = index === selectedIndex
@@ -92,7 +94,7 @@ export function DetectedPresetGrid({
                 className="mt-1.5 truncate text-xs text-muted-foreground"
                 title={candidate.dockerfilePath}
               >
-                Dockerfile detected in{' '}
+                {t('drop.dockerfileDetectedIn')}
                 <span className="font-mono">{candidate.dockerfilePath}</span>
               </p>
             )}

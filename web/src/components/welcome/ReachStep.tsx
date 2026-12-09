@@ -18,12 +18,12 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import {
-  AUDIENCES,
   audienceStatus,
   accessPlan,
   domainField,
   domainProblem,
   flatNote,
+  getAudiences,
   initialChoice,
   namingsFor,
   stageProblems,
@@ -43,14 +43,15 @@ import {
   type ReachSaveProgress,
 } from './reach-save'
 import { useUpdateOnboarding } from './useOnboarding'
+import { useI18n, type TranslationKey } from '@/i18n'
 
-const STAGE_TITLE: Record<AccessStage, string> = {
-  who: 'Who should reach your apps?',
-  way: 'How does traffic get in?',
-  naming: 'How are apps named?',
-  domain: 'Which domain?',
-  token: 'Paste a Cloudflare API token',
-  confirm: 'Here is the plan',
+const STAGE_TITLE_KEY: Record<AccessStage, TranslationKey> = {
+  who: 'welcome.reachStage.who',
+  way: 'welcome.reachStage.way',
+  naming: 'welcome.reachStage.naming',
+  domain: 'welcome.reachStage.domain',
+  token: 'welcome.reachStage.token',
+  confirm: 'welcome.reachStage.confirm',
 }
 
 /**
@@ -66,6 +67,7 @@ export function ReachStep({
   facts: BoxFacts
   onContinue: () => void
 }) {
+  const { t } = useI18n()
   const navigate = useNavigate()
   const [choice, setChoice] = useState<AccessChoice>(() => initialChoice(facts))
   const [stage, setStage] = useState<AccessStage>('who')
@@ -76,7 +78,7 @@ export function ReachStep({
 
   const stages = stagesFor(choice.way)
   const index = stages.indexOf(stage)
-  const problems = stageProblems(choice, stage, facts)
+  const problems = stageProblems(choice, stage, facts, t)
   const set = (patch: Partial<AccessChoice>) =>
     setChoice((c) => ({ ...c, ...patch }))
 
@@ -146,18 +148,19 @@ export function ReachStep({
     if (previous) setStage(previous)
   }
 
-  const ways = waysFor(choice.audience, facts)
-  const plan = stage === 'confirm' ? accessPlan(choice, facts) : null
-  const field = domainField(choice)
-  const domainHint = domainProblem(choice.domain)
+  const ways = waysFor(choice.audience, facts, t)
+  const plan = stage === 'confirm' ? accessPlan(choice, facts, t) : null
+  const field = domainField(choice, t)
+  const domainHint = domainProblem(choice.domain, t)
+  const flatHint = flatNote(choice, t)
 
   return (
     <div className="space-y-6">
-      <h2 className="text-lg font-semibold">{STAGE_TITLE[stage]}</h2>
+      <h2 className="text-lg font-semibold">{t(STAGE_TITLE_KEY[stage])}</h2>
 
       {stage === 'who' && (
         <ChoiceList
-          label={STAGE_TITLE.who}
+          label={t(STAGE_TITLE_KEY.who)}
           columns={2}
           value={choice.audience}
           onChange={(audience) => {
@@ -173,8 +176,8 @@ export function ReachStep({
               naming: first.way === 'tailnet_name' ? 'per_app' : choice.naming,
             })
           }}
-          choices={AUDIENCES.map((a) => {
-            const status = audienceStatus(a.id, facts)
+          choices={getAudiences(t).map((a) => {
+            const status = audienceStatus(a.id, facts, t)
             return {
               id: a.id,
               label: a.label,
@@ -188,7 +191,7 @@ export function ReachStep({
 
       {stage === 'way' && (
         <ChoiceList
-          label={STAGE_TITLE.way}
+          label={t(STAGE_TITLE_KEY.way)}
           value={choice.way}
           onChange={(way) =>
             set({
@@ -204,7 +207,7 @@ export function ReachStep({
             disabled: !w.available,
             badge:
               w.recommended && w.available ? (
-                <Badge variant="secondary">Recommended</Badge>
+                <Badge variant="secondary">{t('welcome.recommended')}</Badge>
               ) : undefined,
           }))}
         />
@@ -212,11 +215,11 @@ export function ReachStep({
 
       {stage === 'naming' && (
         <ChoiceList
-          label={STAGE_TITLE.naming}
+          label={t(STAGE_TITLE_KEY.naming)}
           columns={2}
           value={choice.naming}
           onChange={(naming) => set({ naming })}
-          choices={namingsFor(choice.way).map((n) => ({
+          choices={namingsFor(choice.way, t).map((n) => ({
             id: n.id,
             label: n.label,
             detail: n.detail,
@@ -245,19 +248,17 @@ export function ReachStep({
               className="h-auto p-0"
               onClick={() => set({ domain: domainHint.suggestion ?? '' })}
             >
-              Use {domainHint.suggestion}
+              {t('welcome.useDomain', { domain: domainHint.suggestion })}
             </Button>
           ) : null}
-          {flatNote(choice) ? (
-            <Callout tone="info">{flatNote(choice)}</Callout>
-          ) : null}
+          {flatHint ? <Callout tone="info">{flatHint}</Callout> : null}
         </div>
       )}
 
       {stage === 'token' && (
         <div className="space-y-3">
           <Field
-            label="Cloudflare API token"
+            label={t('welcome.cfTokenLabel')}
             error={touched ? problems[0] : undefined}
           >
             {(props) => (
@@ -279,13 +280,13 @@ export function ReachStep({
           <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="rounded-lg border p-3">
               <dt className="text-xs text-muted-foreground">
-                Who can open an app
+                {t('welcome.planWhoTitle')}
               </dt>
               <dd className="mt-1 text-sm font-medium">{plan.who}</dd>
             </div>
             <div className="rounded-lg border p-3">
               <dt className="text-xs text-muted-foreground">
-                A first app would be at
+                {t('welcome.planFirstAppTitle')}
               </dt>
               <dd className="mt-1 text-sm font-medium [overflow-wrap:anywhere]">
                 {plan.example}
@@ -295,7 +296,7 @@ export function ReachStep({
           {plan.records.length > 0 && (
             <div className="rounded-lg border">
               <div className="border-b px-3 py-2 text-xs text-muted-foreground">
-                DNS
+                {t('welcome.planDnsHeading')}
               </div>
               {plan.records.map((r) => (
                 <div
@@ -307,15 +308,20 @@ export function ReachStep({
                   <span className="text-muted-foreground">→</span>
                   <span className="[overflow-wrap:anywhere]">{r.value}</span>
                   <span className="ml-auto font-sans text-muted-foreground">
-                    {r.by === 'you' ? 'you add it' : 'Temps adds it'}
+                    {r.by === 'you'
+                      ? t('welcome.planYouAddIt')
+                      : t('welcome.planTempsAddsIt')}
                   </span>
                 </div>
               ))}
             </div>
           )}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <PlanList title="You" items={plan.you} />
-            <PlanList title="Temps" items={plan.temps} />
+            <PlanList title={t('welcome.planYouHeading')} items={plan.you} />
+            <PlanList
+              title={t('welcome.planTempsHeading')}
+              items={plan.temps}
+            />
           </div>
           {choice.way === 'tunnel' && <PermissionList way="tunnel" />}
           {plan.caveats.length > 0 && (
@@ -333,11 +339,8 @@ export function ReachStep({
         stage !== 'token' &&
         problems.length > 0 && <Callout tone="warning">{problems[0]}</Callout>}
       {save.isError && (
-        <Callout tone="error" title="Not saved">
-          {problemDetail(
-            save.error,
-            'The choice could not be saved. Try again.'
-          )}
+        <Callout tone="error" title={t('welcome.notSavedTitle')}>
+          {problemDetail(save.error, t('welcome.saveChoiceErrorFallback'))}
         </Callout>
       )}
 
@@ -345,7 +348,7 @@ export function ReachStep({
         {stage === 'confirm' ? (
           <Button
             busy={save.isPending}
-            busyLabel="Saving…"
+            busyLabel={t('welcome.saving')}
             disabled={later.isPending}
             onClick={() => {
               // What changed since the plan was shown (a network gone) is
@@ -358,17 +361,19 @@ export function ReachStep({
             }}
           >
             {choice.way === 'tunnel'
-              ? 'Save and set up the tunnel'
+              ? t('welcome.saveAndTunnel')
               : choice.way === 'direct' && choice.naming === 'wildcard'
-                ? `Use ${choice.domain.trim().toLowerCase()}`
-                : 'Save'}
+                ? t('welcome.useDomain', {
+                    domain: choice.domain.trim().toLowerCase(),
+                  })
+                : t('common.save')}
           </Button>
         ) : (
-          <Button onClick={next}>Continue</Button>
+          <Button onClick={next}>{t('common.continue')}</Button>
         )}
         {index > 0 && (
           <Button variant="outline" onClick={back}>
-            Back
+            {t('common.back')}
           </Button>
         )}
         {/* One write at a time: a deferral saved while Save is still
@@ -377,11 +382,11 @@ export function ReachStep({
         <Button
           variant="ghost"
           busy={later.isPending}
-          busyLabel="Saving…"
+          busyLabel={t('welcome.saving')}
           disabled={save.isPending}
           onClick={() => later.mutate()}
         >
-          Do this later
+          {t('welcome.doThisLater')}
         </Button>
       </div>
     </div>
@@ -402,9 +407,12 @@ function PlanList({ title, items }: { title: string; items: string[] }) {
 }
 
 function PermissionList({ way }: { way: AccessChoice['way'] }) {
+  const { t } = useI18n()
   return (
     <div className="rounded-lg border p-3 text-sm">
-      <h3 className="text-xs text-muted-foreground">Token permissions</h3>
+      <h3 className="text-xs text-muted-foreground">
+        {t('welcome.tokenPermissions')}
+      </h3>
       <ul className="mt-2 space-y-1 font-mono text-xs">
         {tokenPermissions(way).map((p) => (
           <li key={p}>{p}</li>

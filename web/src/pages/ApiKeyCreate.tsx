@@ -63,9 +63,11 @@ import {
   permissionCeiling,
 } from './api-key-ceiling'
 import { earliestExpiryDate, expiryFromDateInput } from './api-key-expiry'
+import { useI18n, type TranslateFn } from '@/i18n'
 
 export default function ApiKeyCreate() {
-  usePageTitle('Create API key')
+  const { t } = useI18n()
+  usePageTitle(t('apiKeyCreate.pageTitle'))
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const requestedReturnTo = searchParams.get('returnTo')
@@ -129,13 +131,13 @@ export default function ApiKeyCreate() {
   const createMutation = useMutation({
     ...createApiKeyMutation(),
     meta: {
-      errorTitle: 'Failed to create API key',
+      errorTitle: t('apiKeyCreate.createErrorTitle'),
     },
     onSuccess: (response) => {
       setCreatedKey(response)
       void invalidateApiKeyQueries(queryClient)
       setStep(4) // Show success step
-      toast.success('API key created successfully')
+      toast.success(t('apiKeyCreate.createdToast'))
     },
     onError: (error, variables) => {
       if (
@@ -146,7 +148,7 @@ export default function ApiKeyCreate() {
         return
       }
       toast.error(
-        sensitiveActionErrorMessage(error, 'Failed to create API key')
+        sensitiveActionErrorMessage(error, t('apiKeyCreate.createErrorTitle'))
       )
     },
   })
@@ -211,9 +213,8 @@ export default function ApiKeyCreate() {
       return
     }
     if (expiresAt && expiresAt < earliestExpiryDate()) {
-      toast.error('Choose an expiration date after today', {
-        description:
-          'A key expires at the start of its expiration date (UTC), so today would create a key that is already expired.',
+      toast.error(t('apiKeyCreate.invalidExpiryTitle'), {
+        description: t('apiKeyCreate.invalidExpiryDescription'),
       })
       return
     }
@@ -284,11 +285,10 @@ export default function ApiKeyCreate() {
                   tabIndex={-1}
                   className="text-2xl focus-visible:outline-none"
                 >
-                  API key created
+                  {t('apiKeyCreate.createdCardTitle')}
                 </CardTitle>
                 <CardDescription>
-                  Your API key has been created. Copy it now as it won&apos;t be
-                  shown again.
+                  {t('apiKeyCreate.createdCardDescription')}
                 </CardDescription>
               </div>
               <div className="rounded-full bg-green-100 dark:bg-green-900/20 p-3">
@@ -300,16 +300,15 @@ export default function ApiKeyCreate() {
             <Alert>
               <AlertCircle className="h-4 w-4" />
               <AlertDescription>
-                Make sure to copy your API key now. For security reasons, we
-                won&apos;t show it again.
+                {t('apiKeyCreate.copyWarning')}
               </AlertDescription>
             </Alert>
 
             <div className="space-y-2">
-              <Label>Your API key</Label>
+              <Label>{t('apiKeyCreate.yourKeyLabel')}</Label>
               <div className="flex gap-2">
                 <Input
-                  aria-label="Your API key"
+                  aria-label={t('apiKeyCreate.yourKeyLabel')}
                   value={newKeySecret}
                   readOnly
                   className="font-mono text-sm"
@@ -318,31 +317,39 @@ export default function ApiKeyCreate() {
                   value={newKeySecret}
                   variant="outline"
                   size="icon"
-                  label="Copy API key"
+                  label={t('apiKeyCreate.copyKeyLabel')}
                 />
               </div>
             </div>
 
             <div className="space-y-4 p-4 bg-muted rounded-lg">
               <div className="text-sm">
-                <strong>Name:</strong> {createdKey?.name}
+                <strong>{t('apiKeyCreate.summaryName')}</strong>{' '}
+                {createdKey?.name}
               </div>
               <div className="text-sm">
-                <strong>Scope:</strong>{' '}
+                <strong>{t('apiKeyCreate.summaryScope')}</strong>{' '}
                 {apiKeyScopeLabel(
                   createdKey?.project_id ?? null,
-                  createdKey?.environment_id ?? null
+                  createdKey?.environment_id ?? null,
+                  t
                 )}
               </div>
               <div className="text-sm">
-                <strong>Access level:</strong>{' '}
+                <strong>{t('apiKeyCreate.summaryAccessLevel')}</strong>{' '}
                 {createdKey?.role_type === 'custom'
-                  ? `Custom (${createdKey.permissions?.length ?? 0} permissions)`
+                  ? (createdKey.permissions?.length ?? 0) === 1
+                    ? t('apiKeyCreate.summaryCustomPermissionsOne', {
+                        count: createdKey.permissions?.length ?? 0,
+                      })
+                    : t('apiKeyCreate.summaryCustomPermissionsOther', {
+                        count: createdKey.permissions?.length ?? 0,
+                      })
                   : createdKey?.role_type}
               </div>
               {createdKey?.expires_at && (
                 <div className="text-sm">
-                  <strong>Expires:</strong>{' '}
+                  <strong>{t('apiKeyCreate.summaryExpires')}</strong>{' '}
                   {new Date(createdKey.expires_at).toLocaleDateString()}
                 </div>
               )}
@@ -355,11 +362,13 @@ export default function ApiKeyCreate() {
                   onClick={() => navigate(`/settings/keys/${createdKey.id}`)}
                 >
                   <Edit className="mr-2 h-4 w-4" />
-                  Edit permissions
+                  {t('apiKeyCreate.editPermissions')}
                 </Button>
               )}
               <Button onClick={() => navigate(returnTo)}>
-                {isHarnessSetup ? 'Continue harness setup' : 'Go to API keys'}
+                {isHarnessSetup
+                  ? t('apiKeyCreate.continueHarness')
+                  : t('apiKeyCreate.goToApiKeys')}
               </Button>
             </div>
           </CardContent>
@@ -373,7 +382,7 @@ export default function ApiKeyCreate() {
       {verificationDialog}
       <div className="flex items-start gap-4">
         <Button
-          aria-label="Back"
+          aria-label={t('common.back')}
           variant="ghost"
           size="icon"
           onClick={() => navigate(returnTo)}
@@ -382,28 +391,24 @@ export default function ApiKeyCreate() {
         </Button>
         <PageHeader
           className="min-w-0 flex-1"
-          title="Create API key"
-          description="Generate a new API key for programmatic access"
+          title={t('apiKeyCreate.title')}
+          description={t('apiKeyCreate.description')}
         />
       </div>
 
       {isHarnessSetup && (
         <Alert className="border-primary/20 bg-primary/5">
           <Shield className="h-4 w-4" />
-          <AlertDescription>
-            This creates the dedicated admin credential requested by AI harness
-            setup. After copying the key, you&apos;ll return to the skill and
-            verification steps.
-          </AlertDescription>
+          <AlertDescription>{t('apiKeyCreate.harnessAlert')}</AlertDescription>
         </Alert>
       )}
 
       {/* Progress Steps */}
       <div className="flex items-center justify-center mb-8">
         {[
-          { number: 1, name: 'Basic info' },
-          { number: 2, name: 'Permissions' },
-          { number: 3, name: 'Review' },
+          { number: 1, name: t('apiKeyCreate.stepBasicInfo') },
+          { number: 2, name: t('apiKeyCreate.stepPermissions') },
+          { number: 3, name: t('apiKeyCreate.stepReview') },
         ].map((s, index) => (
           <div key={s.number} className="flex items-center">
             <div className="flex flex-col items-center">
@@ -442,10 +447,9 @@ export default function ApiKeyCreate() {
       {step === 1 && (
         <Card>
           <CardHeader>
-            <CardTitle>Basic information</CardTitle>
+            <CardTitle>{t('apiKeyCreate.basicInfoTitle')}</CardTitle>
             <CardDescription>
-              Give your API key a descriptive name and set an optional
-              expiration date
+              {t('apiKeyCreate.basicInfoDescription')}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -457,40 +461,40 @@ export default function ApiKeyCreate() {
               className="space-y-6"
             >
               <div className="space-y-2">
-                <Label htmlFor="name">API key name *</Label>
+                <Label htmlFor="name">{t('apiKeyCreate.keyNameLabel')}</Label>
                 <Input
                   id="name"
-                  placeholder="e.g., Production Server Key"
+                  placeholder={t('apiKeyCreate.keyNamePlaceholder')}
                   value={keyName}
                   onChange={(e) => setKeyName(e.target.value)}
                   className="max-w-md"
                   autoFocus
                 />
                 <p className="text-sm text-muted-foreground">
-                  Choose a name that helps you remember what this key is used
-                  for
+                  {t('apiKeyCreate.keyNameHelp')}
                 </p>
               </div>
 
               <div className="space-y-2">
-                <Label>Deployment scope</Label>
+                <Label>{t('apiKeyCreate.deploymentScopeLabel')}</Label>
                 <ProjectSelect
-                  ariaLabel="API key project scope"
+                  ariaLabel={t('apiKeyCreate.projectScopeAria')}
                   value={projectId}
-                  allLabel="Account-wide access"
+                  allLabel={t('apiKeyCreate.accountWideAccess')}
                   onValueChange={(id) => {
                     setProjectId(id)
                     setEnvironmentId(null)
                   }}
                 />
                 <p className="text-xs text-muted-foreground">
-                  Project keys are confined to deployment and environment APIs.
-                  Scope cannot be changed after creation.
+                  {t('apiKeyCreate.scopeHelp')}
                 </p>
               </div>
               {projectId !== null && (
                 <div className="space-y-2">
-                  <Label htmlFor="environment-scope">Environment scope</Label>
+                  <Label htmlFor="environment-scope">
+                    {t('apiKeyCreate.environmentScopeLabel')}
+                  </Label>
                   <Select
                     value={
                       environmentId === null ? 'all' : String(environmentId)
@@ -500,11 +504,15 @@ export default function ApiKeyCreate() {
                     }
                   >
                     <SelectTrigger id="environment-scope">
-                      <SelectValue placeholder="All environments" />
+                      <SelectValue
+                        placeholder={t(
+                          'apiKeyCreate.allEnvironmentsPlaceholder'
+                        )}
+                      />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="all">
-                        All environments in this project
+                        {t('apiKeyCreate.allEnvironmentsInProject')}
                       </SelectItem>
                       {environments.data?.map((env) => (
                         <SelectItem key={env.id} value={String(env.id)}>
@@ -515,7 +523,7 @@ export default function ApiKeyCreate() {
                   </Select>
                   {environments.isError && (
                     <div role="alert" className="text-sm text-destructive">
-                      Could not load environments.
+                      {t('apiKeyCreate.loadEnvironmentsError')}
                       <Button
                         type="button"
                         variant="link"
@@ -525,7 +533,7 @@ export default function ApiKeyCreate() {
                             void environments.refetch()
                         }}
                       >
-                        Retry
+                        {t('common.retry')}
                       </Button>
                     </div>
                   )}
@@ -535,7 +543,7 @@ export default function ApiKeyCreate() {
               <div className="space-y-2">
                 <Label htmlFor="expires">
                   <Calendar className="inline h-4 w-4 mr-2" />
-                  Expiration date (optional)
+                  {t('apiKeyCreate.expirationLabel')}
                 </Label>
                 <Input
                   id="expires"
@@ -547,8 +555,7 @@ export default function ApiKeyCreate() {
                   className="max-w-md"
                 />
                 <p className="text-sm text-muted-foreground">
-                  Keys with expiration dates are more secure. Leave empty for no
-                  expiration.
+                  {t('apiKeyCreate.expirationHelp')}
                 </p>
               </div>
 
@@ -558,10 +565,10 @@ export default function ApiKeyCreate() {
                   variant="outline"
                   onClick={() => navigate(returnTo)}
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </Button>
                 <Button type="submit" disabled={!canProceed()}>
-                  Next: Permissions
+                  {t('apiKeyCreate.nextPermissions')}
                 </Button>
               </div>
             </form>
@@ -577,16 +584,16 @@ export default function ApiKeyCreate() {
             <CardHeader>
               <CardTitle>
                 <Shield className="inline h-5 w-5 mr-2" />
-                Choose access level
+                {t('apiKeyCreate.chooseAccessTitle')}
               </CardTitle>
               <CardDescription>
-                Select a predefined role or customize permissions
+                {t('apiKeyCreate.chooseAccessDescription')}
               </CardDescription>
             </CardHeader>
             <CardContent>
               {isLoadingPermissions ? (
                 <div className="text-center py-8">
-                  Loading roles and permissions...
+                  {t('apiKeyCreate.loadingRoles')}
                 </div>
               ) : (
                 <div className="grid gap-4">
@@ -616,9 +623,11 @@ export default function ApiKeyCreate() {
                             </div>
                             {!grantable && (
                               <div className="text-sm text-muted-foreground">
-                                Not available: it includes permissions your own
-                                role{userRole ? ` (${userRole})` : ''} does not
-                                have, and a key cannot grant more than you hold.
+                                {userRole
+                                  ? t('apiKeyCreate.roleUnavailableWithRole', {
+                                      role: userRole,
+                                    })
+                                  : t('apiKeyCreate.roleUnavailable')}
                               </div>
                             )}
                             <div className="flex flex-wrap gap-1 mt-2">
@@ -633,7 +642,9 @@ export default function ApiKeyCreate() {
                               ))}
                               {role.permissions.length > 5 && (
                                 <Badge variant="outline" className="text-xs">
-                                  +{role.permissions.length - 5} more
+                                  {t('apiKeyCreate.moreBadge', {
+                                    count: role.permissions.length - 5,
+                                  })}
                                 </Badge>
                               )}
                             </div>
@@ -666,10 +677,10 @@ export default function ApiKeyCreate() {
             <CardHeader>
               <CardTitle>
                 <Key className="inline h-5 w-5 mr-2" />
-                Custom permissions
+                {t('apiKeyCreate.customPermissionsTitle')}
               </CardTitle>
               <CardDescription>
-                Select specific permissions for fine-grained access control
+                {t('apiKeyCreate.customPermissionsDescription')}
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -697,7 +708,10 @@ export default function ApiKeyCreate() {
                               keyboard and nests one control in another. */}
                           <div className="flex items-center gap-3 p-4 hover:bg-muted/50">
                             <Checkbox
-                              aria-label={`Select all ${category} permissions`}
+                              aria-label={t(
+                                'apiKeyCreate.selectAllCategoryAria',
+                                { category }
+                              )}
                               checked={allSelected}
                               ref={(ref) => {
                                 if (ref) {
@@ -720,12 +734,19 @@ export default function ApiKeyCreate() {
                                     {category}
                                   </span>
                                   <span className="block text-xs text-muted-foreground">
-                                    {categoryPermissions.length} permission
-                                    {categoryPermissions.length !== 1
-                                      ? 's'
-                                      : ''}
+                                    {categoryPermissions.length === 1
+                                      ? t('apiKeyCreate.permissionCountOne', {
+                                          count: categoryPermissions.length,
+                                        })
+                                      : t('apiKeyCreate.permissionCountOther', {
+                                          count: categoryPermissions.length,
+                                        })}
                                     {someSelected &&
-                                      ` • ${categoryPermissions.filter((p) => selectedPermissions.has(p.name)).length} selected`}
+                                      t('apiKeyCreate.selectedSuffix', {
+                                        count: categoryPermissions.filter((p) =>
+                                          selectedPermissions.has(p.name)
+                                        ).length,
+                                      })}
                                   </span>
                                 </span>
                                 <ChevronRight
@@ -777,14 +798,14 @@ export default function ApiKeyCreate() {
 
           <div className="flex justify-between">
             <Button variant="outline" onClick={() => setStep(1)}>
-              Back
+              {t('common.back')}
             </Button>
             <div className="flex gap-3">
               <Button variant="outline" onClick={() => navigate(returnTo)}>
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button onClick={() => setStep(3)} disabled={!canProceed()}>
-                Next: Review
+                {t('apiKeyCreate.nextReview')}
               </Button>
             </div>
           </div>
@@ -795,35 +816,45 @@ export default function ApiKeyCreate() {
       {step === 3 && (
         <Card>
           <CardHeader>
-            <CardTitle>Review and create</CardTitle>
+            <CardTitle>{t('apiKeyCreate.reviewTitle')}</CardTitle>
             <CardDescription>
-              Review your API key configuration before creating
+              {t('apiKeyCreate.reviewDescription')}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
             <div className="space-y-4">
               <div>
-                <Label className="text-muted-foreground">Name</Label>
+                <Label className="text-muted-foreground">
+                  {t('apiKeyCreate.reviewNameLabel')}
+                </Label>
                 <p className="font-medium">{keyName.trim()}</p>
               </div>
 
               <Separator />
 
               <div>
-                <Label className="text-muted-foreground">Scope</Label>
-                <p>{apiKeyScopeLabel(projectId, environmentId)}</p>
+                <Label className="text-muted-foreground">
+                  {t('apiKeyCreate.reviewScopeLabel')}
+                </Label>
+                <p>{apiKeyScopeLabel(projectId, environmentId, t)}</p>
               </div>
               <div className="space-y-2">
-                <Label className="text-muted-foreground">Access level</Label>
+                <Label className="text-muted-foreground">
+                  {t('apiKeyCreate.reviewAccessLevelLabel')}
+                </Label>
                 <p className="font-medium">
-                  {useCustomPermissions ? 'Custom permissions' : selectedRole}
+                  {useCustomPermissions
+                    ? t('apiKeyCreate.reviewCustomPermissions')
+                    : selectedRole}
                 </p>
               </div>
 
               <Separator />
 
               <div>
-                <Label className="text-muted-foreground">Permissions</Label>
+                <Label className="text-muted-foreground">
+                  {t('apiKeyCreate.reviewPermissionsLabel')}
+                </Label>
                 <div className="flex flex-wrap gap-1 mt-2">
                   {Array.from(selectedPermissions)
                     .slice(0, 10)
@@ -834,13 +865,20 @@ export default function ApiKeyCreate() {
                     ))}
                   {selectedPermissions.size > 10 && (
                     <Badge variant="outline" className="text-xs">
-                      +{selectedPermissions.size - 10} more
+                      {t('apiKeyCreate.moreBadge', {
+                        count: selectedPermissions.size - 10,
+                      })}
                     </Badge>
                   )}
                 </div>
                 <p className="text-sm text-muted-foreground mt-2">
-                  Total: {selectedPermissions.size} permission
-                  {selectedPermissions.size !== 1 ? 's' : ''}
+                  {selectedPermissions.size === 1
+                    ? t('apiKeyCreate.totalPermissionsOne', {
+                        count: selectedPermissions.size,
+                      })
+                    : t('apiKeyCreate.totalPermissionsOther', {
+                        count: selectedPermissions.size,
+                      })}
                 </p>
               </div>
 
@@ -848,7 +886,9 @@ export default function ApiKeyCreate() {
                 <>
                   <Separator />
                   <div>
-                    <Label className="text-muted-foreground">Expires</Label>
+                    <Label className="text-muted-foreground">
+                      {t('apiKeyCreate.reviewExpiresLabel')}
+                    </Label>
                     <p className="font-medium">
                       {new Date(expiresAt).toLocaleDateString()}
                     </p>
@@ -860,25 +900,25 @@ export default function ApiKeyCreate() {
             <Alert>
               <AlertCircle className="h-4 w-4" />
               <AlertDescription>
-                After creating this API key, you&apos;ll receive a secret token.
-                Make sure to copy and store it securely as it won&apos;t be
-                shown again.
+                {t('apiKeyCreate.reviewSecretNotice')}
               </AlertDescription>
             </Alert>
 
             <div className="flex justify-between">
               <Button variant="outline" onClick={() => setStep(2)}>
-                Back
+                {t('common.back')}
               </Button>
               <div className="flex gap-3">
                 <Button variant="outline" onClick={() => navigate(returnTo)}>
-                  Cancel
+                  {t('common.cancel')}
                 </Button>
                 <Button
                   onClick={handleSubmit}
                   disabled={createMutation.isPending}
                 >
-                  {createMutation.isPending ? 'Creating...' : 'Create API key'}
+                  {createMutation.isPending
+                    ? t('apiKeyCreate.creating')
+                    : t('apiKeyCreate.createSubmit')}
                 </Button>
               </div>
             </div>
@@ -891,12 +931,13 @@ export default function ApiKeyCreate() {
 
 function apiKeyScopeLabel(
   projectId: number | null,
-  environmentId: number | null
+  environmentId: number | null,
+  t: TranslateFn
 ): string {
-  if (projectId === null) return 'Account-wide'
+  if (projectId === null) return t('apiKeyCreate.scopeAccountWide')
   const environment =
     environmentId === null
-      ? 'All environments'
-      : `Environment #${environmentId}`
-  return `Project #${projectId} · ${environment}`
+      ? t('apiKeyCreate.allEnvironmentsPlaceholder')
+      : t('apiKeyCreate.scopeEnvironment', { id: environmentId })
+  return t('apiKeyCreate.scopeProject', { projectId, environment })
 }

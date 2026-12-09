@@ -4,6 +4,7 @@
 import type { DropPresetCandidate } from '@/api/client'
 import { PresetIcon } from '@/components/presets/PresetIcon'
 import { cn } from '@/lib/utils'
+import { useI18n } from '@/i18n'
 import { CheckCircle2, ScanSearch } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
@@ -16,6 +17,7 @@ export function DetectedPresetCard({
   isDetecting: boolean
   phase?: 'packing' | 'detecting'
 }) {
+  const { t } = useI18n()
   const [elapsedSeconds, setElapsedSeconds] = useState(0)
 
   useEffect(() => {
@@ -31,13 +33,15 @@ export function DetectedPresetCard({
   }, [isDetecting])
 
   const detectionTitle =
-    phase === 'packing' ? 'Packaging source files' : 'Inspecting source files'
+    phase === 'packing'
+      ? t('drop.presetPackingTitle')
+      : t('drop.presetInspectingTitle')
   const detectionDescription =
     elapsedSeconds >= 5
-      ? `Still working — larger codebases can take a little longer. ${elapsedSeconds}s elapsed. You can cancel with the X.`
+      ? t('drop.presetSlowDescription', { seconds: elapsedSeconds })
       : phase === 'packing'
-        ? 'Creating a secure archive in your browser…'
-        : 'Uploading the archive and reading framework manifests…'
+        ? t('drop.presetPackingDesc')
+        : t('drop.presetInspectingDesc')
 
   return (
     <div className="relative min-h-28 overflow-hidden rounded-2xl border bg-muted/25">
@@ -76,7 +80,9 @@ export function DetectedPresetCard({
                       : 'bg-amber-500/10 text-amber-700 dark:text-amber-400'
                   )}
                 >
-                  {candidate.confidence} confidence
+                  {t('drop.confidenceLabel', {
+                    confidence: candidate.confidence,
+                  })}
                 </span>
               </div>
               <p className="mt-1 line-clamp-2 text-xs leading-5 text-muted-foreground">
@@ -92,11 +98,10 @@ export function DetectedPresetCard({
             </div>
             <div>
               <p className="text-sm font-medium text-foreground">
-                Preset detection
+                {t('drop.presetDetectionTitle')}
               </p>
               <p className="mt-1 text-xs leading-5">
-                Select a folder or archive and Temps will identify the framework
-                automatically.
+                {t('drop.presetDetectionDesc')}
               </p>
             </div>
           </div>

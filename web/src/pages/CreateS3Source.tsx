@@ -27,6 +27,7 @@ import { ArrowLeft, PlugZap, Plus, RefreshCw } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
+import { useI18n } from '@/i18n'
 
 interface NewS3Source {
   name: string
@@ -39,7 +40,8 @@ interface NewS3Source {
 }
 
 export function CreateS3Source() {
-  usePageTitle('Create S3 source')
+  const { t } = useI18n()
+  usePageTitle(t('s3Create.pageTitle'))
   const navigate = useNavigate()
   // `?returnTo=` brings the operator back to the page that sent them here
   // (for example a database's Backups card) on save or cancel.
@@ -52,22 +54,22 @@ export function CreateS3Source() {
   const createMutation = useMutation({
     ...createS3SourceMutation(),
     meta: {
-      errorTitle: 'Failed to create S3 source',
+      errorTitle: t('s3Create.createErrorTitle'),
     },
     onSuccess: () => {
-      toast.success('S3 source created successfully')
+      toast.success(t('s3Create.createdToast'))
       navigate(returnTo)
     },
   })
 
   const testConnectionMutation = useMutation({
     mutationFn: testS3ConnectionPreview,
-    meta: { errorTitle: 'Failed to test S3 connection' },
+    meta: { errorTitle: t('s3Create.testErrorTitle') },
     onSuccess: (result) => {
       if (result.ok) {
-        toast.success(result.message || 'Connection successful')
+        toast.success(result.message || t('s3Create.testSuccessToast'))
       } else {
-        toast.error(result.message || 'Connection failed')
+        toast.error(result.message || t('s3Create.testFailedToast'))
       }
     },
     onError: (e: Error) => toast.error(e.message),
@@ -83,7 +85,7 @@ export function CreateS3Source() {
     const secret_key = formData.secret_key?.trim()
 
     if (!name || !bucket_name || !region || !access_key_id || !secret_key) {
-      toast.error('Fill all required fields to test the connection')
+      toast.error(t('s3Create.fillRequiredToTest'))
       return
     }
     testConnectionMutation.mutate({
@@ -110,7 +112,7 @@ export function CreateS3Source() {
     const secret_key = formData.secret_key?.trim()
 
     if (!name || !bucket_name || !region || !access_key_id || !secret_key) {
-      toast.error('Please fill in all required fields')
+      toast.error(t('s3Create.fillRequired'))
       return
     }
 
@@ -140,15 +142,15 @@ export function CreateS3Source() {
       <div className="flex items-start gap-2">
         <Link
           to={returnTo}
-          aria-label="Back"
+          aria-label={t('common.back')}
           className="mt-2 flex items-center text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft className="h-4 w-4" />
         </Link>
         <PageHeader
           className="min-w-0 flex-1"
-          title="Add S3 source"
-          description="Configure a new S3 storage source for your backups"
+          title={t('s3Create.title')}
+          description={t('s3Create.description')}
         />
       </div>
 
@@ -156,27 +158,24 @@ export function CreateS3Source() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Plus className="h-5 w-5" />
-            S3 configuration
+            {t('s3Create.cardTitle')}
           </CardTitle>
-          <CardDescription>
-            Enter your S3 credentials and configuration. All fields marked with
-            * are required.
-          </CardDescription>
+          <CardDescription>{t('s3Create.cardDescription')}</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-6">
             <div className="grid gap-5 md:grid-cols-2">
               <div className="space-y-1 md:col-span-2">
-                <h2 className="font-medium">Storage location</h2>
+                <h2 className="font-medium">{t('s3Create.storageHeading')}</h2>
                 <p className="text-sm text-muted-foreground">
-                  Name the source and identify the S3-compatible bucket.
+                  {t('s3Create.storageDescription')}
                 </p>
               </div>
               <div className="grid gap-2 md:col-span-2">
-                <Label htmlFor="name">Source name *</Label>
+                <Label htmlFor="name">{t('s3Create.sourceNameLabel')}</Label>
                 <Input
                   id="name"
-                  placeholder="Backup Storage"
+                  placeholder={t('s3Create.sourceNamePlaceholder')}
                   value={formData.name || ''}
                   onChange={(e) =>
                     setFormData({ ...formData, name: e.target.value })
@@ -186,10 +185,10 @@ export function CreateS3Source() {
               </div>
 
               <div className="grid gap-2">
-                <Label htmlFor="bucket">Bucket name *</Label>
+                <Label htmlFor="bucket">{t('s3Create.bucketNameLabel')}</Label>
                 <Input
                   id="bucket"
-                  placeholder="my-backups"
+                  placeholder={t('s3Create.bucketNamePlaceholder')}
                   value={formData.bucket_name || ''}
                   onChange={(e) =>
                     setFormData({ ...formData, bucket_name: e.target.value })
@@ -199,7 +198,7 @@ export function CreateS3Source() {
               </div>
 
               <div className="grid gap-2">
-                <Label htmlFor="region">Region *</Label>
+                <Label htmlFor="region">{t('s3Create.regionLabel')}</Label>
                 <Input
                   id="region"
                   placeholder="us-east-1"
@@ -216,9 +215,9 @@ export function CreateS3Source() {
                   htmlFor="endpoint"
                   className="flex items-baseline justify-between"
                 >
-                  <span>Endpoint URL</span>
+                  <span>{t('s3Create.endpointLabel')}</span>
                   <span className="text-xs text-muted-foreground">
-                    (Optional, for RustFS/MinIO)
+                    {t('s3Create.endpointOptional')}
                   </span>
                 </Label>
                 <Input
@@ -244,14 +243,18 @@ export function CreateS3Source() {
               </div>
 
               <div className="space-y-1 border-t pt-5 md:col-span-2">
-                <h2 className="font-medium">Credentials</h2>
+                <h2 className="font-medium">
+                  {t('s3Create.credentialsHeading')}
+                </h2>
                 <p className="text-sm text-muted-foreground">
-                  Temps encrypts these credentials at rest.
+                  {t('s3Create.credentialsDescription')}
                 </p>
               </div>
 
               <div className="grid gap-2">
-                <Label htmlFor="accessKeyId">Access key ID *</Label>
+                <Label htmlFor="accessKeyId">
+                  {t('s3Create.accessKeyLabel')}
+                </Label>
                 <Input
                   id="accessKeyId"
                   type="password"
@@ -265,11 +268,13 @@ export function CreateS3Source() {
               </div>
 
               <div className="grid gap-2">
-                <Label htmlFor="secretKey">Secret key *</Label>
+                <Label htmlFor="secretKey">
+                  {t('s3Create.secretKeyLabel')}
+                </Label>
                 <Input
                   id="secretKey"
                   type="password"
-                  placeholder="Enter your AWS secret key"
+                  placeholder={t('s3Create.secretKeyPlaceholder')}
                   value={formData.secret_key || ''}
                   onChange={(e) =>
                     setFormData({ ...formData, secret_key: e.target.value })
@@ -288,7 +293,7 @@ export function CreateS3Source() {
                   createMutation.isPending || testConnectionMutation.isPending
                 }
               >
-                Cancel
+                {t('common.cancel')}
               </Button>
               <div className="flex gap-2">
                 <Button
@@ -307,8 +312,8 @@ export function CreateS3Source() {
                     <PlugZap className="mr-2 h-4 w-4" />
                   )}
                   {testConnectionMutation.isPending
-                    ? 'Testing...'
-                    : 'Test connection'}
+                    ? t('s3Create.testing')
+                    : t('s3Create.testConnection')}
                 </Button>
                 <Button
                   type="submit"
@@ -319,8 +324,8 @@ export function CreateS3Source() {
                   }
                 >
                   {createMutation.isPending
-                    ? 'Creating...'
-                    : 'Create S3 source'}
+                    ? t('s3Create.creating')
+                    : t('s3Create.submit')}
                 </Button>
               </div>
             </div>

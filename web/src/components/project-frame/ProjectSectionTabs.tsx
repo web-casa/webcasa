@@ -5,6 +5,7 @@ import { Rocket } from 'lucide-react'
 import { useLocation, useSearchParams } from 'react-router'
 import { PageTabStrip } from '@/components/navigation/PageTabStrip'
 import { ViewMenuButton } from '@/components/navigation/ViewMenuButton'
+import { useI18n } from '@/i18n'
 import { ENVIRONMENT_PARAM } from '@/lib/project-environment-selection'
 import {
   heldSectionOf,
@@ -32,6 +33,7 @@ export function ProjectSectionTabs({
   project: { slug: string; source_type?: string | null }
   location: ProjectNavLocation
 }) {
+  const { t, tLabel } = useI18n()
   const [searchParams] = useSearchParams()
   const { pathname } = useLocation()
   const shownUrl = (location.view ?? location.tab).url
@@ -46,15 +48,17 @@ export function ProjectSectionTabs({
   return (
     <>
       <ViewMenuButton
-        title={shown?.title ?? 'Add hosting'}
+        title={shown ? tLabel(shown.title) : t('projectDetail.addHosting')}
         icon={shown?.icon ?? Rocket}
       />
       {shown && (
         <PageTabStrip
-          label={`${shown.title} pages`}
+          label={t('projectDetail.sectionPagesAria', {
+            title: tLabel(shown.title),
+          })}
           tabs={shown.tabs.map((item) => ({
             key: item.url,
-            title: item.title,
+            title: tLabel(item.title),
             icon: item.icon,
             to: to(item.url),
             active: tabHoldsLocation(item, location),
@@ -63,7 +67,7 @@ export function ProjectSectionTabs({
             tour: heldSectionOf(shown, item),
             pages: item.views?.map((page) => ({
               key: page.url,
-              title: page.title,
+              title: tLabel(page.title),
               icon: page.icon,
               to: to(page.url),
               active: page.url === shownUrl,

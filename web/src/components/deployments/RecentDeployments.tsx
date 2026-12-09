@@ -13,6 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { TimeAgo } from '@/components/utils/TimeAgo'
 import { deploymentSourceSummary } from '@/lib/deployment-source-summary'
 import { recentDeploymentsRefetchInterval } from '@/lib/recent-deployments'
+import { useI18n } from '@/i18n'
 import { useQuery } from '@tanstack/react-query'
 import {
   ArrowRight,
@@ -29,6 +30,7 @@ import { Link } from 'react-router'
 const RECENT_DEPLOYMENT_COUNT = 5
 
 export function RecentDeployments({ project }: { project: ProjectResponse }) {
+  const { t } = useI18n()
   const deploymentsQuery = useQuery({
     ...getProjectDeploymentsOptions({
       path: { id: project.id },
@@ -54,17 +56,17 @@ export function RecentDeployments({ project }: { project: ProjectResponse }) {
       <div className="mb-3 flex items-end justify-between gap-4">
         <div>
           <h2 id="recent-deployments-title" className="text-sm font-semibold">
-            Recent deployments
+            {t('deployments.recentTitle')}
           </h2>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            The latest releases across every environment.
+            {t('deployments.recentDescription')}
           </p>
         </div>
         <Link
           to={`/projects/${project.slug}/deployments`}
           className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
         >
-          View all
+          {t('deployments.viewAll')}
           <ArrowRight className="size-3.5" aria-hidden="true" />
         </Link>
       </div>
@@ -93,6 +95,7 @@ function RecentDeploymentRow({
   projectSlug: string
   projectSourceType?: SourceType
 }) {
+  const { t } = useI18n()
   return (
     <li>
       <Link
@@ -116,7 +119,7 @@ function RecentDeploymentRow({
           {deployment.is_current && (
             <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[10px] font-medium text-emerald-700 dark:text-emerald-400">
               <CheckCircle2 className="size-3" aria-hidden="true" />
-              Current
+              {t('deployments.currentBadge')}
             </span>
           )}
         </div>
@@ -194,8 +197,9 @@ function DeploymentSource({
 }
 
 function RecentDeploymentsSkeleton() {
+  const { t } = useI18n()
   return (
-    <section aria-label="Loading recent deployments">
+    <section aria-label={t('deployments.loadingRecentAria')}>
       <div className="mb-3 space-y-1">
         <Skeleton className="h-4 w-32" />
         <Skeleton className="h-3 w-56" />

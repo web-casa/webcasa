@@ -30,6 +30,7 @@ import { InputHTMLAttributes, useEffect, useRef, useState } from 'react'
 import { UseFormReturn } from 'react-hook-form'
 import { toast } from 'sonner'
 import { reportSubmitFailure } from '@/lib/unhandled-rejections'
+import { useI18n } from '@/i18n'
 import { ProviderFormData } from './schemas'
 
 interface ProviderFormProps {
@@ -46,12 +47,6 @@ interface ProviderFormProps {
 }
 
 const MASKED_VALUE = '***'
-
-const showToastFormError = (error: any) => {
-  toast.error(
-    `The form has errors, please check the fields and try again: ${JSON.stringify(error)}`
-  )
-}
 
 interface RevealableInputProps extends Omit<
   InputHTMLAttributes<HTMLInputElement>,
@@ -71,6 +66,7 @@ function RevealableInput({
   type = 'text',
   ...inputProps
 }: RevealableInputProps) {
+  const { t } = useI18n()
   const [isRevealed, setIsRevealed] = useState(false)
   const [isRevealing, setIsRevealing] = useState(false)
   const revealGuard = useRef(createCredentialRevealGuard())
@@ -103,7 +99,7 @@ function RevealableInput({
       setIsRevealed(true)
     } catch {
       if (revealGuard.current.isCurrent(fieldPath, request)) {
-        toast.error('Failed to reveal credential')
+        toast.error(t('providerForm.revealError'))
       }
     } finally {
       if (revealGuard.current.finish(fieldPath, request)) {
@@ -133,8 +129,16 @@ function RevealableInput({
           size="icon"
           onClick={toggleReveal}
           disabled={isRevealing || inputProps.disabled}
-          aria-label={isRevealed ? 'Hide value' : 'Reveal value'}
-          title={isRevealed ? 'Hide value' : 'Reveal value'}
+          aria-label={
+            isRevealed
+              ? t('providerForm.hideValue')
+              : t('providerForm.revealValue')
+          }
+          title={
+            isRevealed
+              ? t('providerForm.hideValue')
+              : t('providerForm.revealValue')
+          }
         >
           {isRevealing ? (
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -160,8 +164,15 @@ export function ProviderForm({
   revealScopeKey,
   onRevealCredential,
 }: ProviderFormProps) {
+  const { t } = useI18n()
   const providerType = form.watch('provider_type')
   const tlsMode = form.watch('config.tls_mode')
+
+  const showToastFormError = (error: unknown) => {
+    toast.error(
+      t('providerForm.formErrorsToast', { details: JSON.stringify(error) })
+    )
+  }
 
   // The page's mutation reports a failed save with the server's reason; a
   // rejection left to react-hook-form would escape as an unhandled one.
@@ -199,9 +210,12 @@ export function ProviderForm({
             name="name"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Name</FormLabel>
+                <FormLabel>{t('providerForm.nameLabel')}</FormLabel>
                 <FormControl>
-                  <Input {...field} placeholder="My Provider" />
+                  <Input
+                    {...field}
+                    placeholder={t('providerForm.namePlaceholder')}
+                  />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -214,7 +228,7 @@ export function ProviderForm({
               name="provider_type"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Provider type</FormLabel>
+                  <FormLabel>{t('providerForm.typeLabel')}</FormLabel>
                   <Select onValueChange={field.onChange} value={field.value}>
                     <FormControl>
                       <SelectTrigger>
@@ -222,13 +236,21 @@ export function ProviderForm({
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
-                      <SelectItem value="email">Email</SelectItem>
-                      <SelectItem value="slack">Slack</SelectItem>
-                      <SelectItem value="webhook">Webhook</SelectItem>
-                      <SelectItem value="cloudflare">
-                        Cloudflare Email
+                      <SelectItem value="email">
+                        {t('providerForm.typeEmail')}
                       </SelectItem>
-                      <SelectItem value="telegram">Telegram</SelectItem>
+                      <SelectItem value="slack">
+                        {t('providerForm.typeSlack')}
+                      </SelectItem>
+                      <SelectItem value="webhook">
+                        {t('providerForm.typeWebhook')}
+                      </SelectItem>
+                      <SelectItem value="cloudflare">
+                        {t('providerForm.typeCloudflare')}
+                      </SelectItem>
+                      <SelectItem value="telegram">
+                        {t('providerForm.typeTelegram')}
+                      </SelectItem>
                     </SelectContent>
                   </Select>
                   <FormMessage />
@@ -243,7 +265,7 @@ export function ProviderForm({
             {/* Server Configuration Section */}
             <div className="space-y-4">
               <h3 className="text-sm font-medium leading-none">
-                Server configuration
+                {t('providerForm.email.sectionTitle')}
               </h3>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <FormField
@@ -251,7 +273,9 @@ export function ProviderForm({
                   name="config.smtp_host"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>SMTP host</FormLabel>
+                      <FormLabel>
+                        {t('providerForm.email.smtpHostLabel')}
+                      </FormLabel>
                       <FormControl>
                         <Input {...field} placeholder="smtp.example.com" />
                       </FormControl>
@@ -265,7 +289,9 @@ export function ProviderForm({
                   name="config.smtp_port"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>SMTP port</FormLabel>
+                      <FormLabel>
+                        {t('providerForm.email.smtpPortLabel')}
+                      </FormLabel>
                       <FormControl>
                         <NumberInput
                           name={field.name}
@@ -280,8 +306,7 @@ export function ProviderForm({
                         />
                       </FormControl>
                       <FormDescription>
-                        Common ports: 25 (unencrypted), 587 (STARTTLS), 465
-                        (TLS)
+                        {t('providerForm.email.smtpPortHelp')}
                       </FormDescription>
                       <FormMessage />
                     </FormItem>
@@ -295,7 +320,7 @@ export function ProviderForm({
               name="config.tls_mode"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>TLS mode</FormLabel>
+                  <FormLabel>{t('providerForm.email.tlsModeLabel')}</FormLabel>
                   <Select
                     onValueChange={(value) =>
                       field.onChange(value || undefined)
@@ -304,21 +329,27 @@ export function ProviderForm({
                   >
                     <FormControl>
                       <SelectTrigger>
-                        <SelectValue placeholder="Select TLS mode" />
+                        <SelectValue
+                          placeholder={t(
+                            'providerForm.email.tlsModePlaceholder'
+                          )}
+                        />
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
-                      <SelectItem value="None">None (No encryption)</SelectItem>
+                      <SelectItem value="None">
+                        {t('providerForm.email.tlsNone')}
+                      </SelectItem>
                       <SelectItem value="Starttls">
-                        STARTTLS (Opportunistic TLS)
+                        {t('providerForm.email.tlsStarttls')}
                       </SelectItem>
                       <SelectItem value="Tls">
-                        TLS (Direct TLS connection)
+                        {t('providerForm.email.tlsDirect')}
                       </SelectItem>
                     </SelectContent>
                   </Select>
                   <FormDescription>
-                    Select the encryption method for SMTP connection
+                    {t('providerForm.email.tlsModeHelp')}
                   </FormDescription>
                   <FormMessage />
                 </FormItem>
@@ -332,10 +363,10 @@ export function ProviderForm({
                 <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
                   <div className="space-y-0.5">
                     <FormLabel className="text-base">
-                      Require STARTTLS
+                      {t('providerForm.email.requireStarttlsLabel')}
                     </FormLabel>
                     <FormDescription>
-                      Enforce STARTTLS encryption when using STARTTLS mode
+                      {t('providerForm.email.requireStarttlsHelp')}
                     </FormDescription>
                   </div>
                   <FormControl>
@@ -356,11 +387,10 @@ export function ProviderForm({
                 <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
                   <div className="space-y-0.5">
                     <FormLabel className="text-base">
-                      Accept invalid certificates
+                      {t('providerForm.email.acceptInvalidCertsLabel')}
                     </FormLabel>
                     <FormDescription>
-                      Allow connection to SMTP servers with self-signed or
-                      invalid SSL/TLS certificates
+                      {t('providerForm.email.acceptInvalidCertsHelp')}
                     </FormDescription>
                   </div>
                   <FormControl>
@@ -381,10 +411,10 @@ export function ProviderForm({
                 <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4 md:col-span-2">
                   <div className="space-y-0.5">
                     <FormLabel className="text-base">
-                      Use authentication
+                      {t('providerForm.email.useAuthLabel')}
                     </FormLabel>
                     <FormDescription>
-                      Enable SMTP authentication with username and password
+                      {t('providerForm.email.useAuthHelp')}
                     </FormDescription>
                   </div>
                   <FormControl>
@@ -402,11 +432,15 @@ export function ProviderForm({
               name="config.smtp_username"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>SMTP username</FormLabel>
+                  <FormLabel>
+                    {t('providerForm.email.smtpUsernameLabel')}
+                  </FormLabel>
                   <FormControl>
                     <Input
                       {...field}
-                      placeholder="username"
+                      placeholder={t(
+                        'providerForm.email.smtpUsernamePlaceholder'
+                      )}
                       disabled={!form.watch('config.use_credentials')}
                     />
                   </FormControl>
@@ -420,7 +454,9 @@ export function ProviderForm({
               name="config.password"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>SMTP password</FormLabel>
+                  <FormLabel>
+                    {t('providerForm.email.smtpPasswordLabel')}
+                  </FormLabel>
                   <FormControl>
                     <RevealableInput
                       key={`${revealScopeKey}:password`}
@@ -443,12 +479,15 @@ export function ProviderForm({
               name="config.from_name"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>From name</FormLabel>
+                  <FormLabel>{t('providerForm.email.fromNameLabel')}</FormLabel>
                   <FormControl>
-                    <Input {...field} placeholder="Notification System" />
+                    <Input
+                      {...field}
+                      placeholder={t('providerForm.email.fromNamePlaceholder')}
+                    />
                   </FormControl>
                   <FormDescription>
-                    The name that will appear in the email sender field
+                    {t('providerForm.email.fromNameHelp')}
                   </FormDescription>
                   <FormMessage />
                 </FormItem>
@@ -460,7 +499,9 @@ export function ProviderForm({
               name="config.from_address"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>From address</FormLabel>
+                  <FormLabel>
+                    {t('providerForm.email.fromAddressLabel')}
+                  </FormLabel>
                   <FormControl>
                     <Input
                       {...field}
@@ -478,7 +519,9 @@ export function ProviderForm({
               name="config.to_addresses"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>To addresses</FormLabel>
+                  <FormLabel>
+                    {t('providerForm.email.toAddressesLabel')}
+                  </FormLabel>
                   <FormControl>
                     <Input
                       {...field}
@@ -492,7 +535,7 @@ export function ProviderForm({
                     />
                   </FormControl>
                   <FormDescription>
-                    Separate multiple email addresses with commas
+                    {t('providerForm.email.toAddressesHelp')}
                   </FormDescription>
                   <FormMessage />
                 </FormItem>
@@ -509,7 +552,9 @@ export function ProviderForm({
                 name="config.webhook_url"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Webhook URL</FormLabel>
+                    <FormLabel>
+                      {t('providerForm.slack.webhookUrlLabel')}
+                    </FormLabel>
                     <FormControl>
                       <RevealableInput
                         key={`${revealScopeKey}:webhook_url`}
@@ -531,13 +576,12 @@ export function ProviderForm({
               name="config.channel"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Channel label (Optional)</FormLabel>
+                  <FormLabel>{t('providerForm.slack.channelLabel')}</FormLabel>
                   <FormControl>
                     <Input {...field} placeholder="#notifications" />
                   </FormControl>
                   <FormDescription>
-                    Identifies this destination in routes. Slack incoming
-                    webhooks remain bound to the channel configured in Slack.
+                    {t('providerForm.slack.channelHelp')}
                   </FormDescription>
                   <FormMessage />
                 </FormItem>
@@ -550,11 +594,10 @@ export function ProviderForm({
           <div className="space-y-6">
             <div className="space-y-4">
               <h3 className="text-sm font-medium leading-none">
-                Webhook configuration
+                {t('providerForm.webhook.sectionTitle')}
               </h3>
               <p className="text-sm text-muted-foreground">
-                Send notifications as JSON payloads to any HTTP endpoint. Use
-                custom headers for authentication.
+                {t('providerForm.webhook.sectionDescription')}
               </p>
             </div>
 
@@ -563,7 +606,7 @@ export function ProviderForm({
               name="config.url"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Webhook URL</FormLabel>
+                  <FormLabel>{t('providerForm.webhook.urlLabel')}</FormLabel>
                   <FormControl>
                     <RevealableInput
                       key={`${revealScopeKey}:url`}
@@ -575,7 +618,7 @@ export function ProviderForm({
                     />
                   </FormControl>
                   <FormDescription>
-                    The URL where notifications will be sent as JSON payloads
+                    {t('providerForm.webhook.urlHelp')}
                   </FormDescription>
                   <FormMessage />
                 </FormItem>
@@ -588,14 +631,20 @@ export function ProviderForm({
                 name="config.method"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>HTTP method</FormLabel>
+                    <FormLabel>
+                      {t('providerForm.webhook.methodLabel')}
+                    </FormLabel>
                     <Select
                       onValueChange={field.onChange}
                       value={field.value || 'POST'}
                     >
                       <FormControl>
                         <SelectTrigger>
-                          <SelectValue placeholder="Select method" />
+                          <SelectValue
+                            placeholder={t(
+                              'providerForm.webhook.methodPlaceholder'
+                            )}
+                          />
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
@@ -614,7 +663,9 @@ export function ProviderForm({
                 name="config.timeout_secs"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Timeout (seconds)</FormLabel>
+                    <FormLabel>
+                      {t('providerForm.webhook.timeoutLabel')}
+                    </FormLabel>
                     <FormControl>
                       <NumberInput
                         name={field.name}
@@ -637,11 +688,10 @@ export function ProviderForm({
 
             <div className="space-y-4">
               <h4 className="text-sm font-medium leading-none">
-                Custom headers
+                {t('providerForm.webhook.headersTitle')}
               </h4>
               <p className="text-sm text-muted-foreground">
-                Add custom headers for authentication (e.g., Authorization:
-                Bearer token)
+                {t('providerForm.webhook.headersDescription')}
               </p>
 
               <FormField
@@ -682,7 +732,9 @@ export function ProviderForm({
                         {headerEntries.map(([key, value], index) => (
                           <div key={index} className="flex gap-2 items-center">
                             <Input
-                              placeholder="Header name"
+                              placeholder={t(
+                                'providerForm.webhook.headerNamePlaceholder'
+                              )}
                               value={key}
                               onChange={(e) =>
                                 updateHeader(
@@ -696,7 +748,9 @@ export function ProviderForm({
                             <RevealableInput
                               key={`${revealScopeKey}:${key}:${index}`}
                               fieldPath={`headers.${key}`}
-                              placeholder="Header value"
+                              placeholder={t(
+                                'providerForm.webhook.headerValuePlaceholder'
+                              )}
                               value={value as string}
                               onChange={(newValue) =>
                                 updateHeader(key, key, newValue)
@@ -710,7 +764,7 @@ export function ProviderForm({
                               size="sm"
                               onClick={() => removeHeader(key)}
                             >
-                              Remove
+                              {t('providerForm.webhook.removeHeader')}
                             </Button>
                           </div>
                         ))}
@@ -720,12 +774,11 @@ export function ProviderForm({
                           size="sm"
                           onClick={addHeader}
                         >
-                          Add header
+                          {t('providerForm.webhook.addHeader')}
                         </Button>
                       </div>
                       <FormDescription>
-                        Common headers: Authorization, X-API-Key,
-                        X-Custom-Header
+                        {t('providerForm.webhook.headersHelp')}
                       </FormDescription>
                       <FormMessage />
                     </FormItem>
@@ -736,7 +789,7 @@ export function ProviderForm({
 
             <div className="rounded-lg border p-4 bg-muted/50">
               <h4 className="text-sm font-medium mb-2">
-                Webhook payload format
+                {t('providerForm.webhook.payloadTitle')}
               </h4>
               <pre
                 tabIndex={0}
@@ -764,12 +817,10 @@ export function ProviderForm({
           <div className="space-y-6">
             <div className="space-y-4">
               <h3 className="text-sm font-medium leading-none">
-                Cloudflare Email Sending
+                {t('providerForm.cloudflare.sectionTitle')}
               </h3>
               <p className="text-sm text-muted-foreground">
-                Sends notification emails through Cloudflare&apos;s
-                transactional Email Sending API. The sender domain must be
-                configured for Email Sending in your Cloudflare account.
+                {t('providerForm.cloudflare.sectionDescription')}
               </p>
             </div>
 
@@ -778,7 +829,9 @@ export function ProviderForm({
               name="config.account_id"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Account ID</FormLabel>
+                  <FormLabel>
+                    {t('providerForm.cloudflare.accountIdLabel')}
+                  </FormLabel>
                   <FormControl>
                     <Input
                       {...field}
@@ -786,7 +839,7 @@ export function ProviderForm({
                     />
                   </FormControl>
                   <FormDescription>
-                    Your Cloudflare account identifier
+                    {t('providerForm.cloudflare.accountIdHelp')}
                   </FormDescription>
                   <FormMessage />
                 </FormItem>
@@ -798,7 +851,9 @@ export function ProviderForm({
               name="config.api_token"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>API token</FormLabel>
+                  <FormLabel>
+                    {t('providerForm.cloudflare.apiTokenLabel')}
+                  </FormLabel>
                   <FormControl>
                     <RevealableInput
                       key={`${revealScopeKey}:api_token`}
@@ -812,7 +867,7 @@ export function ProviderForm({
                     />
                   </FormControl>
                   <FormDescription>
-                    A Cloudflare API token with the Email Sending permission
+                    {t('providerForm.cloudflare.apiTokenHelp')}
                   </FormDescription>
                   <FormMessage />
                 </FormItem>
@@ -824,12 +879,15 @@ export function ProviderForm({
               name="config.from_name"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>From name</FormLabel>
+                  <FormLabel>{t('providerForm.email.fromNameLabel')}</FormLabel>
                   <FormControl>
-                    <Input {...field} placeholder="Notification System" />
+                    <Input
+                      {...field}
+                      placeholder={t('providerForm.email.fromNamePlaceholder')}
+                    />
                   </FormControl>
                   <FormDescription>
-                    The name that will appear in the email sender field
+                    {t('providerForm.email.fromNameHelp')}
                   </FormDescription>
                   <FormMessage />
                 </FormItem>
@@ -841,7 +899,9 @@ export function ProviderForm({
               name="config.from_address"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>From address</FormLabel>
+                  <FormLabel>
+                    {t('providerForm.email.fromAddressLabel')}
+                  </FormLabel>
                   <FormControl>
                     <Input
                       {...field}
@@ -850,7 +910,7 @@ export function ProviderForm({
                     />
                   </FormControl>
                   <FormDescription>
-                    Must belong to a domain enabled for Cloudflare Email Sending
+                    {t('providerForm.cloudflare.fromAddressHelp')}
                   </FormDescription>
                   <FormMessage />
                 </FormItem>
@@ -862,7 +922,9 @@ export function ProviderForm({
               name="config.to_addresses"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>To addresses</FormLabel>
+                  <FormLabel>
+                    {t('providerForm.email.toAddressesLabel')}
+                  </FormLabel>
                   <FormControl>
                     <Input
                       {...field}
@@ -876,7 +938,7 @@ export function ProviderForm({
                     />
                   </FormControl>
                   <FormDescription>
-                    Separate multiple email addresses with commas
+                    {t('providerForm.email.toAddressesHelp')}
                   </FormDescription>
                   <FormMessage />
                 </FormItem>
@@ -888,10 +950,11 @@ export function ProviderForm({
         {providerType === 'telegram' && (
           <div className="space-y-6">
             <div className="space-y-2">
-              <h3 className="text-sm font-medium leading-none">Telegram bot</h3>
+              <h3 className="text-sm font-medium leading-none">
+                {t('providerForm.telegram.sectionTitle')}
+              </h3>
               <p className="text-sm text-muted-foreground">
-                Sends each notification as a message from your bot, with its
-                severity, details and a link back to Temps. Create a bot with{' '}
+                {t('providerForm.telegram.descriptionPrefix')}
                 <a
                   href="https://t.me/BotFather"
                   target="_blank"
@@ -900,8 +963,7 @@ export function ProviderForm({
                 >
                   @BotFather
                 </a>
-                , then add it to the group or channel (or start a chat with it)
-                so it is allowed to post there.
+                {t('providerForm.telegram.descriptionSuffix')}
               </p>
             </div>
 
@@ -910,7 +972,9 @@ export function ProviderForm({
               name="config.bot_token"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Bot token</FormLabel>
+                  <FormLabel>
+                    {t('providerForm.telegram.botTokenLabel')}
+                  </FormLabel>
                   <FormControl>
                     <RevealableInput
                       key={`${revealScopeKey}:bot_token`}
@@ -924,7 +988,7 @@ export function ProviderForm({
                     />
                   </FormControl>
                   <FormDescription>
-                    The token @BotFather gives you. It is stored encrypted.
+                    {t('providerForm.telegram.botTokenHelp')}
                   </FormDescription>
                   <FormMessage />
                 </FormItem>
@@ -937,7 +1001,9 @@ export function ProviderForm({
                 name="config.chat_id"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Chat ID</FormLabel>
+                    <FormLabel>
+                      {t('providerForm.telegram.chatIdLabel')}
+                    </FormLabel>
                     <FormControl>
                       <Input
                         {...field}
@@ -947,8 +1013,7 @@ export function ProviderForm({
                       />
                     </FormControl>
                     <FormDescription>
-                      A user, group or channel ID (groups and channels start
-                      with -100), or a public @channelusername
+                      {t('providerForm.telegram.chatIdHelp')}
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
@@ -960,7 +1025,9 @@ export function ProviderForm({
                 name="config.message_thread_id"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Topic ID (optional)</FormLabel>
+                    <FormLabel>
+                      {t('providerForm.telegram.topicIdLabel')}
+                    </FormLabel>
                     <FormControl>
                       <NumberInput
                         name={field.name}
@@ -975,8 +1042,7 @@ export function ProviderForm({
                       />
                     </FormControl>
                     <FormDescription>
-                      For forum-style groups: the topic to post in. Leave empty
-                      for the General topic or a regular chat.
+                      {t('providerForm.telegram.topicIdHelp')}
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
@@ -990,10 +1056,10 @@ export function ProviderForm({
           <div className="flex justify-end pt-2">
             <Button type="submit" disabled={isLoading}>
               {isLoading
-                ? 'Saving...'
+                ? t('providerForm.saving')
                 : isEdit
-                  ? 'Update Provider'
-                  : 'Add provider'}
+                  ? t('providerForm.updateSubmit')
+                  : t('providerForm.createSubmit')}
             </Button>
           </div>
         )}

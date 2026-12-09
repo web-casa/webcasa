@@ -22,6 +22,7 @@ import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { useCurrentUserRole } from '@/hooks/useCurrentUserRole'
 import { useIsInstanceAdmin } from '@/hooks/useIsInstanceAdmin'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useI18n, type TranslationKey } from '@/i18n'
 import { problemDetail } from '@/lib/api-problem'
 import { Button, Callout, Wizard } from '@temps-sdk/ds'
 import { useMutation, useQuery } from '@tanstack/react-query'
@@ -31,12 +32,20 @@ import { useNavigate, useSearchParams } from 'react-router'
 const isStep = (value: string | null): value is StepKey =>
   STEPS.some((s) => s.key === value)
 
+const STEP_TITLE_KEY: Record<StepKey, TranslationKey> = {
+  host: 'welcome.step.host',
+  reach: 'welcome.step.reach',
+  agents: 'welcome.step.agents',
+  app: 'welcome.step.app',
+}
+
 /**
  * First run: check this machine, choose who reaches the apps, connect an
  * agent, deploy an app. One question per screen; every step can be left for later
  * with its reason kept on the server, where the Setup page reads it.
  */
 export function Welcome() {
+  const { t } = useI18n()
   const navigate = useNavigate()
   const { setBreadcrumbs } = useBreadcrumbs()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -60,9 +69,9 @@ export function Welcome() {
   })
 
   useEffect(() => {
-    setBreadcrumbs([{ label: 'Welcome' }])
-  }, [setBreadcrumbs])
-  usePageTitle('Welcome to Web.Casa')
+    setBreadcrumbs([{ label: t('welcome.breadcrumb') }])
+  }, [setBreadcrumbs, t])
+  usePageTitle(t('welcome.title'))
 
   const requested = searchParams.get('step')
   const step: StepKey = isStep(requested)
@@ -88,18 +97,21 @@ export function Welcome() {
     <PageContainer width="form">
       <Wizard
         fullWidth
-        title="Welcome to Web.Casa"
+        title={t('welcome.title')}
         currentStep={step}
-        steps={STEPS.map((s) => ({ id: s.key, label: s.title }))}
+        steps={STEPS.map((s) => ({
+          id: s.key,
+          label: t(STEP_TITLE_KEY[s.key]),
+        }))}
         headerActions={
           isAdmin ? (
             <Button
               variant="outline"
               busy={skip.isPending}
-              busyLabel="Saving…"
+              busyLabel={t('welcome.saving')}
               onClick={() => skip.mutate()}
             >
-              Skip setup
+              {t('welcome.skipSetup')}
             </Button>
           ) : undefined
         }
@@ -107,22 +119,26 @@ export function Welcome() {
       >
         {/* No card around the step: its own lists and choices are the
             surfaces, so nothing nests. */}
-        <section aria-label="Current step" className="min-w-0">
+        <section aria-label={t('welcome.currentStepAria')} className="min-w-0">
           {!isAdmin ? (
             <div className="space-y-4">
               <AdminOnlyNote action="set up this install" role={role} />
               <Button variant="outline" onClick={() => navigate('/projects')}>
-                All projects
+                {t('welcome.allProjects')}
               </Button>
             </div>
           ) : onboarding.isPending ? (
-            <div className="space-y-3" role="status" aria-label="Loading setup">
+            <div
+              className="space-y-3"
+              role="status"
+              aria-label={t('welcome.loadingSetupAria')}
+            >
               <Skeleton className="h-8 w-64" />
               <Skeleton className="h-32 w-full" />
             </div>
           ) : onboarding.isError ? (
-            <Callout tone="error" title="Couldn’t load setup progress">
-              {problemDetail(onboarding.error, 'Try again.')}
+            <Callout tone="error" title={t('welcome.loadProgressErrorTitle')}>
+              {problemDetail(onboarding.error, t('welcome.tryAgain'))}
             </Callout>
           ) : step === 'host' ? (
             <HostStep
@@ -141,17 +157,17 @@ export function Welcome() {
                 onContinue={() => goTo(following('reach'))}
               />
             ) : host.isError ? (
-              <Callout tone="error" title="Couldn’t read this machine">
+              <Callout tone="error" title={t('welcome.readMachineErrorTitle')}>
                 {problemDetail(
                   host.error,
-                  'The ways in depend on it. Try again.'
+                  t('welcome.readMachineReachFallback')
                 )}
               </Callout>
             ) : (
               <div
                 className="space-y-3"
                 role="status"
-                aria-label="Reading this machine"
+                aria-label={t('welcome.readingMachineAria')}
               >
                 <Skeleton className="h-16 w-full" />
                 <Skeleton className="h-16 w-full" />
@@ -163,8 +179,15 @@ export function Welcome() {
             <ShipStep />
           )}
           {(hostDone.isError || skip.isError) && (
-            <Callout tone="error" title="Not saved" className="mt-4">
-              {problemDetail(hostDone.error ?? skip.error, 'Try again.')}
+            <Callout
+              tone="error"
+              title={t('welcome.notSavedTitle')}
+              className="mt-4"
+            >
+              {problemDetail(
+                hostDone.error ?? skip.error,
+                t('welcome.tryAgain')
+              )}
             </Callout>
           )}
         </section>

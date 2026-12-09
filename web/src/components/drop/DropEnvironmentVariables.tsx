@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import type { DropEnvironmentVariable } from '@/lib/drop-environment-variables'
 import { Eye, EyeOff, KeyRound, Plus, Trash2 } from 'lucide-react'
+import { useI18n } from '@/i18n'
 import { useState } from 'react'
 
 let nextVariableId = 0
@@ -25,6 +26,7 @@ export function DropEnvironmentVariables({
   onChange: (variables: DropEnvironmentVariable[]) => void
   disabled?: boolean
 }) {
+  const { t } = useI18n()
   const [visibleValues, setVisibleValues] = useState<Set<string>>(new Set())
 
   const update = (id: string, field: 'key' | 'value', value: string) => {
@@ -74,9 +76,9 @@ export function DropEnvironmentVariables({
         <div className="flex items-start gap-2.5">
           <KeyRound className="mt-0.5 size-4 text-muted-foreground" />
           <div>
-            <p className="text-sm font-medium">Environment variables</p>
+            <p className="text-sm font-medium">{t('drop.envVarsLabel')}</p>
             <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
-              Optional values available to the first deployment.
+              {t('drop.envVarsHint')}
             </p>
           </div>
         </div>
@@ -87,7 +89,7 @@ export function DropEnvironmentVariables({
           onClick={add}
           disabled={disabled}
         >
-          <Plus className="mr-1.5 size-3.5" /> Add variable
+          <Plus className="mr-1.5 size-3.5" /> {t('drop.addVariable')}
         </Button>
       </div>
 
@@ -102,7 +104,11 @@ export function DropEnvironmentVariables({
               >
                 <div className="space-y-1.5">
                   <Label htmlFor={`drop-env-key-${variable.id}`}>
-                    {index === 0 ? 'Key' : <span className="sr-only">Key</span>}
+                    {index === 0 ? (
+                      t('drop.envKeyLabel')
+                    ) : (
+                      <span className="sr-only">{t('drop.envKeyLabel')}</span>
+                    )}
                   </Label>
                   <Input
                     id={`drop-env-key-${variable.id}`}
@@ -119,9 +125,9 @@ export function DropEnvironmentVariables({
                 <div className="space-y-1.5">
                   <Label htmlFor={`drop-env-value-${variable.id}`}>
                     {index === 0 ? (
-                      'Value'
+                      t('drop.envValueLabel')
                     ) : (
-                      <span className="sr-only">Value</span>
+                      <span className="sr-only">{t('drop.envValueLabel')}</span>
                     )}
                   </Label>
                   <div className="relative">
@@ -129,7 +135,7 @@ export function DropEnvironmentVariables({
                       id={`drop-env-value-${variable.id}`}
                       type={valueVisible ? 'text' : 'password'}
                       value={variable.value}
-                      placeholder="Enter value"
+                      placeholder={t('drop.envValuePlaceholder')}
                       autoComplete="new-password"
                       disabled={disabled}
                       className="pr-10"
@@ -144,7 +150,11 @@ export function DropEnvironmentVariables({
                       className="absolute right-0 top-0 size-9"
                       onClick={() => toggleVisible(variable.id)}
                       disabled={disabled}
-                      aria-label={valueVisible ? 'Hide value' : 'Show value'}
+                      aria-label={
+                        valueVisible
+                          ? t('drop.hideValueAria')
+                          : t('drop.showValueAria')
+                      }
                     >
                       {valueVisible ? (
                         <EyeOff className="size-4" />
@@ -161,7 +171,11 @@ export function DropEnvironmentVariables({
                   className="text-muted-foreground hover:text-destructive"
                   onClick={() => remove(variable.id)}
                   disabled={disabled}
-                  aria-label={`Remove ${variable.key || `variable ${index + 1}`}`}
+                  aria-label={t('drop.removeVariableAria', {
+                    name:
+                      variable.key ||
+                      t('drop.variableFallbackName', { index: index + 1 }),
+                  })}
                 >
                   <Trash2 className="size-4" />
                 </Button>
@@ -178,8 +192,7 @@ export function DropEnvironmentVariables({
                     htmlFor={`drop-env-secret-${variable.id}`}
                     className="text-xs font-normal text-muted-foreground"
                   >
-                    Secret — stored encrypted and never shown again, only
-                    replaceable
+                    {t('drop.secretLabel')}
                   </Label>
                 </div>
               </div>

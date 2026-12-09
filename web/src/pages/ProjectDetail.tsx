@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { useServiceGroup } from '@/components/project-groups/ServiceGroupControl'
-import { groupHref, TERMS } from '@/lib/terminology'
+import { groupHref } from '@/lib/terminology'
+import { useI18n } from '@/i18n'
 import { RedirectWithQuery } from '@/components/routing/RedirectWithQuery'
 import {
   getLastDeploymentOptions,
@@ -84,6 +85,7 @@ import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
 
 export function ProjectDetail() {
+  const { t } = useI18n()
   const { slug } = useParams()
   const navigate = useNavigate()
   const { setBreadcrumbs } = useBreadcrumbs()
@@ -136,10 +138,10 @@ export function ProjectDetail() {
   const variableBreadcrumbLabel =
     breadcrumbVariable?.key ||
     (breadcrumbVariables.isFetching
-      ? 'Loading variable…'
+      ? t('projectDetail.loadingVariable')
       : breadcrumbVariables.isError
-        ? 'Variable unavailable'
-        : 'Variable not found')
+        ? t('projectDetail.variableUnavailable')
+        : t('projectDetail.variableNotFound'))
   const isVariableRoute = !!variableRoute
 
   const { data: lastDeploymentOrNull } = useQuery({
@@ -183,24 +185,22 @@ export function ProjectDetail() {
           path: { slug: slug || '' },
         }).queryKey,
       })
-      toast.success('Attack mode disabled successfully')
+      toast.success(t('projectDetail.attackModeDisabled'))
       refetch()
     },
     onError: (error: Error) => {
-      toast.error(
-        error.message || 'Failed to disable attack mode. Please try again.'
-      )
+      toast.error(error.message || t('projectDetail.attackModeDisableError'))
     },
   })
 
   const createDeployment = useMutation({
     ...triggerProjectPipelineMutation(),
-    meta: { errorTitle: 'Failed to trigger deployment' },
+    meta: { errorTitle: t('projectDetail.triggerDeploymentError') },
   })
 
   const deployImage = useMutation({
     ...deployFromImageMutation(),
-    meta: { errorTitle: 'Failed to deploy image' },
+    meta: { errorTitle: t('projectDetail.deployImageError') },
   })
 
   const handleDisableAttackMode = () => {
@@ -234,7 +234,7 @@ export function ProjectDetail() {
         savedRuntime.image_ref ||
         lastDeployment?.metadata?.externalImageRef
       if (!imageRef) {
-        toast.error('No image reference found for this service')
+        toast.error(t('projectDetail.noImageRefError'))
         return
       }
       await deployImage.mutateAsync({
@@ -248,7 +248,7 @@ export function ProjectDetail() {
       })
     }
 
-    toast.success('Deployment started')
+    toast.success(t('projectDetail.deploymentStarted'))
     setIsDeployDialogOpen(false)
     if (deployOnStarted.current) deployOnStarted.current(environmentId)
     else navigate(deploymentsAfterStartPath(project.slug))
@@ -261,17 +261,20 @@ export function ProjectDetail() {
     const projectPath = `/projects/${project?.slug || slug}`
     const variablesPath = `${projectPath}/environment-variables`
     setBreadcrumbs([
-      { label: 'Projects', href: '/projects' },
+      { label: t('nav.projects'), href: '/projects' },
       ...(serviceGroup
         ? [{ label: serviceGroup.name, href: groupHref(serviceGroup.slug) }]
         : []),
       {
-        label: project?.slug || `${TERMS.service.singular} details`,
+        label: project?.slug || t('projectDetail.serviceDetails'),
         href: projectPath,
       },
       ...(isVariableRoute
         ? [
-            { label: 'Environment variables', href: variablesPath },
+            {
+              label: t('projectDetail.environmentVariables'),
+              href: variablesPath,
+            },
             ...(breadcrumbVariableId
               ? [
                   {
@@ -279,7 +282,7 @@ export function ProjectDetail() {
                     href: `${variablesPath}/${breadcrumbVariableId}`,
                   },
                   ...(breadcrumbSection === 'checks'
-                    ? [{ label: 'Check configuration' }]
+                    ? [{ label: t('projectDetail.checkConfiguration') }]
                     : []),
                 ]
               : []),
@@ -295,6 +298,7 @@ export function ProjectDetail() {
     breadcrumbVariableId,
     breadcrumbSection,
     variableBreadcrumbLabel,
+    t,
   ])
 
   useEffect(() => {
@@ -338,7 +342,7 @@ export function ProjectDetail() {
     return (
       <div className="p-4 sm:p-6">
         <ErrorAlert
-          title="Failed to load service"
+          title={t('projectDetail.loadErrorTitle')}
           description={
             readFailureServerDetail(error) ?? readFailureExplanation(error)
           }
@@ -516,7 +520,7 @@ export function ProjectDetail() {
                 <ShieldAlert className="h-4 w-4 text-primary" />
                 <AlertDescription className="flex items-center justify-between gap-3">
                   <span className="text-foreground">
-                    Attack Mode is enabled for this service
+                    {t('projectDetail.attackModeBanner')}
                   </span>
                   <Button
                     variant="ghost"
@@ -525,7 +529,9 @@ export function ProjectDetail() {
                     onClick={handleDisableAttackMode}
                     disabled={disableAttackMode.isPending}
                   >
-                    {disableAttackMode.isPending ? 'Disabling...' : 'Disable'}
+                    {disableAttackMode.isPending
+                      ? t('projectDetail.disabling')
+                      : t('projectDetail.disable')}
                   </Button>
                 </AlertDescription>
               </Alert>

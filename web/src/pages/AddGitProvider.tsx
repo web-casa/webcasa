@@ -11,23 +11,25 @@ import { GitProviderFlow } from '@/components/git-providers/GitProviderFlow'
 import { ArrowLeft } from 'lucide-react'
 import { useFeedback } from '@/hooks/useFeedback'
 import { FeedbackAlert } from '@/components/ui/feedback-alert'
+import { useI18n } from '@/i18n'
 
 export function AddGitProvider() {
+  const { t } = useI18n()
   const navigate = useNavigate()
   const { setBreadcrumbs } = useBreadcrumbs()
   const { feedback, showSuccess, clearFeedback } = useFeedback()
 
   useEffect(() => {
     setBreadcrumbs([
-      { label: 'Git providers', href: '/git-providers' },
-      { label: 'Add provider' },
+      { label: t('gitSources.title'), href: '/git-providers' },
+      { label: t('addGitProvider.breadcrumb') },
     ])
-  }, [setBreadcrumbs])
+  }, [setBreadcrumbs, t])
 
-  usePageTitle('Add Git provider')
+  usePageTitle(t('addGitProvider.title'))
 
   const handleSuccess = () => {
-    showSuccess('Git provider added successfully!')
+    showSuccess(t('addGitProvider.successFeedback'))
     setTimeout(() => {
       navigate('/git-providers')
     }, 1500)
@@ -42,7 +44,7 @@ export function AddGitProvider() {
       <div className="space-y-6 p-4 sm:p-6 lg:p-8">
         <div className="flex items-start gap-4">
           <Button
-            aria-label="Back"
+            aria-label={t('common.back')}
             variant="ghost"
             size="icon"
             onClick={() => navigate('/git-providers')}
@@ -52,8 +54,8 @@ export function AddGitProvider() {
           </Button>
           <PageHeader
             className="min-w-0 flex-1"
-            title="Add Git provider"
-            description="Connect a Git provider to deploy and manage your services"
+            title={t('addGitProvider.title')}
+            description={t('addGitProvider.description')}
           />
         </div>
 

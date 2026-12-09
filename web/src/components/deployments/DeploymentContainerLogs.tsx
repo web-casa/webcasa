@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { TimeAgo } from '@/components/utils/TimeAgo'
+import { useI18n } from '@/i18n'
 import { useQuery } from '@tanstack/react-query'
 import { Download, FileText, ScrollText } from 'lucide-react'
 import { useState } from 'react'
@@ -34,6 +35,7 @@ export function DeploymentContainerLogs({
   projectId,
   deploymentId,
 }: DeploymentContainerLogsProps) {
+  const { t } = useI18n()
   const [selectedLogId, setSelectedLogId] = useState<number | null>(null)
 
   const {
@@ -79,14 +81,15 @@ export function DeploymentContainerLogs({
       <CardContent className="p-6">
         <div className="flex items-center gap-2 mb-4">
           <ScrollText className="h-4 w-4 text-muted-foreground" />
-          <h3 className="text-sm font-semibold">Captured container logs</h3>
+          <h3 className="text-sm font-semibold">
+            {t('containerLogs.heading')}
+          </h3>
           <Badge variant="secondary" className="ml-1">
             {list.logs.length}
           </Badge>
         </div>
         <p className="text-xs text-muted-foreground mb-4">
-          Logs captured from this deployment&apos;s containers before they were
-          torn down. Available even after the containers no longer exist.
+          {t('containerLogs.description')}
         </p>
 
         <div className="flex flex-col gap-2">
@@ -113,7 +116,7 @@ export function DeploymentContainerLogs({
                   )}
                   {log.truncated && (
                     <Badge variant="outline" className="shrink-0">
-                      truncated
+                      {t('containerLogs.truncatedBadge')}
                     </Badge>
                   )}
                   <span className="ml-auto text-xs text-muted-foreground shrink-0">
@@ -152,14 +155,14 @@ export function DeploymentContainerLogs({
                             }}
                           >
                             <Download className="h-3.5 w-3.5 mr-1.5" />
-                            Download
+                            {t('containerLogs.download')}
                           </Button>
                         </div>
                         <pre
                           tabIndex={0}
                           className="max-h-96 overflow-auto p-3 text-xs font-mono whitespace-pre-wrap break-all"
                         >
-                          {content?.content || '(empty)'}
+                          {content?.content || t('containerLogs.empty')}
                         </pre>
                       </div>
                     )}

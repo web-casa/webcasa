@@ -69,6 +69,7 @@ import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { PublicCallbackUrl } from '@/components/settings/PublicCallbackUrl'
 import { usePublicIngress } from '@/hooks/usePublicIngress'
+import { useI18n } from '@/i18n'
 
 /** Where GitHub delivers webhook events, relative to the public ingress URL. */
 const GITHUB_EVENTS_PATH = '/api/webhook/git/github/events'
@@ -105,6 +106,7 @@ export function GitProviderFlow({
   initialStep = 'provider',
   mode: _mode = 'settings',
 }: GitProviderFlowProps) {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   // GitHub delivers webhooks from its own servers, so the events URL is the
   // public ingress URL. The auth/callback/install URLs below stay on the
@@ -850,10 +852,10 @@ export function GitProviderFlow({
           </div>
           <div>
             <h3 className="text-xl sm:text-2xl font-semibold">
-              Provider Added Successfully!
+              {t('gitFlow.addedSuccessTitle')}
             </h3>
             <p className="text-sm sm:text-base text-muted-foreground mt-2">
-              You can now select repositories from this provider
+              {t('gitFlow.addedSuccessDesc')}
             </p>
           </div>
         </div>
@@ -898,12 +900,12 @@ export function GitProviderFlow({
                             variant="outline"
                             className="text-xs bg-green-50 dark:bg-green-950/30 text-green-700 dark:text-green-400 border-green-200 dark:border-green-900"
                           >
-                            App ready
+                            {t('gitFlow.appReadyBadge')}
                           </Badge>
                         )}
                       </CardTitle>
                       <CardDescription className="mt-1">
-                        Connect with GitHub.com
+                        {t('gitFlow.githubDesc')}
                       </CardDescription>
                     </div>
                   </div>
@@ -917,25 +919,25 @@ export function GitProviderFlow({
                   <div className="flex items-start gap-2 text-sm">
                     <CheckCircle2 className="h-3.5 w-3.5 text-green-500 flex-shrink-0 mt-0.5" />
                     <span className="text-muted-foreground text-xs">
-                      Automatic deployments
+                      {t('gitFlow.featAutoDeploy')}
                     </span>
                   </div>
                   <div className="flex items-start gap-2 text-sm">
                     <CheckCircle2 className="h-3.5 w-3.5 text-green-500 flex-shrink-0 mt-0.5" />
                     <span className="text-muted-foreground text-xs">
-                      Private repositories
+                      {t('gitFlow.featPrivateRepos')}
                     </span>
                   </div>
                   <div className="flex items-start gap-2 text-sm">
                     <CheckCircle2 className="h-3.5 w-3.5 text-green-500 flex-shrink-0 mt-0.5" />
                     <span className="text-muted-foreground text-xs">
-                      Pull request previews
+                      {t('gitFlow.featPrPreviews')}
                     </span>
                   </div>
                   <div className="flex items-start gap-2 text-sm">
                     <CheckCircle2 className="h-3.5 w-3.5 text-green-500 flex-shrink-0 mt-0.5" />
                     <span className="text-muted-foreground text-xs">
-                      GitHub Actions
+                      {t('gitFlow.featGithubActions')}
                     </span>
                   </div>
                 </div>
@@ -950,7 +952,7 @@ export function GitProviderFlow({
                       handleProviderSelect('github')
                     }}
                   >
-                    Select GitHub
+                    {t('gitFlow.selectGithub')}
                     <ArrowRight className="h-4 w-4" />
                   </Button>
                 </div>
@@ -983,7 +985,7 @@ export function GitProviderFlow({
                     <div>
                       <CardTitle className="text-lg">GitLab</CardTitle>
                       <CardDescription className="mt-1">
-                        Connect with GitLab.com or self-hosted GitLab
+                        {t('gitFlow.gitlabDesc')}
                       </CardDescription>
                     </div>
                   </div>
@@ -997,25 +999,25 @@ export function GitProviderFlow({
                   <div className="flex items-start gap-2 text-sm">
                     <CheckCircle2 className="h-3.5 w-3.5 text-green-500 flex-shrink-0 mt-0.5" />
                     <span className="text-muted-foreground text-xs">
-                      Personal access tokens
+                      {t('gitFlow.featPat')}
                     </span>
                   </div>
                   <div className="flex items-start gap-2 text-sm">
                     <CheckCircle2 className="h-3.5 w-3.5 text-green-500 flex-shrink-0 mt-0.5" />
                     <span className="text-muted-foreground text-xs">
-                      Private repositories
+                      {t('gitFlow.featPrivateRepos')}
                     </span>
                   </div>
                   <div className="flex items-start gap-2 text-sm">
                     <CheckCircle2 className="h-3.5 w-3.5 text-green-500 flex-shrink-0 mt-0.5" />
                     <span className="text-muted-foreground text-xs">
-                      Merge requests
+                      {t('gitFlow.featMergeRequests')}
                     </span>
                   </div>
                   <div className="flex items-start gap-2 text-sm">
                     <CheckCircle2 className="h-3.5 w-3.5 text-green-500 flex-shrink-0 mt-0.5" />
                     <span className="text-muted-foreground text-xs">
-                      Self-hosted support
+                      {t('gitFlow.featSelfHosted')}
                     </span>
                   </div>
                 </div>
@@ -1030,7 +1032,7 @@ export function GitProviderFlow({
                       handleProviderSelect('gitlab')
                     }}
                   >
-                    Select GitLab
+                    {t('gitFlow.selectGitlab')}
                     <ArrowRight className="h-4 w-4" />
                   </Button>
                 </div>
@@ -1064,7 +1066,7 @@ export function GitProviderFlow({
                     <div>
                       <CardTitle className="text-lg">Gitea</CardTitle>
                       <CardDescription className="mt-1">
-                        Connect with a self-hosted Gitea instance
+                        {t('gitFlow.giteaDesc')}
                       </CardDescription>
                     </div>
                   </div>
@@ -1078,25 +1080,25 @@ export function GitProviderFlow({
                   <div className="flex items-start gap-2 text-sm">
                     <CheckCircle2 className="h-3.5 w-3.5 text-green-500 flex-shrink-0 mt-0.5" />
                     <span className="text-muted-foreground text-xs">
-                      Personal access tokens
+                      {t('gitFlow.featPat')}
                     </span>
                   </div>
                   <div className="flex items-start gap-2 text-sm">
                     <CheckCircle2 className="h-3.5 w-3.5 text-green-500 flex-shrink-0 mt-0.5" />
                     <span className="text-muted-foreground text-xs">
-                      Private repositories
+                      {t('gitFlow.featPrivateRepos')}
                     </span>
                   </div>
                   <div className="flex items-start gap-2 text-sm">
                     <CheckCircle2 className="h-3.5 w-3.5 text-green-500 flex-shrink-0 mt-0.5" />
                     <span className="text-muted-foreground text-xs">
-                      Pull request previews
+                      {t('gitFlow.featPrPreviews')}
                     </span>
                   </div>
                   <div className="flex items-start gap-2 text-sm">
                     <CheckCircle2 className="h-3.5 w-3.5 text-green-500 flex-shrink-0 mt-0.5" />
                     <span className="text-muted-foreground text-xs">
-                      Self-hosted support
+                      {t('gitFlow.featSelfHosted')}
                     </span>
                   </div>
                 </div>
@@ -1109,7 +1111,7 @@ export function GitProviderFlow({
                       handleProviderSelect('gitea')
                     }}
                   >
-                    Select Gitea
+                    {t('gitFlow.selectGitea')}
                     <ArrowRight className="h-4 w-4" />
                   </Button>
                 </div>
@@ -1143,7 +1145,7 @@ export function GitProviderFlow({
                     <div>
                       <CardTitle className="text-lg">Bitbucket</CardTitle>
                       <CardDescription className="mt-1">
-                        Connect with Bitbucket Cloud
+                        {t('gitFlow.bitbucketDesc')}
                       </CardDescription>
                     </div>
                   </div>
@@ -1157,25 +1159,25 @@ export function GitProviderFlow({
                   <div className="flex items-start gap-2 text-sm">
                     <CheckCircle2 className="h-3.5 w-3.5 text-green-500 flex-shrink-0 mt-0.5" />
                     <span className="text-muted-foreground text-xs">
-                      Access tokens & app passwords
+                      {t('gitFlow.featAppPasswords')}
                     </span>
                   </div>
                   <div className="flex items-start gap-2 text-sm">
                     <CheckCircle2 className="h-3.5 w-3.5 text-green-500 flex-shrink-0 mt-0.5" />
                     <span className="text-muted-foreground text-xs">
-                      Private repositories
+                      {t('gitFlow.featPrivateRepos')}
                     </span>
                   </div>
                   <div className="flex items-start gap-2 text-sm">
                     <CheckCircle2 className="h-3.5 w-3.5 text-green-500 flex-shrink-0 mt-0.5" />
                     <span className="text-muted-foreground text-xs">
-                      Automatic webhooks
+                      {t('gitFlow.featAutoWebhooks')}
                     </span>
                   </div>
                   <div className="flex items-start gap-2 text-sm">
                     <CheckCircle2 className="h-3.5 w-3.5 text-green-500 flex-shrink-0 mt-0.5" />
                     <span className="text-muted-foreground text-xs">
-                      Pull request previews
+                      {t('gitFlow.featPrPreviews')}
                     </span>
                   </div>
                 </div>
@@ -1190,7 +1192,7 @@ export function GitProviderFlow({
                       handleProviderSelect('bitbucket')
                     }}
                   >
-                    Select Bitbucket
+                    {t('gitFlow.selectBitbucket')}
                     <ArrowRight className="h-4 w-4" />
                   </Button>
                 </div>
@@ -1223,10 +1225,10 @@ export function GitProviderFlow({
                     </div>
                     <div>
                       <CardTitle className="text-lg">
-                        Other Git providers
+                        {t('gitFlow.otherTitle')}
                       </CardTitle>
                       <CardDescription className="mt-1">
-                        Connect any Git repository via clone URL
+                        {t('gitFlow.otherDesc')}
                       </CardDescription>
                     </div>
                   </div>
@@ -1240,25 +1242,25 @@ export function GitProviderFlow({
                   <div className="flex items-start gap-2 text-sm">
                     <CheckCircle2 className="h-3.5 w-3.5 text-green-500 flex-shrink-0 mt-0.5" />
                     <span className="text-muted-foreground text-xs">
-                      Public repositories
+                      {t('gitFlow.featPublicRepos')}
                     </span>
                   </div>
                   <div className="flex items-start gap-2 text-sm">
                     <CheckCircle2 className="h-3.5 w-3.5 text-green-500 flex-shrink-0 mt-0.5" />
                     <span className="text-muted-foreground text-xs">
-                      Private via HTTPS token
+                      {t('gitFlow.featHttpsToken')}
                     </span>
                   </div>
                   <div className="flex items-start gap-2 text-sm">
                     <CheckCircle2 className="h-3.5 w-3.5 text-green-500 flex-shrink-0 mt-0.5" />
                     <span className="text-muted-foreground text-xs">
-                      Any Git host
+                      {t('gitFlow.featAnyGitHost')}
                     </span>
                   </div>
                   <div className="flex items-start gap-2 text-sm">
                     <CheckCircle2 className="h-3.5 w-3.5 text-green-500 flex-shrink-0 mt-0.5" />
                     <span className="text-muted-foreground text-xs">
-                      Manual webhooks
+                      {t('gitFlow.featManualWebhooks')}
                     </span>
                   </div>
                 </div>
@@ -1273,7 +1275,7 @@ export function GitProviderFlow({
                       handleProviderSelect('generic')
                     }}
                   >
-                    Select other
+                    {t('gitFlow.selectOther')}
                     <ArrowRight className="h-4 w-4" />
                   </Button>
                 </div>
@@ -1284,7 +1286,7 @@ export function GitProviderFlow({
           {onCancel && (
             <div className="flex justify-end">
               <Button variant="outline" onClick={onCancel}>
-                Cancel
+                {t('common.cancel')}
               </Button>
             </div>
           )}
