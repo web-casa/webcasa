@@ -3,6 +3,7 @@
 
 import type { ProjectSectionId } from '@/lib/project-navigation'
 import { Button } from '@/components/ui/button'
+import { useI18n, type TranslationKey } from '@/i18n'
 import { cn } from '@/lib/utils'
 import { Sparkles, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -41,50 +42,51 @@ interface TourStep {
   route: string
   /** `data-tour` of the sidebar section to point at: its section id. */
   anchor: ProjectSectionId
-  title: string
-  body: string
+  titleKey: TranslationKey
+  bodyKey: TranslationKey
 }
 
 const STEPS: TourStep[] = [
   {
     route: 'project',
     anchor: 'overview',
-    title: 'Overview',
-    body: 'Your service home — deployments, status and setup all live here.',
+    titleKey: 'projectTour.step.overview.title',
+    bodyKey: 'projectTour.step.overview.body',
   },
   {
     route: 'analytics',
     anchor: 'analytics',
-    title: 'Analytics',
-    body: 'Pageviews, visitors, funnels and session replays from your app.',
+    titleKey: 'projectTour.step.analytics.title',
+    bodyKey: 'projectTour.step.analytics.body',
   },
   {
     route: 'traces',
     anchor: 'traces',
-    title: 'Traces',
-    body: 'Distributed OpenTelemetry traces — every request, span by span.',
+    titleKey: 'projectTour.step.traces.title',
+    bodyKey: 'projectTour.step.traces.body',
   },
   {
     route: 'errors',
     anchor: 'errors',
-    title: 'Error tracking',
-    body: 'Exceptions with stack traces, grouped and alertable.',
+    titleKey: 'projectTour.step.errors.title',
+    bodyKey: 'projectTour.step.errors.body',
   },
   {
     route: 'metrics',
     anchor: 'metrics',
-    title: 'Metrics',
-    body: 'Counters, histograms and gauges — with anomaly alerts.',
+    titleKey: 'projectTour.step.metrics.title',
+    bodyKey: 'projectTour.step.metrics.body',
   },
   {
     route: 'runtime',
     anchor: 'logs',
-    title: 'Runtime logs',
-    body: 'Live logs streamed straight from your running containers.',
+    titleKey: 'projectTour.step.logs.title',
+    bodyKey: 'projectTour.step.logs.body',
   },
 ]
 
 export function ProjectTour() {
+  const { t } = useI18n()
   const navigate = useNavigate()
   const { slug } = useParams<{ slug: string }>()
   const isMobile = useIsMobile()
@@ -221,19 +223,22 @@ export function ProjectTour() {
         <div className="flex items-center justify-between">
           <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
             <Sparkles className="size-3.5 text-primary" />
-            Quick tour · {idx + 1}/{STEPS.length}
+            {t('projectTour.progress', {
+              current: idx + 1,
+              total: STEPS.length,
+            })}
           </span>
           <button
             type="button"
             onClick={finish}
-            aria-label="Close tour"
+            aria-label={t('projectTour.closeAria')}
             className="text-muted-foreground transition-colors hover:text-foreground"
           >
             <X className="size-4" />
           </button>
         </div>
-        <p className="mt-2 text-sm font-semibold">{step.title}</p>
-        <p className="mt-1 text-sm text-muted-foreground">{step.body}</p>
+        <p className="mt-2 text-sm font-semibold">{t(step.titleKey)}</p>
+        <p className="mt-1 text-sm text-muted-foreground">{t(step.bodyKey)}</p>
         <div className="mt-4 flex items-center justify-between">
           <div className="flex gap-1">
             {STEPS.map((_, i) => (
@@ -253,14 +258,14 @@ export function ProjectTour() {
                 size="sm"
                 onClick={() => setIdx((i) => Math.max(0, i - 1))}
               >
-                Back
+                {t('projectTour.back')}
               </Button>
             )}
             <Button
               size="sm"
               onClick={() => (isLast ? finish() : setIdx((i) => i + 1))}
             >
-              {isLast ? 'Done' : 'Next'}
+              {isLast ? t('projectTour.done') : t('projectTour.next')}
             </Button>
           </div>
         </div>

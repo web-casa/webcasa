@@ -11,8 +11,9 @@ import {
   acceptsSourceArchive,
   canRedeployAnyInPlace,
   redeployCurrentDeployments,
-  redeploySummary,
+  type RedeployOutcome,
 } from '@/lib/service-link-redeploy'
+import { useI18n, type TranslateFn } from '@/i18n'
 import {
   environmentsAffectedByChange,
   variableChangeRedeployMessage,
@@ -24,6 +25,64 @@ import { toast } from 'sonner'
 
 /** Long enough to read the prompt and reach the button. */
 const PROMPT_DURATION_MS = 20_000
+
+function localizeSkipReason(reason: string, t: TranslateFn): string {
+  switch (reason) {
+    case 'its image reference is unknown':
+      return t('projectEnvVars.redeploy.skipUnknownImage')
+    case 'its static bundle is no longer stored':
+      return t('projectEnvVars.redeploy.skipMissingStaticBundle')
+    case 'it was deployed from an uploaded archive; upload it again':
+      return t('projectEnvVars.redeploy.skipUploadedArchive')
+    case 'it has no reusable source to rebuild from':
+      return t('projectEnvVars.redeploy.skipNoReusableSource')
+    default:
+      return reason
+  }
+}
+
+function summarizeRedeployOutcomes(
+  outcomes: RedeployOutcome[],
+  t: TranslateFn
+): { started: number; message: string } {
+  const started = outcomes.filter(
+    (outcome) => !outcome.skipped && !outcome.failed
+  )
+  const skipped = outcomes.filter((outcome) => outcome.skipped)
+  const parts: string[] = outcomes
+    .filter((o) => o.failed)
+    .map((o) =>
+      t('projectEnvVars.redeploy.summaryFailed', {
+        environment: o.environment,
+        reason: o.failed ?? '',
+      })
+    )
+  if (started.length > 0) {
+    parts.push(
+      started.length === 1
+        ? t('projectEnvVars.redeploy.summaryRedeployingOne', {
+            environment: started[0].environment,
+          })
+        : t('projectEnvVars.redeploy.summaryRedeployingOther', {
+            count: started.length,
+          })
+    )
+  }
+  for (const outcome of skipped) {
+    parts.push(
+      t('projectEnvVars.redeploy.summarySkipped', {
+        environment: outcome.environment,
+        reason: localizeSkipReason(outcome.skipped ?? '', t),
+      })
+    )
+  }
+  return {
+    started: started.length,
+    message:
+      parts.join(t('projectEnvVars.redeploy.summarySeparator')) ||
+      t('projectEnvVars.redeploy.summaryNothing'),
+  }
+}
 
 /**
  * Confirms a variable or secret change. When an environment the change
@@ -37,6 +96,7 @@ export function useVariableChangeRedeploy(
     'id' | 'source_type' | 'allow_alternate_sources'
   >
 ) {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const uploadAccepted = acceptsSourceArchive(project)
   return useCallback(
@@ -50,7 +110,9 @@ export function useVariableChangeRedeploy(
           staleTime: 0,
         })
       } catch {
-        toast.success(title, { description: 'Applies on next deploy.' })
+        toast.success(title, {
+          description: t('projectEnvVars.redeploy.appliesNextDeploy'),
+        })
         return
       }
       const targets = environmentsAffectedByChange(environments, scope)
@@ -71,7 +133,8 @@ export function useVariableChangeRedeploy(
           description: variableChangeRedeployMessage(
             targets,
             false,
-            uploadAccepted
+            uploadAccepted,
+            t
           ),
           duration: PROMPT_DURATION_MS,
         })
@@ -79,10 +142,10 @@ export function useVariableChangeRedeploy(
       }
       const completed = new Set<number>()
       toast.success(title, {
-        description: variableChangeRedeployMessage(targets),
+        description: variableChangeRedeployMessage(targets, true, true, t),
         duration: PROMPT_DURATION_MS,
         action: {
-          label: 'Redeploy',
+          label: t('projectEnvVars.redeploy.action'),
           onClick: () => {
             redeployCurrentDeployments(
               project.id,
@@ -92,7 +155,7 @@ export function useVariableChangeRedeploy(
               completed
             )
               .then((outcomes) => {
-                const summary = redeploySummary(outcomes)
+                const summary = summarizeRedeployOutcomes(outcomes, t)
                 if (summary.started > 0) toast.success(summary.message)
                 else toast.warning(summary.message)
                 void queryClient.invalidateQueries({
@@ -108,16 +171,19 @@ export function useVariableChangeRedeploy(
               })
               .catch((error: unknown) =>
                 toast.error(
-                  `Failed to start the redeploy: ${
-                    (error as { detail?: string })?.detail ??
-                    (error instanceof Error ? error.message : 'unknown error')
-                  }`
+                  t('projectEnvVars.redeploy.failedToStart', {
+                    reason:
+                      (error as { detail?: string })?.detail ??
+                      (error instanceof Error
+                        ? error.message
+                        : t('projectEnvVars.redeploy.unknownError')),
+                  })
                 )
               )
           },
         },
       })
     },
-    [project.id, project.source_type, uploadAccepted, queryClient]
+    [project.id, project.source_type, uploadAccepted, queryClient, t]
   )
 }

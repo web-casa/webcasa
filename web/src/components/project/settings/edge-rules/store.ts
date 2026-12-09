@@ -6,6 +6,7 @@
 // to the editor's. A saved rule is live on every proxy within seconds.
 
 import { client } from '@/api/client/client.gen'
+import { useI18n } from '@/i18n'
 import {
   queryOptions,
   useMutation,
@@ -143,15 +144,17 @@ function useInvalidate(projectId: number) {
 }
 
 export function useCreateEdgeRule(projectId: number) {
+  const { t } = useI18n()
   const invalidate = useInvalidate(projectId)
   return useMutation({
     mutationFn: (draft: EdgeRuleDraft) => repository.create(projectId, draft),
-    meta: { errorTitle: 'Failed to create edge rule' },
+    meta: { errorTitle: t('projectEdgeRules.toast.createFailed') },
     onSuccess: invalidate,
   })
 }
 
 export function useUpdateEdgeRule(projectId: number) {
+  const { t } = useI18n()
   const invalidate = useInvalidate(projectId)
   return useMutation({
     mutationFn: (input: {
@@ -160,22 +163,24 @@ export function useUpdateEdgeRule(projectId: number) {
       patch: Partial<EdgeRuleDraft>
     }) =>
       repository.update(projectId, input.ruleId, input.revision, input.patch),
-    meta: { errorTitle: 'Failed to update edge rule' },
+    meta: { errorTitle: t('projectEdgeRules.toast.updateFailed') },
     // Also after a 409, so the list shows the revision that won.
     onSettled: invalidate,
   })
 }
 
 export function useDeleteEdgeRule(projectId: number) {
+  const { t } = useI18n()
   const invalidate = useInvalidate(projectId)
   return useMutation({
     mutationFn: (ruleId: string) => repository.remove(projectId, ruleId),
-    meta: { errorTitle: 'Failed to delete edge rule' },
+    meta: { errorTitle: t('projectEdgeRules.toast.deleteFailed') },
     onSettled: invalidate,
   })
 }
 
 export function useMoveEdgeRule(projectId: number) {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (input: { ruleId: string; toIndex: number }) =>
@@ -186,7 +191,7 @@ export function useMoveEdgeRule(projectId: number) {
         input.ruleId,
         input.toIndex
       ),
-    meta: { errorTitle: 'Failed to reorder edge rules' },
+    meta: { errorTitle: t('projectEdgeRules.toast.reorderFailed') },
     onSuccess: (rules) =>
       queryClient.setQueryData(edgeRulesQueryKey(projectId), rules),
     // Not `onError`: that would replace the app-wide handler that announces the

@@ -6,49 +6,50 @@ import type {
   ComposeHostStatusResponse,
   ComposeValidationReportResponse,
 } from '@/api/client'
+import { translate, type TranslateFn, type TranslationKey } from '@/i18n'
 
-const ERROR_CLASS_LABELS: Record<ComposeCheckErrorClass, string> = {
-  interpolation: 'Variable interpolation',
-  policy_violation: 'Security policy',
-  invalid_path: 'File path',
-  invalid_yaml: 'Invalid Compose file',
-  invalid_override: 'Project override',
-  unsupported_compose_version: 'Docker Compose too old',
-  config_resolution: 'Compose configuration',
-  compose_unavailable: 'Docker Compose unavailable',
-  internal: 'Internal error',
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
+
+const ERROR_CLASS_LABEL_KEYS: Record<ComposeCheckErrorClass, TranslationKey> = {
+  interpolation: 'projectComposeCheck.errorClass.interpolation',
+  policy_violation: 'projectComposeCheck.errorClass.policy_violation',
+  invalid_path: 'projectComposeCheck.errorClass.invalid_path',
+  invalid_yaml: 'projectComposeCheck.errorClass.invalid_yaml',
+  invalid_override: 'projectComposeCheck.errorClass.invalid_override',
+  unsupported_compose_version:
+    'projectComposeCheck.errorClass.unsupported_compose_version',
+  config_resolution: 'projectComposeCheck.errorClass.config_resolution',
+  compose_unavailable: 'projectComposeCheck.errorClass.compose_unavailable',
+  internal: 'projectComposeCheck.errorClass.internal',
 }
 
-const ERROR_CLASS_HINTS: Record<ComposeCheckErrorClass, string> = {
-  interpolation:
-    'Set the variable on the environment, or give it a default in the Compose file: ${VAR:-value}.',
-  policy_violation:
-    'Correct the value in the Compose file. Only instance administrators can change security checks.',
-  invalid_path:
-    'Use a relative path inside the repository that does not name a Temps-generated file.',
-  invalid_yaml: 'Fix the YAML syntax in the Compose file.',
-  invalid_override:
-    'Keep only the fields the override may change, or clear the override.',
+const ERROR_CLASS_HINT_KEYS: Record<ComposeCheckErrorClass, TranslationKey> = {
+  interpolation: 'projectComposeCheck.errorHint.interpolation',
+  policy_violation: 'projectComposeCheck.errorHint.policy_violation',
+  invalid_path: 'projectComposeCheck.errorHint.invalid_path',
+  invalid_yaml: 'projectComposeCheck.errorHint.invalid_yaml',
+  invalid_override: 'projectComposeCheck.errorHint.invalid_override',
   unsupported_compose_version:
-    'Upgrade the Docker Compose plugin on the Temps host to v2.35.0 or newer (check with `docker compose version`), then restart Temps.',
-  config_resolution:
-    'Run `docker compose config` locally against the same files to see the full error.',
-  compose_unavailable:
-    'Install the Docker Compose v2 plugin on the Temps host and verify it with `docker compose version`, then restart Temps.',
-  internal:
-    'Retry the check. If it keeps failing, check the Temps server logs.',
+    'projectComposeCheck.errorHint.unsupported_compose_version',
+  config_resolution: 'projectComposeCheck.errorHint.config_resolution',
+  compose_unavailable: 'projectComposeCheck.errorHint.compose_unavailable',
+  internal: 'projectComposeCheck.errorHint.internal',
 }
 
 export function composeErrorClassLabel(
-  errorClass: ComposeCheckErrorClass | null | undefined
+  errorClass: ComposeCheckErrorClass | null | undefined,
+  t: TranslateFn = defaultT
 ): string {
-  return errorClass ? ERROR_CLASS_LABELS[errorClass] : 'Compose check failed'
+  return errorClass
+    ? t(ERROR_CLASS_LABEL_KEYS[errorClass])
+    : t('projectComposeCheck.errorClass.fallback')
 }
 
 export function composeErrorClassHint(
-  errorClass: ComposeCheckErrorClass | null | undefined
+  errorClass: ComposeCheckErrorClass | null | undefined,
+  t: TranslateFn = defaultT
 ): string | null {
-  return errorClass ? ERROR_CLASS_HINTS[errorClass] : null
+  return errorClass ? t(ERROR_CLASS_HINT_KEYS[errorClass]) : null
 }
 
 /**
@@ -58,7 +59,8 @@ export function composeErrorClassHint(
  * workloads (a hosted control plane has no Docker to upgrade).
  */
 export function composeHostWarning(
-  status: ComposeHostStatusResponse | null | undefined
+  status: ComposeHostStatusResponse | null | undefined,
+  t: TranslateFn = defaultT
 ): string | null {
   if (
     !status?.applicable ||
@@ -71,11 +73,13 @@ export function composeHostWarning(
     return status.problem
   }
   return status.available
-    ? `Docker Compose ${status.version ?? ''} is older than v${status.minimum_version}; Compose deployments that use an override, include or extends will fail.`.replace(
-        /\s+/g,
-        ' '
-      )
-    : 'Docker Compose v2 is not installed on the Temps host; Compose deployments will fail.'
+    ? t('projectComposeCheck.hostWarning.tooOld', {
+        version: status.version ?? '',
+        minimumVersion: status.minimum_version,
+      })
+        .replace(/\s+/g, ' ')
+        .trim()
+    : t('projectComposeCheck.hostWarning.missing')
 }
 
 /** How often a probed host status is refreshed, in milliseconds. */
@@ -105,17 +109,21 @@ export interface ComposeValidationWarning {
 
 /** Warning for a project whose last stored Compose check failed. */
 export function composeValidationWarning(
-  report: ComposeValidationReportResponse | null | undefined
+  report: ComposeValidationReportResponse | null | undefined,
+  t: TranslateFn = defaultT
 ): ComposeValidationWarning | null {
   if (!report || report.passed) {
     return null
   }
+  const label = composeErrorClassLabel(report.error_class, t)
+  const reason = /[\u4e00-\u9fff]/.test(label) ? label : label.toLowerCase()
   return {
     title: report.outdated
-      ? 'The last Compose check failed under an older Temps version'
-      : `The next deployment would fail: ${composeErrorClassLabel(report.error_class).toLowerCase()}`,
-    detail: report.error ?? 'The Compose configuration check failed.',
-    hint: composeErrorClassHint(report.error_class),
+      ? t('projectComposeCheck.validationWarning.outdatedTitle')
+      : t('projectComposeCheck.validationWarning.nextDeployFail', { reason }),
+    detail:
+      report.error ?? t('projectComposeCheck.validationWarning.defaultDetail'),
+    hint: composeErrorClassHint(report.error_class, t),
   }
 }
 

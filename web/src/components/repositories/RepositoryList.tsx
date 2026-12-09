@@ -44,6 +44,7 @@ import { usePresets } from '@/contexts/PresetContext'
 import { RepositoryAvatar } from './RepositoryAvatar'
 import { hasNextRepositoryPage } from '@/lib/repository-pagination'
 import { RepositoryPresetLogos } from './RepositoryPresetLogos'
+import { useI18n } from '@/i18n'
 
 interface RepositoryListProps {
   connectionId: number
@@ -80,6 +81,7 @@ export function RepositoryList({
   compactMode = false,
   providerType,
 }: RepositoryListProps) {
+  const { t, tPlural, formatNumber } = useI18n()
   const [searchQuery, setSearchQuery] = useState('')
   const [currentPage, setCurrentPage] = useState(1)
   const [sortBy, setSortBy] = useState<SortOption>('pushed')
@@ -165,14 +167,14 @@ export function RepositoryList({
   const syncMutation = useMutation({
     ...syncRepositoriesMutation(),
     meta: {
-      errorTitle: 'Failed to sync repositories',
+      errorTitle: t('projectRepoList.toast.syncFailed'),
     },
     onSuccess: () => {
       // The sync now runs in the background: 202 means "started", not
       // "finished". Client-side progress tracking lives on the connection
       // row's `syncing` / `synced_repository_count` fields.
-      toast.success('Repository sync started', {
-        description: 'Repositories will appear here as they sync.',
+      toast.success(t('projectRepoList.toast.syncStarted'), {
+        description: t('projectRepoList.toast.syncStartedDesc'),
       })
       queryClient.invalidateQueries({
         queryKey: ['listConnections'],
@@ -189,9 +191,11 @@ export function RepositoryList({
 
       // RFC 7807 Problem Details — title + detail are where the useful
       // context lives (e.g. 504 SyncTimeout, 409 SyncInProgress).
-      const title = error?.title || 'Failed to start repository sync'
+      const title = error?.title || t('projectRepoList.toast.syncStartFailed')
       const description =
-        error?.detail || error?.message || 'Unknown error. Try again.'
+        error?.detail ||
+        error?.message ||
+        t('projectRepoList.toast.unknownError')
       toast.error(title, { description })
     },
   })
@@ -247,9 +251,7 @@ export function RepositoryList({
     return (
       <Alert variant="destructive">
         <AlertCircle className="h-4 w-4" />
-        <AlertDescription>
-          Failed to load repositories. Please try again.
-        </AlertDescription>
+        <AlertDescription>{t('projectRepoList.loadError')}</AlertDescription>
       </Alert>
     )
   }
@@ -261,14 +263,20 @@ export function RepositoryList({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="text-base/6 text-muted-foreground sm:text-sm/5">
               {totalCount === 0
-                ? 'No repositories found'
+                ? t('projectRepoList.noRepositories')
                 : searchQuery
-                  ? `${totalCount} matching`
-                  : `${totalCount} repositories`}
+                  ? t('projectRepoList.matchingCount', { count: totalCount })
+                  : tPlural(
+                      totalCount,
+                      'projectRepoList.count.one',
+                      'projectRepoList.count.other'
+                    )}
               <span aria-hidden="true" className="px-1.5 opacity-40">
                 ·
               </span>
-              <span className="tabular-nums">Page {currentPage}</span>
+              <span className="tabular-nums">
+                {t('projectRepoList.page', { page: currentPage })}
+              </span>
             </div>
 
             <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
@@ -282,7 +290,7 @@ export function RepositoryList({
                   aria-expanded={searchOpen}
                 >
                   <Search className="size-4 shrink-0" />
-                  Search
+                  {t('common.search')}
                 </Button>
               )}
               <Select value={filterBy} onValueChange={handleFilterChange}>
@@ -291,9 +299,15 @@ export function RepositoryList({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All repos</SelectItem>
-                  <SelectItem value="public">Public only</SelectItem>
-                  <SelectItem value="private">Private only</SelectItem>
+                  <SelectItem value="all">
+                    {t('projectRepoList.filter.all')}
+                  </SelectItem>
+                  <SelectItem value="public">
+                    {t('projectRepoList.filter.public')}
+                  </SelectItem>
+                  <SelectItem value="private">
+                    {t('projectRepoList.filter.private')}
+                  </SelectItem>
                 </SelectContent>
               </Select>
 
@@ -302,9 +316,15 @@ export function RepositoryList({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="pushed">Recently pushed</SelectItem>
-                  <SelectItem value="created">Recently created</SelectItem>
-                  <SelectItem value="name">Name (A-Z)</SelectItem>
+                  <SelectItem value="pushed">
+                    {t('projectRepoList.sort.pushed')}
+                  </SelectItem>
+                  <SelectItem value="created">
+                    {t('projectRepoList.sort.created')}
+                  </SelectItem>
+                  <SelectItem value="name">
+                    {t('projectRepoList.sort.name')}
+                  </SelectItem>
                 </SelectContent>
               </Select>
 
@@ -315,7 +335,7 @@ export function RepositoryList({
                 className="relative shrink-0 gap-1.5"
                 onClick={handleSyncRepositories}
                 disabled={syncMutation.isPending || isConnectionSyncing}
-                aria-label="Sync repositories from provider"
+                aria-label={t('projectRepoList.syncAria')}
               >
                 <span
                   className="pointer-fine:hidden absolute top-1/2 left-1/2 size-[max(100%,3rem)] -translate-1/2"
@@ -329,8 +349,8 @@ export function RepositoryList({
                   )}
                 />
                 {syncMutation.isPending || isConnectionSyncing
-                  ? 'Syncing…'
-                  : 'Sync repositories'}
+                  ? t('projectRepoList.syncing')
+                  : t('projectRepoList.syncButton')}
               </Button>
             </div>
           </div>
@@ -340,10 +360,10 @@ export function RepositoryList({
               <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 shrink-0 stroke-muted-foreground" />
               <Input
                 name="repository-search"
-                aria-label="Search repositories"
+                aria-label={t('projectRepoList.searchAria')}
                 value={searchQuery}
                 onChange={(e) => handleSearchChange(e.target.value)}
-                placeholder="Search repositories…"
+                placeholder={t('projectRepoList.searchPlaceholder')}
                 className="pr-10 pl-9 max-sm:text-base/6"
                 autoFocus={compactMode}
               />
@@ -358,7 +378,7 @@ export function RepositoryList({
                       setSearchOpen(false)
                     }}
                     className="absolute top-1/2 right-2 flex size-8 -translate-y-1/2 items-center justify-center rounded-md hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
-                    aria-label="Close repository search"
+                    aria-label={t('projectRepoList.closeSearchAria')}
                   >
                     <span
                       className="pointer-fine:hidden absolute top-1/2 left-1/2 size-[max(100%,3rem)] -translate-1/2"
@@ -381,8 +401,10 @@ export function RepositoryList({
           <RefreshCw className="h-4 w-4 animate-spin" />
           <AlertDescription>
             {syncedRepositoryCount > 0
-              ? `Syncing repositories… ${syncedRepositoryCount.toLocaleString()} found so far. New repositories will appear automatically.`
-              : 'Syncing repositories from this connection… This usually takes a few seconds.'}
+              ? t('projectRepoList.syncBanner.progress', {
+                  count: formatNumber(syncedRepositoryCount),
+                })
+              : t('projectRepoList.syncBanner.starting')}
           </AlertDescription>
         </Alert>
       )}
@@ -431,11 +453,15 @@ export function RepositoryList({
             <div className="flex flex-col items-center justify-center text-center space-y-4">
               <RefreshCw className="h-12 w-12 text-muted-foreground animate-spin" />
               <div>
-                <h3 className="font-semibold">Syncing repositories…</h3>
+                <h3 className="font-semibold">
+                  {t('projectRepoList.syncingHeading')}
+                </h3>
                 <p className="text-sm text-muted-foreground mt-1">
                   {syncedRepositoryCount > 0
-                    ? `${syncedRepositoryCount.toLocaleString()} found so far — they'll appear here in a moment.`
-                    : 'Fetching repositories from this connection. This usually takes a few seconds.'}
+                    ? t('projectRepoList.syncEmpty.progress', {
+                        count: formatNumber(syncedRepositoryCount),
+                      })
+                    : t('projectRepoList.syncEmpty.starting')}
                 </p>
               </div>
             </div>
@@ -445,11 +471,13 @@ export function RepositoryList({
             <div className="flex flex-col items-center justify-center text-center space-y-4">
               <FolderGit2 className="h-12 w-12 text-muted-foreground" />
               <div>
-                <h3 className="font-semibold">No repositories found</h3>
+                <h3 className="font-semibold">
+                  {t('projectRepoList.noRepositories')}
+                </h3>
                 <p className="text-sm text-muted-foreground mt-1">
                   {searchQuery
-                    ? 'Try adjusting your search or filters'
-                    : 'No repositories available from this connection'}
+                    ? t('projectRepoList.emptySearchHint')
+                    : t('projectRepoList.emptyConnectionHint')}
                 </p>
               </div>
               {!searchQuery && (
@@ -463,8 +491,8 @@ export function RepositoryList({
                     className={`h-4 w-4 ${syncMutation.isPending || isConnectionSyncing ? 'animate-spin' : ''}`}
                   />
                   {syncMutation.isPending || isConnectionSyncing
-                    ? 'Syncing...'
-                    : 'Sync Repositories'}
+                    ? t('projectRepoList.syncing')
+                    : t('projectRepoList.syncButton')}
                 </Button>
               )}
             </div>
@@ -522,7 +550,9 @@ export function RepositoryList({
                           ·
                         </span>
                         <span className="shrink-0">
-                          {repo.private ? 'Private' : 'Public'}
+                          {repo.private
+                            ? t('projectRepoList.visibility.private')
+                            : t('projectRepoList.visibility.public')}
                         </span>
                         {repo.language && (
                           <>
@@ -621,7 +651,9 @@ export function RepositoryList({
                       ) : (
                         <Unlock className="size-5 shrink-0 sm:size-4" />
                       )}
-                      {repo.private ? 'Private' : 'Public'}
+                      {repo.private
+                        ? t('projectRepoList.visibility.private')
+                        : t('projectRepoList.visibility.public')}
                     </span>
                     {repo.preset?.slice(0, 3).map((presetItem, index) => {
                       const presetInfo = getPresetBySlug(presetItem.preset)
@@ -652,7 +684,9 @@ export function RepositoryList({
                     })}
                     {repo.preset && repo.preset.length > 3 && (
                       <span className="inline-flex items-center rounded-md border bg-muted/60 px-1.5 py-0.5 text-[11px] text-muted-foreground">
-                        +{repo.preset.length - 3} more
+                        {t('projectRepoList.morePresets', {
+                          count: repo.preset.length - 3,
+                        })}
                       </span>
                     )}
                   </div>
@@ -666,7 +700,8 @@ export function RepositoryList({
                   <div className="mt-auto flex items-center gap-2 pt-3 text-base/6 text-muted-foreground sm:text-sm/5">
                     {repo.pushed_at && (
                       <span className="inline-flex items-center gap-1">
-                        Pushed <TimeAgo date={repo.pushed_at} />
+                        {t('projectRepoList.pushed')}{' '}
+                        <TimeAgo date={repo.pushed_at} />
                       </span>
                     )}
                     {repo.language && repo.pushed_at && (
@@ -702,11 +737,13 @@ export function RepositoryList({
             disabled={currentPage === 1}
           >
             <ChevronLeft className="h-4 w-4 sm:mr-1" />
-            <span className="max-sm:sr-only">Previous</span>
+            <span className="max-sm:sr-only">
+              {t('projectRepoList.previous')}
+            </span>
           </Button>
 
           <span className="px-2 text-sm tabular-nums text-muted-foreground">
-            Page {currentPage}
+            {t('projectRepoList.page', { page: currentPage })}
           </span>
 
           <Button
@@ -716,7 +753,7 @@ export function RepositoryList({
             onClick={() => setCurrentPage((p) => p + 1)}
             disabled={!hasMorePages}
           >
-            <span className="max-sm:sr-only">Next</span>
+            <span className="max-sm:sr-only">{t('projectRepoList.next')}</span>
             <ChevronRight className="h-4 w-4 sm:ml-1" />
           </Button>
         </div>

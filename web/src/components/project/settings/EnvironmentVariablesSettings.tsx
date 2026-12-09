@@ -114,12 +114,14 @@ import {
   type EnvironmentVariableCheck,
 } from './EnvironmentVariableChecks'
 import {
-  CHECK_FILTERS,
   checkFilterBucket,
+  getCheckFilters,
   indicatorsBySubject,
   parseCheckFilter,
   useHttpChecks,
 } from './http-checks'
+import { useI18n, type TranslateFn } from '@/i18n'
+import { summarizeKeys } from '@/lib/raw-env-editor'
 import {
   variableTableColumnCount,
   variableTableLayout,
@@ -159,6 +161,7 @@ function EnvironmentChip({
   name: string
   deleted?: boolean
 }) {
+  const { t } = useI18n()
   return (
     <span
       className={cn(
@@ -167,7 +170,9 @@ function EnvironmentChip({
           ? 'border border-dashed text-muted-foreground line-through'
           : 'bg-secondary text-secondary-foreground'
       )}
-      title={deleted ? `${name} (deleted)` : name}
+      title={
+        deleted ? t('projectEnvVars.envChip.deletedTitle', { name }) : name
+      }
     >
       {name}
     </span>
@@ -238,17 +243,18 @@ function MaskedValueButton({
   revealing: boolean
   onReveal: () => void
 }) {
+  const { t } = useI18n()
   return (
     <button
       type="button"
       onClick={onReveal}
       disabled={revealing}
-      aria-label={`Reveal ${name}`}
-      title="Click to reveal (recorded in the audit log)"
+      aria-label={t('projectEnvVars.reveal.revealAria', { name })}
+      title={t('projectEnvVars.row.revealTitle')}
       className="group inline-flex max-w-full items-center gap-2 rounded-md font-mono text-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-wait"
     >
       <span className="truncate">
-        {revealing ? 'Revealing…' : '••••••••••••'}
+        {revealing ? t('projectEnvVars.reveal.revealing') : '••••••••••••'}
       </span>
       <Eye
         className="h-4 w-4 shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
@@ -272,6 +278,7 @@ function EnvironmentBadges({
   liveIds?: ReadonlySet<number>
   includeInPreview: boolean
 }) {
+  const { t, tPlural } = useI18n()
   const [filter, setFilter] = useState('')
   const groups = groupVariableEnvironments(environments, previewIds, liveIds)
   const active = [...groups.stable, ...groups.previews]
@@ -283,8 +290,12 @@ function EnvironmentBadges({
   const matches = (env: EnvironmentInfo) =>
     !needle || env.name.toLowerCase().includes(needle)
   const triggerLabel = [
-    hiddenCount > 0 ? `+${hiddenCount} more` : null,
-    deletedCount > 0 ? `${deletedCount} deleted` : null,
+    hiddenCount > 0
+      ? t('projectEnvVars.envBadges.moreCount', { count: hiddenCount })
+      : null,
+    deletedCount > 0
+      ? t('projectEnvVars.envBadges.deletedCount', { count: deletedCount })
+      : null,
   ]
     .filter(Boolean)
     .join(' · ')
@@ -296,7 +307,7 @@ function EnvironmentBadges({
       ))}
       {includeInPreview && (
         <span className="inline-flex items-center rounded-full px-2 py-1 text-xs font-medium bg-blue-500/10 text-blue-700 dark:text-blue-400 border border-blue-500/20">
-          Preview
+          {t('projectEnvVars.envBadges.preview')}
         </span>
       )}
       {triggerLabel && (
@@ -306,49 +317,57 @@ function EnvironmentBadges({
               variant="ghost"
               size="sm"
               className="h-7 px-2 text-xs text-muted-foreground"
-              aria-label={`Show all ${total} environments of ${variableKey}`}
+              aria-label={t('projectEnvVars.envBadges.showAllAria', {
+                count: total,
+                key: variableKey,
+              })}
             >
               {triggerLabel}
             </Button>
           </PopoverTrigger>
           <PopoverContent align="start" className="w-80 space-y-3 p-3">
             <p className="text-sm font-medium">
-              {variableKey} is linked to {active.length}{' '}
-              {active.length === 1 ? 'environment' : 'environments'}
+              {tPlural(
+                active.length,
+                'projectEnvVars.envBadges.linkedOne',
+                'projectEnvVars.envBadges.linkedOther',
+                { key: variableKey }
+              )}
             </p>
             {includeInPreview && (
               <p className="text-xs text-muted-foreground">
-                Also applied to every preview environment, current and future,
-                through Include in Preview Environments.
+                {t('projectEnvVars.envBadges.alsoPreview')}
               </p>
             )}
             {total > ENVIRONMENT_FILTER_THRESHOLD && (
               <Input
                 value={filter}
                 onChange={(event) => setFilter(event.target.value)}
-                placeholder="Filter environments"
-                aria-label="Filter environments"
+                placeholder={t('projectEnvVars.envPicker.filterPlaceholder')}
+                aria-label={t('projectEnvVars.envPicker.filterPlaceholder')}
                 className="h-8"
               />
             )}
             <div className="max-h-72 space-y-3 overflow-y-auto pr-1">
               <EnvironmentGroup
-                title="Environments"
+                title={t('projectEnvVars.envPicker.groupStable')}
                 environments={groups.stable.filter(matches)}
               />
               <EnvironmentGroup
-                title="Preview environments"
+                title={t('projectEnvVars.envPicker.groupPreview')}
                 environments={groups.previews.filter(matches)}
               />
               <EnvironmentGroup
-                title="Deleted"
+                title={t('projectEnvVars.envBadges.groupDeleted')}
                 deleted
-                description="These links are not used by any deployment. They are kept so the variable comes back if the environment is restored."
+                description={t('projectEnvVars.envBadges.deletedDescription')}
                 environments={groups.deleted.filter(matches)}
               />
               {needle && ![...active, ...groups.deleted].some(matches) && (
                 <p className="text-xs text-muted-foreground">
-                  No environment matches &ldquo;{filter.trim()}&rdquo;.
+                  {t('projectEnvVars.envPicker.noMatch', {
+                    query: filter.trim(),
+                  })}
                 </p>
               )}
             </div>
@@ -375,6 +394,7 @@ function EnvironmentPicker({
   onChange: (ids: number[]) => void
   disabled?: boolean
 }) {
+  const { t } = useI18n()
   const [filter, setFilter] = useState('')
   const needle = filter.trim().toLowerCase()
   const shown = orderEnvironments(environments).filter(
@@ -388,11 +408,11 @@ function EnvironmentPicker({
   ).length
   const groups = [
     {
-      title: 'Environments',
+      title: t('projectEnvVars.envPicker.groupStable'),
       items: shown.filter((env) => !env.is_preview),
     },
     {
-      title: 'Preview environments',
+      title: t('projectEnvVars.envPicker.groupPreview'),
       items: shown.filter((env) => env.is_preview),
     },
   ]
@@ -400,7 +420,7 @@ function EnvironmentPicker({
   if (environments.length === 0) {
     return (
       <p className="text-xs text-muted-foreground">
-        This project has no environments yet.
+        {t('projectEnvVars.envPicker.empty')}
       </p>
     )
   }
@@ -409,7 +429,10 @@ function EnvironmentPicker({
     <div className="space-y-2 rounded-lg border p-3">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-xs text-muted-foreground" role="status">
-          {selectedCount} of {environments.length} selected
+          {t('projectEnvVars.envPicker.selectedCount', {
+            selected: selectedCount,
+            total: environments.length,
+          })}
         </span>
         <div className="ml-auto flex items-center gap-1">
           <Button
@@ -422,7 +445,11 @@ function EnvironmentPicker({
               onChange(setEnvironmentSelection(selectedIds, shownIds, true))
             }
           >
-            {needle ? `Select ${shownIds.length} shown` : 'Select all'}
+            {needle
+              ? t('projectEnvVars.envPicker.selectShown', {
+                  count: shownIds.length,
+                })
+              : t('projectEnvVars.envPicker.selectAll')}
           </Button>
           <Button
             type="button"
@@ -436,7 +463,9 @@ function EnvironmentPicker({
               onChange(setEnvironmentSelection(selectedIds, shownIds, false))
             }
           >
-            {needle ? 'Clear shown' : 'Clear'}
+            {needle
+              ? t('projectEnvVars.envPicker.clearShown')
+              : t('projectEnvVars.envPicker.clear')}
           </Button>
         </div>
       </div>
@@ -444,8 +473,8 @@ function EnvironmentPicker({
         <Input
           value={filter}
           onChange={(event) => setFilter(event.target.value)}
-          placeholder="Filter environments"
-          aria-label="Filter environments"
+          placeholder={t('projectEnvVars.envPicker.filterPlaceholder')}
+          aria-label={t('projectEnvVars.envPicker.filterPlaceholder')}
           className="h-8"
         />
       )}
@@ -485,7 +514,7 @@ function EnvironmentPicker({
         )}
         {shown.length === 0 && (
           <p className="text-xs text-muted-foreground">
-            No environment matches &ldquo;{filter.trim()}&rdquo;.
+            {t('projectEnvVars.envPicker.noMatch', { query: filter.trim() })}
           </p>
         )}
       </div>
@@ -517,18 +546,16 @@ interface EnvironmentVariableRowProps {
 }
 
 /** What deleting a variable affects, naming the environments it is active on. */
-function deleteConsequences(environments: { name: string }[]): string {
-  const where =
-    environments.length > 0
-      ? `It is active on ${environments.map((env) => env.name).join(', ')}. `
-      : ''
-  return `${where}Running deployments keep the old value until they are redeployed.`
-}
-
-/** The first few keys of a bulk selection, so the user can verify it. */
-function summarizeKeys(keys: string[], shown = 3): string {
-  if (keys.length <= shown) return keys.join(', ')
-  return `${keys.slice(0, shown).join(', ')} and ${keys.length - shown} more`
+function deleteConsequences(
+  environments: { name: string }[],
+  t: TranslateFn
+): string {
+  if (environments.length > 0) {
+    return t('projectEnvVars.deleteConsequences.activeOn', {
+      environments: environments.map((env) => env.name).join(', '),
+    })
+  }
+  return t('projectEnvVars.deleteConsequences.default')
 }
 
 function EnvironmentVariableRow({
@@ -548,6 +575,7 @@ function EnvironmentVariableRow({
   allEnvironments,
   environmentChoicesAvailable,
 }: EnvironmentVariableRowProps) {
+  const { t, tPlural } = useI18n()
   const location = useLocation()
   const notifyChange = useVariableChangeRedeploy(project)
   const overridesService =
@@ -597,7 +625,9 @@ function EnvironmentVariableRow({
       return value
     } catch {
       if (guard.isCurrent('value', request)) {
-        toast.error(`Failed to reveal ${variable.key}`)
+        toast.error(
+          t('projectEnvVars.reveal.failedTitle', { name: variable.key })
+        )
       }
       return undefined
     } finally {
@@ -647,12 +677,12 @@ function EnvironmentVariableRow({
   const deleteMutation = useMutation({
     ...deleteEnvironmentVariableMutation(),
     meta: {
-      errorTitle: 'Failed to delete environment variable',
+      errorTitle: t('projectEnvVars.toast.deleteError'),
     },
     onSuccess: () => {
       refetchEnvVariables()
       void notifyChange(
-        `${variable.key} deleted`,
+        t('projectEnvVars.toast.deleted', { key: variable.key }),
         variable.environments.map((env) => env.id)
       )
     },
@@ -661,7 +691,7 @@ function EnvironmentVariableRow({
   const updateMutation = useMutation({
     ...updateEnvironmentVariableMutation(),
     meta: {
-      errorTitle: 'Failed to update environment variable',
+      errorTitle: t('projectEnvVars.toast.updateError'),
     },
     onSuccess: (_data, request) => {
       revealGuard.current.cancel('value')
@@ -672,7 +702,7 @@ function EnvironmentVariableRow({
       // Environments removed from the scope are affected as much as the
       // ones that stay: their running app still has the old value.
       void notifyChange(
-        `${variable.key} updated`,
+        t('projectEnvVars.toast.updated', { key: variable.key }),
         combinedScope([
           variable.environments.map((env) => env.id),
           request.body.environment_ids ?? [],
@@ -766,7 +796,9 @@ function EnvironmentVariableRow({
   // Both the secret case and the failed-reveal case mean "blank keeps what is
   // already stored" — say so, so an empty box is never mistaken for an empty value.
   const valuePlaceholder =
-    isSecret || !valueLoaded ? 'Leave blank to keep current value' : undefined
+    isSecret || !valueLoaded
+      ? t('projectEnvVars.edit.keepCurrentPlaceholder')
+      : undefined
 
   const submitEdit = async () => {
     // An empty box means "keep the existing ciphertext" whenever we never had
@@ -829,8 +861,10 @@ function EnvironmentVariableRow({
           size="sm"
           className="shrink-0 px-2"
           onClick={() => void toggleVisibility()}
-          aria-label={`Hide ${variable.key}`}
-          title="Hide value"
+          aria-label={t('projectEnvVars.reveal.hideAria', {
+            name: variable.key,
+          })}
+          title={t('projectEnvVars.reveal.hideTitle')}
         >
           <EyeOff className="h-4 w-4" />
         </Button>
@@ -838,7 +872,7 @@ function EnvironmentVariableRow({
     ) : isSecret ? (
       <span
         className="font-mono text-sm text-muted-foreground"
-        title="Write-only: a secret's value is never shown"
+        title={t('projectEnvVars.row.secretWriteOnlyTitle')}
       >
         ••••••••••••
       </span>
@@ -869,7 +903,9 @@ function EnvironmentVariableRow({
           <Checkbox
             checked={isSelected}
             onCheckedChange={() => onSelect(variable.id)}
-            aria-label={`Select ${variable.key}`}
+            aria-label={t('projectEnvVars.row.selectAria', {
+              key: variable.key,
+            })}
           />
         </TableCell>
         <TableCell>
@@ -882,16 +918,18 @@ function EnvironmentVariableRow({
                 to={`/projects/${project.slug}/environment-variables/${variable.id}`}
                 state={detailReturnState(location)}
                 className="font-mono [overflow-wrap:anywhere] [&>span]:[word-break:normal]"
-                aria-label={`View ${variable.key} details`}
+                aria-label={t('projectEnvVars.row.viewDetailsAria', {
+                  key: variable.key,
+                })}
               >
                 <BreakableKey name={variable.key} />
               </RecordLink>
               {isSecret && (
                 <span
-                  title="Sensitive value — write-only"
+                  title={t('projectEnvVars.row.secretBadgeTitle')}
                   className="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20"
                 >
-                  Secret
+                  {t('projectEnvVars.details.badgeSecret')}
                 </span>
               )}
               {overridesService && (
@@ -899,7 +937,9 @@ function EnvironmentVariableRow({
                   to={`/storage/${overridesService.service_id}`}
                   className="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide bg-muted text-muted-foreground border hover:bg-secondary hover:text-foreground"
                 >
-                  Overrides {overridesService.service_name}
+                  {t('projectEnvVars.row.overridesService', {
+                    service: overridesService.service_name,
+                  })}
                 </Link>
               )}
             </div>
@@ -926,7 +966,9 @@ function EnvironmentVariableRow({
               onConverted={() => {
                 refetchEnvVariables()
                 void notifyChange(
-                  `${variable.key} is now a secret`,
+                  t('projectEnvVars.toast.convertedToSecret', {
+                    key: variable.key,
+                  }),
                   variable.environments.map((env) => env.id)
                 )
               }}
@@ -948,7 +990,9 @@ function EnvironmentVariableRow({
                 <Button
                   variant="ghost"
                   size="sm"
-                  aria-label={`Actions for ${variable.key}`}
+                  aria-label={t('projectEnvVars.row.actionsAria', {
+                    key: variable.key,
+                  })}
                   disabled={
                     deleteMutation.isPending || updateMutation.isPending
                   }
@@ -959,7 +1003,7 @@ function EnvironmentVariableRow({
               <DropdownMenuContent align="end">
                 <DropdownMenuItem onClick={() => void openEditDialog()}>
                   <Pencil className="mr-2 h-4 w-4" aria-hidden="true" />
-                  Edit
+                  {t('projectEnvVars.row.edit')}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
@@ -967,7 +1011,7 @@ function EnvironmentVariableRow({
                   onClick={() => setIsDeleteOpen(true)}
                 >
                   <Trash2 className="mr-2 h-4 w-4" aria-hidden="true" />
-                  Delete
+                  {t('projectEnvVars.row.delete')}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -976,7 +1020,7 @@ function EnvironmentVariableRow({
               onOpenChange={setIsDeleteOpen}
               resourceType="environment variable"
               resourceName={variable.key}
-              consequences={deleteConsequences(activeEnvironments)}
+              consequences={deleteConsequences(activeEnvironments, t)}
               isPending={deleteMutation.isPending}
               onConfirm={handleDelete}
             />
@@ -987,7 +1031,9 @@ function EnvironmentVariableRow({
       <Dialog open={isEditModalOpen} onOpenChange={handleEditDialogOpenChange}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Edit Environment Variable: {variable.key}</DialogTitle>
+            <DialogTitle>
+              {t('projectEnvVars.edit.title', { key: variable.key })}
+            </DialogTitle>
           </DialogHeader>
           <form
             onSubmit={(e) => {
@@ -998,7 +1044,9 @@ function EnvironmentVariableRow({
             <div className="space-y-4 py-4">
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <label className="text-sm font-medium">Value</label>
+                  <label className="text-sm font-medium">
+                    {t('projectEnvVars.details.valueLabel')}
+                  </label>
                   <label className="flex items-center gap-2 text-xs text-muted-foreground">
                     <Checkbox
                       checked={isEditMultiline}
@@ -1006,7 +1054,7 @@ function EnvironmentVariableRow({
                         setIsEditMultiline(checked === true)
                       }
                     />
-                    Multiline (e.g. .npmrc)
+                    {t('projectEnvVars.form.multilineLabel')}
                   </label>
                 </div>
                 {isEditMultiline ? (
@@ -1027,17 +1075,17 @@ function EnvironmentVariableRow({
                 )}
                 {isSecret && (
                   <p className="text-xs text-muted-foreground">
-                    Stored secret values cannot be revealed. Enter a replacement
-                    value to rotate it, or leave this blank to keep it.
+                    {t('projectEnvVars.edit.secretHelp')}
                   </p>
                 )}
               </div>
               <div className="space-y-2">
-                <label className="text-sm font-medium">Environments</label>
+                <label className="text-sm font-medium">
+                  {t('projectEnvVars.details.environmentsLabel')}
+                </label>
                 {!environmentChoicesAvailable && (
                   <p className="text-xs text-muted-foreground">
-                    Environment choices are unavailable. Saving keeps the
-                    current assignments.
+                    {t('projectEnvVars.edit.envChoicesUnavailable')}
                   </p>
                 )}
                 <EnvironmentPicker
@@ -1048,13 +1096,16 @@ function EnvironmentVariableRow({
                 />
                 {deletedEnvironments.length > 0 && (
                   <p className="text-xs text-muted-foreground">
-                    Also linked to{' '}
-                    {deletedEnvironments.length === 1
-                      ? 'a deleted environment'
-                      : `${deletedEnvironments.length} deleted environments`}{' '}
-                    ({deletedEnvironments.map((env) => env.name).join(', ')}).
-                    Those links are kept unchanged so the variable comes back if
-                    the environment is restored; no deployment uses them.
+                    {tPlural(
+                      deletedEnvironments.length,
+                      'projectEnvVars.edit.deletedLinksOne',
+                      'projectEnvVars.edit.deletedLinksOther',
+                      {
+                        names: deletedEnvironments
+                          .map((env) => env.name)
+                          .join(', '),
+                      }
+                    )}
                   </p>
                 )}
               </div>
@@ -1064,10 +1115,10 @@ function EnvironmentVariableRow({
                     htmlFor="edit-include-preview"
                     className="text-sm font-medium"
                   >
-                    Include in preview environments
+                    {t('projectEnvVars.form.includeInPreviewLabel')}
                   </Label>
                   <p className="text-sm text-muted-foreground">
-                    Automatically add this variable to preview environments
+                    {t('projectEnvVars.edit.includeInPreviewDesc')}
                   </p>
                 </div>
                 <Switch
@@ -1088,12 +1139,14 @@ function EnvironmentVariableRow({
                       htmlFor="edit-convert-secret"
                       className="text-sm font-medium"
                     >
-                      Convert to secret
+                      {t('projectEnvVars.edit.convertToSecretLabel')}
                     </Label>
                     <p className="text-sm text-muted-foreground">
                       {convertToSecret
-                        ? `On save, ${variable.key} becomes write-only. To make it a regular variable again you must delete it and create it anew.`
-                        : 'Make this value write-only. Converting back requires deleting and recreating the variable.'}
+                        ? t('projectEnvVars.edit.convertToSecretActiveDesc', {
+                            key: variable.key,
+                          })
+                        : t('projectEnvVars.edit.convertToSecretDesc')}
                     </p>
                   </div>
                   <Switch
@@ -1110,9 +1163,9 @@ function EnvironmentVariableRow({
                 variant="outline"
                 onClick={() => handleEditDialogOpenChange(false)}
               >
-                Cancel
+                {t('projectEnvVars.form.cancel')}
               </Button>
-              <Button type="submit">Save</Button>
+              <Button type="submit">{t('projectEnvVars.edit.save')}</Button>
             </DialogFooter>
           </form>
         </DialogContent>
@@ -1138,6 +1191,7 @@ function IntegrationEnvVarRow({
   environmentId,
   previewIds,
 }: IntegrationEnvVarRowProps) {
+  const { t } = useI18n()
   const [isVisible, setIsVisible] = useState(false)
   const [revealedValue, setRevealedValue] = useState<
     ScopedCredentialValue | undefined
@@ -1180,7 +1234,9 @@ function IntegrationEnvVarRow({
       setRevealedValue({ value, scope: revealScope })
     } catch {
       if (guard.isCurrent('value', request)) {
-        toast.error(`Failed to reveal ${resolved.key}`)
+        toast.error(
+          t('projectEnvVars.reveal.failedTitle', { name: resolved.key })
+        )
       }
     } finally {
       if (guard.finish('value', request)) {
@@ -1225,8 +1281,10 @@ function IntegrationEnvVarRow({
           size="sm"
           className="shrink-0 px-2"
           onClick={() => void toggleVisibility()}
-          aria-label={`Hide ${resolved.key}`}
-          title="Hide value"
+          aria-label={t('projectEnvVars.reveal.hideAria', {
+            name: resolved.key,
+          })}
+          title={t('projectEnvVars.reveal.hideTitle')}
         >
           <EyeOff className="h-4 w-4" />
         </Button>
@@ -1258,7 +1316,7 @@ function IntegrationEnvVarRow({
               <BreakableKey name={resolved.key} />
             </p>
             <span className="text-xs text-muted-foreground">
-              from{' '}
+              {t('projectEnvVars.integration.fromPrefix')}{' '}
               <Link
                 to={`/storage/${service.service_id}`}
                 className="underline-offset-2 hover:underline hover:text-foreground"
@@ -1281,8 +1339,12 @@ function IntegrationEnvVarRow({
         <Button variant="ghost" size="sm" asChild>
           <Link
             to={`/storage/${service.service_id}`}
-            aria-label={`Manage ${service.service_name}`}
-            title={`Manage ${service.service_name}`}
+            aria-label={t('projectEnvVars.integration.manageAria', {
+              service: service.service_name,
+            })}
+            title={t('projectEnvVars.integration.manageAria', {
+              service: service.service_name,
+            })}
           >
             <Settings2 className="h-4 w-4" aria-hidden="true" />
           </Link>
@@ -1317,6 +1379,7 @@ function AddEnvironmentVariableDialog({
   allEnvironments,
   disabledReason,
 }: AddEnvironmentVariableDialogProps) {
+  const { t } = useI18n()
   const [key, setKey] = useState('')
   const [value, setValue] = useState('')
   const [isMultiline, setIsMultiline] = useState(false)
@@ -1348,13 +1411,13 @@ function AddEnvironmentVariableDialog({
     }
     // Validate key and value are filled
     if (!key || !value) {
-      toast.error('Please fill in all fields')
+      toast.error(t('projectEnvVars.add.fillAllFields'))
       return
     }
 
     // Require at least one environment ONLY if includeInPreview is false
     if (!includeInPreview && selectedEnvironments.length === 0) {
-      toast.error('Please select at least one environment')
+      toast.error(t('projectEnvVars.add.selectOneEnv'))
       return
     }
 
@@ -1377,9 +1440,9 @@ function AddEnvironmentVariableDialog({
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Add environment variable</DialogTitle>
+          <DialogTitle>{t('projectEnvVars.add.title')}</DialogTitle>
           <DialogDescription>
-            Add a new environment variable to your service.
+            {t('projectEnvVars.add.description')}
           </DialogDescription>
         </DialogHeader>
         <form
@@ -1390,7 +1453,9 @@ function AddEnvironmentVariableDialog({
         >
           <div className="space-y-4 py-4">
             <div className="space-y-2">
-              <label className="text-sm font-medium">Name</label>
+              <label className="text-sm font-medium">
+                {t('projectEnvVars.add.nameLabel')}
+              </label>
               <Input
                 placeholder="DATABASE_URL"
                 value={key}
@@ -1400,7 +1465,9 @@ function AddEnvironmentVariableDialog({
             </div>
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <label className="text-sm font-medium">Value</label>
+                <label className="text-sm font-medium">
+                  {t('projectEnvVars.details.valueLabel')}
+                </label>
                 <label className="flex items-center gap-2 text-xs text-muted-foreground">
                   <Checkbox
                     checked={isMultiline}
@@ -1408,12 +1475,12 @@ function AddEnvironmentVariableDialog({
                       setIsMultiline(checked === true)
                     }
                   />
-                  Multiline (e.g. .npmrc)
+                  {t('projectEnvVars.form.multilineLabel')}
                 </label>
               </div>
               {isMultiline ? (
                 <Textarea
-                  placeholder="Enter multiline value"
+                  placeholder={t('projectEnvVars.add.multilinePlaceholder')}
                   value={value}
                   onChange={(e) => setValue(e.target.value)}
                   className="font-mono resize-y"
@@ -1421,7 +1488,7 @@ function AddEnvironmentVariableDialog({
                 />
               ) : (
                 <Input
-                  placeholder="Enter value"
+                  placeholder={t('projectEnvVars.add.valuePlaceholder')}
                   value={value}
                   onChange={(e) => setValue(e.target.value)}
                   className="font-mono"
@@ -1430,10 +1497,12 @@ function AddEnvironmentVariableDialog({
             </div>
             <div className="space-y-2">
               <div className="flex items-center gap-2">
-                <label className="text-sm font-medium">Environments</label>
+                <label className="text-sm font-medium">
+                  {t('projectEnvVars.details.environmentsLabel')}
+                </label>
                 {includeInPreview && (
                   <span className="text-xs text-muted-foreground">
-                    (Optional when including in preview)
+                    {t('projectEnvVars.add.optionalWithPreview')}
                   </span>
                 )}
               </div>
@@ -1450,12 +1519,10 @@ function AddEnvironmentVariableDialog({
                   htmlFor="include-preview"
                   className="text-sm font-medium"
                 >
-                  Include in preview environments
+                  {t('projectEnvVars.form.includeInPreviewLabel')}
                 </Label>
                 <p className="text-sm text-muted-foreground">
-                  Also apply this variable to current and future preview
-                  environments. Leave off to limit it to the selected
-                  environments.
+                  {t('projectEnvVars.add.includeInPreviewDesc')}
                 </p>
               </div>
               <Switch
@@ -1467,24 +1534,24 @@ function AddEnvironmentVariableDialog({
             </div>
             <p className="text-sm text-muted-foreground" role="status">
               {selectedEnvironments.length === 0
-                ? 'No existing environments selected.'
-                : `Selected existing environments: ${allEnvironments
-                    .filter((env) => selectedEnvironments.includes(env.id))
-                    .map((env) => env.name)
-                    .join(', ')}.`}{' '}
+                ? t('projectEnvVars.add.summaryNoEnvs')
+                : t('projectEnvVars.add.summarySelectedEnvs', {
+                    names: allEnvironments
+                      .filter((env) => selectedEnvironments.includes(env.id))
+                      .map((env) => env.name)
+                      .join(', '),
+                  })}{' '}
               {includeInPreview
-                ? 'Current and future preview environments are also included.'
-                : 'Other and future preview environments are excluded.'}
+                ? t('projectEnvVars.add.summaryPreviewIncluded')
+                : t('projectEnvVars.add.summaryPreviewExcluded')}
             </p>
             <div className="flex items-center justify-between space-x-2 rounded-lg border p-4">
               <div className="flex-1 space-y-1">
                 <Label htmlFor="is-secret" className="text-sm font-medium">
-                  Secret
+                  {t('projectEnvVars.details.badgeSecret')}
                 </Label>
                 <p className="text-sm text-muted-foreground">
-                  Stored secret values cannot be viewed after saving. This
-                  classification cannot be reverted; the value can still be
-                  rotated.
+                  {t('projectEnvVars.add.secretDesc')}
                 </p>
               </div>
               <Switch
@@ -1508,7 +1575,7 @@ function AddEnvironmentVariableDialog({
                 setIsSecret(false)
               }}
             >
-              Cancel
+              {t('projectEnvVars.form.cancel')}
             </Button>
             {disabledReason && (
               <p role="alert" className="text-sm text-muted-foreground">
@@ -1516,7 +1583,7 @@ function AddEnvironmentVariableDialog({
               </p>
             )}
             <Button type="submit" disabled={Boolean(disabledReason)}>
-              Save variable
+              {t('projectEnvVars.add.submit')}
             </Button>
           </DialogFooter>
         </form>
@@ -1641,6 +1708,7 @@ function DiscoveredEnvironmentVariableRow({
   variable: DiscoveredEnvironmentVariable
   layout: VariableTableLayout
 }) {
+  const { t } = useI18n()
   return (
     <TableRow className="border-b border-border/60">
       <TableCell />
@@ -1657,12 +1725,14 @@ function DiscoveredEnvironmentVariableRow({
           {variable.sources.join(', ')}
         </p>
         {!layout.valueColumn && (
-          <p className="mt-1 text-sm text-muted-foreground">Not configured</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {t('projectEnvVars.discovered.notConfigured')}
+          </p>
         )}
       </TableCell>
       {layout.valueColumn && (
         <TableCell className="text-sm text-muted-foreground">
-          Not configured
+          {t('projectEnvVars.discovered.notConfigured')}
         </TableCell>
       )}
       {layout.environmentsColumn && (
@@ -1675,16 +1745,17 @@ function DiscoveredEnvironmentVariableRow({
             {
               id: 'configuration',
               status: 'warning',
-              label: 'Value missing',
-              detail:
-                'Declared in your repository but not configured in Temps.',
+              label: t('projectEnvVars.discovered.valueMissingLabel'),
+              detail: t('projectEnvVars.discovered.valueMissingDetail'),
             },
           ]}
         />
       </TableCell>
       <TableCell className="text-right">
         {/* The value column or stack already says "Not configured". */}
-        <span className="sr-only">Not added</span>
+        <span className="sr-only">
+          {t('projectEnvVars.discovered.notAddedSrOnly')}
+        </span>
       </TableCell>
     </TableRow>
   )
@@ -1693,13 +1764,14 @@ function DiscoveredEnvironmentVariableRow({
 export function EnvironmentVariablesSettings({
   project,
 }: EnvironmentVariablesSettingsProps) {
+  const { t, tPlural, formatDate } = useI18n()
   const checksQuery = useHttpChecks(project.id)
   const navigate = useNavigate()
   const location = useLocation()
   const notifyChange = useVariableChangeRedeploy(project)
   const checksByVariable = useMemo(
-    () => indicatorsBySubject(checksQuery.data ?? [], 'env_var'),
-    [checksQuery.data]
+    () => indicatorsBySubject(checksQuery.data ?? [], 'env_var', t, formatDate),
+    [checksQuery.data, t, formatDate]
   )
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false)
   const [isImportDialogOpen, setIsImportDialogOpen] = useState(false)
@@ -1793,7 +1865,7 @@ export function EnvironmentVariablesSettings({
       ? {
           id: Number(environmentFilter),
           is_preview: false,
-          name: 'Selected environment',
+          name: t('projectEnvVars.filter.selectedEnvironmentFallback'),
         }
       : undefined
   const selectedEnvironment =
@@ -1968,7 +2040,7 @@ export function EnvironmentVariablesSettings({
   const createMutation = useMutation({
     ...createEnvironmentVariableMutation(),
     meta: {
-      errorTitle: 'Failed to create environment variable',
+      errorTitle: t('projectEnvVars.toast.createError'),
     },
     onSuccess: () => {
       setIsAddDialogOpen(false)
@@ -1995,11 +2067,13 @@ export function EnvironmentVariablesSettings({
         is_secret: values.isSecret,
       },
     })
-    void notifyChange(`${values.key} created`, values.environments)
+    void notifyChange(
+      t('projectEnvVars.toast.created', { key: values.key }),
+      values.environments
+    )
     if (created.secret_suggestion) {
       toast.warning(`${created.secret_suggestion.message}.`, {
-        description:
-          'It is flagged in the list: store it as a secret, or dismiss the flag if it is not one.',
+        description: t('projectEnvVars.toast.secretSuggestionDesc'),
       })
     }
   }
@@ -2033,13 +2107,21 @@ export function EnvironmentVariablesSettings({
 
     if (successCount > 0) {
       void notifyChange(
-        `Successfully imported ${successCount} variable${successCount !== 1 ? 's' : ''}`,
+        tPlural(
+          successCount,
+          'projectEnvVars.toast.importedOne',
+          'projectEnvVars.toast.importedOther'
+        ),
         combinedScope(importedScopes)
       )
     }
     if (errorCount > 0) {
       toast.error(
-        `Failed to import ${errorCount} variable${errorCount !== 1 ? 's' : ''}`
+        tPlural(
+          errorCount,
+          'projectEnvVars.toast.importFailedOne',
+          'projectEnvVars.toast.importFailedOther'
+        )
       )
     }
 
@@ -2108,7 +2190,7 @@ export function EnvironmentVariablesSettings({
   const deleteMutation = useMutation({
     ...deleteEnvironmentVariableMutation(),
     meta: {
-      errorTitle: 'Failed to delete environment variable',
+      errorTitle: t('projectEnvVars.toast.deleteError'),
     },
   })
 
@@ -2203,13 +2285,21 @@ export function EnvironmentVariablesSettings({
 
     if (successCount > 0) {
       void notifyChange(
-        `Successfully deleted ${successCount} variable${successCount !== 1 ? 's' : ''}`,
+        tPlural(
+          successCount,
+          'projectEnvVars.toast.deletedCountOne',
+          'projectEnvVars.toast.deletedCountOther'
+        ),
         combinedScope(deletedScopes)
       )
     }
     if (errorCount > 0) {
       toast.error(
-        `Failed to delete ${errorCount} variable${errorCount !== 1 ? 's' : ''}`
+        tPlural(
+          errorCount,
+          'projectEnvVars.toast.deleteFailedCountOne',
+          'projectEnvVars.toast.deleteFailedCountOther'
+        )
       )
     }
 
@@ -2227,8 +2317,10 @@ export function EnvironmentVariablesSettings({
   if (variablesFailed && envVariables === undefined)
     return (
       <div role="alert" className="space-y-3">
-        <p>Could not load environment variables for {project.name}.</p>
-        <Button onClick={() => void refetch()}>Retry variables</Button>
+        <p>{t('projectEnvVars.loadError', { project: project.name })}</p>
+        <Button onClick={() => void refetch()}>
+          {t('projectEnvVars.retryVariables')}
+        </Button>
       </div>
     )
 
@@ -2248,8 +2340,16 @@ export function EnvironmentVariablesSettings({
       variant="ghost"
       size="sm"
       onClick={() => setRevealAllScope(showAllValues ? null : filterScope)}
-      aria-label={showAllValues ? 'Hide all values' : 'Show all values'}
-      title={showAllValues ? 'Hide all values' : 'Show all values'}
+      aria-label={
+        showAllValues
+          ? t('projectEnvVars.hideAllValues')
+          : t('projectEnvVars.showAllValues')
+      }
+      title={
+        showAllValues
+          ? t('projectEnvVars.hideAllValues')
+          : t('projectEnvVars.showAllValues')
+      }
     >
       {showAllValues ? (
         <EyeOff className="h-4 w-4" />
@@ -2275,8 +2375,8 @@ export function EnvironmentVariablesSettings({
       <div>
         <div className="flex flex-col gap-4 mb-5 sm:flex-row sm:items-start sm:justify-between">
           <PageHeader
-            title="Environment variables"
-            description="Values and automatic credential checks across environments."
+            title={t('projectEnvVars.title')}
+            description={t('projectEnvVars.description')}
           />
           {(hasVariables ||
             orderedEnvironments.length > 0 ||
@@ -2293,11 +2393,17 @@ export function EnvironmentVariablesSettings({
                 onClick={() => setFiltersOpen((open) => !open)}
                 aria-expanded={filtersOpen}
                 aria-controls="variable-filters"
-                title={filtersOpen ? 'Hide filters' : 'Show filters'}
+                title={
+                  filtersOpen
+                    ? t('projectEnvVars.filter.hideTitle')
+                    : t('projectEnvVars.filter.showTitle')
+                }
               >
                 <ListFilter className="h-4 w-4" aria-hidden="true" />
                 {/* Named by content, not aria-label (WCAG 2.5.3). */}
-                <span className="sr-only">Filters</span>
+                <span className="sr-only">
+                  {t('projectEnvVars.filter.buttonSrOnly')}
+                </span>
                 {!filtersOpen && (search.trim() || checkFilter !== 'all') && (
                   <span
                     className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-primary"
@@ -2314,17 +2420,19 @@ export function EnvironmentVariablesSettings({
                   disabled={environmentsFailed || environmentsPending}
                   onClick={() => setIsAddDialogOpen(true)}
                   className="flex-1 rounded-r-none px-3 sm:flex-initial"
-                  title="Add a variable (N)"
+                  title={t('projectEnvVars.addButtonTitle')}
                   aria-keyshortcuts="N"
                 >
                   <Plus className="h-4 w-4 sm:mr-1.5" />
-                  <span className="max-sm:sr-only">Add variable</span>
+                  <span className="max-sm:sr-only">
+                    {t('projectEnvVars.addButton')}
+                  </span>
                 </Button>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
                       disabled={environmentsFailed || environmentsPending}
-                      aria-label="Import or edit as .env"
+                      aria-label={t('projectEnvVars.envMenuAria')}
                       className="rounded-l-none border-l border-primary-foreground/20 px-2"
                     >
                       <ChevronDown className="h-4 w-4" />
@@ -2337,11 +2445,10 @@ export function EnvironmentVariablesSettings({
                     >
                       <span className="flex items-center gap-2 font-medium">
                         <Upload className="h-4 w-4" />
-                        Import .env
+                        {t('projectEnvVars.importMenuTitle')}
                       </span>
                       <span className="text-xs text-muted-foreground">
-                        Add new variables from a file or pasted text. Existing
-                        ones are left alone.
+                        {t('projectEnvVars.importMenuDesc')}
                       </span>
                     </DropdownMenuItem>
                     <DropdownMenuItem
@@ -2351,11 +2458,10 @@ export function EnvironmentVariablesSettings({
                     >
                       <span className="flex items-center gap-2 font-medium">
                         <FileText className="h-4 w-4" />
-                        Edit as .env
+                        {t('projectEnvVars.rawEditorMenuTitle')}
                       </span>
                       <span className="text-xs text-muted-foreground">
-                        View, copy or edit one environment as text. Removing a
-                        line removes the variable.
+                        {t('projectEnvVars.rawEditorMenuDesc')}
                       </span>
                     </DropdownMenuItem>
                   </DropdownMenuContent>
@@ -2379,7 +2485,7 @@ export function EnvironmentVariablesSettings({
                       htmlFor="env-preview-select"
                       className="text-xs text-muted-foreground"
                     >
-                      Environment
+                      {t('projectEnvVars.filter.environmentLabel')}
                     </Label>
                     <Select
                       disabled={environmentsFailed || environmentsPending}
@@ -2394,10 +2500,16 @@ export function EnvironmentVariablesSettings({
                         id="env-preview-select"
                         className="h-8 w-[180px] text-sm"
                       >
-                        <SelectValue placeholder="Select environment" />
+                        <SelectValue
+                          placeholder={t(
+                            'projectEnvVars.filter.selectEnvironmentPlaceholder'
+                          )}
+                        />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="all">All environments</SelectItem>
+                        <SelectItem value="all">
+                          {t('projectEnvVars.filter.allEnvironments')}
+                        </SelectItem>
                         {orderedEnvironments.map((env) => (
                           <SelectItem key={env.id} value={String(env.id)}>
                             {env.name}
@@ -2408,8 +2520,8 @@ export function EnvironmentVariablesSettings({
                   </div>
                 ) : null}
                 <Input
-                  aria-label="Filter environment variables by name"
-                  placeholder="Filter by variable name…"
+                  aria-label={t('projectEnvVars.filter.searchAria')}
+                  placeholder={t('projectEnvVars.filter.searchPlaceholder')}
                   value={searchText}
                   onChange={(event) => setSearchText(event.target.value)}
                   className="w-full sm:w-72"
@@ -2419,7 +2531,7 @@ export function EnvironmentVariablesSettings({
                     htmlFor="variable-check-select"
                     className="text-xs text-muted-foreground"
                   >
-                    Checks
+                    {t('projectEnvVars.filter.checksLabel')}
                   </Label>
                   <Select
                     // A filter from a link stays clearable while results are
@@ -2440,8 +2552,10 @@ export function EnvironmentVariablesSettings({
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="all">All checks</SelectItem>
-                      {CHECK_FILTERS.map((option) => (
+                      <SelectItem value="all">
+                        {t('projectEnvVars.filter.allChecks')}
+                      </SelectItem>
+                      {getCheckFilters(t).map((option) => (
                         <SelectItem
                           key={option.value}
                           value={option.value}
@@ -2462,8 +2576,7 @@ export function EnvironmentVariablesSettings({
             on and the row closed, and the list must not look filtered. */}
         {checksQuery.isError && (filtersOpen || checkFilter !== 'all') && (
           <p role="status" className="py-2 text-sm text-muted-foreground">
-            Check results could not be loaded, so variables cannot be filtered
-            by check right now.
+            {t('projectEnvVars.checksLoadErrorBanner')}
           </p>
         )}
 
@@ -2473,26 +2586,26 @@ export function EnvironmentVariablesSettings({
             className="flex flex-wrap items-center gap-2 py-3 text-sm"
           >
             <p>
-              Could not load environments for {project.name}. You can still
-              view, edit values, and delete saved variables. Retry to add
-              variables or change environments.
+              {t('projectEnvVars.environmentsLoadError', {
+                project: project.name,
+              })}
               {unavailableEnvironment &&
-                ' Showing explicit bindings only; preview inheritance is unavailable.'}
+                ` ${t('projectEnvVars.environmentsExplicitOnlySuffix')}`}
             </p>
             <Button
               variant="outline"
               size="sm"
               onClick={() => void refetchEnvironments()}
             >
-              Retry environments
+              {t('projectEnvVars.retryEnvironments')}
             </Button>
           </div>
         )}
         {resolvedFailed && !environmentsFailed && (
           <div role="alert" className="py-3 text-sm">
-            Could not load service variables for this environment.{' '}
+            {t('projectEnvVars.resolvedLoadError')}{' '}
             <Button variant="link" onClick={() => void refetchResolved()}>
-              Retry service variables
+              {t('projectEnvVars.retryResolved')}
             </Button>
           </div>
         )}
@@ -2500,18 +2613,17 @@ export function EnvironmentVariablesSettings({
           {!hasVariables &&
           !environmentsFailed &&
           (environmentsPending || resolvedPending) ? (
-            <p role="status">Loading service variables…</p>
+            <p role="status">{t('projectEnvVars.loadingServiceVariables')}</p>
           ) : !hasVariables && resolvedFailed ? null : !hasVariables ? (
             <EmptyPlaceholder>
               <EmptyPlaceholder.Icon>
                 <KeyRound className="h-6 w-6" />
               </EmptyPlaceholder.Icon>
               <EmptyPlaceholder.Title>
-                No environment variables
+                {t('projectEnvVars.emptyTitle')}
               </EmptyPlaceholder.Title>
               <EmptyPlaceholder.Description>
-                Add environment variables to configure your service across
-                different environments.
+                {t('projectEnvVars.emptyDescription')}
               </EmptyPlaceholder.Description>
               <div className="flex gap-2">
                 <Button
@@ -2520,14 +2632,14 @@ export function EnvironmentVariablesSettings({
                   onClick={() => setIsImportDialogOpen(true)}
                 >
                   <Upload className="h-4 w-4 mr-2" />
-                  Import .env File
+                  {t('projectEnvVars.importEnvFileButton')}
                 </Button>
                 <Button
                   disabled={environmentsFailed || environmentsPending}
                   onClick={() => setIsAddDialogOpen(true)}
                 >
                   <Plus className="h-4 w-4 mr-2" />
-                  Add variable
+                  {t('projectEnvVars.addButton')}
                   <KbdBadge keys={['N']} className="ml-2" />
                 </Button>
               </div>
@@ -2537,7 +2649,9 @@ export function EnvironmentVariablesSettings({
               {selectedCount > 0 && (
                 <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
                   <span className="text-muted-foreground">
-                    {selectedCount} selected
+                    {t('projectEnvVars.bulk.selectedCount', {
+                      count: selectedCount,
+                    })}
                   </span>
                   <Button
                     variant="ghost"
@@ -2545,14 +2659,16 @@ export function EnvironmentVariablesSettings({
                     className="text-destructive"
                     onClick={() => setIsBulkDeleteDialogOpen(true)}
                   >
-                    Delete {selectedCount} selected
+                    {t('projectEnvVars.bulk.deleteSelected', {
+                      count: selectedCount,
+                    })}
                   </Button>
                 </div>
               )}
               <div ref={tableWidthRef} className="w-full min-w-0">
                 <Table
                   className="w-full table-fixed text-sm [&_td]:px-3 [&_td]:py-2 [&_th]:px-3"
-                  aria-label="Environment variables"
+                  aria-label={t('projectEnvVars.title')}
                 >
                   <TableHeader>
                     <TableRow className="text-left">
@@ -2569,35 +2685,37 @@ export function EnvironmentVariablesSettings({
                           onCheckedChange={handleSelectAll}
                           aria-label={
                             allSelected
-                              ? 'Deselect all environment variables'
-                              : 'Select all environment variables'
+                              ? t('projectEnvVars.table.deselectAllAria')
+                              : t('projectEnvVars.table.selectAllAria')
                           }
                         />
                       </TableHead>
                       <TableHead scope="col">
                         <div className="flex items-center gap-2">
-                          Variable
+                          {t('projectEnvVars.table.colVariable')}
                           {!layout.valueColumn && revealAllButton}
                         </div>
                       </TableHead>
                       {layout.valueColumn && (
                         <TableHead scope="col" className="w-[22%]">
                           <div className="flex items-center gap-2">
-                            Value
+                            {t('projectEnvVars.details.valueLabel')}
                             {revealAllButton}
                           </div>
                         </TableHead>
                       )}
                       {layout.environmentsColumn && (
                         <TableHead scope="col" className="w-44">
-                          Environments
+                          {t('projectEnvVars.details.environmentsLabel')}
                         </TableHead>
                       )}
                       <TableHead scope="col" className="w-20">
-                        Checks
+                        {t('projectEnvVars.filter.checksLabel')}
                       </TableHead>
                       <TableHead scope="col" className="w-14 text-right">
-                        <span className="sr-only">Actions</span>
+                        <span className="sr-only">
+                          {t('projectEnvVars.table.colActions')}
+                        </span>
                       </TableHead>
                     </TableRow>
                   </TableHeader>
@@ -2612,10 +2730,10 @@ export function EnvironmentVariablesSettings({
                           className="py-8! text-center text-muted-foreground"
                         >
                           {resolvedPending
-                            ? 'Loading service variables…'
+                            ? t('projectEnvVars.loadingServiceVariables')
                             : checkFilterApplied
-                              ? 'No variables match these filters.'
-                              : 'No variables match this environment and search.'}
+                              ? t('projectEnvVars.table.noMatchFilters')
+                              : t('projectEnvVars.table.noMatchEnvSearch')}
                           <Button
                             variant="link"
                             onClick={() =>
@@ -2626,7 +2744,7 @@ export function EnvironmentVariablesSettings({
                               })
                             }
                           >
-                            Clear filters
+                            {t('projectEnvVars.table.clearFilters')}
                           </Button>
                         </TableCell>
                       </TableRow>
@@ -2651,9 +2769,12 @@ export function EnvironmentVariablesSettings({
                                 {
                                   id: 'load',
                                   status: 'unknown',
-                                  label: 'Checks unavailable',
-                                  detail:
-                                    'Could not load check results. Open variable details to retry.',
+                                  label: t(
+                                    'projectEnvVars.checks.unavailableLabel'
+                                  ),
+                                  detail: t(
+                                    'projectEnvVars.checks.unavailableDetail'
+                                  ),
                                 },
                               ]
                             : checksQuery.isPending
@@ -2661,8 +2782,12 @@ export function EnvironmentVariablesSettings({
                                   {
                                     id: 'load',
                                     status: 'pending',
-                                    label: 'Loading checks',
-                                    detail: 'Loading configured checks.',
+                                    label: t(
+                                      'projectEnvVars.checks.loadingLabel'
+                                    ),
+                                    detail: t(
+                                      'projectEnvVars.checks.loadingDetail'
+                                    ),
                                   },
                                 ]
                               : (checksByVariable.get(variable.id) ?? [])
@@ -2705,7 +2830,7 @@ export function EnvironmentVariablesSettings({
               {hasManualVariables && comparisonFirst && comparisonSecond && (
                 <section
                   className="mt-4 rounded-lg border border-border/70 bg-card"
-                  aria-label="Compare environment variables"
+                  aria-label={t('projectEnvVars.compare.sectionAria')}
                 >
                   <button
                     type="button"
@@ -2714,7 +2839,7 @@ export function EnvironmentVariablesSettings({
                     aria-expanded={showComparison}
                     aria-controls="environment-variable-comparison"
                   >
-                    <span>Compare environments</span>
+                    <span>{t('projectEnvVars.compare.heading')}</span>
                     <ChevronDown
                       className={cn(
                         'size-4 shrink-0 text-muted-foreground transition-transform',
@@ -2730,8 +2855,7 @@ export function EnvironmentVariablesSettings({
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                       <div>
                         <p className="mt-1 text-xs text-muted-foreground">
-                          Keys present in one environment but missing from the
-                          other. Preview inheritance is included.
+                          {t('projectEnvVars.compare.description')}
                         </p>
                       </div>
                       <div className="flex flex-col gap-2 sm:flex-row">
@@ -2743,7 +2867,9 @@ export function EnvironmentVariablesSettings({
                         >
                           <SelectTrigger
                             className="w-full sm:w-[180px]"
-                            aria-label="First comparison environment"
+                            aria-label={t(
+                              'projectEnvVars.compare.firstEnvAria'
+                            )}
                           >
                             <SelectValue />
                           </SelectTrigger>
@@ -2763,7 +2889,9 @@ export function EnvironmentVariablesSettings({
                         >
                           <SelectTrigger
                             className="w-full sm:w-[180px]"
-                            aria-label="Second comparison environment"
+                            aria-label={t(
+                              'projectEnvVars.compare.secondEnvAria'
+                            )}
                           >
                             <SelectValue />
                           </SelectTrigger>
@@ -2794,15 +2922,19 @@ export function EnvironmentVariablesSettings({
                               {environment.name}
                             </h4>
                             <span className="shrink-0 text-xs text-muted-foreground">
-                              {keys.length} missing
+                              {t('projectEnvVars.compare.missingCount', {
+                                count: keys.length,
+                              })}
                             </span>
                           </div>
                           {keys.length === 0 ? (
                             <p className="mt-2 text-xs text-emerald-700 dark:text-emerald-400">
-                              No keys missing relative to{' '}
-                              {environment.id === comparisonFirst.id
-                                ? comparisonSecond.name
-                                : comparisonFirst.name}
+                              {t('projectEnvVars.compare.noneMissing', {
+                                other:
+                                  environment.id === comparisonFirst.id
+                                    ? comparisonSecond.name
+                                    : comparisonFirst.name,
+                              })}
                             </p>
                           ) : (
                             <ul
@@ -2834,7 +2966,7 @@ export function EnvironmentVariablesSettings({
         allEnvironments={projectEnvironments ?? []}
         disabledReason={
           environmentsFailed || environmentsPending
-            ? 'Environment choices are unavailable. Retry environments before adding variables.'
+            ? t('projectEnvVars.add.disabledReason')
             : undefined
         }
       />
@@ -2846,7 +2978,7 @@ export function EnvironmentVariablesSettings({
         existingKeys={existingKeys}
         disabledReason={
           environmentsFailed || environmentsPending
-            ? 'Environment choices are unavailable. Retry environments before importing variables.'
+            ? t('projectEnvVars.import.disabledReason')
             : undefined
         }
       />
@@ -2869,13 +3001,10 @@ export function EnvironmentVariablesSettings({
         open={isBulkDeleteDialogOpen}
         onOpenChange={setIsBulkDeleteDialogOpen}
         resourceType="environment variables"
-        resourceName={summarizeKeys(selectedKeys)}
+        resourceName={summarizeKeys(selectedKeys, 3, t)}
         consequences={
           <>
-            <p>
-              Removed from every environment they apply to. Running deployments
-              keep the old values until they are redeployed.
-            </p>
+            <p>{t('projectEnvVars.bulk.deleteConsequences')}</p>
             <ul className="mt-2 space-y-1">
               {selectedRows.map((variable) => (
                 <li key={variable.id}>
@@ -2884,7 +3013,7 @@ export function EnvironmentVariablesSettings({
                   </span>
                   {' · '}
                   {variable.environments.map((env) => env.name).join(', ') ||
-                    'no environments'}
+                    t('projectEnvVars.bulk.noEnvironments')}
                 </li>
               ))}
             </ul>

@@ -9,7 +9,11 @@ import { zhCNOnboarding } from './zh-CN/onboarding'
 import { zhCNOps } from './zh-CN/ops'
 import { zhCNProject } from './zh-CN/project'
 import { zhCNProjectBuild } from './zh-CN/projectBuild'
+import { zhCNProjectConfigurators } from './zh-CN/projectConfigurators'
+import { zhCNProjectEdgeRules } from './zh-CN/projectEdgeRules'
 import { zhCNProjectEnv } from './zh-CN/projectEnv'
+import { zhCNProjectEnvVars } from './zh-CN/projectEnvVars'
+import { zhCNProjectGit } from './zh-CN/projectGit'
 import { zhCNProjectIntegrations } from './zh-CN/projectIntegrations'
 import { zhCNProjectSecurity } from './zh-CN/projectSecurity'
 import { zhCNSettings } from './zh-CN/settings'
@@ -30,4 +34,8 @@ export const zhCN = {
   ...zhCNProjectSecurity,
   ...zhCNProjectIntegrations,
   ...zhCNProjectEnv,
+  ...zhCNProjectEnvVars,
+  ...zhCNProjectGit,
+  ...zhCNProjectEdgeRules,
+  ...zhCNProjectConfigurators,
 } as const satisfies TranslationDictionary

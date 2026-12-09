@@ -14,6 +14,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { useI18n, type TranslationKey } from '@/i18n'
 import { cn } from '@/lib/utils'
 import { Plus, Trash2 } from 'lucide-react'
 import { createContext, useContext, useState } from 'react'
@@ -27,8 +28,11 @@ import {
 } from './expression'
 import {
   fieldMeta,
+  fieldSubjectLabel,
+  keyedFieldName,
+  keyedFieldPlaceholder,
   LIMITS,
-  OPERATOR_LABELS,
+  operatorLabel,
   PRESENCE_OPERATORS,
   type FieldMeta,
 } from './fields'
@@ -40,14 +44,17 @@ import type {
   Operator,
 } from './types'
 
-const FIELD_SECTIONS: Array<{ label: string; fields: FieldId[] }> = [
-  { label: 'Request', fields: ['path', 'raw_path', 'host', 'method'] },
+const FIELD_SECTIONS: Array<{ labelKey: TranslationKey; fields: FieldId[] }> = [
   {
-    label: 'Headers and parameters',
+    labelKey: 'projectEdgeRules.conditions.sectionRequest',
+    fields: ['path', 'raw_path', 'host', 'method'],
+  },
+  {
+    labelKey: 'projectEdgeRules.conditions.sectionHeadersAndParams',
     fields: ['header', 'query', 'cookie', 'user_agent'],
   },
   {
-    label: 'Client',
+    labelKey: 'projectEdgeRules.conditions.sectionClient',
     fields: [
       'ip',
       'country',
@@ -60,10 +67,10 @@ const FIELD_SECTIONS: Array<{ label: string; fields: FieldId[] }> = [
   },
 ]
 
-const GROUP_LABELS: Record<Combinator, string> = {
-  all: 'All of',
-  any: 'Any of',
-  none: 'None of',
+const GROUP_LABEL_KEYS: Record<Combinator, TranslationKey> = {
+  all: 'projectEdgeRules.conditions.groupAll',
+  any: 'projectEdgeRules.conditions.groupAny',
+  none: 'projectEdgeRules.conditions.groupNone',
 }
 
 interface ConditionBuilderProps {
@@ -89,11 +96,12 @@ export function ConditionBuilder({
   issues,
   advanced,
 }: ConditionBuilderProps) {
+  const { t } = useI18n()
   // One hint line under the builder, for the field last worked on. It sits
   // below every control and is never hidden again, so it cannot shift a
   // button out from under a click.
   const [hintField, setHintField] = useState<FieldId | null>(null)
-  const hint = hintField ? fieldMeta(hintField) : null
+  const hint = hintField ? fieldMeta(hintField, t) : null
   return (
     <FocusFieldContext.Provider value={setHintField}>
       <div className="space-y-1">
@@ -132,6 +140,7 @@ function GroupEditor({
   issues,
   advanced,
 }: NodeProps & { group: ConditionGroup }) {
+  const { t } = useI18n()
   const isRoot = group.id === root.id
   const groupIssues = issues.get(group.id) ?? []
   const combinatorId = `combinator-${group.id}`
@@ -156,7 +165,11 @@ function GroupEditor({
   return (
     <div
       role="group"
-      aria-label={isRoot ? 'Rule conditions' : 'Condition group'}
+      aria-label={
+        isRoot
+          ? t('projectEdgeRules.conditions.rootGroupAria')
+          : t('projectEdgeRules.conditions.nestedGroupAria')
+      }
       className={cn(
         'space-y-2',
         !isRoot && 'rounded-md border border-dashed bg-muted/30 p-3'
@@ -165,7 +178,7 @@ function GroupEditor({
       {header && (
         <div className="flex items-center gap-2 text-sm">
           <Label htmlFor={combinatorId} className="sr-only">
-            Group matches
+            {t('projectEdgeRules.conditions.groupMatchesLabel')}
           </Label>
           <Select
             value={group.combinator}
@@ -175,21 +188,23 @@ function GroupEditor({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {(Object.keys(GROUP_LABELS) as Combinator[]).map((c) => (
+              {(Object.keys(GROUP_LABEL_KEYS) as Combinator[]).map((c) => (
                 <SelectItem key={c} value={c}>
-                  {GROUP_LABELS[c]}
+                  {t(GROUP_LABEL_KEYS[c])}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
-          <span className="text-muted-foreground">these</span>
+          <span className="text-muted-foreground">
+            {t('projectEdgeRules.conditions.groupSuffix')}
+          </span>
           {!isRoot && (
             <Button
               type="button"
               variant="ghost"
               size="icon"
               className="ml-auto size-8"
-              aria-label="Remove condition group"
+              aria-label={t('projectEdgeRules.conditions.removeGroupAria')}
               onClick={() => onRootChange(removeNode(root, group.id))}
             >
               <Trash2 />
@@ -201,8 +216,8 @@ function GroupEditor({
       {group.children.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           {isRoot
-            ? 'No conditions yet. A rule needs at least one.'
-            : 'This group is empty.'}
+            ? t('projectEdgeRules.conditions.emptyRoot')
+            : t('projectEdgeRules.conditions.emptyNested')}
         </p>
       ) : (
         <ul className="space-y-2">
@@ -255,7 +270,7 @@ function GroupEditor({
           onClick={() => append(newCondition())}
         >
           <Plus />
-          Add condition
+          {t('projectEdgeRules.conditions.addCondition')}
         </Button>
         {advanced && depth < LIMITS.depth && (
           <Button
@@ -266,7 +281,7 @@ function GroupEditor({
             onClick={() => append(newGroup('any'))}
           >
             <Plus />
-            Add group
+            {t('projectEdgeRules.conditions.addGroup')}
           </Button>
         )}
       </div>
@@ -286,7 +301,10 @@ function Connector({
   editable: boolean
   onChange: (next: Combinator) => void
 }) {
-  const word = combinator === 'all' ? 'and' : 'or'
+  const { t } = useI18n()
+  const andWord = t('projectEdgeRules.conditions.connectorAnd')
+  const orWord = t('projectEdgeRules.conditions.connectorOr')
+  const word = combinator === 'all' ? andWord : orWord
   if (!editable) {
     return (
       <p className="pl-1 text-xs font-medium uppercase text-muted-foreground">
@@ -297,7 +315,7 @@ function Connector({
   return (
     <div>
       <Label htmlFor={id} className="sr-only">
-        Join conditions with
+        {t('projectEdgeRules.conditions.joinWithLabel')}
       </Label>
       <Select
         value={combinator}
@@ -310,8 +328,8 @@ function Connector({
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="all">and</SelectItem>
-          <SelectItem value="any">or</SelectItem>
+          <SelectItem value="all">{andWord}</SelectItem>
+          <SelectItem value="any">{orWord}</SelectItem>
         </SelectContent>
       </Select>
     </div>
@@ -324,7 +342,8 @@ function ConditionRow({
   onRootChange,
   issues,
 }: NodeProps & { condition: Condition }) {
-  const meta = fieldMeta(condition.field)
+  const { t } = useI18n()
+  const meta = fieldMeta(condition.field, t)
   const rowIssues = issues.get(condition.id) ?? []
   const invalid = rowIssues.length > 0
   const id = condition.id
@@ -342,7 +361,7 @@ function ConditionRow({
     <div className="space-y-1" onFocus={() => focusField(condition.field)}>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
         <Label htmlFor={`field-${id}`} className="sr-only">
-          Field
+          {t('projectEdgeRules.conditions.fieldLabel')}
         </Label>
         <Select
           value={condition.field}
@@ -356,11 +375,11 @@ function ConditionRow({
           </SelectTrigger>
           <SelectContent>
             {FIELD_SECTIONS.map((section) => (
-              <SelectGroup key={section.label}>
-                <SelectLabel>{section.label}</SelectLabel>
+              <SelectGroup key={section.labelKey}>
+                <SelectLabel>{t(section.labelKey)}</SelectLabel>
                 {section.fields.map((f) => (
                   <SelectItem key={f} value={f}>
-                    {fieldMeta(f).label}
+                    {fieldMeta(f, t).label}
                   </SelectItem>
                 ))}
               </SelectGroup>
@@ -371,16 +390,14 @@ function ConditionRow({
         {meta.keyed && (
           <>
             <Label htmlFor={`key-${id}`} className="sr-only">
-              {`${meta.keyed} name`}
+              {t('projectEdgeRules.conditions.keyedNameLabel', {
+                field: keyedFieldName(meta.keyed, t),
+              })}
             </Label>
             <Input
               id={`key-${id}`}
               value={condition.key ?? ''}
-              placeholder={
-                meta.keyed === 'header'
-                  ? 'Header name'
-                  : `${capitalize(meta.keyed)} name`
-              }
+              placeholder={keyedFieldPlaceholder(meta.keyed, t)}
               className="w-full font-mono sm:w-[160px]"
               aria-invalid={invalid && !(condition.key ?? '').trim()}
               onChange={(e) => set((c) => ({ ...c, key: e.target.value }))}
@@ -389,7 +406,7 @@ function ConditionRow({
         )}
 
         <Label htmlFor={`op-${id}`} className="sr-only">
-          Operator
+          {t('projectEdgeRules.conditions.operatorLabel')}
         </Label>
         <Select
           value={condition.op}
@@ -401,7 +418,7 @@ function ConditionRow({
           <SelectContent>
             {meta.operators.map((op) => (
               <SelectItem key={op} value={op}>
-                {OPERATOR_LABELS[op]}
+                {operatorLabel(op, t)}
               </SelectItem>
             ))}
           </SelectContent>
@@ -431,11 +448,11 @@ function ConditionRow({
                 !condition.caseInsensitive && 'text-muted-foreground'
               )}
               aria-pressed={!!condition.caseInsensitive}
-              aria-label="Ignore case"
+              aria-label={t('projectEdgeRules.conditions.ignoreCaseAria')}
               title={
                 condition.caseInsensitive
-                  ? 'Ignoring case'
-                  : 'Case-sensitive. Click to ignore case'
+                  ? t('projectEdgeRules.conditions.ignoringCaseTitle')
+                  : t('projectEdgeRules.conditions.caseSensitiveTitle')
               }
               onClick={() =>
                 set((c) => ({ ...c, caseInsensitive: !c.caseInsensitive }))
@@ -449,7 +466,9 @@ function ConditionRow({
             variant="ghost"
             size="icon"
             className="size-10 text-muted-foreground"
-            aria-label={`Remove condition on ${meta.label.toLowerCase()}`}
+            aria-label={t('projectEdgeRules.conditions.removeConditionAria', {
+              field: fieldSubjectLabel(condition.field, t),
+            })}
             onClick={() => onRootChange(removeNode(root, id))}
           >
             <Trash2 />
@@ -466,8 +485,6 @@ function ConditionRow({
   )
 }
 
-const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
-
 function ValueEditor({
   condition,
   meta,
@@ -479,10 +496,11 @@ function ValueEditor({
   invalid: boolean
   onChange: (value: string) => void
 }) {
+  const { t } = useI18n()
   const id = `value-${condition.id}`
   const label = (
     <Label htmlFor={id} className="sr-only">
-      Value
+      {t('projectEdgeRules.conditions.valueLabel')}
     </Label>
   )
 
@@ -495,8 +513,12 @@ function ValueEditor({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="true">Yes</SelectItem>
-            <SelectItem value="false">No</SelectItem>
+            <SelectItem value="true">
+              {t('projectEdgeRules.conditions.booleanYes')}
+            </SelectItem>
+            <SelectItem value="false">
+              {t('projectEdgeRules.conditions.booleanNo')}
+            </SelectItem>
           </SelectContent>
         </Select>
       </>
@@ -511,7 +533,10 @@ function ValueEditor({
           <Select value={condition.value || undefined} onValueChange={onChange}>
             <SelectTrigger id={id} aria-invalid={invalid}>
               <SelectValue
-                placeholder={`Choose a ${meta.label.toLowerCase()}`}
+                placeholder={t(
+                  'projectEdgeRules.conditions.chooseOptionPlaceholder',
+                  { field: fieldSubjectLabel(condition.field, t) }
+                )}
               />
             </SelectTrigger>
             <SelectContent>
@@ -540,7 +565,9 @@ function ValueEditor({
     return (
       <div
         role="group"
-        aria-label={`${meta.label} values`}
+        aria-label={t('projectEdgeRules.conditions.optionValuesAria', {
+          field: meta.label,
+        })}
         className="flex flex-wrap gap-1.5"
       >
         {meta.options.map((o) => (
@@ -581,7 +608,9 @@ function ValueEditor({
   const placeholder =
     condition.op === 'glob'
       ? meta.placeholder
-      : (meta.placeholder ?? 'value').replace(/\*/g, '')
+      : (
+          meta.placeholder ?? t('projectEdgeRules.fields.valuePlaceholder')
+        ).replace(/\*/g, '')
   const code = [
     'path',
     'raw_path',
@@ -605,7 +634,7 @@ function ValueEditor({
       />
       {list && (
         <span id={`${id}-list-hint`} className="sr-only">
-          Separate values with commas
+          {t('projectEdgeRules.conditions.commaSeparatedHint')}
         </span>
       )}
     </>

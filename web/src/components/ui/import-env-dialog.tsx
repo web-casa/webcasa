@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import { selectPluralKey, useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
 import { resolveEnvironmentSelection } from './import-env-selection'
 
@@ -101,11 +102,15 @@ export function ImportEnvDialog({
   onImport,
   allEnvironments,
   existingKeys,
-  title = 'Import environment variables',
-  description = 'Upload a .env file or paste its contents to import multiple variables at once.',
+  title,
+  description,
   showEnvironmentSelection = !!allEnvironments,
   disabledReason,
 }: ImportEnvDialogProps) {
+  const { locale, t } = useI18n()
+  const resolvedTitle = title ?? t('importEnvDialog.defaultTitle')
+  const resolvedDescription =
+    description ?? t('importEnvDialog.defaultDescription')
   const [parsedVariables, setParsedVariables] = useState<ParsedEnvVariable[]>(
     []
   )
@@ -186,10 +191,18 @@ export function ImportEnvDialog({
       setParsedVariables(parsed)
 
       if (parsed.length === 0) {
-        toast.error('No valid environment variables found in the file')
+        toast.error(t('importEnvDialog.toast.noValidInFile'))
       } else {
         toast.success(
-          `Found ${parsed.length} environment variable${parsed.length !== 1 ? 's' : ''}`
+          t(
+            selectPluralKey(
+              locale,
+              parsed.length,
+              'importEnvDialog.toast.foundOne',
+              'importEnvDialog.toast.foundOther'
+            ),
+            { count: parsed.length }
+          )
         )
       }
     }
@@ -201,17 +214,25 @@ export function ImportEnvDialog({
    */
   const handlePasteContent = () => {
     if (!rawContent.trim()) {
-      toast.error('Please paste or upload .env file content')
+      toast.error(t('importEnvDialog.toast.pasteRequired'))
       return
     }
     const parsed = parseEnvFile(rawContent)
     setParsedVariables(parsed)
 
     if (parsed.length === 0) {
-      toast.error('No valid environment variables found')
+      toast.error(t('importEnvDialog.toast.noValid'))
     } else {
       toast.success(
-        `Found ${parsed.length} environment variable${parsed.length !== 1 ? 's' : ''}`
+        t(
+          selectPluralKey(
+            locale,
+            parsed.length,
+            'importEnvDialog.toast.foundOne',
+            'importEnvDialog.toast.foundOther'
+          ),
+          { count: parsed.length }
+        )
       )
     }
   }
@@ -246,7 +267,7 @@ export function ImportEnvDialog({
     const selectedVars = parsedVariables.filter((v) => v.selected)
 
     if (selectedVars.length === 0) {
-      toast.error('Please select at least one variable to import')
+      toast.error(t('importEnvDialog.toast.selectOneVariable'))
       return
     }
 
@@ -255,7 +276,7 @@ export function ImportEnvDialog({
       allEnvironments &&
       selectedEnvironments.length === 0
     ) {
-      toast.error('Please select at least one environment')
+      toast.error(t('importEnvDialog.toast.selectOneEnvironment'))
       return
     }
 
@@ -290,13 +311,15 @@ export function ImportEnvDialog({
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-3xl max-h-[80vh] flex flex-col">
         <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
+          <DialogTitle>{resolvedTitle}</DialogTitle>
+          <DialogDescription>{resolvedDescription}</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 py-4 flex-1 overflow-auto">
           <div className="space-y-2">
-            <label className="text-sm font-medium">Upload .env file</label>
+            <label className="text-sm font-medium">
+              {t('importEnvDialog.uploadLabel')}
+            </label>
             <div className="flex gap-2">
               <Input
                 ref={fileInputRef}
@@ -314,13 +337,15 @@ export function ImportEnvDialog({
             </div>
             <div className="relative flex justify-center text-xs uppercase">
               <span className="bg-background px-2 text-muted-foreground">
-                Or paste content
+                {t('importEnvDialog.orPaste')}
               </span>
             </div>
           </div>
 
           <div className="space-y-2">
-            <label className="text-sm font-medium">.env file content</label>
+            <label className="text-sm font-medium">
+              {t('importEnvDialog.contentLabel')}
+            </label>
             <Textarea
               placeholder="DATABASE_URL=postgresql://localhost:5432/db&#10;API_KEY=your_api_key_here&#10;NODE_ENV=production"
               value={rawContent}
@@ -334,7 +359,7 @@ export function ImportEnvDialog({
               onClick={handlePasteContent}
               className="w-full"
             >
-              Parse content
+              {t('importEnvDialog.parseContent')}
             </Button>
           </div>
 
@@ -343,8 +368,10 @@ export function ImportEnvDialog({
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <label className="text-sm font-medium">
-                    Select variables to import ({selectedCount}/
-                    {parsedVariables.length})
+                    {t('importEnvDialog.selectHeading', {
+                      selected: selectedCount,
+                      total: parsedVariables.length,
+                    })}
                   </label>
                   <Button
                     type="button"
@@ -353,8 +380,8 @@ export function ImportEnvDialog({
                     onClick={toggleAll}
                   >
                     {parsedVariables.every((v) => v.selected)
-                      ? 'Deselect All'
-                      : 'Select All'}
+                      ? t('importEnvDialog.deselectAll')
+                      : t('importEnvDialog.selectAll')}
                   </Button>
                 </div>
                 <div className="border rounded-md max-h-[250px] overflow-auto">
@@ -382,7 +409,7 @@ export function ImportEnvDialog({
                               </p>
                               {alreadyExists && (
                                 <span className="text-xs px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900 text-amber-800 dark:text-amber-200">
-                                  Already exists
+                                  {t('importEnvDialog.alreadyExists')}
                                 </span>
                               )}
                             </div>
@@ -400,7 +427,7 @@ export function ImportEnvDialog({
               {showEnvironmentSelection && allEnvironments && (
                 <div className="space-y-2">
                   <label className="text-sm font-medium">
-                    Target environments
+                    {t('importEnvDialog.targetEnvironments')}
                   </label>
                   <div className="flex flex-wrap gap-2">
                     {allEnvironments.map((env) => (
@@ -451,7 +478,7 @@ export function ImportEnvDialog({
               }
             }}
           >
-            Cancel
+            {t('importEnvDialog.cancel')}
           </Button>
           <Button
             type="button"
@@ -466,8 +493,16 @@ export function ImportEnvDialog({
             }
           >
             {isImporting
-              ? 'Importing...'
-              : `Import ${selectedCount} Variable${selectedCount !== 1 ? 's' : ''}`}
+              ? t('importEnvDialog.importing')
+              : t(
+                  selectPluralKey(
+                    locale,
+                    selectedCount,
+                    'importEnvDialog.importOne',
+                    'importEnvDialog.importOther'
+                  ),
+                  { count: selectedCount }
+                )}
           </Button>
         </DialogFooter>
       </DialogContent>

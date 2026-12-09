@@ -42,6 +42,7 @@ import { isExpiredTokenError } from '@/utils/errorHandling'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { parsePublicRepositoryUrl } from '@/lib/public-repository'
+import { useI18n } from '@/i18n'
 
 /** Normalized branch shape the combobox renders, regardless of source. */
 export interface ResolvedBranch {
@@ -107,6 +108,7 @@ export function BranchSelector({
   branches: providedBranches,
   gitUrl,
 }: BranchSelectorProps) {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
 
   // Detect if this is a public repo (no connection but has gitUrl)
@@ -220,8 +222,10 @@ export function BranchSelector({
     } catch (error) {
       toast.error(
         error instanceof Error
-          ? `Failed to refresh branches: ${error.message}`
-          : 'Failed to refresh branches'
+          ? t('projectBranch.toast.refreshFailedWithReason', {
+              message: error.message,
+            })
+          : t('projectBranch.toast.refreshFailed')
       )
     } finally {
       setIsRefreshing(false)
@@ -344,15 +348,13 @@ export function BranchSelector({
     return (
       <Alert variant="destructive">
         <AlertTriangle className="h-4 w-4" />
-        <AlertTitle>Authentication Required</AlertTitle>
+        <AlertTitle>{t('projectBranch.authRequired.title')}</AlertTitle>
         <AlertDescription>
-          <p className="mb-2">
-            Your Git provider token has expired. Please reconnect to continue.
-          </p>
+          <p className="mb-2">{t('projectBranch.authRequired.description')}</p>
           <Link to="/git-providers">
             <Button type="button" variant="outline" size="sm">
               <Key className="mr-2 h-4 w-4" />
-              Manage Git providers
+              {t('projectBranch.authRequired.manageProviders')}
             </Button>
           </Link>
         </AlertDescription>
@@ -373,11 +375,11 @@ export function BranchSelector({
     return (
       <Alert variant="destructive">
         <AlertTriangle className="h-4 w-4" />
-        <AlertTitle>Error Loading Branches</AlertTitle>
+        <AlertTitle>{t('projectBranch.loadError.title')}</AlertTitle>
         <AlertDescription>
           {effectiveQuery.error instanceof Error
             ? effectiveQuery.error.message
-            : 'Failed to load branches from repository'}
+            : t('projectBranch.loadError.fallback')}
         </AlertDescription>
       </Alert>
     )
@@ -397,7 +399,11 @@ export function BranchSelector({
           onChange(e.target.value)
           onError?.(null)
         }}
-        placeholder={`Enter branch name${defaultBranch ? ` (default: ${defaultBranch})` : ''}`}
+        placeholder={
+          defaultBranch
+            ? t('projectBranch.inputPlaceholderWithDefault', { defaultBranch })
+            : t('projectBranch.inputPlaceholder')
+        }
         disabled={disabled}
       />
     )
@@ -422,7 +428,7 @@ export function BranchSelector({
         className="shrink-0"
         onClick={handleRefresh}
         disabled={effectiveQuery.isFetching || isRefreshing || disabled}
-        title="Refresh branches"
+        title={t('projectBranch.refreshTooltip')}
       >
         <RefreshCw
           className={cn(
@@ -458,6 +464,7 @@ function BranchCombobox({
   disabled,
   onSelect,
 }: BranchComboboxProps) {
+  const { t } = useI18n()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   // The currently-highlighted row, driven manually (see firstItemValue below).
@@ -542,14 +549,14 @@ function BranchCombobox({
           <span className="flex min-w-0 items-center gap-2">
             <GitBranch className="h-4 w-4 shrink-0 opacity-60" />
             <span className={cn('truncate', value && 'font-mono text-[13px]')}>
-              {value || 'Select a branch'}
+              {value || t('projectBranch.selectPlaceholder')}
             </span>
             {selectedIsDefault && (
               <Badge
                 variant="secondary"
                 className="shrink-0 rounded px-1.5 py-0 text-[10px] font-normal"
               >
-                default
+                {t('projectBranch.badge.default')}
               </Badge>
             )}
           </span>
@@ -568,13 +575,13 @@ function BranchCombobox({
           onValueChange={setActiveValue}
         >
           <CommandInput
-            placeholder="Search or enter a branch..."
+            placeholder={t('projectBranch.searchPlaceholder')}
             value={query}
             onValueChange={setQuery}
           />
           <CommandList className="max-h-[min(60vh,360px)]">
             {visible.length === 0 && !showCustom && (
-              <CommandEmpty>No branches found.</CommandEmpty>
+              <CommandEmpty>{t('projectBranch.empty')}</CommandEmpty>
             )}
 
             {pinned.length > 0 && (
@@ -595,7 +602,11 @@ function BranchCombobox({
             {rest.length > 0 && (
               <CommandGroup
                 heading={
-                  isSearching ? undefined : `Branches (${branches.length})`
+                  isSearching
+                    ? undefined
+                    : t('projectBranch.groupHeading', {
+                        count: branches.length,
+                      })
                 }
               >
                 {rest.map((branch) => (
@@ -611,19 +622,19 @@ function BranchCombobox({
 
             {hiddenCount > 0 && (
               <div className="border-t px-2 py-1.5 text-center text-xs text-muted-foreground">
-                {hiddenCount} more — keep typing to narrow results
+                {t('projectBranch.moreHidden', { count: hiddenCount })}
               </div>
             )}
 
             {showCustom && (
-              <CommandGroup heading="Custom">
+              <CommandGroup heading={t('projectBranch.customHeading')}>
                 <CommandItem
                   value={customValue}
                   onSelect={() => handleSelect(trimmedQuery)}
                 >
                   <CornerDownLeft className="mr-2 h-4 w-4 shrink-0 opacity-60" />
                   <span className="truncate">
-                    Use{' '}
+                    {t('projectBranch.useCustomPrefix')}{' '}
                     <span className="font-medium text-foreground">
                       &ldquo;{trimmedQuery}&rdquo;
                     </span>
@@ -645,6 +656,7 @@ interface BranchRowProps {
 }
 
 function BranchRow({ branch, selected, onSelect }: BranchRowProps) {
+  const { t } = useI18n()
   return (
     <CommandItem value={branch.name} onSelect={() => onSelect(branch.name)}>
       <Check
@@ -658,13 +670,17 @@ function BranchRow({ branch, selected, onSelect }: BranchRowProps) {
       <span className="min-w-0 flex-1 truncate font-mono text-[13px]">
         {branch.name}
       </span>
-      {selected && <span className="sr-only">(selected)</span>}
+      {selected && (
+        <span className="sr-only">{t('projectBranch.selectedSr')}</span>
+      )}
       <span className="flex shrink-0 items-center gap-1.5 pl-2">
         {branch.commit_sha && (
           <span
             role="img"
             className="font-mono text-[10px] text-muted-foreground"
-            aria-label={`commit ${branch.commit_sha.slice(0, 7)}`}
+            aria-label={t('projectBranch.commitAria', {
+              sha: branch.commit_sha.slice(0, 7),
+            })}
           >
             {branch.commit_sha.slice(0, 7)}
           </span>
@@ -672,7 +688,7 @@ function BranchRow({ branch, selected, onSelect }: BranchRowProps) {
         {branch.protected && (
           <Lock
             className="!h-3 !w-3 text-muted-foreground"
-            aria-label="Protected branch"
+            aria-label={t('projectBranch.protectedAria')}
           />
         )}
         {branch.isCurrentOutOfList && (
@@ -680,7 +696,7 @@ function BranchRow({ branch, selected, onSelect }: BranchRowProps) {
             variant="outline"
             className="rounded px-1.5 py-0 text-[10px] font-normal"
           >
-            current
+            {t('projectBranch.badge.current')}
           </Badge>
         )}
         {branch.isDefault && (
@@ -688,7 +704,7 @@ function BranchRow({ branch, selected, onSelect }: BranchRowProps) {
             variant="secondary"
             className="rounded px-1.5 py-0 text-[10px] font-normal"
           >
-            default
+            {t('projectBranch.badge.default')}
           </Badge>
         )}
       </span>

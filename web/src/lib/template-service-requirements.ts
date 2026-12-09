@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import type { CreatableServiceTypeRoute } from '@/api/client/types.gen'
-import { ADD_SERVICE_TYPES } from '@/lib/addServiceTypes'
+import type { TranslateFn } from '@/i18n'
+import { getAddServiceTypes } from '@/lib/addServiceTypes'
 
 export interface TemplateServiceReference {
   id: number
@@ -108,18 +109,31 @@ export function selectCreatedDatabase(
   return { selectedServiceIds: [...kept, created.id], replaced }
 }
 
+export function getTemplateServiceTypeLabel(
+  serviceType: string,
+  t?: TranslateFn
+): string {
+  const normalized = normalizeTemplateServiceType(serviceType)
+  const serviceOption = getAddServiceTypes(t).find(
+    (option) => option.id === normalized
+  )
+  return serviceOption?.name ?? normalized
+}
+
 export function getTemplateServiceRequirements(
   requiredServiceTypes: string[],
   availableServices: TemplateServiceReference[],
-  selectedServiceIds: number[]
+  selectedServiceIds: number[],
+  t?: TranslateFn
 ): TemplateServiceRequirement[] {
   const selectedIds = new Set(selectedServiceIds)
   const uniqueRequirements = Array.from(
     new Set(requiredServiceTypes.map(normalizeTemplateServiceType))
   ).filter(Boolean)
+  const serviceOptions = getAddServiceTypes(t)
 
   return uniqueRequirements.map((key) => {
-    const serviceOption = ADD_SERVICE_TYPES.find((option) => option.id === key)
+    const serviceOption = serviceOptions.find((option) => option.id === key)
     const matchingServices = availableServices.filter(
       (service) => normalizeTemplateServiceType(service.service_type) === key
     )

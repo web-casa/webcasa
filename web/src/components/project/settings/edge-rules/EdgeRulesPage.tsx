@@ -26,6 +26,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
+import { useI18n } from '@/i18n'
 import {
   Button as BusyButton,
   RecordLink,
@@ -43,7 +44,7 @@ import {
   MoreHorizontal,
   Plus,
 } from 'lucide-react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { ActionIcon } from './action-icons'
@@ -61,7 +62,7 @@ import {
   useMoveEdgeRule,
   useUpdateEdgeRule,
 } from './store'
-import { RULE_TEMPLATES } from './templates'
+import { localizedRuleTemplates, RULE_TEMPLATES } from './templates'
 import { TestRequestSheet } from './TestRequestSheet'
 import type { EdgeRule } from './types'
 
@@ -70,6 +71,7 @@ interface EdgeRulesPageProps {
 }
 
 export function EdgeRulesPage({ project }: EdgeRulesPageProps) {
+  const { locale, t, tPlural } = useI18n()
   const { setBreadcrumbs } = useBreadcrumbs()
   const base = edgeRulesPath(project.slug)
   const rulesQuery = useQuery(edgeRulesOptions(project.id))
@@ -83,14 +85,15 @@ export function EdgeRulesPage({ project }: EdgeRulesPageProps) {
   // The row's "More actions" button. The menu item that opened the dialog is
   // gone by the time it closes, so focus goes back to the button instead.
   const deleteOpenerRef = useRef<HTMLElement | null>(null)
+  const templates = useMemo(() => localizedRuleTemplates(t), [t])
 
   useEffect(() => {
     setBreadcrumbs([
-      { label: 'Projects', href: '/projects' },
+      { label: t('nav.projects'), href: '/projects' },
       { label: project.slug, href: `/projects/${project.slug}/project` },
-      { label: 'Edge rules' },
+      { label: t('projectEdgeRules.page.title') },
     ])
-  }, [project.slug, setBreadcrumbs])
+  }, [project.slug, setBreadcrumbs, t])
 
   const rules = rulesQuery.data ?? []
   const atLimit = rules.length >= LIMITS.rulesPerProject
@@ -100,14 +103,16 @@ export function EdgeRulesPage({ project }: EdgeRulesPageProps) {
     null
 
   const addTemplate = (templateId: string) => {
-    const template = RULE_TEMPLATES.find((t) => t.id === templateId)
+    const template = RULE_TEMPLATES.find((item) => item.id === templateId)
     if (!template) return
     createRule.mutate(template.build(), {
       onSuccess: (rule) =>
-        toast.success(`Added "${rule.name}" in log-only mode`, {
-          description:
-            'It records matches without acting on them. Switch it to enforce when you are happy with it.',
-        }),
+        toast.success(
+          t('projectEdgeRules.toast.addedTemplate', { name: rule.name }),
+          {
+            description: t('projectEdgeRules.toast.addedTemplateDescription'),
+          }
+        ),
     })
   }
 
@@ -130,7 +135,7 @@ export function EdgeRulesPage({ project }: EdgeRulesPageProps) {
       {
         onSuccess: (copy) =>
           toast.success(
-            `Added "${copy.name}", disabled, at the end of the list`
+            t('projectEdgeRules.toast.duplicated', { name: copy.name })
           ),
       }
     )
@@ -140,7 +145,7 @@ export function EdgeRulesPage({ project }: EdgeRulesPageProps) {
     <Button asChild>
       <Link to={`${base}/new`}>
         <Plus />
-        Add rule
+        {t('projectEdgeRules.page.addRule')}
       </Link>
     </Button>
   )
@@ -153,7 +158,7 @@ export function EdgeRulesPage({ project }: EdgeRulesPageProps) {
         <DropdownMenuTrigger asChild>
           <Button disabled={createRule.isPending}>
             <Plus />
-            Add rule
+            {t('projectEdgeRules.page.addRule')}
             <ChevronDown className="opacity-70" />
           </Button>
         </DropdownMenuTrigger>
@@ -161,14 +166,14 @@ export function EdgeRulesPage({ project }: EdgeRulesPageProps) {
           <DropdownMenuItem asChild>
             <Link to={`${base}/new`}>
               <Plus />
-              Blank rule
+              {t('projectEdgeRules.page.blankRule')}
             </Link>
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
-            From an example (log only)
+            {t('projectEdgeRules.page.fromExample')}
           </DropdownMenuLabel>
-          {RULE_TEMPLATES.map((template) => (
+          {templates.map((template) => (
             <DropdownMenuItem
               key={template.id}
               onSelect={() => addTemplate(template.id)}
@@ -184,26 +189,30 @@ export function EdgeRulesPage({ project }: EdgeRulesPageProps) {
   return (
     <div className="w-full min-w-0 space-y-6">
       <PageHeader
-        title="Edge rules"
-        description="Checked top to bottom before a request reaches your app. The first matching rule decides."
+        title={t('projectEdgeRules.page.title')}
+        description={t('projectEdgeRules.page.description')}
         actions={headerAction}
       />
 
       {/* Mounted for the page's whole life so screen readers announce the
           change; a live region that appears with its text is often missed. */}
       <p role="status" className="sr-only">
-        {rulesQuery.isPending ? 'Loading edge rules' : ''}
+        {rulesQuery.isPending ? t('projectEdgeRules.page.loadingStatus') : ''}
       </p>
 
       <div className="rounded-lg border bg-card text-card-foreground">
         {rules.length > 0 && (
           <div className="flex items-center justify-between gap-2 border-b px-4 py-2">
             <p className="text-sm text-muted-foreground">
-              {rules.length} {rules.length === 1 ? 'rule' : 'rules'}
+              {tPlural(
+                rules.length,
+                'projectEdgeRules.page.ruleCount.one',
+                'projectEdgeRules.page.ruleCount.other'
+              )}
             </p>
             <Button variant="ghost" size="sm" onClick={() => setTestOpen(true)}>
               <FlaskConical />
-              Test a request
+              {t('projectEdgeRules.page.testRequest')}
             </Button>
           </div>
         )}
@@ -228,8 +237,12 @@ export function EdgeRulesPage({ project }: EdgeRulesPageProps) {
                 onSuccess: (updated) =>
                   toast.success(
                     mode === 'enforce'
-                      ? `"${updated.name}" is now enforced`
-                      : `"${updated.name}" now only logs matches`
+                      ? t('projectEdgeRules.toast.enforced', {
+                          name: updated.name,
+                        })
+                      : t('projectEdgeRules.toast.logOnly', {
+                          name: updated.name,
+                        })
                   ),
               }
             )
@@ -250,21 +263,22 @@ export function EdgeRulesPage({ project }: EdgeRulesPageProps) {
 
       {atLimit && (
         <p className="text-sm text-muted-foreground">
-          This project has {LIMITS.rulesPerProject} rules, the maximum. Combine
-          or delete rules to add more.
+          {t('projectEdgeRules.page.limitReached', {
+            max: LIMITS.rulesPerProject,
+          })}
         </p>
       )}
 
       <p className="max-w-3xl text-sm text-muted-foreground">
-        Runs after IP restrictions and before the rest of{' '}
+        {t('projectEdgeRules.page.protectionPrefix')}
+        {locale === 'en' ? ' ' : ''}
         <Link
           to={`/projects/${project.slug}/settings/security`}
           className="text-foreground underline underline-offset-4"
         >
-          Protection
+          {t('projectEdgeRules.page.protectionLink')}
         </Link>
-        . Certificate checks, Temps&apos; challenge pages and the password form
-        always bypass it.
+        {t('projectEdgeRules.page.protectionSuffix')}
       </p>
 
       <TestRequestSheet
@@ -277,9 +291,9 @@ export function EdgeRulesPage({ project }: EdgeRulesPageProps) {
       <ConfirmDeleteDialog
         open={pendingDelete !== null}
         onOpenChange={(open) => !open && setPendingDelete(null)}
-        resourceType="edge rule"
+        resourceType={t('projectEdgeRules.resource.singular')}
         resourceName={pendingDelete?.name ?? ''}
-        consequences="Requests it matches will be handled by the remaining rules, or reach your app if no other rule matches."
+        consequences={t('projectEdgeRules.delete.consequences')}
         isPending={deleteRule.isPending}
         returnFocusRef={deleteOpenerRef}
         onConfirm={() => {
@@ -288,7 +302,7 @@ export function EdgeRulesPage({ project }: EdgeRulesPageProps) {
           deleteRule.mutate(pendingDelete.id, {
             onSuccess: () => {
               setPendingDelete(null)
-              toast.success(`Deleted "${name}"`)
+              toast.success(t('projectEdgeRules.toast.deleted', { name }))
             },
           })
         }}
@@ -316,12 +330,13 @@ interface RulesCollectionProps {
 }
 
 function RulesCollection(props: RulesCollectionProps) {
+  const { t } = useI18n()
   const { query, rules } = props
   if (query.isPending) return <RulesSkeleton />
   if (query.isError && rules.length === 0) {
     return (
       <ReadFailure
-        resource="edge rules"
+        resource={t('projectEdgeRules.resource.plural')}
         error={query.error}
         onRetry={() => void query.refetch()}
         retrying={query.isFetching}
@@ -357,23 +372,27 @@ function RulesEmpty({
   addingTemplate,
   addAction,
 }: RulesCollectionProps) {
+  const { t } = useI18n()
+  const templates = useMemo(() => localizedRuleTemplates(t), [t])
   return (
     <div className="divide-y">
       <EmptyState
         size="compact"
         icon={ListFilter}
-        title="No edge rules yet"
-        description="Block probes, restrict paths, challenge bots or redirect before requests reach your app."
+        title={t('projectEdgeRules.empty.title')}
+        description={t('projectEdgeRules.empty.description')}
         action={addAction}
       />
       <div className="px-4 py-3">
-        <h2 className="text-sm font-semibold">Start from an example</h2>
+        <h2 className="text-sm font-semibold">
+          {t('projectEdgeRules.empty.examplesHeading')}
+        </h2>
         <p className="text-xs text-muted-foreground">
-          Added in log-only mode, so nothing is blocked until you enforce it.
+          {t('projectEdgeRules.empty.examplesDescription')}
         </p>
       </div>
       <ul className="divide-y">
-        {RULE_TEMPLATES.map((template) => (
+        {templates.map((template) => (
           <li
             key={template.id}
             className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
@@ -394,9 +413,11 @@ function RulesEmpty({
               size="sm"
               busy={addingTemplate}
               onClick={() => onAddTemplate(template.id)}
-              aria-label={`Add example: ${template.title}`}
+              aria-label={t('projectEdgeRules.empty.addExampleAria', {
+                title: template.title,
+              })}
             >
-              Add
+              {t('common.add')}
             </BusyButton>
           </li>
         ))}
@@ -407,17 +428,28 @@ function RulesEmpty({
 
 /** How often the rule matched: the evidence for switching log-only to enforce. */
 function RuleHits({ rule }: { rule: EdgeRule }) {
+  const { locale, t, tPlural, formatNumber, formatRelativeTime } = useI18n()
   const hits = rule.hits ?? 0
   const last = rule.lastHitAt ? new Date(rule.lastHitAt) : null
+  const formattedCount =
+    locale === 'en' ? hits.toLocaleString() : formatNumber(hits)
   return (
     <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
       {hits === 0
-        ? 'No matches yet'
-        : `${hits.toLocaleString()} ${hits === 1 ? 'match' : 'matches'}`}
+        ? t('projectEdgeRules.hits.none')
+        : tPlural(
+            hits,
+            'projectEdgeRules.hits.count.one',
+            'projectEdgeRules.hits.count.other',
+            { formattedCount }
+          )}
       {last && !Number.isNaN(last.getTime()) && (
         <span title={last.toISOString()}>
           {' '}
-          · {formatDistanceToNow(last, { addSuffix: true })}
+          ·{' '}
+          {locale === 'en'
+            ? formatDistanceToNow(last, { addSuffix: true })
+            : formatRelativeTime(last)}
         </span>
       )}
     </p>
@@ -436,19 +468,24 @@ function RulesTable({
   onDuplicate,
   onDelete,
 }: RulesCollectionProps) {
+  const { t } = useI18n()
   const menuTriggers = useRef(new Map<string, HTMLButtonElement>())
   return (
     <Table>
       <TableHeader>
         <TableRow>
           <TableHead className="w-12">#</TableHead>
-          <TableHead>Rule</TableHead>
-          <TableHead className="hidden md:table-cell">Applies to</TableHead>
-          <TableHead>Action</TableHead>
-          <TableHead>Mode</TableHead>
-          <TableHead>Enabled</TableHead>
+          <TableHead>{t('projectEdgeRules.table.colRule')}</TableHead>
+          <TableHead className="hidden md:table-cell">
+            {t('projectEdgeRules.table.colAppliesTo')}
+          </TableHead>
+          <TableHead>{t('projectEdgeRules.table.colAction')}</TableHead>
+          <TableHead>{t('projectEdgeRules.table.colMode')}</TableHead>
+          <TableHead>{t('projectEdgeRules.table.colEnabled')}</TableHead>
           <TableHead className="text-right">
-            <span className="sr-only">Actions</span>
+            <span className="sr-only">
+              {t('projectEdgeRules.table.colActions')}
+            </span>
           </TableHead>
         </TableRow>
       </TableHeader>
@@ -466,7 +503,9 @@ function RulesTable({
               <TableCell className="min-w-[240px]">
                 <RecordLink
                   to={`${base}/${rule.id}`}
-                  aria-label={`Edit ${rule.name}`}
+                  aria-label={t('projectEdgeRules.table.editAria', {
+                    name: rule.name,
+                  })}
                 >
                   {/* RecordLink breaks anywhere; names should wrap between words. */}
                   <span className="[overflow-wrap:anywhere] [word-break:normal]">
@@ -474,11 +513,13 @@ function RulesTable({
                   </span>
                 </RecordLink>
                 <p className="line-clamp-2 text-xs text-muted-foreground">
-                  When {describeExpression(rule.expression)}
+                  {t('projectEdgeRules.table.whenExpression', {
+                    expression: describeExpression(rule.expression, false, t),
+                  })}
                 </p>
               </TableCell>
               <TableCell className="hidden whitespace-nowrap md:table-cell">
-                {environmentLabel(environments, rule.environmentId)}
+                {environmentLabel(environments, rule.environmentId, t)}
               </TableCell>
               <TableCell className="whitespace-nowrap">
                 <span className="inline-flex items-center gap-2">
@@ -486,14 +527,22 @@ function RulesTable({
                     type={rule.action.type}
                     className="text-muted-foreground"
                   />
-                  {describeAction(rule.action)}
+                  {describeAction(rule.action, t)}
                 </span>
               </TableCell>
               <TableCell className="whitespace-nowrap">
                 {rule.mode === 'enforce' ? (
-                  <Status tone="ok" label="Enforced" variant="dot" />
+                  <Status
+                    tone="ok"
+                    label={t('projectEdgeRules.mode.enforced')}
+                    variant="dot"
+                  />
                 ) : (
-                  <Status tone="idle" label="Log only" variant="dot" />
+                  <Status
+                    tone="idle"
+                    label={t('projectEdgeRules.mode.logOnly')}
+                    variant="dot"
+                  />
                 )}
                 <RuleHits rule={rule} />
               </TableCell>
@@ -501,7 +550,15 @@ function RulesTable({
                 <Switch
                   checked={rule.enabled}
                   disabled={busy}
-                  aria-label={`${rule.enabled ? 'Disable' : 'Enable'} ${rule.name}`}
+                  aria-label={
+                    rule.enabled
+                      ? t('projectEdgeRules.table.disableAria', {
+                          name: rule.name,
+                        })
+                      : t('projectEdgeRules.table.enableAria', {
+                          name: rule.name,
+                        })
+                  }
                   onCheckedChange={(checked) => onToggle(rule, checked)}
                 />
               </TableCell>
@@ -512,7 +569,9 @@ function RulesTable({
                     size="icon"
                     className="size-9"
                     disabled={busy || moving || index === 0}
-                    aria-label={`Move ${rule.name} up`}
+                    aria-label={t('projectEdgeRules.table.moveUpAria', {
+                      name: rule.name,
+                    })}
                     onClick={() => onMove(rule, index - 1)}
                   >
                     <ArrowUp />
@@ -522,7 +581,9 @@ function RulesTable({
                     size="icon"
                     className="size-9"
                     disabled={busy || moving || index === rules.length - 1}
-                    aria-label={`Move ${rule.name} down`}
+                    aria-label={t('projectEdgeRules.table.moveDownAria', {
+                      name: rule.name,
+                    })}
                     onClick={() => onMove(rule, index + 1)}
                   >
                     <ArrowDown />
@@ -533,7 +594,10 @@ function RulesTable({
                         variant="ghost"
                         size="icon"
                         className="size-9"
-                        aria-label={`More actions for ${rule.name}`}
+                        aria-label={t(
+                          'projectEdgeRules.table.moreActionsAria',
+                          { name: rule.name }
+                        )}
                         ref={(node) => {
                           if (node) menuTriggers.current.set(rule.id, node)
                           else menuTriggers.current.delete(rule.id)
@@ -544,7 +608,9 @@ function RulesTable({
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
                       <DropdownMenuItem asChild>
-                        <Link to={`${base}/${rule.id}`}>Edit</Link>
+                        <Link to={`${base}/${rule.id}`}>
+                          {t('common.edit')}
+                        </Link>
                       </DropdownMenuItem>
                       <DropdownMenuItem
                         onSelect={() =>
@@ -555,11 +621,11 @@ function RulesTable({
                         }
                       >
                         {rule.mode === 'enforce'
-                          ? 'Switch to log only'
-                          : 'Enforce'}
+                          ? t('projectEdgeRules.table.switchToLogOnly')
+                          : t('projectEdgeRules.table.enforce')}
                       </DropdownMenuItem>
                       <DropdownMenuItem onSelect={() => onDuplicate(rule)}>
-                        Duplicate
+                        {t('projectEdgeRules.table.duplicate')}
                       </DropdownMenuItem>
                       <DropdownMenuSeparator />
                       <DropdownMenuItem
@@ -571,7 +637,7 @@ function RulesTable({
                           )
                         }
                       >
-                        Delete
+                        {t('common.delete')}
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>

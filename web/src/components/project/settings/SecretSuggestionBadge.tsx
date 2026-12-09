@@ -23,6 +23,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover'
+import { useI18n } from '@/i18n'
 import { useMutation } from '@tanstack/react-query'
 import { ShieldAlert } from 'lucide-react'
 import { useState } from 'react'
@@ -61,13 +62,18 @@ export function SecretSuggestionBadge({
   onDismissed,
   compact = false,
 }: SecretSuggestionBadgeProps) {
+  const { t } = useI18n()
   const [open, setOpen] = useState(false)
   const [confirming, setConfirming] = useState(false)
   // Converts without a value: the API keeps the stored ciphertext, so the
   // plaintext is never revealed just to change the flag.
   const convert = useMutation({
     ...updateEnvironmentVariableMutation(),
-    meta: { errorTitle: `Failed to convert ${variableKey} to a secret` },
+    meta: {
+      errorTitle: t('projectEnvVars.secretSuggestion.convertError', {
+        key: variableKey,
+      }),
+    },
     onSuccess: () => {
       setConfirming(false)
       onConverted()
@@ -75,12 +81,23 @@ export function SecretSuggestionBadge({
   })
   const dismiss = useMutation({
     ...dismissEnvironmentVariableSecretSuggestionMutation(),
-    meta: { errorTitle: `Failed to dismiss the suggestion for ${variableKey}` },
+    meta: {
+      errorTitle: t('projectEnvVars.secretSuggestion.dismissError', {
+        key: variableKey,
+      }),
+    },
     onSuccess: () => {
       setOpen(false)
-      toast.success(`${variableKey} will no longer be flagged`, {
-        description: 'It is flagged again if its value changes.',
-      })
+      toast.success(
+        t('projectEnvVars.secretSuggestion.dismissedTitle', {
+          key: variableKey,
+        }),
+        {
+          description: t(
+            'projectEnvVars.secretSuggestion.dismissedDescription'
+          ),
+        }
+      )
       onDismissed()
     },
   })
@@ -95,8 +112,10 @@ export function SecretSuggestionBadge({
             <button
               type="button"
               className="inline-flex min-h-9 items-center rounded-md text-amber-700 focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-4 dark:text-amber-400"
-              aria-label={`${variableKey} looks like a credential: store as secret?`}
-              title="Looks like a credential: store as secret?"
+              aria-label={t('projectEnvVars.secretSuggestion.compactAria', {
+                key: variableKey,
+              })}
+              title={t('projectEnvVars.secretSuggestion.compactTitle')}
             >
               <ShieldAlert className="size-4" aria-hidden="true" />
             </button>
@@ -104,14 +123,16 @@ export function SecretSuggestionBadge({
             <button
               type="button"
               className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              aria-label={`${variableKey} looks like a credential`}
+              aria-label={t('projectEnvVars.secretSuggestion.badgeAria', {
+                key: variableKey,
+              })}
             >
               <Badge
                 variant="warning-subtle"
                 className="gap-1 whitespace-nowrap"
               >
                 <ShieldAlert className="h-3 w-3" />
-                Store as secret?
+                {t('projectEnvVars.secretSuggestion.badgeLabel')}
               </Badge>
             </button>
           )}
@@ -119,9 +140,7 @@ export function SecretSuggestionBadge({
         <PopoverContent className="w-80 space-y-3 text-sm">
           <p className="font-medium">{suggestion.message}.</p>
           <p className="text-muted-foreground">
-            Its value can be revealed by anyone who can edit this project&apos;s
-            variables. As a secret it becomes write-only and is never shown
-            again.
+            {t('projectEnvVars.secretSuggestion.popoverBody')}
           </p>
           <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
             <Button
@@ -134,7 +153,7 @@ export function SecretSuggestionBadge({
                 })
               }
             >
-              It&apos;s not a secret
+              {t('projectEnvVars.secretSuggestion.notSecretButton')}
             </Button>
             <Button
               size="sm"
@@ -143,7 +162,7 @@ export function SecretSuggestionBadge({
                 setConfirming(true)
               }}
             >
-              Store as secret
+              {t('projectEnvVars.secretSuggestion.storeAsSecretButton')}
             </Button>
           </div>
         </PopoverContent>
@@ -157,23 +176,22 @@ export function SecretSuggestionBadge({
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              Convert {variableKey} to a secret?
+              {t('projectEnvVars.secretSuggestion.confirmTitle', {
+                key: variableKey,
+              })}
             </AlertDialogTitle>
             <AlertDialogDescription className="space-y-2">
               <span className="block">
-                The current value is kept, but it becomes write-only: nobody can
-                reveal, copy or export it again. To make it a regular variable
-                again you must delete it and create it anew.
+                {t('projectEnvVars.secretSuggestion.confirmBody1')}
               </span>
               <span className="block">
-                If the value may already have been seen, rotate it where it was
-                issued and then update the secret with the new value.
+                {t('projectEnvVars.secretSuggestion.confirmBody2')}
               </span>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={convert.isPending}>
-              Cancel
+              {t('projectEnvVars.secretSuggestion.cancel')}
             </AlertDialogCancel>
             <AlertDialogAction
               disabled={convert.isPending}
@@ -191,7 +209,9 @@ export function SecretSuggestionBadge({
                 })
               }}
             >
-              {convert.isPending ? 'Converting…' : 'Convert to secret'}
+              {convert.isPending
+                ? t('projectEnvVars.secretSuggestion.converting')
+                : t('projectEnvVars.secretSuggestion.convertButton')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

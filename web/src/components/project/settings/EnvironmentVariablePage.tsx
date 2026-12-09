@@ -9,6 +9,7 @@ import type { ProjectResponse } from '@/api/client'
 import { getEnvironmentVariablesOptions } from '@/api/client/@tanstack/react-query.gen'
 import { CheckLoading } from './CheckLoading'
 import { Button } from '@/components/ui/button'
+import { useI18n } from '@/i18n'
 import { EnvironmentVariableDetails } from './EnvironmentVariableDetails'
 import { HttpChecksSettings } from './HttpChecksSettings'
 
@@ -19,6 +20,7 @@ export function EnvironmentVariablePage({
   project: ProjectResponse
   configure?: boolean
 }) {
+  const { t } = useI18n()
   const { variableId } = useParams<{ variableId: string }>()
   const id = Number(variableId)
   const valid = Number.isSafeInteger(id) && id > 0
@@ -36,7 +38,10 @@ export function EnvironmentVariablePage({
   const [backPath] = useState(() =>
     detailReturnPath(location.state, project.slug, listPath)
   )
-  const backLabel = backPath === listPath ? 'Environment variables' : 'Back'
+  const backLabel =
+    backPath === listPath
+      ? t('projectEnvVars.page.backToList')
+      : t('projectEnvVars.page.back')
   return (
     <div className="w-full min-w-0 space-y-5">
       <Link
@@ -47,22 +52,24 @@ export function EnvironmentVariablePage({
         {backLabel}
       </Link>
       {valid && variables.isPending ? (
-        <CheckLoading label="Loading variable…" />
+        <CheckLoading label={t('projectEnvVars.page.loading')} />
       ) : variables.isError ? (
         <div role="alert" className="space-y-3">
-          <p>Could not load this variable.</p>
+          <p>{t('projectEnvVars.page.loadError')}</p>
           <Button variant="outline" onClick={() => void variables.refetch()}>
-            Retry
+            {t('projectEnvVars.page.retry')}
           </Button>
         </div>
       ) : !variable ? (
         <div className="space-y-3">
-          <h2 className="text-xl font-semibold">Variable not found</h2>
+          <h2 className="text-xl font-semibold">
+            {t('projectEnvVars.page.notFoundTitle')}
+          </h2>
           <p className="text-sm text-muted-foreground">
-            This variable may have been deleted or is not part of this service.
+            {t('projectEnvVars.page.notFoundDescription')}
           </p>
           <Button asChild variant="outline">
-            <Link to={backPath}>Back to environment variables</Link>
+            <Link to={backPath}>{t('projectEnvVars.page.backButton')}</Link>
           </Button>
         </div>
       ) : configure ? (

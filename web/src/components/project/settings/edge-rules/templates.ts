@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import type { TranslateFn, TranslationKey } from '@/i18n'
 import { newCondition, newGroup } from './expression'
 import type { Condition, EdgeRuleDraft, FieldId } from './types'
 
@@ -96,3 +97,40 @@ export const RULE_TEMPLATES: RuleTemplate[] = [
     }),
   },
 ]
+
+const TEMPLATE_TEXT_KEYS: Record<
+  string,
+  { title: TranslationKey; description: TranslationKey }
+> = {
+  'cms-probes': {
+    title: 'projectEdgeRules.templates.cmsProbes.title',
+    description: 'projectEdgeRules.templates.cmsProbes.description',
+  },
+  'admin-office': {
+    title: 'projectEdgeRules.templates.adminOffice.title',
+    description: 'projectEdgeRules.templates.adminOffice.description',
+  },
+  'hosting-challenge': {
+    title: 'projectEdgeRules.templates.hostingChallenge.title',
+    description: 'projectEdgeRules.templates.hostingChallenge.description',
+  },
+  'docs-redirect': {
+    title: 'projectEdgeRules.templates.docsRedirect.title',
+    description: 'projectEdgeRules.templates.docsRedirect.description',
+  },
+}
+
+/** Localizes display title/description for template pickers while preserving
+ * `build()`'s canonical persisted rule name. */
+export function localizedRuleTemplates(t?: TranslateFn): RuleTemplate[] {
+  if (!t) return RULE_TEMPLATES
+  return RULE_TEMPLATES.map((template) => {
+    const keys = TEMPLATE_TEXT_KEYS[template.id]
+    if (!keys) return template
+    return {
+      ...template,
+      title: t(keys.title),
+      description: t(keys.description),
+    }
+  })
+}

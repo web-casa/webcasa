@@ -13,6 +13,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog'
+import { useI18n } from '@/i18n'
 import { useState } from 'react'
 
 const INSTALLATIONS = [
@@ -85,6 +86,7 @@ export function ComposeUpgradeHelp({
   variant = 'outline',
   className,
 }: ComposeUpgradeHelpProps) {
+  const { t } = useI18n()
   const [open, setOpen] = useState(false)
   const [installation, setInstallation] = useState<Installation>('apt')
   const command =
@@ -96,30 +98,31 @@ export function ComposeUpgradeHelp({
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button size="sm" variant={variant} className={className}>
-          Update Docker Compose
+          {t('projectComposeCheck.upgrade.title')}
         </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>Update Docker Compose</DialogTitle>
+          <DialogTitle>{t('projectComposeCheck.upgrade.title')}</DialogTitle>
           <DialogDescription>
-            Temps needs Docker Compose v{minimumVersion} or newer. Ask your
-            server administrator to follow these steps if you do not have shell
-            access.
+            {t('projectComposeCheck.upgrade.description', { minimumVersion })}
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 text-sm">
           {version && (
             <p>
-              Detected version: <span className="font-mono">{version}</span>
+              {t('projectComposeCheck.upgrade.detectedVersion')}{' '}
+              <span className="font-mono">{version}</span>
             </p>
           )}
           <div className="space-y-2">
-            <p className="font-medium">1. Choose where Temps runs</p>
+            <p className="font-medium">
+              {t('projectComposeCheck.upgrade.step1Title')}
+            </p>
             <div
               role="group"
-              aria-label="Temps installation"
+              aria-label={t('projectComposeCheck.upgrade.installationAria')}
               className="flex flex-wrap gap-2"
             >
               {INSTALLATIONS.map(({ id, label }) => (
@@ -130,7 +133,9 @@ export function ComposeUpgradeHelp({
                   aria-pressed={installation === id}
                   onClick={() => setInstallation(id)}
                 >
-                  {label}
+                  {id === 'container'
+                    ? t('projectComposeCheck.upgrade.install.container')
+                    : label}
                 </Button>
               ))}
             </div>
@@ -138,99 +143,90 @@ export function ComposeUpgradeHelp({
 
           {command && (
             <div className="space-y-2">
-              <p>
-                Run this on the Temps server. It adds Docker&apos;s package
-                repository if needed and installs the Compose plugin from it,
-                replacing the distribution&apos;s own Compose package. Docker
-                and your containers are not touched.
-              </p>
-              <Command value={command} label="Copy Compose update command" />
+              <p>{t('projectComposeCheck.upgrade.linuxNote')}</p>
+              <Command
+                value={command}
+                label={t('projectComposeCheck.upgrade.copyUpdateCommand')}
+              />
               <p className="text-muted-foreground">
-                On another distribution, follow{' '}
+                {t('projectComposeCheck.upgrade.otherDistroBefore')}{' '}
                 <a
                   href="https://docs.docker.com/compose/install/linux/#install-using-the-repository"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="underline underline-offset-4"
                 >
-                  Docker&apos;s repository setup instructions
+                  {t('projectComposeCheck.upgrade.otherDistroRepoLink')}
                 </a>
-                . For a manually installed plugin, use the{' '}
+                {t('projectComposeCheck.upgrade.otherDistroMid')}{' '}
                 <a
                   href="https://docs.docker.com/compose/install/linux/#install-the-plugin-manually"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="underline underline-offset-4"
                 >
-                  manual installation instructions
+                  {t('projectComposeCheck.upgrade.otherDistroManualLink')}
                 </a>
-                . A per-user plugin can take precedence over the system package.
+                {t('projectComposeCheck.upgrade.otherDistroAfter')}
               </p>
             </div>
           )}
 
           {installation === 'desktop' && (
             <p>
-              Update Docker Desktop on the machine running Temps; it includes
-              Compose. Open Docker Desktop&apos;s menu and select Check for
-              updates, or install the latest release from{' '}
+              {t('projectComposeCheck.upgrade.desktopBefore')}{' '}
               <a
                 href="https://docs.docker.com/desktop/setup/install/"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="underline underline-offset-4"
               >
-                Docker&apos;s installation guide
+                {t('projectComposeCheck.upgrade.desktopLink')}
               </a>
-              . Applying the update may restart Docker and its containers.
+              {t('projectComposeCheck.upgrade.desktopAfter')}
             </p>
           )}
 
           {installation === 'container' && (
             <p>
-              Update the Compose plugin in the image that runs Temps, then
-              recreate the Temps container with that image, keeping its existing
-              configuration and persistent volumes. Updating Compose on the
-              Docker host alone does not update the copy inside the container.
-              Use the package manager for the runtime image or{' '}
+              {t('projectComposeCheck.upgrade.containerBefore')}{' '}
               <a
                 href="https://docs.docker.com/compose/install/linux/#install-the-plugin-manually"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="underline underline-offset-4"
               >
-                Docker&apos;s manual plugin installation instructions
+                {t('projectComposeCheck.upgrade.containerLink')}
               </a>
-              .
+              {t('projectComposeCheck.upgrade.containerAfter')}
             </p>
           )}
 
           <div className="space-y-2">
-            <p className="font-medium">2. Verify the version Temps will use</p>
+            <p className="font-medium">
+              {t('projectComposeCheck.upgrade.step2Title')}
+            </p>
             <p className="text-muted-foreground">
-              Run this as the same user and in the same environment as Temps
-              (inside the Temps container for a Docker installation). Confirm v
-              {minimumVersion} or newer.
+              {t('projectComposeCheck.upgrade.step2Desc', { minimumVersion })}
             </p>
             <Command
               value="docker compose version"
-              label="Copy Compose version command"
+              label={t('projectComposeCheck.upgrade.copyVersionCommand')}
             />
           </div>
           <div className="space-y-2">
-            <p className="font-medium">3. Restart Temps and retry</p>
+            <p className="font-medium">
+              {t('projectComposeCheck.upgrade.step3Title')}
+            </p>
             <p className="text-muted-foreground">
-              Restart the Temps service or container to run its startup check
-              again. Refresh this console, then retry the Compose check or
-              failed deployment. The warning clears when Temps detects a
-              supported plugin.
+              {t('projectComposeCheck.upgrade.step3Desc')}
             </p>
           </div>
         </div>
 
         <DialogFooter>
           <DialogClose asChild>
-            <Button variant="outline">Close</Button>
+            <Button variant="outline">{t('common.close')}</Button>
           </DialogClose>
         </DialogFooter>
       </DialogContent>

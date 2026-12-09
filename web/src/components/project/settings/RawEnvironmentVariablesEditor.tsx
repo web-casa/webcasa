@@ -30,6 +30,7 @@ import {
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
+import { useI18n } from '@/i18n'
 import { getEnvVarValue } from '@/lib/resolved-env-vars'
 import {
   applyRawEnvChanges,
@@ -60,21 +61,29 @@ function ChangeRow({
   change: RawEnvChange
   environmentName: string
 }) {
+  const { t } = useI18n()
   const label = {
-    create: 'Add',
-    update: 'Change',
-    delete: 'Delete',
-    unbind: `Remove from ${environmentName}`,
-    blocked: 'Not applied',
+    create: t('projectRawEnv.changeLabel.create'),
+    update: t('projectRawEnv.changeLabel.update'),
+    delete: t('projectRawEnv.changeLabel.delete'),
+    unbind: t('projectRawEnv.changeLabel.unbind', {
+      environment: environmentName,
+    }),
+    blocked: t('projectRawEnv.changeLabel.blocked'),
   }[change.type]
   const notes: string[] = []
   if (change.type === 'update') {
-    if (change.replacesSecret) notes.push('Replaces the write-only secret.')
+    if (change.replacesSecret)
+      notes.push(t('projectRawEnv.changeNote.replacesSecret'))
     if (change.alsoAffects.length > 0)
-      notes.push(`Also changes ${change.alsoAffects.join(', ')}.`)
+      notes.push(
+        t('projectRawEnv.changeNote.alsoAffects', {
+          environments: change.alsoAffects.join(', '),
+        })
+      )
   }
   if (change.type === 'delete')
-    notes.push('Only bound to this environment, so it is deleted.')
+    notes.push(t('projectRawEnv.changeNote.deleteOnlyHere'))
   if (change.type === 'blocked') notes.push(change.reason)
   return (
     <li className="flex flex-col gap-1 border-b py-2 last:border-b-0">
@@ -135,6 +144,7 @@ export function RawEnvironmentVariablesEditor({
   initialEnvironmentId,
   onApplied,
 }: RawEnvironmentVariablesEditorProps) {
+  const { t, tPlural } = useI18n()
   const queryClient = useQueryClient()
   const [chosenEnvironmentId, setChosenEnvironmentId] = useState<number | null>(
     null
@@ -211,7 +221,7 @@ export function RawEnvironmentVariablesEditor({
   )
   const draftScope = `${environment?.id ?? 'none'}`
   const text = draft?.scope === draftScope ? draft.text : baselineText
-  const parsed = useMemo(() => parseEnvText(text), [text])
+  const parsed = useMemo(() => parseEnvText(text, t), [text, t])
   const changes = useMemo(
     () =>
       environment && reveal.data
@@ -220,9 +230,10 @@ export function RawEnvironmentVariablesEditor({
             revealed: reveal.data,
             entries: parsed.entries,
             environment,
+            t,
           })
         : [],
-    [environment, reveal.data, scoped, parsed.entries]
+    [environment, reveal.data, scoped, parsed.entries, t]
   )
   const applicable = changes.filter((change) => change.type !== 'blocked')
   const removals = rawEnvRemovals(applicable)
@@ -278,20 +289,34 @@ export function RawEnvironmentVariablesEditor({
             })
           }
         },
-        (error) => getErrorMessage(error, 'Request failed')
+        (error) =>
+          getErrorMessage(error, t('projectRawEnv.error.requestFailed')),
+        t
       )
       return { applied, failures, scope: [...scope] }
     },
     onSuccess: ({ applied, failures, scope }) => {
       if (applied > 0) {
         onApplied(
-          `Applied ${applied} change${applied !== 1 ? 's' : ''} to ${environment?.name}`,
+          tPlural(
+            applied,
+            'projectRawEnv.appliedOne',
+            'projectRawEnv.appliedOther',
+            {
+              environment:
+                environment?.name ?? t('projectRawEnv.thisEnvironment'),
+            }
+          ),
           scope
         )
       }
       if (failures.length > 0) {
         toast.error(
-          `${failures.length} change${failures.length !== 1 ? 's' : ''} could not be applied`,
+          tPlural(
+            failures.length,
+            'projectRawEnv.failedOne',
+            'projectRawEnv.failedOther'
+          ),
           {
             description: failures
               .map((failure) => `${failure.key}: ${failure.message}`)
@@ -315,6 +340,9 @@ export function RawEnvironmentVariablesEditor({
   const canReview =
     Boolean(reveal.data) && parsed.errors.length === 0 && changes.length > 0
 
+  const environmentName =
+    environment?.name ?? t('projectRawEnv.thisEnvironment')
+
   return (
     <Dialog
       open={open}
@@ -324,19 +352,18 @@ export function RawEnvironmentVariablesEditor({
     >
       <DialogContent className="sm:max-w-3xl">
         <DialogHeader>
-          <DialogTitle>Edit as .env</DialogTitle>
+          <DialogTitle>{t('projectRawEnv.title')}</DialogTitle>
           <DialogDescription>
-            Every variable of one environment as <code>KEY=value</code> lines.
-            Copy it, or edit and review the changes before they are saved.
-            Opening it reveals each value, and every reveal is recorded in the
-            audit log.
+            {t('projectRawEnv.descriptionPrefix')}
+            <code>KEY=value</code>
+            {t('projectRawEnv.descriptionSuffix')}
           </DialogDescription>
         </DialogHeader>
 
         {environments.length > 1 && (
           <div className="flex flex-wrap items-center gap-2">
             <Label htmlFor="raw-env-environment" className="text-sm">
-              Environment
+              {t('projectRawEnv.environmentLabel')}
             </Label>
             <Select
               value={environment ? String(environment.id) : undefined}
@@ -366,16 +393,19 @@ export function RawEnvironmentVariablesEditor({
         {reviewing ? (
           <div className="space-y-2">
             <p className="text-sm text-muted-foreground">
-              {applicable.length} change{applicable.length !== 1 ? 's' : ''} to{' '}
-              {environment?.name}. Running deployments keep their current values
-              until they are redeployed.
+              {tPlural(
+                applicable.length,
+                'projectRawEnv.reviewSummaryOne',
+                'projectRawEnv.reviewSummaryOther',
+                { environment: environmentName }
+              )}
             </p>
             <ul className="max-h-[50vh] overflow-y-auto rounded-md border px-3">
               {changes.map((change) => (
                 <ChangeRow
                   key={`${change.type}:${rawEnvChangeKey(change)}`}
                   change={change}
-                  environmentName={environment?.name ?? 'this environment'}
+                  environmentName={environmentName}
                 />
               ))}
             </ul>
@@ -383,28 +413,39 @@ export function RawEnvironmentVariablesEditor({
         ) : revealForbidden ? (
           <div role="alert" className="space-y-2 rounded-md border p-4 text-sm">
             <p className="font-medium">
-              Your role can&apos;t read the values of {environment?.name}
+              {t('projectRawEnv.forbiddenTitle', {
+                environment: environmentName,
+              })}
             </p>
             <p className="text-muted-foreground">
-              You can see which variables exist, but showing them as text needs
-              the <code>environments:write</code> or <code>secrets:read</code>{' '}
-              permission on this project. Ask a project or instance admin to
-              change your role. Nothing was revealed or changed.
+              {t('projectRawEnv.forbiddenPrefix')}
+              <code>environments:write</code>
+              {t('projectRawEnv.forbiddenOr')}
+              <code>secrets:read</code>
+              {t('projectRawEnv.forbiddenSuffix')}
             </p>
           </div>
         ) : reveal.isError ? (
           <div role="alert" className="space-y-3 rounded-md border p-4">
             <p className="text-sm">
-              Could not load the values of {environment?.name}:{' '}
-              {getErrorMessage(reveal.error, 'request failed')}. Nothing was
-              changed.
+              {t('projectRawEnv.loadError', {
+                environment: environmentName,
+                reason: getErrorMessage(
+                  reveal.error,
+                  t('projectRawEnv.error.requestFailedLower')
+                ),
+              })}
             </p>
             <Button variant="outline" onClick={() => void reveal.refetch()}>
-              Retry
+              {t('projectRawEnv.retry')}
             </Button>
           </div>
         ) : reveal.isPending ? (
-          <div role="status" aria-label="Loading values" className="space-y-2">
+          <div
+            role="status"
+            aria-label={t('projectRawEnv.loadingAria')}
+            className="space-y-2"
+          >
             {Array.from({ length: Math.min(revealable.length || 3, 8) }).map(
               (_, index) => (
                 <Skeleton key={index} className="h-5 w-full" />
@@ -414,7 +455,9 @@ export function RawEnvironmentVariablesEditor({
         ) : (
           <div className="space-y-2">
             <Textarea
-              aria-label={`Environment variables for ${environment?.name}`}
+              aria-label={t('projectRawEnv.textareaAria', {
+                environment: environmentName,
+              })}
               aria-invalid={parsed.errors.length > 0}
               value={text}
               onChange={(event) =>
@@ -428,30 +471,36 @@ export function RawEnvironmentVariablesEditor({
               <ul role="alert" className="space-y-1 text-xs text-destructive">
                 {parsed.errors.slice(0, 5).map((error) => (
                   <li key={`${error.line}:${error.message}`}>
-                    Line {error.line}: {error.message}
+                    {t('projectRawEnv.errorLine', {
+                      line: error.line,
+                      message: error.message,
+                    })}
                   </li>
                 ))}
                 {parsed.errors.length > 5 && (
-                  <li>{parsed.errors.length - 5} more problems</li>
+                  <li>
+                    {t('projectRawEnv.moreProblems', {
+                      count: parsed.errors.length - 5,
+                    })}
+                  </li>
                 )}
               </ul>
             )}
             {secrets.length > 0 && (
               <p className="text-xs text-muted-foreground">
-                {secrets.length} write-only secret
-                {secrets.length !== 1 ? 's are' : ' is'} not shown and stay
-                {secrets.length !== 1 ? '' : 's'} unchanged:{' '}
+                {tPlural(
+                  secrets.length,
+                  'projectRawEnv.secretsNoticePrefixOne',
+                  'projectRawEnv.secretsNoticePrefixOther'
+                )}
                 <span className="font-mono">
                   {secrets.map(({ variable }) => variable.key).join(', ')}
                 </span>
-                . Add a line with a secret&apos;s name to replace its value.
+                {t('projectRawEnv.secretsNoticeSuffix')}
               </p>
             )}
             <p className="text-xs text-muted-foreground">
-              Variables provided by linked services are not included. A new line
-              is added to {environment?.name} only; changing a value that is
-              shared with other environments changes it there too, and the
-              review step says where.
+              {t('projectRawEnv.footerNote', { environment: environmentName })}
             </p>
           </div>
         )}
@@ -459,11 +508,11 @@ export function RawEnvironmentVariablesEditor({
         <DialogFooter className="gap-2 sm:justify-between">
           <CopyButton
             value={text}
-            label="Copy as .env"
+            label={t('projectRawEnv.copyAsEnv')}
             disabled={!reveal.data || reviewing}
             className="h-9 rounded-md border px-3"
           >
-            Copy as .env
+            {t('projectRawEnv.copyAsEnv')}
           </CopyButton>
           <div className="flex flex-col-reverse gap-2 sm:flex-row">
             {reviewing ? (
@@ -473,7 +522,7 @@ export function RawEnvironmentVariablesEditor({
                   disabled={apply.isPending}
                   onClick={() => setReviewing(false)}
                 >
-                  Back to editor
+                  {t('projectRawEnv.backToEditor')}
                 </Button>
                 <Button
                   disabled={applicable.length === 0 || apply.isPending}
@@ -486,14 +535,19 @@ export function RawEnvironmentVariablesEditor({
                   {apply.isPending && (
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                   )}
-                  Apply {applicable.length} change
-                  {applicable.length !== 1 ? 's' : ''}
+                  {tPlural(
+                    applicable.length,
+                    'projectRawEnv.applyOne',
+                    'projectRawEnv.applyOther'
+                  )}
                 </Button>
               </>
             ) : (
               <>
                 <Button variant="outline" onClick={close}>
-                  {reveal.isError ? 'Close' : 'Cancel'}
+                  {reveal.isError
+                    ? t('projectRawEnv.close')
+                    : t('projectRawEnv.cancel')}
                 </Button>
                 {!reveal.isError && (
                   <Button
@@ -501,8 +555,12 @@ export function RawEnvironmentVariablesEditor({
                     onClick={() => setReviewing(true)}
                   >
                     {changes.length === 0
-                      ? 'No changes'
-                      : `Review ${changes.length} change${changes.length !== 1 ? 's' : ''}`}
+                      ? t('projectRawEnv.noChanges')
+                      : tPlural(
+                          changes.length,
+                          'projectRawEnv.reviewOne',
+                          'projectRawEnv.reviewOther'
+                        )}
                   </Button>
                 )}
               </>
@@ -519,11 +577,11 @@ export function RawEnvironmentVariablesEditor({
             ? 'environment variable'
             : 'environment variables'
         }
-        resourceName={summarizeKeys(removedKeys)}
+        resourceName={summarizeKeys(removedKeys, 3, t)}
         consequences={
           <RemovalConsequences
             removals={removals}
-            environmentName={environment?.name ?? 'this environment'}
+            environmentName={environmentName}
           />
         }
         isPending={apply.isPending}
@@ -540,23 +598,28 @@ function RemovalConsequences({
   removals: { deleted: string[]; unbound: string[] }
   environmentName: string
 }) {
+  const { t } = useI18n()
   return (
     <span className="block space-y-1">
       {removals.deleted.length > 0 && (
         <span className="block">
-          Deleted, as {environmentName} is their only environment:{' '}
-          <span className="font-mono">{removals.deleted.join(', ')}</span>.
+          {t('projectRawEnv.removalDeletedPrefix', {
+            environment: environmentName,
+          })}
+          <span className="font-mono">{removals.deleted.join(', ')}</span>
+          {t('projectRawEnv.removalPeriod')}
         </span>
       )}
       {removals.unbound.length > 0 && (
         <span className="block">
-          Removed from {environmentName} only; other environments keep them:{' '}
-          <span className="font-mono">{removals.unbound.join(', ')}</span>.
+          {t('projectRawEnv.removalUnboundPrefix', {
+            environment: environmentName,
+          })}
+          <span className="font-mono">{removals.unbound.join(', ')}</span>
+          {t('projectRawEnv.removalPeriod')}
         </span>
       )}
-      <span className="block">
-        Running deployments keep their values until they are redeployed.
-      </span>
+      <span className="block">{t('projectRawEnv.removalRunningNote')}</span>
     </span>
   )
 }

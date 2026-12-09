@@ -4,12 +4,17 @@
 // Construction, validation and plain-English description of edge rules.
 // Evaluation lives in `evaluate.ts`.
 
+import type { TranslateFn } from '@/i18n'
 import {
   ACTION_LABELS,
+  actionLabel,
   fieldMeta,
+  fieldSubjectLabel,
+  keyedFieldName,
   LIMITS,
   LIST_OPERATORS,
   OPERATOR_LABELS,
+  operatorLabel,
   PRESENCE_OPERATORS,
   SPOOFABLE_HEADERS,
 } from './fields'
@@ -171,29 +176,50 @@ const byteLength = (s: string) => new TextEncoder().encode(s).length
  * accepts. The server validates every pattern on save and its error explains
  * a typo.
  */
-function validateRegex(source: string): string | null {
+function validateRegex(source: string, t?: TranslateFn): string | null {
   if (UNSUPPORTED_REGEX.test(source)) {
-    return 'Look-ahead, look-behind and back-references are not supported.'
+    return t
+      ? t('projectEdgeRules.validation.regexUnsupported')
+      : 'Look-ahead, look-behind and back-references are not supported.'
   }
   return null
 }
 
-function validateCondition(c: Condition): string[] {
-  const meta = fieldMeta(c.field)
+function validateCondition(c: Condition, t?: TranslateFn): string[] {
+  const meta = fieldMeta(c.field, t)
   const issues: string[] = []
   if (!meta.operators.includes(c.op)) {
     issues.push(
-      `"${OPERATOR_LABELS[c.op]}" is not available for ${meta.label}.`
+      t
+        ? t('projectEdgeRules.validation.operatorNotAvailable', {
+            operator: operatorLabel(c.op, t),
+            field: meta.label,
+          })
+        : `"${OPERATOR_LABELS[c.op]}" is not available for ${meta.label}.`
     )
     return issues
   }
   if (meta.keyed) {
     const key = (c.key ?? '').trim()
-    if (!key) issues.push(`Enter the ${meta.keyed} name.`)
+    const keyedName = keyedFieldName(meta.keyed, t)
+    if (!key)
+      issues.push(
+        t
+          ? t('projectEdgeRules.validation.keyedRequired', { field: keyedName })
+          : `Enter the ${meta.keyed} name.`
+      )
     else if (meta.keyed === 'header' && !HEADER_NAME.test(key))
-      issues.push(`"${key}" is not a valid header name.`)
+      issues.push(
+        t
+          ? t('projectEdgeRules.validation.invalidHeaderName', { key })
+          : `"${key}" is not a valid header name.`
+      )
     else if (/\s/.test(key))
-      issues.push(`The ${meta.keyed} name cannot contain spaces.`)
+      issues.push(
+        t
+          ? t('projectEdgeRules.validation.keyedNoSpaces', { field: keyedName })
+          : `The ${meta.keyed} name cannot contain spaces.`
+      )
   }
   if (PRESENCE_OPERATORS.has(c.op)) return issues
 
@@ -201,67 +227,124 @@ function validateCondition(c: Condition): string[] {
     ? splitList(c.value)
     : [c.value.trim()].filter(Boolean)
   if (values.length === 0) {
-    issues.push('Enter a value.')
+    issues.push(
+      t ? t('projectEdgeRules.validation.valueRequired') : 'Enter a value.'
+    )
     return issues
   }
   const max = c.op === 'in_cidr' ? LIMITS.cidrValues : LIMITS.listValues
-  if (values.length > max) issues.push(`Use at most ${max} values.`)
+  if (values.length > max)
+    issues.push(
+      t
+        ? t('projectEdgeRules.validation.tooManyValues', { max })
+        : `Use at most ${max} values.`
+    )
   for (const v of values) {
     if (byteLength(v) > LIMITS.valueBytes) {
-      issues.push(`Values are limited to ${LIMITS.valueBytes} bytes.`)
+      issues.push(
+        t
+          ? t('projectEdgeRules.validation.valueTooLong', {
+              max: LIMITS.valueBytes,
+            })
+          : `Values are limited to ${LIMITS.valueBytes} bytes.`
+      )
       break
     }
   }
 
   const invalid = (test: (v: string) => boolean, what: string) => {
     const bad = values.filter((v) => !test(v))
-    if (bad.length)
+    if (bad.length) {
+      const shown = bad.slice(0, 3).join(', ')
       issues.push(
-        `${bad.slice(0, 3).join(', ')} ${bad.length === 1 ? 'is' : 'are'} not ${what}.`
+        t
+          ? t(
+              bad.length === 1
+                ? 'projectEdgeRules.validation.invalidSingle'
+                : 'projectEdgeRules.validation.invalidMultiple',
+              { values: shown, expected: what }
+            )
+          : `${shown} ${bad.length === 1 ? 'is' : 'are'} not ${what}.`
       )
+    }
   }
   switch (meta.valueKind) {
     case 'cidr':
-      invalid((v) => parseCidr(v) !== null, 'a valid IP address or CIDR range')
+      invalid(
+        (v) => parseCidr(v) !== null,
+        t
+          ? t('projectEdgeRules.validation.expectedCidr')
+          : 'a valid IP address or CIDR range'
+      )
       break
     case 'number':
-      invalid((v) => parseAsn(v) !== null, 'an AS number')
+      invalid(
+        (v) => parseAsn(v) !== null,
+        t ? t('projectEdgeRules.validation.expectedAsn') : 'an AS number'
+      )
       break
     case 'boolean':
-      invalid((v) => v === 'true' || v === 'false', 'yes or no')
+      invalid(
+        (v) => v === 'true' || v === 'false',
+        t ? t('projectEdgeRules.validation.expectedBoolean') : 'yes or no'
+      )
       break
     case 'options': {
       const allowed = new Set(meta.options?.map((o) => o.value))
-      invalid((v) => allowed.has(v), `a valid ${meta.label.toLowerCase()}`)
+      invalid(
+        (v) => allowed.has(v),
+        t
+          ? t('projectEdgeRules.validation.expectedOption', {
+              field: fieldSubjectLabel(c.field, t),
+            })
+          : `a valid ${meta.label.toLowerCase()}`
+      )
       break
     }
     case 'text':
       if (c.field === 'country')
-        invalid((v) => /^[A-Z]{2}$/i.test(v), 'a two-letter country code')
+        invalid(
+          (v) => /^[A-Z]{2}$/i.test(v),
+          t
+            ? t('projectEdgeRules.validation.expectedCountry')
+            : 'a two-letter country code'
+        )
       if (c.field === 'host' && (c.op === 'eq' || c.op === 'in'))
-        invalid((v) => HOSTNAME.test(v), 'a hostname')
+        invalid(
+          (v) => HOSTNAME.test(v),
+          t ? t('projectEdgeRules.validation.expectedHostname') : 'a hostname'
+        )
       if (
         (c.field === 'path' || c.field === 'raw_path') &&
         (c.op === 'eq' || c.op === 'in' || c.op === 'starts_with')
       )
-        invalid((v) => v.startsWith('/'), 'a path starting with /')
+        invalid(
+          (v) => v.startsWith('/'),
+          t
+            ? t('projectEdgeRules.validation.expectedPath')
+            : 'a path starting with /'
+        )
       break
   }
   if (c.op === 'glob') {
     const stars = (c.value.match(/\*/g) ?? []).length
     if (stars > LIMITS.globWildcards)
       issues.push(
-        `Patterns may use at most ${LIMITS.globWildcards} * wildcards.`
+        t
+          ? t('projectEdgeRules.validation.tooManyWildcards', {
+              max: LIMITS.globWildcards,
+            })
+          : `Patterns may use at most ${LIMITS.globWildcards} * wildcards.`
       )
   }
   if (c.op === 'regex') {
-    const problem = validateRegex(c.value)
+    const problem = validateRegex(c.value, t)
     if (problem) issues.push(problem)
   }
   return issues
 }
 
-function validateAction(action: RuleAction): string[] {
+function validateAction(action: RuleAction, t?: TranslateFn): string[] {
   switch (action.type) {
     case 'block': {
       const issues: string[] = []
@@ -270,20 +353,39 @@ function validateAction(action: RuleAction): string[] {
         action.status < 400 ||
         action.status > 499
       )
-        issues.push('Block status must be between 400 and 499.')
+        issues.push(
+          t
+            ? t('projectEdgeRules.validation.blockStatusRange')
+            : 'Block status must be between 400 and 499.'
+        )
       if (byteLength(action.body) > LIMITS.blockBodyBytes)
         issues.push(
-          `The response body is limited to ${LIMITS.blockBodyBytes} bytes.`
+          t
+            ? t('projectEdgeRules.validation.blockBodyTooLong', {
+                max: LIMITS.blockBodyBytes,
+              })
+            : `The response body is limited to ${LIMITS.blockBodyBytes} bytes.`
         )
       return issues
     }
     case 'redirect': {
       const target = action.target.trim()
-      if (!target) return ['Enter where to redirect to.']
+      if (!target)
+        return [
+          t
+            ? t('projectEdgeRules.validation.redirectTargetRequired')
+            : 'Enter where to redirect to.',
+        ]
       const issues: string[] = []
       for (const [, name] of target.matchAll(PLACEHOLDER)) {
         if (name !== 'path' && name !== 'query')
-          issues.push(`Unknown placeholder {${name}}. Use {path} or {query}.`)
+          issues.push(
+            t
+              ? t('projectEdgeRules.validation.unknownPlaceholder', {
+                  placeholder: `{${name}}`,
+                })
+              : `Unknown placeholder {${name}}. Use {path} or {query}.`
+          )
       }
       // The visitor controls {path} and {query}. Neither may be able to
       // change the destination host, or the rule becomes an open redirect.
@@ -292,15 +394,21 @@ function validateAction(action: RuleAction): string[] {
         const rest = url[2]
         if (rest && !/^([/?#]|\{path\})/.test(rest))
           issues.push(
-            'The host must be followed by /, ?, # or {path}, so a visitor cannot change where the redirect goes.'
+            t
+              ? t('projectEdgeRules.validation.redirectHostDelimiter')
+              : 'The host must be followed by /, ?, # or {path}, so a visitor cannot change where the redirect goes.'
           )
       } else if (!target.startsWith('/')) {
         issues.push(
-          'Use a path starting with / or an absolute http(s) URL with a fixed host.'
+          t
+            ? t('projectEdgeRules.validation.redirectTargetFormat')
+            : 'Use a path starting with / or an absolute http(s) URL with a fixed host.'
         )
       } else if (/^\/[/\\]|^\/\{path\}/.test(target)) {
         issues.push(
-          'A path target cannot start with //, /\\ or /{path}: browsers treat those as a different host.'
+          t
+            ? t('projectEdgeRules.validation.redirectProtocolRelative')
+            : 'A path target cannot start with //, /\\ or /{path}: browsers treat those as a different host.'
         )
       }
       const queryAt = target.indexOf('{query}')
@@ -308,7 +416,9 @@ function validateAction(action: RuleAction): string[] {
         const questionAt = target.indexOf('?')
         if (questionAt === -1 || questionAt > queryAt)
           issues.push(
-            'Put {query} after a ? in the target, for example /new?{query}.'
+            t
+              ? t('projectEdgeRules.validation.redirectQueryPosition')
+              : 'Put {query} after a ? in the target, for example /new?{query}.'
           )
       }
       return issues
@@ -351,15 +461,26 @@ export function updatePatch(
  */
 export function validateRule(
   draft: EdgeRuleDraft,
-  stored?: ConditionGroup
+  stored?: ConditionGroup,
+  t?: TranslateFn
 ): RuleIssue[] {
   const issues: RuleIssue[] = []
   const name = draft.name.trim()
-  if (!name) issues.push({ target: 'name', message: 'Give the rule a name.' })
+  if (!name)
+    issues.push({
+      target: 'name',
+      message: t
+        ? t('projectEdgeRules.validation.nameRequired')
+        : 'Give the rule a name.',
+    })
   else if (name.length > LIMITS.nameLength)
     issues.push({
       target: 'name',
-      message: `Names are limited to ${LIMITS.nameLength} characters.`,
+      message: t
+        ? t('projectEdgeRules.validation.nameTooLong', {
+            max: LIMITS.nameLength,
+          })
+        : `Names are limited to ${LIMITS.nameLength} characters.`,
     })
 
   const keepsStoredEmpty =
@@ -367,7 +488,12 @@ export function validateRule(
     stored !== undefined &&
     sameExpression(draft.expression, stored)
   if (draft.expression.children.length === 0 && !keepsStoredEmpty)
-    issues.push({ target: draft.expression.id, message: NO_CONDITIONS })
+    issues.push({
+      target: draft.expression.id,
+      message: t
+        ? t('projectEdgeRules.validation.noConditions')
+        : NO_CONDITIONS,
+    })
 
   let conditions = 0
   walk(draft.expression, (node, depth) => {
@@ -375,32 +501,40 @@ export function validateRule(
       if (depth > LIMITS.depth)
         issues.push({
           target: node.id,
-          message: `Groups can be nested at most ${LIMITS.depth} levels deep.`,
+          message: t
+            ? t('projectEdgeRules.validation.maxDepth', { max: LIMITS.depth })
+            : `Groups can be nested at most ${LIMITS.depth} levels deep.`,
         })
       if (node.children.length === 0 && node !== draft.expression)
         issues.push({
           target: node.id,
-          message: 'Add a condition to this group or remove it.',
+          message: t
+            ? t('projectEdgeRules.validation.emptyGroup')
+            : 'Add a condition to this group or remove it.',
         })
       return
     }
     conditions += 1
-    for (const message of validateCondition(node))
+    for (const message of validateCondition(node, t))
       issues.push({ target: node.id, message })
   })
   if (conditions > LIMITS.conditionsPerRule)
     issues.push({
       target: draft.expression.id,
-      message: `A rule can have at most ${LIMITS.conditionsPerRule} conditions.`,
+      message: t
+        ? t('projectEdgeRules.validation.maxConditions', {
+            max: LIMITS.conditionsPerRule,
+          })
+        : `A rule can have at most ${LIMITS.conditionsPerRule} conditions.`,
     })
 
-  for (const message of validateAction(draft.action))
+  for (const message of validateAction(draft.action, t))
     issues.push({ target: 'action', message })
   return issues
 }
 
 /** Non-blocking advice about a valid rule. */
-export function ruleWarnings(draft: EdgeRuleDraft): string[] {
+export function ruleWarnings(draft: EdgeRuleDraft, t?: TranslateFn): string[] {
   const warnings: string[] = []
   const conditions = conditionsOf(draft.expression)
   const action = draft.action.type
@@ -411,13 +545,19 @@ export function ruleWarnings(draft: EdgeRuleDraft): string[] {
   )
   if (spoofable.length) {
     warnings.push(
-      `${spoofable[0].key} is set by the client and can be forged. Use the Client IP field, which Temps resolves through trusted proxies.`
+      t
+        ? t('projectEdgeRules.warnings.spoofableHeader', {
+            header: spoofable[0].key ?? '',
+          })
+        : `${spoofable[0].key} is set by the client and can be forged. Use the Client IP field, which Temps resolves through trusted proxies.`
     )
   }
   const pathConditions = conditions.filter((c) => c.field === 'path')
   if (action === 'allow' && pathConditions.some((c) => c.caseInsensitive)) {
     warnings.push(
-      'Ignoring case on an Allow rule widens what it lets through: /ADMIN and /Admin are allowed too.'
+      t
+        ? t('projectEdgeRules.warnings.allowCaseInsensitivePath')
+        : 'Ignoring case on an Allow rule widens what it lets through: /ADMIN and /Admin are allowed too.'
     )
   }
   if (
@@ -430,22 +570,30 @@ export function ruleWarnings(draft: EdgeRuleDraft): string[] {
     )
   ) {
     warnings.push(
-      'Path tests are case-sensitive, so /ADMIN does not match /admin. If your app treats paths case-insensitively, turn on "Ignore case".'
+      t
+        ? t('projectEdgeRules.warnings.blockCaseSensitivePath')
+        : 'Path tests are case-sensitive, so /ADMIN does not match /admin. If your app treats paths case-insensitively, turn on "Ignore case".'
     )
   }
   if (action === 'allow' && pathConditions.length) {
     warnings.push(
-      'Allow rules that test the path never match an ambiguous path such as //admin or /%61dmin. Those requests continue to later rules.'
+      t
+        ? t('projectEdgeRules.warnings.allowAmbiguousPath')
+        : 'Allow rules that test the path never match an ambiguous path such as //admin or /%61dmin. Those requests continue to later rules.'
     )
   }
   if (conditions.some((c) => fieldMeta(c.field).geo)) {
     warnings.push(
-      'Country, continent and network conditions need the GeoIP database. Without it they never match.'
+      t
+        ? t('projectEdgeRules.warnings.geoIpRequired')
+        : 'Country, continent and network conditions need the GeoIP database. Without it they never match.'
     )
   }
   if (action === 'challenge') {
     warnings.push(
-      'Challenges need HTTPS: plain HTTP requests that match are refused with 426 Upgrade Required.'
+      t
+        ? t('projectEdgeRules.warnings.challengeHttpsOnly')
+        : 'Challenges need HTTPS: plain HTTP requests that match are refused with 426 Upgrade Required.'
     )
   }
   return warnings
@@ -455,46 +603,94 @@ export function ruleWarnings(draft: EdgeRuleDraft): string[] {
 // Description
 // ---------------------------------------------------------------------------
 
-function describeValue(c: Condition): string {
-  const meta = fieldMeta(c.field)
+function describeValue(c: Condition, t?: TranslateFn): string {
+  const meta = fieldMeta(c.field, t)
   const values = LIST_OPERATORS.has(c.op)
     ? splitList(c.value)
     : [c.value.trim()]
   const label = (v: string) =>
     meta.options?.find((o) => o.value === v)?.label ?? v
-  const shown = values.slice(0, 3).map(label)
-  const more = values.length > 3 ? ` +${values.length - 3} more` : ''
-  return shown.join(', ') + more
+  const shown = values.slice(0, 3).map(label).join(', ')
+  if (values.length > 3) {
+    const count = values.length - 3
+    return t
+      ? t('projectEdgeRules.describe.valueListMore', { values: shown, count })
+      : `${shown} +${count} more`
+  }
+  return shown
 }
 
-export function describeCondition(c: Condition): string {
-  const meta = fieldMeta(c.field)
+export function describeCondition(c: Condition, t?: TranslateFn): string {
+  const meta = fieldMeta(c.field, t)
+  const subjectName = fieldSubjectLabel(c.field, t)
   if (meta.valueKind === 'boolean') {
+    if (t) {
+      return t(
+        c.value === 'true'
+          ? 'projectEdgeRules.describe.booleanTrue'
+          : 'projectEdgeRules.describe.booleanFalse',
+        { field: subjectName }
+      )
+    }
     return c.value === 'true'
       ? `request comes from a ${meta.label.toLowerCase()}`
       : `request does not come from a ${meta.label.toLowerCase()}`
   }
   const subject = meta.keyed
-    ? `${meta.keyed} ${c.key?.trim() || '…'}`
-    : meta.label.toLowerCase()
+    ? t
+      ? t('projectEdgeRules.describe.keyedSubject', {
+          field: keyedFieldName(meta.keyed, t),
+          key: c.key?.trim() || '…',
+        })
+      : `${meta.keyed} ${c.key?.trim() || '…'}`
+    : subjectName
+  const op = operatorLabel(c.op, t)
   if (PRESENCE_OPERATORS.has(c.op)) {
-    return `${subject} ${OPERATOR_LABELS[c.op]}`
+    return t
+      ? t('projectEdgeRules.describe.presence', { subject, operator: op })
+      : `${subject} ${OPERATOR_LABELS[c.op]}`
   }
-  const value = describeValue(c) || '…'
+  const value = describeValue(c, t) || '…'
+  if (t) {
+    return t(
+      c.caseInsensitive
+        ? 'projectEdgeRules.describe.conditionCaseInsensitive'
+        : 'projectEdgeRules.describe.condition',
+      { subject, operator: op, value }
+    )
+  }
   const ci = c.caseInsensitive ? ' (ignoring case)' : ''
   return `${subject} ${OPERATOR_LABELS[c.op]} ${value}${ci}`
 }
 
-export function describeExpression(expr: Expression, nested = false): string {
-  if (expr.kind === 'condition') return describeCondition(expr)
-  if (expr.children.length === 0) return 'every request'
-  const parts = expr.children.map((child) => describeExpression(child, true))
+export function describeExpression(
+  expr: Expression,
+  nested = false,
+  t?: TranslateFn
+): string {
+  if (expr.kind === 'condition') return describeCondition(expr, t)
+  if (expr.children.length === 0)
+    return t ? t('projectEdgeRules.describe.everyRequest') : 'every request'
+  const parts = expr.children.map((child) => describeExpression(child, true, t))
   let text: string
   if (expr.combinator === 'none') {
-    text = `none of (${parts.join('; ')})`
+    text = t
+      ? t('projectEdgeRules.describe.noneOf', {
+          parts: parts.join(t('projectEdgeRules.describe.noneSeparator')),
+        })
+      : `none of (${parts.join('; ')})`
   } else {
-    text = parts.join(expr.combinator === 'all' ? ' and ' : ' or ')
-    if (nested && parts.length > 1) text = `(${text})`
+    const joiner = t
+      ? ` ${t(expr.combinator === 'all' ? 'projectEdgeRules.describe.and' : 'projectEdgeRules.describe.or')} `
+      : expr.combinator === 'all'
+        ? ' and '
+        : ' or '
+    text = parts.join(joiner)
+    if (nested && parts.length > 1) {
+      text = t
+        ? t('projectEdgeRules.describe.group', { expression: text })
+        : `(${text})`
+    }
   }
   return text
 }
@@ -527,13 +723,20 @@ export function withAutoName(draft: EdgeRuleDraft): EdgeRuleDraft {
   return draft.name.trim() ? draft : { ...draft, name: autoName(draft) }
 }
 
-export function describeAction(action: RuleAction): string {
+export function describeAction(action: RuleAction, t?: TranslateFn): string {
   switch (action.type) {
     case 'block':
-      return `Block with ${action.status}`
+      return t
+        ? t('projectEdgeRules.describe.actionBlock', { status: action.status })
+        : `Block with ${action.status}`
     case 'redirect':
-      return `Redirect (${action.status}) to ${action.target || '…'}`
+      return t
+        ? t('projectEdgeRules.describe.actionRedirect', {
+            status: action.status,
+            target: action.target || '…',
+          })
+        : `Redirect (${action.status}) to ${action.target || '…'}`
     default:
-      return ACTION_LABELS[action.type]
+      return actionLabel(action.type, t)
   }
 }

@@ -5,6 +5,10 @@ import type {
   EnvironmentResponse,
   EnvironmentVariableResponse,
 } from '@/api/client/types.gen'
+import { translate, type TranslateFn } from '@/i18n'
+
+const defaultTranslate: TranslateFn = (key, values) =>
+  translate('en', key, values)
 
 /**
  * `.env` text <-> variables for the raw editor.
@@ -110,7 +114,10 @@ function isOnlyComment(rest: string): boolean {
  * of skipping or overwriting: the result replaces stored variables, so a
  * silently dropped line would delete one.
  */
-export function parseEnvText(text: string): EnvParseResult {
+export function parseEnvText(
+  text: string,
+  t: TranslateFn = defaultTranslate
+): EnvParseResult {
   const lines = text.replace(/\r\n/g, '\n').split('\n')
   const entries: EnvEntry[] = []
   const errors: EnvParseError[] = []
@@ -126,7 +133,7 @@ export function parseEnvText(text: string): EnvParseResult {
     if (equals < 0) {
       errors.push({
         line: lineNumber,
-        message: 'Expected KEY=value',
+        message: t('projectRawEnv.parse.expectedKeyValue'),
       })
       continue
     }
@@ -135,8 +142,8 @@ export function parseEnvText(text: string): EnvParseResult {
       errors.push({
         line: lineNumber,
         message: key
-          ? `"${key}" is not a valid variable name`
-          : 'Variable name is missing before "="',
+          ? t('projectRawEnv.parse.invalidKey', { key })
+          : t('projectRawEnv.parse.missingKey'),
       })
       continue
     }
@@ -157,14 +164,14 @@ export function parseEnvText(text: string): EnvParseResult {
       if (!parsed) {
         errors.push({
           line: lineNumber,
-          message: `Value of ${key} opens a " that is never closed`,
+          message: t('projectRawEnv.parse.unclosedDoubleQuote', { key }),
         })
         break
       }
       if (!isOnlyComment(parsed.rest)) {
         errors.push({
           line: lastLine + 1,
-          message: `Unexpected text after the closing " of ${key}`,
+          message: t('projectRawEnv.parse.trailingAfterDoubleQuote', { key }),
         })
       }
       index = lastLine
@@ -174,14 +181,14 @@ export function parseEnvText(text: string): EnvParseResult {
       if (closing < 0) {
         errors.push({
           line: lineNumber,
-          message: `Value of ${key} opens a ' that is never closed`,
+          message: t('projectRawEnv.parse.unclosedSingleQuote', { key }),
         })
         continue
       }
       if (!isOnlyComment(raw.slice(closing + 1))) {
         errors.push({
           line: lineNumber,
-          message: `Unexpected text after the closing ' of ${key}`,
+          message: t('projectRawEnv.parse.trailingAfterSingleQuote', { key }),
         })
       }
       value = raw.slice(1, closing)
@@ -194,7 +201,10 @@ export function parseEnvText(text: string): EnvParseResult {
     if (firstLine !== undefined) {
       errors.push({
         line: lineNumber,
-        message: `${key} is already set on line ${firstLine}`,
+        message: t('projectRawEnv.parse.duplicateKey', {
+          key,
+          line: firstLine,
+        }),
       })
       continue
     }
@@ -285,11 +295,13 @@ export function planRawEnvChanges({
   revealed,
   entries,
   environment,
+  t = defaultTranslate,
 }: {
   scoped: readonly RawEditorVariable[]
   revealed: ReadonlyMap<number, string>
   entries: readonly EnvEntry[]
   environment: Environment
+  t?: TranslateFn
 }): RawEnvChange[] {
   const changes: RawEnvChange[] = []
   const byKey = new Map(scoped.map((entry) => [entry.variable.key, entry]))
@@ -309,7 +321,7 @@ export function planRawEnvChanges({
       changes.push({
         type: 'blocked',
         variable,
-        reason: `${key} is a secret and cannot be set to an empty value. Remove the line to keep its current value.`,
+        reason: t('projectRawEnv.plan.blockedEmptySecret', { key }),
       })
       continue
     }
@@ -318,13 +330,13 @@ export function planRawEnvChanges({
     const alsoAffects = inherited
       ? [
           ...variable.environments.map((entry) => entry.name),
-          'every preview environment',
+          t('projectRawEnv.plan.everyPreviewEnvironment'),
         ]
       : variable.environments
           .filter((entry) => entry.id !== environment.id)
           .map((entry) => entry.name)
     if (!inherited && variable.include_in_preview && !environment.is_preview) {
-      alsoAffects.push('preview environments')
+      alsoAffects.push(t('projectRawEnv.plan.previewEnvironments'))
     }
     changes.push({
       type: 'update',
@@ -344,7 +356,7 @@ export function planRawEnvChanges({
       changes.push({
         type: 'blocked',
         variable,
-        reason: `${variable.key} was not loaded into this editor, so it is left unchanged.`,
+        reason: t('projectRawEnv.plan.blockedNotLoaded', { key: variable.key }),
       })
       continue
     }
@@ -352,7 +364,9 @@ export function planRawEnvChanges({
       changes.push({
         type: 'blocked',
         variable,
-        reason: `${variable.key} is inherited by every preview environment. Turn off preview inheritance for it in the table to remove it.`,
+        reason: t('projectRawEnv.plan.blockedInheritedPreview', {
+          key: variable.key,
+        }),
       })
       continue
     }
@@ -368,7 +382,9 @@ export function planRawEnvChanges({
       changes.push({
         type: 'blocked',
         variable,
-        reason: `${variable.key} is only set here and is also passed to preview environments. Turn off preview inheritance for it in the table to remove it.`,
+        reason: t('projectRawEnv.plan.blockedLastEnvWithPreview', {
+          key: variable.key,
+        }),
       })
     } else {
       changes.push({ type: 'delete', variable })
@@ -440,9 +456,16 @@ export function rawEnvRemovals(
 }
 
 /** `A, B, C and 2 more`, so a confirmation names what it removes. */
-export function summarizeKeys(keys: readonly string[], shown = 3): string {
+export function summarizeKeys(
+  keys: readonly string[],
+  shown = 3,
+  t: TranslateFn = defaultTranslate
+): string {
   if (keys.length <= shown) return keys.join(', ')
-  return `${keys.slice(0, shown).join(', ')} and ${keys.length - shown} more`
+  return t('projectRawEnv.summarizeKeysMore', {
+    keys: keys.slice(0, shown).join(', '),
+    count: keys.length - shown,
+  })
 }
 
 /** The key a change is about, for review rows and failure reports. */
@@ -465,7 +488,8 @@ export interface RawEnvApplyResult {
 export async function applyRawEnvChanges(
   changes: readonly RawEnvChange[],
   run: (change: RawEnvChange) => Promise<void>,
-  describeError: (error: unknown) => string
+  describeError: (error: unknown) => string,
+  t: TranslateFn = defaultTranslate
 ): Promise<RawEnvApplyResult> {
   const result: RawEnvApplyResult = { applied: 0, failures: [] }
   const writes = changes.filter(
@@ -490,7 +514,7 @@ export async function applyRawEnvChanges(
     for (const change of removals) {
       result.failures.push({
         key: rawEnvChangeKey(change),
-        message: 'Not removed because an earlier change failed',
+        message: t('projectRawEnv.apply.notRemovedEarlierFailed'),
       })
     }
     return result

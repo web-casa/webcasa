@@ -3,6 +3,7 @@
 
 import { createDeliveryProfile } from '@/api/client'
 import { Button } from '@/components/ui/button'
+import { useI18n } from '@/i18n'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
 import { Link } from 'react-router'
@@ -28,6 +29,7 @@ export function DeliveryProjectOption({
   value: DeliveryProviderChoiceValue | undefined
   onChange: (value: DeliveryProviderChoiceValue) => void
 }) {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const capability = useDeliveryProjectCapability()
   const selected = value ?? defaultDeliveryChoice(capability.data)
@@ -51,27 +53,25 @@ export function DeliveryProjectOption({
         queryKey: [DELIVERY_PROFILES_QUERY_ROOT],
       })
       onChange('cloudflare')
-      toast.success('Cloudflare delivery profile created and selected')
+      toast.success(t('projectDeliveryOption.toastCreated'))
     },
     onError: (error: Error) =>
       toast.error(
-        `Could not create the Cloudflare delivery profile: ${deliveryError(error)}`
+        t('projectDeliveryOption.toastCreateError', {
+          error: deliveryError(error),
+        })
       ),
   })
   return (
     <div className="space-y-3">
       <div>
-        <p className="font-medium">Delivery provider</p>
+        <p className="font-medium">{t('projectDeliveryOption.title')}</p>
         <p className="text-sm text-muted-foreground">
-          Choose the default for this project. You can change it later in
-          Domains; existing domain bindings keep their applied configuration.
+          {t('projectDeliveryOption.description')}
         </p>
         {canCreateCloudflareProfile ? (
           <div className="mt-1 flex flex-col gap-2 text-sm text-muted-foreground sm:flex-row sm:items-center">
-            <span>
-              Cloudflare DNS is connected. Cloudflare delivery also needs a
-              delivery profile, which has nothing else to configure.
-            </span>
+            <span>{t('projectDeliveryOption.cloudflareProfileHint')}</span>
             <Button
               type="button"
               variant="outline"
@@ -82,7 +82,7 @@ export function DeliveryProjectOption({
               {createCloudflareProfile.isPending && (
                 <Loader2 className="mr-2 h-3 w-3 animate-spin" />
               )}
-              Create Cloudflare profile
+              {t('projectDeliveryOption.createCloudflareProfile')}
             </Button>
           </div>
         ) : (
@@ -94,7 +94,7 @@ export function DeliveryProjectOption({
                 to={capability.data.setup_path ?? '/delivery-profiles'}
                 className="underline"
               >
-                Set up Cloudflare
+                {t('projectDeliveryOption.setupCloudflare')}
               </Link>
             </p>
           )
@@ -104,13 +104,13 @@ export function DeliveryProjectOption({
             <p className="text-sm text-muted-foreground">
               {capability.data.bunny_reason}{' '}
               <Link to="/delivery-profiles" className="underline">
-                Set up bunny.net
+                {t('projectDeliveryOption.setupBunny')}
               </Link>
             </p>
           )}
         {capability.isError && (
           <p className="text-sm text-destructive">
-            Could not load delivery availability.
+            {t('projectDeliveryOption.loadError')}
           </p>
         )}
       </div>
@@ -120,7 +120,7 @@ export function DeliveryProjectOption({
         cloudflareConfigured={capability.data?.configured ?? false}
         cloudflareHint={
           canCreateCloudflareProfile
-            ? 'DNS connected. Create the profile above to use it.'
+            ? t('projectDeliveryOption.cloudflareChoiceHint')
             : undefined
         }
         bunnyConfigured={capability.data?.bunny_configured ?? false}

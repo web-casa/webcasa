@@ -24,18 +24,20 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
+import { useI18n, type TranslateFn, type TranslationKey } from '@/i18n'
 import { cn } from '@/lib/utils'
 import { Button as BusyButton, Callout } from '@temps-sdk/ds'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronRight, FileQuestion, FlaskConical } from 'lucide-react'
 import { ActionIcon } from './action-icons'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Controller,
   useForm,
   useWatch,
   type FieldError,
   type FieldErrors,
+  type FieldPath,
   type Resolver,
 } from 'react-hook-form'
 import { Link, useNavigate, useParams } from 'react-router'
@@ -50,7 +52,12 @@ import {
   validateRule,
   withAutoName,
 } from './expression'
-import { ACTIONS, LIMITS } from './fields'
+import {
+  actionDescription,
+  actionLabel,
+  LIMITS,
+  localizedActions,
+} from './fields'
 import { edgeRulesPath, useProjectEnvironments } from './shared'
 import { edgeRulesOptions, useCreateEdgeRule, useUpdateEdgeRule } from './store'
 import { TestRequestSheet, type EnvironmentOption } from './TestRequestSheet'
@@ -66,21 +73,24 @@ import type {
 const ALL_ENVIRONMENTS = 'all'
 const DRAFT_ID = '__draft__'
 
-const BLOCK_STATUSES = [
-  { value: 403, label: '403 Forbidden' },
-  { value: 404, label: '404 Not Found' },
-  { value: 401, label: '401 Unauthorized' },
-  { value: 400, label: '400 Bad Request' },
-  { value: 410, label: '410 Gone' },
-  { value: 429, label: '429 Too Many Requests' },
-  { value: 451, label: '451 Unavailable For Legal Reasons' },
+const BLOCK_STATUSES: Array<{ value: number; labelKey: TranslationKey }> = [
+  { value: 403, labelKey: 'projectEdgeRules.status.block.403' },
+  { value: 404, labelKey: 'projectEdgeRules.status.block.404' },
+  { value: 401, labelKey: 'projectEdgeRules.status.block.401' },
+  { value: 400, labelKey: 'projectEdgeRules.status.block.400' },
+  { value: 410, labelKey: 'projectEdgeRules.status.block.410' },
+  { value: 429, labelKey: 'projectEdgeRules.status.block.429' },
+  { value: 451, labelKey: 'projectEdgeRules.status.block.451' },
 ]
 
-const REDIRECT_STATUSES: Array<{ value: RedirectStatus; label: string }> = [
-  { value: 302, label: '302 Found (temporary)' },
-  { value: 307, label: '307 Temporary Redirect (keeps method)' },
-  { value: 301, label: '301 Moved Permanently' },
-  { value: 308, label: '308 Permanent Redirect (keeps method)' },
+const REDIRECT_STATUSES: Array<{
+  value: RedirectStatus
+  labelKey: TranslationKey
+}> = [
+  { value: 302, labelKey: 'projectEdgeRules.status.redirect.302' },
+  { value: 307, labelKey: 'projectEdgeRules.status.redirect.307' },
+  { value: 301, labelKey: 'projectEdgeRules.status.redirect.301' },
+  { value: 308, labelKey: 'projectEdgeRules.status.redirect.308' },
 ]
 
 function defaultAction(type: ActionType): RuleAction {
@@ -110,10 +120,13 @@ function toDraft(rule: EdgeRule): EdgeRuleDraft {
 // Naming is optional: a blank name becomes a description of the rule.
 // `stored` is the expression the rule was loaded with (see `validateRule`).
 const resolverFor =
-  (stored: ConditionGroup | undefined): Resolver<EdgeRuleDraft> =>
+  (
+    stored: ConditionGroup | undefined,
+    t: TranslateFn
+  ): Resolver<EdgeRuleDraft> =>
   async (raw) => {
     const values = withAutoName(raw)
-    const issues = validateRule(values, stored)
+    const issues = validateRule(values, stored, t)
     if (issues.length === 0) return { values, errors: {} }
     const errors: Record<string, FieldError> = {}
     const nameIssue = issues.find((i) => i.target === 'name')
@@ -128,16 +141,30 @@ const resolverFor =
     if (issues.some((i) => i.target !== 'name' && i.target !== 'action'))
       errors.expression = {
         type: 'validate',
-        message: 'Fix the highlighted conditions.',
+        message: t('projectEdgeRules.editor.fixConditions'),
       }
     return { values: {}, errors: errors as FieldErrors<EdgeRuleDraft> }
   }
+
+function collectClientErrorFields(
+  errors: FieldErrors<EdgeRuleDraft>
+): Array<FieldPath<EdgeRuleDraft>> {
+  const fields: Array<FieldPath<EdgeRuleDraft>> = []
+  for (const key of ['name', 'action', 'expression'] as const) {
+    const err = (errors as Record<string, FieldError | undefined>)[key]
+    if (err && err.type !== 'server') {
+      fields.push(key)
+    }
+  }
+  return fields
+}
 
 interface EdgeRuleEditorProps {
   project: ProjectResponse
 }
 
 export function EdgeRuleEditor({ project }: EdgeRuleEditorProps) {
+  const { t } = useI18n()
   const { ruleId } = useParams<{ ruleId: string }>()
   const { setBreadcrumbs } = useBreadcrumbs()
   const base = edgeRulesPath(project.slug)
@@ -148,16 +175,19 @@ export function EdgeRuleEditor({ project }: EdgeRuleEditorProps) {
   const missing = !!ruleId && rulesQuery.isSuccess && !existing
 
   const currentLabel = !ruleId
-    ? 'New rule'
-    : (existing?.name ?? (missing ? 'Rule not found' : 'Loading…'))
+    ? t('projectEdgeRules.editor.newRule')
+    : (existing?.name ??
+      (missing
+        ? t('projectEdgeRules.editor.notFoundBreadcrumb')
+        : t('common.loading')))
   useEffect(() => {
     setBreadcrumbs([
-      { label: 'Projects', href: '/projects' },
+      { label: t('nav.projects'), href: '/projects' },
       { label: project.slug, href: `/projects/${project.slug}/project` },
-      { label: 'Edge rules', href: base },
+      { label: t('projectEdgeRules.page.title'), href: base },
       { label: currentLabel },
     ])
-  }, [base, currentLabel, project.slug, setBreadcrumbs])
+  }, [base, currentLabel, project.slug, setBreadcrumbs, t])
 
   if (ruleId && rulesQuery.isPending) {
     return (
@@ -171,7 +201,7 @@ export function EdgeRuleEditor({ project }: EdgeRuleEditorProps) {
   if (ruleId && rulesQuery.isError) {
     return (
       <ReadFailure
-        resource="edge rule"
+        resource={t('projectEdgeRules.resource.singular')}
         error={rulesQuery.error}
         onRetry={() => void rulesQuery.refetch()}
         retrying={rulesQuery.isFetching}
@@ -184,11 +214,14 @@ export function EdgeRuleEditor({ project }: EdgeRuleEditorProps) {
         <EmptyState
           size="compact"
           icon={FileQuestion}
-          title="Edge rule not found"
-          description={`Rule ${ruleId} does not exist in ${project.slug}. It may have been deleted.`}
+          title={t('projectEdgeRules.editor.notFoundTitle')}
+          description={t('projectEdgeRules.editor.notFoundDescription', {
+            ruleId: ruleId ?? '',
+            projectSlug: project.slug,
+          })}
           action={
             <Button asChild variant="outline">
-              <Link to={base}>Back to edge rules</Link>
+              <Link to={base}>{t('projectEdgeRules.editor.backToList')}</Link>
             </Button>
           }
         />
@@ -233,6 +266,7 @@ function RuleForm({
   rules,
   environments,
 }: RuleFormProps) {
+  const { locale, t, tPlural } = useI18n()
   const navigate = useNavigate()
   const createRule = useCreateEdgeRule(project.id)
   const updateRule = useUpdateEdgeRule(project.id)
@@ -244,7 +278,10 @@ function RuleForm({
   // The expression it was loaded with: saving it unchanged leaves it out of
   // the update, so a disabled rule stored without conditions can be renamed.
   const [baseExpression] = useState(() => existing?.expression)
-  const resolver = useMemo(() => resolverFor(baseExpression), [baseExpression])
+  const resolver = useMemo(
+    () => resolverFor(baseExpression, t),
+    [baseExpression, t]
+  )
   const defaults = useMemo(
     () => (existing ? toDraft(existing) : emptyDraft()),
     [existing]
@@ -255,13 +292,29 @@ function RuleForm({
     register,
     handleSubmit,
     setValue,
+    trigger,
     formState: { errors, submitCount, isSubmitting },
   } = useForm<EdgeRuleDraft>({ defaultValues: defaults, resolver })
+
+  const errorsRef = useRef(errors)
+  useEffect(() => {
+    errorsRef.current = errors
+  })
+  const prevLocaleRef = useRef(locale)
+  useEffect(() => {
+    if (prevLocaleRef.current === locale) return
+    prevLocaleRef.current = locale
+    const clientFields = collectClientErrorFields(errorsRef.current)
+    if (clientFields.length > 0) {
+      void trigger(clientFields)
+    }
+  }, [locale, trigger])
+
   // useWatch, unlike watch(), returns a stable value React can memoize on.
   const values = useWatch({ control }) as EdgeRuleDraft
   const issues = useMemo(
-    () => validateRule(withAutoName(values), baseExpression),
-    [values, baseExpression]
+    () => validateRule(withAutoName(values), baseExpression, t),
+    [values, baseExpression, t]
   )
   const nodeIssues = useMemo(() => {
     const map = new Map<string, string[]>()
@@ -272,7 +325,7 @@ function RuleForm({
     }
     return map
   }, [issues, submitCount])
-  const warnings = useMemo(() => ruleWarnings(values), [values])
+  const warnings = useMemo(() => ruleWarnings(values, t), [values, t])
   const suggestedName = autoName(values)
 
   // The tester sees the saved list with this draft in its place, so a rule
@@ -306,12 +359,14 @@ function RuleForm({
       return
     }
     toast.success(
-      existing ? `Saved "${saved.name}"` : `Created "${saved.name}"`,
+      existing
+        ? t('projectEdgeRules.toast.saved', { name: saved.name })
+        : t('projectEdgeRules.toast.created', { name: saved.name }),
       {
         description:
           saved.mode === 'log_only'
-            ? 'It records matches without acting on them.'
-            : 'It is enforced on matching requests.',
+            ? t('projectEdgeRules.toast.savedLogOnlyDescription')
+            : t('projectEdgeRules.toast.savedEnforceDescription'),
       }
     )
     navigate(base)
@@ -330,8 +385,11 @@ function RuleForm({
       noValidate
     >
       <PageHeader
-        title={existing ? existing.name : 'New rule'}
-        description={`Rule ${position} of ${existing ? rules.length : rules.length + 1}, checked top to bottom.`}
+        title={existing ? existing.name : t('projectEdgeRules.editor.newRule')}
+        description={t('projectEdgeRules.editor.positionDescription', {
+          position,
+          total: existing ? rules.length : rules.length + 1,
+        })}
         actions={
           <Button
             type="button"
@@ -339,7 +397,7 @@ function RuleForm({
             onClick={() => setTestOpen(true)}
           >
             <FlaskConical />
-            Test
+            {t('projectEdgeRules.editor.testButton')}
           </Button>
         }
       />
@@ -347,9 +405,9 @@ function RuleForm({
       <div className="divide-y rounded-lg border bg-card text-card-foreground">
         <section className="space-y-1.5 p-4 sm:px-6">
           <Label htmlFor="rule-name">
-            Name{' '}
+            {t('projectEdgeRules.editor.nameLabel')}{' '}
             <span className="font-normal text-muted-foreground">
-              (optional)
+              {t('projectEdgeRules.editor.optionalTag')}
             </span>
           </Label>
           <Input
@@ -375,7 +433,7 @@ function RuleForm({
             id="rule-when"
             className="pt-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground"
           >
-            If
+            {t('projectEdgeRules.editor.ifHeading')}
           </h2>
           <Controller
             control={control}
@@ -399,7 +457,7 @@ function RuleForm({
             id="rule-then"
             className="pt-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground"
           >
-            Then
+            {t('projectEdgeRules.editor.thenHeading')}
           </h2>
           <div className="space-y-2">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
@@ -419,13 +477,14 @@ function RuleForm({
               />
             </div>
             <p className="text-xs text-muted-foreground">
-              {ACTIONS.find((a) => a.type === action.type)?.description}
+              {actionDescription(action.type, t)}
               {action.type === 'redirect' && (
                 <>
                   {' '}
-                  <code className="font-mono">{'{path}'}</code> and{' '}
-                  <code className="font-mono">{'{query}'}</code> insert the
-                  visitor&apos;s path and query string.
+                  <code className="font-mono">{'{path}'}</code>{' '}
+                  {t('projectEdgeRules.editor.redirectPlaceholdersAnd')}{' '}
+                  <code className="font-mono">{'{query}'}</code>{' '}
+                  {t('projectEdgeRules.editor.redirectPlaceholdersSuffix')}
                 </>
               )}
             </p>
@@ -448,16 +507,19 @@ function RuleForm({
                 )}
                 aria-hidden="true"
               />
-              More options
+              {t('projectEdgeRules.editor.moreOptions')}
               <span className="text-xs">
-                environment, condition groups
-                {action.type === 'block' ? ', response body' : ''}
+                {action.type === 'block'
+                  ? t('projectEdgeRules.editor.moreOptionsHintWithBody')
+                  : t('projectEdgeRules.editor.moreOptionsHint')}
               </span>
             </button>
           </CollapsibleTrigger>
           <CollapsibleContent className="grid grid-cols-1 gap-4 px-4 pb-4 sm:px-6 md:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor="rule-environment">Applies to</Label>
+              <Label htmlFor="rule-environment">
+                {t('projectEdgeRules.editor.appliesTo')}
+              </Label>
               <Controller
                 control={control}
                 name="environmentId"
@@ -477,7 +539,7 @@ function RuleForm({
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value={ALL_ENVIRONMENTS}>
-                        All environments
+                        {t('projectEdgeRules.environment.all')}
                       </SelectItem>
                       {environments.map((env) => (
                         <SelectItem key={env.id} value={String(env.id)}>
@@ -491,7 +553,9 @@ function RuleForm({
             </div>
             {action.type === 'block' && (
               <div className="space-y-1.5">
-                <Label htmlFor="block-body">Response body</Label>
+                <Label htmlFor="block-body">
+                  {t('projectEdgeRules.editor.responseBody')}
+                </Label>
                 <Textarea
                   id="block-body"
                   rows={2}
@@ -507,21 +571,28 @@ function RuleForm({
                   }
                 />
                 <p className="text-xs text-muted-foreground">
-                  Plain text, up to {LIMITS.blockBodyBytes} bytes.
+                  {t('projectEdgeRules.editor.blockBodyHint', {
+                    max: LIMITS.blockBodyBytes,
+                  })}
                 </p>
               </div>
             )}
             <p className="text-xs text-muted-foreground md:col-span-2">
-              Use <span className="font-medium">Add group</span> under the
-              conditions to mix and/or, or to match when none of a set is true,
-              for example a path that is not requested from your office network.
+              {t('projectEdgeRules.editor.groupTipPrefix')}{' '}
+              <span className="font-medium">
+                {t('projectEdgeRules.conditions.addGroup')}
+              </span>{' '}
+              {t('projectEdgeRules.editor.groupTipSuffix')}
             </p>
           </CollapsibleContent>
         </Collapsible>
       </div>
 
       {warnings.length > 0 && (
-        <Callout tone="warning" title="Check before enforcing">
+        <Callout
+          tone="warning"
+          title={t('projectEdgeRules.editor.warningsTitle')}
+        >
           <ul className="list-disc space-y-1 pl-4">
             {warnings.map((w) => (
               <li key={w}>{w}</li>
@@ -532,8 +603,11 @@ function RuleForm({
 
       {submitCount > 0 && issues.length > 0 && (
         <p role="alert" className="text-sm text-destructive">
-          Fix the highlighted {issues.length === 1 ? 'field' : 'fields'} to save
-          the rule.
+          {tPlural(
+            issues.length,
+            'projectEdgeRules.editor.fixHighlighted.one',
+            'projectEdgeRules.editor.fixHighlighted.other'
+          )}
         </p>
       )}
 
@@ -552,11 +626,15 @@ function RuleForm({
                 className="mt-0.5"
               />
               <div>
-                <Label htmlFor="rule-enforce">Enforce</Label>
+                <Label htmlFor="rule-enforce">
+                  {t('projectEdgeRules.editor.enforceLabel')}
+                </Label>
                 <p className="text-xs text-muted-foreground">
                   {field.value === 'enforce'
-                    ? `${describeAction(action)} on matching requests.`
-                    : 'Off: matches are only logged, nothing is blocked.'}
+                    ? t('projectEdgeRules.editor.enforceActiveDescription', {
+                        action: describeAction(action, t),
+                      })
+                    : t('projectEdgeRules.editor.enforceOffDescription')}
                 </p>
               </div>
             </div>
@@ -564,10 +642,16 @@ function RuleForm({
         />
         <div className="flex gap-2 sm:justify-end">
           <Button asChild variant="outline">
-            <Link to={base}>Cancel</Link>
+            <Link to={base}>{t('common.cancel')}</Link>
           </Button>
-          <BusyButton type="submit" busy={isSubmitting} busyLabel="Saving…">
-            {existing ? 'Save rule' : 'Create rule'}
+          <BusyButton
+            type="submit"
+            busy={isSubmitting}
+            busyLabel={t('projectEdgeRules.editor.saving')}
+          >
+            {existing
+              ? t('projectEdgeRules.editor.saveRule')
+              : t('projectEdgeRules.editor.createRule')}
           </BusyButton>
         </div>
       </div>
@@ -590,11 +674,13 @@ function ActionPicker({
   value: ActionType
   onChange: (next: ActionType) => void
 }) {
-  const label = ACTIONS.find((a) => a.type === value)?.label
+  const { t } = useI18n()
+  const actions = useMemo(() => localizedActions(t), [t])
+  const label = actionLabel(value, t)
   return (
     <>
       <Label htmlFor="rule-action" className="sr-only">
-        Action
+        {t('projectEdgeRules.editor.actionLabel')}
       </Label>
       <Select value={value} onValueChange={(v) => onChange(v as ActionType)}>
         <SelectTrigger id="rule-action" className="w-full sm:w-[180px]">
@@ -606,7 +692,7 @@ function ActionPicker({
           </SelectValue>
         </SelectTrigger>
         <SelectContent className="w-[320px]">
-          {ACTIONS.map((meta) => (
+          {actions.map((meta) => (
             <SelectItem key={meta.type} value={meta.type} className="py-2">
               <span className="flex items-start gap-2">
                 <ActionIcon type={meta.type} className="mt-0.5" />
@@ -635,12 +721,13 @@ function ActionFields({
   onChange: (next: RuleAction) => void
   invalid: boolean
 }) {
+  const { t } = useI18n()
   switch (action.type) {
     case 'block':
       return (
         <>
           <Label htmlFor="block-status" className="sr-only">
-            Response status
+            {t('projectEdgeRules.editor.responseStatusLabel')}
           </Label>
           <Select
             value={String(action.status)}
@@ -652,7 +739,7 @@ function ActionFields({
             <SelectContent>
               {BLOCK_STATUSES.map((s) => (
                 <SelectItem key={s.value} value={String(s.value)}>
-                  {s.label}
+                  {t(s.labelKey)}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -663,7 +750,7 @@ function ActionFields({
       return (
         <>
           <Label htmlFor="redirect-target" className="sr-only">
-            Redirect to
+            {t('projectEdgeRules.editor.redirectToLabel')}
           </Label>
           <Input
             id="redirect-target"
@@ -674,7 +761,7 @@ function ActionFields({
             onChange={(e) => onChange({ ...action, target: e.target.value })}
           />
           <Label htmlFor="redirect-status" className="sr-only">
-            Redirect status
+            {t('projectEdgeRules.editor.redirectStatusLabel')}
           </Label>
           <Select
             value={String(action.status)}
@@ -688,7 +775,7 @@ function ActionFields({
             <SelectContent>
               {REDIRECT_STATUSES.map((s) => (
                 <SelectItem key={s.value} value={String(s.value)}>
-                  {s.label}
+                  {t(s.labelKey)}
                 </SelectItem>
               ))}
             </SelectContent>

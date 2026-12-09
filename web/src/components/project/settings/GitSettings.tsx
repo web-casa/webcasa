@@ -147,6 +147,7 @@ import {
   repositorySelectionPath,
 } from '@/lib/repository-connection-route'
 import { settingsSectionHref } from '@/lib/project-settings-sections'
+import { useI18n } from '@/i18n'
 
 interface GitSettingsProps {
   project: ProjectResponse
@@ -169,19 +170,20 @@ function GitSettingsInline({
   view,
   embedded,
 }: GitSettingsInlineProps) {
+  const { t } = useI18n()
   const { resolvedTheme } = useTheme()
   const composeEditorTheme = resolvedTheme === 'dark' ? 'vs-dark' : 'light'
   const updateGitSettings = useMutation({
     ...updateGitSettingsMutation(),
-    meta: { errorTitle: 'Failed to update git settings' },
+    meta: { errorTitle: t('projectGit.toast.updateGitFailed') },
   })
   const updateProjectSettings = useMutation({
     ...updateProjectSettingsMutation(),
-    meta: { errorTitle: 'Failed to update service settings' },
+    meta: { errorTitle: t('projectGit.toast.updateServiceFailed') },
   })
   const updateAutomaticDeploy = useMutation({
     ...updateAutomaticDeployMutation(),
-    meta: { errorTitle: 'Failed to update auto-deploy' },
+    meta: { errorTitle: t('projectGit.toast.updateAutoDeployFailed') },
   })
 
   // ---------------- Live API data ----------------
@@ -545,7 +547,8 @@ function GitSettingsInline({
     enabled: isComposePreset,
   })
   const storedComposeWarning = composeValidationWarning(
-    composeValidationQuery.data
+    composeValidationQuery.data,
+    t
   )
 
   const navigate = useNavigate()
@@ -556,8 +559,7 @@ function GitSettingsInline({
   const reinstallWebhook = useMutation({
     ...reinstallGitlabWebhookMutation(),
     meta: {
-      errorTitle:
-        'Failed to reinstall webhook — check your GitLab user has Maintainer role on the repo',
+      errorTitle: t('projectGit.toast.reinstallGitlabWebhookFailed'),
     },
   })
   const isGitlab = currentProvider?.provider_type === 'gitlab'
@@ -567,7 +569,7 @@ function GitSettingsInline({
     try {
       await reinstallWebhook.mutateAsync({ path: { project_id: project.id! } })
       await refetch()
-      toast.success('Webhook reinstalled')
+      toast.success(t('projectGit.toast.webhookReinstalled'))
     } catch {
       // The app-wide mutation handler already toasts this failure.
     }
@@ -579,8 +581,7 @@ function GitSettingsInline({
   const reinstallGithubWebhook = useMutation({
     ...reinstallGithubWebhookMutation(),
     meta: {
-      errorTitle:
-        'Failed to install webhook — check your GitHub token can manage webhooks on the repo',
+      errorTitle: t('projectGit.toast.installGithubWebhookFailed'),
     },
   })
   const needsGithubRepoWebhook =
@@ -594,7 +595,7 @@ function GitSettingsInline({
         path: { project_id: project.id! },
       })
       await refetch()
-      toast.success('GitHub webhook installed')
+      toast.success(t('projectGit.toast.githubWebhookInstalled'))
     } catch {
       // The app-wide mutation handler already toasts this failure.
     }
@@ -608,7 +609,11 @@ function GitSettingsInline({
         body: { automatic_deploy: enabled },
       })
       await refetch()
-      toast.success(enabled ? 'Auto-deploy enabled' : 'Auto-deploy disabled')
+      toast.success(
+        enabled
+          ? t('projectGit.toast.autoDeployEnabled')
+          : t('projectGit.toast.autoDeployDisabled')
+      )
     } catch {
       // The app-wide mutation handler already toasts this failure.
     }
@@ -629,15 +634,15 @@ function GitSettingsInline({
             </div>
             <div className="space-y-1">
               <h3 className="text-base font-semibold">
-                No repository connected
+                {t('projectGit.empty.title')}
               </h3>
               <p className="text-sm text-muted-foreground">
-                Connect a Git repository to enable deployments for this service.
+                {t('projectGit.empty.description')}
               </p>
             </div>
             <Button onClick={goToChangeRepo}>
               <Plus className="size-4 mr-1" />
-              Connect repository
+              {t('projectGit.connectRepository')}
             </Button>
           </CardContent>
         </Card>
@@ -669,12 +674,14 @@ function GitSettingsInline({
       {!embedded && (
         <div className="space-y-1">
           <h2 className="text-xl font-semibold text-balance">
-            {view === 'git' ? 'Git repository' : 'Build and deployment'}
+            {view === 'git'
+              ? t('projectGit.heading.gitTitle')
+              : t('projectGit.heading.buildTitle')}
           </h2>
           <p className="max-w-[72ch] text-pretty text-base/7 text-muted-foreground sm:text-sm/6">
             {view === 'git'
-              ? 'Manage the source repository and the Git events that trigger deployments.'
-              : 'Configure how Temps turns your source into a running application.'}
+              ? t('projectGit.heading.gitDescription')
+              : t('projectGit.heading.buildDescription')}
           </p>
         </div>
       )}
@@ -684,16 +691,20 @@ function GitSettingsInline({
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <div className="text-base font-medium sm:text-sm">
-                Deployment source
+                {t('projectGit.sourceSummary.title')}
               </div>
               <Badge variant="secondary">
-                {isUploadedSource ? 'Uploaded archive' : 'Git repository'}
+                {isUploadedSource
+                  ? t('projectGit.sourceSummary.uploadedArchive')
+                  : t('projectGit.sourceSummary.gitRepository')}
               </Badge>
             </div>
             <p className="max-w-[72ch] text-pretty text-base/7 text-muted-foreground sm:text-sm/6">
               {isUploadedSource
-                ? 'Temps is deploying the source snapshot uploaded through Drop. It will not receive updates from Git.'
-                : `Temps fetches ${project.repo_owner}/${project.repo_name} from Git for each deployment.`}
+                ? t('projectGit.sourceSummary.uploadedDesc')
+                : t('projectGit.sourceSummary.gitDesc', {
+                    repo: `${project.repo_owner}/${project.repo_name}`,
+                  })}
             </p>
           </div>
           <div className="flex shrink-0 flex-wrap gap-2">
@@ -705,7 +716,7 @@ function GitSettingsInline({
                   variant="outline"
                   onClick={() => navigate(`/projects/${project.slug}/drop`)}
                 >
-                  Upload new version
+                  {t('projectGit.sourceSummary.uploadNewVersion')}
                 </Button>
                 <Button
                   type="button"
@@ -713,7 +724,7 @@ function GitSettingsInline({
                   variant="outline"
                   onClick={goToChangeRepo}
                 >
-                  Connect repository
+                  {t('projectGit.connectRepository')}
                 </Button>
               </>
             ) : (
@@ -727,7 +738,7 @@ function GitSettingsInline({
                   )
                 }
               >
-                View Git settings
+                {t('projectGit.sourceSummary.viewGitSettings')}
               </Button>
             )}
           </div>
@@ -758,7 +769,9 @@ function GitSettingsInline({
                   </a>
                   {(isPublicRepo || repositoryData?.private) && (
                     <Badge variant="secondary" className="text-xs">
-                      {isPublicRepo ? 'Public' : 'Private'}
+                      {isPublicRepo
+                        ? t('projectGit.visibility.public')
+                        : t('projectGit.visibility.private')}
                     </Badge>
                   )}
                 </div>
@@ -770,13 +783,14 @@ function GitSettingsInline({
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                   {repositoryData?.pushed_at && (
                     <span>
-                      Pushed <TimeAgo date={repositoryData.pushed_at} />
+                      {t('projectGit.repo.pushed')}{' '}
+                      <TimeAgo date={repositoryData.pushed_at} />
                     </span>
                   )}
                   {effectiveDefaultBranch && (
                     <span className="flex items-center gap-1">
                       <GitBranchIcon className="size-3" />
-                      default{' '}
+                      {t('projectGit.repo.defaultPrefix')}{' '}
                       <span className="font-mono text-foreground">
                         {effectiveDefaultBranch}
                       </span>
@@ -784,7 +798,7 @@ function GitSettingsInline({
                   )}
                   {currentConnection && (
                     <span>
-                      via{' '}
+                      {t('projectGit.repo.via')}{' '}
                       <span className="text-foreground">
                         {currentConnection.account_name}
                       </span>{' '}
@@ -797,7 +811,7 @@ function GitSettingsInline({
               </div>
               <div className="flex shrink-0 gap-2">
                 <Button variant="outline" size="sm" onClick={goToChangeRepo}>
-                  Change repository
+                  {t('projectGit.repo.changeRepository')}
                 </Button>
               </div>
             </div>
@@ -809,17 +823,15 @@ function GitSettingsInline({
         <Card>
           <CardHeader>
             <CardTitle className="text-base">
-              No Git repository connected
+              {t('projectGit.uploaded.title')}
             </CardTitle>
             <CardDescription>
-              This service currently deploys source archives uploaded through
-              Drop. Connect a repository to enable deployments from commits and
-              branches.
+              {t('projectGit.uploaded.description')}
             </CardDescription>
           </CardHeader>
           <CardContent>
             <Button size="sm" onClick={goToChangeRepo}>
-              Connect repository
+              {t('projectGit.connectRepository')}
             </Button>
           </CardContent>
         </Card>
@@ -829,9 +841,11 @@ function GitSettingsInline({
       {sections.showGitAutomation && (
         <Card id="setting-production-branch" className="scroll-mt-4">
           <CardHeader>
-            <CardTitle className="text-base">Production branch</CardTitle>
+            <CardTitle className="text-base">
+              {t('projectGit.branch.cardTitle')}
+            </CardTitle>
             <CardDescription>
-              The branch production deploys from, and whether a push deploys it.
+              {t('projectGit.branch.cardDescription')}
             </CardDescription>
           </CardHeader>
           <CardContent className="p-0">
@@ -839,7 +853,7 @@ function GitSettingsInline({
               {/* Branch row */}
               {sections.showGitAutomation && (
                 <InlineRow
-                  label="Branch"
+                  label={t('projectGit.branch.label')}
                   editing={editing === 'branch'}
                   onStartEdit={() => {
                     setBranchDraft(project.main_branch || '')
@@ -852,7 +866,7 @@ function GitSettingsInline({
                       return
                     }
                     await saveGitField({ main_branch: branchDraft })
-                    toast.success('Branch updated')
+                    toast.success(t('projectGit.toast.branchUpdated'))
                     close()
                   }}
                   isPending={updateGitSettings.isPending}
@@ -864,7 +878,7 @@ function GitSettingsInline({
                       </span>
                       {effectiveDefaultBranch === project.main_branch && (
                         <Badge variant="outline" className="text-xs">
-                          default
+                          {t('projectGit.branch.badgeDefault')}
                         </Badge>
                       )}
                       {(() => {
@@ -874,7 +888,7 @@ function GitSettingsInline({
                         if (b?.protected) {
                           return (
                             <Badge variant="outline" className="text-xs">
-                              protected
+                              {t('projectGit.branch.badgeProtected')}
                             </Badge>
                           )
                         }
@@ -900,7 +914,7 @@ function GitSettingsInline({
                       {isLoadingBranches ? (
                         <div className="flex items-center gap-2 text-sm text-muted-foreground">
                           <Loader2 className="size-4 animate-spin" />
-                          Loading branches…
+                          {t('projectGit.branch.loading')}
                         </div>
                       ) : branches.length > 0 ? (
                         <Select
@@ -918,7 +932,11 @@ function GitSettingsInline({
                           }}
                         >
                           <SelectTrigger className="flex-1">
-                            <SelectValue placeholder="Select a branch" />
+                            <SelectValue
+                              placeholder={t(
+                                'projectGit.branch.selectPlaceholder'
+                              )}
+                            />
                           </SelectTrigger>
                           <SelectContent>
                             {branches.map((b) => (
@@ -931,7 +949,7 @@ function GitSettingsInline({
                                       variant="outline"
                                       className="text-[10px] py-0"
                                     >
-                                      protected
+                                      {t('projectGit.branch.badgeProtected')}
                                     </Badge>
                                   )}
                                   {b.name === effectiveDefaultBranch && (
@@ -947,7 +965,7 @@ function GitSettingsInline({
                             ))}
                             <SelectItem value="__custom__">
                               <span className="text-muted-foreground">
-                                Custom branch…
+                                {t('projectGit.branch.customOption')}
                               </span>
                             </SelectItem>
                           </SelectContent>
@@ -958,7 +976,7 @@ function GitSettingsInline({
                         <Input
                           value={branchDraft}
                           onChange={(e) => setBranchDraft(e.target.value)}
-                          placeholder="Branch name"
+                          placeholder={t('projectGit.branch.namePlaceholder')}
                           className="flex-1 font-mono text-sm"
                           autoFocus
                         />
@@ -969,7 +987,7 @@ function GitSettingsInline({
                         size="sm"
                         onClick={handleRefreshBranches}
                         disabled={isLoadingBranches || isRefreshingBranches}
-                        title="Refresh branches"
+                        title={t('projectGit.branch.refreshTooltip')}
                       >
                         {isLoadingBranches || isRefreshingBranches ? (
                           <Loader2 className="size-3.5 animate-spin" />
@@ -989,18 +1007,18 @@ function GitSettingsInline({
                 >
                   <div className="flex items-center gap-4">
                     <div className="w-32 shrink-0 text-sm text-muted-foreground">
-                      Deploy on push
+                      {t('projectGit.autoDeploy.label')}
                     </div>
                     <div className="flex min-w-0 flex-1 items-center gap-3">
                       <Switch
-                        aria-label="Automatic deployments"
+                        aria-label={t('projectGit.autoDeploy.switchAria')}
                         checked={autoDeployOn}
                         onCheckedChange={handleAutoDeployToggle}
                       />
                       <p className="text-sm text-muted-foreground">
                         {autoDeployOn
-                          ? 'Every push to this branch deploys production.'
-                          : 'Pushes do not deploy. Deploy manually or through the API.'}
+                          ? t('projectGit.autoDeploy.enabledHint')
+                          : t('projectGit.autoDeploy.disabledHint')}
                       </p>
                     </div>
                   </div>
@@ -1011,7 +1029,7 @@ function GitSettingsInline({
                   providerName="GitLab"
                   repository={`${project.repo_owner}/${project.repo_name}`}
                   installed={hasWebhook}
-                  missingHint="Installing it needs your GitLab user to have the Maintainer role on"
+                  missingHint={t('projectGit.webhook.gitlabMissingHint')}
                   isPending={reinstallWebhook.isPending}
                   onInstall={handleReinstallWebhook}
                 />
@@ -1022,7 +1040,7 @@ function GitSettingsInline({
                   providerName="GitHub"
                   repository={`${project.repo_owner}/${project.repo_name}`}
                   installed={hasGithubWebhook}
-                  missingHint="Installing it needs a token with the Webhooks: write permission (fine-grained) or the repo scope (classic), and admin access to"
+                  missingHint={t('projectGit.webhook.githubMissingHint')}
                   isPending={reinstallGithubWebhook.isPending}
                   onInstall={handleReinstallGithubWebhook}
                 />
@@ -1069,7 +1087,7 @@ function GitSettingsInline({
           <CardHeader>
             <CardTitle className="text-base">Docker Compose</CardTitle>
             <CardDescription>
-              Choose what runs and which container ports receive public traffic.
+              {t('projectGit.compose.description')}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
@@ -1117,11 +1135,10 @@ function GitSettingsInline({
                   >
                     <div>
                       <div className="text-sm font-medium">
-                        Advanced override
+                        {t('projectGit.compose.advancedOverrideTitle')}
                       </div>
                       <p className="mt-0.5 text-xs text-muted-foreground">
-                        Edit YAML and inspect the redacted Compose document
-                        Temps will deploy.
+                        {t('projectGit.compose.advancedOverrideDesc')}
                       </p>
                     </div>
                     <ChevronDown className="size-4 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
@@ -1131,15 +1148,20 @@ function GitSettingsInline({
                   <div className="flex flex-wrap items-center gap-2 text-xs">
                     <Badge variant="outline" className="gap-1.5 font-normal">
                       <ShieldCheck className="size-3" />
-                      {composePreviewQuery.data?.enabledServices.length ??
-                        '—'}{' '}
-                      enabled
+                      {t('projectGit.compose.badgeEnabled', {
+                        count:
+                          composePreviewQuery.data?.enabledServices.length ??
+                          '—',
+                      })}
                     </Badge>
                     {(composePreviewQuery.data?.disabledServices.length ?? 0) >
                       0 && (
                       <Badge variant="outline" className="font-normal">
-                        {composePreviewQuery.data?.disabledServices.length}{' '}
-                        disabled
+                        {t('projectGit.compose.badgeDisabled', {
+                          count:
+                            composePreviewQuery.data?.disabledServices.length ??
+                            0,
+                        })}
                       </Badge>
                     )}
                     <Badge
@@ -1147,7 +1169,7 @@ function GitSettingsInline({
                       className="gap-1.5 border-emerald-500/30 bg-emerald-500/5 font-normal text-emerald-700 dark:text-emerald-300"
                     >
                       <EyeOff className="size-3" />
-                      Environment values redacted
+                      {t('projectGit.compose.badgeRedacted')}
                     </Badge>
                     {composePreviewQuery.data?.check?.passed && (
                       <Badge
@@ -1155,7 +1177,7 @@ function GitSettingsInline({
                         className="gap-1.5 border-emerald-500/30 bg-emerald-500/5 font-normal text-emerald-700 dark:text-emerald-300"
                       >
                         <ShieldCheck className="size-3" />
-                        Passes deploy checks
+                        {t('projectGit.compose.badgePassesChecks')}
                       </Badge>
                     )}
                   </div>
@@ -1171,7 +1193,7 @@ function GitSettingsInline({
                       <div className="flex min-h-14 items-center justify-between gap-3 border-b bg-muted/30 px-3 py-2 dark:border-white/10 dark:bg-zinc-900">
                         <div className="min-w-0">
                           <div className="text-sm font-medium text-foreground dark:text-zinc-100">
-                            Override
+                            {t('projectGit.compose.overrideTitle')}
                           </div>
                           <div className="truncate text-sm/5 text-muted-foreground dark:text-zinc-400">
                             docker-compose.temps-override.yml
@@ -1180,7 +1202,7 @@ function GitSettingsInline({
                         <div className="flex items-center gap-1.5">
                           {composeOverrideDirty && (
                             <div className="text-sm text-amber-700 dark:text-amber-400">
-                              Unsaved
+                              {t('projectGit.compose.unsaved')}
                             </div>
                           )}
                           <Button
@@ -1193,7 +1215,7 @@ function GitSettingsInline({
                               setOverrideDraft(savedComposeOverride)
                             }
                           >
-                            Reset
+                            {t('projectGit.compose.reset')}
                           </Button>
                           <Button
                             type="button"
@@ -1213,13 +1235,13 @@ function GitSettingsInline({
                                   overrideDraft || null
                                 ),
                               })
-                              toast.success('Compose override saved')
+                              toast.success(t('projectGit.toast.overrideSaved'))
                             }}
                           >
                             {updateGitSettings.isPending && (
                               <Loader2 className="size-4 animate-spin" />
                             )}
-                            Save
+                            {t('common.save')}
                           </Button>
                         </div>
                       </div>
@@ -1250,34 +1272,35 @@ function GitSettingsInline({
                       <div className="flex min-h-14 items-center justify-between gap-3 border-b bg-muted/30 px-3 py-2 dark:border-white/10 dark:bg-zinc-900">
                         <div className="min-w-0">
                           <div className="text-sm font-medium text-foreground dark:text-zinc-100">
-                            Effective Compose preview
+                            {t('projectGit.compose.previewTitle')}
                           </div>
                           <div className="truncate text-sm/5 text-muted-foreground dark:text-zinc-400">
-                            Repository + enabled services + override
+                            {t('projectGit.compose.previewSubtitle')}
                           </div>
                         </div>
                         {composeSecurityQuery.isError ? null : composePreviewQuery.isFetching ? (
                           <div className="flex shrink-0 items-center gap-1.5 text-sm text-muted-foreground dark:text-zinc-400">
-                            <Loader2 className="size-4 animate-spin" /> Updating
+                            <Loader2 className="size-4 animate-spin" />{' '}
+                            {t('projectGit.compose.previewUpdating')}
                           </div>
                         ) : composePreviewQuery.data ? (
                           <div className="flex shrink-0 items-center gap-1.5 text-sm text-muted-foreground">
-                            <FileIcon className="size-4" /> Rendered
+                            <FileIcon className="size-4" />{' '}
+                            {t('projectGit.compose.previewRendered')}
                           </div>
                         ) : null}
                       </div>
                       {composeSecurityQuery.isError ? (
                         <div className="flex h-[360px] flex-col items-center justify-center gap-3 p-6 text-center">
                           <p className="text-sm text-destructive">
-                            Could not load this service&apos;s Compose security
-                            policy.
+                            {t('projectGit.compose.policyLoadError')}
                           </p>
                           <Button
                             size="sm"
                             variant="outline"
                             onClick={() => void composeSecurityQuery.refetch()}
                           >
-                            Retry loading policy
+                            {t('projectGit.compose.retryPolicy')}
                           </Button>
                         </div>
                       ) : composePreviewQuery.isError ? (
@@ -1299,16 +1322,22 @@ function GitSettingsInline({
                               )}
                             >
                               {composePreviewRateLimited
-                                ? `${publicProvider === 'github' ? 'GitHub' : 'GitLab'} limit reached`
-                                : 'Preview unavailable'}
+                                ? t('projectGit.compose.rateLimitTitle', {
+                                    provider:
+                                      publicProvider === 'github'
+                                        ? 'GitHub'
+                                        : 'GitLab',
+                                  })
+                                : t('projectGit.compose.previewUnavailable')}
                             </p>
                             <p className="mt-1 text-sm/6 text-muted-foreground dark:text-zinc-400">
                               {composePreviewRateLimited
                                 ? publicProvider === 'github'
-                                  ? 'GitHub’s API limit was reached. When you are signed in, Temps automatically uses your valid GitHub connection. Check or reconnect it below, then retry. You can also install a GitHub App without creating or pasting a personal token.'
-                                  : 'Anonymous GitLab requests are temporarily exhausted. Connect your own GitLab account, then return here and use Change repository to attach it.'
+                                  ? t('projectGit.compose.githubRateLimitDesc')
+                                  : t('projectGit.compose.gitlabRateLimitDesc')
                                 : composePreviewErrorMessage(
-                                    composePreviewQuery.error
+                                    composePreviewQuery.error,
+                                    t
                                   )}
                             </p>
                             {composePreviewPolicyCheck(
@@ -1316,9 +1345,7 @@ function GitSettingsInline({
                             ) && (
                               <div className="mt-4 space-y-2">
                                 <p className="text-sm text-muted-foreground">
-                                  If you trust this stack, an instance
-                                  administrator can disable this check for this
-                                  service.
+                                  {t('projectGit.compose.trustStackHint')}
                                 </p>
                                 <Button
                                   size="sm"
@@ -1331,7 +1358,7 @@ function GitSettingsInline({
                                     )
                                   }
                                 >
-                                  Review or disable this check
+                                  {t('projectGit.compose.reviewOrDisableCheck')}
                                 </Button>
                               </div>
                             )}
@@ -1346,10 +1373,12 @@ function GitSettingsInline({
                                   ) : (
                                     <GitlabIcon className="size-4" />
                                   )}
-                                  Connect{' '}
-                                  {publicProvider === 'github'
-                                    ? 'GitHub'
-                                    : 'GitLab'}
+                                  {t('projectGit.compose.connectProvider', {
+                                    provider:
+                                      publicProvider === 'github'
+                                        ? 'GitHub'
+                                        : 'GitLab',
+                                  })}
                                 </Button>
                                 <Button
                                   size="sm"
@@ -1358,7 +1387,7 @@ function GitSettingsInline({
                                   onClick={() => composePreviewQuery.refetch()}
                                 >
                                   <RefreshCw className="size-4" />
-                                  Retry
+                                  {t('common.retry')}
                                 </Button>
                               </div>
                             )}
@@ -1389,8 +1418,8 @@ function GitSettingsInline({
                         <div className="flex h-[360px] items-center justify-center gap-2 text-sm text-muted-foreground">
                           <Loader2 className="size-4 animate-spin" />
                           {composeSecurityQuery.isPending
-                            ? 'Loading Compose security policy…'
-                            : 'Loading repository Compose file…'}
+                            ? t('projectGit.compose.loadingPolicy')
+                            : t('projectGit.compose.loadingFile')}
                         </div>
                       )}
                     </section>
@@ -1404,22 +1433,15 @@ function GitSettingsInline({
                   )}
 
                   <p className="text-[11px] leading-relaxed text-muted-foreground">
-                    This preview applies disabled services and your override.
-                    Temps-managed security, network, labels, and runtime
-                    environment layers are added during deployment and cannot be
-                    edited here. For a connected repository the preview also
-                    runs the deployment&apos;s Compose check: it resolves{' '}
+                    {t('projectGit.compose.previewNoteBeforeVar')}{' '}
                     <span className="font-mono">
                       ${'{'}VAR{'}'}
                     </span>{' '}
-                    with the production environment&apos;s variables and applies
-                    the saved security policy. Deployment additionally validates
-                    referenced files on disk. Environment and build-argument
-                    values are always replaced with{' '}
+                    {t('projectGit.compose.previewNoteBetween')}{' '}
                     <span className="font-mono text-foreground">
                       &lt;redacted&gt;
                     </span>
-                    .
+                    {t('projectGit.compose.previewNoteAfterRedacted')}
                   </p>
                 </CollapsibleContent>
               </Collapsible>
@@ -1449,6 +1471,7 @@ function RepositoryWebhookRow({
   isPending: boolean
   onInstall: () => void
 }) {
+  const { t } = useI18n()
   return (
     <li className="flex items-center gap-4 px-6 py-4">
       <div
@@ -1466,20 +1489,23 @@ function RepositoryWebhookRow({
       <div className="flex-1 min-w-0">
         <div className="text-sm font-medium">
           {installed
-            ? `${providerName} webhook installed`
-            : `${providerName} webhook not installed`}
+            ? t('projectGit.webhook.installedTitle', { provider: providerName })
+            : t('projectGit.webhook.notInstalledTitle', {
+                provider: providerName,
+              })}
         </div>
         <p className="text-xs text-muted-foreground">
           {installed ? (
             <>
-              Push events from{' '}
+              {t('projectGit.webhook.installedDescBefore')}{' '}
               <span className="font-mono text-foreground">{repository}</span>{' '}
-              reach Temps automatically.
+              {t('projectGit.webhook.installedDescAfter')}
             </>
           ) : (
             <>
-              Pushes won’t deploy until it is. {missingHint}{' '}
-              <span className="font-mono text-foreground">{repository}</span>.
+              {t('projectGit.webhook.notInstalledDescPrefix')} {missingHint}{' '}
+              <span className="font-mono text-foreground">{repository}</span>
+              {t('projectGit.webhook.notInstalledDescEnd')}
             </>
           )}
         </p>
@@ -1491,7 +1517,9 @@ function RepositoryWebhookRow({
         disabled={isPending}
       >
         {isPending && <Loader2 className="size-3 mr-1 animate-spin" />}
-        {installed ? 'Reinstall' : 'Install webhook'}
+        {installed
+          ? t('projectGit.webhook.reinstall')
+          : t('projectGit.webhook.install')}
       </Button>
     </li>
   )
@@ -1523,6 +1551,7 @@ function InlineRow({
   isPending?: boolean
   hideSaveButtons?: boolean
 }) {
+  const { t } = useI18n()
   return (
     <li id={id} className="scroll-mt-4 px-6 py-4">
       <div className="flex items-center gap-4">
@@ -1551,19 +1580,19 @@ function InlineRow({
               {!hideSaveButtons && (
                 <>
                   <Button variant="ghost" size="sm" onClick={onCancel}>
-                    Cancel
+                    {t('common.cancel')}
                   </Button>
                   <Button size="sm" onClick={onSave} disabled={isPending}>
                     {isPending && (
                       <Loader2 className="size-3 mr-1 animate-spin" />
                     )}
-                    Save
+                    {t('common.save')}
                   </Button>
                 </>
               )}
               {hideSaveButtons && (
                 <Button variant="ghost" size="sm" onClick={onCancel}>
-                  Cancel
+                  {t('common.cancel')}
                 </Button>
               )}
             </div>
@@ -1575,7 +1604,7 @@ function InlineRow({
             >
               <div className="flex-1 min-w-0">{display}</div>
               <span className="text-xs text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
-                Edit
+                {t('common.edit')}
               </span>
             </button>
           )}
@@ -1592,6 +1621,7 @@ function PublicPortsInline({
   project: ProjectResponse
   saveGitField: (overrides: any) => Promise<void>
 }) {
+  const { t } = useI18n()
   type PublicRoute = {
     service: string
     port: number
@@ -1661,13 +1691,12 @@ function PublicPortsInline({
         <div className="space-y-1">
           <div className="flex items-center gap-2">
             <Route className="size-4 text-muted-foreground" />
-            <Label className="text-sm font-medium">Public routes</Label>
+            <Label className="text-sm font-medium">
+              {t('projectGit.publicPorts.title')}
+            </Label>
           </div>
           <p className="text-pretty text-base/7 text-muted-foreground sm:text-sm/6">
-            Choose the Compose service and port mapping for each public URL. A
-            service can expose several ports; each gets its own URL. Temps uses
-            the published host port when running on the host and the container
-            port when running in Docker.
+            {t('projectGit.publicPorts.description')}
           </p>
         </div>
         <div className="flex gap-2">
@@ -1703,16 +1732,18 @@ function PublicPortsInline({
             }}
           >
             <Plus className="mr-1 size-4" />
-            Add
+            {t('common.add')}
           </Button>
         </div>
       </div>
 
       {draft.length === 0 ? (
         <div className="rounded-md border border-dashed px-4 py-5 text-center">
-          <p className="text-base font-medium sm:text-sm">No public routes</p>
+          <p className="text-base font-medium sm:text-sm">
+            {t('projectGit.publicPorts.emptyTitle')}
+          </p>
           <p className="text-base/7 text-muted-foreground sm:text-sm/6">
-            Services remain private until you expose a container port.
+            {t('projectGit.publicPorts.emptyDesc')}
           </p>
         </div>
       ) : (
@@ -1740,14 +1771,14 @@ function PublicPortsInline({
                         htmlFor={`compose-service-${i}`}
                         className="text-sm text-muted-foreground"
                       >
-                        Service
+                        {t('projectGit.publicPorts.serviceLabel')}
                       </Label>
                       {i === 0 && (
                         <Badge
                           variant="outline"
                           className="h-5 text-[10px] font-normal"
                         >
-                          Primary URL
+                          {t('projectGit.publicPorts.primaryUrlBadge')}
                         </Badge>
                       )}
                     </div>
@@ -1775,7 +1806,7 @@ function PublicPortsInline({
                       htmlFor={`compose-port-${i}`}
                       className="text-sm text-muted-foreground"
                     >
-                      Port mapping
+                      {t('projectGit.publicPorts.portMappingLabel')}
                     </Label>
                     {service && selectablePorts.length > 0 ? (
                       <Select
@@ -1796,15 +1827,24 @@ function PublicPortsInline({
                         <SelectTrigger
                           id={`compose-port-${i}`}
                           className="h-11 font-mono text-base sm:h-9 sm:text-sm"
-                          aria-label={`Port mapping for ${row.service}`}
+                          aria-label={t(
+                            'projectGit.publicPorts.portMappingAria',
+                            { service: row.service }
+                          )}
                         >
-                          <SelectValue placeholder="Select a port" />
+                          <SelectValue
+                            placeholder={t(
+                              'projectGit.publicPorts.selectPortPlaceholder'
+                            )}
+                          />
                         </SelectTrigger>
                         <SelectContent>
                           {!selected && row.port > 0 && (
                             <SelectItem value={String(row.port)}>
                               <span className="font-mono tabular-nums">
-                                {row.port} · Custom port
+                                {t('projectGit.publicPorts.customPortOption', {
+                                  port: row.port,
+                                })}
                               </span>
                             </SelectItem>
                           )}
@@ -1828,12 +1868,23 @@ function PublicPortsInline({
                       <Input
                         id={`compose-port-${i}`}
                         name={`compose-port-${i}`}
-                        aria-label={`Service port for ${row.service || `route ${i + 1}`}`}
+                        aria-label={t(
+                          'projectGit.publicPorts.servicePortAria',
+                          {
+                            target:
+                              row.service ||
+                              t('projectGit.publicPorts.routeNumber', {
+                                index: i + 1,
+                              }),
+                          }
+                        )}
                         type="number"
                         min={1}
                         max={65535}
                         value={row.port || ''}
-                        placeholder="Enter a port"
+                        placeholder={t(
+                          'projectGit.publicPorts.enterPortPlaceholder'
+                        )}
                         className="h-11 font-mono text-base sm:h-9 sm:text-sm"
                         onChange={(e) => {
                           const next = [...draft]
@@ -1851,7 +1902,9 @@ function PublicPortsInline({
                     variant="ghost"
                     size="icon"
                     className="size-11 shrink-0 sm:size-9"
-                    aria-label={`Remove route ${i + 1}`}
+                    aria-label={t('projectGit.publicPorts.removeRouteAria', {
+                      index: i + 1,
+                    })}
                     onClick={() => update(draft.filter((_, j) => j !== i))}
                   >
                     <Trash2 className="size-4 stroke-muted-foreground" />
@@ -1859,43 +1912,45 @@ function PublicPortsInline({
                 </div>
                 {duplicateRoute(row, i) ? (
                   <p className="mt-2 text-base/7 text-destructive sm:text-sm/6">
-                    Port {row.port} of {row.service} already has a public URL
-                    above. Pick another port or remove this route.
+                    {t('projectGit.publicPorts.duplicateRouteError', {
+                      port: row.port,
+                      service: row.service,
+                    })}
                   </p>
                 ) : routeLabels[i] !== row.service ? (
                   <p className="mt-2 text-base/7 text-muted-foreground sm:text-sm/6">
-                    Additional port on {row.service}. Served at its own URL
-                    labelled{' '}
+                    {t('projectGit.publicPorts.additionalPortBefore', {
+                      service: row.service,
+                    })}{' '}
                     <span className="font-mono text-foreground">
                       {routeLabels[i]}
                     </span>
-                    , e.g.{' '}
+                    {t('projectGit.publicPorts.additionalPortMid')}{' '}
                     <span className="font-mono text-foreground">
                       {routeLabels[i]}--&lt;environment&gt;.&lt;domain&gt;
                     </span>
-                    . The exact link appears on the service after deploying.
+                    {t('projectGit.publicPorts.additionalPortAfter')}
                   </p>
                 ) : null}
                 {selected?.published ? (
                   <p className="mt-2 text-base/7 text-muted-foreground sm:text-sm/6">
-                    Compose publishes host{' '}
+                    {t('projectGit.publicPorts.publishesBefore')}{' '}
                     <span className="font-mono text-foreground">
                       {selected.published}
                     </span>{' '}
-                    → container{' '}
+                    {t('projectGit.publicPorts.publishesMid')}{' '}
                     <span className="font-mono text-foreground">
                       {selected.target}/{selected.protocol}
                     </span>
-                    . Temps automatically uses the reachable side.
+                    {t('projectGit.publicPorts.publishesAfter')}
                   </p>
                 ) : service && service.ports.length > 0 ? (
                   <p className="mt-2 text-base/7 text-muted-foreground sm:text-sm/6">
-                    Suggested from the effective Compose configuration.
+                    {t('projectGit.publicPorts.suggestedFromCompose')}
                   </p>
                 ) : (
                   <p className="mt-2 text-base/7 text-muted-foreground sm:text-sm/6">
-                    No declared port found for this service. You can still enter
-                    a known container port manually.
+                    {t('projectGit.publicPorts.noDeclaredPort')}
                   </p>
                 )}
                 <div className="mt-3 max-w-md space-y-1.5">
@@ -1903,7 +1958,9 @@ function PublicPortsInline({
                     htmlFor={`compose-health-path-${i}`}
                     className="text-sm text-muted-foreground"
                   >
-                    Health path {i === 0 ? '(public uptime)' : ''}
+                    {i === 0
+                      ? t('projectGit.publicPorts.healthPathPrimaryLabel')
+                      : t('projectGit.publicPorts.healthPathLabel')}
                   </Label>
                   <Input
                     id={`compose-health-path-${i}`}
@@ -1925,12 +1982,12 @@ function PublicPortsInline({
                   />
                   <p className="text-xs text-muted-foreground">
                     {row.healthCheckPath
-                      ? 'Custom override. Clear it to use the Compose healthcheck.'
+                      ? t('projectGit.publicPorts.healthOverrideHint')
                       : detectedHealthPath(row.service)
-                        ? `Detected from this service’s Compose healthcheck.`
-                        : 'Defaults to / when the Compose service has no HTTP healthcheck.'}
+                        ? t('projectGit.publicPorts.healthDetectedHint')
+                        : t('projectGit.publicPorts.healthDefaultHint')}
                     {i === 0 &&
-                      ' Save and redeploy to update the automatic uptime monitor. To change its current path immediately, open Monitors.'}
+                      ` ${t('projectGit.publicPorts.healthUptimeNote')}`}
                   </p>
                 </div>
               </div>
@@ -1950,7 +2007,7 @@ function PublicPortsInline({
               setDirty(false)
             }}
           >
-            Reset
+            {t('projectGit.compose.reset')}
           </Button>
           <Button
             type="button"
@@ -1981,7 +2038,7 @@ function PublicPortsInline({
                     filtered
                   ),
                 })
-                toast.success('Public routes saved')
+                toast.success(t('projectGit.toast.publicRoutesSaved'))
                 setDirty(false)
               } finally {
                 setSaving(false)
@@ -1989,7 +2046,7 @@ function PublicPortsInline({
             }}
           >
             {saving && <Loader2 className="size-3 mr-1 animate-spin" />}
-            Save routes
+            {t('projectGit.publicPorts.saveRoutes')}
           </Button>
         </div>
       )}
@@ -2022,6 +2079,7 @@ function ExcludedServicesInline({
   isPublicRepo: boolean
   isUploadedSource: boolean
 }) {
+  const { t } = useI18n()
   const cfg: any = (project.preset_config as any) || {}
   const composePath = cfg.composePath || 'docker-compose.yml'
   const composeRepositoryPath = repositoryFilePath(
@@ -2087,7 +2145,11 @@ function ExcludedServicesInline({
       : await refetchConnected()
     const raw = result.data?.services
     if (!raw) {
-      toast.error(`Couldn't read services from ${composeRepositoryPath}`)
+      toast.error(
+        t('projectGit.composeServices.readFailed', {
+          path: composeRepositoryPath,
+        })
+      )
       return
     }
     const refreshed = raw.map((s) => ({
@@ -2122,7 +2184,12 @@ function ExcludedServicesInline({
           unsandboxedServices: [],
         },
       })
-      toast.success(`Synced ${refreshed.length} service(s) from ${composePath}`)
+      toast.success(
+        t('projectGit.composeServices.synced', {
+          count: refreshed.length,
+          path: composePath,
+        })
+      )
     } finally {
       setSaving(false)
     }
@@ -2144,8 +2211,8 @@ function ExcludedServicesInline({
       })
       toast.success(
         included
-          ? `${serviceName} will be deployed`
-          : `${serviceName} excluded from deployment`
+          ? t('projectGit.composeServices.willDeploy', { name: serviceName })
+          : t('projectGit.composeServices.excluded', { name: serviceName })
       )
     } finally {
       setSaving(false)
@@ -2160,16 +2227,11 @@ function ExcludedServicesInline({
     <div id="setting-compose-services" className="scroll-mt-4 space-y-3">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <Label className="text-sm font-medium">Compose services</Label>
+          <Label className="text-sm font-medium">
+            {t('projectGit.composeServices.title')}
+          </Label>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Uncheck a service to skip deploying it entirely — e.g. a raw
-            database container, which won’t have Temps backup/restore. Every
-            service runs with all Linux container permissions dropped except a
-            minimal set (CHOWN, DAC_OVERRIDE, FOWNER, SETUID, SETGID) most
-            official images need to fix ownership on their data volume at
-            startup — that&apos;s granted automatically, nothing to configure.
-            If a service still fails with “Operation not permitted” errors, it
-            may need an exception in Advanced security settings below.
+            {t('projectGit.composeServices.description')}
           </p>
         </div>
         <Button
@@ -2181,21 +2243,20 @@ function ExcludedServicesInline({
           onClick={sync}
           title={
             isUploadedSource
-              ? 'Upload a new source archive to refresh Compose services'
+              ? t('projectGit.composeServices.uploadRefreshTitle')
               : undefined
           }
         >
           <RefreshCw className={cn('h-3 w-3', isSyncing && 'animate-spin')} />
           {isUploadedSource
-            ? 'Refresh with new upload'
-            : 'Sync from repository'}
+            ? t('projectGit.composeServices.refreshWithUpload')
+            : t('projectGit.composeServices.syncFromRepo')}
         </Button>
       </div>
 
       {services.length === 0 ? (
         <p className="text-xs text-muted-foreground italic py-2">
-          No services detected yet —{' '}
-          {`captured automatically after your next deploy, or sync ${composePath} now.`}
+          {t('projectGit.composeServices.empty', { path: composePath })}
         </p>
       ) : (
         <TooltipProvider>
@@ -2235,9 +2296,7 @@ function ExcludedServicesInline({
                         </span>
                       </TooltipTrigger>
                       <TooltipContent className="max-w-xs">
-                        This looks like a database container — it won’t have
-                        Temps backup/restore. Consider excluding it and using a
-                        Temps-managed database instead.
+                        {t('projectGit.composeServices.databaseTooltip')}
                       </TooltipContent>
                     </Tooltip>
                   )}
@@ -2262,6 +2321,7 @@ function ComposeServiceCombobox({
   services: ComposeServicePorts[]
   onValueChange: (value: string) => void
 }) {
+  const { t } = useI18n()
   const [open, setOpen] = useState(false)
   const selected = services.find((service) => service.name === value)
 
@@ -2274,7 +2334,7 @@ function ComposeServiceCombobox({
           variant="outline"
           role="combobox"
           aria-expanded={open}
-          aria-label="Select Compose service"
+          aria-label={t('projectGit.composeCombobox.ariaLabel')}
           className="h-11 w-full justify-between gap-3 px-3 font-normal sm:h-9"
         >
           {selected ? (
@@ -2288,7 +2348,7 @@ function ComposeServiceCombobox({
             </div>
           ) : (
             <div className="text-base text-muted-foreground sm:text-sm">
-              Select a Compose service
+              {t('projectGit.composeCombobox.placeholder')}
             </div>
           )}
           <ChevronsUpDown className="size-4 shrink-0 stroke-muted-foreground" />
@@ -2299,10 +2359,14 @@ function ComposeServiceCombobox({
         className="w-[var(--radix-popover-trigger-width)] p-0"
       >
         <Command>
-          <CommandInput placeholder="Search Compose services…" />
+          <CommandInput
+            placeholder={t('projectGit.composeCombobox.searchPlaceholder')}
+          />
           <CommandList>
-            <CommandEmpty>No Compose service found.</CommandEmpty>
-            <CommandGroup heading="Services in the effective Compose file">
+            <CommandEmpty>{t('projectGit.composeCombobox.empty')}</CommandEmpty>
+            <CommandGroup
+              heading={t('projectGit.composeCombobox.groupHeading')}
+            >
               {services.map((service) => (
                 <CommandItem
                   key={service.name}
@@ -2323,7 +2387,8 @@ function ComposeServiceCombobox({
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-mono">{service.name}</div>
                     <div className="truncate text-muted-foreground">
-                      {service.image || 'Image defined at build time'}
+                      {service.image ||
+                        t('projectGit.composeCombobox.buildTimeImage')}
                     </div>
                   </div>
                   {service.ports.length > 0 && (
@@ -2348,6 +2413,7 @@ function ComposeServiceCombobox({
  * public repo shows the same parse the user would get by typing it.
  */
 export function ChangeRepositoryPage({ project, refetch }: GitSettingsProps) {
+  const { t } = useI18n()
   const navigate = useNavigate()
   const { connectionId: connectionIdParam, repositoryId: repositoryIdParam } =
     useParams()
@@ -2363,7 +2429,7 @@ export function ChangeRepositoryPage({ project, refetch }: GitSettingsProps) {
       : null
   const updateGit = useMutation({
     ...updateGitSettingsMutation(),
-    meta: { errorTitle: 'Failed to connect repository' },
+    meta: { errorTitle: t('projectGit.toast.connectRepoFailed') },
   })
   const { data: connectionsData } = useQuery({ ...listConnectionsOptions() })
   const { data: providersData } = useQuery({ ...listGitProvidersOptions() })
@@ -2629,7 +2695,7 @@ export function ChangeRepositoryPage({ project, refetch }: GitSettingsProps) {
         body: body as any,
         path: { project_id: project.id },
       })
-      toast.success('Repository connected')
+      toast.success(t('projectGit.toast.repoConnected'))
       refetch()
       back()
     } catch {
@@ -2642,14 +2708,17 @@ export function ChangeRepositoryPage({ project, refetch }: GitSettingsProps) {
       <FollowedRepositoryNotice project={project} onChanged={refetch} />
       <div className="flex items-center justify-between gap-2">
         <div>
-          <h2 className="text-xl font-semibold">Connect repository</h2>
+          <h2 className="text-xl font-semibold">
+            {t('projectGit.connectRepository')}
+          </h2>
           <p className="text-sm text-muted-foreground">
-            Connect <span className="font-mono">{project.slug}</span> to a Git
-            repository.
+            {t('projectGit.changeRepo.subtitleBefore')}{' '}
+            <span className="font-mono">{project.slug}</span>{' '}
+            {t('projectGit.changeRepo.subtitleAfter')}
           </p>
         </div>
         <Button variant="ghost" size="sm" onClick={back}>
-          Cancel
+          {t('common.cancel')}
         </Button>
       </div>
 
@@ -2666,7 +2735,7 @@ export function ChangeRepositoryPage({ project, refetch }: GitSettingsProps) {
               navigate(connectionBasePath)
             }}
           >
-            Connected provider
+            {t('projectGit.changeRepo.modeConnection')}
           </Button>
           <Button
             variant={mode === 'public' ? 'secondary' : 'ghost'}
@@ -2679,7 +2748,7 @@ export function ChangeRepositoryPage({ project, refetch }: GitSettingsProps) {
               navigate(connectionBasePath)
             }}
           >
-            Public URL
+            {t('projectGit.changeRepo.modePublic')}
           </Button>
         </div>
       )}
@@ -2687,7 +2756,9 @@ export function ChangeRepositoryPage({ project, refetch }: GitSettingsProps) {
       {mode === 'connection' ? (
         <div className="space-y-3 rounded-lg border p-3">
           <div className="min-w-0 space-y-1">
-            <p className="text-base font-medium sm:text-sm">Git connection</p>
+            <p className="text-base font-medium sm:text-sm">
+              {t('projectGit.changeRepo.gitConnectionLabel')}
+            </p>
             <Tabs
               value={selectedConnectionId?.toString()}
               onValueChange={(value) => {
@@ -2699,7 +2770,9 @@ export function ChangeRepositoryPage({ project, refetch }: GitSettingsProps) {
                 }
               }}
             >
-              <ScrollableTabsList aria-label="Git provider connections">
+              <ScrollableTabsList
+                aria-label={t('projectGit.changeRepo.connectionsAria')}
+              >
                 {connections.map((c) => {
                   const provider = providers.find((p) => p.id === c.provider_id)
                   return (
@@ -2736,7 +2809,7 @@ export function ChangeRepositoryPage({ project, refetch }: GitSettingsProps) {
                     setBranch('')
                   }}
                 >
-                  Browse synced
+                  {t('projectGit.changeRepo.browseSynced')}
                 </Button>
                 <Button
                   type="button"
@@ -2758,7 +2831,7 @@ export function ChangeRepositoryPage({ project, refetch }: GitSettingsProps) {
                     )
                   }}
                 >
-                  Enter manually
+                  {t('projectGit.changeRepo.enterManually')}
                 </Button>
               </div>
 
@@ -2793,7 +2866,7 @@ export function ChangeRepositoryPage({ project, refetch }: GitSettingsProps) {
                 <Card>
                   <CardContent className="space-y-2 p-4">
                     <Label htmlFor="connected-repository-reference">
-                      Repository
+                      {t('projectGit.changeRepo.repositoryLabel')}
                     </Label>
                     <Input
                       id="connected-repository-reference"
@@ -2814,13 +2887,11 @@ export function ChangeRepositoryPage({ project, refetch }: GitSettingsProps) {
                       autoComplete="off"
                     />
                     <p className="text-xs text-muted-foreground">
-                      Temps will access this repository with the selected Git
-                      connection. It does not need to be synced first.
+                      {t('projectGit.changeRepo.manualHint')}
                     </p>
                     {manualRepositoryReference && !manualRepository && (
                       <p className="text-xs text-destructive">
-                        Enter a repository as owner/repository, an HTTPS clone
-                        URL, or an SSH clone URL.
+                        {t('projectGit.changeRepo.manualInvalid')}
                       </p>
                     )}
                   </CardContent>
@@ -2830,14 +2901,14 @@ export function ChangeRepositoryPage({ project, refetch }: GitSettingsProps) {
           )}
           {!selectedConnectionId && (
             <div className="border-t px-1 pt-3 text-sm text-muted-foreground">
-              Choose a Git connection to browse its repositories.
+              {t('projectGit.changeRepo.chooseConnectionHint')}
             </div>
           )}
         </div>
       ) : (
         <Card>
           <CardContent className="space-y-2 p-6">
-            <Label>Public repository URL</Label>
+            <Label>{t('projectGit.changeRepo.publicUrlLabel')}</Label>
             <Input
               placeholder="https://github.com/owner/repo"
               value={publicUrl}
@@ -2856,7 +2927,7 @@ export function ChangeRepositoryPage({ project, refetch }: GitSettingsProps) {
             />
             {parsedPublic && (
               <p className="pt-1 text-sm text-muted-foreground">
-                Will connect to{' '}
+                {t('projectGit.changeRepo.willConnectTo')}{' '}
                 <span className="font-mono text-foreground">
                   {parsedPublic.owner}/{parsedPublic.name}
                 </span>
@@ -2871,7 +2942,7 @@ export function ChangeRepositoryPage({ project, refetch }: GitSettingsProps) {
         <Card>
           <CardContent className="space-y-4 p-6">
             <div className="space-y-2">
-              <Label>Branch</Label>
+              <Label>{t('projectGit.branch.label')}</Label>
               <BranchSelector
                 repoOwner={repoToConnect.owner}
                 repoName={repoToConnect.name}
@@ -2907,7 +2978,9 @@ export function ChangeRepositoryPage({ project, refetch }: GitSettingsProps) {
               onSelectPreset={selectPreset}
             />
             <div className="space-y-2">
-              <Label htmlFor="root-dir">Root directory</Label>
+              <Label htmlFor="root-dir">
+                {t('projectGit.changeRepo.rootDirLabel')}
+              </Label>
               <Input
                 id="root-dir"
                 value={directory}
@@ -2921,8 +2994,7 @@ export function ChangeRepositoryPage({ project, refetch }: GitSettingsProps) {
                 placeholder="./"
               />
               <p className="text-xs text-muted-foreground">
-                Subdirectory to build from (for monorepos). Defaults to the
-                repository root.
+                {t('projectGit.changeRepo.rootDirHint')}
               </p>
               <div
                 className={cn(
@@ -2942,11 +3014,10 @@ export function ChangeRepositoryPage({ project, refetch }: GitSettingsProps) {
                     htmlFor="connect-pull-only-root-directory"
                     className="text-sm leading-none cursor-pointer"
                   >
-                    Pull only the root directory
+                    {t('projectGit.changeRepo.pullOnlyLabel')}
                   </label>
                   <p className="text-xs text-muted-foreground">
-                    Clone only this subdirectory instead of the whole
-                    repository.
+                    {t('projectGit.changeRepo.pullOnlyHint')}
                   </p>
                 </div>
               </div>
@@ -2964,7 +3035,7 @@ export function ChangeRepositoryPage({ project, refetch }: GitSettingsProps) {
             {updateGit.isPending && (
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
             )}
-            Connect repository
+            {t('projectGit.connectRepository')}
           </Button>
         </div>
       )}

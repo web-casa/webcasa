@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Check, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useI18n } from '@/i18n'
 import { RepositoryAvatar } from './RepositoryAvatar'
 
 interface RepositorySelectorProps {
@@ -28,7 +29,7 @@ export function RepositorySelector({
   connectionId,
   onSelect,
   selectedRepository,
-  title = 'Select Repository',
+  title,
   description,
   className,
   showAsCard = true,
@@ -36,6 +37,9 @@ export function RepositorySelector({
   itemsPerPage = 12,
   providerType,
 }: RepositorySelectorProps) {
+  const { t } = useI18n()
+  const resolvedTitle =
+    title === undefined ? t('projectRepoSelector.defaultTitle') : title
   const [forceSelecting, setForceSelecting] = useState(false)
   const isSelecting = forceSelecting || !selectedRepository
 
@@ -59,7 +63,7 @@ export function RepositorySelector({
       return (
         <Card className={className}>
           <CardHeader className="pb-3">
-            <CardTitle className="text-lg">{title}</CardTitle>
+            <CardTitle className="text-lg">{resolvedTitle}</CardTitle>
             {description && (
               <p className="text-sm text-muted-foreground">{description}</p>
             )}
@@ -97,9 +101,11 @@ export function RepositorySelector({
   // Show selected repository
   return (
     <div className={cn('space-y-3', className)}>
-      {(title || description) && (
+      {(resolvedTitle || description) && (
         <div>
-          {title && <h3 className="text-sm font-medium">{title}</h3>}
+          {resolvedTitle && (
+            <h3 className="text-sm font-medium">{resolvedTitle}</h3>
+          )}
           {description && (
             <p className="text-sm text-muted-foreground mt-1">{description}</p>
           )}
@@ -125,19 +131,21 @@ export function RepositorySelector({
             )}
           </div>
           {selectedRepository?.private && (
-            <Badge variant="secondary">Private</Badge>
+            <Badge variant="secondary">
+              {t('projectRepoSelector.private')}
+            </Badge>
           )}
         </div>
         <div className="flex items-center gap-2">
           <Badge variant="outline" className="text-xs">
             <Check className="h-3 w-3 mr-1" />
-            Selected
+            {t('projectRepoSelector.selected')}
           </Badge>
           <Button variant="ghost" size="sm" onClick={handleChangeSelection}>
-            Change
+            {t('projectRepoSelector.change')}
           </Button>
           <Button
-            aria-label="Clear selection"
+            aria-label={t('projectRepoSelector.clearAria')}
             variant="ghost"
             size="icon"
             onClick={handleClearSelection}

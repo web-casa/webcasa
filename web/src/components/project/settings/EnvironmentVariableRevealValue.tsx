@@ -4,6 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { Eye, EyeOff } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { translate, useI18n, type TranslateFn } from '@/i18n'
 import { getEnvVarValue } from '@/lib/resolved-env-vars'
 import {
   createValueReveal,
@@ -12,6 +13,8 @@ import {
 import { EnvironmentVariableValue } from './EnvironmentVariableValue'
 
 const MASK = '••••••••••••'
+const defaultTranslate: TranslateFn = (key, values) =>
+  translate('en', key, values)
 
 /**
  * Value display for a single variable. Mirrors the list row: regular values are
@@ -57,6 +60,7 @@ function RevealableValue({
   name: string
   isSecret: boolean
 }) {
+  const { t } = useI18n()
   // The app's default mutation error handler reports a failed reveal (using
   // `errorTitle`), so the controller only resets state and never toasts.
   const reveal = useMutation({
@@ -65,7 +69,7 @@ function RevealableValue({
       if (isSecret) return Promise.reject(new Error(`${name} is a secret`))
       return getEnvVarValue(projectId, name, variableId)
     },
-    meta: { errorTitle: `Failed to reveal ${name}` },
+    meta: { errorTitle: t('projectEnvVars.reveal.failedTitle', { name }) },
   })
   const [controller] = useState(() =>
     createValueReveal(() => reveal.mutateAsync())
@@ -80,7 +84,9 @@ function RevealableValue({
     return (
       <>
         <dd className="mt-1 font-mono">{MASK}</dd>
-        <dd className="text-xs text-muted-foreground">Secret · write-only</dd>
+        <dd className="text-xs text-muted-foreground">
+          {t('projectEnvVars.reveal.secretWriteOnly')}
+        </dd>
       </>
     )
   }
@@ -90,6 +96,7 @@ function RevealableValue({
       state={state}
       onReveal={() => void controller.reveal()}
       onHide={() => controller.hide()}
+      t={t}
     />
   )
 }
@@ -99,11 +106,13 @@ export function EnvironmentVariableRevealView({
   state,
   onReveal,
   onHide,
+  t = defaultTranslate,
 }: {
   name: string
   state: ValueRevealState
   onReveal: () => void
   onHide: () => void
+  t?: TranslateFn
 }) {
   const isVisible = state.phase !== 'hidden'
   return (
@@ -113,7 +122,9 @@ export function EnvironmentVariableRevealView({
           <EnvironmentVariableValue name={name} value={state.value} />
         ) : (
           <span className="font-mono">
-            {state.phase === 'revealing' ? 'Revealing…' : MASK}
+            {state.phase === 'revealing'
+              ? t('projectEnvVars.reveal.revealing')
+              : MASK}
           </span>
         )}
         <Button
@@ -121,8 +132,16 @@ export function EnvironmentVariableRevealView({
           size="sm"
           onClick={isVisible ? onHide : onReveal}
           disabled={state.phase === 'revealing'}
-          aria-label={isVisible ? `Hide ${name}` : `Reveal ${name}`}
-          title={isVisible ? 'Hide value' : 'Reveal value (audited)'}
+          aria-label={
+            isVisible
+              ? t('projectEnvVars.reveal.hideAria', { name })
+              : t('projectEnvVars.reveal.revealAria', { name })
+          }
+          title={
+            isVisible
+              ? t('projectEnvVars.reveal.hideTitle')
+              : t('projectEnvVars.reveal.revealTitle')
+          }
         >
           {isVisible ? (
             <EyeOff className="h-4 w-4" />
@@ -132,7 +151,9 @@ export function EnvironmentVariableRevealView({
         </Button>
       </dd>
       <dd className="text-xs text-muted-foreground">
-        {isVisible ? 'Revealed · audited' : 'Reveal to view · audited'}
+        {isVisible
+          ? t('projectEnvVars.reveal.revealedAudited')
+          : t('projectEnvVars.reveal.revealToViewAudited')}
       </dd>
     </>
   )

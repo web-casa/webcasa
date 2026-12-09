@@ -19,6 +19,7 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, ChevronsUpDown, RefreshCw } from 'lucide-react'
@@ -55,14 +56,17 @@ export function ProjectSelect({
   value,
   onValueChange,
   allowAll = true,
-  allLabel = 'All services',
+  allLabel,
   excludeIds,
-  placeholder = 'Select service…',
+  placeholder,
   disabled,
   className,
   open: openProp,
   onOpenChange,
 }: ProjectSelectProps) {
+  const { t } = useI18n()
+  const resolvedAllLabel = allLabel ?? t('projectSelect.allServices')
+  const resolvedPlaceholder = placeholder ?? t('projectSelect.placeholder')
   const [uncontrolledOpen, setUncontrolledOpen] = React.useState(false)
   const open = openProp ?? uncontrolledOpen
   const setOpen = (next: boolean) => {
@@ -125,9 +129,9 @@ export function ProjectSelect({
   const triggerLabel =
     value == null
       ? allowAll
-        ? allLabel
-        : placeholder
-      : (selected?.name ?? placeholder)
+        ? resolvedAllLabel
+        : resolvedPlaceholder
+      : (selected?.name ?? resolvedPlaceholder)
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -163,7 +167,7 @@ export function ProjectSelect({
           <div className="flex items-center border-b">
             <div className="flex-1">
               <CommandInput
-                placeholder="Filter by name or slug…"
+                placeholder={t('projectSelect.filterPlaceholder')}
                 className="border-0"
               />
             </div>
@@ -174,7 +178,7 @@ export function ProjectSelect({
               className="mr-1 h-7 w-7 shrink-0"
               onClick={handleRefresh}
               disabled={projectsQuery.isFetching}
-              title="Refresh services"
+              title={t('projectSelect.refreshTitle')}
             >
               <RefreshCw
                 className={cn(
@@ -193,19 +197,19 @@ export function ProjectSelect({
               </div>
             ) : projectsQuery.isError ? (
               <div className="flex flex-col items-center gap-2 p-4 text-center text-sm text-muted-foreground">
-                Failed to load services
+                {t('projectSelect.loadError')}
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
                   onClick={handleRefresh}
                 >
-                  Retry
+                  {t('projectSelect.retry')}
                 </Button>
               </div>
             ) : (
               <>
-                <CommandEmpty>No services found.</CommandEmpty>
+                <CommandEmpty>{t('projectSelect.empty')}</CommandEmpty>
                 {allowAll && (
                   <CommandGroup>
                     <CommandItem
@@ -221,7 +225,7 @@ export function ProjectSelect({
                           value == null ? 'opacity-100' : 'opacity-0'
                         )}
                       />
-                      <span className="truncate">{allLabel}</span>
+                      <span className="truncate">{resolvedAllLabel}</span>
                     </CommandItem>
                   </CommandGroup>
                 )}

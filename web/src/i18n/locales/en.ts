@@ -8,7 +8,11 @@ import { enOnboarding } from './en/onboarding'
 import { enOps } from './en/ops'
 import { enProject } from './en/project'
 import { enProjectBuild } from './en/projectBuild'
+import { enProjectConfigurators } from './en/projectConfigurators'
+import { enProjectEdgeRules } from './en/projectEdgeRules'
 import { enProjectEnv } from './en/projectEnv'
+import { enProjectEnvVars } from './en/projectEnvVars'
+import { enProjectGit } from './en/projectGit'
 import { enProjectIntegrations } from './en/projectIntegrations'
 import { enProjectSecurity } from './en/projectSecurity'
 import { enSettings } from './en/settings'
@@ -29,6 +33,10 @@ export const en = {
   ...enProjectSecurity,
   ...enProjectIntegrations,
   ...enProjectEnv,
+  ...enProjectEnvVars,
+  ...enProjectGit,
+  ...enProjectEdgeRules,
+  ...enProjectConfigurators,
 } as const
 
 export type TranslationKey = keyof typeof en

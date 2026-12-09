@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import * as z from 'zod/v4'
+import { translate, type TranslateFn } from '@/i18n'
 
 export const PROJECT_ENVIRONMENT_VARIABLE_KEY = /^[A-Za-z_][A-Za-z0-9_]*$/
 
@@ -39,52 +40,62 @@ export function templateEnvironmentVariableDefaultsToSecret({
   )
 }
 
-export const projectEnvironmentVariablesSchema = z
-  .array(
-    z
-      .object({
-        key: z
-          .string()
-          .trim()
-          .min(1, 'Variable name is required')
-          .regex(
-            PROJECT_ENVIRONMENT_VARIABLE_KEY,
-            'Use letters, numbers, and underscores; the name cannot start with a number'
-          ),
-        value: z.string(),
-        isSecret: z.boolean(),
-      })
-      // Empty secret values are unusable credentials; the server rejects them
-      // too. Regular environment variables may intentionally be empty.
-      .refine((variable) => !variable.isSecret || variable.value.length > 0, {
-        message: 'A secret needs a value',
-        path: ['value'],
-      })
-  )
-  .superRefine((variables, context) => {
-    const firstIndexByKey = new Map<string, number>()
+const defaultTranslate: TranslateFn = (key, values) =>
+  translate('en', key, values)
 
-    variables.forEach((variable, index) => {
-      if (
-        !variable.key ||
-        !PROJECT_ENVIRONMENT_VARIABLE_KEY.test(variable.key)
-      ) {
-        return
-      }
+export function createProjectEnvironmentVariablesSchema(
+  t: TranslateFn = defaultTranslate
+) {
+  return z
+    .array(
+      z
+        .object({
+          key: z
+            .string()
+            .trim()
+            .min(1, t('projectEnvSchema.keyRequired'))
+            .regex(
+              PROJECT_ENVIRONMENT_VARIABLE_KEY,
+              t('projectEnvSchema.keyInvalid')
+            ),
+          value: z.string(),
+          isSecret: z.boolean(),
+        })
+        // Empty secret values are unusable credentials; the server rejects them
+        // too. Regular environment variables may intentionally be empty.
+        .refine((variable) => !variable.isSecret || variable.value.length > 0, {
+          message: t('projectEnvSchema.secretValueRequired'),
+          path: ['value'],
+        })
+    )
+    .superRefine((variables, context) => {
+      const firstIndexByKey = new Map<string, number>()
 
-      const firstIndex = firstIndexByKey.get(variable.key)
-      if (firstIndex === undefined) {
-        firstIndexByKey.set(variable.key, index)
-        return
-      }
+      variables.forEach((variable, index) => {
+        if (
+          !variable.key ||
+          !PROJECT_ENVIRONMENT_VARIABLE_KEY.test(variable.key)
+        ) {
+          return
+        }
 
-      context.addIssue({
-        code: 'custom',
-        message: `${variable.key} is already defined`,
-        path: [index, 'key'],
+        const firstIndex = firstIndexByKey.get(variable.key)
+        if (firstIndex === undefined) {
+          firstIndexByKey.set(variable.key, index)
+          return
+        }
+
+        context.addIssue({
+          code: 'custom',
+          message: t('projectEnvSchema.duplicateKey', { key: variable.key }),
+          path: [index, 'key'],
+        })
       })
     })
-  })
+}
+
+export const projectEnvironmentVariablesSchema =
+  createProjectEnvironmentVariablesSchema()
 
 export type ProjectEnvironmentVariable = z.infer<
   typeof projectEnvironmentVariablesSchema

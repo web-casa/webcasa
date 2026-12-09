@@ -10,7 +10,11 @@
  */
 
 import type { EnvironmentResponse } from '@/api/client'
+import { translate, type TranslateFn } from '@/i18n'
 import { environmentsToRedeploy } from './service-link-redeploy'
+
+const defaultTranslate: TranslateFn = (key, values) =>
+  translate('en', key, values)
 
 /**
  * Environments a change touched: explicit ids, or `'all'` for a secret that
@@ -46,19 +50,23 @@ export function combinedScope(
 export function variableChangeRedeployMessage(
   targets: Pick<EnvironmentResponse, 'name'>[],
   redeployable = true,
-  uploadAccepted = true
+  uploadAccepted = true,
+  t: TranslateFn = defaultTranslate
 ): string {
   const names = targets.map((environment) => environment.name)
   if (!redeployable && names.length > 0) {
     return uploadAccepted
-      ? 'Applies on next deploy. Upload the source again to apply it now.'
-      : 'Applies on next deploy. It runs an uploaded archive, which this service accepts only while Other sources is on in its settings. Turn it on (or ask an administrator to), then upload the source again to apply it now.'
+      ? t('projectEnvVars.redeploy.uploadSourceNow')
+      : t('projectEnvVars.redeploy.otherSourcesRequired')
   }
-  const where =
-    names.length === 1
-      ? ` Redeploy ${names[0]} to apply it now.`
-      : names.length > 1
-        ? ` Redeploy ${names.length} environments (${names.join(', ')}) to apply it now.`
-        : ''
-  return `Applies on next deploy.${where}`
+  if (names.length === 1) {
+    return t('projectEnvVars.redeploy.singleEnvNow', { name: names[0] })
+  }
+  if (names.length > 1) {
+    return t('projectEnvVars.redeploy.multiEnvNow', {
+      count: names.length,
+      names: names.join(', '),
+    })
+  }
+  return t('projectEnvVars.redeploy.appliesNextDeploy')
 }

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import type { TranslateFn, TranslationKey } from '@/i18n'
 import type { ActionType, FieldId, Operator } from './types'
 
 /** How a field's value is entered. `options` fields offer a fixed set. */
@@ -41,6 +42,23 @@ export const OPERATOR_LABELS: Record<Operator, string> = {
   not_exists: 'does not exist',
 }
 
+const OPERATOR_LABEL_KEYS: Record<Operator, TranslationKey> = {
+  eq: 'projectEdgeRules.operators.eq',
+  in: 'projectEdgeRules.operators.in',
+  in_cidr: 'projectEdgeRules.operators.in_cidr',
+  starts_with: 'projectEdgeRules.operators.starts_with',
+  ends_with: 'projectEdgeRules.operators.ends_with',
+  contains: 'projectEdgeRules.operators.contains',
+  glob: 'projectEdgeRules.operators.glob',
+  regex: 'projectEdgeRules.operators.regex',
+  exists: 'projectEdgeRules.operators.exists',
+  not_exists: 'projectEdgeRules.operators.not_exists',
+}
+
+export function operatorLabel(op: Operator, t?: TranslateFn): string {
+  return t ? t(OPERATOR_LABEL_KEYS[op]) : OPERATOR_LABELS[op]
+}
+
 /** Operators that take a list of values. */
 export const LIST_OPERATORS: ReadonlySet<Operator> = new Set(['in', 'in_cidr'])
 
@@ -62,6 +80,24 @@ export const CONTINENTS: FieldOption[] = [
   { value: 'SA', label: 'South America' },
 ]
 
+const CONTINENT_KEYS: Record<string, TranslationKey> = {
+  AF: 'projectEdgeRules.continents.AF',
+  AN: 'projectEdgeRules.continents.AN',
+  AS: 'projectEdgeRules.continents.AS',
+  EU: 'projectEdgeRules.continents.EU',
+  NA: 'projectEdgeRules.continents.NA',
+  OC: 'projectEdgeRules.continents.OC',
+  SA: 'projectEdgeRules.continents.SA',
+}
+
+export function localizedContinents(t?: TranslateFn): FieldOption[] {
+  if (!t) return CONTINENTS
+  return CONTINENTS.map((c) => ({
+    value: c.value,
+    label: CONTINENT_KEYS[c.value] ? t(CONTINENT_KEYS[c.value]) : c.label,
+  }))
+}
+
 export const BOT_CLASSES: FieldOption[] = [
   { value: 'human', label: 'Human' },
   { value: 'search_engine', label: 'Search engine' },
@@ -69,6 +105,57 @@ export const BOT_CLASSES: FieldOption[] = [
   { value: 'ai_agent', label: 'AI agent' },
   { value: 'unknown_bot', label: 'Unknown bot' },
 ]
+
+const BOT_CLASS_KEYS: Record<string, TranslationKey> = {
+  human: 'projectEdgeRules.botClasses.human',
+  search_engine: 'projectEdgeRules.botClasses.search_engine',
+  ai_crawler: 'projectEdgeRules.botClasses.ai_crawler',
+  ai_agent: 'projectEdgeRules.botClasses.ai_agent',
+  unknown_bot: 'projectEdgeRules.botClasses.unknown_bot',
+}
+
+export function localizedBotClasses(t?: TranslateFn): FieldOption[] {
+  if (!t) return BOT_CLASSES
+  return BOT_CLASSES.map((b) => ({
+    value: b.value,
+    label: BOT_CLASS_KEYS[b.value] ? t(BOT_CLASS_KEYS[b.value]) : b.label,
+  }))
+}
+
+const KEYED_NAME_KEYS: Record<
+  NonNullable<FieldMeta['keyed']>,
+  TranslationKey
+> = {
+  header: 'projectEdgeRules.keyed.header',
+  'query parameter': 'projectEdgeRules.keyed.query',
+  cookie: 'projectEdgeRules.keyed.cookie',
+}
+
+const KEYED_PLACEHOLDER_KEYS: Record<
+  NonNullable<FieldMeta['keyed']>,
+  TranslationKey
+> = {
+  header: 'projectEdgeRules.keyed.headerPlaceholder',
+  'query parameter': 'projectEdgeRules.keyed.queryPlaceholder',
+  cookie: 'projectEdgeRules.keyed.cookiePlaceholder',
+}
+
+export function keyedFieldName(
+  keyed: NonNullable<FieldMeta['keyed']>,
+  t?: TranslateFn
+): string {
+  return t ? t(KEYED_NAME_KEYS[keyed]) : keyed
+}
+
+export function keyedFieldPlaceholder(
+  keyed: NonNullable<FieldMeta['keyed']>,
+  t?: TranslateFn
+): string {
+  if (t) return t(KEYED_PLACEHOLDER_KEYS[keyed])
+  return keyed === 'header'
+    ? 'Header name'
+    : `${keyed.charAt(0).toUpperCase()}${keyed.slice(1)} name`
+}
 
 const STRING_OPS: Operator[] = [
   'eq',
@@ -229,10 +316,119 @@ export const FIELDS: FieldMeta[] = [
 
 const FIELD_BY_ID = new Map(FIELDS.map((f) => [f.id, f]))
 
-export function fieldMeta(id: FieldId): FieldMeta {
+const FIELD_TEXT_KEYS: Record<
+  FieldId,
+  {
+    label: TranslationKey
+    subject: TranslationKey
+    hint: TranslationKey
+  }
+> = {
+  path: {
+    label: 'projectEdgeRules.fields.path.label',
+    subject: 'projectEdgeRules.fields.path.subject',
+    hint: 'projectEdgeRules.fields.path.hint',
+  },
+  raw_path: {
+    label: 'projectEdgeRules.fields.raw_path.label',
+    subject: 'projectEdgeRules.fields.raw_path.subject',
+    hint: 'projectEdgeRules.fields.raw_path.hint',
+  },
+  host: {
+    label: 'projectEdgeRules.fields.host.label',
+    subject: 'projectEdgeRules.fields.host.subject',
+    hint: 'projectEdgeRules.fields.host.hint',
+  },
+  method: {
+    label: 'projectEdgeRules.fields.method.label',
+    subject: 'projectEdgeRules.fields.method.subject',
+    hint: 'projectEdgeRules.fields.method.hint',
+  },
+  ip: {
+    label: 'projectEdgeRules.fields.ip.label',
+    subject: 'projectEdgeRules.fields.ip.subject',
+    hint: 'projectEdgeRules.fields.ip.hint',
+  },
+  country: {
+    label: 'projectEdgeRules.fields.country.label',
+    subject: 'projectEdgeRules.fields.country.subject',
+    hint: 'projectEdgeRules.fields.country.hint',
+  },
+  continent: {
+    label: 'projectEdgeRules.fields.continent.label',
+    subject: 'projectEdgeRules.fields.continent.subject',
+    hint: 'projectEdgeRules.fields.continent.hint',
+  },
+  asn: {
+    label: 'projectEdgeRules.fields.asn.label',
+    subject: 'projectEdgeRules.fields.asn.subject',
+    hint: 'projectEdgeRules.fields.asn.hint',
+  },
+  is_hosting_provider: {
+    label: 'projectEdgeRules.fields.is_hosting_provider.label',
+    subject: 'projectEdgeRules.fields.is_hosting_provider.subject',
+    hint: 'projectEdgeRules.fields.is_hosting_provider.hint',
+  },
+  header: {
+    label: 'projectEdgeRules.fields.header.label',
+    subject: 'projectEdgeRules.fields.header.subject',
+    hint: 'projectEdgeRules.fields.header.hint',
+  },
+  query: {
+    label: 'projectEdgeRules.fields.query.label',
+    subject: 'projectEdgeRules.fields.query.subject',
+    hint: 'projectEdgeRules.fields.query.hint',
+  },
+  cookie: {
+    label: 'projectEdgeRules.fields.cookie.label',
+    subject: 'projectEdgeRules.fields.cookie.subject',
+    hint: 'projectEdgeRules.fields.cookie.hint',
+  },
+  user_agent: {
+    label: 'projectEdgeRules.fields.user_agent.label',
+    subject: 'projectEdgeRules.fields.user_agent.subject',
+    hint: 'projectEdgeRules.fields.user_agent.hint',
+  },
+  ja4: {
+    label: 'projectEdgeRules.fields.ja4.label',
+    subject: 'projectEdgeRules.fields.ja4.subject',
+    hint: 'projectEdgeRules.fields.ja4.hint',
+  },
+  bot_class: {
+    label: 'projectEdgeRules.fields.bot_class.label',
+    subject: 'projectEdgeRules.fields.bot_class.subject',
+    hint: 'projectEdgeRules.fields.bot_class.hint',
+  },
+}
+
+export function fieldSubjectLabel(id: FieldId, t?: TranslateFn): string {
   const meta = FIELD_BY_ID.get(id)
   if (!meta) throw new Error(`Unknown edge rule field "${id}"`)
-  return meta
+  return t ? t(FIELD_TEXT_KEYS[id].subject) : meta.label.toLowerCase()
+}
+
+export function fieldMeta(id: FieldId, t?: TranslateFn): FieldMeta {
+  const meta = FIELD_BY_ID.get(id)
+  if (!meta) throw new Error(`Unknown edge rule field "${id}"`)
+  if (!t) return meta
+  const keys = FIELD_TEXT_KEYS[id]
+  const options =
+    id === 'continent'
+      ? localizedContinents(t)
+      : id === 'bot_class'
+        ? localizedBotClasses(t)
+        : meta.options
+  const placeholder =
+    meta.placeholder === 'value'
+      ? t('projectEdgeRules.fields.valuePlaceholder')
+      : meta.placeholder
+  return {
+    ...meta,
+    label: t(keys.label),
+    hint: t(keys.hint),
+    options,
+    placeholder,
+  }
 }
 
 /** Headers a client can set to anything unless a trusted proxy rewrites them. */
@@ -290,6 +486,50 @@ export const ACTIONS: ActionMeta[] = [
 export const ACTION_LABELS: Record<ActionType, string> = Object.fromEntries(
   ACTIONS.map((a) => [a.type, a.label])
 ) as Record<ActionType, string>
+
+const ACTION_TEXT_KEYS: Record<
+  ActionType,
+  { label: TranslationKey; description: TranslationKey }
+> = {
+  block: {
+    label: 'projectEdgeRules.actions.block.label',
+    description: 'projectEdgeRules.actions.block.description',
+  },
+  allow: {
+    label: 'projectEdgeRules.actions.allow.label',
+    description: 'projectEdgeRules.actions.allow.description',
+  },
+  challenge: {
+    label: 'projectEdgeRules.actions.challenge.label',
+    description: 'projectEdgeRules.actions.challenge.description',
+  },
+  redirect: {
+    label: 'projectEdgeRules.actions.redirect.label',
+    description: 'projectEdgeRules.actions.redirect.description',
+  },
+  log: {
+    label: 'projectEdgeRules.actions.log.label',
+    description: 'projectEdgeRules.actions.log.description',
+  },
+}
+
+export function actionLabel(type: ActionType, t?: TranslateFn): string {
+  return t ? t(ACTION_TEXT_KEYS[type].label) : ACTION_LABELS[type]
+}
+
+export function actionDescription(type: ActionType, t?: TranslateFn): string {
+  if (t) return t(ACTION_TEXT_KEYS[type].description)
+  return ACTIONS.find((a) => a.type === type)?.description ?? ''
+}
+
+export function localizedActions(t?: TranslateFn): ActionMeta[] {
+  if (!t) return ACTIONS
+  return ACTIONS.map((a) => ({
+    ...a,
+    label: t(ACTION_TEXT_KEYS[a.type].label),
+    description: t(ACTION_TEXT_KEYS[a.type].description),
+  }))
+}
 
 /** Limits from ADR-089 §1; the backend enforces the same values. */
 export const LIMITS = {

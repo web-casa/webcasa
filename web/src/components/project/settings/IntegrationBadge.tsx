@@ -7,6 +7,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
+import { useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
 import type { EnvVarIntegrationInfo } from '@/lib/resolved-env-vars'
 import { iconForServiceType } from '@/lib/serviceIcons'
@@ -28,10 +29,13 @@ export function IntegrationBadge({
   overridden = false,
   className,
 }: IntegrationBadgeProps) {
+  const { t } = useI18n()
   const Icon = iconForServiceType(service.service_type)
   const tooltipLabel = overridden
-    ? `Overridden — ${service.service_name} would provide this variable`
-    : `From ${service.service_name}`
+    ? t('projectIntegrationBadge.overriddenAria', {
+        name: service.service_name,
+      })
+    : t('projectIntegrationBadge.fromAria', { name: service.service_name })
 
   return (
     <TooltipProvider delayDuration={150}>
@@ -57,7 +61,9 @@ export function IntegrationBadge({
           <div className="space-y-0.5">
             <div className="font-medium">{service.service_name}</div>
             <div className="text-muted-foreground">
-              {overridden ? 'Shadowed by manual value' : service.service_type}
+              {overridden
+                ? t('projectIntegrationBadge.shadowed')
+                : service.service_type}
             </div>
           </div>
         </TooltipContent>

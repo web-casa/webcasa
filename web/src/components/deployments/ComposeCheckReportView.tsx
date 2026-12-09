@@ -10,6 +10,7 @@ import {
   composeErrorClassLabel,
 } from '@/lib/compose-check'
 import { cn } from '@/lib/utils'
+import { useI18n } from '@/i18n'
 import { CheckCircle2, XCircle } from 'lucide-react'
 import { ComposeUpgradeHelp } from './ComposeUpgradeHelp'
 
@@ -28,7 +29,8 @@ export function ComposeCheckReportView({
   report,
   className,
 }: ComposeCheckReportViewProps) {
-  const hint = composeErrorClassHint(report.error_class)
+  const { t } = useI18n()
+  const hint = composeErrorClassHint(report.error_class, t)
   const commandLine = report.command
     ? composeCommandLine(report.command.argv)
     : null
@@ -50,8 +52,8 @@ export function ComposeCheckReportView({
         <div className="min-w-0 space-y-1">
           <p className="font-medium">
             {report.passed
-              ? 'The Compose configuration passes the deploy-time checks'
-              : composeErrorClassLabel(report.error_class)}
+              ? t('projectComposeCheck.report.passed')
+              : composeErrorClassLabel(report.error_class, t)}
           </p>
           {report.error && (
             <p className="break-words text-foreground">{report.error}</p>
@@ -70,7 +72,7 @@ export function ComposeCheckReportView({
       {report.resolution_reasons.length > 0 && (
         <p className="text-muted-foreground">
           <span className="font-medium text-foreground">
-            docker compose config ran because of:
+            {t('projectComposeCheck.report.resolutionReasonsPrefix')}
           </span>{' '}
           {report.resolution_reasons.join(', ')}
         </p>
@@ -79,9 +81,15 @@ export function ComposeCheckReportView({
       {report.command && commandLine && (
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="font-medium">Command</span>
+            <span className="font-medium">
+              {t('projectComposeCheck.report.command')}
+            </span>
             <span className="text-xs text-muted-foreground">
-              exit code {report.command.exit_code ?? 'none (killed)'}
+              {t('projectComposeCheck.report.exitCode', {
+                code:
+                  report.command.exit_code ??
+                  t('projectComposeCheck.report.exitCodeKilled'),
+              })}
             </span>
           </div>
           <div className="flex items-start gap-2 rounded-md border bg-muted/40 px-3 py-2">
@@ -90,7 +98,7 @@ export function ComposeCheckReportView({
             </code>
             <CopyButton
               value={commandLine}
-              label="Copy command"
+              label={t('projectComposeCheck.report.copyCommand')}
               minimal
               className="shrink-0"
             />
@@ -108,14 +116,14 @@ export function ComposeCheckReportView({
 
       {report.unset_variables.length > 0 && (
         <VariableList
-          title="Unset variables (Compose substitutes an empty string)"
+          title={t('projectComposeCheck.report.unsetVariables')}
           names={report.unset_variables}
           tone="warning"
         />
       )}
       {report.referenced_variables.length > 0 && (
         <VariableList
-          title="Referenced variables"
+          title={t('projectComposeCheck.report.referencedVariables')}
           names={report.referenced_variables}
         />
       )}

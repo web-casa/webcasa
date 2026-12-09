@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { describe, expect, test } from 'bun:test'
+import { translate, type TranslateFn } from '@/i18n'
 import {
+  createProjectEnvironmentVariablesSchema,
   isLikelySecretProjectEnvironmentVariable,
   projectEnvironmentVariablesSchema,
   templateEnvironmentVariableDefaultsToSecret,
@@ -85,6 +87,37 @@ describe('projectEnvironmentVariablesSchema', () => {
       expect(result.success).toBe(true)
     }
   )
+  test('supports localized validation messages via createProjectEnvironmentVariablesSchema', () => {
+    const zhT: TranslateFn = (key, values) => translate('zh-CN', key, values)
+    const zhSchema = createProjectEnvironmentVariablesSchema(zhT)
+
+    const emptySecret = zhSchema.safeParse([
+      { key: 'API_TOKEN', value: '', isSecret: true },
+    ])
+    expect(emptySecret.success).toBe(false)
+    if (!emptySecret.success) {
+      expect(emptySecret.error.issues).toContainEqual(
+        expect.objectContaining({
+          message: '机密变量必须填写值',
+          path: [0, 'value'],
+        })
+      )
+    }
+
+    const dup = zhSchema.safeParse([
+      { key: 'DATABASE_URL', value: 'a', isSecret: false },
+      { key: 'DATABASE_URL', value: 'b', isSecret: false },
+    ])
+    expect(dup.success).toBe(false)
+    if (!dup.success) {
+      expect(dup.error.issues).toContainEqual(
+        expect.objectContaining({
+          message: 'DATABASE_URL 已定义，请勿重复',
+          path: [1, 'key'],
+        })
+      )
+    }
+  })
 })
 
 describe('isLikelySecretProjectEnvironmentVariable', () => {

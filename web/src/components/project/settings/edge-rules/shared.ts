@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { getEnvironmentsOptions } from '@/api/client/@tanstack/react-query.gen'
+import type { TranslateFn } from '@/i18n'
 import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import type { EnvironmentOption } from './TestRequestSheet'
@@ -22,11 +23,16 @@ export function useProjectEnvironments(projectId: number) {
 
 export function environmentLabel(
   environments: EnvironmentOption[],
-  environmentId: number | null
+  environmentId: number | null,
+  t?: TranslateFn
 ): string {
-  if (environmentId === null) return 'All environments'
+  if (environmentId === null) {
+    return t ? t('projectEdgeRules.environment.all') : 'All environments'
+  }
   return (
     environments.find((env) => env.id === environmentId)?.name ??
-    `Environment ${environmentId}`
+    (t
+      ? t('projectEdgeRules.environment.fallback', { id: environmentId })
+      : `Environment ${environmentId}`)
   )
 }

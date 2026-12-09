@@ -18,6 +18,7 @@ import {
   CollapsibleTrigger,
 } from '@/components/ui/collapsible'
 import { cn } from '@/lib/utils'
+import { useI18n, type TranslationKey } from '@/i18n'
 import {
   databaseProvidedEnvironmentVariable,
   findProvidedEnvironmentVariableCollision,
@@ -52,19 +53,19 @@ interface ProvidedEnvironmentVariablesProps {
 
 const SOURCE_DETAILS: Record<
   ManagedEnvironmentVariableSource,
-  { label: string; description: string }
+  { labelKey: TranslationKey; descriptionKey: TranslationKey }
 > = {
   error_tracking: {
-    label: 'Error tracking',
-    description: 'Sentry-compatible project and release metadata',
+    labelKey: 'projectProvidedEnv.source.errorTracking.label',
+    descriptionKey: 'projectProvidedEnv.source.errorTracking.description',
   },
   open_telemetry: {
-    label: 'OpenTelemetry',
-    description: 'Trace export and service metadata',
+    labelKey: 'projectProvidedEnv.source.openTelemetry.label',
+    descriptionKey: 'projectProvidedEnv.source.openTelemetry.description',
   },
   temps: {
-    label: 'Temps platform',
-    description: 'Deployment APIs and scheduled request authentication',
+    labelKey: 'projectProvidedEnv.source.temps.label',
+    descriptionKey: 'projectProvidedEnv.source.temps.description',
   },
 }
 
@@ -75,6 +76,7 @@ export function ProvidedEnvironmentVariables({
   databases,
   onVariablesChange,
 }: ProvidedEnvironmentVariablesProps) {
+  const { t, tPlural } = useI18n()
   const [isOpen, setIsOpen] = useState(false)
   const lastReportedVariablesRef = useRef('')
   const normalizedPreset = normalizeCreationPreset(preset)
@@ -151,7 +153,11 @@ export function ProvidedEnvironmentVariables({
             type="button"
             variant="ghost"
             className="h-auto w-full justify-start rounded-none px-4 py-3 text-left hover:bg-primary/[0.06]"
-            aria-label={`${isOpen ? 'Hide' : 'Show'} environment variables provided by Temps`}
+            aria-label={
+              isOpen
+                ? t('projectProvidedEnv.hideAria')
+                : t('projectProvidedEnv.showAria')
+            }
           >
             <div className="flex w-full items-center gap-3">
               <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-primary/25 bg-background">
@@ -159,7 +165,9 @@ export function ProvidedEnvironmentVariables({
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-medium">Provided by Temps</span>
+                  <span className="text-sm font-medium">
+                    {t('projectProvidedEnv.title')}
+                  </span>
                   {isLoading ? (
                     <Skeleton className="h-4 w-20 rounded-full" />
                   ) : totalVariableCount > 0 ? (
@@ -167,14 +175,16 @@ export function ProvidedEnvironmentVariables({
                       variant="secondary"
                       className="font-mono text-[10px]"
                     >
-                      {totalVariableCount} variable
-                      {totalVariableCount === 1 ? '' : 's'}
+                      {tPlural(
+                        totalVariableCount,
+                        'projectProvidedEnv.countOne',
+                        'projectProvidedEnv.countOther'
+                      )}
                     </Badge>
                   ) : null}
                 </div>
                 <p className="mt-0.5 text-xs font-normal text-muted-foreground">
-                  Platform and selected database variables are injected
-                  automatically. You only need to add app-owned configuration.
+                  {t('projectProvidedEnv.subtitle')}
                 </p>
               </div>
               <ChevronDown
@@ -190,9 +200,9 @@ export function ProvidedEnvironmentVariables({
         <CollapsibleContent>
           <div className="border-t border-primary/15 bg-background/65 px-4 py-4">
             {platformQuery.isError ? (
-              <LoadError message="Platform variable catalog could not be loaded." />
+              <LoadError message={t('projectProvidedEnv.platformLoadError')} />
             ) : platformQuery.isLoading ? (
-              <LoadingRow label="Loading platform variables" />
+              <LoadingRow label={t('projectProvidedEnv.loadingPlatform')} />
             ) : (
               <div className="space-y-5">
                 {platformGroups.map(({ source, variables }) => {
@@ -201,8 +211,8 @@ export function ProvidedEnvironmentVariables({
                     <VariableGroup
                       key={source}
                       icon={<ServerCog className="h-3.5 w-3.5" />}
-                      title={details.label}
-                      description={details.description}
+                      title={t(details.labelKey)}
+                      description={t(details.descriptionKey)}
                       variables={variables}
                     />
                   )
@@ -214,17 +224,18 @@ export function ProvidedEnvironmentVariables({
               <div className="mb-3 flex items-start gap-2">
                 <Database className="mt-0.5 h-3.5 w-3.5 text-muted-foreground" />
                 <div>
-                  <p className="text-xs font-medium">Selected databases</p>
+                  <p className="text-xs font-medium">
+                    {t('projectProvidedEnv.databasesTitle')}
+                  </p>
                   <p className="text-[11px] text-muted-foreground">
-                    Connection variable names update with your database
-                    selection.
+                    {t('projectProvidedEnv.databasesDescription')}
                   </p>
                 </div>
               </div>
 
               {databases.length === 0 ? (
                 <p className="rounded-md border border-dashed px-3 py-2.5 text-xs text-muted-foreground">
-                  Select a database to include its connection variables here.
+                  {t('projectProvidedEnv.noDatabases')}
                 </p>
               ) : (
                 <div className="space-y-3">
@@ -247,9 +258,13 @@ export function ProvidedEnvironmentVariables({
                           </Badge>
                         </div>
                         {query?.isError ? (
-                          <LoadError message="Variable names could not be loaded." />
+                          <LoadError
+                            message={t('projectProvidedEnv.databaseLoadError')}
+                          />
                         ) : query?.isLoading ? (
-                          <LoadingRow label="Loading database variables" />
+                          <LoadingRow
+                            label={t('projectProvidedEnv.loadingDatabase')}
+                          />
                         ) : (
                           <div className="flex flex-wrap gap-1.5">
                             {query?.data?.map((name) => (
@@ -286,6 +301,7 @@ function VariableGroup({
   description: string
   variables: ManagedEnvironmentVariable[]
 }) {
+  const { t } = useI18n()
   return (
     <section>
       <div className="mb-2 flex items-start gap-2">
@@ -308,7 +324,7 @@ function VariableGroup({
               {variable.is_secret && (
                 <LockKeyhole
                   className="h-3 w-3 shrink-0 text-muted-foreground"
-                  aria-label="Secret value"
+                  aria-label={t('projectProvidedEnv.secretValueAria')}
                 />
               )}
             </div>
@@ -329,6 +345,7 @@ export function ProvidedEnvironmentVariableWarning({
   variableName: string
   providedVariables: ProvidedEnvironmentVariableCollision[]
 }) {
+  const { t } = useI18n()
   const normalizedName = variableName.trim()
   const collision = findProvidedEnvironmentVariableCollision(
     normalizedName,
@@ -345,11 +362,13 @@ export function ProvidedEnvironmentVariableWarning({
     >
       <TriangleAlert className="mt-0.5 h-3 w-3 shrink-0 opacity-80" />
       <p>
-        <code className="font-mono font-medium">{normalizedName}</code> is
-        provided by {collision.provider}.{' '}
-        {collision.isUserOverridable
-          ? 'Your value takes precedence.'
-          : 'Temps will override this value; remove it or use another key.'}
+        <code className="font-mono font-medium">{normalizedName}</code>{' '}
+        {t(
+          collision.isUserOverridable
+            ? 'projectProvidedEnv.warning.overridable'
+            : 'projectProvidedEnv.warning.nonOverridable',
+          { provider: collision.provider }
+        )}
       </p>
     </div>
   )

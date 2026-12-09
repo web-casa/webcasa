@@ -13,6 +13,9 @@ import type {
   ComposeSecurityCheck,
   ComposeSecurityPolicy,
 } from '@/api/client'
+import { translate, type TranslateFn } from '@/i18n'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
 
 export interface ComposePreviewRequest {
   branch?: string
@@ -109,7 +112,10 @@ export async function fetchComposePreview(
   return data
 }
 
-export function composePreviewErrorMessage(error: unknown): string {
+export function composePreviewErrorMessage(
+  error: unknown,
+  t: TranslateFn = defaultT
+): string {
   const failure = error as {
     status?: unknown
     problem?: unknown
@@ -117,7 +123,7 @@ export function composePreviewErrorMessage(error: unknown): string {
     message?: unknown
   } | null
   if (failure?.status === 405) {
-    return 'The running Temps backend does not support Compose previews yet. Restart or update the backend, then try again.'
+    return t('projectComposeCheck.preview.unsupportedBackend')
   }
 
   for (const candidate of [failure, failure?.problem]) {
@@ -130,7 +136,7 @@ export function composePreviewErrorMessage(error: unknown): string {
       return problem.message
     }
   }
-  return 'The effective Compose preview could not be generated.'
+  return t('projectComposeCheck.preview.generateFailed')
 }
 
 export function composePreviewPolicyCheck(

@@ -38,6 +38,7 @@ import {
   TableCell,
 } from '@/components/ui/table'
 import { CheckLoading } from './CheckLoading'
+import { useI18n, type TranslationKey } from '@/i18n'
 import {
   checkSourceLabel,
   checksFor,
@@ -49,38 +50,50 @@ import {
   type CredentialSubject,
 } from './http-checks'
 
-const statuses = {
+const statuses: Record<
+  'healthy' | 'warning' | 'error' | 'unknown' | 'pending' | 'paused',
+  { labelKey: TranslationKey; icon: typeof CheckCircle2; color: string }
+> = {
   healthy: {
-    label: 'Healthy',
+    labelKey: 'projectCredDetails.status.healthy',
     icon: CheckCircle2,
     color: 'text-emerald-700 dark:text-emerald-400',
   },
   warning: {
-    label: 'Warning',
+    labelKey: 'projectCredDetails.status.warning',
     icon: CircleAlert,
     color: 'text-amber-700 dark:text-amber-400',
   },
-  error: { label: 'Failed', icon: CircleAlert, color: 'text-destructive' },
+  error: {
+    labelKey: 'projectCredDetails.status.error',
+    icon: CircleAlert,
+    color: 'text-destructive',
+  },
   unknown: {
-    label: 'Unknown',
+    labelKey: 'projectCredDetails.status.unknown',
     icon: CircleHelp,
     color: 'text-muted-foreground',
   },
-  pending: { label: 'Pending', icon: Clock3, color: 'text-muted-foreground' },
+  pending: {
+    labelKey: 'projectCredDetails.status.pending',
+    icon: Clock3,
+    color: 'text-muted-foreground',
+  },
   paused: {
-    label: 'Paused',
+    labelKey: 'projectCredDetails.status.paused',
     icon: PauseCircle,
     color: 'text-muted-foreground',
   },
 }
 function Status({ status }: { status: keyof typeof statuses }) {
-  const { label, icon: Icon, color } = statuses[status]
+  const { t } = useI18n()
+  const { labelKey, icon: Icon, color } = statuses[status]
   return (
     <span
       className={`inline-flex items-center gap-1.5 whitespace-nowrap text-sm font-medium ${color}`}
     >
       <Icon aria-hidden="true" className="size-4 shrink-0" />
-      {label}
+      {t(labelKey)}
     </span>
   )
 }
@@ -91,29 +104,22 @@ function Timestamp({
   value: string | number
   compact?: boolean
 }) {
+  const { formatDate } = useI18n()
   const date = new Date(value)
+  const iso = Number.isNaN(date.getTime()) ? undefined : date.toISOString()
   return (
     <time
-      dateTime={date.toISOString()}
-      title={date.toLocaleString()}
+      dateTime={iso}
+      title={formatDate(value, 'dateTime')}
       className={
         compact
           ? 'inline-flex items-center gap-2 whitespace-nowrap tabular-nums text-sm'
           : 'whitespace-nowrap tabular-nums text-sm'
       }
     >
-      <span className="block">
-        {date.toLocaleDateString(undefined, {
-          month: 'short',
-          day: 'numeric',
-          year: 'numeric',
-        })}
-      </span>
+      <span className="block">{formatDate(value, 'date')}</span>
       <span className="block text-xs text-muted-foreground">
-        {date.toLocaleTimeString(undefined, {
-          hour: '2-digit',
-          minute: '2-digit',
-        })}
+        {formatDate(value, 'time')}
       </span>
     </time>
   )
@@ -125,6 +131,7 @@ function Findings({
   result?: VerificationResult | null
   label?: string
 }) {
+  const { t, tPlural } = useI18n()
   if (!result?.findings.length) return null
   return (
     <details
@@ -139,12 +146,17 @@ function Findings({
           <>
             <span className="font-medium text-foreground">{label}</span>
             <span className="ml-2 text-xs">
-              {result.findings.length}{' '}
-              {result.findings.length === 1 ? 'finding' : 'findings'}
+              {tPlural(
+                result.findings.length,
+                'projectCredDetails.findingsCountOne',
+                'projectCredDetails.findingsCountOther'
+              )}
             </span>
           </>
         ) : (
-          `View findings (${result.findings.length})`
+          t('projectCredDetails.viewFindings', {
+            count: result.findings.length,
+          })
         )}
       </summary>
       <ul role="list" className="space-y-1 py-2">
@@ -180,7 +192,8 @@ export function CredentialDetails({
   /** Extra header actions, shown before "Configure checks". */
   actions?: ReactNode
 }) {
-  const noun = subjectNoun(subject.kind)
+  const { t, tPlural } = useI18n()
+  const noun = subjectNoun(subject.kind, t)
   const [params, setParams] = useSearchParams()
   const tab = params.get('tab') === 'history' ? 'history' : 'checks'
   const pageNumber = (key: string) => {
@@ -250,76 +263,95 @@ export function CredentialDetails({
     <>
       {actions}
       <Button variant="outline" size="sm" asChild>
-        <Link to={`${detailPath}/checks`}>Configure checks</Link>
+        <Link to={`${detailPath}/checks`}>
+          {t('projectCredDetails.configureChecks')}
+        </Link>
       </Button>
     </>
   )
   return (
     <section
-      aria-label={`${noun} details`}
+      aria-label={t('projectCredDetails.sectionAria', { noun })}
       className="w-full min-w-0 space-y-6"
     >
       <PageHeader
         title={<span className="font-mono break-all">{subject.key}</span>}
-        description={`Credential health and ${noun.toLowerCase()} activity.`}
+        description={
+          subject.kind === 'secret'
+            ? t('projectCredDetails.descriptionSecret')
+            : t('projectCredDetails.descriptionEnvVar')
+        }
         verdict={badge}
         actions={configure}
       />
       <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-b pb-5 text-sm lg:grid-cols-4">
         {facts}
         <div>
-          <dt className="text-muted-foreground">Check health</dt>
+          <dt className="text-muted-foreground">
+            {t('projectCredDetails.checkHealthLabel')}
+          </dt>
           <dd className="mt-1">
             {checks.isError ? (
-              'Unavailable'
+              t('projectCredDetails.unavailable')
             ) : checks.isPending ? (
-              'Loading…'
+              t('projectCredDetails.loading')
             ) : issues ? (
               <span className="font-medium text-destructive">
-                {issues} {issues === 1 ? 'check needs' : 'checks need'}{' '}
-                attention
+                {tPlural(
+                  issues,
+                  'projectCredDetails.needsAttentionOne',
+                  'projectCredDetails.needsAttentionOther'
+                )}
               </span>
             ) : scoped.length ? (
-              `${scoped.filter((c) => c.enabled && c.result?.status === 'healthy').length} of ${scoped.length} healthy`
+              t('projectCredDetails.healthySummary', {
+                healthy: scoped.filter(
+                  (c) => c.enabled && c.result?.status === 'healthy'
+                ).length,
+                total: scoped.length,
+              })
             ) : (
-              'No checks configured'
+              t('projectCredDetails.noChecksConfigured')
             )}
           </dd>
         </div>
         <div>
-          <dt className="text-muted-foreground">Created</dt>
+          <dt className="text-muted-foreground">
+            {t('projectCredDetails.createdLabel')}
+          </dt>
           <dd className="mt-1">
             <Timestamp value={createdAt} />
           </dd>
         </div>
       </dl>
       <Tabs value={tab} onValueChange={(value) => updateParam('tab', value)}>
-        <TabsList aria-label={`${noun} views`}>
+        <TabsList aria-label={t('projectCredDetails.tabsAria', { noun })}>
           <TabsTrigger
             value="checks"
             icon={ListChecks}
             count={checks.data ? scoped.length : undefined}
           >
-            Checks
+            {t('projectCredDetails.tabChecks')}
           </TabsTrigger>
           <TabsTrigger value="history" icon={History}>
-            History
+            {t('projectCredDetails.tabHistory')}
           </TabsTrigger>
         </TabsList>
         <TabsContent value="checks" className="mt-5 space-y-4">
           <div>
-            <h3 className="font-medium">Verification checks</h3>
+            <h3 className="font-medium">
+              {t('projectCredDetails.checksHeading')}
+            </h3>
             <p className="mt-1 text-sm text-muted-foreground">
-              Checks needing attention appear first. Recognized credentials and
-              certificates are checked daily.
+              {t('projectCredDetails.checksDescription')}
             </p>
           </div>
           <div className="overflow-hidden rounded-lg border bg-card">
             {checks.isError ? (
               <div role="alert" className="p-6 text-sm">
-                Could not load checks.{' '}
+                {t('projectCredDetails.checksLoadError')}{' '}
                 <Button variant="link" onClick={() => void checks.refetch()}>
-                  Retry
+                  {t('projectCredDetails.retry')}
                 </Button>
               </div>
             ) : checks.isPending ? (
@@ -328,18 +360,20 @@ export function CredentialDetails({
               <EmptyState
                 size="compact"
                 icon={ShieldCheck}
-                title="No checks configured"
-                description="Automatic detection runs after creation and rotation, and adds an expiry check for certificates. Custom or self-hosted credentials need an endpoint."
+                title={t('projectCredDetails.noChecksConfigured')}
+                description={t('projectCredDetails.checksEmptyDescription')}
               />
             ) : (
-              <Table aria-label="Verification checks">
+              <Table aria-label={t('projectCredDetails.checksTableAria')}>
                 <TableHeader>
                   <TableRow className="bg-muted/40">
-                    <TableHead>Check</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Schedule</TableHead>
-                    <TableHead>Last verified</TableHead>
-                    <TableHead>Next run</TableHead>
+                    <TableHead>{t('projectCredDetails.colCheck')}</TableHead>
+                    <TableHead>{t('projectCredDetails.colStatus')}</TableHead>
+                    <TableHead>{t('projectCredDetails.colSchedule')}</TableHead>
+                    <TableHead>
+                      {t('projectCredDetails.colLastVerified')}
+                    </TableHead>
+                    <TableHead>{t('projectCredDetails.colNextRun')}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -355,7 +389,7 @@ export function CredentialDetails({
                             {check.name}
                           </p>
                           <p className="mt-1 text-xs text-muted-foreground">
-                            {checkSourceLabel(check)}
+                            {checkSourceLabel(check, t)}
                           </p>
                           <Findings result={check.result} />
                         </TableCell>
@@ -370,15 +404,17 @@ export function CredentialDetails({
                         </TableCell>
                         <TableCell className="align-top py-4 whitespace-nowrap">
                           {check.interval_seconds === 86400
-                            ? 'Daily'
-                            : `Every ${check.interval_seconds / 3600} hours`}
+                            ? t('projectCredDetails.scheduleDaily')
+                            : t('projectCredDetails.scheduleEveryHours', {
+                                hours: check.interval_seconds / 3600,
+                              })}
                         </TableCell>
                         <TableCell className="align-top py-4">
                           {check.last_checked_at ? (
                             <Timestamp value={check.last_checked_at} />
                           ) : (
                             <span className="text-muted-foreground">
-                              Not run yet
+                              {t('projectCredDetails.notRunYet')}
                             </span>
                           )}
                         </TableCell>
@@ -387,7 +423,7 @@ export function CredentialDetails({
                             <Timestamp value={check.next_check_at} />
                           ) : (
                             <span className="text-muted-foreground">
-                              Paused
+                              {t('projectCredDetails.status.paused')}
                             </span>
                           )}
                         </TableCell>
@@ -404,55 +440,68 @@ export function CredentialDetails({
               total={scoped.length}
               totalPages={Math.ceil(scoped.length / 10)}
               onPageChange={(value) => updateParam('checksPage', String(value))}
-              ariaLabel="Checks pagination"
+              ariaLabel={t('projectCredDetails.checksPaginationAria')}
             />
           )}
         </TabsContent>
         <TabsContent value="history" className="mt-5 space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <h3 className="font-medium">Activity history</h3>
+              <h3 className="font-medium">
+                {t('projectCredDetails.historyHeading')}
+              </h3>
               <p className="mt-1 text-sm text-muted-foreground">
-                Verification runs and changes, newest first. Secret values are
-                never recorded.
+                {t('projectCredDetails.historyDescription')}
               </p>
             </div>
             <p className="text-xs text-muted-foreground">
-              Times in {Intl.DateTimeFormat().resolvedOptions().timeZone}
+              {t('projectCredDetails.timesInZone', {
+                timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+              })}
             </p>
           </div>
           <div className="overflow-hidden rounded-lg border bg-card">
             {history.isPending ? (
-              <CheckLoading label="Loading history…" />
+              <CheckLoading label={t('projectCredDetails.loadingHistory')} />
             ) : history.isError ? (
               <div role="alert" className="p-6 text-sm">
-                Could not load history.{' '}
+                {t('projectCredDetails.historyLoadError')}{' '}
                 <Button variant="link" onClick={() => void history.refetch()}>
-                  Retry
+                  {t('projectCredDetails.retry')}
                 </Button>
               </div>
             ) : !history.data.items.length ? (
               <EmptyState
                 size="compact"
                 icon={History}
-                title="No activity on this page"
-                description={`Verification runs and ${noun.toLowerCase()} changes appear here as they happen.`}
+                title={t('projectCredDetails.historyEmptyTitle')}
+                description={
+                  subject.kind === 'secret'
+                    ? t('projectCredDetails.historyEmptyDescriptionSecret')
+                    : t('projectCredDetails.historyEmptyDescriptionEnvVar')
+                }
               />
             ) : (
-              <Table aria-label={`${noun} activity`}>
+              <Table
+                aria-label={t('projectCredDetails.historyTableAria', { noun })}
+              >
                 <TableHeader>
                   <TableRow className="bg-muted/40">
-                    <TableHead className="w-56">Time</TableHead>
-                    <TableHead>Event</TableHead>
-                    <TableHead>Check</TableHead>
-                    <TableHead className="w-36">Result</TableHead>
+                    <TableHead className="w-56">
+                      {t('projectCredDetails.colTime')}
+                    </TableHead>
+                    <TableHead>{t('projectCredDetails.colEvent')}</TableHead>
+                    <TableHead>{t('projectCredDetails.colCheck')}</TableHead>
+                    <TableHead className="w-36">
+                      {t('projectCredDetails.colResult')}
+                    </TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {history.data.items.map((event) => {
                     const details = event.details
-                    const name = historyEventName(event.kind, subject.kind)
-                    const scope = scopeSummary(details)
+                    const name = historyEventName(event.kind, subject.kind, t)
+                    const scope = scopeSummary(details, t)
                     return (
                       <TableRow key={event.id}>
                         <TableCell className="align-top py-2">
@@ -472,7 +521,10 @@ export function CredentialDetails({
                         </TableCell>
                         <TableCell className="min-w-48 align-top py-2 whitespace-normal text-muted-foreground">
                           {details.check_name || (
-                            <span role="img" aria-label="Not applicable">
+                            <span
+                              role="img"
+                              aria-label={t('projectCredDetails.notApplicable')}
+                            >
                               —
                             </span>
                           )}
@@ -484,7 +536,7 @@ export function CredentialDetails({
                             <span
                               role="img"
                               className="text-muted-foreground"
-                              aria-label="Not applicable"
+                              aria-label={t('projectCredDetails.notApplicable')}
                             >
                               —
                             </span>
@@ -508,12 +560,15 @@ export function CredentialDetails({
                 Math.ceil(history.data.total / history.data.page_size)
               )}
               onPageChange={(value) => updateParam('page', String(value))}
-              ariaLabel="History pagination"
+              ariaLabel={t('projectCredDetails.historyPaginationAria')}
             />
           ) : history.data ? (
             <p className="text-xs text-muted-foreground tabular-nums">
-              {history.data.total}{' '}
-              {history.data.total === 1 ? 'event' : 'events'}
+              {tPlural(
+                history.data.total,
+                'projectCredDetails.eventsCountOne',
+                'projectCredDetails.eventsCountOther'
+              )}
             </p>
           ) : null}
         </TabsContent>

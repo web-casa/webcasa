@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import { useEffect, useMemo, useRef } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -17,12 +18,22 @@ import {
   FormMessage,
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
+import { translate, useI18n, type TranslateFn } from '@/i18n'
 import { getErrorMessage } from '@/utils/errorHandling'
 import { useJoinGroupAfterCreate } from '@/components/project-groups/useJoinGroupAfterCreate'
 
-const externalProjectSchema = z.object({
-  name: z.string().trim().min(1, 'Give the service a name.'),
-})
+const defaultTranslate: TranslateFn = (key, values) =>
+  translate('en', key, values)
+
+/* eslint-disable react-refresh/only-export-components */
+export function createExternalProjectSchema(t: TranslateFn = defaultTranslate) {
+  return z.object({
+    name: z.string().trim().min(1, t('projectExternalConfig.nameRequired')),
+  })
+}
+
+export const externalProjectSchema = createExternalProjectSchema()
+/* eslint-enable react-refresh/only-export-components */
 
 type ExternalProjectValues = z.infer<typeof externalProjectSchema>
 
@@ -37,10 +48,27 @@ export function ExternalProjectConfigurator({
 }: {
   onCancel: () => void
 }) {
+  const { t, locale } = useI18n()
+  const resolver = useMemo(
+    () => zodResolver(createExternalProjectSchema(t)),
+    [t]
+  )
   const form = useForm<ExternalProjectValues>({
-    resolver: zodResolver(externalProjectSchema),
+    resolver,
     defaultValues: { name: '' },
   })
+  const formErrors = form.formState.errors
+  const formErrorsRef = useRef(formErrors)
+  useEffect(() => {
+    formErrorsRef.current = formErrors
+  })
+  useEffect(() => {
+    const err = formErrorsRef.current.name
+    if (err && err.type !== 'server' && err.type !== 'manual') {
+      void form.trigger('name')
+    }
+  }, [locale, form])
+
   const name = useWatch({ control: form.control, name: 'name' })
   const { finish, joinGroupDialog } = useJoinGroupAfterCreate()
   const create = useMutation({
@@ -76,13 +104,10 @@ export function ExternalProjectConfigurator({
             <Globe className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
             <div className="space-y-1">
               <p className="text-sm font-medium">
-                Track an app hosted elsewhere
+                {t('projectExternalConfig.heading')}
               </p>
               <p className="text-sm text-muted-foreground">
-                For an app on Vercel, Netlify, a VPS or anywhere else. Temps
-                receives its analytics, session replays, errors and traces, but
-                never deploys it. The service is labelled External; you can let
-                Temps host it later in its settings.
+                {t('projectExternalConfig.description')}
               </p>
             </div>
           </div>
@@ -92,13 +117,13 @@ export function ExternalProjectConfigurator({
             render={({ field }) => (
               <FormItem>
                 <FormLabel htmlFor="external-project-name">
-                  Service name
+                  {t('projectExternalConfig.nameLabel')}
                 </FormLabel>
                 <FormControl>
                   <Input
                     {...field}
                     id="external-project-name"
-                    placeholder="marketing-site"
+                    placeholder={t('projectExternalConfig.namePlaceholder')}
                     autoFocus
                   />
                 </FormControl>
@@ -110,17 +135,17 @@ export function ExternalProjectConfigurator({
             <p role="alert" className="text-sm text-destructive">
               {getErrorMessage(
                 create.error,
-                'The service could not be created.'
+                t('projectExternalConfig.createErrorFallback')
               )}
             </p>
           )}
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={onCancel}>
-              Cancel
+              {t('projectExternalConfig.cancel')}
             </Button>
             <Button type="submit" disabled={!name.trim() || create.isPending}>
               {create.isPending && <Loader2 className="size-4 animate-spin" />}
-              Create service
+              {t('projectExternalConfig.createService')}
             </Button>
           </div>
         </form>

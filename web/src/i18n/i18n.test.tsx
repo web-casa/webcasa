@@ -17,7 +17,11 @@ import { enOnboarding } from './locales/en/onboarding'
 import { enOps } from './locales/en/ops'
 import { enProject } from './locales/en/project'
 import { enProjectBuild } from './locales/en/projectBuild'
+import { enProjectConfigurators } from './locales/en/projectConfigurators'
+import { enProjectEdgeRules } from './locales/en/projectEdgeRules'
 import { enProjectEnv } from './locales/en/projectEnv'
+import { enProjectEnvVars } from './locales/en/projectEnvVars'
+import { enProjectGit } from './locales/en/projectGit'
 import { enProjectIntegrations } from './locales/en/projectIntegrations'
 import { enProjectSecurity } from './locales/en/projectSecurity'
 import { enSettings } from './locales/en/settings'
@@ -30,7 +34,11 @@ import { zhCNOnboarding } from './locales/zh-CN/onboarding'
 import { zhCNOps } from './locales/zh-CN/ops'
 import { zhCNProject } from './locales/zh-CN/project'
 import { zhCNProjectBuild } from './locales/zh-CN/projectBuild'
+import { zhCNProjectConfigurators } from './locales/zh-CN/projectConfigurators'
+import { zhCNProjectEdgeRules } from './locales/zh-CN/projectEdgeRules'
 import { zhCNProjectEnv } from './locales/zh-CN/projectEnv'
+import { zhCNProjectEnvVars } from './locales/zh-CN/projectEnvVars'
+import { zhCNProjectGit } from './locales/zh-CN/projectGit'
 import { zhCNProjectIntegrations } from './locales/zh-CN/projectIntegrations'
 import { zhCNProjectSecurity } from './locales/zh-CN/projectSecurity'
 import { zhCNSettings } from './locales/zh-CN/settings'
@@ -80,6 +88,10 @@ const EN_LOCALE_MODULES = {
   projectSecurity: enProjectSecurity,
   projectIntegrations: enProjectIntegrations,
   projectEnv: enProjectEnv,
+  projectEnvVars: enProjectEnvVars,
+  projectGit: enProjectGit,
+  projectEdgeRules: enProjectEdgeRules,
+  projectConfigurators: enProjectConfigurators,
 } as const
 
 const ZH_CN_LOCALE_MODULES = {
@@ -96,6 +108,10 @@ const ZH_CN_LOCALE_MODULES = {
   projectSecurity: zhCNProjectSecurity,
   projectIntegrations: zhCNProjectIntegrations,
   projectEnv: zhCNProjectEnv,
+  projectEnvVars: zhCNProjectEnvVars,
+  projectGit: zhCNProjectGit,
+  projectEdgeRules: zhCNProjectEdgeRules,
+  projectConfigurators: zhCNProjectConfigurators,
 } as const
 
 describe('i18n dictionaries', () => {

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 import type { EnvironmentVariableResponse } from '@/api/client'
 import { Badge } from '@/components/ui/badge'
+import { useI18n } from '@/i18n'
 import { CredentialDetails } from './CredentialDetails'
 import { EnvironmentVariableRevealValue } from './EnvironmentVariableRevealValue'
 
@@ -14,6 +15,7 @@ export function EnvironmentVariableDetails({
   variable: EnvironmentVariableResponse
   detailPath: string
 }) {
+  const { t } = useI18n()
   return (
     <CredentialDetails
       projectId={projectId}
@@ -22,13 +24,17 @@ export function EnvironmentVariableDetails({
       createdAt={variable.created_at}
       badge={
         <Badge variant="secondary">
-          {variable.is_secret ? 'Secret' : 'Regular'}
+          {variable.is_secret
+            ? t('projectEnvVars.details.badgeSecret')
+            : t('projectEnvVars.details.badgeRegular')}
         </Badge>
       }
       facts={
         <>
           <div>
-            <dt className="text-muted-foreground">Value</dt>
+            <dt className="text-muted-foreground">
+              {t('projectEnvVars.details.valueLabel')}
+            </dt>
             <EnvironmentVariableRevealValue
               projectId={projectId}
               variableId={variable.id}
@@ -38,7 +44,9 @@ export function EnvironmentVariableDetails({
             />
           </div>
           <div>
-            <dt className="text-muted-foreground">Environments</dt>
+            <dt className="text-muted-foreground">
+              {t('projectEnvVars.details.environmentsLabel')}
+            </dt>
             <dd className="mt-1 flex flex-wrap gap-1">
               {variable.environments.length
                 ? variable.environments.map((env) => (
@@ -46,7 +54,7 @@ export function EnvironmentVariableDetails({
                       {env.name}
                     </Badge>
                   ))
-                : 'None'}
+                : t('projectEnvVars.details.environmentsNone')}
             </dd>
           </div>
         </>

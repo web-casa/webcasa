@@ -13,6 +13,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog'
+import { useI18n } from '@/i18n'
 
 /** Only mount after an explicit, successful credential reveal. */
 export function EnvironmentVariableValue({
@@ -22,6 +23,7 @@ export function EnvironmentVariableValue({
   name: string
   value: string
 }) {
+  const { t } = useI18n()
   const valueRef = useRef<HTMLPreElement>(null)
   const previewRef = useRef<HTMLSpanElement>(null)
   const [isClipped, setIsClipped] = useState(false)
@@ -40,7 +42,7 @@ export function EnvironmentVariableValue({
     <Dialog>
       <span className="inline-flex min-w-0 max-w-60 items-center gap-2 font-mono text-sm">
         <span ref={previewRef} className="min-w-0 truncate">
-          {value === '' ? '(empty value)' : value}
+          {value === '' ? t('projectEnvVars.value.empty') : value}
         </span>
         {needsExpansion && (
           <DialogTrigger asChild>
@@ -48,7 +50,7 @@ export function EnvironmentVariableValue({
               variant="ghost"
               size="sm"
               className="shrink-0 px-1"
-              aria-label={`View full ${name} value`}
+              aria-label={t('projectEnvVars.value.viewFullAria', { name })}
             >
               <Expand className="size-3.5" aria-hidden="true" />
             </Button>
@@ -64,19 +66,22 @@ export function EnvironmentVariableValue({
         <DialogHeader>
           <DialogTitle className="break-all">{name}</DialogTitle>
           <DialogDescription>
-            Full revealed value. Line breaks are preserved.
+            {t('projectEnvVars.value.dialogDescription')}
           </DialogDescription>
         </DialogHeader>
         <pre
           role="region"
           ref={valueRef}
           tabIndex={0}
-          aria-label="Full value"
+          aria-label={t('projectEnvVars.value.regionAria')}
           className="max-h-[60vh] overflow-y-auto whitespace-pre-wrap break-all rounded-md border bg-muted/30 p-3 font-mono text-sm"
         >
-          {value === '' ? '(empty value)' : value}
+          {value === '' ? t('projectEnvVars.value.empty') : value}
         </pre>
-        <CopyButton value={value} label={`Copy ${name} value`} />
+        <CopyButton
+          value={value}
+          label={t('projectEnvVars.value.copyLabel', { name })}
+        />
       </DialogContent>
     </Dialog>
   )

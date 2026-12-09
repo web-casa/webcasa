@@ -12,8 +12,10 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import { useI18n } from '@/i18n'
 
 export function MonitorProjectForm({ onCreated }: { onCreated?: () => void }) {
+  const { t } = useI18n()
   const [name, setName] = useState('')
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -34,24 +36,25 @@ export function MonitorProjectForm({ onCreated }: { onCreated?: () => void }) {
     <form
       onSubmit={submit}
       className="space-y-6 rounded-lg border bg-card p-5"
-      aria-label="Create monitoring project"
+      aria-label={t('projectMonitorForm.formAria')}
     >
       <div>
         <h2 className="text-lg font-semibold">
-          Monitor an existing application
+          {t('projectMonitorForm.title')}
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Collect analytics, errors, and traces from an application running
-          anywhere. No repository or deployment required.
+          {t('projectMonitorForm.description')}
         </p>
       </div>
       <div className="space-y-2">
-        <Label htmlFor="monitor-project-name">Project name</Label>
+        <Label htmlFor="monitor-project-name">
+          {t('projectMonitorForm.nameLabel')}
+        </Label>
         <Input
           id="monitor-project-name"
           value={name}
           onChange={(event) => setName(event.target.value)}
-          placeholder="My application"
+          placeholder={t('projectMonitorForm.namePlaceholder')}
           required
           maxLength={100}
           autoComplete="off"
@@ -59,20 +62,21 @@ export function MonitorProjectForm({ onCreated }: { onCreated?: () => void }) {
         />
       </div>
       <p className="text-sm text-muted-foreground">
-        Next, choose an SDK or OpenTelemetry integration. You can add hosting to
-        this project later and keep your collected data.
+        {t('projectMonitorForm.nextStepHint')}
       </p>
       {create.isError && (
         <Alert variant="destructive">
           <AlertDescription>
             {create.error instanceof Error
               ? create.error.message
-              : 'Could not create the project. Check your permissions and try again.'}
+              : t('projectMonitorForm.createErrorFallback')}
           </AlertDescription>
         </Alert>
       )}
       <Button type="submit" disabled={!name.trim() || create.isPending}>
-        {create.isPending ? 'Creating project…' : 'Create monitoring project'}
+        {create.isPending
+          ? t('projectMonitorForm.creating')
+          : t('projectMonitorForm.submit')}
       </Button>
     </form>
   )

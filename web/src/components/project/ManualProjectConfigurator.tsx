@@ -66,10 +66,17 @@ import {
   Upload,
   X,
 } from 'lucide-react'
-import { useCallback, useMemo, useRef, useState } from 'react'
-import { useForm, useWatch } from 'react-hook-form'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useForm, useWatch, type FieldPath } from 'react-hook-form'
 import { toast } from 'sonner'
 import * as z from 'zod/v4'
+import {
+  formatLocalizedDate,
+  translate,
+  useI18n,
+  type TranslateFn,
+  type TranslationKey,
+} from '@/i18n'
 import {
   ProvidedEnvironmentVariables,
   ProvidedEnvironmentVariableWarning,
@@ -78,10 +85,10 @@ import {
   isNonOverridableProvidedEnvironmentVariable,
   type ProvidedEnvironmentVariableCollision,
 } from '@/lib/provided-environment-variables'
-import { ADD_SERVICE_TYPES } from '@/lib/addServiceTypes'
+import { getAddServiceTypes } from '@/lib/addServiceTypes'
 import {
+  createProjectEnvironmentVariablesSchema,
   isLikelySecretProjectEnvironmentVariable,
-  projectEnvironmentVariablesSchema,
 } from '@/lib/project-environment-variables'
 import { useJoinGroupAfterCreate } from '@/components/project-groups/useJoinGroupAfterCreate'
 import {
@@ -91,50 +98,63 @@ import {
 } from '@/lib/template-service-requirements'
 import { useAllServices } from '@/hooks/useAllServices'
 
+const PROVIDED_VARIABLE_ERROR_TYPE = 'provided_variable_blocked'
+
+const defaultTranslate: TranslateFn = (key, values) =>
+  translate('en', key, values)
+
 // Source type options
 const SOURCE_TYPE_OPTIONS: {
   id: SourceType
-  name: string
-  description: string
+  nameKey: TranslationKey
+  descriptionKey: TranslationKey
   icon: React.ComponentType<{ className?: string }>
   recommended?: boolean
 }[] = [
   {
     id: 'manual',
-    name: 'Flexible',
-    description:
-      'Deploy via Docker images, static files, or Git - switch anytime',
+    nameKey: 'projectManualConfig.sourceType.manual.name',
+    descriptionKey: 'projectManualConfig.sourceType.manual.description',
     icon: Settings,
     recommended: true,
   },
   {
     id: 'docker_image',
-    name: 'Docker Image Only',
-    description: 'Locked to Docker image deployments only',
+    nameKey: 'projectManualConfig.sourceType.dockerImage.name',
+    descriptionKey: 'projectManualConfig.sourceType.dockerImage.description',
     icon: Container,
   },
   {
     id: 'static_files',
-    name: 'Static Files Only',
-    description: 'Locked to static file deployments only',
+    nameKey: 'projectManualConfig.sourceType.staticFiles.name',
+    descriptionKey: 'projectManualConfig.sourceType.staticFiles.description',
     icon: FileArchive,
   },
 ]
 
 // Form schema for manual projects
-const formSchema = z.object({
-  name: z.string().min(1, 'Service name is required'),
-  sourceType: z.enum(['manual', 'docker_image', 'static_files'] as const),
-  // Docker image specific
-  imageUrl: z.string().optional(),
-  // Static files specific (will be uploaded after project creation)
-  // Common settings
-  port: z.number().int().min(1).max(65535).optional(),
-  environmentVariables: projectEnvironmentVariablesSchema,
-  storageServices: z.array(z.number()),
-})
+function createManualProjectFormSchema(t: TranslateFn = defaultTranslate) {
+  return z.object({
+    name: z.string().min(1, t('projectManualConfig.validation.nameRequired')),
+    sourceType: z.enum(['manual', 'docker_image', 'static_files'] as const),
+    // Docker image specific
+    imageUrl: z.string().optional(),
+    // Static files specific (will be uploaded after project creation)
+    // Common settings
+    port: z
+      .number({ error: t('projectManualConfig.validation.portInvalid') })
+      .int({ error: t('projectManualConfig.validation.portInteger') })
+      .min(1, t('projectManualConfig.validation.portRange'))
+      .max(65535, t('projectManualConfig.validation.portRange'))
+      .optional(),
+    environmentVariables: createProjectEnvironmentVariablesSchema(t),
+    storageServices: z.array(z.number()),
+  })
+}
 
-export type ManualProjectFormValues = z.infer<typeof formSchema>
+export type ManualProjectFormValues = z.infer<
+  ReturnType<typeof createManualProjectFormSchema>
+>
 
 interface ManualProjectConfiguratorProps {
   onSubmit?: (data: ManualProjectFormValues) => Promise<void>
@@ -149,6 +169,12 @@ export function ManualProjectConfigurator({
   defaultValues,
   className,
 }: ManualProjectConfiguratorProps) {
+  const { t, tPlural, locale } = useI18n()
+  const addServiceTypes = useMemo(() => getAddServiceTypes(t), [t])
+  const resolver = useMemo(
+    () => zodResolver(createManualProjectFormSchema(t)),
+    [t]
+  )
   const queryClient = useQueryClient()
   const [deliveryProvider, setDeliveryProvider] = useState<
     'none' | 'cloudflare' | 'bunny' | undefined
@@ -176,7 +202,7 @@ export function ManualProjectConfigurator({
 
   // Form initialization
   const form = useForm<ManualProjectFormValues>({
-    resolver: zodResolver(formSchema),
+    resolver,
     mode: 'onSubmit',
     defaultValues: {
       name: defaultValues?.name ?? '',
@@ -187,6 +213,85 @@ export function ManualProjectConfigurator({
       storageServices: defaultValues?.storageServices ?? [],
     },
   })
+
+  const formErrors = form.formState.errors
+  const formErrorsRef = useRef(formErrors)
+  useEffect(() => {
+    formErrorsRef.current = formErrors
+  })
+
+  useEffect(() => {
+    const errors = formErrorsRef.current
+    const fieldsToTrigger: Array<FieldPath<ManualProjectFormValues>> = []
+    const providedBlockedIndices: number[] = []
+    const topLevelFields = [
+      'name',
+      'sourceType',
+      'imageUrl',
+      'port',
+      'storageServices',
+    ] as const
+
+    for (const field of topLevelFields) {
+      const err = errors[field]
+      if (err && err.type !== 'server' && err.type !== 'manual') {
+        fieldsToTrigger.push(field)
+      }
+    }
+
+    const envVarErrors = errors.environmentVariables
+    if (Array.isArray(envVarErrors)) {
+      envVarErrors.forEach((itemErrors, index) => {
+        if (!itemErrors) return
+        if (itemErrors.key) {
+          if (itemErrors.key.type === PROVIDED_VARIABLE_ERROR_TYPE) {
+            providedBlockedIndices.push(index)
+          } else if (
+            itemErrors.key.type !== 'server' &&
+            itemErrors.key.type !== 'manual'
+          ) {
+            fieldsToTrigger.push(`environmentVariables.${index}.key`)
+          }
+        }
+        if (
+          itemErrors.value &&
+          itemErrors.value.type !== 'server' &&
+          itemErrors.value.type !== 'manual'
+        ) {
+          fieldsToTrigger.push(`environmentVariables.${index}.value`)
+        }
+        if (
+          itemErrors.isSecret &&
+          itemErrors.isSecret.type !== 'server' &&
+          itemErrors.isSecret.type !== 'manual'
+        ) {
+          fieldsToTrigger.push(`environmentVariables.${index}.isSecret`)
+        }
+      })
+    }
+
+    if (fieldsToTrigger.length === 0 && providedBlockedIndices.length === 0) {
+      return
+    }
+
+    let cancelled = false
+    const revalidate = async () => {
+      if (fieldsToTrigger.length > 0) {
+        await form.trigger(fieldsToTrigger)
+      }
+      if (cancelled) return
+      for (const index of providedBlockedIndices) {
+        form.setError(`environmentVariables.${index}.key`, {
+          type: PROVIDED_VARIABLE_ERROR_TYPE,
+          message: t('projectManualConfig.validation.providedVariableBlocked'),
+        })
+      }
+    }
+    void revalidate()
+    return () => {
+      cancelled = true
+    }
+  }, [locale, form, t])
 
   // Watch source type for conditional rendering
   const sourceType = useWatch({
@@ -251,22 +356,26 @@ export function ManualProjectConfigurator({
           }),
       })
       if (firstDeploy.status === 'started') {
-        toast.success(`Deploying to ${firstDeploy.environmentName}`)
+        toast.success(
+          t('projectManualConfig.toast.deployingTo', {
+            environment: firstDeploy.environmentName,
+          })
+        )
         continueTo(deploymentsAfterStartPath(service.slug))
         return
       }
       if (firstDeploy.status === 'no_environment') {
-        toast.error(
-          'The service has no environment to deploy the image to. Create one, then deploy from the Deployments tab.'
-        )
+        toast.error(t('projectManualConfig.toast.noEnvironment'))
       }
       continueTo(`/projects/${service.slug}?new=true&source=${sourceType}`)
     } catch (error) {
       toast.error(
-        `Service created, but the image deployment did not start: ${problemDetail(
-          error,
-          'unknown error'
-        )}`
+        t('projectManualConfig.toast.deployStartFailed', {
+          detail: problemDetail(
+            error,
+            t('projectManualConfig.toast.unknownError')
+          ),
+        })
       )
       // Service creation does not store the image, so hand it to the
       // deploy dialog rather than making the user retype it.
@@ -278,11 +387,11 @@ export function ManualProjectConfigurator({
   const projectMutation = useMutation({
     ...createProjectMutation(),
     meta: {
-      errorTitle: 'Failed to create service',
+      errorTitle: t('projectManualConfig.toast.createErrorTitle'),
     },
     onSuccess: async (data) => {
       await invalidateProjectLists(queryClient)
-      toast.success('Service created')
+      toast.success(t('projectManualConfig.toast.serviceCreated'))
 
       const imageRef = form.getValues('imageUrl')?.trim()
       if (sourceType === 'static_files' || !imageRef) {
@@ -343,14 +452,16 @@ export function ManualProjectConfigurator({
         availableServices
       )
       if (result.conflictingService) {
-        toast.error('A compatible database is already selected', {
-          description: `${result.conflictingService.name} already provides this database variable namespace. Deselect it first.`,
+        toast.error(t('projectManualConfig.toast.databaseConflictTitle'), {
+          description: t('projectManualConfig.toast.databaseConflictDesc', {
+            name: result.conflictingService.name,
+          }),
         })
         return
       }
       form.setValue('storageServices', result.selectedServiceIds)
     },
-    [form, availableServices]
+    [form, availableServices, t]
   )
 
   // A database created from this form is linked, replacing the selected one
@@ -365,11 +476,14 @@ export function ManualProjectConfigurator({
       form.setValue('storageServices', result.selectedServiceIds)
       if (result.replaced.length > 0) {
         toast.info(
-          `${service.name} replaces ${result.replaced.map((s) => s.name).join(', ')}`
+          t('projectManualConfig.toast.databaseReplaced', {
+            name: service.name,
+            replaced: result.replaced.map((s) => s.name).join(', '),
+          })
         )
       }
     },
-    [form, availableServices]
+    [form, availableServices, t]
   )
 
   // Handle form submission
@@ -378,7 +492,7 @@ export function ManualProjectConfigurator({
     isSubmittingRef.current = true
     try {
       if (providedEnvironmentVariables === null) {
-        toast.error('Wait for the provided environment variables to load.')
+        toast.error(t('projectManualConfig.toast.waitProvidedVars'))
         return
       }
       const blockedIndex = data.environmentVariables.findIndex((variable) =>
@@ -389,9 +503,10 @@ export function ManualProjectConfigurator({
       )
       if (blockedIndex >= 0) {
         form.setError(`environmentVariables.${blockedIndex}.key`, {
-          message: 'Temps provides this variable automatically at deployment',
+          type: PROVIDED_VARIABLE_ERROR_TYPE,
+          message: t('projectManualConfig.validation.providedVariableBlocked'),
         })
-        toast.error('Remove the environment variable managed by Temps.')
+        toast.error(t('projectManualConfig.toast.removeManagedVar'))
         return
       }
       setIsSubmitting(true)
@@ -458,7 +573,7 @@ export function ManualProjectConfigurator({
         name="sourceType"
         render={({ field }) => (
           <FormItem>
-            <FormLabel>Deployment method</FormLabel>
+            <FormLabel>{t('projectManualConfig.sourceType.label')}</FormLabel>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {SOURCE_TYPE_OPTIONS.map((option) => {
                 const Icon = option.icon
@@ -486,20 +601,22 @@ export function ManualProjectConfigurator({
                         </div>
                         <div className="flex-1">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <h3 className="font-medium">{option.name}</h3>
+                            <h3 className="font-medium">{t(option.nameKey)}</h3>
                             {option.recommended && (
                               <Badge variant="secondary" className="text-xs">
-                                Recommended
+                                {t(
+                                  'projectManualConfig.sourceType.recommended'
+                                )}
                               </Badge>
                             )}
                             {isSelected && (
                               <Badge variant="default" className="text-xs">
-                                Selected
+                                {t('projectManualConfig.sourceType.selected')}
                               </Badge>
                             )}
                           </div>
                           <p className="text-sm text-muted-foreground mt-1">
-                            {option.description}
+                            {t(option.descriptionKey)}
                           </p>
                         </div>
                       </div>
@@ -523,9 +640,12 @@ export function ManualProjectConfigurator({
         name="name"
         render={({ field }) => (
           <FormItem>
-            <FormLabel>Service name</FormLabel>
+            <FormLabel>{t('projectManualConfig.config.nameLabel')}</FormLabel>
             <FormControl>
-              <Input {...field} placeholder="my-awesome-project" />
+              <Input
+                {...field}
+                placeholder={t('projectManualConfig.config.namePlaceholder')}
+              />
             </FormControl>
             <FormMessage />
           </FormItem>
@@ -539,17 +659,21 @@ export function ManualProjectConfigurator({
             name="imageUrl"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Docker Image (Optional)</FormLabel>
+                <FormLabel>
+                  {t('projectManualConfig.config.imageLabel')}
+                </FormLabel>
                 <FormControl>
                   <Input
                     {...field}
-                    placeholder="nginx:latest or ghcr.io/org/image:tag"
+                    placeholder={t(
+                      'projectManualConfig.config.imagePlaceholder'
+                    )}
                   />
                 </FormControl>
                 <p className="text-xs text-muted-foreground">
                   {sourceType === 'manual'
-                    ? 'Optionally specify an image for your first deployment. You can also deploy via static files or configure git later.'
-                    : 'You can specify an initial image now or configure it later via the API'}
+                    ? t('projectManualConfig.config.imageHintManual')
+                    : t('projectManualConfig.config.imageHintDocker')}
                 </p>
                 <FormMessage />
               </FormItem>
@@ -562,8 +686,7 @@ export function ManualProjectConfigurator({
         <Alert>
           <FileArchive className="h-4 w-4" />
           <AlertDescription>
-            After creating the service, you&apos;ll be able to upload your
-            static files (tar.gz or zip) through the service dashboard or API.
+            {t('projectManualConfig.config.staticFilesNotice')}
           </AlertDescription>
         </Alert>
       )}
@@ -572,12 +695,12 @@ export function ManualProjectConfigurator({
         <Alert>
           <Settings className="h-4 w-4" />
           <AlertDescription>
-            <strong>Flexible service:</strong> After creation, you can deploy
-            using any method:
+            <strong>{t('projectManualConfig.config.flexibleAlertLead')}</strong>{' '}
+            {t('projectManualConfig.config.flexibleAlertIntro')}
             <ul className="list-disc list-inside mt-2 text-xs">
-              <li>Docker images from any registry</li>
-              <li>Static files (tar.gz or zip uploads)</li>
-              <li>Git repository (configure later in service settings)</li>
+              <li>{t('projectManualConfig.config.flexibleItemDocker')}</li>
+              <li>{t('projectManualConfig.config.flexibleItemStatic')}</li>
+              <li>{t('projectManualConfig.config.flexibleItemGit')}</li>
             </ul>
           </AlertDescription>
         </Alert>
@@ -590,8 +713,8 @@ export function ManualProjectConfigurator({
           <FormItem>
             <FormLabel>
               {sourceType === 'docker_image'
-                ? 'Container Port'
-                : 'Application port'}
+                ? t('projectManualConfig.config.containerPortLabel')
+                : t('projectManualConfig.config.appPortLabel')}
             </FormLabel>
             <FormControl>
               <Input
@@ -611,10 +734,10 @@ export function ManualProjectConfigurator({
             </FormControl>
             <p className="text-xs text-muted-foreground">
               {sourceType === 'docker_image'
-                ? 'Port your container exposes (will be auto-detected from EXPOSE if not set)'
+                ? t('projectManualConfig.config.portHintDocker')
                 : sourceType === 'static_files'
-                  ? 'Port for serving static files (default: 3000)'
-                  : 'Port your application listens on (default: 3000)'}
+                  ? t('projectManualConfig.config.portHintStatic')
+                  : t('projectManualConfig.config.portHintManual')}
             </p>
             <FormMessage />
           </FormItem>
@@ -633,12 +756,12 @@ export function ManualProjectConfigurator({
           disabled={areServicesPending}
         >
           <Plus className="h-4 w-4 mr-2" />
-          Add database
+          {t('projectManualConfig.databases.addButton')}
           <ChevronDown className="h-4 w-4 ml-1" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-64">
-        {ADD_SERVICE_TYPES.map((type) => {
+        {addServiceTypes.map((type) => {
           const selectedOfType = getSelectedServiceOfType(type.id)
           return (
             <DropdownMenuItem
@@ -654,7 +777,9 @@ export function ManualProjectConfigurator({
                 <span className="font-medium">{type.name}</span>
                 <span className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
                   {selectedOfType
-                    ? `New one replaces ${selectedOfType.name}`
+                    ? t('projectManualConfig.databases.replacesExisting', {
+                        name: selectedOfType.name,
+                      })
                     : type.description}
                 </span>
               </div>
@@ -668,13 +793,17 @@ export function ManualProjectConfigurator({
   // Render databases step. The API still calls these storage services, but
   // "Databases" is the user-facing concept in project creation.
   const renderDatabases = () => {
+    const newlyLinkedCount = newlyCreatedServices.filter((service) =>
+      watchedServices.includes(service.id)
+    ).length
+
     return (
       <div className="space-y-4">
         {areServicesPending && (
           <div
             role="status"
             className="grid grid-cols-1 gap-3 md:grid-cols-2"
-            aria-label="Loading databases"
+            aria-label={t('projectManualConfig.databases.loadingAria')}
           >
             <Skeleton className="h-20 w-full rounded-lg" />
             <Skeleton className="h-20 w-full rounded-lg" />
@@ -685,14 +814,14 @@ export function ManualProjectConfigurator({
           <Alert variant="destructive">
             <AlertCircle className="h-4 w-4" />
             <AlertDescription className="flex items-center justify-between gap-3">
-              <span>Databases could not be loaded.</span>
+              <span>{t('projectManualConfig.databases.loadError')}</span>
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 onClick={() => void refetchServices()}
               >
-                Try again
+                {t('projectManualConfig.databases.tryAgain')}
               </Button>
             </AlertDescription>
           </Alert>
@@ -700,10 +829,16 @@ export function ManualProjectConfigurator({
 
         {availableServices.length > 0 && (
           <div>
-            <h4 className="text-sm font-medium mb-3">Existing databases</h4>
+            <h4 className="text-sm font-medium mb-3">
+              {t('projectManualConfig.databases.existingHeading')}
+            </h4>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {availableServices.map((service) => {
                 const isSelected = watchedServices.includes(service.id)
+                const createdDate =
+                  locale === 'en'
+                    ? format(new Date(service.created_at), 'MMM d, yyyy')
+                    : formatLocalizedDate(locale, service.created_at, 'date')
                 return (
                   <Card
                     key={service.id}
@@ -731,11 +866,10 @@ export function ManualProjectConfigurator({
                               {service.name}
                             </CardTitle>
                             <CardDescription className="text-xs">
-                              {service.service_type} • Created{' '}
-                              {format(
-                                new Date(service.created_at),
-                                'MMM d, yyyy'
-                              )}
+                              {t('projectManualConfig.databases.serviceMeta', {
+                                type: service.service_type,
+                                date: createdDate,
+                              })}
                             </CardDescription>
                           </div>
                         </div>
@@ -748,24 +882,15 @@ export function ManualProjectConfigurator({
           </div>
         )}
 
-        {newlyCreatedServices.some((service) =>
-          watchedServices.includes(service.id)
-        ) && (
+        {newlyLinkedCount > 0 && (
           <Alert>
             <AlertCircle className="h-4 w-4" />
             <AlertDescription>
-              {
-                newlyCreatedServices.filter((service) =>
-                  watchedServices.includes(service.id)
-                ).length
-              }{' '}
-              new database
-              {newlyCreatedServices.filter((service) =>
-                watchedServices.includes(service.id)
-              ).length > 1
-                ? 's'
-                : ''}{' '}
-              will be linked to this service
+              {tPlural(
+                newlyLinkedCount,
+                'projectManualConfig.databases.newlyLinked.one',
+                'projectManualConfig.databases.newlyLinked.other'
+              )}
             </AlertDescription>
           </Alert>
         )}
@@ -776,11 +901,10 @@ export function ManualProjectConfigurator({
             <div className="text-center py-8">
               <Database className="h-12 w-12 mx-auto text-muted-foreground mb-3" />
               <p className="text-sm text-muted-foreground">
-                No databases configured yet
+                {t('projectManualConfig.databases.emptyTitle')}
               </p>
               <p className="text-xs text-muted-foreground mt-1">
-                Add PostgreSQL, Redis, MongoDB, or object storage when your app
-                needs it
+                {t('projectManualConfig.databases.emptyDesc')}
               </p>
             </div>
           )}
@@ -834,7 +958,11 @@ export function ManualProjectConfigurator({
             form.setValue('environmentVariables', [...currentVars, ...newVars])
             if (skippedCount > 0) {
               toast.info(
-                `Skipped ${skippedCount} variable${skippedCount === 1 ? '' : 's'} provided automatically by Temps`
+                tPlural(
+                  skippedCount,
+                  'projectManualConfig.envVars.skippedToast.one',
+                  'projectManualConfig.envVars.skippedToast.other'
+                )
               )
             }
           }}
@@ -847,7 +975,9 @@ export function ManualProjectConfigurator({
                 <CardContent className="space-y-4 p-4">
                   <div className="flex items-center justify-between gap-3">
                     <Badge variant="outline" className="font-normal">
-                      Variable {index + 1}
+                      {t('projectManualConfig.envVars.itemBadge', {
+                        index: index + 1,
+                      })}
                     </Badge>
                     <Button
                       type="button"
@@ -855,8 +985,10 @@ export function ManualProjectConfigurator({
                       size="sm"
                       onClick={() => removeEnvironmentVariable(index)}
                       className="text-destructive hover:text-destructive h-8 w-8 p-0"
-                      aria-label={`Remove environment variable ${index + 1}`}
-                      title="Remove variable"
+                      aria-label={t('projectManualConfig.envVars.removeAria', {
+                        index: index + 1,
+                      })}
+                      title={t('projectManualConfig.envVars.removeTitle')}
                     >
                       <X className="h-4 w-4" />
                     </Button>
@@ -867,7 +999,9 @@ export function ManualProjectConfigurator({
                       name={`environmentVariables.${index}.key`}
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel className="text-sm">Key</FormLabel>
+                          <FormLabel className="text-sm">
+                            {t('projectManualConfig.envVars.keyLabel')}
+                          </FormLabel>
                           <FormControl>
                             <Input
                               {...field}
@@ -893,7 +1027,9 @@ export function ManualProjectConfigurator({
                       name={`environmentVariables.${index}.value`}
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel className="text-sm">Value</FormLabel>
+                          <FormLabel className="text-sm">
+                            {t('projectManualConfig.envVars.valueLabel')}
+                          </FormLabel>
                           <div className="relative">
                             <FormControl>
                               <Input
@@ -908,7 +1044,9 @@ export function ManualProjectConfigurator({
                                   'font-mono',
                                   watchedEnvVars[index]?.isSecret && 'pr-10'
                                 )}
-                                placeholder="Enter value"
+                                placeholder={t(
+                                  'projectManualConfig.envVars.valuePlaceholder'
+                                )}
                               />
                             </FormControl>
                             {watchedEnvVars[index]?.isSecret && (
@@ -925,8 +1063,12 @@ export function ManualProjectConfigurator({
                                 }
                                 aria-label={
                                   showSecrets[index]
-                                    ? 'Hide secret value'
-                                    : 'Show secret value'
+                                    ? t(
+                                        'projectManualConfig.envVars.hideSecretAria'
+                                      )
+                                    : t(
+                                        'projectManualConfig.envVars.showSecretAria'
+                                      )
                                 }
                               >
                                 {showSecrets[index] ? (
@@ -956,12 +1098,10 @@ export function ManualProjectConfigurator({
                         </FormControl>
                         <div className="space-y-1">
                           <FormLabel className="text-sm">
-                            Treat as secret
+                            {t('projectManualConfig.envVars.treatAsSecret')}
                           </FormLabel>
                           <p className="text-xs text-muted-foreground">
-                            All values are encrypted at rest. Enable this for
-                            stricter masking, permission checks, and audited
-                            reveals.
+                            {t('projectManualConfig.envVars.treatAsSecretDesc')}
                           </p>
                         </div>
                       </FormItem>
@@ -975,10 +1115,10 @@ export function ManualProjectConfigurator({
           <div className="text-center py-8">
             <Settings className="h-12 w-12 mx-auto text-muted-foreground mb-3" />
             <p className="text-sm text-muted-foreground">
-              No environment variables configured
+              {t('projectManualConfig.envVars.emptyTitle')}
             </p>
             <p className="text-xs text-muted-foreground mt-1">
-              Add one manually or import an existing .env file
+              {t('projectManualConfig.envVars.emptyDesc')}
             </p>
             <Button
               type="button"
@@ -988,7 +1128,7 @@ export function ManualProjectConfigurator({
               onClick={addEnvironmentVariable}
             >
               <Plus className="h-4 w-4 mr-2" />
-              Add your first variable
+              {t('projectManualConfig.envVars.addFirstButton')}
             </Button>
           </div>
         )}
@@ -1008,9 +1148,11 @@ export function ManualProjectConfigurator({
           {/* Source Type Selection */}
           <Card>
             <CardHeader>
-              <CardTitle>Deployment method</CardTitle>
+              <CardTitle>
+                {t('projectManualConfig.card.sourceTypeTitle')}
+              </CardTitle>
               <CardDescription>
-                Choose how you want to deploy your application
+                {t('projectManualConfig.card.sourceTypeDesc')}
               </CardDescription>
             </CardHeader>
             <CardContent>{renderSourceTypeSelection()}</CardContent>
@@ -1019,8 +1161,10 @@ export function ManualProjectConfigurator({
           {/* Project Configuration */}
           <Card>
             <CardHeader>
-              <CardTitle>Service configuration</CardTitle>
-              <CardDescription>Configure your service settings</CardDescription>
+              <CardTitle>{t('projectManualConfig.card.configTitle')}</CardTitle>
+              <CardDescription>
+                {t('projectManualConfig.card.configDesc')}
+              </CardDescription>
             </CardHeader>
             <CardContent>{renderProjectConfig()}</CardContent>
           </Card>
@@ -1030,10 +1174,11 @@ export function ManualProjectConfigurator({
             <Card>
               <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="space-y-1.5">
-                  <CardTitle>Databases</CardTitle>
+                  <CardTitle>
+                    {t('projectManualConfig.card.databasesTitle')}
+                  </CardTitle>
                   <CardDescription>
-                    Link a managed database or storage resource. Connection
-                    variables are injected automatically.
+                    {t('projectManualConfig.card.databasesDesc')}
                   </CardDescription>
                 </div>
                 {renderAddDatabaseMenu()}
@@ -1046,10 +1191,11 @@ export function ManualProjectConfigurator({
           <Card>
             <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="space-y-1.5">
-                <CardTitle>Environment variables</CardTitle>
+                <CardTitle>
+                  {t('projectManualConfig.card.envVarsTitle')}
+                </CardTitle>
                 <CardDescription>
-                  Add app configuration and credentials. Database connection
-                  variables above are included automatically.
+                  {t('projectManualConfig.card.envVarsDesc')}
                 </CardDescription>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -1060,7 +1206,7 @@ export function ManualProjectConfigurator({
                   onClick={() => setIsImportEnvOpen(true)}
                 >
                   <Upload className="h-4 w-4 mr-2" />
-                  Import .env
+                  {t('projectManualConfig.envVars.importButton')}
                 </Button>
                 <Button
                   type="button"
@@ -1069,7 +1215,7 @@ export function ManualProjectConfigurator({
                   onClick={addEnvironmentVariable}
                 >
                   <Plus className="h-4 w-4 mr-2" />
-                  Add variable
+                  {t('projectManualConfig.envVars.addButton')}
                 </Button>
               </div>
             </CardHeader>
@@ -1098,19 +1244,19 @@ export function ManualProjectConfigurator({
                 onClick={onCancel}
                 disabled={isSubmitting}
               >
-                Cancel
+                {t('projectManualConfig.actions.cancel')}
               </Button>
             )}
             <Button type="submit" disabled={isSubmitting}>
               {isSubmitting ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Creating service...
+                  {t('projectManualConfig.actions.creating')}
                 </>
               ) : (
                 <>
                   <CheckCircle2 className="mr-2 h-4 w-4" />
-                  Create service
+                  {t('projectManualConfig.actions.create')}
                 </>
               )}
             </Button>
@@ -1131,7 +1277,9 @@ export function ManualProjectConfigurator({
         }}
         serviceType={selectedServiceType || 'postgres'}
         successMessage={(service) =>
-          `Database "${service.name}" created successfully!`
+          t('projectManualConfig.databases.createdSuccess', {
+            name: service.name,
+          })
         }
         onSuccess={(service: ExternalServiceInfo) => {
           setIsCreateServiceDialogOpen(false)

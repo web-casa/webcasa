@@ -8,11 +8,10 @@ import {
   type LogIngestBudgetStatus,
   type ThrottledLogSource,
 } from '@/hooks/useGlobalLogs'
+import { useI18n, type TranslateFn } from '@/i18n'
 
 /** How many throttled containers are itemized; the title counts them all. */
 const LISTED = 5
-
-const number = new Intl.NumberFormat()
 
 function formatRate(bytesPerSec: number): string {
   const units = ['B/s', 'KiB/s', 'MiB/s', 'GiB/s']
@@ -26,30 +25,48 @@ function formatRate(bytesPerSec: number): string {
 }
 
 function describeBudget(
-  budget: Pick<LogIngestBudgetStatus, 'lines_per_sec' | 'bytes_per_sec'>
+  budget: Pick<LogIngestBudgetStatus, 'lines_per_sec' | 'bytes_per_sec'>,
+  t: TranslateFn,
+  formatNumber: (value: number) => string
 ): string {
-  const parts = [
+  const lines =
     budget.lines_per_sec > 0
-      ? `${number.format(budget.lines_per_sec)} lines/s`
-      : null,
-    budget.bytes_per_sec > 0 ? formatRate(budget.bytes_per_sec) : null,
-  ].filter(Boolean)
-  return parts.length > 0 ? parts.join(' and ') : 'no limit'
+      ? t('projectLogBudget.notice.linesPerSec', {
+          count: formatNumber(budget.lines_per_sec),
+        })
+      : null
+  const bytes =
+    budget.bytes_per_sec > 0 ? formatRate(budget.bytes_per_sec) : null
+  if (lines && bytes) {
+    return t('projectLogBudget.notice.budgetJoin', { lines, bytes })
+  }
+  return lines ?? bytes ?? t('projectLogBudget.notice.noLimit')
 }
 
 function sourceName(
   source: ThrottledLogSource,
-  projectLabels: Record<string, string>
+  projectLabels: Record<string, string>,
+  t: TranslateFn
 ): string {
   const owner =
     source.project_id != null
       ? (projectLabels[String(source.project_id)] ??
-        `project #${source.project_id}`)
-      : 'database service'
-  const node = source.node_name ? ` on ${source.node_name}` : ''
-  return `${source.service} (${owner})${node}`
+        t('projectLogBudget.notice.projectFallback', { id: source.project_id }))
+      : t('projectLogBudget.notice.databaseService')
+  if (source.node_name) {
+    return t('projectLogBudget.notice.sourceWithNode', {
+      service: source.service,
+      owner,
+      node: source.node_name,
+    })
+  }
+  return t('projectLogBudget.notice.sourceWithoutNode', {
+    service: source.service,
+    owner,
+  })
 }
 
+/* eslint-disable react-refresh/only-export-components */
 /** `?settings=` value that opens a managed service's log settings on its
     Logs page. */
 export const SERVICE_LOG_SETTINGS_PARAM = 'log-ingestion'
@@ -58,6 +75,7 @@ export const SERVICE_LOG_SETTINGS_PARAM = 'log-ingestion'
 export function serviceLogSettingsPath(serviceId: number): string {
   return `/storage/${serviceId}/logs?settings=${SERVICE_LOG_SETTINGS_PARAM}`
 }
+/* eslint-enable react-refresh/only-export-components */
 
 export type LogIngestScope =
   | { projectId: number; externalServiceId?: undefined }
@@ -95,6 +113,7 @@ export function LogIngestBudgetNotice({
   scope?: LogIngestScope
   className?: string
 }) {
+  const { t, tPlural, formatDate, formatNumber } = useI18n()
   const throttled = (budget?.throttled ?? []).filter((source) =>
     inScope(source, scope)
   )
@@ -105,65 +124,80 @@ export function LogIngestBudgetNotice({
     <Callout
       tone="warning"
       className={className}
-      title={
-        count === 1
-          ? '1 container is logging faster than its ingestion budget'
-          : `${count} containers are logging faster than their ingestion budget`
-      }
+      title={tPlural(
+        count,
+        'projectLogBudget.notice.title.one',
+        'projectLogBudget.notice.title.other'
+      )}
     >
       <p>
-        Each container may store {describeBudget(budget)} (bursts of up to{' '}
-        {budget.burst_seconds}s pass). Lines over that are dropped, not stored,
-        and each gap is marked by a notice in the container&apos;s own log.
+        {t('projectLogBudget.notice.summary', {
+          budget: describeBudget(budget, t, formatNumber),
+          burstSeconds: budget.burst_seconds,
+        })}
       </p>
       <ul className="mt-2 space-y-1">
         {throttled.slice(0, LISTED).map((source) => (
           <li key={source.container_id} className="text-xs">
             <span className="font-medium text-foreground">
-              {sourceName(source, projectLabels)}
+              {sourceName(source, projectLabels, t)}
             </span>{' '}
             <code className="text-[11px]">
               {source.container_id.slice(0, 12)}
             </code>
             {' · '}
             {source.offered_lines_per_sec > 0
-              ? `logging ~${number.format(source.offered_lines_per_sec)} lines/s (${formatRate(source.offered_bytes_per_sec)})`
-              : 'quiet now'}
+              ? t('projectLogBudget.notice.loggingRate', {
+                  lines: formatNumber(source.offered_lines_per_sec),
+                  bytes: formatRate(source.offered_bytes_per_sec),
+                })
+              : t('projectLogBudget.notice.quietNow')}
             {' · '}
-            {number.format(source.dropped_lines)} lines dropped since{' '}
-            {new Date(source.throttled_since).toLocaleTimeString()}
+            {t('projectLogBudget.notice.droppedSince', {
+              count: formatNumber(source.dropped_lines),
+              time: formatDate(source.throttled_since, 'time'),
+            })}
             {source.limit_overridden
-              ? ` · own budget: ${describeBudget({
-                  lines_per_sec: source.lines_per_sec_limit,
-                  bytes_per_sec: source.bytes_per_sec_limit,
-                })}`
+              ? t('projectLogBudget.notice.ownBudget', {
+                  budget: describeBudget(
+                    {
+                      lines_per_sec: source.lines_per_sec_limit,
+                      bytes_per_sec: source.bytes_per_sec_limit,
+                    },
+                    t,
+                    formatNumber
+                  ),
+                })
               : null}
           </li>
         ))}
       </ul>
-      {hidden > 0 ? <p className="mt-1 text-xs">and {hidden} more.</p> : null}
+      {hidden > 0 ? (
+        <p className="mt-1 text-xs">
+          {t('projectLogBudget.notice.andMore', { count: hidden })}
+        </p>
+      ) : null}
       {scope?.externalServiceId != null ? (
         <p className="mt-2 text-xs">
-          Make the container log less, or{' '}
+          {t('projectLogBudget.notice.serviceActionBefore')}
           <Link
             to={serviceLogSettingsPath(scope.externalServiceId)}
             className="underline underline-offset-2 hover:text-foreground"
           >
-            change this service&apos;s ingestion budget
+            {t('projectLogBudget.notice.serviceActionLink')}
           </Link>
-          .
+          {t('projectLogBudget.notice.serviceActionAfter')}
         </p>
       ) : (
         <p className="mt-2 text-xs">
-          Make the container log less, or{' '}
+          {t('projectLogBudget.notice.globalActionBefore')}
           <Link
             to={budget.setup_path}
             className="underline underline-offset-2 hover:text-foreground"
           >
-            change the ingestion budget in Settings
+            {t('projectLogBudget.notice.globalActionLink')}
           </Link>
-          . A project or managed service with its own budget changes it in its
-          own settings.
+          {t('projectLogBudget.notice.globalActionAfter')}
         </p>
       )}
     </Callout>

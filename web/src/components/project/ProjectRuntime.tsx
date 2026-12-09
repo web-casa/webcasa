@@ -13,6 +13,7 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
+import { useI18n } from '@/i18n'
 import { FileText, Radio, Rocket, ScrollText } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router'
 import { useUrlState } from '@temps-sdk/ds'
@@ -23,6 +24,7 @@ interface ProjectRuntimeProps {
 }
 
 export function ProjectRuntime({ project }: ProjectRuntimeProps) {
+  const { t } = useI18n()
   const navigate = useNavigate()
   const { slug } = useParams()
   // The tab shares its URL writes with the log search (`q`) and deployment
@@ -45,9 +47,9 @@ export function ProjectRuntime({ project }: ProjectRuntimeProps) {
             <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-lg bg-muted">
               <FileText className="h-6 w-6 text-muted-foreground" />
             </div>
-            <CardTitle>No runtime logs available</CardTitle>
+            <CardTitle>{t('projectRuntime.emptyTitle')}</CardTitle>
             <CardDescription>
-              Runtime logs will appear here after your first deployment.
+              {t('projectRuntime.emptyDescription')}
             </CardDescription>
           </CardHeader>
           <CardContent className="text-center">
@@ -56,7 +58,7 @@ export function ProjectRuntime({ project }: ProjectRuntimeProps) {
               className="w-full"
             >
               <Rocket className="mr-2 h-4 w-4" />
-              Go to deployments
+              {t('projectRuntime.goToDeployments')}
             </Button>
           </CardContent>
         </Card>
@@ -89,8 +91,16 @@ export function ProjectRuntime({ project }: ProjectRuntimeProps) {
 type LogMode = 'live' | 'history'
 
 const LOG_MODES = [
-  { value: 'live', label: 'Live', icon: Radio },
-  { value: 'history', label: 'History', icon: ScrollText },
+  {
+    value: 'live',
+    labelKey: 'projectRuntime.modeLive',
+    icon: Radio,
+  },
+  {
+    value: 'history',
+    labelKey: 'projectRuntime.modeHistory',
+    icon: ScrollText,
+  },
 ] as const
 
 function LogModeSwitch({
@@ -100,10 +110,11 @@ function LogModeSwitch({
   value: LogMode
   onChange: (value: LogMode) => void
 }) {
+  const { t } = useI18n()
   return (
     <div
       role="group"
-      aria-label="Log mode"
+      aria-label={t('projectRuntime.logModeAria')}
       className="inline-flex h-10 shrink-0 items-center rounded-md border bg-background p-0.5"
     >
       {LOG_MODES.map((mode) => {
@@ -123,7 +134,7 @@ function LogModeSwitch({
             )}
           >
             <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-            {mode.label}
+            {t(mode.labelKey)}
           </button>
         )
       })}

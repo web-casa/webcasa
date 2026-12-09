@@ -20,6 +20,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
+import { useI18n, type TranslateFn, type TranslationKey } from '@/i18n'
 import { cn } from '@/lib/utils'
 import { Status, type StatusTone } from '@temps-sdk/ds'
 import { useMemo, useState } from 'react'
@@ -29,7 +30,7 @@ import {
   type RuleOutcome,
   type SampleRequest,
 } from './evaluate'
-import { BOT_CLASSES, CONTINENTS } from './fields'
+import { localizedBotClasses, localizedContinents } from './fields'
 import type { EdgeRule } from './types'
 
 export interface EnvironmentOption {
@@ -56,59 +57,75 @@ const DEFAULT_SAMPLE: SampleRequest = {
   challengeCleared: false,
 }
 
-const OUTCOME_LABELS: Record<RuleOutcome, string> = {
-  disabled: 'Disabled',
-  other_environment: 'Other environment',
-  not_reached: 'Not reached',
-  no_match: 'No match',
-  ambiguous_path: 'Skipped: ambiguous path',
-  logged: 'Matched, logged',
-  challenge_passed: 'Matched, challenge already passed',
-  decided: 'Matched and decided',
-  untestable: "Can't test here",
+const OUTCOME_LABEL_KEYS: Record<RuleOutcome, TranslationKey> = {
+  disabled: 'projectEdgeRules.test.outcome.disabled',
+  other_environment: 'projectEdgeRules.test.outcome.other_environment',
+  not_reached: 'projectEdgeRules.test.outcome.not_reached',
+  no_match: 'projectEdgeRules.test.outcome.no_match',
+  ambiguous_path: 'projectEdgeRules.test.outcome.ambiguous_path',
+  logged: 'projectEdgeRules.test.outcome.logged',
+  challenge_passed: 'projectEdgeRules.test.outcome.challenge_passed',
+  decided: 'projectEdgeRules.test.outcome.decided',
+  untestable: 'projectEdgeRules.test.outcome.untestable',
 }
 
 function decisionSummary(
   decision: Decision,
-  ruleName: (id: string) => string
+  ruleName: (id: string) => string,
+  t: TranslateFn
 ): { tone: StatusTone; label: string; detail: string } {
   switch (decision.kind) {
     case 'forward':
       return {
         tone: 'ok',
-        label: 'Forwarded',
-        detail:
-          'No rule decided this request. It continues to rate limiting, attack mode and password protection, then your app.',
+        label: t('projectEdgeRules.test.decision.forward.label'),
+        detail: t('projectEdgeRules.test.decision.forward.detail'),
       }
     case 'unknown':
       return {
         tone: 'warn',
-        label: "Can't tell",
-        detail: `"${ruleName(decision.ruleId)}" uses a regular expression the browser can't run the way the proxy does, so this tester can't say whether it matches. Simplify the pattern, or check the rule's hit counter after saving it log-only.`,
+        label: t('projectEdgeRules.test.decision.unknown.label'),
+        detail: t('projectEdgeRules.test.decision.unknown.detail', {
+          name: ruleName(decision.ruleId),
+        }),
       }
     case 'allow':
       return {
         tone: 'ok',
-        label: 'Allowed',
-        detail: `"${ruleName(decision.ruleId)}" allowed it. Later edge rules were skipped; rate limiting, attack mode and password protection still apply.`,
+        label: t('projectEdgeRules.test.decision.allow.label'),
+        detail: t('projectEdgeRules.test.decision.allow.detail', {
+          name: ruleName(decision.ruleId),
+        }),
       }
     case 'block':
       return {
         tone: 'error',
-        label: `Blocked (${decision.status})`,
-        detail: `"${ruleName(decision.ruleId)}" returned ${decision.status}. The request never reached your app.`,
+        label: t('projectEdgeRules.test.decision.block.label', {
+          status: decision.status,
+        }),
+        detail: t('projectEdgeRules.test.decision.block.detail', {
+          name: ruleName(decision.ruleId),
+          status: decision.status,
+        }),
       }
     case 'challenge':
       return {
         tone: 'warn',
-        label: 'Challenged',
-        detail: `"${ruleName(decision.ruleId)}" served the challenge page. After passing it the visitor continues to the next rules.`,
+        label: t('projectEdgeRules.test.decision.challenge.label'),
+        detail: t('projectEdgeRules.test.decision.challenge.detail', {
+          name: ruleName(decision.ruleId),
+        }),
       }
     case 'redirect':
       return {
         tone: 'idle',
-        label: `Redirected (${decision.status})`,
-        detail: `"${ruleName(decision.ruleId)}" redirected to ${decision.location}.`,
+        label: t('projectEdgeRules.test.decision.redirect.label', {
+          status: decision.status,
+        }),
+        detail: t('projectEdgeRules.test.decision.redirect.detail', {
+          name: ruleName(decision.ruleId),
+          location: decision.location,
+        }),
       }
   }
 }
@@ -129,6 +146,7 @@ export function TestRequestSheet({
   environments,
   focusRuleId,
 }: TestRequestSheetProps) {
+  const { t } = useI18n()
   const [sample, setSample] = useState<SampleRequest>(DEFAULT_SAMPLE)
   const set = <K extends keyof SampleRequest>(
     key: K,
@@ -139,40 +157,44 @@ export function TestRequestSheet({
     () => new Map(rules.map((r) => [r.id, r.name])),
     [rules]
   )
-  const ruleName = (id: string) => names.get(id) || 'Untitled rule'
-  const summary = decisionSummary(result.decision, ruleName)
+  const continents = useMemo(() => localizedContinents(t), [t])
+  const botClasses = useMemo(() => localizedBotClasses(t), [t])
+  const ruleName = (id: string) =>
+    names.get(id) || t('projectEdgeRules.test.untitledRule')
+  const summary = decisionSummary(result.decision, ruleName, t)
   const { facts } = result
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
         <SheetHeader>
-          <SheetTitle>Test a request</SheetTitle>
+          <SheetTitle>{t('projectEdgeRules.test.title')}</SheetTitle>
           <SheetDescription>
-            Describe a request and see which rule decides it. Nothing is sent;
-            the result updates as you type.
+            {t('projectEdgeRules.test.description')}
           </SheetDescription>
         </SheetHeader>
 
         <div className="mt-6 space-y-6">
           <section aria-labelledby="test-result" className="space-y-3">
             <h3 id="test-result" className="text-sm font-semibold">
-              Result
+              {t('projectEdgeRules.test.resultHeading')}
             </h3>
             <div className="space-y-2" aria-live="polite">
               <Status tone={summary.tone} label={summary.label} />
               <p className="text-sm text-muted-foreground">{summary.detail}</p>
               {facts.path !== facts.rawPath && (
                 <p className="text-xs text-muted-foreground">
-                  Rules see the path as{' '}
-                  <code className="font-mono">{facts.path}</code> (received as{' '}
-                  <code className="font-mono">{facts.rawPath}</code>).
+                  {t('projectEdgeRules.test.normalizedPathPrefix')}{' '}
+                  <code className="font-mono">{facts.path}</code>{' '}
+                  {t('projectEdgeRules.test.normalizedPathMiddle')}{' '}
+                  <code className="font-mono">{facts.rawPath}</code>
+                  {t('projectEdgeRules.test.normalizedPathSuffix')}
                 </p>
               )}
             </div>
             {rules.length === 0 ? (
               <p className="text-sm text-muted-foreground">
-                There are no rules to evaluate yet.
+                {t('projectEdgeRules.test.noRules')}
               </p>
             ) : (
               <ol className="divide-y rounded-lg border">
@@ -192,7 +214,7 @@ export function TestRequestSheet({
                       {step.ruleId === focusRuleId && (
                         <span className="text-muted-foreground">
                           {' '}
-                          (editing)
+                          {t('projectEdgeRules.test.editingTag')}
                         </span>
                       )}
                     </span>
@@ -204,7 +226,7 @@ export function TestRequestSheet({
                           : 'text-muted-foreground'
                       )}
                     >
-                      {OUTCOME_LABELS[step.outcome]}
+                      {t(OUTCOME_LABEL_KEYS[step.outcome])}
                     </span>
                   </li>
                 ))}
@@ -216,11 +238,13 @@ export function TestRequestSheet({
 
           <section aria-labelledby="test-request" className="space-y-4">
             <h3 id="test-request" className="text-sm font-semibold">
-              Request
+              {t('projectEdgeRules.test.requestHeading')}
             </h3>
             <div className="grid grid-cols-[110px_1fr] gap-2">
               <div className="space-y-1.5">
-                <Label htmlFor="test-method">Method</Label>
+                <Label htmlFor="test-method">
+                  {t('projectEdgeRules.test.methodLabel')}
+                </Label>
                 <Select
                   value={sample.method}
                   onValueChange={(v) => set('method', v)}
@@ -246,7 +270,9 @@ export function TestRequestSheet({
                 </Select>
               </div>
               <div className="min-w-0 space-y-1.5">
-                <Label htmlFor="test-url">URL</Label>
+                <Label htmlFor="test-url">
+                  {t('projectEdgeRules.test.urlLabel')}
+                </Label>
                 <Input
                   id="test-url"
                   value={sample.url}
@@ -256,7 +282,9 @@ export function TestRequestSheet({
               </div>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="test-headers">Headers</Label>
+              <Label htmlFor="test-headers">
+                {t('projectEdgeRules.test.headersLabel')}
+              </Label>
               <Textarea
                 id="test-headers"
                 rows={3}
@@ -266,11 +294,13 @@ export function TestRequestSheet({
                 onChange={(e) => set('headers', e.target.value)}
               />
               <p className="text-xs text-muted-foreground">
-                One Name: value per line.
+                {t('projectEdgeRules.test.headersHint')}
               </p>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="test-ua">User agent</Label>
+              <Label htmlFor="test-ua">
+                {t('projectEdgeRules.test.userAgentLabel')}
+              </Label>
               <Input
                 id="test-ua"
                 value={sample.userAgent}
@@ -281,11 +311,13 @@ export function TestRequestSheet({
 
           <section aria-labelledby="test-client" className="space-y-4">
             <h3 id="test-client" className="text-sm font-semibold">
-              Client
+              {t('projectEdgeRules.test.clientHeading')}
             </h3>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label htmlFor="test-ip">IP address</Label>
+                <Label htmlFor="test-ip">
+                  {t('projectEdgeRules.test.ipLabel')}
+                </Label>
                 <Input
                   id="test-ip"
                   value={sample.ip}
@@ -294,7 +326,9 @@ export function TestRequestSheet({
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="test-country">Country</Label>
+                <Label htmlFor="test-country">
+                  {t('projectEdgeRules.test.countryLabel')}
+                </Label>
                 <Input
                   id="test-country"
                   value={sample.country}
@@ -304,7 +338,9 @@ export function TestRequestSheet({
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="test-continent">Continent</Label>
+                <Label htmlFor="test-continent">
+                  {t('projectEdgeRules.test.continentLabel')}
+                </Label>
                 <Select
                   value={sample.continent || NO_CONTINENT}
                   onValueChange={(v) =>
@@ -315,8 +351,10 @@ export function TestRequestSheet({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value={NO_CONTINENT}>Unknown</SelectItem>
-                    {CONTINENTS.map((c) => (
+                    <SelectItem value={NO_CONTINENT}>
+                      {t('common.unknown')}
+                    </SelectItem>
+                    {continents.map((c) => (
                       <SelectItem key={c.value} value={c.value}>
                         {c.label}
                       </SelectItem>
@@ -325,7 +363,9 @@ export function TestRequestSheet({
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="test-asn">Network (ASN)</Label>
+                <Label htmlFor="test-asn">
+                  {t('projectEdgeRules.test.asnLabel')}
+                </Label>
                 <Input
                   id="test-asn"
                   value={sample.asn}
@@ -334,7 +374,9 @@ export function TestRequestSheet({
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="test-bot">Bot class</Label>
+                <Label htmlFor="test-bot">
+                  {t('projectEdgeRules.test.botClassLabel')}
+                </Label>
                 <Select
                   value={sample.botClass}
                   onValueChange={(v) => set('botClass', v)}
@@ -343,7 +385,7 @@ export function TestRequestSheet({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {BOT_CLASSES.map((b) => (
+                    {botClasses.map((b) => (
                       <SelectItem key={b.value} value={b.value}>
                         {b.label}
                       </SelectItem>
@@ -352,7 +394,9 @@ export function TestRequestSheet({
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="test-ja4">TLS fingerprint (JA4)</Label>
+                <Label htmlFor="test-ja4">
+                  {t('projectEdgeRules.test.ja4Label')}
+                </Label>
                 <Input
                   id="test-ja4"
                   value={sample.ja4}
@@ -368,18 +412,20 @@ export function TestRequestSheet({
                 onCheckedChange={(v) => set('isHostingProvider', v === true)}
               />
               <Label htmlFor="test-hosting" className="font-normal">
-                Comes from a hosting provider network
+                {t('projectEdgeRules.test.hostingLabel')}
               </Label>
             </div>
           </section>
 
           <section aria-labelledby="test-context" className="space-y-4 pb-6">
             <h3 id="test-context" className="text-sm font-semibold">
-              Context
+              {t('projectEdgeRules.test.contextHeading')}
             </h3>
             {environments.length > 0 && (
               <div className="space-y-1.5">
-                <Label htmlFor="test-env">Environment</Label>
+                <Label htmlFor="test-env">
+                  {t('projectEdgeRules.test.environmentLabel')}
+                </Label>
                 <Select
                   value={
                     sample.environmentId === null
@@ -398,7 +444,7 @@ export function TestRequestSheet({
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value={ANY_ENVIRONMENT}>
-                      Any environment
+                      {t('projectEdgeRules.test.anyEnvironment')}
                     </SelectItem>
                     {environments.map((env) => (
                       <SelectItem key={env.id} value={String(env.id)}>
@@ -416,7 +462,7 @@ export function TestRequestSheet({
                 onCheckedChange={(v) => set('challengeCleared', v === true)}
               />
               <Label htmlFor="test-cleared" className="font-normal">
-                Visitor already passed a challenge
+                {t('projectEdgeRules.test.challengeClearedLabel')}
               </Label>
             </div>
           </section>
