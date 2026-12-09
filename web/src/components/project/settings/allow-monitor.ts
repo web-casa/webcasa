@@ -10,6 +10,7 @@
  * refused by the server (never overwritten), and the action re-reads and
  * decides again.
  */
+import type { TranslateFn } from '@/i18n'
 import {
   getEnvironmentIpAccess,
   getProjectIpAccess,
@@ -154,16 +155,28 @@ export async function allowMonitor(
 
 /** What to tell the operator about an outcome that saved nothing. */
 export function allowMonitorNotice(
-  outcome: Exclude<AllowMonitorOutcome, { kind: 'saved' }>
+  outcome: Exclude<AllowMonitorOutcome, { kind: 'saved' }>,
+  t?: TranslateFn
 ): string {
   switch (outcome.kind) {
     case 'environment-list':
-      return 'This environment has its own IP access list now, and that list governs the monitor. Review it before allowing the monitor.'
+      return t
+        ? t('projectIpAccess.monitor.noticeEnvironmentList')
+        : 'This environment has its own IP access list now, and that list governs the monitor. Review it before allowing the monitor.'
     case 'already-allowed':
-      return 'The IP access list already lets the monitor through.'
+      return t
+        ? t('projectIpAccess.monitor.noticeAlreadyAllowed')
+        : 'The IP access list already lets the monitor through.'
     case 'changed':
-      return 'The IP access list changed since this warning was shown. Review it before allowing the monitor.'
+      return t
+        ? t('projectIpAccess.monitor.noticeChanged')
+        : 'The IP access list changed since this warning was shown. Review it before allowing the monitor.'
     case 'full':
-      return `The list holds at most ${outcome.max} entries. Remove ${outcome.needed - outcome.max} to make room for the monitor.`
+      return t
+        ? t('projectIpAccess.monitor.noticeFull', {
+            max: outcome.max,
+            removeCount: outcome.needed - outcome.max,
+          })
+        : `The list holds at most ${outcome.max} entries. Remove ${outcome.needed - outcome.max} to make room for the monitor.`
   }
 }

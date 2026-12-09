@@ -9,6 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { useI18n } from '@/i18n'
 import { useQuery } from '@tanstack/react-query'
 import { DomainForm } from './DomainForm'
 
@@ -25,6 +26,7 @@ export function AddDomainDialog({
   project,
   onSuccess,
 }: AddDomainDialogProps) {
+  const { t } = useI18n()
   const { data: environments } = useQuery({
     ...getEnvironmentsOptions({
       path: {
@@ -37,7 +39,7 @@ export function AddDomainDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[600px]">
         <DialogHeader>
-          <DialogTitle>Add domain</DialogTitle>
+          <DialogTitle>{t('projectDomains.addDomain')}</DialogTitle>
         </DialogHeader>
         {environments && (
           <DomainForm

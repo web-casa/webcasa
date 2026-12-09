@@ -20,17 +20,25 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { ErrorAlert } from '@/components/utils/ErrorAlert'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { problemDetail } from '@/lib/api-problem'
 
 import {
-  blockingNodeName,
   canToggle,
   egressRecordsKey,
   egressStatusKey,
   EXAMPLE_RECORDS,
-  toggleToast,
   type EgressWorkload,
 } from './egress-recording'
+
+const DEFAULT_ENVIRONMENT_APPLIES_NOTE =
+  'Applies to containers started after it is turned on: redeploy to start recording. Only HTTPS to public destinations goes through the recorder (plain HTTP stays direct, and a proxy the deployment or its image sets is kept), and those requests depend on the recorder on the node being up until the containers started while recording was on are replaced, even after it is turned off.'
+
+function localizedNoun(noun: string, t: TranslateFn): string {
+  if (noun === 'sandbox') return t('projectOutbound.noun.sandbox')
+  if (noun === 'environment') return t('projectOutbound.noun.environment')
+  return noun
+}
 
 export function OutboundRecordingCard({
   workload,
@@ -43,6 +51,8 @@ export function OutboundRecordingCard({
   /** Why it is frozen, e.g. "A destroyed sandbox makes no connections." */
   disabledNote?: string
 }) {
+  const { t } = useI18n()
+  const noun = localizedNoun(workload.noun, t)
   const queryClient = useQueryClient()
   const statusKey = egressStatusKey(workload)
   const status = useQuery({
@@ -52,18 +62,24 @@ export function OutboundRecordingCard({
   })
   const save = useMutation({
     mutationFn: (enabled: boolean) => workload.setEnabled(enabled),
-    meta: { errorTitle: 'Could not change outbound connection recording' },
+    meta: { errorTitle: t('projectOutbound.recording.toggleErrorTitle') },
     onSuccess: (next) => {
       queryClient.setQueryData(statusKey, next)
       queryClient.invalidateQueries({ queryKey: egressRecordsKey(workload) })
       for (const queryKey of workload.invalidates ?? []) {
         queryClient.invalidateQueries({ queryKey })
       }
-      const answer = toggleToast(next)
-      if (answer.kind === 'warning') {
-        toast.warning(answer.title, { description: answer.description })
+      if (!next.enabled) {
+        toast.success(t('projectOutbound.recording.toast.disabled'))
+      } else if (!next.configured) {
+        toast.warning(
+          t('projectOutbound.recording.toast.enabledNotConfigured'),
+          {
+            description: next.reason ?? undefined,
+          }
+        )
       } else {
-        toast.success(answer.title)
+        toast.success(t('projectOutbound.recording.toast.enabled'))
       }
     },
   })
@@ -73,20 +89,21 @@ export function OutboundRecordingCard({
       <CardHeader className="pb-3">
         <CardTitle className="flex items-center gap-2 text-sm font-medium">
           <Radar className="h-4 w-4" aria-hidden />
-          Record outbound connections
+          {t('projectOutbound.recording.title')}
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
         {disabled ? (
           <p className="text-sm text-muted-foreground">
-            {disabledNote ?? `This ${workload.noun} makes no connections.`}
+            {disabledNote ??
+              t('projectOutbound.recording.disabledFallback', { noun })}
           </p>
         ) : status.isError ? (
           <ErrorAlert
-            title="Could not load outbound connection recording"
+            title={t('projectOutbound.recording.loadErrorTitle')}
             description={problemDetail(
               status.error,
-              `Whether this ${workload.noun} records its connections could not be loaded.`
+              t('projectOutbound.recording.loadErrorFallback', { noun })
             )}
             retry={() => status.refetch()}
             retrying={status.isFetching}
@@ -99,6 +116,7 @@ export function OutboundRecordingCard({
         ) : (
           <RecordingBody
             workload={workload}
+            noun={noun}
             status={status.data}
             pending={save.isPending}
             onToggle={(enabled) => save.mutate(enabled)}
@@ -111,20 +129,30 @@ export function OutboundRecordingCard({
 
 function RecordingBody({
   workload,
+  noun,
   status,
   pending,
   onToggle,
 }: {
   workload: EgressWorkload
+  noun: string
   status: EgressRecordingStatus
   pending: boolean
   onToggle: (enabled: boolean) => void
 }) {
+  const { t } = useI18n()
   const toggleable = canToggle(status, false) && !pending
   // A workload on several nodes records where a node can; say where not.
   const unrecorded = status.configured
     ? status.nodes.filter((node) => !node.recording)
     : []
+  const blockingNode =
+    status.nodes.find((node) => !node.recording)?.node_name ??
+    t('projectOutbound.recording.theNode')
+  const appliesNote =
+    workload.appliesNote === DEFAULT_ENVIRONMENT_APPLIES_NOTE
+      ? t('projectOutbound.recording.environmentAppliesNote')
+      : workload.appliesNote
   return (
     <>
       <div className="flex items-start justify-between gap-3">
@@ -132,8 +160,7 @@ function RecordingBody({
           htmlFor="egress-recording-switch"
           className="text-sm [overflow-wrap:anywhere]"
         >
-          Log every connection this {workload.noun} opens, allowed or refused,
-          as seen by the egress proxy
+          {t('projectOutbound.recording.switchLabel', { noun })}
         </label>
         <Switch
           id="egress-recording-switch"
@@ -150,8 +177,8 @@ function RecordingBody({
         >
           <p className="font-medium">
             {status.enabled
-              ? 'Recording is on, but nothing is being recorded'
-              : `Recording is not available for this ${workload.noun}`}
+              ? t('projectOutbound.recording.onButNothingRecorded')
+              : t('projectOutbound.recording.notAvailable', { noun })}
           </p>
           <p className="text-muted-foreground [overflow-wrap:anywhere]">
             {status.reason}
@@ -161,11 +188,13 @@ function RecordingBody({
               to={status.setup_path}
               className="inline-block text-xs underline underline-offset-4"
             >
-              Open {blockingNodeName(status)} in Nodes
+              {t('projectOutbound.recording.openInNodes', {
+                node: blockingNode,
+              })}
             </Link>
           )}
           <p className="text-xs text-muted-foreground">
-            Once available, each connection becomes one log record, e.g.
+            {t('projectOutbound.recording.exampleIntro')}
           </p>
           <ul className="space-y-1 font-mono text-xs text-muted-foreground">
             {EXAMPLE_RECORDS.map((line) => (
@@ -177,20 +206,23 @@ function RecordingBody({
         </div>
       )}
 
-      {workload.appliesNote && status.configured && (
+      {appliesNote && status.configured && (
         <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
-          {workload.appliesNote}
+          {appliesNote}
         </p>
       )}
 
       {unrecorded.length > 0 && (
         <ul
-          aria-label="Nodes that do not record"
+          aria-label={t('projectOutbound.recording.unrecordedNodesAria')}
           className="space-y-1 text-xs text-muted-foreground"
         >
           {unrecorded.map((node) => (
             <li key={node.node_id} className="[overflow-wrap:anywhere]">
-              Not recorded on {node.node_name}: {node.reason}
+              {t('projectOutbound.recording.notRecordedOnNode', {
+                node: node.node_name,
+                reason: node.reason ?? '',
+              })}
             </li>
           ))}
         </ul>
@@ -198,8 +230,7 @@ function RecordingBody({
 
       {status.configured && (
         <p className="text-xs text-muted-foreground">
-          Destination, outcome, bytes and duration only: never headers, bodies
-          or query strings.
+          {t('projectOutbound.recording.privacyNote')}
           {status.enabled && status.logs_path && (
             <>
               {' '}
@@ -207,7 +238,7 @@ function RecordingBody({
                 to={status.logs_path}
                 className="underline underline-offset-4"
               >
-                Open recorded connections
+                {t('projectOutbound.recording.openRecordedConnections')}
               </Link>
             </>
           )}

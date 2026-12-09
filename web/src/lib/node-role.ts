@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import type { TranslateFn } from '@/i18n'
+
 /**
  * Scheduling role of a worker node, read from its `temps.sh/role` label.
  *
@@ -45,21 +47,46 @@ export const NODE_ROLE_BADGE: Record<
   },
 }
 
+export function getNodeRoleBadge(
+  t?: TranslateFn
+): Record<NodeSchedulingRole, { label: string; description: string }> {
+  if (!t) return NODE_ROLE_BADGE
+  return {
+    builder: {
+      label: t('projectEnv.nodeRole.builder.label'),
+      description: t('projectEnv.nodeRole.builder.description'),
+    },
+    dedicated: {
+      label: t('projectEnv.nodeRole.dedicated.label'),
+      description: t('projectEnv.nodeRole.dedicated.description'),
+    },
+    edge: {
+      label: t('projectEnv.nodeRole.edge.label'),
+      description: t('projectEnv.nodeRole.edge.description'),
+    },
+  }
+}
+
 /**
  * Help text for the environment's Target nodes picker. Says what an empty
  * selection means given the nodes that are actually there, so an operator
  * with a dedicated node learns it will not be used unless it is ticked.
  */
 export function targetNodesHint(
-  nodes: ReadonlyArray<{ labels: unknown }>
+  nodes: ReadonlyArray<{ labels: unknown }>,
+  t?: TranslateFn
 ): string {
   const hasDedicated = nodes.some(
     (node) => nodeSchedulingRole(node.labels) === 'dedicated'
   )
   if (!hasDedicated) {
-    return 'Restrict deployments to specific nodes. Leave empty to use all active nodes.'
+    return t
+      ? t('projectEnv.targetNodesHint.default')
+      : 'Restrict deployments to specific nodes. Leave empty to use all active nodes.'
   }
-  return 'Restrict deployments to specific nodes. Leave empty to use all active nodes except dedicated ones: a dedicated node only runs environments that select it here, and label selectors never match it.'
+  return t
+    ? t('projectEnv.targetNodesHint.withDedicated')
+    : 'Restrict deployments to specific nodes. Leave empty to use all active nodes except dedicated ones: a dedicated node only runs environments that select it here, and label selectors never match it.'
 }
 
 /**

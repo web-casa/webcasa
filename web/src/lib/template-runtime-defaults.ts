@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import type { TranslateFn } from '@/i18n'
 import { z } from 'zod/v4'
 
 type TemplateRuntimeSource = {
@@ -36,7 +37,8 @@ type StoredImageRuntime = {
 
 const optionalNumber = (
   label: string,
-  options: { min: number; allowZero?: boolean }
+  options: { min: number; allowZero?: boolean },
+  t?: TranslateFn
 ) =>
   z.string().refine(
     (value) => {
@@ -46,7 +48,14 @@ const optionalNumber = (
       if (options.allowZero && parsed === 0) return true
       return parsed >= options.min
     },
-    `${label} must be ${options.allowZero ? '0 or ' : ''}at least ${options.min}`
+    t
+      ? t(
+          options.allowZero
+            ? 'projectBuild.template.errNumberZeroOrMin'
+            : 'projectBuild.template.errNumberMin',
+          { label, min: options.min }
+        )
+      : `${label} must be ${options.allowZero ? '0 or ' : ''}at least ${options.min}`
   )
 
 function hasControlCharacters(value: string): boolean {
@@ -65,26 +74,37 @@ function utf8ByteLength(value: string): number {
  * tags for starter and service templates alike, so the form explains it before
  * submission instead of the request failing afterwards.
  */
-export const createTemplateRuntimeDefaultsSchema = () =>
+export const createTemplateRuntimeDefaultsSchema = (t?: TranslateFn) =>
   z
     .object({
       image: z
         .string()
         .trim()
-        .min(1, 'Image reference is required')
+        .min(
+          1,
+          t
+            ? t('projectBuild.template.errImageRequired')
+            : 'Image reference is required'
+        )
         .refine(
           (value) => utf8ByteLength(value) <= 512,
-          'Image reference cannot exceed 512 bytes'
+          t
+            ? t('projectBuild.template.errImageMaxBytes')
+            : 'Image reference cannot exceed 512 bytes'
         )
         .refine(
           (value) => /^.+@sha256:[0-9a-fA-F]{64}$/.test(value),
-          'Image reference must use an immutable SHA-256 digest (name@sha256:…)'
+          t
+            ? t('projectBuild.template.errImageDigest')
+            : 'Image reference must use an immutable SHA-256 digest (name@sha256:…)'
         )
         .refine(
           (value) =>
             !Array.from(value).some((character) => /\s/.test(character)) &&
             !hasControlCharacters(value),
-          'Image reference cannot contain whitespace or control characters'
+          t
+            ? t('projectBuild.template.errImageChars')
+            : 'Image reference cannot contain whitespace or control characters'
         ),
       command: z.string().superRefine((value, context) => {
         const argumentsList = value
@@ -94,7 +114,9 @@ export const createTemplateRuntimeDefaultsSchema = () =>
         if (argumentsList.length > 64) {
           context.addIssue({
             code: 'custom',
-            message: 'Container command supports at most 64 arguments',
+            message: t
+              ? t('projectBuild.template.errCommandMaxArgs')
+              : 'Container command supports at most 64 arguments',
           })
         }
         if (
@@ -105,15 +127,32 @@ export const createTemplateRuntimeDefaultsSchema = () =>
         ) {
           context.addIssue({
             code: 'custom',
-            message:
-              'Each command argument must be at most 1024 bytes and contain no control characters',
+            message: t
+              ? t('projectBuild.template.errCommandArgInvalid')
+              : 'Each command argument must be at most 1024 bytes and contain no control characters',
           })
         }
       }),
-      cpuRequest: optionalNumber('CPU request', { min: 0.01 }),
-      cpuLimit: optionalNumber('CPU limit', { min: 0.01, allowZero: true }),
-      memoryRequest: optionalNumber('Memory request', { min: 1 }),
-      memoryLimit: optionalNumber('Memory limit', { min: 1, allowZero: true }),
+      cpuRequest: optionalNumber(
+        t ? t('projectBuild.template.cpuRequestLabel') : 'CPU request',
+        { min: 0.01 },
+        t
+      ),
+      cpuLimit: optionalNumber(
+        t ? t('projectBuild.template.cpuLimitLabel') : 'CPU limit',
+        { min: 0.01, allowZero: true },
+        t
+      ),
+      memoryRequest: optionalNumber(
+        t ? t('projectBuild.template.memoryRequestLabel') : 'Memory request',
+        { min: 1 },
+        t
+      ),
+      memoryLimit: optionalNumber(
+        t ? t('projectBuild.template.memoryLimitLabel') : 'Memory limit',
+        { min: 1, allowZero: true },
+        t
+      ),
       exposedPort: z
         .string()
         .refine(
@@ -122,15 +161,24 @@ export const createTemplateRuntimeDefaultsSchema = () =>
             (Number.isInteger(Number(value)) &&
               Number(value) >= 1 &&
               Number(value) <= 65_535),
-          'Port must be between 1 and 65535'
+          t
+            ? t('projectBuild.template.errPortRange')
+            : 'Port must be between 1 and 65535'
         ),
       healthCheckPath: z
         .string()
         .trim()
-        .min(1, 'Health-check path is required')
+        .min(
+          1,
+          t
+            ? t('projectBuild.template.errHealthPathRequired')
+            : 'Health-check path is required'
+        )
         .refine(
           (value) => utf8ByteLength(value) <= 2_048,
-          'Health-check path cannot exceed 2048 bytes'
+          t
+            ? t('projectBuild.template.errHealthPathMaxBytes')
+            : 'Health-check path cannot exceed 2048 bytes'
         )
         .refine(
           (value) =>
@@ -138,7 +186,9 @@ export const createTemplateRuntimeDefaultsSchema = () =>
             !value.includes('://') &&
             !value.includes('@') &&
             !hasControlCharacters(value),
-          "Use a relative HTTP path starting with '/'"
+          t
+            ? t('projectBuild.template.errHealthPathRelative')
+            : "Use a relative HTTP path starting with '/'"
         ),
     })
     .superRefine((runtime, context) => {
@@ -153,7 +203,9 @@ export const createTemplateRuntimeDefaultsSchema = () =>
         context.addIssue({
           code: 'custom',
           path: ['cpuLimit'],
-          message: 'CPU limit must be greater than or equal to the request',
+          message: t
+            ? t('projectBuild.template.errCpuLimitBelowRequest')
+            : 'CPU limit must be greater than or equal to the request',
         })
       }
 
@@ -168,7 +220,9 @@ export const createTemplateRuntimeDefaultsSchema = () =>
         context.addIssue({
           code: 'custom',
           path: ['memoryLimit'],
-          message: 'Memory limit must be greater than or equal to the request',
+          message: t
+            ? t('projectBuild.template.errMemoryLimitBelowRequest')
+            : 'Memory limit must be greater than or equal to the request',
         })
       }
     })

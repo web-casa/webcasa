@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import type { ProjectPresetResponse, ProjectResponse } from '@/api/client'
+import type { TranslateFn } from '@/i18n'
 import {
   canonicalProjectDirectory,
   isRepositoryRootDirectory,
@@ -17,14 +18,18 @@ export const DEFAULT_DOCKERFILE_PATH = 'Dockerfile'
 export const DEFAULT_COMPOSE_PATH = 'docker-compose.yml'
 const DEFAULT_DIRECTORY = './'
 
-export const buildConfigurationSchema = z.object({
-  preset: z.string(),
-  directory: z.string(),
-  pullOnlyRootDirectory: z.boolean(),
-  dockerfilePath: z.string(),
-  buildContext: z.string(),
-  composePath: z.string(),
-})
+export function createBuildConfigurationSchema(_t?: TranslateFn) {
+  return z.object({
+    preset: z.string(),
+    directory: z.string(),
+    pullOnlyRootDirectory: z.boolean(),
+    dockerfilePath: z.string(),
+    buildContext: z.string(),
+    composePath: z.string(),
+  })
+}
+
+export const buildConfigurationSchema = createBuildConfigurationSchema()
 
 export type BuildConfigurationValues = z.infer<typeof buildConfigurationSchema>
 

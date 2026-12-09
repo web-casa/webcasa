@@ -20,6 +20,7 @@ import {
   FormField,
   FormItem,
   FormLabel,
+  FormMessage,
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import {
@@ -30,25 +31,38 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { useSettings } from '@/hooks/useSettings'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { reservedHostnameReason } from '@/lib/reservedHostnames'
 import { buildDomainUpdateBody } from './domainUpdateBody'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { X } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { toast } from 'sonner'
 import { z } from 'zod'
 
-const domainFormSchema = z.object({
-  domain: z.string().min(1, 'Domain is required'),
-  environment: z.string().min(1, 'Environment is required'),
-  redirectTo: z.string().optional(),
-  statusCode: z.number().optional(),
-  serviceName: z.string().optional(),
-})
+function createDomainFormSchema(t: TranslateFn) {
+  return z.object({
+    domain: z.string().min(1, t('projectDomains.validation.domainRequired')),
+    environment: z
+      .string()
+      .min(1, t('projectDomains.validation.environmentRequired')),
+    redirectTo: z.string().optional(),
+    statusCode: z.number().optional(),
+    serviceName: z.string().optional(),
+  })
+}
 
-type DomainFormValues = z.infer<typeof domainFormSchema>
+type DomainFormValues = z.infer<ReturnType<typeof createDomainFormSchema>>
+
+const DOMAIN_FORM_FIELDS: ReadonlyArray<keyof DomainFormValues> = [
+  'domain',
+  'environment',
+  'redirectTo',
+  'statusCode',
+  'serviceName',
+]
 
 interface DomainFormProps {
   project_id: number
@@ -88,6 +102,7 @@ export function DomainForm({
   initialData,
   preset,
 }: DomainFormProps) {
+  const { t, locale } = useI18n()
   const isDockerCompose =
     preset === 'docker-compose' || preset === 'dockercompose'
   // Fetch wildcard domains for initial state matching when editing
@@ -129,10 +144,10 @@ export function DomainForm({
   const createDomain = useMutation({
     ...createCustomDomainMutation(),
     meta: {
-      errorTitle: 'Failed to add domain',
+      errorTitle: t('projectDomains.toast.addFailed'),
     },
     onSuccess: () => {
-      toast.success('Domain added successfully')
+      toast.success(t('projectDomains.toast.added'))
       onSuccess()
     },
   })
@@ -140,16 +155,18 @@ export function DomainForm({
   const updateDomain = useMutation({
     ...updateCustomDomainMutation(),
     meta: {
-      errorTitle: 'Failed to update domain',
+      errorTitle: t('projectDomains.toast.updateFailed'),
     },
     onSuccess: () => {
-      toast.success('Domain updated successfully')
+      toast.success(t('projectDomains.toast.updated'))
       onSuccess()
     },
   })
 
+  const resolver = useMemo(() => zodResolver(createDomainFormSchema(t)), [t])
+
   const form = useForm<DomainFormValues>({
-    resolver: zodResolver(domainFormSchema),
+    resolver,
     defaultValues: {
       domain: initialData?.domain ?? '',
       environment:
@@ -163,6 +180,25 @@ export function DomainForm({
       serviceName: (initialData as any)?.service_name ?? '',
     },
   })
+
+  const errorsRef = useRef(form.formState.errors)
+  useEffect(() => {
+    errorsRef.current = form.formState.errors
+  })
+  useEffect(() => {
+    const clientFields = DOMAIN_FORM_FIELDS.filter((field) => {
+      const err = errorsRef.current[field]
+      return (
+        err !== undefined &&
+        err.type !== 'server' &&
+        err.type !== 'manual' &&
+        err.type !== 'root'
+      )
+    })
+    if (clientFields.length > 0) {
+      void form.trigger(clientFields)
+    }
+  }, [locale, form])
 
   const onSubmit = (data: DomainFormValues) => {
     const payload = {
@@ -229,8 +265,8 @@ export function DomainForm({
   const { data: platformSettings } = useSettings()
   const watchedDomain = useWatch({ control: form.control, name: 'domain' })
   const reservedDomainReason = useMemo(
-    () => reservedHostnameReason(watchedDomain ?? '', platformSettings),
-    [watchedDomain, platformSettings]
+    () => reservedHostnameReason(watchedDomain ?? '', platformSettings, t),
+    [watchedDomain, platformSettings, t]
   )
   return (
     <Form {...form}>
@@ -240,7 +276,7 @@ export function DomainForm({
           name="domain"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Domain</FormLabel>
+              <FormLabel>{t('projectDomains.form.domainLabel')}</FormLabel>
               <div className="flex flex-col gap-2">
                 <FormControl>
                   <DomainSelector
@@ -250,7 +286,7 @@ export function DomainForm({
                       setSelectedDomain(value)
                       field.onChange(value)
                     }}
-                    placeholder="Select domain"
+                    placeholder={t('projectDomains.form.domainPlaceholder')}
                     className="w-full"
                   />
                 </FormControl>
@@ -259,7 +295,9 @@ export function DomainForm({
                   <div className="flex items-center gap-2">
                     <FormControl>
                       <Input
-                        placeholder="Enter subdomain (e.g. app1)"
+                        placeholder={t(
+                          'projectDomains.form.subdomainPlaceholder'
+                        )}
                         value={subdomain}
                         onChange={(e) => {
                           const newSubdomain = e.target.value
@@ -285,6 +323,7 @@ export function DomainForm({
                   </p>
                 )}
               </div>
+              <FormMessage />
             </FormItem>
           )}
         />
@@ -294,11 +333,15 @@ export function DomainForm({
           name="environment"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Environment</FormLabel>
+              <FormLabel>{t('projectDomains.form.environmentLabel')}</FormLabel>
               <Select onValueChange={field.onChange} defaultValue={field.value}>
                 <FormControl>
                   <SelectTrigger>
-                    <SelectValue placeholder="Select environment" />
+                    <SelectValue
+                      placeholder={t(
+                        'projectDomains.form.environmentPlaceholder'
+                      )}
+                    />
                   </SelectTrigger>
                 </FormControl>
                 <SelectContent>
@@ -309,6 +352,7 @@ export function DomainForm({
                   ))}
                 </SelectContent>
               </Select>
+              <FormMessage />
             </FormItem>
           )}
         />
@@ -319,7 +363,9 @@ export function DomainForm({
             name="serviceName"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Compose service</FormLabel>
+                <FormLabel>
+                  {t('projectDomains.form.composeServiceLabel')}
+                </FormLabel>
                 <Select
                   onValueChange={(val) =>
                     field.onChange(val === '_all_' ? '' : val)
@@ -328,11 +374,15 @@ export function DomainForm({
                 >
                   <FormControl>
                     <SelectTrigger>
-                      <SelectValue placeholder="All services" />
+                      <SelectValue
+                        placeholder={t('projectDomains.form.allServices')}
+                      />
                     </SelectTrigger>
                   </FormControl>
                   <SelectContent>
-                    <SelectItem value="_all_">All services</SelectItem>
+                    <SelectItem value="_all_">
+                      {t('projectDomains.form.allServices')}
+                    </SelectItem>
                     {serviceNames.map((name) => (
                       <SelectItem key={name} value={name}>
                         {name}
@@ -341,7 +391,7 @@ export function DomainForm({
                   </SelectContent>
                 </Select>
                 <p className="text-xs text-muted-foreground">
-                  Route this domain to a specific Docker Compose service
+                  {t('projectDomains.form.composeServiceHelp')}
                 </p>
               </FormItem>
             )}
@@ -354,7 +404,9 @@ export function DomainForm({
           render={({ field }) => (
             <FormItem>
               <div className="flex items-center justify-between">
-                <FormLabel>Redirect to (optional)</FormLabel>
+                <FormLabel>
+                  {t('projectDomains.form.redirectToLabel')}
+                </FormLabel>
                 {(selectedRedirectDomain &&
                   selectedRedirectDomain !== '_none_') ||
                 (field.value && field.value !== '_none_') ? (
@@ -370,7 +422,9 @@ export function DomainForm({
                     className="h-auto p-1 text-muted-foreground hover:text-foreground"
                   >
                     <X className="h-4 w-4" />
-                    <span className="ml-1 text-xs">Clear</span>
+                    <span className="ml-1 text-xs">
+                      {t('projectDomains.form.clear')}
+                    </span>
                   </Button>
                 ) : null}
               </div>
@@ -383,7 +437,7 @@ export function DomainForm({
                       setSelectedRedirectDomain(value)
                       field.onChange(value)
                     }}
-                    placeholder="No redirect"
+                    placeholder={t('projectDomains.form.noRedirectPlaceholder')}
                     className="w-full"
                   />
                 </FormControl>
@@ -392,7 +446,9 @@ export function DomainForm({
                   <div className="flex items-center gap-2">
                     <FormControl>
                       <Input
-                        placeholder="Enter subdomain (e.g. app1)"
+                        placeholder={t(
+                          'projectDomains.form.subdomainPlaceholder'
+                        )}
                         value={redirectSubdomain}
                         onChange={(e) => {
                           const newSubdomain = e.target.value
@@ -413,8 +469,7 @@ export function DomainForm({
                 )}
               </div>
               <FormDescription>
-                Visitors keep the page they asked for: /pricing?plan=pro on this
-                domain goes to /pricing?plan=pro on the target.
+                {t('projectDomains.form.redirectHelp')}
               </FormDescription>
             </FormItem>
           )}
@@ -426,22 +481,28 @@ export function DomainForm({
             name="statusCode"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Redirect status code</FormLabel>
+                <FormLabel>
+                  {t('projectDomains.form.statusCodeLabel')}
+                </FormLabel>
                 <Select
                   onValueChange={(value) => field.onChange(parseInt(value))}
                   defaultValue={field.value?.toString()}
                 >
                   <FormControl>
                     <SelectTrigger>
-                      <SelectValue placeholder="Select status code" />
+                      <SelectValue
+                        placeholder={t(
+                          'projectDomains.form.statusCodePlaceholder'
+                        )}
+                      />
                     </SelectTrigger>
                   </FormControl>
                   <SelectContent>
                     <SelectItem value="301">
-                      301 - Permanent Redirect
+                      {t('projectDomains.form.status301')}
                     </SelectItem>
                     <SelectItem value="302">
-                      302 - Temporary Redirect
+                      {t('projectDomains.form.status302')}
                     </SelectItem>
                   </SelectContent>
                 </Select>
@@ -452,7 +513,7 @@ export function DomainForm({
 
         <div className="flex justify-end gap-2 pt-4">
           <Button variant="outline" type="button" onClick={onCancel}>
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button
             type="submit"
@@ -464,11 +525,11 @@ export function DomainForm({
           >
             {createDomain.isPending || updateDomain.isPending
               ? initialData
-                ? 'Updating...'
-                : 'Adding...'
+                ? t('projectDomains.form.updating')
+                : t('projectDomains.form.adding')
               : initialData
-                ? 'Update'
-                : 'Add'}
+                ? t('projectDomains.form.update')
+                : t('common.add')}
           </Button>
         </div>
       </form>

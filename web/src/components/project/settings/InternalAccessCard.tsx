@@ -16,13 +16,16 @@
  */
 import { useQuery } from '@tanstack/react-query'
 import { Waypoints } from 'lucide-react'
+import { useContext } from 'react'
 import { SettingsSection } from '@/components/ui/settings-section'
+import { AuthContext } from '@/contexts/AuthContext-shared'
+import { useI18n } from '@/i18n'
 import { InternalAccessProjectCallers } from './InternalAccessProjectCallers'
-import { useInternalAccessWriteBlock } from './internal-access-hooks'
 import { projectGrantsOptions } from './internal-access-queries'
 import {
   INTERNAL_ACCESS_SECTION_ID,
   exampleAddress,
+  internalAccessWriteBlock,
   sandboxCurl,
 } from './internal-access'
 
@@ -44,13 +47,15 @@ export function InternalAccessCard({
   environmentName,
   environmentSlug,
 }: InternalAccessCardProps) {
+  const { t } = useI18n()
+  const auth = useContext(AuthContext)
   const isEnvironment = environmentId !== undefined
-  const blockReason = useInternalAccessWriteBlock()
+  const blockReason = internalAccessWriteBlock(auth?.user?.role, t)
   // The lists ask the same; React Query shares the answers.
   const projectGrants = useQuery(projectGrantsOptions(projectId, environmentId))
   const noGrants = projectGrants.data?.total === 0
   const targetName = isEnvironment
-    ? `${projectName} ${environmentName ?? 'this environment'}`
+    ? `${projectName} ${environmentName ?? t('projectInternalAccess.thisEnvironment')}`
     : projectName
 
   return (
@@ -58,25 +63,26 @@ export function InternalAccessCard({
       id={isEnvironment ? undefined : INTERNAL_ACCESS_SECTION_ID}
       title={
         isEnvironment
-          ? 'Internal access to this environment'
-          : 'Internal access'
+          ? t('projectInternalAccess.card.envTitle')
+          : t('projectInternalAccess.card.title')
       }
       description={
         isEnvironment
-          ? `Other projects that may call ${exampleAddress(projectSlug, environmentSlug)}.`
-          : `Other projects that may call this project's *.temps.local addresses.`
+          ? t('projectInternalAccess.card.envDescription', {
+              address: exampleAddress(projectSlug, environmentSlug),
+            })
+          : t('projectInternalAccess.card.description')
       }
       icon={Waypoints}
     >
       <div className="space-y-6">
         {noGrants ? (
           <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground [overflow-wrap:anywhere]">
-            Only {projectName}&apos;s own environments can call it: another
-            project running{' '}
+            {t('projectInternalAccess.card.noGrantsPrefix', { projectName })}{' '}
             <code className="text-xs">
               {sandboxCurl(projectSlug, environmentSlug)}
             </code>{' '}
-            gets a 403. Allow a project below.
+            {t('projectInternalAccess.card.noGrantsSuffix')}
           </p>
         ) : null}
         {blockReason ? (

@@ -15,6 +15,7 @@ import { getProjectsOptions } from '@/api/client/@tanstack/react-query.gen'
 import type { ProjectResponse } from '@/api/client/types.gen'
 import { ServiceIcon } from '@/components/project/ServiceIcon'
 import { useDebounce } from '@/hooks/useDebounce'
+import { useI18n } from '@/i18n'
 import {
   AllowListPager,
   AllowListRows,
@@ -51,6 +52,7 @@ export function InternalAccessProjectCallers({
   environmentId?: number
   blockReason: string | null
 }) {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
@@ -76,29 +78,32 @@ export function InternalAccessProjectCallers({
 
   return (
     <AllowListSection
-      title="Projects"
+      title={t('projectInternalAccess.callers.title')}
       icon={Folder}
       search={search}
       onSearchChange={(value) => {
         setSearch(value)
         setPage(1)
       }}
-      searchLabel="Search projects"
+      searchLabel={t('projectInternalAccess.callers.searchAria')}
     >
-      <LookupNotice lookup={lookup} plural="projects" />
+      <LookupNotice
+        lookup={lookup}
+        plural={t('projectInternalAccess.callers.pluralLower')}
+      />
       <AllowListRows
         isPending={projects.isPending}
         isError={projects.isError}
         error={projects.error}
         retry={() => void projects.refetch()}
         retrying={projects.isFetching}
-        plural="Projects"
+        plural={t('projectInternalAccess.callers.title')}
         empty={
           rows.length > 0
             ? null
             : term === ''
-              ? 'There is no other project to allow.'
-              : `No project matches “${term}”.`
+              ? t('projectInternalAccess.callers.empty')
+              : t('projectInternalAccess.callers.emptySearch', { term })
         }
       >
         {rows.map((project) => (
@@ -119,7 +124,7 @@ export function InternalAccessProjectCallers({
         page={page}
         total={projects.data?.total ?? 0}
         onPageChange={setPage}
-        ariaLabel="Project pages"
+        ariaLabel={t('projectInternalAccess.callers.pagesAria')}
       />
     </AllowListSection>
   )
@@ -144,6 +149,7 @@ function ProjectCallerRow({
   blockReason: string | null
   onChanged: () => void
 }) {
+  const { t } = useI18n()
   const state = callerState(
     grants,
     (grant) => grant.caller_project_id === project.id,
@@ -159,7 +165,10 @@ function ProjectCallerRow({
         throwOnError: true,
       }),
     onChanged,
-    allowed: `${project.name} can now call ${targetName}`,
+    allowed: t('projectInternalAccess.toast.allowed', {
+      caller: project.name,
+      target: targetName,
+    }),
   })
   const [confirming, setConfirming] = useState(false)
   const removeMutation = useMutation({
@@ -174,7 +183,10 @@ function ProjectCallerRow({
     },
     ...removalFeedback(
       onChanged,
-      `${project.name} can no longer call ${targetName}`
+      t('projectInternalAccess.toast.removed', {
+        caller: project.name,
+        target: targetName,
+      })
     ),
   })
   return (
@@ -216,11 +228,14 @@ function ProjectCallerRow({
       <ConfirmDeleteDialog
         open={confirming}
         onOpenChange={setConfirming}
-        resourceType="internal access"
+        resourceType={t('projectInternalAccess.remove.resourceType')}
         resourceName={project.name}
-        verb="Remove"
+        verb={t('projectInternalAccess.remove.verb')}
         irreversible={false}
-        consequences={`Calls from ${project.name} to ${targetName} get 403 again within seconds.`}
+        consequences={t('projectInternalAccess.remove.consequences', {
+          caller: project.name,
+          target: targetName,
+        })}
         isPending={removeMutation.isPending}
         onConfirm={() => {
           setConfirming(false)

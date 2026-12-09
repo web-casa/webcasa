@@ -14,6 +14,7 @@ import {
 } from '@/components/git-providers/GitConnectionExpiredAlert'
 import type { ProjectPresetResponse, PresetResponse } from '@/api/client'
 import { usePresets } from '@/contexts/PresetContext'
+import { useI18n } from '@/i18n'
 import { isSameDockerfile } from '@/lib/preset-selection'
 
 // Helper function to normalize path for consistent comparison
@@ -66,6 +67,7 @@ export function FrameworkSelector({
   onRefresh,
   disabled = false,
 }: FrameworkSelectorProps) {
+  const { t } = useI18n()
   const [manualMode, setManualMode] = useState(false)
   const {
     presets: availablePresets,
@@ -173,7 +175,9 @@ export function FrameworkSelector({
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <label className="text-sm font-medium">Framework preset</label>
+        <label className="text-sm font-medium">
+          {t('projectFramework.label')}
+        </label>
         <div className="flex items-center gap-2">
           {/* Refresh button */}
           {onRefresh && (
@@ -188,7 +192,7 @@ export function FrameworkSelector({
               <RefreshCw
                 className={`h-3 w-3 mr-1 ${isLoading || isRefreshing ? 'animate-spin' : ''}`}
               />
-              Refresh
+              {t('common.refresh')}
             </Button>
           )}
 
@@ -202,7 +206,7 @@ export function FrameworkSelector({
               className="text-xs"
             >
               <Grid3x3 className="h-3 w-3 mr-1" />
-              Browse all presets
+              {t('projectFramework.browseAll')}
             </Button>
           )}
 
@@ -214,7 +218,7 @@ export function FrameworkSelector({
               onClick={() => setManualMode(false)}
               className="text-xs"
             >
-              Back to detected
+              {t('projectFramework.backToDetected')}
             </Button>
           )}
         </div>
@@ -225,14 +229,15 @@ export function FrameworkSelector({
           user to "pick one manually" hides an auth problem that will break
           the next step too, so it gets its own actionable state. */}
       {error && isGitAuthError(error) && (
-        <GitConnectionExpiredAlert operation="detect this service's framework" />
+        <GitConnectionExpiredAlert
+          operation={t('projectFramework.detectOperation')}
+        />
       )}
       {error && !isGitAuthError(error) && shouldShowAllPresets && (
         <Alert>
           <AlertCircle className="h-4 w-4" />
           <AlertDescription>
-            Could not detect presets automatically. Please select one manually
-            from the list below.
+            {t('projectFramework.detectError')}
           </AlertDescription>
         </Alert>
       )}
@@ -241,7 +246,7 @@ export function FrameworkSelector({
         <Alert>
           <AlertCircle className="h-4 w-4" />
           <AlertDescription>
-            Select a preset for your service from the list below.
+            {t('projectFramework.selectManual')}
           </AlertDescription>
         </Alert>
       )}
@@ -249,9 +254,9 @@ export function FrameworkSelector({
       {!shouldShowAllPresets && !manualMode && (
         <Alert>
           <AlertDescription>
-            ✓ We detected the following preset
-            {detectedProjects.length > 1 ? 's' : ''} in your repository. You can
-            browse all presets if you prefer.
+            {detectedProjects.length > 1
+              ? t('projectFramework.detectedMany')
+              : t('projectFramework.detectedOne')}
           </AlertDescription>
         </Alert>
       )}
@@ -414,6 +419,7 @@ function DetectedPresetCard({
   disabled: boolean
   getPresetBySlug: (slug: string) => PresetResponse | undefined
 }) {
+  const { t } = useI18n()
   // Normalize the path for consistent comparison
   const normalizedPath = normalizePath(project.path)
   const presetKey = `${project.preset}::${normalizedPath}`
@@ -447,8 +453,10 @@ function DetectedPresetCard({
   const iconSrc =
     presetInfo?.icon_url || fallbackPreset?.icon_url || '/presets/custom.svg'
   const label = project.presetLabel || presetInfo?.label || project.preset
-  const projectType = presetInfo?.project_type || 'Server'
-  const description = presetInfo?.description || 'Custom configuration'
+  const projectType =
+    presetInfo?.project_type || t('projectFramework.fallbackTypeServer')
+  const description =
+    presetInfo?.description || t('projectFramework.fallbackDescription')
   const pathLabel = project.path && project.path !== '.' ? project.path : './'
   const onPick = () => onSelectPreset(presetKey, project)
 
@@ -501,7 +509,7 @@ function DetectedPresetCard({
                 className="mt-1 truncate text-xs text-muted-foreground"
                 title={project.dockerfilePath}
               >
-                Builds with{' '}
+                {t('projectFramework.buildsWith')}{' '}
                 <span className="font-mono">{project.dockerfilePath}</span>
               </p>
             )}

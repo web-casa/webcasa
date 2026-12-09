@@ -46,6 +46,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, ShieldAlert } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
+import { useI18n } from '@/i18n'
 import {
   filterComposeSecurityChecks,
   type SecurityCheckStatusFilter,
@@ -59,6 +60,7 @@ export function ComposeSecuritySettings({
   projectId: number
   focusCheck?: string | null
 }) {
+  const { t } = useI18n()
   const [legacyAcknowledged, setLegacyAcknowledged] = useState(false)
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
@@ -113,23 +115,17 @@ export function ComposeSecuritySettings({
       queryClient.setQueryData(options.queryKey, data)
       setPending(null)
       setAcknowledged(false)
-      toast.success(
-        'Compose security settings saved. Applies on the next deployment.'
-      )
+      toast.success(t('composeSecurity.toast.saved'))
     },
     onError: (error) => {
       setPending(null)
       setAcknowledged(false)
       setLegacyAcknowledged(false)
       if ((error as { status?: number })?.status === 409) {
-        toast.error(
-          'Another administrator changed these settings. Review the refreshed policy and try again.'
-        )
+        toast.error(t('composeSecurity.toast.conflict'))
         void query.refetch()
       } else {
-        toast.error(
-          'Could not save Compose security settings. Refresh and try again.'
-        )
+        toast.error(t('composeSecurity.toast.saveFailed'))
       }
     },
   })
@@ -176,16 +172,16 @@ export function ComposeSecuritySettings({
           <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
           <span className="min-w-0 flex-1 space-y-1">
             <span className="block text-sm font-medium">
-              Advanced security settings
+              {t('composeSecurity.title')}
             </span>
             <span className="block text-xs text-muted-foreground">
-              For experienced administrators running trusted Docker Compose
-              stacks. Disable individual checks only when you understand the
-              access they allow.
+              {t('composeSecurity.description')}
             </span>
           </span>
           {disabled.length > 0 && (
-            <Badge variant="destructive">{disabled.length} disabled</Badge>
+            <Badge variant="destructive">
+              {t('composeSecurity.disabledBadge', { count: disabled.length })}
+            </Badge>
           )}
           <ChevronDown
             className={`mt-0.5 h-4 w-4 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}
@@ -197,19 +193,12 @@ export function ComposeSecuritySettings({
           role="note"
           className="px-4 pb-4 text-sm text-amber-700 dark:text-amber-400"
         >
-          This service has legacy “Disable sandbox” settings. They no longer
-          apply to new deployments. Review and acknowledge the individual
-          exceptions you need here before redeploying.
+          {t('composeSecurity.legacyWarning')}
         </p>
       )}
       <CollapsibleContent className="space-y-4 border-t p-4">
         <p className="text-sm text-muted-foreground">
-          Checks are enabled by default. Exceptions apply to this service on its
-          next deployment and may expose the host or other services. Docker
-          configuration validity and protection of Temps-generated files always
-          remain enforced. Ordinary named volumes need no exception. These
-          settings replace the former per-service “Disable sandbox” option;
-          configure any required exceptions here before your next deployment.
+          {t('composeSecurity.intro')}
         </p>
         {query.isPending && (
           <div className="space-y-2">
@@ -222,13 +211,13 @@ export function ComposeSecuritySettings({
             role="alert"
             className="flex flex-wrap items-center gap-2 text-sm"
           >
-            Could not load Compose security settings.
+            {t('composeSecurity.loadError')}
             <Button
               variant="outline"
               size="sm"
               onClick={() => void query.refetch()}
             >
-              Retry
+              {t('common.retry')}
             </Button>
           </div>
         )}
@@ -236,7 +225,7 @@ export function ComposeSecuritySettings({
           <>
             {!query.data.can_edit && (
               <p className="text-sm text-muted-foreground">
-                Only instance administrators can change these settings.
+                {t('composeSecurity.adminOnlyNote')}
               </p>
             )}
             {query.data.legacy_migration_pending && canEdit && (
@@ -249,8 +238,7 @@ export function ComposeSecuritySettings({
                     }
                     disabled={mutation.isPending}
                   />
-                  I have reviewed the exceptions this service needs for its next
-                  deployment.
+                  {t('composeSecurity.legacyAcknowledgeLabel')}
                 </label>
                 <Button
                   size="sm"
@@ -269,14 +257,14 @@ export function ComposeSecuritySettings({
                     })
                   }}
                 >
-                  Complete legacy migration
+                  {t('composeSecurity.completeLegacyMigration')}
                 </Button>
               </div>
             )}
             <div className="flex flex-col gap-2 sm:flex-row">
               <Input
-                aria-label="Search Compose security checks"
-                placeholder="Search security checks…"
+                aria-label={t('composeSecurity.searchAria')}
+                placeholder={t('composeSecurity.searchPlaceholder')}
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
                 className="sm:flex-1"
@@ -288,21 +276,27 @@ export function ComposeSecuritySettings({
                 }
               >
                 <SelectTrigger
-                  aria-label="Filter Compose security checks by status"
+                  aria-label={t('composeSecurity.statusFilterAria')}
                   className="w-full sm:w-44"
                 >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All checks</SelectItem>
-                  <SelectItem value="enabled">Enabled</SelectItem>
-                  <SelectItem value="disabled">Disabled</SelectItem>
+                  <SelectItem value="all">
+                    {t('composeSecurity.filterAll')}
+                  </SelectItem>
+                  <SelectItem value="enabled">
+                    {t('composeSecurity.filterEnabled')}
+                  </SelectItem>
+                  <SelectItem value="disabled">
+                    {t('composeSecurity.filterDisabled')}
+                  </SelectItem>
                 </SelectContent>
               </Select>
             </div>
             {filtered.length === 0 && (
               <p className="text-sm text-muted-foreground">
-                No security checks match these filters.
+                {t('composeSecurity.emptyFilter')}
               </p>
             )}
             {groups.map((group) => (
@@ -311,9 +305,9 @@ export function ComposeSecuritySettings({
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Security check</TableHead>
+                      <TableHead>{t('composeSecurity.colCheck')}</TableHead>
                       <TableHead className="w-28 text-right">
-                        Enforced
+                        {t('composeSecurity.colEnforced')}
                       </TableHead>
                     </TableRow>
                   </TableHeader>
@@ -332,7 +326,9 @@ export function ComposeSecuritySettings({
                                 {check.label}
                               </label>
                               <p className="mt-1 text-xs text-muted-foreground">
-                                When disabled: {check.consequence}
+                                {t('composeSecurity.whenDisabled', {
+                                  consequence: check.consequence,
+                                })}
                               </p>
                             </TableCell>
                             <TableCell className="text-right">
@@ -351,7 +347,9 @@ export function ComposeSecuritySettings({
                               <span
                                 className={`mt-1 block text-xs ${enforced ? 'text-muted-foreground' : 'text-destructive'}`}
                               >
-                                {enforced ? 'Enabled' : 'Disabled'}
+                                {enforced
+                                  ? t('composeSecurity.filterEnabled')
+                                  : t('composeSecurity.filterDisabled')}
                               </span>
                             </TableCell>
                           </TableRow>
@@ -375,11 +373,14 @@ export function ComposeSecuritySettings({
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Disable this security check?</AlertDialogTitle>
+            <AlertDialogTitle>
+              {t('composeSecurity.confirm.title')}
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              {pending?.label}: {pending?.consequence} This applies to every
-              Compose service in this stack on the next deployment. Other checks
-              remain enforced.
+              {t('composeSecurity.confirm.description', {
+                label: pending?.label ?? '',
+                consequence: pending?.consequence ?? '',
+              })}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <div className="flex items-start gap-2">
@@ -390,13 +391,12 @@ export function ComposeSecuritySettings({
               disabled={mutation.isPending}
             />
             <label htmlFor="acknowledge-compose-security" className="text-sm">
-              I trust this stack and understand that this exception can affect
-              the host and other services.
+              {t('composeSecurity.confirm.acknowledge')}
             </label>
           </div>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={mutation.isPending}>
-              Keep enabled
+              {t('composeSecurity.confirm.keepEnabled')}
             </AlertDialogCancel>
             <Button
               variant="destructive"
@@ -405,7 +405,9 @@ export function ComposeSecuritySettings({
                 if (pending) saveCheck(pending, false)
               }}
             >
-              {mutation.isPending ? 'Saving…' : 'Disable check'}
+              {mutation.isPending
+                ? t('composeSecurity.confirm.saving')
+                : t('composeSecurity.confirm.disableButton')}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>

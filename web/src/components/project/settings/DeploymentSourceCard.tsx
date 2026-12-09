@@ -21,22 +21,14 @@ import {
   GitBranch,
   Loader2,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
+import { useI18n } from '@/i18n'
 import { settingsSectionHref } from '@/lib/project-settings-sections'
 import { toast } from 'sonner'
 
 type SourceType =
   'git' | 'docker_image' | 'static_files' | 'uploaded_source' | 'manual'
-
-/** How each source type reads in the "keeps deploying from X" sentence. */
-const SOURCE_LABELS: Record<SourceType, string> = {
-  git: 'its Git repository',
-  docker_image: 'a Docker image',
-  static_files: 'an uploaded static bundle',
-  uploaded_source: 'an uploaded source archive',
-  manual: 'its configured source',
-}
 
 /**
  * The source types this card can switch a project *to*.
@@ -51,29 +43,6 @@ type PickableSourceType = 'git' | 'docker_image' | 'static_files'
 function isPickable(value: SourceType): value is PickableSourceType {
   return value === 'git' || value === 'docker_image' || value === 'static_files'
 }
-
-const SOURCE_TYPES: Choice<PickableSourceType>[] = [
-  {
-    value: 'git',
-    label: 'Git repository',
-    description:
-      'Build and deploy from a connected Git repository on every push.',
-    icon: GitBranch,
-  },
-  {
-    value: 'docker_image',
-    label: 'Docker image',
-    description:
-      'Deploy a prebuilt image pulled from a registry (no build step).',
-    icon: Container,
-  },
-  {
-    value: 'static_files',
-    label: 'Static files',
-    description: 'Deploy an uploaded static bundle (.zip / .tar.gz).',
-    icon: FileArchive,
-  },
-]
 
 /**
  * Choose how a project is built and deployed.
@@ -91,7 +60,41 @@ export function DeploymentSourceCard({
   project: ProjectResponse
   refetch: () => void
 }) {
+  const { t } = useI18n()
   const navigate = useNavigate()
+  const sourceLabels: Record<SourceType, string> = useMemo(
+    () => ({
+      git: t('projectDeploy.source.label.git'),
+      docker_image: t('projectDeploy.source.label.dockerImage'),
+      static_files: t('projectDeploy.source.label.staticFiles'),
+      uploaded_source: t('projectDeploy.source.label.uploadedSource'),
+      manual: t('projectDeploy.source.label.manual'),
+    }),
+    [t]
+  )
+  const sourceTypes = useMemo<Choice<PickableSourceType>[]>(
+    () => [
+      {
+        value: 'git',
+        label: t('projectDeploy.source.option.git.label'),
+        description: t('projectDeploy.source.option.git.description'),
+        icon: GitBranch,
+      },
+      {
+        value: 'docker_image',
+        label: t('projectDeploy.source.option.dockerImage.label'),
+        description: t('projectDeploy.source.option.dockerImage.description'),
+        icon: Container,
+      },
+      {
+        value: 'static_files',
+        label: t('projectDeploy.source.option.staticFiles.label'),
+        description: t('projectDeploy.source.option.staticFiles.description'),
+        icon: FileArchive,
+      },
+    ],
+    [t]
+  )
   const current = (project.source_type ?? 'git') as SourceType
   const [selected, setSelected] = useState<PickableSourceType>(
     isPickable(current) ? current : 'docker_image'
@@ -103,7 +106,7 @@ export function DeploymentSourceCard({
   // opt-in would be a no-op control — say so rather than offering a dead toggle.
   const alternatesAreImplicit = current === 'uploaded_source'
 
-  const selectedMeta = SOURCE_TYPES.find((t) => t.value === selected)
+  const selectedMeta = sourceTypes.find((item) => item.value === selected)
   const isCurrent = selected === current
   // A repository can already be configured even when the source type isn't
   // git — in that case "switch to Git" is a direct flip, not a fresh setup.
@@ -126,18 +129,20 @@ export function DeploymentSourceCard({
         const d = (await res.json().catch(() => null)) as {
           detail?: string
         } | null
-        throw new Error(d?.detail || 'Failed to update alternate sources')
+        throw new Error(
+          d?.detail || t('projectDeploy.source.toast.alternatesFailed')
+        )
       }
       toast.success(
         allow
-          ? 'This service can now also be deployed from an uploaded folder'
-          : 'This service now only deploys from its configured source'
+          ? t('projectDeploy.source.toast.alternatesEnabled')
+          : t('projectDeploy.source.toast.alternatesDisabled')
       )
       refetch()
     } catch (e) {
       toast.error(
         (e as { message?: string })?.message ||
-          'Failed to update alternate sources'
+          t('projectDeploy.source.toast.alternatesFailed')
       )
     } finally {
       setSavingAlternates(false)
@@ -157,13 +162,20 @@ export function DeploymentSourceCard({
         const d = (await res.json().catch(() => null)) as {
           detail?: string
         } | null
-        throw new Error(d?.detail || 'Failed to change deployment source')
+        throw new Error(
+          d?.detail || t('projectDeploy.source.toast.changeFailed')
+        )
       }
-      toast.success(`Deployment source changed to ${selectedMeta?.label}`)
+      toast.success(
+        t('projectDeploy.source.toast.changed', {
+          label: selectedMeta?.label ?? '',
+        })
+      )
       refetch()
     } catch (e) {
       toast.error(
-        (e as { message?: string })?.message || 'Failed to change source'
+        (e as { message?: string })?.message ||
+          t('projectDeploy.source.toast.changeFailedShort')
       )
     } finally {
       setSwitching(false)
@@ -174,17 +186,17 @@ export function DeploymentSourceCard({
     <>
       <Card id="setting-deployment-source" className="scroll-mt-4">
         <CardHeader>
-          <CardTitle>Deployment source</CardTitle>
+          <CardTitle>{t('projectDeploy.source.title')}</CardTitle>
           <CardDescription>
-            How this service is built and deployed.
+            {t('projectDeploy.source.description')}
           </CardDescription>
         </CardHeader>
         <CardContent>
           <ChoiceList
-            label="Deployment source"
+            label={t('projectDeploy.source.title')}
             value={selected}
             onValueChange={setSelected}
-            choices={SOURCE_TYPES}
+            choices={sourceTypes}
             disabled={switching}
           />
         </CardContent>
@@ -193,8 +205,12 @@ export function DeploymentSourceCard({
             {isPickable(current)
               ? isCurrent
                 ? null
-                : `Deploys from ${SOURCE_LABELS[current]} until you save.`
-              : `Deploys from ${SOURCE_LABELS[current]} today. Pick a source to switch to.`}
+                : t('projectDeploy.source.footerPending', {
+                    source: sourceLabels[current],
+                  })
+              : t('projectDeploy.source.footerUnpickable', {
+                  source: sourceLabels[current],
+                })}
           </p>
           {selected === 'git' && !isCurrent && !hasGitConfig ? (
             // No repository configured yet — hand off to the Repository
@@ -207,7 +223,7 @@ export function DeploymentSourceCard({
                 )
               }
             >
-              Set up repository
+              {t('projectDeploy.source.setupRepository')}
               <ArrowRight className="ml-2 h-4 w-4" />
             </Button>
           ) : (
@@ -217,7 +233,7 @@ export function DeploymentSourceCard({
               disabled={isCurrent || switching}
             >
               {switching && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Save
+              {t('common.save')}
             </Button>
           )}
         </CardFooter>
@@ -226,17 +242,20 @@ export function DeploymentSourceCard({
       <Card id="setting-alternate-sources" className="scroll-mt-4">
         <CardHeader className="flex-row items-start justify-between gap-4">
           <div className="min-w-0 space-y-1">
-            <CardTitle>Other sources</CardTitle>
+            <CardTitle>
+              {t('projectDeploy.source.otherSources.title')}
+            </CardTitle>
             <CardDescription>
-              Keep deploying from {SOURCE_LABELS[current]} by default, and also
-              accept a local folder pushed straight to this service.
+              {t('projectDeploy.source.otherSources.description', {
+                source: sourceLabels[current],
+              })}
             </CardDescription>
           </div>
           <Switch
             checked={alternatesAreImplicit || allowsAlternates}
             disabled={savingAlternates || alternatesAreImplicit}
             onCheckedChange={setAlternates}
-            aria-label="Allow deploying this service from other sources"
+            aria-label={t('projectDeploy.source.otherSources.switchAria')}
           />
         </CardHeader>
         <CardContent>
@@ -249,8 +268,8 @@ export function DeploymentSourceCard({
         <CardFooter>
           <p>
             {alternatesAreImplicit
-              ? 'This service already deploys from uploaded source, so it always accepts one.'
-              : 'Uploading a folder re-detects the build directory and preset, which is why it is off by default. Docker images and static bundles are always accepted.'}
+              ? t('projectDeploy.source.otherSources.implicitHint')
+              : t('projectDeploy.source.otherSources.defaultHint')}
           </p>
         </CardFooter>
       </Card>

@@ -16,6 +16,10 @@ import { enDeployments } from './locales/en/deployments'
 import { enOnboarding } from './locales/en/onboarding'
 import { enOps } from './locales/en/ops'
 import { enProject } from './locales/en/project'
+import { enProjectBuild } from './locales/en/projectBuild'
+import { enProjectEnv } from './locales/en/projectEnv'
+import { enProjectIntegrations } from './locales/en/projectIntegrations'
+import { enProjectSecurity } from './locales/en/projectSecurity'
 import { enSettings } from './locales/en/settings'
 import { enSettingsInfra } from './locales/en/settingsInfra'
 import { enSettingsSecurity } from './locales/en/settingsSecurity'
@@ -25,6 +29,10 @@ import { zhCNDeployments } from './locales/zh-CN/deployments'
 import { zhCNOnboarding } from './locales/zh-CN/onboarding'
 import { zhCNOps } from './locales/zh-CN/ops'
 import { zhCNProject } from './locales/zh-CN/project'
+import { zhCNProjectBuild } from './locales/zh-CN/projectBuild'
+import { zhCNProjectEnv } from './locales/zh-CN/projectEnv'
+import { zhCNProjectIntegrations } from './locales/zh-CN/projectIntegrations'
+import { zhCNProjectSecurity } from './locales/zh-CN/projectSecurity'
 import { zhCNSettings } from './locales/zh-CN/settings'
 import { zhCNSettingsInfra } from './locales/zh-CN/settingsInfra'
 import { zhCNSettingsSecurity } from './locales/zh-CN/settingsSecurity'
@@ -68,6 +76,10 @@ const EN_LOCALE_MODULES = {
   backups: enBackups,
   settingsSecurity: enSettingsSecurity,
   settingsInfra: enSettingsInfra,
+  projectBuild: enProjectBuild,
+  projectSecurity: enProjectSecurity,
+  projectIntegrations: enProjectIntegrations,
+  projectEnv: enProjectEnv,
 } as const
 
 const ZH_CN_LOCALE_MODULES = {
@@ -80,6 +92,10 @@ const ZH_CN_LOCALE_MODULES = {
   backups: zhCNBackups,
   settingsSecurity: zhCNSettingsSecurity,
   settingsInfra: zhCNSettingsInfra,
+  projectBuild: zhCNProjectBuild,
+  projectSecurity: zhCNProjectSecurity,
+  projectIntegrations: zhCNProjectIntegrations,
+  projectEnv: zhCNProjectEnv,
 } as const
 
 describe('i18n dictionaries', () => {

@@ -21,16 +21,13 @@ import {
   useContainerSecurity,
   withCapabilities,
 } from '@/hooks/useContainerSecurity'
+import { useI18n } from '@/i18n'
 import { problemDetail } from '@/lib/api-problem'
 import { ShieldCheck } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 
 export const CONTAINER_SECURITY_SECTION_ID = 'container-security'
-
-const TITLE = 'Container security'
-const DESCRIPTION =
-  'Linux capabilities this service’s deployment containers get back; Compose services and microVMs are not affected. Everything else stays dropped. Applies from the next deployment.'
 
 /**
  * The project's container security section. Keyed by project, so a
@@ -46,12 +43,13 @@ export function ContainerSecuritySettings({
 }
 
 function ProjectContainerSecurity({ projectId }: { projectId: number }) {
+  const { t } = useI18n()
   const { query, save, handleSensitiveActionError, verificationDialog } =
     useContainerSecurity(projectId)
   const [pending, setPending] = useState<ContainerCapabilityOption | null>(null)
   const [acknowledged, setAcknowledged] = useState(false)
-  /** Why allowing `pending` failed, shown beside the confirmation's buttons. */
-  const [confirmError, setConfirmError] = useState<string | null>(null)
+  /** Raw error why allowing `pending` failed; formatted at render time. */
+  const [confirmError, setConfirmError] = useState<unknown>(null)
   const data = query.data
   const allowed = data?.allowed_capabilities ?? []
 
@@ -75,19 +73,25 @@ function ProjectContainerSecurity({ projectId }: { projectId: number }) {
             closeConfirmation()
             toast.success(
               allow
-                ? `${option.id} allowed. Redeploy to apply it.`
-                : `${option.id} removed. Redeploy to apply full hardening.`
+                ? t('containerSecurity.toast.allowed', {
+                    capability: option.id,
+                  })
+                : t('containerSecurity.toast.removed', {
+                    capability: option.id,
+                  })
             )
           },
           onError: (error) => {
             if (handleSensitiveActionError(error, run)) return
-            const detail = problemDetail(error, 'Try again.')
             // Allowing keeps the confirmation, and its acknowledgement, open
             // to retry; removing has no confirmation to keep.
-            if (allow) setConfirmError(detail)
+            if (allow) setConfirmError(error)
             else
-              toast.error('Could not save container security', {
-                description: detail,
+              toast.error(t('containerSecurity.toast.saveFailed'), {
+                description: problemDetail(
+                  error,
+                  t('containerSecurity.tryAgain')
+                ),
               })
           },
         }
@@ -98,8 +102,8 @@ function ProjectContainerSecurity({ projectId }: { projectId: number }) {
   return (
     <SettingsSection
       id={CONTAINER_SECURITY_SECTION_ID}
-      title={TITLE}
-      description={DESCRIPTION}
+      title={t('containerSecurity.title')}
+      description={t('containerSecurity.description')}
       icon={ShieldCheck}
     >
       {query.isPending && (
@@ -110,8 +114,11 @@ function ProjectContainerSecurity({ projectId }: { projectId: number }) {
       )}
       {query.isError && (
         <ErrorAlert
-          title="Could not load container security"
-          description={problemDetail(query.error, 'Try again.')}
+          title={t('containerSecurity.loadErrorTitle')}
+          description={problemDetail(
+            query.error,
+            t('containerSecurity.tryAgain')
+          )}
           retry={() => void query.refetch()}
         />
       )}
@@ -158,7 +165,7 @@ function ProjectContainerSecurity({ projectId }: { projectId: number }) {
           </div>
           <div className="space-y-1">
             <p className="text-xs font-medium text-muted-foreground">
-              Always enforced
+              {t('containerSecurity.alwaysEnforced')}
             </p>
             <ul className="list-disc space-y-0.5 pl-5 text-xs text-muted-foreground">
               {data.always_enforced.map((rule) => (
@@ -176,20 +183,26 @@ function ProjectContainerSecurity({ projectId }: { projectId: number }) {
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Allow {pending?.id}?</AlertDialogTitle>
+            <AlertDialogTitle>
+              {t('containerSecurity.confirm.title', {
+                capability: pending?.id ?? '',
+              })}
+            </AlertDialogTitle>
             <AlertDialogDescription>
               {pending?.description}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <div className="space-y-3 text-sm">
             <p>
-              <span className="font-medium">Trade-off: </span>
+              <span className="font-medium">
+                {t('containerSecurity.confirm.tradeOffPrefix')}
+              </span>
               {pending?.trade_off}
             </p>
             <p className="text-muted-foreground">
-              To keep full hardening instead, remove the file capability from
-              the image (<code>setcap -r &lt;binary&gt;</code>) and listen on a
-              port above 1024.
+              {t('containerSecurity.confirm.hardeningHintPrefix')}
+              <code>setcap -r &lt;binary&gt;</code>
+              {t('containerSecurity.confirm.hardeningHintSuffix')}
             </p>
             <div className="flex items-start gap-2">
               <Checkbox
@@ -199,18 +212,24 @@ function ProjectContainerSecurity({ projectId }: { projectId: number }) {
                 disabled={save.isPending}
               />
               <label htmlFor="acknowledge-container-capability">
-                I understand this weakens this service’s container hardening.
+                {t('containerSecurity.confirm.acknowledge')}
               </label>
             </div>
-            {confirmError && (
+            {confirmError !== null && (
               <p className="text-sm text-destructive" role="alert">
-                Could not allow {pending?.id}: {confirmError}
+                {t('containerSecurity.confirm.error', {
+                  capability: pending?.id ?? '',
+                  detail: problemDetail(
+                    confirmError,
+                    t('containerSecurity.tryAgain')
+                  ),
+                })}
               </p>
             )}
           </div>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={save.isPending}>
-              Keep it dropped
+              {t('containerSecurity.confirm.keepDropped')}
             </AlertDialogCancel>
             <Button
               disabled={!acknowledged || save.isPending}
@@ -218,7 +237,11 @@ function ProjectContainerSecurity({ projectId }: { projectId: number }) {
                 if (pending) change(pending, true)
               }}
             >
-              {save.isPending ? 'Saving…' : `Allow ${pending?.id ?? ''}`}
+              {save.isPending
+                ? t('containerSecurity.confirm.saving')
+                : t('containerSecurity.confirm.allowButton', {
+                    capability: pending?.id ?? '',
+                  })}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>

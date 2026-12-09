@@ -16,6 +16,7 @@ import { SettingsSection } from '@/components/ui/settings-section'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorAlert } from '@/components/utils/ErrorAlert'
 import { useSettings } from '@/hooks/useSettings'
+import { useI18n } from '@/i18n'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Globe, Loader2, Trash2 } from 'lucide-react'
 import { useState } from 'react'
@@ -88,6 +89,7 @@ function SubdomainCard({
   environment: EnvironmentResponse
   onUpdate: () => void
 }) {
+  const { t } = useI18n()
   const { data: settings } = useSettings()
   const previewDomain = (settings?.preview_domain ?? '').replace(/^\*\./, '')
 
@@ -108,11 +110,9 @@ function SubdomainCard({
 
   const mutation = useMutation({
     ...updateEnvironmentSubdomainMutation(),
-    meta: { errorTitle: 'Failed to rename subdomain' },
+    meta: { errorTitle: t('projectEnv.subdomain.renameError') },
     onSuccess: () => {
-      toast.success(
-        'Subdomain updated. The previous hostname will stop resolving shortly.'
-      )
+      toast.success(t('projectEnv.subdomain.updatedToast'))
       onUpdate()
     },
   })
@@ -132,20 +132,22 @@ function SubdomainCard({
   return (
     <SettingsSection
       id="setting-environment-subdomain"
-      title="Subdomain"
+      title={t('projectEnv.subdomain.title')}
       icon={Globe}
-      description="Rename the auto-managed hostname for this environment. The previous subdomain stops resolving as soon as the change is applied. Custom domains attached to this environment are unaffected."
+      description={t('projectEnv.subdomain.description')}
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <Label htmlFor="subdomain-input">Subdomain</Label>
+          <Label htmlFor="subdomain-input">
+            {t('projectEnv.subdomain.label')}
+          </Label>
           <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-stretch">
             <div className="flex flex-1 items-stretch overflow-hidden rounded-md border border-input bg-background focus-within:ring-2 focus-within:ring-ring">
               <Input
                 id="subdomain-input"
                 value={value}
                 onChange={(e) => setValue(e.target.value)}
-                placeholder="e.g., myapp"
+                placeholder={t('projectEnv.subdomain.placeholder')}
                 className="rounded-none border-0 focus-visible:ring-0 focus-visible:ring-offset-0"
                 maxLength={63}
                 autoComplete="off"
@@ -165,19 +167,17 @@ function SubdomainCard({
               {mutation.isPending && (
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
               )}
-              Save
+              {t('common.save')}
             </Button>
           </div>
           {!isValid && trimmed.length > 0 && (
             <p className="mt-2 text-xs text-destructive">
-              Use 1–63 lowercase letters, digits, or hyphens. Cannot start or
-              end with a hyphen.
+              {t('projectEnv.subdomain.invalid')}
             </p>
           )}
           {isValid && (
             <p className="mt-2 text-xs text-muted-foreground">
-              DNS-safe slug: lowercase letters, digits, and hyphens (max 63
-              chars). Casing is normalized server-side.
+              {t('projectEnv.subdomain.help')}
             </p>
           )}
         </div>
@@ -192,6 +192,7 @@ export function EnvironmentDetail({
   initialEnvironment,
   onDelete,
 }: EnvironmentDetailProps) {
+  const { t } = useI18n()
   const { environmentId: paramEnvironmentId } = useParams<{
     environmentId: string
   }>()
@@ -224,7 +225,7 @@ export function EnvironmentDetail({
   const removeEnvironmentMutation = useMutation({
     ...deleteEnvironmentMutation(),
     onSuccess: () => {
-      toast.success('Environment deleted successfully')
+      toast.success(t('projectEnv.delete.successToast'))
       setShowDeleteConfirm(false)
       queryClient.invalidateQueries({ queryKey: ['environments'] })
 
@@ -246,7 +247,9 @@ export function EnvironmentDetail({
       }
       const problem = error as { detail?: string; message?: string }
       toast.error(
-        problem.detail || problem.message || 'Failed to delete environment'
+        problem.detail ||
+          problem.message ||
+          t('projectEnv.delete.errorFallback')
       )
     },
   })
@@ -258,7 +261,7 @@ export function EnvironmentDetail({
   if (environmentError) {
     return (
       <ErrorAlert
-        title="Error loading environment"
+        title={t('projectEnv.loadErrorTitle')}
         description={environmentError.message}
       />
     )
@@ -339,15 +342,14 @@ export function EnvironmentDetail({
 
       <SettingsSection
         id="setting-environment-danger-zone"
-        title="Danger zone"
+        title={t('projectEnv.dangerZone.title')}
         icon={Trash2}
-        description="Permanently delete this environment and everything in it. This cannot be undone."
+        description={t('projectEnv.dangerZone.description')}
       >
         <div className="space-y-4">
           {isProduction && (
             <p className="text-sm text-muted-foreground">
-              The production environment cannot be deleted, so its data is never
-              lost by accident.
+              {t('projectEnv.dangerZone.productionProtected')}
             </p>
           )}
           <Button
@@ -357,15 +359,15 @@ export function EnvironmentDetail({
             onClick={() => setShowDeleteConfirm(true)}
           >
             <Trash2 className="h-4 w-4 mr-2" />
-            Delete environment
+            {t('projectEnv.dangerZone.deleteButton')}
           </Button>
           <ConfirmDeleteDialog
             open={showDeleteConfirm}
             onOpenChange={setShowDeleteConfirm}
-            confirmLabel="Delete environment"
-            resourceType="environment"
+            confirmLabel={t('projectEnv.dangerZone.deleteButton')}
+            resourceType={t('projectEnv.dangerZone.resourceType')}
             resourceName={environment.name}
-            consequences="All configurations, deployments, and data associated with it are removed."
+            consequences={t('projectEnv.dangerZone.consequences')}
             isPending={removeEnvironmentMutation.isPending}
             onConfirm={() =>
               removeEnvironmentMutation.mutate({

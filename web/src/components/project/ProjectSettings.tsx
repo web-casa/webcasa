@@ -14,6 +14,7 @@ import { ContainerSecuritySettings } from './settings/ContainerSecuritySettings'
 import { CreateWebhookPage } from './settings/webhooks/CreateWebhookPage'
 import { EditWebhookPage } from './settings/webhooks/EditWebhookPage'
 import { WebhookDetail } from './settings/webhooks/WebhookDetail'
+import { useI18n } from '@/i18n'
 import { PageHeader } from '@temps-sdk/ds'
 
 interface ProjectSettingsProps {
@@ -22,6 +23,7 @@ interface ProjectSettingsProps {
 }
 
 export function ProjectSettings({ project, refetch }: ProjectSettingsProps) {
+  const { t } = useI18n()
   return (
     <div>
       <Routes>
@@ -107,8 +109,8 @@ export function ProjectSettings({ project, refetch }: ProjectSettingsProps) {
           element={
             <div className="space-y-6">
               <PageHeader
-                title="Protection"
-                description="Shield, security headers, rate limits and IP access for this service. Empty fields inherit the instance-wide settings."
+                title={t('projectSettings.protection.title')}
+                description={t('projectSettings.protection.description')}
               />
               <ProjectSecuritySettings project={project} refetch={refetch} />
               <ProjectIpAccessCard

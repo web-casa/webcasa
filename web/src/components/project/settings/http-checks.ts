@@ -8,12 +8,26 @@ import {
   type HttpCheckView,
   type VariableHistoryDetails,
 } from '@/api/client'
+import type { Locale, TranslateFn, TranslationKey } from '@/i18n'
 
 /** The stored credential a check reads: an environment variable or a secret. */
 export interface CredentialSubject {
   kind: 'env_var' | 'secret'
   id: number
   key: string
+}
+
+export type HttpCheckValidationCode =
+  'invalid_warning_days' | 'invalid_metric_thresholds'
+
+export class HttpCheckValidationError extends Error {
+  readonly code: HttpCheckValidationCode
+
+  constructor(code: HttpCheckValidationCode) {
+    super(code)
+    this.name = 'HttpCheckValidationError'
+    this.code = code
+  }
 }
 
 /** Provider recorded on checks created automatically from a detected expiring item. */
@@ -28,11 +42,30 @@ export const LOCAL_FORMATS = [
   'JWTs',
 ] as const
 
+export function getLocalFormats(t?: TranslateFn): readonly string[] {
+  if (!t) return LOCAL_FORMATS
+  return [
+    t('projectChecks.localFormat.x509'),
+    t('projectChecks.localFormat.ssh'),
+    t('projectChecks.localFormat.openpgp'),
+    t('projectChecks.localFormat.kubeconfigs'),
+    t('projectChecks.localFormat.jwts'),
+  ]
+}
+
+export function formatLocalFormats(t?: TranslateFn): string {
+  return getLocalFormats(t).join(t ? t('projectChecks.listSeparator') : ', ')
+}
+
 /** "Certificate 'svc.example.test' · expires 2027-01-04" */
 export function describeArtifact(
-  artifact: Pick<ExpiringArtifact, 'label' | 'expires_at'>
+  artifact: Pick<ExpiringArtifact, 'label' | 'expires_at'>,
+  t?: TranslateFn
 ) {
-  return `${artifact.label} · expires ${artifact.expires_at.slice(0, 10)}`
+  const date = artifact.expires_at.slice(0, 10)
+  return t
+    ? t('projectChecks.artifactExpires', { label: artifact.label, date })
+    : `${artifact.label} · expires ${date}`
 }
 
 export const httpChecksKey = (projectId: number) => ['http-checks', projectId]
@@ -91,6 +124,16 @@ export const CHECK_FILTERS = [
   { value: 'unchecked', label: 'Not checked' },
 ] as const
 
+export function getCheckFilters(t?: TranslateFn) {
+  if (!t) return CHECK_FILTERS
+  return [
+    { value: 'healthy' as const, label: t('projectChecks.filter.healthy') },
+    { value: 'warning' as const, label: t('projectChecks.filter.warning') },
+    { value: 'error' as const, label: t('projectChecks.filter.error') },
+    { value: 'unchecked' as const, label: t('projectChecks.filter.unchecked') },
+  ]
+}
+
 export type CheckFilterBucket = (typeof CHECK_FILTERS)[number]['value']
 export type CheckFilter = 'all' | CheckFilterBucket
 
@@ -144,13 +187,18 @@ export function credentialSource(subject: CredentialSubject) {
 /** Groups check indicators by the subject they read, for list pages. */
 export function indicatorsBySubject(
   checks: readonly HttpCheckView[],
-  kind: CredentialSubject['kind']
+  kind: CredentialSubject['kind'],
+  t?: TranslateFn,
+  formatDate?: (value: Date | string | number | null | undefined) => string
 ) {
   const map = new Map<number, ReturnType<typeof checkIndicators>>()
   for (const check of checks) {
     const id = kind === 'secret' ? check.secret_id : check.env_var_id
     if (id == null) continue
-    map.set(id, [...(map.get(id) ?? []), ...checkIndicators([check])])
+    map.set(id, [
+      ...(map.get(id) ?? []),
+      ...checkIndicators([check], t, formatDate),
+    ])
   }
   return map
 }
@@ -171,55 +219,102 @@ export function parseWarningDays(input: string): number[] | null {
 }
 
 export function checkSourceLabel(
-  check: Pick<HttpCheckView, 'automatic_provider' | 'kind'>
+  check: Pick<HttpCheckView, 'automatic_provider' | 'kind'>,
+  t?: TranslateFn
 ) {
   if (check.automatic_provider === LOCAL_PROVIDER)
-    return 'Automatic expiry check'
-  if (check.automatic_provider) return 'Automatic detection'
-  return check.kind === 'local' ? 'Local expiry check' : 'Custom HTTP check'
+    return t
+      ? t('projectChecks.source.automaticExpiry')
+      : 'Automatic expiry check'
+  if (check.automatic_provider)
+    return t
+      ? t('projectChecks.source.automaticDetection')
+      : 'Automatic detection'
+  return check.kind === 'local'
+    ? t
+      ? t('projectChecks.source.localExpiry')
+      : 'Local expiry check'
+    : t
+      ? t('projectChecks.source.customHttp')
+      : 'Custom HTTP check'
 }
 
 const nouns = { env_var: 'Variable', secret: 'Secret' } as const
-export function subjectNoun(kind: CredentialSubject['kind']) {
-  return nouns[kind]
+export function subjectNoun(kind: CredentialSubject['kind'], t?: TranslateFn) {
+  if (!t) return nouns[kind]
+  return kind === 'env_var'
+    ? t('projectChecks.subject.envVar')
+    : t('projectChecks.subject.secret')
 }
 
 /** Display name for a variable or secret history event kind. */
 export function historyEventName(
   kind: string,
-  subject: CredentialSubject['kind']
+  subject: CredentialSubject['kind'],
+  t?: TranslateFn
 ) {
-  const noun = nouns[subject]
-  const names: Record<string, string> = {
-    tracking_started: 'History tracking started',
-    detection_unavailable:
-      'Credential could not be read for automatic detection',
-    created: `${noun} created`,
-    value_changed: 'Value rotated',
-    settings_changed: `${noun} settings updated`,
-    scope_changed: 'Access scope changed',
-    check_added: 'Check added',
-    check_updated: 'Check updated',
-    check_removed: 'Check removed',
-    check_paused: 'Check paused',
-    check_resumed: 'Check resumed',
-    verification: 'Verification completed',
+  const noun = subjectNoun(subject, t)
+  if (!t) {
+    const names: Record<string, string> = {
+      tracking_started: 'History tracking started',
+      detection_unavailable:
+        'Credential could not be read for automatic detection',
+      created: `${noun} created`,
+      value_changed: 'Value rotated',
+      settings_changed: `${noun} settings updated`,
+      scope_changed: 'Access scope changed',
+      check_added: 'Check added',
+      check_updated: 'Check updated',
+      check_removed: 'Check removed',
+      check_paused: 'Check paused',
+      check_resumed: 'Check resumed',
+      verification: 'Verification completed',
+    }
+    return names[kind] ?? `${noun} activity`
   }
-  return names[kind] ?? `${noun} activity`
+  const names: Record<string, string> = {
+    tracking_started: t('projectChecks.history.trackingStarted'),
+    detection_unavailable: t('projectChecks.history.detectionUnavailable'),
+    created: t('projectChecks.history.created', { noun }),
+    value_changed: t('projectChecks.history.valueChanged'),
+    settings_changed: t('projectChecks.history.settingsChanged', { noun }),
+    scope_changed: t('projectChecks.history.scopeChanged'),
+    check_added: t('projectChecks.history.checkAdded'),
+    check_updated: t('projectChecks.history.checkUpdated'),
+    check_removed: t('projectChecks.history.checkRemoved'),
+    check_paused: t('projectChecks.history.checkPaused'),
+    check_resumed: t('projectChecks.history.checkResumed'),
+    verification: t('projectChecks.history.verification'),
+  }
+  return names[kind] ?? t('projectChecks.history.activityFallback', { noun })
 }
 
 /** Human summary of a secret's access scope recorded by a `scope_changed` event. */
 export function scopeSummary(
-  details: Pick<VariableHistoryDetails, 'environment_ids' | 'compose_services'>
+  details: Pick<VariableHistoryDetails, 'environment_ids' | 'compose_services'>,
+  t?: TranslateFn
 ) {
   if (details.environment_ids == null && details.compose_services == null)
     return null
   const environments = details.environment_ids ?? []
   const services = details.compose_services ?? []
   const scope = environments.length
-    ? `${environments.length} ${environments.length === 1 ? 'environment' : 'environments'}`
-    : 'All environments'
-  return services.length ? `${scope} · only ${services.join(', ')}` : scope
+    ? t
+      ? t(
+          environments.length === 1
+            ? 'projectChecks.scope.environments.one'
+            : 'projectChecks.scope.environments.other',
+          { count: environments.length }
+        )
+      : `${environments.length} ${environments.length === 1 ? 'environment' : 'environments'}`
+    : t
+      ? t('projectChecks.scope.allEnvironments')
+      : 'All environments'
+  if (!services.length) return scope
+  const joinedServices = services.join(', ')
+  return t
+    ? t('projectChecks.scope.onlyServices', { scope, services: joinedServices })
+    : `${scope} · only ${joinedServices}`
 }
 
 /** The provider mark for a check: every local expiry check, manual or automatic, gets the local mark. */
@@ -229,22 +324,103 @@ export function markProvider(
   return check.kind === 'local' ? LOCAL_PROVIDER : check.automatic_provider
 }
 
-export function checkIndicators(checks: HttpCheckView[]) {
-  return checks.map((check) => ({
-    id: String(check.id),
-    provider: markProvider(check),
-    status: !check.enabled
-      ? ('unknown' as const)
-      : (check.result?.status ?? ('pending' as const)),
-    label: !check.enabled
-      ? `${check.name}: paused`
-      : check.result
-        ? `${check.name}: ${check.result.status}`
-        : `${check.name}: awaiting check`,
-    detail: !check.enabled
-      ? 'Scheduled checks are paused.'
-      : check.result
-        ? `${check.result.findings.map((finding) => finding.message).join(' ')} Last checked ${new Date(check.result.checked_at).toLocaleString()}.`
-        : 'The first check has not completed yet.',
-  }))
+function translateCheckStatus(status: CheckStatus, t: TranslateFn): string {
+  switch (status) {
+    case 'healthy':
+      return t('projectChecks.status.healthy')
+    case 'warning':
+      return t('projectChecks.status.warning')
+    case 'error':
+      return t('projectChecks.status.error')
+    case 'pending':
+      return t('projectChecks.status.pending')
+    case 'unknown':
+      return t('projectChecks.status.unknown')
+  }
+}
+
+export function checkIndicators(
+  checks: HttpCheckView[],
+  t?: TranslateFn,
+  formatDate?: (value: Date | string | number | null | undefined) => string
+) {
+  return checks.map((check) => {
+    const checkedAt = check.result
+      ? formatDate
+        ? formatDate(check.result.checked_at)
+        : new Date(check.result.checked_at).toLocaleString()
+      : ''
+    const findings = check.result
+      ? check.result.findings.map((finding) => finding.message).join(' ')
+      : ''
+    return {
+      id: String(check.id),
+      provider: markProvider(check),
+      status: !check.enabled
+        ? ('unknown' as const)
+        : (check.result?.status ?? ('pending' as const)),
+      label: !check.enabled
+        ? t
+          ? t('projectChecks.indicator.pausedLabel', { name: check.name })
+          : `${check.name}: paused`
+        : check.result
+          ? t
+            ? t('projectChecks.indicator.statusLabel', {
+                name: check.name,
+                status: translateCheckStatus(check.result.status, t),
+              })
+            : `${check.name}: ${check.result.status}`
+          : t
+            ? t('projectChecks.indicator.awaitingLabel', { name: check.name })
+            : `${check.name}: awaiting check`,
+      detail: !check.enabled
+        ? t
+          ? t('projectChecks.indicator.pausedDetail')
+          : 'Scheduled checks are paused.'
+        : check.result
+          ? t
+            ? t('projectChecks.indicator.checkedDetail', {
+                findings,
+                checkedAt,
+              })
+            : `${findings} Last checked ${checkedAt}.`
+          : t
+            ? t('projectChecks.indicator.pendingDetail')
+            : 'The first check has not completed yet.',
+    }
+  })
+}
+
+const PROVIDER_DESC_KEYS: Record<string, TranslationKey> = {
+  github: 'projectChecks.providerDesc.github',
+  gitlab: 'projectChecks.providerDesc.gitlab',
+  openai: 'projectChecks.providerDesc.openai',
+  anthropic: 'projectChecks.providerDesc.anthropic',
+  digitalocean: 'projectChecks.providerDesc.digitalocean',
+  doppler: 'projectChecks.providerDesc.doppler',
+  huggingface: 'projectChecks.providerDesc.huggingface',
+  npm: 'projectChecks.providerDesc.npm',
+  airtable: 'projectChecks.providerDesc.airtable',
+  stripe: 'projectChecks.providerDesc.stripe',
+  typeform: 'projectChecks.providerDesc.typeform',
+  readme: 'projectChecks.providerDesc.readme',
+  groq: 'projectChecks.providerDesc.groq',
+  replicate: 'projectChecks.providerDesc.replicate',
+  resend: 'projectChecks.providerDesc.resend',
+  postman: 'projectChecks.providerDesc.postman',
+  sendgrid: 'projectChecks.providerDesc.sendgrid',
+  vercel: 'projectChecks.providerDesc.vercel',
+  netlify: 'projectChecks.providerDesc.netlify',
+  mistral: 'projectChecks.providerDesc.mistral',
+}
+
+export function localizeCredentialProviderDescription(
+  providerId: string,
+  fallback: string,
+  locale: Locale,
+  t: TranslateFn
+): string {
+  if (locale === 'en') return fallback
+  const key = PROVIDER_DESC_KEYS[providerId]
+  return key ? t(key) : fallback
 }

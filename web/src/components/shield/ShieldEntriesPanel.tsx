@@ -53,7 +53,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { openSettingsSection } from '@/hooks/useOpenSectionFromHash'
-import { formatLocalDateTime } from '@/lib/date'
+import { useI18n, type TranslateFn } from '@/i18n'
 import {
   isoToLocalInput,
   localInputToIso,
@@ -62,33 +62,44 @@ import {
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ListChecks, Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import { toast } from 'sonner'
 import { z } from 'zod'
 
-const VERDICTS: ReadonlyArray<{
+function getVerdicts(t: TranslateFn): ReadonlyArray<{
   value: ShieldEntryVerdict
   label: string
   description: string
-}> = [
-  {
-    value: 'allow',
-    label: 'Allow',
-    description: 'Always passes, whatever else matches.',
-  },
-  { value: 'log', label: 'Log', description: 'Recorded, never acted on.' },
-  {
-    value: 'challenge',
-    label: 'Challenge',
-    description: 'Challenged in selective and attack mode.',
-  },
-  {
-    value: 'block',
-    label: 'Block',
-    description: 'Refused with a 403 in selective and attack mode.',
-  },
-]
+  badge: string
+}> {
+  return [
+    {
+      value: 'allow',
+      label: t('projectShield.entries.verdict.allow.label'),
+      description: t('projectShield.entries.verdict.allow.description'),
+      badge: t('projectShield.entries.verdict.allow.badge'),
+    },
+    {
+      value: 'log',
+      label: t('projectShield.entries.verdict.log.label'),
+      description: t('projectShield.entries.verdict.log.description'),
+      badge: t('projectShield.entries.verdict.log.badge'),
+    },
+    {
+      value: 'challenge',
+      label: t('projectShield.entries.verdict.challenge.label'),
+      description: t('projectShield.entries.verdict.challenge.description'),
+      badge: t('projectShield.entries.verdict.challenge.badge'),
+    },
+    {
+      value: 'block',
+      label: t('projectShield.entries.verdict.block.label'),
+      description: t('projectShield.entries.verdict.block.description'),
+      badge: t('projectShield.entries.verdict.block.badge'),
+    },
+  ]
+}
 
 /**
  * What an address entry may do. Allowing or blocking an address is IP
@@ -101,38 +112,54 @@ const ADDRESS_VERDICTS: ReadonlyArray<ShieldEntryVerdict> = ['challenge', 'log']
 /** The section on the same page that allows or blocks addresses. */
 const IP_ACCESS_SECTION = 'ip-access'
 
-const entrySchema = z
-  .object({
-    match: z.enum(['network', 'ja4']),
-    value: z.string().trim().max(128, 'At most 128 characters.'),
-    verdict: z.enum(['allow', 'log', 'challenge', 'block']),
-    note: z.string().trim().max(500, 'At most 500 characters.'),
-    expires_at: z.string(),
-  })
-  .superRefine((entry, ctx) => {
-    if (entry.value === '') {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['value'],
-        message:
-          entry.match === 'network'
-            ? 'Enter an address or a CIDR range.'
-            : 'Enter a JA4 fingerprint.',
-      })
-    }
-    if (entry.expires_at !== '') {
-      const expiry = localInputToIso(entry.expires_at)
-      if (expiry === null || new Date(expiry).getTime() <= Date.now()) {
+function createEntrySchema(t: TranslateFn) {
+  return z
+    .object({
+      match: z.enum(['network', 'ja4']),
+      value: z
+        .string()
+        .trim()
+        .max(128, t('projectShield.entries.validation.valueMax')),
+      verdict: z.enum(['allow', 'log', 'challenge', 'block']),
+      note: z
+        .string()
+        .trim()
+        .max(500, t('projectShield.entries.validation.noteMax')),
+      expires_at: z.string(),
+    })
+    .superRefine((entry, ctx) => {
+      if (entry.value === '') {
         ctx.addIssue({
           code: 'custom',
-          path: ['expires_at'],
-          message: 'Choose a time in the future, or leave it empty.',
+          path: ['value'],
+          message:
+            entry.match === 'network'
+              ? t('projectShield.entries.validation.networkRequired')
+              : t('projectShield.entries.validation.ja4Required'),
         })
       }
-    }
-  })
+      if (entry.expires_at !== '') {
+        const expiry = localInputToIso(entry.expires_at)
+        if (expiry === null || new Date(expiry).getTime() <= Date.now()) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['expires_at'],
+            message: t('projectShield.entries.validation.futureExpiry'),
+          })
+        }
+      }
+    })
+}
 
-type EntryForm = z.infer<typeof entrySchema>
+type EntryForm = z.infer<ReturnType<typeof createEntrySchema>>
+
+const ENTRY_FORM_FIELDS: ReadonlyArray<keyof EntryForm> = [
+  'match',
+  'value',
+  'verdict',
+  'note',
+  'expires_at',
+]
 
 const EMPTY_ENTRY: EntryForm = {
   match: 'network',
@@ -144,12 +171,13 @@ const EMPTY_ENTRY: EntryForm = {
 
 /** The verdicts the form offers for what the entry matches. */
 function verdictsFor(
+  verdicts: ReturnType<typeof getVerdicts>,
   match: EntryForm['match'],
   current: ShieldEntryVerdict | null
 ) {
-  if (match === 'ja4') return VERDICTS
+  if (match === 'ja4') return verdicts
   // An address entry saved before keeps its verdict while it is edited.
-  return VERDICTS.filter(
+  return verdicts.filter(
     (verdict) =>
       ADDRESS_VERDICTS.includes(verdict.value) || verdict.value === current
   )
@@ -165,8 +193,12 @@ function entryToForm(entry: ShieldEntryResponse): EntryForm {
   }
 }
 
-function entryLabel(entry: ShieldEntryResponse) {
-  return entry.network ?? entry.ja4 ?? `entry ${entry.id}`
+function entryLabel(entry: ShieldEntryResponse, t: TranslateFn) {
+  return (
+    entry.network ??
+    entry.ja4 ??
+    t('projectShield.entries.fallbackLabel', { id: entry.id })
+  )
 }
 
 /**
@@ -177,28 +209,26 @@ function entryLabel(entry: ShieldEntryResponse) {
 export type ShieldEntriesScope =
   { kind: 'platform' } | { kind: 'project'; projectId: number }
 
-const SCOPE_COPY = {
-  platform: {
-    reach: 'every service on this platform',
-    empty:
-      'Challenge a network that probes your services, or act on the TLS fingerprint of a bot that hits all of them. Each service can add its own entries too.',
-  },
-  project: {
-    reach: 'every environment of this service',
-    empty:
-      'Challenge an address the lists do not know about, or act on the TLS fingerprint of a bot or of a client you trust.',
-  },
-} as const
-
 /**
  * Operator entries (ADR 066 D2): addresses, ranges and fingerprints with a
  * verdict the operator sets, for the platform or for one service.
  */
 export function ShieldEntriesPanel({ scope }: { scope: ShieldEntriesScope }) {
+  const { t, locale, formatDate } = useI18n()
   const queryClient = useQueryClient()
   const projectPath =
     scope.kind === 'project' ? { project_id: scope.projectId } : null
-  const copy = SCOPE_COPY[scope.kind]
+  const scopeCopy =
+    scope.kind === 'platform'
+      ? {
+          reach: t('projectShield.entries.scope.platform.reach'),
+          empty: t('projectShield.entries.scope.platform.empty'),
+        }
+      : {
+          reach: t('projectShield.entries.scope.project.reach'),
+          empty: t('projectShield.entries.scope.project.empty'),
+        }
+  const verdicts = useMemo(() => getVerdicts(t), [t])
   const [dialogOpen, setDialogOpen] = useState(false)
   // The entry being edited; `null` while creating one.
   const [editing, setEditing] = useState<ShieldEntryResponse | null>(null)
@@ -224,14 +254,35 @@ export function ShieldEntriesPanel({ scope }: { scope: ShieldEntriesScope }) {
         : listPlatformShieldEntriesQueryKey(),
     })
 
+  const resolver = useMemo(() => zodResolver(createEntrySchema(t)), [t])
+
   const form = useForm<EntryForm>({
-    resolver: zodResolver(entrySchema),
+    resolver,
     defaultValues: EMPTY_ENTRY,
   })
   const errors = form.formState.errors
+  const errorsRef = useRef(errors)
+  useEffect(() => {
+    errorsRef.current = errors
+  })
+  useEffect(() => {
+    const clientFields = ENTRY_FORM_FIELDS.filter((field) => {
+      const err = errorsRef.current[field]
+      return (
+        err !== undefined &&
+        err.type !== 'server' &&
+        err.type !== 'manual' &&
+        err.type !== 'root'
+      )
+    })
+    if (clientFields.length > 0) {
+      void form.trigger(clientFields)
+    }
+  }, [locale, form])
+
   const match = useWatch({ control: form.control, name: 'match' })
   const chosenVerdict = useWatch({ control: form.control, name: 'verdict' })
-  const verdictOptions = verdictsFor(match, editing?.verdict ?? null)
+  const verdictOptions = verdictsFor(verdicts, match, editing?.verdict ?? null)
 
   const onSaved = (message: string) => {
     toast.success(message)
@@ -251,8 +302,8 @@ export function ShieldEntriesPanel({ scope }: { scope: ShieldEntriesScope }) {
         : await createPlatformShieldEntry({ body, throwOnError: true })
       return data
     },
-    meta: { errorTitle: 'Failed to add Shield entry' },
-    onSuccess: () => onSaved('Shield entry added'),
+    meta: { errorTitle: t('projectShield.entries.toast.addFailed') },
+    onSuccess: () => onSaved(t('projectShield.entries.toast.added')),
   })
   const update = useMutation({
     mutationFn: async ({
@@ -275,8 +326,8 @@ export function ShieldEntriesPanel({ scope }: { scope: ShieldEntriesScope }) {
           })
       return data
     },
-    meta: { errorTitle: 'Failed to update Shield entry' },
-    onSuccess: () => onSaved('Shield entry updated'),
+    meta: { errorTitle: t('projectShield.entries.toast.updateFailed') },
+    onSuccess: () => onSaved(t('projectShield.entries.toast.updated')),
   })
   const remove = useMutation({
     mutationFn: async (entryId: number) => {
@@ -292,9 +343,9 @@ export function ShieldEntriesPanel({ scope }: { scope: ShieldEntriesScope }) {
         })
       }
     },
-    meta: { errorTitle: 'Failed to delete Shield entry' },
+    meta: { errorTitle: t('projectShield.entries.toast.deleteFailed') },
     onSuccess: () => {
-      toast.success('Shield entry deleted')
+      toast.success(t('projectShield.entries.toast.deleted'))
       setDeleteTarget(null)
       void invalidate()
     },
@@ -335,7 +386,7 @@ export function ShieldEntriesPanel({ scope }: { scope: ShieldEntriesScope }) {
   const addButton = (
     <Button type="button" size="sm" onClick={openCreate}>
       <Plus className="mr-2 h-4 w-4" />
-      Add entry
+      {t('projectShield.entries.addButton')}
     </Button>
   )
 
@@ -343,10 +394,9 @@ export function ShieldEntriesPanel({ scope }: { scope: ShieldEntriesScope }) {
     <div className="min-w-0 space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <p className="max-w-3xl text-sm text-muted-foreground">
-          Challenge or log addresses and ranges, and allow, block or challenge
-          JA4 fingerprints. Entries apply to {copy.reach}, usually within
-          seconds, and act in selective and attack mode. To allow or block an
-          address in every mode, use <IpAccessLink />.
+          {t('projectShield.entries.introPrefix', { reach: scopeCopy.reach })}
+          <IpAccessLink label={t('projectShield.entries.ipAccessLink')} />
+          {t('projectShield.entries.introSuffix')}
         </p>
         {rows.length > 0 && addButton}
       </div>
@@ -354,7 +404,7 @@ export function ShieldEntriesPanel({ scope }: { scope: ShieldEntriesScope }) {
         {entries.error && (
           <div className="p-4">
             <ReadFailure
-              resource="Shield entries"
+              resource={t('projectShield.entries.resource')}
               error={entries.error}
               cached={entries.data !== undefined}
               onRetry={() => entries.refetch()}
@@ -367,7 +417,7 @@ export function ShieldEntriesPanel({ scope }: { scope: ShieldEntriesScope }) {
           entries.error ? null : (
             <div
               role="status"
-              aria-label="Loading Shield entries"
+              aria-label={t('projectShield.entries.loadingAria')}
               className="space-y-2 p-4"
             >
               <Skeleton className="h-10 w-full" />
@@ -378,78 +428,99 @@ export function ShieldEntriesPanel({ scope }: { scope: ShieldEntriesScope }) {
           <EmptyState
             size="compact"
             icon={ListChecks}
-            title="No operator entries yet"
-            description={copy.empty}
+            title={t('projectShield.entries.emptyTitle')}
+            description={scopeCopy.empty}
             action={addButton}
           />
         ) : (
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Matches</TableHead>
-                <TableHead>Verdict</TableHead>
-                <TableHead className="hidden md:table-cell">Note</TableHead>
-                <TableHead className="hidden md:table-cell">Expires</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
+                <TableHead>{t('projectShield.entries.colMatches')}</TableHead>
+                <TableHead>{t('projectShield.entries.colVerdict')}</TableHead>
+                <TableHead className="hidden md:table-cell">
+                  {t('projectShield.entries.colNote')}
+                </TableHead>
+                <TableHead className="hidden md:table-cell">
+                  {t('projectShield.entries.colExpires')}
+                </TableHead>
+                <TableHead className="text-right">
+                  {t('projectShield.entries.colActions')}
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rows.map((entry) => (
-                <TableRow key={entry.id}>
-                  <TableCell>
-                    <span className="font-mono text-xs break-all">
-                      {entryLabel(entry)}
-                    </span>
-                    <span className="block text-xs text-muted-foreground">
-                      {entry.ja4 ? 'JA4 fingerprint' : 'Address range'}
-                    </span>
-                    {!entry.ja4 &&
-                      !ADDRESS_VERDICTS.includes(entry.verdict) && (
-                        <span className="block text-xs text-muted-foreground">
-                          Acts only in selective and attack mode; IP access
-                          applies it in every mode.
-                        </span>
-                      )}
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant={shieldVerdictBadge(entry.verdict)}>
-                      {entry.verdict}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="hidden max-w-[20rem] truncate text-sm text-muted-foreground md:table-cell">
-                    {entry.note || '—'}
-                  </TableCell>
-                  <TableCell className="hidden text-sm text-muted-foreground md:table-cell">
-                    {entry.expires_at
-                      ? formatLocalDateTime(entry.expires_at)
-                      : 'Never'}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <div className="flex justify-end gap-2">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        aria-label={`Edit ${entryLabel(entry)}`}
-                        onClick={() => openEdit(entry)}
-                      >
-                        <Pencil className="h-4 w-4" />
-                        <span className="ml-1 max-sm:sr-only">Edit</span>
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        aria-label={`Delete ${entryLabel(entry)}`}
-                        onClick={() => setDeleteTarget(entry)}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                        <span className="ml-1 max-sm:sr-only">Delete</span>
-                      </Button>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
+              {rows.map((entry) => {
+                const label = entryLabel(entry, t)
+                const verdictBadge =
+                  verdicts.find((v) => v.value === entry.verdict)?.badge ??
+                  entry.verdict
+                return (
+                  <TableRow key={entry.id}>
+                    <TableCell>
+                      <span className="font-mono text-xs break-all">
+                        {label}
+                      </span>
+                      <span className="block text-xs text-muted-foreground">
+                        {entry.ja4
+                          ? t('projectShield.entries.kindJa4')
+                          : t('projectShield.entries.kindNetwork')}
+                      </span>
+                      {!entry.ja4 &&
+                        !ADDRESS_VERDICTS.includes(entry.verdict) && (
+                          <span className="block text-xs text-muted-foreground">
+                            {t('projectShield.entries.addressModeWarning')}
+                          </span>
+                        )}
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={shieldVerdictBadge(entry.verdict)}>
+                        {verdictBadge}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="hidden max-w-[20rem] truncate text-sm text-muted-foreground md:table-cell">
+                      {entry.note || '—'}
+                    </TableCell>
+                    <TableCell className="hidden text-sm text-muted-foreground md:table-cell">
+                      {entry.expires_at
+                        ? formatDate(entry.expires_at, 'dateTime')
+                        : t('projectShield.entries.expiresNever')}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <div className="flex justify-end gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          aria-label={t('projectShield.entries.editAria', {
+                            label,
+                          })}
+                          onClick={() => openEdit(entry)}
+                        >
+                          <Pencil className="h-4 w-4" />
+                          <span className="ml-1 max-sm:sr-only">
+                            {t('common.edit')}
+                          </span>
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          aria-label={t('projectShield.entries.deleteAria', {
+                            label,
+                          })}
+                          onClick={() => setDeleteTarget(entry)}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                          <span className="ml-1 max-sm:sr-only">
+                            {t('common.delete')}
+                          </span>
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                )
+              })}
             </TableBody>
           </Table>
         )}
@@ -466,12 +537,16 @@ export function ShieldEntriesPanel({ scope }: { scope: ShieldEntriesScope }) {
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>
-              {editing ? 'Edit Shield entry' : 'Add Shield entry'}
+              {editing
+                ? t('projectShield.entries.dialog.editTitle')
+                : t('projectShield.entries.dialog.addTitle')}
             </DialogTitle>
             <DialogDescription>
               {editing
-                ? 'Change the verdict, note or expiry. What the entry matches stays the same.'
-                : `The entry applies to ${copy.reach}, usually within seconds.`}
+                ? t('projectShield.entries.dialog.editDescription')
+                : t('projectShield.entries.dialog.addDescription', {
+                    reach: scopeCopy.reach,
+                  })}
             </DialogDescription>
           </DialogHeader>
           <form
@@ -486,7 +561,9 @@ export function ShieldEntriesPanel({ scope }: { scope: ShieldEntriesScope }) {
           >
             <div className="grid gap-4 sm:grid-cols-[10rem_minmax(0,1fr)]">
               <div className="space-y-2">
-                <Label htmlFor="shield-entry-match">Match</Label>
+                <Label htmlFor="shield-entry-match">
+                  {t('projectShield.entries.dialog.matchLabel')}
+                </Label>
                 <Controller
                   control={form.control}
                   name="match"
@@ -509,8 +586,12 @@ export function ShieldEntriesPanel({ scope }: { scope: ShieldEntriesScope }) {
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="network">Address range</SelectItem>
-                        <SelectItem value="ja4">JA4 fingerprint</SelectItem>
+                        <SelectItem value="network">
+                          {t('projectShield.entries.kindNetwork')}
+                        </SelectItem>
+                        <SelectItem value="ja4">
+                          {t('projectShield.entries.kindJa4')}
+                        </SelectItem>
                       </SelectContent>
                     </Select>
                   )}
@@ -518,7 +599,9 @@ export function ShieldEntriesPanel({ scope }: { scope: ShieldEntriesScope }) {
               </div>
               <div className="min-w-0 space-y-2">
                 <Label htmlFor="shield-entry-value">
-                  {match === 'ja4' ? 'Fingerprint' : 'Address or CIDR'}
+                  {match === 'ja4'
+                    ? t('projectShield.entries.dialog.fingerprintLabel')
+                    : t('projectShield.entries.dialog.addressLabel')}
                 </Label>
                 <Input
                   id="shield-entry-value"
@@ -548,7 +631,9 @@ export function ShieldEntriesPanel({ scope }: { scope: ShieldEntriesScope }) {
               </div>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="shield-entry-verdict">Verdict</Label>
+              <Label htmlFor="shield-entry-verdict">
+                {t('projectShield.entries.dialog.verdictLabel')}
+              </Label>
               <Controller
                 control={form.control}
                 name="verdict"
@@ -569,22 +654,28 @@ export function ShieldEntriesPanel({ scope }: { scope: ShieldEntriesScope }) {
               />
               <p className="text-xs text-muted-foreground">
                 {
-                  VERDICTS.find((verdict) => verdict.value === chosenVerdict)
+                  verdicts.find((verdict) => verdict.value === chosenVerdict)
                     ?.description
                 }
               </p>
               {match === 'network' && (
                 <p className="text-xs text-muted-foreground">
-                  To allow or block an address in every mode, use{' '}
-                  <IpAccessLink onOpen={() => setDialogOpen(false)} />.
+                  {t('projectShield.entries.dialog.addressHintPrefix')}
+                  <IpAccessLink
+                    label={t('projectShield.entries.ipAccessLink')}
+                    onOpen={() => setDialogOpen(false)}
+                  />
+                  {t('projectShield.entries.dialog.addressHintSuffix')}
                 </p>
               )}
             </div>
             <div className="space-y-2">
-              <Label htmlFor="shield-entry-note">Note (optional)</Label>
+              <Label htmlFor="shield-entry-note">
+                {t('projectShield.entries.dialog.noteLabel')}
+              </Label>
               <Input
                 id="shield-entry-note"
-                placeholder="Why this entry exists"
+                placeholder={t('projectShield.entries.dialog.notePlaceholder')}
                 aria-invalid={errors.note ? 'true' : undefined}
                 {...form.register('note')}
               />
@@ -595,7 +686,9 @@ export function ShieldEntriesPanel({ scope }: { scope: ShieldEntriesScope }) {
               )}
             </div>
             <div className="space-y-2">
-              <Label htmlFor="shield-entry-expires">Expires (optional)</Label>
+              <Label htmlFor="shield-entry-expires">
+                {t('projectShield.entries.dialog.expiresLabel')}
+              </Label>
               <Input
                 id="shield-entry-expires"
                 type="datetime-local"
@@ -624,11 +717,13 @@ export function ShieldEntriesPanel({ scope }: { scope: ShieldEntriesScope }) {
                   setEditing(null)
                 }}
               >
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button type="submit" disabled={saving}>
                 {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                {editing ? 'Save entry' : 'Add entry'}
+                {editing
+                  ? t('projectShield.entries.dialog.saveButton')
+                  : t('projectShield.entries.addButton')}
               </Button>
             </DialogFooter>
           </form>
@@ -640,9 +735,9 @@ export function ShieldEntriesPanel({ scope }: { scope: ShieldEntriesScope }) {
         onOpenChange={(open) => {
           if (!open) setDeleteTarget(null)
         }}
-        resourceType="Shield entry"
-        resourceName={deleteTarget ? entryLabel(deleteTarget) : ''}
-        consequences="Requests it matched are judged by the lists alone again."
+        resourceType={t('projectShield.entries.delete.resourceType')}
+        resourceName={deleteTarget ? entryLabel(deleteTarget, t) : ''}
+        consequences={t('projectShield.entries.delete.consequences')}
         isPending={remove.isPending}
         onConfirm={() => {
           if (!deleteTarget) return
@@ -654,7 +749,13 @@ export function ShieldEntriesPanel({ scope }: { scope: ShieldEntriesScope }) {
 }
 
 /** Opens the IP access section on the same settings page. */
-function IpAccessLink({ onOpen }: { onOpen?: () => void }) {
+function IpAccessLink({
+  label,
+  onOpen,
+}: {
+  label: string
+  onOpen?: () => void
+}) {
   return (
     <button
       type="button"
@@ -664,7 +765,7 @@ function IpAccessLink({ onOpen }: { onOpen?: () => void }) {
         openSettingsSection(IP_ACCESS_SECTION)
       }}
     >
-      IP access
+      {label}
     </button>
   )
 }

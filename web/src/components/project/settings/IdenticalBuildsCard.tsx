@@ -15,21 +15,83 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorAlert } from '@/components/utils/ErrorAlert'
 import { useIdenticalBuilds } from '@/hooks/useIdenticalBuilds'
+import { useI18n, type Locale, type TranslateFn } from '@/i18n'
 import { problemDetail } from '@/lib/api-problem'
 import { describeActivity } from '@/lib/identical-builds'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Loader2 } from 'lucide-react'
-import { useEffect } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import { toast } from 'sonner'
 import { z } from 'zod'
 
-const schema = z.object({
-  mode: z.enum(['parallel', 'queue', 'share']),
-  scope: z.enum(['source', 'fingerprint']),
-})
+function createIdenticalBuildsSchema(_t?: TranslateFn) {
+  return z.object({
+    mode: z.enum(['parallel', 'queue', 'share']),
+    scope: z.enum(['source', 'fingerprint']),
+  })
+}
 
-type FormValues = z.infer<typeof schema>
+type FormValues = z.infer<ReturnType<typeof createIdenticalBuildsSchema>>
+
+const IDENTICAL_BUILD_FIELDS = ['mode', 'scope'] as const
+
+function localizeModeOption(
+  option: { id: string; label: string; description: string; example: string },
+  locale: Locale,
+  t: TranslateFn
+) {
+  if (locale === 'en') return option
+  switch (option.id) {
+    case 'parallel':
+      return {
+        ...option,
+        label: t('projectBuild.identical.mode.parallel.label'),
+        description: t('projectBuild.identical.mode.parallel.description'),
+        example: t('projectBuild.identical.mode.parallel.example'),
+      }
+    case 'queue':
+      return {
+        ...option,
+        label: t('projectBuild.identical.mode.queue.label'),
+        description: t('projectBuild.identical.mode.queue.description'),
+        example: t('projectBuild.identical.mode.queue.example'),
+      }
+    case 'share':
+      return {
+        ...option,
+        label: t('projectBuild.identical.mode.share.label'),
+        description: t('projectBuild.identical.mode.share.description'),
+        example: t('projectBuild.identical.mode.share.example'),
+      }
+    default:
+      return option
+  }
+}
+
+function localizeScopeOption(
+  option: { id: string; label: string; description: string },
+  locale: Locale,
+  t: TranslateFn
+) {
+  if (locale === 'en') return option
+  switch (option.id) {
+    case 'fingerprint':
+      return {
+        ...option,
+        label: t('projectBuild.identical.scope.fingerprint.label'),
+        description: t('projectBuild.identical.scope.fingerprint.description'),
+      }
+    case 'source':
+      return {
+        ...option,
+        label: t('projectBuild.identical.scope.source.label'),
+        description: t('projectBuild.identical.scope.source.description'),
+      }
+    default:
+      return option
+  }
+}
 
 /**
  * What this project's builds do when another project (or environment) is
@@ -41,13 +103,35 @@ export function IdenticalBuildsCard({ projectId }: { projectId: number }) {
 }
 
 function ProjectIdenticalBuilds({ projectId }: { projectId: number }) {
+  const { t, locale } = useI18n()
   const { query, save } = useIdenticalBuilds(projectId)
   const data = query.data
+  const resolver = useMemo(
+    () => zodResolver(createIdenticalBuildsSchema(t)),
+    [t]
+  )
   const form = useForm<FormValues>({
-    resolver: zodResolver(schema),
+    resolver,
     defaultValues: { mode: 'parallel', scope: 'source' },
   })
   const { reset } = form
+  const formErrors = form.formState.errors
+  const formErrorsRef = useRef(formErrors)
+  useEffect(() => {
+    formErrorsRef.current = formErrors
+  })
+  useEffect(() => {
+    const clientFields: Array<keyof FormValues> = []
+    for (const key of IDENTICAL_BUILD_FIELDS) {
+      const err = formErrorsRef.current[key]
+      if (err && err.type !== 'server' && err.type !== 'manual') {
+        clientFields.push(key)
+      }
+    }
+    if (clientFields.length > 0) {
+      void form.trigger(clientFields)
+    }
+  }, [locale, form])
 
   // Load the saved value once it arrives, and again after every save.
   useEffect(() => {
@@ -59,28 +143,30 @@ function ProjectIdenticalBuilds({ projectId }: { projectId: number }) {
       onSuccess: (saved) => {
         toast.success(
           saved.mode === 'parallel'
-            ? 'Every deployment builds its own image again'
-            : 'Identical builds saved. Applies from the next build.'
+            ? t('projectBuild.identical.toastParallel')
+            : t('projectBuild.identical.toastCoordinated')
         )
       },
       onError: (error) =>
-        toast.error('Could not save identical builds', {
-          description: problemDetail(error, 'Try again.'),
+        toast.error(t('projectBuild.identical.saveErrorTitle'), {
+          description: problemDetail(
+            error,
+            t('projectBuild.identical.tryAgain')
+          ),
         }),
     })
 
   const mode = useWatch({ control: form.control, name: 'mode' })
-  const activity = data ? describeActivity(data.activity) : null
+  const activity = data ? describeActivity(data.activity, t) : null
   const editable = data?.can_edit ?? false
 
   return (
     <form onSubmit={form.handleSubmit(onSubmit)}>
       <Card id="setting-identical-builds" className="scroll-mt-4">
         <CardHeader>
-          <CardTitle>Identical builds</CardTitle>
+          <CardTitle>{t('projectBuild.identical.title')}</CardTitle>
           <CardDescription>
-            When other services build the same repository and path at the same
-            commit, build once instead of once per service.
+            {t('projectBuild.identical.description')}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -93,8 +179,11 @@ function ProjectIdenticalBuilds({ projectId }: { projectId: number }) {
           )}
           {query.isError && (
             <ErrorAlert
-              title="Could not load identical builds"
-              description={problemDetail(query.error, 'Try again.')}
+              title={t('projectBuild.identical.loadErrorTitle')}
+              description={problemDetail(
+                query.error,
+                t('projectBuild.identical.tryAgain')
+              )}
               retry={() => void query.refetch()}
             />
           )}
@@ -107,39 +196,48 @@ function ProjectIdenticalBuilds({ projectId }: { projectId: number }) {
                   <RadioGroup
                     value={field.value}
                     onValueChange={field.onChange}
-                    aria-label="Identical build mode"
+                    aria-label={t('projectBuild.identical.modeAriaLabel')}
                     disabled={!editable || save.isPending}
                     className="gap-0 divide-y rounded-lg border"
                   >
-                    {data.modes.map((option) => (
-                      <div
-                        key={option.id}
-                        className="flex items-start gap-3 p-3"
-                      >
-                        <RadioGroupItem
-                          id={`identical-build-mode-${option.id}`}
-                          value={option.id}
-                          className="mt-0.5"
-                        />
-                        <div className="min-w-0 space-y-0.5">
-                          <Label htmlFor={`identical-build-mode-${option.id}`}>
-                            {option.label}
-                          </Label>
-                          <p className="text-sm text-muted-foreground">
-                            {option.description}
-                          </p>
-                          <p className="text-xs text-muted-foreground">
-                            Example: {option.example}
-                          </p>
+                    {data.modes.map((rawOption) => {
+                      const option = localizeModeOption(rawOption, locale, t)
+                      return (
+                        <div
+                          key={option.id}
+                          className="flex items-start gap-3 p-3"
+                        >
+                          <RadioGroupItem
+                            id={`identical-build-mode-${option.id}`}
+                            value={option.id}
+                            className="mt-0.5"
+                          />
+                          <div className="min-w-0 space-y-0.5">
+                            <Label
+                              htmlFor={`identical-build-mode-${option.id}`}
+                            >
+                              {option.label}
+                            </Label>
+                            <p className="text-sm text-muted-foreground">
+                              {option.description}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              {t('projectBuild.identical.example', {
+                                example: option.example,
+                              })}
+                            </p>
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      )
+                    })}
                   </RadioGroup>
                 )}
               />
               {mode !== 'parallel' && (
                 <div className="space-y-2">
-                  <p className="text-sm font-medium">Which builds wait</p>
+                  <p className="text-sm font-medium">
+                    {t('projectBuild.identical.whichWaitHeading')}
+                  </p>
                   <Controller
                     control={form.control}
                     name="scope"
@@ -147,32 +245,41 @@ function ProjectIdenticalBuilds({ projectId }: { projectId: number }) {
                       <RadioGroup
                         value={field.value}
                         onValueChange={field.onChange}
-                        aria-label="Which builds wait for each other"
+                        aria-label={t(
+                          'projectBuild.identical.whichWaitAriaLabel'
+                        )}
                         disabled={!editable || save.isPending}
                         className="grid-cols-1 gap-2 md:grid-cols-2"
                       >
-                        {data.scopes.map((option) => (
-                          <div
-                            key={option.id}
-                            className="flex items-start gap-3 rounded-lg border p-3"
-                          >
-                            <RadioGroupItem
-                              id={`identical-build-scope-${option.id}`}
-                              value={option.id}
-                              className="mt-0.5"
-                            />
-                            <div className="min-w-0 space-y-0.5">
-                              <Label
-                                htmlFor={`identical-build-scope-${option.id}`}
-                              >
-                                {option.label}
-                              </Label>
-                              <p className="text-xs text-muted-foreground">
-                                {option.description}
-                              </p>
+                        {data.scopes.map((rawOption) => {
+                          const option = localizeScopeOption(
+                            rawOption,
+                            locale,
+                            t
+                          )
+                          return (
+                            <div
+                              key={option.id}
+                              className="flex items-start gap-3 rounded-lg border p-3"
+                            >
+                              <RadioGroupItem
+                                id={`identical-build-scope-${option.id}`}
+                                value={option.id}
+                                className="mt-0.5"
+                              />
+                              <div className="min-w-0 space-y-0.5">
+                                <Label
+                                  htmlFor={`identical-build-scope-${option.id}`}
+                                >
+                                  {option.label}
+                                </Label>
+                                <p className="text-xs text-muted-foreground">
+                                  {option.description}
+                                </p>
+                              </div>
                             </div>
-                          </div>
-                        ))}
+                          )
+                        })}
                       </RadioGroup>
                     )}
                   />
@@ -189,8 +296,10 @@ function ProjectIdenticalBuilds({ projectId }: { projectId: number }) {
         <CardFooter>
           <p>
             {editable || !data
-              ? `Applies from the next build. A build waits at most ${Math.round((data?.max_wait_seconds ?? 5400) / 60)} minutes.`
-              : 'You need projects:write on this service to change it.'}
+              ? t('projectBuild.identical.footerEditable', {
+                  minutes: Math.round((data?.max_wait_seconds ?? 5400) / 60),
+                })
+              : t('projectBuild.identical.footerReadonly')}
           </p>
           <Button
             type="submit"
@@ -202,7 +311,7 @@ function ProjectIdenticalBuilds({ projectId }: { projectId: number }) {
             {save.isPending && (
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
             )}
-            Save
+            {t('common.save')}
           </Button>
         </CardFooter>
       </Card>

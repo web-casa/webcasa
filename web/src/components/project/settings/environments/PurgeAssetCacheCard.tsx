@@ -5,6 +5,7 @@ import { purgeEnvironmentAssetCache } from '@/api/client'
 import { Button } from '@/components/ui/button'
 import { ConfirmDeleteDialog } from '@/components/ui/confirm-delete-dialog'
 import { SettingsSection } from '@/components/ui/settings-section'
+import { useI18n } from '@/i18n'
 import { getErrorMessage } from '@/utils/errorHandling'
 import { useMutation } from '@tanstack/react-query'
 import { HardDrive, RefreshCw } from 'lucide-react'
@@ -20,6 +21,7 @@ export function PurgeAssetCacheCard({
   environmentId: number
   environmentName: string
 }) {
+  const { t } = useI18n()
   const [showConfirm, setShowConfirm] = useState(false)
 
   // A refused purge (missing permission, an unknown environment, a storage
@@ -34,14 +36,18 @@ export function PurgeAssetCacheCard({
         })
       ).data,
     onSuccess: ({ deleted }) => {
-      toast.success(`Purged ${deleted} cached asset${deleted !== 1 ? 's' : ''}`)
+      toast.success(
+        deleted === 1
+          ? t('projectAssetCache.toast.purgedOne')
+          : t('projectAssetCache.toast.purgedOther', { count: deleted })
+      )
       setShowConfirm(false)
     },
     onError: (error) => {
-      toast.error('Failed to purge asset cache', {
+      toast.error(t('projectAssetCache.toast.errorTitle'), {
         description: getErrorMessage(
           error,
-          'The cached assets were left in place.'
+          t('projectAssetCache.toast.errorFallback')
         ),
       })
     },
@@ -50,22 +56,22 @@ export function PurgeAssetCacheCard({
   return (
     <SettingsSection
       id="setting-environment-asset-cache"
-      title="Asset cache"
+      title={t('projectAssetCache.title')}
       icon={HardDrive}
-      description="Static assets (JS chunks, CSS, fonts) are cached for stale-chunk fallback. Purge if you need to force-clear cached assets for this environment."
+      description={t('projectAssetCache.description')}
     >
       <Button variant="outline" size="sm" onClick={() => setShowConfirm(true)}>
         <RefreshCw className="h-4 w-4 mr-2" />
-        Purge asset cache
+        {t('projectAssetCache.button')}
       </Button>
       <ConfirmDeleteDialog
         open={showConfirm}
         onOpenChange={setShowConfirm}
-        verb="Purge"
-        confirmLabel="Purge cache"
-        resourceType="asset cache of environment"
+        verb={t('projectAssetCache.confirm.verb')}
+        confirmLabel={t('projectAssetCache.confirm.label')}
+        resourceType={t('projectAssetCache.confirm.resourceType')}
         resourceName={environmentName}
-        consequences="All cached static assets for this environment are deleted. In-flight users with old HTML may see broken pages until they refresh. Orphaned blobs are cleaned up automatically overnight."
+        consequences={t('projectAssetCache.confirm.consequences')}
         isPending={purgeMutation.isPending}
         onConfirm={() => purgeMutation.mutate()}
       />

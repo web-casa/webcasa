@@ -3,6 +3,7 @@
 
 /** Where a source deployment's image is built (`deployment_config.buildLocation`). */
 import type { BuildLocation } from '@/api/client/types.gen'
+import type { TranslateFn } from '@/i18n'
 export type { BuildLocation } from '@/api/client/types.gen'
 
 /** Select value for the tri-state environment build location override. */
@@ -12,6 +13,24 @@ export const BUILD_LOCATION_LABELS: Record<BuildLocation, string> = {
   control_plane: 'Control plane',
   node: 'Worker node',
   ci: 'CI (GitHub Actions)',
+}
+
+export function getBuildLocationLabels(
+  t?: TranslateFn
+): Record<BuildLocation, string> {
+  if (!t) return BUILD_LOCATION_LABELS
+  return {
+    control_plane: t('projectBuild.location.controlPlane'),
+    node: t('projectBuild.location.node'),
+    ci: t('projectBuild.location.ci'),
+  }
+}
+
+export function buildLocationLabel(
+  location: BuildLocation,
+  t?: TranslateFn
+): string {
+  return getBuildLocationLabels(t)[location]
 }
 
 /**

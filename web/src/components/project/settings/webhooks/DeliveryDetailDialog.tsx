@@ -16,6 +16,7 @@ import {
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useI18n } from '@/i18n'
 import { useQuery } from '@tanstack/react-query'
 import { AlertCircle, CheckCircle2, Clock, XCircle } from 'lucide-react'
 
@@ -34,6 +35,7 @@ export function DeliveryDetailDialog({
   webhookId,
   deliveryId,
 }: DeliveryDetailDialogProps) {
+  const { t, formatDate } = useI18n()
   const { data: deliveries, isLoading } = useQuery({
     ...listDeliveriesOptions({
       path: {
@@ -83,14 +85,14 @@ export function DeliveryDetailDialog({
       <DialogContent className="max-w-3xl max-h-[90vh]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-3">
-            Delivery details
+            {t('projectWebhooks.delivery.title')}
             {delivery.success ? (
               <Badge
                 variant="outline"
                 className="gap-1 border-green-500/50 text-green-700 dark:text-green-600 bg-green-50 dark:bg-green-950"
               >
                 <CheckCircle2 className="h-3 w-3" />
-                Success
+                {t('projectWebhooks.delivery.success')}
               </Badge>
             ) : (
               <Badge
@@ -98,12 +100,12 @@ export function DeliveryDetailDialog({
                 className="gap-1 border-red-500/50 text-red-700 dark:text-red-600 bg-red-50 dark:bg-red-950"
               >
                 <XCircle className="h-3 w-3" />
-                Failed
+                {t('projectWebhooks.delivery.failed')}
               </Badge>
             )}
           </DialogTitle>
           <DialogDescription>
-            Event delivery information and response details
+            {t('projectWebhooks.delivery.description')}
           </DialogDescription>
         </DialogHeader>
 
@@ -113,13 +115,13 @@ export function DeliveryDetailDialog({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <div className="text-sm font-medium text-muted-foreground mb-1">
-                  Event type
+                  {t('projectWebhooks.delivery.eventType')}
                 </div>
                 <div className="font-mono text-sm">{delivery.event_type}</div>
               </div>
               <div>
                 <div className="text-sm font-medium text-muted-foreground mb-1">
-                  Event ID
+                  {t('projectWebhooks.delivery.eventId')}
                 </div>
                 <div className="flex items-center gap-2">
                   <code className="text-xs bg-muted px-1.5 py-0.5 rounded flex-1">
@@ -133,32 +135,36 @@ export function DeliveryDetailDialog({
               </div>
               <div>
                 <div className="text-sm font-medium text-muted-foreground mb-1">
-                  Timestamp
+                  {t('projectWebhooks.delivery.timestamp')}
                 </div>
                 <div className="flex items-center gap-1 text-sm">
                   <Clock className="h-3 w-3 text-muted-foreground" />
-                  {new Date(delivery.created_at).toLocaleString()}
+                  {formatDate(delivery.created_at, 'dateTime')}
                 </div>
               </div>
               <div>
                 <div className="text-sm font-medium text-muted-foreground mb-1">
-                  Duration
+                  {t('projectWebhooks.delivery.duration')}
                 </div>
                 <div className="text-sm">
-                  {duration !== null ? `${duration}s` : 'N/A'}
+                  {duration !== null
+                    ? t('projectWebhooks.delivery.durationSeconds', {
+                        seconds: duration,
+                      })
+                    : t('projectWebhooks.delivery.na')}
                 </div>
               </div>
               <div>
                 <div className="text-sm font-medium text-muted-foreground mb-1">
-                  Status code
+                  {t('projectWebhooks.delivery.statusCode')}
                 </div>
                 <div className="font-mono text-sm">
-                  {delivery.status_code || 'N/A'}
+                  {delivery.status_code || t('projectWebhooks.delivery.na')}
                 </div>
               </div>
               <div>
                 <div className="text-sm font-medium text-muted-foreground mb-1">
-                  Attempt number
+                  {t('projectWebhooks.delivery.attemptNumber')}
                 </div>
                 <div className="text-sm">{delivery.attempt_number}</div>
               </div>
@@ -172,7 +178,7 @@ export function DeliveryDetailDialog({
                 <div>
                   <div className="flex items-center gap-2 text-sm font-medium mb-2">
                     <AlertCircle className="h-4 w-4 text-red-600" />
-                    Error message
+                    {t('projectWebhooks.delivery.errorMessage')}
                   </div>
                   <div className="bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900 rounded-lg p-3">
                     <code className="text-sm text-red-900 dark:text-red-300 whitespace-pre-wrap">
@@ -186,25 +192,30 @@ export function DeliveryDetailDialog({
 
             {!delivery.error_message && (
               <div className="text-center py-8 text-muted-foreground text-sm">
-                No response data available
+                {t('projectWebhooks.delivery.noResponseData')}
               </div>
             )}
 
             {/* Metadata */}
             <Separator />
             <div>
-              <div className="text-sm font-medium mb-2">Delivery Metadata</div>
+              <div className="text-sm font-medium mb-2">
+                {t('projectWebhooks.delivery.metadataTitle')}
+              </div>
               <div className="text-xs text-muted-foreground space-y-1">
                 <div>
-                  Delivery ID: <code>{delivery.id}</code>
+                  {t('projectWebhooks.delivery.deliveryId')}{' '}
+                  <code>{delivery.id}</code>
                 </div>
                 <div>
-                  Webhook ID: <code>{delivery.webhook_id}</code>
+                  {t('projectWebhooks.delivery.webhookId')}{' '}
+                  <code>{delivery.webhook_id}</code>
                 </div>
                 {delivery.delivered_at && (
                   <div>
-                    Delivered At:{' '}
-                    {new Date(delivery.delivered_at).toLocaleString()}
+                    {t('projectWebhooks.delivery.deliveredAt', {
+                      date: formatDate(delivery.delivered_at, 'dateTime'),
+                    })}
                   </div>
                 )}
               </div>
@@ -214,7 +225,7 @@ export function DeliveryDetailDialog({
 
         <div className="flex justify-end pt-4 border-t">
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Close
+            {t('common.close')}
           </Button>
         </div>
       </DialogContent>

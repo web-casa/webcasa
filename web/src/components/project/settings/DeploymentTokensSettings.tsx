@@ -3,6 +3,7 @@
 
 import type { ProjectResponse } from '@/api/client'
 import { EmptyState } from '@/components/ui/empty-state'
+import { useI18n } from '@/i18n'
 import { PageHeader } from '@temps-sdk/ds'
 import { Key } from 'lucide-react'
 
@@ -13,17 +14,20 @@ interface DeploymentTokensSettingsProps {
 export function DeploymentTokensSettings({
   project,
 }: DeploymentTokensSettingsProps) {
+  const { t } = useI18n()
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Deployment tokens"
-        description={`Scoped runtime tokens for ${project.name}.`}
+        title={t('projectSettings.deploymentTokens.title')}
+        description={t('projectSettings.deploymentTokens.description', {
+          name: project.name,
+        })}
       />
       <EmptyState
         size="compact"
         icon={Key}
-        title="Deployment tokens are not enabled"
-        description="Per-project deployment tokens are not included in this Web.Casa edition. Use API keys or environment variables to authenticate service integrations."
+        title={t('projectSettings.deploymentTokens.disabledTitle')}
+        description={t('projectSettings.deploymentTokens.disabledDescription')}
       />
     </div>
   )

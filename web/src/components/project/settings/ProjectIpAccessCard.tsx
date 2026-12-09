@@ -47,6 +47,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Skeleton } from '@/components/ui/skeleton'
 import { SettingsSection } from '@/components/ui/settings-section'
 import { ErrorAlert } from '@/components/utils/ErrorAlert'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { problemDetail } from '@/lib/api-problem'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -59,17 +60,24 @@ import {
   Trash2,
   UserRound,
 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { Controller, useFieldArray, useForm, useWatch } from 'react-hook-form'
+import {
+  Controller,
+  type FieldErrors,
+  type FieldPath,
+  useFieldArray,
+  useForm,
+  useWatch,
+} from 'react-hook-form'
 import { toast } from 'sonner'
 import {
   MAX_CIDRS,
   MAX_DESCRIPTION_LENGTH,
   TAILSCALE_PRESETS,
+  createIpAccessFormSchema,
   hasAllPresets,
   hostCidr,
-  ipAccessFormSchema,
   modeLabel,
   initialFormMode,
   missingPresets,
@@ -105,19 +113,67 @@ interface ProjectIpAccessCardProps {
   scopeName?: string
 }
 
-const INHERIT_MODE: { value: IpAccessFormMode; hint: string } = {
-  value: 'inherit',
-  hint: 'Use whatever the project-wide list says. Pick Off to exempt this environment from it.',
+function isClientError(error: { type?: unknown } | undefined): boolean {
+  return (
+    error !== undefined &&
+    error.type !== 'server' &&
+    error.type !== 'manual' &&
+    error.type !== 'root'
+  )
 }
 
-const MODES: { value: IpAccessFormMode; hint: string }[] = [
-  { value: 'disabled', hint: 'Anyone can reach it. This is the default.' },
-  {
-    value: 'allow',
-    hint: 'Everyone else gets a 403. Use for private or internal apps.',
-  },
-  { value: 'deny', hint: 'Listed addresses get a 403, everyone else is fine.' },
-]
+function collectClientErrorPaths(
+  errors: FieldErrors<IpAccessFormValues>
+): FieldPath<IpAccessFormValues>[] {
+  const paths: FieldPath<IpAccessFormValues>[] = []
+  if (isClientError(errors.mode)) {
+    paths.push('mode')
+  }
+  const cidrsErr = errors.cidrs
+  if (cidrsErr) {
+    if (Array.isArray(cidrsErr)) {
+      cidrsErr.forEach((row, index) => {
+        if (!row) return
+        if (isClientError(row.cidr)) {
+          paths.push(`cidrs.${index}.cidr`)
+        }
+        if (isClientError(row.description)) {
+          paths.push(`cidrs.${index}.description`)
+        }
+      })
+    }
+    const listErr = cidrsErr as {
+      type?: unknown
+      message?: unknown
+      root?: { type?: unknown; message?: unknown }
+    }
+    if (
+      (listErr.message && isClientError(listErr)) ||
+      (listErr.root?.message && isClientError(listErr.root))
+    ) {
+      paths.push('cidrs')
+    }
+  }
+  return paths
+}
+
+function getModeOptions(
+  isEnvironment: boolean,
+  t: TranslateFn
+): { value: IpAccessFormMode; hint: string }[] {
+  const modes: { value: IpAccessFormMode; hint: string }[] = [
+    { value: 'disabled', hint: t('projectIpAccess.mode.disabled.hint') },
+    { value: 'allow', hint: t('projectIpAccess.mode.allow.hint') },
+    { value: 'deny', hint: t('projectIpAccess.mode.deny.hint') },
+  ]
+  if (isEnvironment) {
+    return [
+      { value: 'inherit', hint: t('projectIpAccess.mode.inherit.hint') },
+      ...modes,
+    ]
+  }
+  return modes
+}
 
 const IP_ACCESS_SECTION_ID = 'ip-access'
 
@@ -127,9 +183,9 @@ export function ProjectIpAccessCard({
   environmentId,
   scopeName,
 }: ProjectIpAccessCardProps) {
+  const { t, locale } = useI18n()
   const queryClient = useQueryClient()
   const isEnvironment = environmentId !== undefined
-  const scopeNoun = isEnvironment ? 'environment' : 'project'
 
   const queryKey = isEnvironment
     ? getEnvironmentIpAccessQueryKey({
@@ -166,8 +222,10 @@ export function ProjectIpAccessCard({
     })),
   })
 
+  const resolver = useMemo(() => zodResolver(createIpAccessFormSchema(t)), [t])
+
   const form = useForm<IpAccessFormValues>({
-    resolver: zodResolver(ipAccessFormSchema),
+    resolver,
     // What an unconfigured scope looks like; the effect below swaps in the
     // saved policy once it has loaded.
     defaultValues: unconfiguredValues,
@@ -176,6 +234,17 @@ export function ProjectIpAccessCard({
     control: form.control,
     name: 'cidrs',
   })
+
+  const errorsRef = useRef(form.formState.errors)
+  useEffect(() => {
+    errorsRef.current = form.formState.errors
+  })
+  useEffect(() => {
+    const clientPaths = collectClientErrorPaths(errorsRef.current)
+    if (clientPaths.length > 0) {
+      void form.trigger(clientPaths)
+    }
+  }, [locale, form])
 
   // Load the saved policy into the form when it first arrives or the scope
   // changes. A later change to the server copy (another operator, the CLI)
@@ -212,25 +281,30 @@ export function ProjectIpAccessCard({
   const currentCidrs = useWatch({ control: form.control, name: 'cidrs' })
 
   // A save refused because it would lock the operator out, and how to
-  // send it again with the lockout acknowledged.
+  // send it again with the lockout acknowledged. Keep raw error so fallback
+  // wording re-translates on locale switch.
   const [lockout, setLockout] = useState<{
-    detail: string
+    error: unknown
     confirm: () => void
   } | null>(null)
   const [confirmRemove, setConfirmRemove] = useState(false)
   const [probe, setProbe] = useState('')
   const [probeResult, setProbeResult] =
     useState<TestProjectIpAccessResponse | null>(null)
-  const [probeDraftError, setProbeDraftError] = useState<{
-    message: string
-    draftKey: string
-  } | null>(null)
-  // The message describes the draft as it was when checked. It is shown only
-  // while the form still holds that draft, so an edit, Discard changes or a
-  // successful save retires it without any state to keep in sync.
+  // Remember only the draft snapshot key where probing failed validation;
+  // derive the localized error message during render so locale switches
+  // re-translate it immediately without storing translated text in state.
+  const [probeDraftInvalidKey, setProbeDraftInvalidKey] = useState<
+    string | null
+  >(null)
   const draftKey = JSON.stringify({ mode, cidrs: currentCidrs })
-  const visibleProbeDraftError =
-    probeDraftError?.draftKey === draftKey ? probeDraftError.message : null
+  const visibleProbeDraftError = useMemo(() => {
+    if (probeDraftInvalidKey === null || probeDraftInvalidKey !== draftKey) {
+      return null
+    }
+    const checked = probeDraft({ mode, cidrs: currentCidrs }, t)
+    return checked.kind === 'invalid' ? checked.message : null
+  }, [probeDraftInvalidKey, draftKey, mode, currentCidrs, t])
 
   const save = useMutation({
     mutationFn: async (body: SetProjectIpAccessRequest) => {
@@ -255,19 +329,19 @@ export function ProjectIpAccessCard({
       setProbeResult(null)
       toast.success(
         saved.mode === 'disabled'
-          ? 'IP access list saved (not enforced)'
-          : 'IP access list saved'
+          ? t('projectIpAccess.toast.savedNotEnforced')
+          : t('projectIpAccess.toast.saved')
       )
     },
     onError: (error, body) => {
       if (isLockoutError(error)) {
         setLockout({
-          detail: problemDetail(error, 'This change would lock you out.'),
+          error,
           confirm: () => save.mutate({ ...body, acknowledge_lockout: true }),
         })
         return
       }
-      toast.error(problemDetail(error, 'Failed to save the IP access list'))
+      toast.error(problemDetail(error, t('projectIpAccess.toast.saveFailed')))
     },
   })
 
@@ -294,13 +368,13 @@ export function ProjectIpAccessCard({
       queryClient.invalidateQueries({ queryKey })
       toast.success(
         isEnvironment
-          ? 'Environment list removed; it now follows the project list'
-          : 'IP access list removed; the project is open again'
+          ? t('projectIpAccess.toast.removedEnvironment')
+          : t('projectIpAccess.toast.removedProject')
       )
     },
     onError: (error) => {
       setConfirmRemove(false)
-      toast.error(problemDetail(error, 'Failed to remove the IP access list'))
+      toast.error(problemDetail(error, t('projectIpAccess.toast.removeFailed')))
     },
   })
 
@@ -333,7 +407,7 @@ export function ProjectIpAccessCard({
     onSuccess: setProbeResult,
     onError: (error) => {
       setProbeResult(null)
-      toast.error(problemDetail(error, 'Could not evaluate that address'))
+      toast.error(problemDetail(error, t('projectIpAccess.probe.failed')))
     },
   })
 
@@ -366,16 +440,15 @@ export function ProjectIpAccessCard({
     // Evaluate the draft as shown so the answer matches what Save would do.
     // A draft that cannot be evaluated is reported, never swapped for the
     // saved list.
-    const draft = probeDraft(values)
+    const draft = probeDraft(values, t)
     if (draft.kind === 'invalid') {
       setProbeResult(null)
-      setProbeDraftError({
-        message: draft.message,
-        draftKey: JSON.stringify({ mode: values.mode, cidrs: values.cidrs }),
-      })
+      setProbeDraftInvalidKey(
+        JSON.stringify({ mode: values.mode, cidrs: values.cidrs })
+      )
       return
     }
-    setProbeDraftError(null)
+    setProbeDraftInvalidKey(null)
     probeMutation.mutate({
       // An environment set to follow the project is governed by the project's
       // stored list, whatever override it holds today.
@@ -427,7 +500,9 @@ export function ProjectIpAccessCard({
   const allowMonitorMutation = useMutation({
     mutationFn: (acknowledgeLockout: boolean) => {
       if (!monitorBlock) {
-        return Promise.reject(new Error('Nothing blocks the uptime monitor'))
+        return Promise.reject(
+          new Error(t('projectIpAccess.monitor.nothingBlocks'))
+        )
       }
       return allowMonitor(monitorBlock, acknowledgeLockout)
     },
@@ -438,37 +513,39 @@ export function ProjectIpAccessCard({
         form.reset(valuesFor(outcome.saved))
         setChangedElsewhere(false)
         setProbeResult(null)
-        toast.success('Monitor allowed. The next check will reach the app.')
+        toast.success(t('projectIpAccess.monitor.toastAllowed'))
         return
       }
       queryClient.invalidateQueries({ queryKey })
       if (outcome.kind === 'already-allowed') {
-        toast.success(allowMonitorNotice(outcome))
+        toast.success(allowMonitorNotice(outcome, t))
       } else {
-        toast.error(allowMonitorNotice(outcome))
+        toast.error(allowMonitorNotice(outcome, t))
       }
     },
     onError: (error) => {
       if (isLockoutError(error)) {
         setLockout({
-          detail: problemDetail(error, 'This change would lock you out.'),
+          error,
           confirm: () => allowMonitorMutation.mutate(true),
         })
         return
       }
       toast.error(
-        problemDetail(error, 'Could not add the monitor to the IP access list')
+        problemDetail(error, t('projectIpAccess.monitor.toastFailed'))
       )
     },
   })
 
-  const title = isEnvironment ? 'IP access for this environment' : 'IP access'
+  const title = isEnvironment
+    ? t('projectIpAccess.title.environment')
+    : t('projectIpAccess.title.project')
   // Other sections and the uptime monitor link here (Shield entries, a
   // monitor the list refuses). Each settings page shows one such card.
   const sectionId = IP_ACCESS_SECTION_ID
   const description = isEnvironment
-    ? 'Limit which client addresses can reach this environment. Overrides the project list.'
-    : 'Allow only, or block, specific IP addresses and ranges for every environment of this project.'
+    ? t('projectIpAccess.description.environment')
+    : t('projectIpAccess.description.project')
 
   if (policyQuery.isPending) {
     return (
@@ -496,10 +573,10 @@ export function ProjectIpAccessCard({
         icon={Network}
       >
         <ErrorAlert
-          title="Could not load the IP access list"
+          title={t('projectIpAccess.loadError.title')}
           description={problemDetail(
             policyQuery.error,
-            'The IP access list could not be loaded.'
+            t('projectIpAccess.loadError.fallback')
           )}
           retry={() => policyQuery.refetch()}
           retrying={policyQuery.isFetching}
@@ -507,6 +584,8 @@ export function ProjectIpAccessCard({
       </SettingsSection>
     )
   }
+
+  const modeOptions = getModeOptions(isEnvironment, t)
 
   return (
     <SettingsSection
@@ -520,21 +599,20 @@ export function ProjectIpAccessCard({
           href="/settings/security#trusted-proxy-cidrs"
           className="underline underline-offset-4"
         >
-          Configure trusted proxies
+          {t('projectIpAccess.trustedProxiesLink')}
         </a>{' '}
-        when Temps sits behind a load balancer.
+        {t('projectIpAccess.trustedProxiesSuffix')}
       </p>
       <form onSubmit={onSubmit} className="space-y-5" noValidate>
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant={policy.mode === 'disabled' ? 'secondary' : 'default'}>
             {isEnvironment && !policy.configured
-              ? 'Follows the project list'
-              : policySummary(policy.mode, policy.cidrs.length)}
+              ? t('projectIpAccess.badge.followsProject')
+              : policySummary(policy.mode, policy.cidrs.length, t)}
           </Badge>
           {isEnvironment && !policy.configured && (
             <span className="text-sm text-muted-foreground">
-              No list of its own. Choose a mode below to override the project
-              list for this environment; Off exempts it.
+              {t('projectIpAccess.noOwnListHint')}
             </span>
           )}
         </div>
@@ -542,11 +620,13 @@ export function ProjectIpAccessCard({
         {changedElsewhere && (
           <Alert>
             <CircleAlert className="h-4 w-4" />
-            <AlertTitle>The saved list changed</AlertTitle>
+            <AlertTitle>
+              {t('projectIpAccess.changedElsewhere.title')}
+            </AlertTitle>
             <AlertDescription>
-              Someone else (or the CLI) saved a different list for this{' '}
-              {scopeNoun} while you were editing. Your edits are kept; saving
-              replaces the newer list. Use Discard changes to load it instead.
+              {isEnvironment
+                ? t('projectIpAccess.changedElsewhere.descriptionEnvironment')
+                : t('projectIpAccess.changedElsewhere.descriptionProject')}
             </AlertDescription>
           </Alert>
         )}
@@ -554,16 +634,20 @@ export function ProjectIpAccessCard({
         {monitorBlock && (
           <Alert>
             <CircleAlert className="h-4 w-4" />
-            <AlertTitle>This list blocks the uptime monitor</AlertTitle>
+            <AlertTitle>{t('projectIpAccess.monitor.blockTitle')}</AlertTitle>
             <AlertDescription className="space-y-3">
               <p className="[overflow-wrap:anywhere]">{monitorBlock.message}</p>
               {allowMonitorHere ? (
                 <>
                   {monitorOverflow > 0 && (
                     <p>
-                      The list is full. Remove {monitorOverflow}{' '}
-                      {monitorOverflow === 1 ? 'entry' : 'entries'} to make room
-                      for the monitor.
+                      {monitorOverflow === 1
+                        ? t('projectIpAccess.monitor.overflowOne', {
+                            count: monitorOverflow,
+                          })
+                        : t('projectIpAccess.monitor.overflowOther', {
+                            count: monitorOverflow,
+                          })}
                     </p>
                   )}
                   <Button
@@ -578,14 +662,17 @@ export function ProjectIpAccessCard({
                     }
                     title={
                       isDirty
-                        ? 'Save or discard your changes first'
-                        : `Add ${monitorBlock.suggested_cidrs.join(', ')} as "${monitorBlock.suggested_description}"`
+                        ? t('projectIpAccess.monitor.saveOrDiscardFirst')
+                        : t('projectIpAccess.monitor.addTitle', {
+                            cidrs: monitorBlock.suggested_cidrs.join(', '),
+                            description: monitorBlock.suggested_description,
+                          })
                     }
                   >
                     {allowMonitorMutation.isPending && (
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                     )}
-                    Allow monitor
+                    {t('projectIpAccess.monitor.allowButton')}
                   </Button>
                 </>
               ) : !fixesOwnList(monitorBlock, isEnvironment) && projectSlug ? (
@@ -593,7 +680,7 @@ export function ProjectIpAccessCard({
                   <Link
                     to={monitorBlockSettingsPath(projectSlug, monitorBlock)}
                   >
-                    Project list
+                    {t('projectIpAccess.monitor.projectListLink')}
                   </Link>
                 </Button>
               ) : null}
@@ -619,31 +706,29 @@ export function ProjectIpAccessCard({
                     ? 'grid grid-cols-1 gap-2 md:grid-cols-2'
                     : 'grid grid-cols-1 gap-2 md:grid-cols-3'
                 }
-                aria-label="IP access mode"
+                aria-label={t('projectIpAccess.modeAria')}
               >
-                {(isEnvironment ? [INHERIT_MODE, ...MODES] : MODES).map(
-                  (option) => (
-                    <Label
-                      key={option.value}
-                      htmlFor={`ip-access-mode-${option.value}`}
-                      className="flex cursor-pointer items-start gap-3 rounded-md border p-3 font-normal has-[[data-state=checked]]:border-primary"
-                    >
-                      <RadioGroupItem
-                        id={`ip-access-mode-${option.value}`}
-                        value={option.value}
-                        className="mt-0.5"
-                      />
-                      <span className="space-y-0.5">
-                        <span className="block text-sm font-medium">
-                          {modeLabel(option.value)}
-                        </span>
-                        <span className="block text-sm text-muted-foreground">
-                          {option.hint}
-                        </span>
+                {modeOptions.map((option) => (
+                  <Label
+                    key={option.value}
+                    htmlFor={`ip-access-mode-${option.value}`}
+                    className="flex cursor-pointer items-start gap-3 rounded-md border p-3 font-normal has-[[data-state=checked]]:border-primary"
+                  >
+                    <RadioGroupItem
+                      id={`ip-access-mode-${option.value}`}
+                      value={option.value}
+                      className="mt-0.5"
+                    />
+                    <span className="space-y-0.5">
+                      <span className="block text-sm font-medium">
+                        {modeLabel(option.value, t)}
                       </span>
-                    </Label>
-                  )
-                )}
+                      <span className="block text-sm text-muted-foreground">
+                        {option.hint}
+                      </span>
+                    </span>
+                  </Label>
+                ))}
               </RadioGroup>
             )}
           />
@@ -652,7 +737,7 @@ export function ProjectIpAccessCard({
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <Label>
-                  Addresses and ranges{' '}
+                  {t('projectIpAccess.entries.heading')}{' '}
                   <span className="font-normal text-muted-foreground">
                     ({fields.length} / {MAX_CIDRS})
                   </span>
@@ -667,12 +752,14 @@ export function ProjectIpAccessCard({
                       onClick={() =>
                         append({
                           cidr: hostCidr(yourIp),
-                          description: 'My current address',
+                          description: t(
+                            'projectIpAccess.entries.myCurrentAddress'
+                          ),
                         })
                       }
                     >
                       <UserRound className="mr-2 h-4 w-4" />
-                      Add my IP ({yourIp})
+                      {t('projectIpAccess.entries.addMyIp', { ip: yourIp })}
                     </Button>
                   )}
                   {canAddPresets && (
@@ -684,15 +771,18 @@ export function ProjectIpAccessCard({
                       title={
                         presetsHaveRoom
                           ? undefined
-                          : `Not enough room: the Tailscale ranges need ${
-                              missingPresets(currentCidrs, TAILSCALE_PRESETS)
-                                .length
-                            } more entries and the list holds at most ${MAX_CIDRS}.`
+                          : t('projectIpAccess.entries.presetsNoRoomTitle', {
+                              needed: missingPresets(
+                                currentCidrs,
+                                TAILSCALE_PRESETS
+                              ).length,
+                              max: MAX_CIDRS,
+                            })
                       }
                       onClick={addPresets}
                     >
                       <Network className="mr-2 h-4 w-4" />
-                      Add Tailscale ranges
+                      {t('projectIpAccess.entries.addTailscale')}
                     </Button>
                   )}
                   <Button
@@ -703,7 +793,7 @@ export function ProjectIpAccessCard({
                     onClick={() => append({ cidr: '', description: '' })}
                   >
                     <Plus className="mr-2 h-4 w-4" />
-                    Add range
+                    {t('projectIpAccess.entries.addRange')}
                   </Button>
                 </div>
               </div>
@@ -711,8 +801,8 @@ export function ProjectIpAccessCard({
               {fields.length === 0 ? (
                 <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">
                   {mode === 'allow'
-                    ? 'An allow list needs at least one entry, e.g. 203.0.113.0/24, or 2001:db8::/32 for IPv6. Use "Add Tailscale ranges" to admit your tailnet.'
-                    : 'No addresses yet. Enter a single address (203.0.113.9) or a range (203.0.113.0/24, 2001:db8::/32).'}
+                    ? t('projectIpAccess.entries.emptyAllow')
+                    : t('projectIpAccess.entries.emptyDeny')}
                 </p>
               ) : (
                 <ul className="space-y-2">
@@ -725,7 +815,9 @@ export function ProjectIpAccessCard({
                       >
                         <div className="space-y-1">
                           <Input
-                            aria-label={`Address or range ${index + 1}`}
+                            aria-label={t('projectIpAccess.entries.cidrAria', {
+                              index: index + 1,
+                            })}
                             aria-invalid={rowErrors?.cidr ? true : undefined}
                             placeholder="203.0.113.0/24"
                             className="font-mono"
@@ -739,11 +831,15 @@ export function ProjectIpAccessCard({
                         </div>
                         <div className="space-y-1">
                           <Input
-                            aria-label={`Note for range ${index + 1}`}
+                            aria-label={t('projectIpAccess.entries.noteAria', {
+                              index: index + 1,
+                            })}
                             aria-invalid={
                               rowErrors?.description ? true : undefined
                             }
-                            placeholder="Note (optional)"
+                            placeholder={t(
+                              'projectIpAccess.entries.notePlaceholder'
+                            )}
                             maxLength={MAX_DESCRIPTION_LENGTH}
                             {...form.register(
                               `cidrs.${index}.description` as const
@@ -759,7 +855,9 @@ export function ProjectIpAccessCard({
                           type="button"
                           variant="ghost"
                           size="icon"
-                          aria-label={`Remove range ${index + 1}`}
+                          aria-label={t('projectIpAccess.entries.removeAria', {
+                            index: index + 1,
+                          })}
                           onClick={() => remove(index)}
                         >
                           <Trash2 className="h-4 w-4" />
@@ -780,12 +878,13 @@ export function ProjectIpAccessCard({
           {mode !== 'disabled' && mode !== 'inherit' && yourIp && (
             <Alert>
               <CircleAlert className="h-4 w-4" />
-              <AlertTitle>Your address: {yourIp}</AlertTitle>
+              <AlertTitle>
+                {t('projectIpAccess.yourAddress.title', { ip: yourIp })}
+              </AlertTitle>
               <AlertDescription>
-                That is how the console sees you. The {scopeNoun} sees clients
-                the same way only when both are reached over the same network
-                path; test an address below before relying on a list. You are
-                asked to confirm if a save would lock this address out.
+                {isEnvironment
+                  ? t('projectIpAccess.yourAddress.descriptionEnvironment')
+                  : t('projectIpAccess.yourAddress.descriptionProject')}
               </AlertDescription>
             </Alert>
           )}
@@ -798,7 +897,7 @@ export function ProjectIpAccessCard({
                   <Label
                     htmlFor={`ip-access-probe-${environmentId ?? 'project'}`}
                   >
-                    Try an address
+                    {t('projectIpAccess.probe.label')}
                   </Label>
                   <Input
                     id={`ip-access-probe-${environmentId ?? 'project'}`}
@@ -821,13 +920,16 @@ export function ProjectIpAccessCard({
                   onClick={runProbe}
                 >
                   <Search className="mr-2 h-4 w-4" />
-                  {probeMutation.isPending ? 'Checking…' : 'Check'}
+                  {probeMutation.isPending
+                    ? t('projectIpAccess.probe.checking')
+                    : t('projectIpAccess.probe.check')}
                 </Button>
               </div>
               {visibleProbeDraftError && (
                 <p className="text-sm text-destructive" role="alert">
-                  Fix the list before trying an address:{' '}
-                  {visibleProbeDraftError}
+                  {t('projectIpAccess.probe.fixDraftPrefix', {
+                    message: visibleProbeDraftError,
+                  })}
                 </p>
               )}
               {probeResult && (
@@ -839,8 +941,10 @@ export function ProjectIpAccessCard({
                   }
                   role="status"
                 >
-                  {probeResult.allowed ? 'Allowed' : 'Blocked'} —{' '}
-                  {probeResult.reason}
+                  {probeResult.allowed
+                    ? t('projectIpAccess.probe.allowed')
+                    : t('projectIpAccess.probe.blocked')}{' '}
+                  — {probeResult.reason}
                 </p>
               )}
             </>
@@ -858,7 +962,9 @@ export function ProjectIpAccessCard({
               allowMonitorMutation.isPending
             }
           >
-            {save.isPending ? 'Saving…' : 'Save IP access list'}
+            {save.isPending
+              ? t('projectIpAccess.actions.saving')
+              : t('projectIpAccess.actions.save')}
           </Button>
           {policy.configured && (
             <Button
@@ -867,7 +973,9 @@ export function ProjectIpAccessCard({
               disabled={remove_.isPending}
               onClick={() => setConfirmRemove(true)}
             >
-              {isEnvironment ? 'Use project list' : 'Remove list'}
+              {isEnvironment
+                ? t('projectIpAccess.actions.useProjectList')
+                : t('projectIpAccess.actions.removeList')}
             </Button>
           )}
           {form.formState.isDirty && (
@@ -881,7 +989,7 @@ export function ProjectIpAccessCard({
                 setChangedElsewhere(false)
               }}
             >
-              Discard changes
+              {t('projectIpAccess.actions.discard')}
             </Button>
           )}
         </div>
@@ -895,17 +1003,28 @@ export function ProjectIpAccessCard({
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>This would lock you out</AlertDialogTitle>
-            <AlertDialogDescription>{lockout?.detail}</AlertDialogDescription>
+            <AlertDialogTitle>
+              {t('projectIpAccess.lockout.title')}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {lockout
+                ? problemDetail(
+                    lockout.error,
+                    t('projectIpAccess.lockout.fallbackDetail')
+                  )
+                : null}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Keep editing</AlertDialogCancel>
+            <AlertDialogCancel>
+              {t('projectIpAccess.lockout.keepEditing')}
+            </AlertDialogCancel>
             <AlertDialogAction
               onClick={() => {
                 lockout?.confirm()
               }}
             >
-              Save anyway
+              {t('projectIpAccess.lockout.saveAnyway')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -914,16 +1033,24 @@ export function ProjectIpAccessCard({
       <ConfirmDeleteDialog
         open={confirmRemove}
         onOpenChange={setConfirmRemove}
-        verb="Remove"
-        confirmLabel={isEnvironment ? 'Use project list' : 'Remove list'}
-        resourceType={`IP access list of ${scopeNoun}`}
+        verb={t('projectIpAccess.remove.verb')}
+        confirmLabel={
+          isEnvironment
+            ? t('projectIpAccess.actions.useProjectList')
+            : t('projectIpAccess.actions.removeList')
+        }
+        resourceType={
+          isEnvironment
+            ? t('projectIpAccess.remove.resourceTypeEnvironment')
+            : t('projectIpAccess.remove.resourceTypeProject')
+        }
         resourceName={
           scopeName ?? (isEnvironment ? `#${environmentId}` : `#${projectId}`)
         }
         consequences={
           isEnvironment
-            ? 'This environment will follow the project-wide list again.'
-            : 'Every environment of this project will be open to all addresses again.'
+            ? t('projectIpAccess.remove.consequencesEnvironment')
+            : t('projectIpAccess.remove.consequencesProject')
         }
         isPending={remove_.isPending}
         onConfirm={() => remove_.mutate()}

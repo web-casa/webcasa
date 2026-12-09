@@ -9,6 +9,7 @@ import { ExternalLink } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { CustomDomainResponse } from '@/api/client'
 import { HostnameTunnelProblem } from '@/components/domains/TunnelHostnames'
+import { useI18n } from '@/i18n'
 import { addressUrl } from '@/lib/reachability'
 
 /** Builds a domain's actions menu; supplied by the page that owns the dialogs. */
@@ -20,6 +21,7 @@ export function CustomDomainNotes({
 }: {
   domain: CustomDomainResponse
 }) {
+  const { t } = useI18n()
   return (
     <>
       {domain.status === 'hostname_conflict' && domain.message && (
@@ -27,12 +29,20 @@ export function CustomDomainNotes({
       )}
       {domain.redirect_to && (
         <p className="text-muted-foreground">
-          Redirects to {domain.redirect_to}
-          {domain.status_code ? ` (${domain.status_code})` : ''}
+          {domain.status_code
+            ? t('projectDomains.notes.redirectsToWithCode', {
+                target: domain.redirect_to,
+                statusCode: domain.status_code,
+              })
+            : t('projectDomains.notes.redirectsTo', {
+                target: domain.redirect_to,
+              })}
         </p>
       )}
       {domain.service_name && (
-        <p className="text-muted-foreground">Serves {domain.service_name}</p>
+        <p className="text-muted-foreground">
+          {t('projectDomains.notes.serves', { service: domain.service_name })}
+        </p>
       )}
       <HostnameTunnelProblem hostname={domain.domain} />
     </>

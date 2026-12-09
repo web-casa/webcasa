@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import type { TranslateFn } from '@/i18n'
 import { z } from 'zod'
 
 /** Mirrors the server limits in `ip_access::cidr_set`. */
@@ -56,19 +57,38 @@ function isIpv6(value: string): boolean {
  * Syntax-only check for an address or `address/prefix`. The server stays
  * authoritative (it also rejects host bits), this just catches typos early.
  */
-export function cidrSyntaxError(raw: string): string | null {
+export function cidrSyntaxError(raw: string, t?: TranslateFn): string | null {
   const value = raw.trim()
-  if (value.length === 0) return 'Enter an address or CIDR range'
+  if (value.length === 0) {
+    return t
+      ? t('projectIpAccess.validation.emptyCidr')
+      : 'Enter an address or CIDR range'
+  }
   const [address, prefix, ...rest] = value.split('/')
-  if (rest.length > 0) return 'Use a single "/" between address and prefix'
+  if (rest.length > 0) {
+    return t
+      ? t('projectIpAccess.validation.singleSlash')
+      : 'Use a single "/" between address and prefix'
+  }
   const v4 = isIpv4(address)
   const v6 = !v4 && isIpv6(address)
-  if (!v4 && !v6) return `"${address}" is not a valid IPv4 or IPv6 address`
+  if (!v4 && !v6) {
+    return t
+      ? t('projectIpAccess.validation.invalidAddress', { address })
+      : `"${address}" is not a valid IPv4 or IPv6 address`
+  }
   if (prefix === undefined) return null
-  if (!/^\d{1,3}$/.test(prefix)) return 'The prefix must be a number'
+  if (!/^\d{1,3}$/.test(prefix)) {
+    return t
+      ? t('projectIpAccess.validation.prefixNumber')
+      : 'The prefix must be a number'
+  }
   const max = v4 ? 32 : 128
   if (Number(prefix) > max) {
-    return `The prefix cannot exceed ${max} for ${v4 ? 'IPv4' : 'IPv6'}`
+    const family = v4 ? 'IPv4' : 'IPv6'
+    return t
+      ? t('projectIpAccess.validation.prefixMax', { max, family })
+      : `The prefix cannot exceed ${max} for ${family}`
   }
   return null
 }
@@ -83,58 +103,73 @@ const entrySchema = z.object({
  * stored row and Off lets everyone through; in both the editor is hidden, so
  * rows the user left half-typed there must not block that save.
  */
-export const ipAccessFormSchema = z
-  .object({
-    mode: z.enum(['inherit', 'disabled', 'allow', 'deny']),
-    cidrs: z.array(entrySchema),
-  })
-  .superRefine((value, ctx) => {
-    if (value.mode === 'inherit' || value.mode === 'disabled') return
-
-    if (value.cidrs.length > MAX_CIDRS) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['cidrs'],
-        message: `At most ${MAX_CIDRS} entries are allowed`,
-      })
-    }
-    if (value.mode === 'allow' && value.cidrs.length === 0) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['cidrs'],
-        message:
-          'An allow list needs at least one entry, otherwise nobody could reach the project',
-      })
-    }
-
-    const seen = new Set<string>()
-    value.cidrs.forEach((entry, index) => {
-      const syntax = cidrSyntaxError(entry.cidr)
-      if (syntax) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['cidrs', index, 'cidr'],
-          message: syntax,
-        })
-      }
-      if ((entry.description ?? '').length > MAX_DESCRIPTION_LENGTH) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['cidrs', index, 'description'],
-          message: `At most ${MAX_DESCRIPTION_LENGTH} characters`,
-        })
-      }
-      const key = entry.cidr.trim().toLowerCase()
-      if (key && seen.has(key)) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['cidrs', index, 'cidr'],
-          message: `${entry.cidr.trim()} is listed twice`,
-        })
-      }
-      seen.add(key)
+export function createIpAccessFormSchema(t?: TranslateFn) {
+  return z
+    .object({
+      mode: z.enum(['inherit', 'disabled', 'allow', 'deny']),
+      cidrs: z.array(entrySchema),
     })
-  })
+    .superRefine((value, ctx) => {
+      if (value.mode === 'inherit' || value.mode === 'disabled') return
+
+      if (value.cidrs.length > MAX_CIDRS) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['cidrs'],
+          message: t
+            ? t('projectIpAccess.validation.maxEntries', { max: MAX_CIDRS })
+            : `At most ${MAX_CIDRS} entries are allowed`,
+        })
+      }
+      if (value.mode === 'allow' && value.cidrs.length === 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['cidrs'],
+          message: t
+            ? t('projectIpAccess.validation.allowNeedsOne')
+            : 'An allow list needs at least one entry, otherwise nobody could reach the project',
+        })
+      }
+
+      const seen = new Set<string>()
+      value.cidrs.forEach((entry, index) => {
+        const syntax = cidrSyntaxError(entry.cidr, t)
+        if (syntax) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['cidrs', index, 'cidr'],
+            message: syntax,
+          })
+        }
+        if ((entry.description ?? '').length > MAX_DESCRIPTION_LENGTH) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['cidrs', index, 'description'],
+            message: t
+              ? t('projectIpAccess.validation.maxDescription', {
+                  max: MAX_DESCRIPTION_LENGTH,
+                })
+              : `At most ${MAX_DESCRIPTION_LENGTH} characters`,
+          })
+        }
+        const key = entry.cidr.trim().toLowerCase()
+        if (key && seen.has(key)) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['cidrs', index, 'cidr'],
+            message: t
+              ? t('projectIpAccess.validation.duplicate', {
+                  cidr: entry.cidr.trim(),
+                })
+              : `${entry.cidr.trim()} is listed twice`,
+          })
+        }
+        seen.add(key)
+      })
+    })
+}
+
+export const ipAccessFormSchema = createIpAccessFormSchema()
 
 export type IpAccessFormValues = z.infer<typeof ipAccessFormSchema>
 
@@ -212,7 +247,10 @@ export type ProbeDraft =
  * invalid-to-save draft that is still previewed: the server answers it with
  * "everything blocked", which is exactly what the operator is about to cause.
  */
-export function probeDraft(values: IpAccessFormValues): ProbeDraft {
+export function probeDraft(
+  values: IpAccessFormValues,
+  t?: TranslateFn
+): ProbeDraft {
   if (values.mode === 'inherit') return { kind: 'saved' }
   const toEntries = (cidrs: IpAccessFormValues['cidrs']) =>
     cidrs.map((entry) => ({
@@ -222,13 +260,16 @@ export function probeDraft(values: IpAccessFormValues): ProbeDraft {
   if (values.mode === 'allow' && values.cidrs.length === 0) {
     return { kind: 'draft', mode: 'allow', cidrs: [] }
   }
-  const parsed = ipAccessFormSchema.safeParse(values)
+  const schema = t ? createIpAccessFormSchema(t) : ipAccessFormSchema
+  const parsed = schema.safeParse(values)
   if (!parsed.success) {
     return {
       kind: 'invalid',
       message:
         parsed.error.issues[0]?.message ??
-        'The list has entries that are not valid',
+        (t
+          ? t('projectIpAccess.validation.invalidList')
+          : 'The list has entries that are not valid'),
     }
   }
   return {
@@ -243,16 +284,20 @@ export function hostCidr(ip: string): string {
   return ip.includes(':') ? `${ip}/128` : `${ip}/32`
 }
 
-export function modeLabel(mode: IpAccessFormMode): string {
+export function modeLabel(mode: IpAccessFormMode, t?: TranslateFn): string {
   switch (mode) {
     case 'inherit':
-      return 'Follow the project list'
+      return t
+        ? t('projectIpAccess.mode.inherit.label')
+        : 'Follow the project list'
     case 'allow':
-      return 'Only allow listed addresses'
+      return t
+        ? t('projectIpAccess.mode.allow.label')
+        : 'Only allow listed addresses'
     case 'deny':
-      return 'Block listed addresses'
+      return t ? t('projectIpAccess.mode.deny.label') : 'Block listed addresses'
     case 'disabled':
-      return 'Off'
+      return t ? t('projectIpAccess.mode.disabled.label') : 'Off'
   }
 }
 
@@ -298,7 +343,25 @@ export function entriesToSave(
 }
 
 /** One-line description of what the saved policy does, for status badges. */
-export function policySummary(mode: IpAccessMode, count: number): string {
+export function policySummary(
+  mode: IpAccessMode,
+  count: number,
+  t?: TranslateFn
+): string {
+  if (t) {
+    switch (mode) {
+      case 'allow':
+        return count === 1
+          ? t('projectIpAccess.summary.allowOne', { count })
+          : t('projectIpAccess.summary.allowOther', { count })
+      case 'deny':
+        return count === 1
+          ? t('projectIpAccess.summary.denyOne', { count })
+          : t('projectIpAccess.summary.denyOther', { count })
+      case 'disabled':
+        return t('projectIpAccess.summary.disabled')
+    }
+  }
   const noun = count === 1 ? 'range' : 'ranges'
   switch (mode) {
     case 'allow':

@@ -11,6 +11,8 @@
  * before submitting.
  */
 
+import type { TranslateFn } from '@/i18n'
+
 function normalizeHost(value: string | null | undefined): string | null {
   if (!value) return null
   const raw = value.trim()
@@ -39,13 +41,16 @@ export function reservedHostnameReason(
   settings:
     | { external_url?: string | null; preview_domain?: string | null }
     | undefined
-    | null
+    | null,
+  t?: TranslateFn
 ): string | null {
   const host = domain.trim().replace(/\.$/, '').toLowerCase()
   if (!host || host.includes('*')) return null
 
   if (consoleHostname(settings) === host) {
-    return 'This is the Temps console domain. Routing it to a service would make the console unreachable.'
+    return t
+      ? t('projectDomains.reserved.console')
+      : 'This is the Temps console domain. Routing it to a service would make the console unreachable.'
   }
 
   const preview = settings?.preview_domain
@@ -53,7 +58,9 @@ export function reservedHostnameReason(
     .replace(/\.$/, '')
     .toLowerCase()
   if (preview && preview === host) {
-    return 'This is the preview domain Temps generates deployment URLs from and cannot be assigned to a service.'
+    return t
+      ? t('projectDomains.reserved.preview')
+      : 'This is the preview domain Temps generates deployment URLs from and cannot be assigned to a service.'
   }
 
   return null

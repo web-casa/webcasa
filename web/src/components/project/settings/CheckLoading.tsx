@@ -1,15 +1,14 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 import { Skeleton } from '@/components/ui/skeleton'
+import { useI18n } from '@/i18n'
 
-export function CheckLoading({
-  label = 'Loading checks…',
-}: {
-  label?: string
-}) {
+export function CheckLoading({ label }: { label?: string }) {
+  const { t } = useI18n()
+  const resolvedLabel = label ?? t('projectChecks.loadingChecks')
   return (
-    <div role="status" aria-label={label} className="divide-y">
-      <span className="sr-only">{label}</span>
+    <div role="status" aria-label={resolvedLabel} className="divide-y">
+      <span className="sr-only">{resolvedLabel}</span>
       <div
         aria-hidden="true"
         className="grid grid-cols-4 gap-4 bg-muted/40 p-4"

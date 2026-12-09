@@ -17,6 +17,7 @@ import { PageHeader, SettingsSurface } from '@temps-sdk/ds'
 import type { LucideIcon } from 'lucide-react'
 import type { ProjectResponse } from '@/api/client'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useI18n } from '@/i18n'
 import {
   settingsSectionDomId,
   type CombinedSettingsPage,
@@ -34,25 +35,6 @@ import {
 } from '@/components/project/HostDockerAccessAlert'
 
 export type { CombinedSettingsPage }
-const titles: Record<CombinedSettingsPage, string> = {
-  general: 'General',
-  delivery: 'Build & deploy',
-  variables: 'Secrets',
-  'deployment-tokens': 'Deployment tokens',
-  automation: 'Automation',
-  integrations: 'Integrations',
-}
-
-/** One line under each page title, so every Configure page opens the same way. */
-const descriptions: Record<CombinedSettingsPage, string> = {
-  general: 'How this service is named, what it reports, and deleting it.',
-  delivery: 'Where the code comes from, how it is built, and how it ships.',
-  variables: '',
-  'deployment-tokens': '',
-  automation:
-    'Jobs the AI does on its own. Every run is a chat you can open and continue.',
-  integrations: 'Webhooks, vaults and extensions for this service.',
-}
 
 type Section = {
   id: SettingsSectionId<CombinedSettingsPage>
@@ -94,6 +76,24 @@ export function CombinedProjectSettings({
   /** Rendered between the page title and the first section. */
   intro?: ReactNode
 }) {
+  const { t } = useI18n()
+  const titles: Record<CombinedSettingsPage, string> = {
+    general: t('projectSettings.page.general.title'),
+    delivery: t('projectSettings.page.delivery.title'),
+    variables: t('projectSettings.page.variables.title'),
+    'deployment-tokens': t('projectSettings.page.deploymentTokens.title'),
+    automation: t('projectSettings.page.automation.title'),
+    integrations: t('projectSettings.page.integrations.title'),
+  }
+  const descriptions: Record<CombinedSettingsPage, string> = {
+    general: t('projectSettings.page.general.description'),
+    delivery: t('projectSettings.page.delivery.description'),
+    variables: '',
+    'deployment-tokens': '',
+    automation: t('projectSettings.page.automation.description'),
+    integrations: t('projectSettings.page.integrations.description'),
+  }
+
   usePageTitle(`${titles[page]} · ${project.name}`)
   const hostDockerAccess = useHostDockerAccess(project)
 
@@ -113,7 +113,7 @@ export function CombinedProjectSettings({
       sections = [
         {
           id: 'project',
-          title: 'Service settings',
+          title: t('projectSettings.section.project.title'),
           icon: Settings2,
           content: <GeneralSettings project={project} refetch={refetch} />,
           headless: true,
@@ -124,8 +124,8 @@ export function CombinedProjectSettings({
       sections = [
         {
           id: 'source',
-          title: 'Source',
-          description: 'Whether Temps runs this app, and what it deploys from.',
+          title: t('projectSettings.section.source.title'),
+          description: t('projectSettings.section.source.description'),
           icon: CodeXml,
           content: (
             <BuildDeploySettings
@@ -137,15 +137,15 @@ export function CombinedProjectSettings({
         },
         {
           id: 'repository',
-          title: 'Repository',
-          description: 'The Git repository and branch Temps builds from.',
+          title: t('projectSettings.section.repository.title'),
+          description: t('projectSettings.section.repository.description'),
           icon: GitBranch,
           content: <GitSettings project={project} refetch={refetch} embedded />,
         },
         {
           id: 'build',
-          title: 'Build',
-          description: 'How the code is turned into an image.',
+          title: t('projectSettings.section.build.title'),
+          description: t('projectSettings.section.build.description'),
           icon: Container,
           content: (
             <BuildDeploySettings
@@ -157,9 +157,8 @@ export function CombinedProjectSettings({
         },
         {
           id: 'deployment',
-          title: 'Deployment',
-          description:
-            'Defaults every environment starts from: ports, health checks, resources.',
+          title: t('projectSettings.section.deployment.title'),
+          description: t('projectSettings.section.deployment.description'),
           icon: Rocket,
           content: (
             <BuildDeploySettings
@@ -171,9 +170,8 @@ export function CombinedProjectSettings({
         },
         {
           id: 'previews',
-          title: 'Previews',
-          description:
-            'Short-lived environments for branches and pull requests.',
+          title: t('projectSettings.section.previews.title'),
+          description: t('projectSettings.section.previews.description'),
           icon: Blocks,
           content: (
             <BuildDeploySettings
@@ -187,9 +185,8 @@ export function CombinedProjectSettings({
       if (hostDockerAccess.placement === 'advanced') {
         sections.push({
           id: 'host-access',
-          title: 'Advanced: host Docker access',
-          description:
-            'Give this service the Docker socket on the hosts that run it.',
+          title: t('projectSettings.section.hostAccess.title'),
+          description: t('projectSettings.section.hostAccess.description'),
           icon: Plug,
           content: <HostDockerAccessOnboarding project={project} />,
         })
@@ -200,7 +197,7 @@ export function CombinedProjectSettings({
       sections = [
         {
           id: 'deployment-tokens',
-          title: 'Deployment tokens',
+          title: t('projectSettings.section.deploymentTokens.title'),
           icon: KeyRound,
           content: <DeploymentTokensSettings project={project} />,
           headless: true,
@@ -213,8 +210,8 @@ export function CombinedProjectSettings({
       sections = [
         {
           id: 'webhooks',
-          title: 'Webhooks',
-          description: 'Send deployment events to other systems.',
+          title: t('projectSettings.section.webhooks.title'),
+          description: t('projectSettings.section.webhooks.description'),
           icon: Webhook,
           content: <WebhooksSettings project={project} />,
         },

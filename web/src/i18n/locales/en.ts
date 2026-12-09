@@ -7,6 +7,10 @@ import { enDeployments } from './en/deployments'
 import { enOnboarding } from './en/onboarding'
 import { enOps } from './en/ops'
 import { enProject } from './en/project'
+import { enProjectBuild } from './en/projectBuild'
+import { enProjectEnv } from './en/projectEnv'
+import { enProjectIntegrations } from './en/projectIntegrations'
+import { enProjectSecurity } from './en/projectSecurity'
 import { enSettings } from './en/settings'
 import { enSettingsInfra } from './en/settingsInfra'
 import { enSettingsSecurity } from './en/settingsSecurity'
@@ -21,6 +25,10 @@ export const en = {
   ...enBackups,
   ...enSettingsSecurity,
   ...enSettingsInfra,
+  ...enProjectBuild,
+  ...enProjectSecurity,
+  ...enProjectIntegrations,
+  ...enProjectEnv,
 } as const
 
 export type TranslationKey = keyof typeof en

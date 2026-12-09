@@ -4,6 +4,7 @@
 // The generated type, imported directly: this module is pure and must not
 // pull a hook (and therefore React) into a unit test.
 import type { DockerSocketCapability } from '@/api/client/types.gen'
+import type { TranslateFn } from '@/i18n'
 
 /** Name the API uses for the control plane's own host in `nodes`. */
 export const CONTROL_PLANE_NODE_NAME = 'control-plane'
@@ -30,6 +31,18 @@ export const HOST_DOCKER_ACCESS_SHORT_LABEL = 'Host root'
 export const HOST_DOCKER_ACCESS_EXPLANATION =
   "Mounts /var/run/docker.sock into this service's containers so it can manage containers on its host — only for operator-owned infrastructure. A granted service is root-equivalent on every host that grants it."
 
+export function getHostDockerAccessLabel(t?: TranslateFn): string {
+  return t ? t('projectHostDocker.label') : HOST_DOCKER_ACCESS_LABEL
+}
+
+export function getHostDockerAccessShortLabel(t?: TranslateFn): string {
+  return t ? t('projectHostDocker.shortLabel') : HOST_DOCKER_ACCESS_SHORT_LABEL
+}
+
+export function getHostDockerAccessExplanation(t?: TranslateFn): string {
+  return t ? t('projectHostDocker.explanation') : HOST_DOCKER_ACCESS_EXPLANATION
+}
+
 /**
  * Whether a project holds host Docker access, cannot be told, or plainly does
  * not.
@@ -53,9 +66,15 @@ export interface DockerSocketDescription {
 }
 
 /** Human list of granting hosts: "worker-1", "worker-1 and worker-2", … */
-function joinNodes(nodes: string[]): string {
+function joinNodes(nodes: string[], t?: TranslateFn): string {
   if (nodes.length === 0) return ''
   if (nodes.length === 1) return nodes[0]
+  if (t) {
+    return t('projectHostDocker.nodeListJoin', {
+      first: nodes.slice(0, -1).join(t('projectHostDocker.nodeListSep')),
+      last: nodes[nodes.length - 1],
+    })
+  }
   return `${nodes.slice(0, -1).join(', ')} and ${nodes[nodes.length - 1]}`
 }
 
@@ -67,13 +86,17 @@ function joinNodes(nodes: string[]): string {
  * with the deployer the moment the rule changed.
  */
 export function describeDockerSocket(
-  capability: DockerSocketCapability | null | undefined
+  capability: DockerSocketCapability | null | undefined,
+  t?: TranslateFn
 ): DockerSocketDescription {
+  const label = getHostDockerAccessLabel(t)
   if (capability == null) {
     return {
       state: 'unknown',
-      label: HOST_DOCKER_ACCESS_LABEL,
-      detail: 'This response does not report host Docker access.',
+      label,
+      detail: t
+        ? t('projectHostDocker.detailUnknown')
+        : 'This response does not report host Docker access.',
       nodes: [],
     }
   }
@@ -83,22 +106,30 @@ export function describeDockerSocket(
   if (capability.granted) {
     return {
       state: 'granted',
-      label: HOST_DOCKER_ACCESS_LABEL,
+      label,
       detail: nodes.length
-        ? `Granted on ${joinNodes(nodes)}.`
-        : 'Granted on this installation.',
+        ? t
+          ? t('projectHostDocker.detailGrantedOn', {
+              nodes: joinNodes(nodes, t),
+            })
+          : `Granted on ${joinNodes(nodes)}.`
+        : t
+          ? t('projectHostDocker.detailGrantedOnInstallation')
+          : 'Granted on this installation.',
       nodes,
     }
   }
 
   return {
     state: 'not-granted',
-    label: HOST_DOCKER_ACCESS_LABEL,
+    label,
     // The server's `reason` names the exact variable, value and process to
     // restart; only fall back when an older server sends none.
     detail:
       capability.reason ||
-      'No host grants this service access to the Docker socket.',
+      (t
+        ? t('projectHostDocker.detailNotGrantedFallback')
+        : 'No host grants this service access to the Docker socket.'),
     nodes,
   }
 }

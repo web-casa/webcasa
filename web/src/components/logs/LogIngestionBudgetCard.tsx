@@ -19,7 +19,9 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Button, Field, FormErrors } from '@temps-sdk/ds'
 import { useLogIngestBudget } from '@/hooks/useGlobalLogs'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { zodResolver } from '@hookform/resolvers/zod'
+import { useEffect, useMemo, useRef } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link } from 'react-router'
 import { z } from 'zod'
@@ -27,21 +29,46 @@ import {
   MAX_KIB_PER_SEC,
   MAX_LINES_PER_SEC,
   budgetInputValue,
-  describeBudget,
   parseBudget,
 } from './log-ingestion-budget'
 
-const field = (max: number) =>
-  z.string().refine((raw) => parseBudget(raw, max) !== undefined, {
-    message: `A whole number from 0 to ${max.toLocaleString()}, or blank for the platform default`,
+function createLogIngestionBudgetSchema(t: TranslateFn) {
+  const field = (max: number) =>
+    z.string().refine((raw) => parseBudget(raw, max) !== undefined, {
+      message: t('projectLogBudget.rangeError', { max: max.toLocaleString() }),
+    })
+
+  return z.object({
+    lines: field(MAX_LINES_PER_SEC),
+    kib: field(MAX_KIB_PER_SEC),
   })
+}
 
-const schema = z.object({
-  lines: field(MAX_LINES_PER_SEC),
-  kib: field(MAX_KIB_PER_SEC),
-})
+type FormValues = z.infer<ReturnType<typeof createLogIngestionBudgetSchema>>
 
-type FormValues = z.infer<typeof schema>
+const BUDGET_FIELDS = ['lines', 'kib'] as const
+
+function describeLocalizedBudget(
+  value: number | null | undefined,
+  platform: number | undefined,
+  unit: string,
+  t: TranslateFn
+): string {
+  if (value == null) {
+    if (platform === undefined) return t('projectLogBudget.platformDefault')
+    return platform === 0
+      ? t('projectLogBudget.platformDefaultUnlimited')
+      : t('projectLogBudget.platformDefaultValue', {
+          value: platform.toLocaleString(),
+          unit,
+        })
+  }
+  if (value === 0) return t('projectLogBudget.unlimited')
+  return t('projectLogBudget.ownBudget', {
+    value: value.toLocaleString(),
+    unit,
+  })
+}
 
 export interface LogIngestionBudget {
   lines: number | null
@@ -63,19 +90,44 @@ export function LogIngestionBudgetCard({
   onSave,
   isSaving,
 }: LogIngestionBudgetCardProps) {
+  const { t, locale } = useI18n()
   // The platform budget, for the "blank = platform default" hints.
   const platform = useLogIngestBudget()
-  const form = useForm<FormValues>({
-    resolver: zodResolver(schema),
-    values: {
+  const resolver = useMemo(
+    () => zodResolver(createLogIngestionBudgetSchema(t)),
+    [t]
+  )
+  const formValues = useMemo(
+    () => ({
       lines: budgetInputValue(value?.lines),
       kib: budgetInputValue(value?.kib),
-    },
+    }),
+    [value?.lines, value?.kib]
+  )
+  const form = useForm<FormValues>({
+    resolver,
+    values: formValues,
     // A refetch of the saved budget (after a save, or any other refresh of
     // the parent's query) must not wipe a field the user is still editing.
     resetOptions: { keepDirtyValues: true },
   })
   const { errors, isDirty } = form.formState
+  const errorsRef = useRef(errors)
+  useEffect(() => {
+    errorsRef.current = errors
+  })
+  useEffect(() => {
+    const clientFields: Array<keyof FormValues> = []
+    for (const key of BUDGET_FIELDS) {
+      const err = errorsRef.current[key]
+      if (err && err.type !== 'server' && err.type !== 'manual') {
+        clientFields.push(key)
+      }
+    }
+    if (clientFields.length > 0) {
+      void form.trigger(clientFields)
+    }
+  }, [locale, form])
 
   const handleSave = async (values: FormValues) => {
     try {
@@ -107,13 +159,11 @@ export function LogIngestionBudgetCard({
     <form onSubmit={form.handleSubmit(handleSave)} noValidate>
       <Card>
         <CardHeader>
-          <CardTitle>Log ingestion</CardTitle>
+          <CardTitle>{t('projectLogBudget.title')}</CardTitle>
           <CardDescription>
-            How many log lines and KiB per second each container may write
-            before Temps drops the excess and records a &quot;temps: dropped N
-            log lines&quot; notice. Raise it for a {scope} that is legitimately
-            chatty, or lower it to keep one noisy {scope} from filling the log
-            store.
+            {scope === 'project'
+              ? t('projectLogBudget.descriptionProject')
+              : t('projectLogBudget.descriptionService')}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -127,47 +177,48 @@ export function LogIngestionBudgetCard({
               <BudgetField
                 form={form}
                 name="lines"
-                label="Lines per second"
+                label={t('projectLogBudget.linesLabel')}
                 max={MAX_LINES_PER_SEC}
                 platform={platform.data?.lines_per_sec}
-                unit="lines/s"
+                unit={t('projectLogBudget.unitLines')}
                 readOnly={isSaving}
+                t={t}
               />
               <BudgetField
                 form={form}
                 name="kib"
-                label="KiB per second"
+                label={t('projectLogBudget.kibLabel')}
                 max={MAX_KIB_PER_SEC}
                 platform={platformKib}
-                unit="KiB/s"
+                unit={t('projectLogBudget.unitKib')}
                 readOnly={isSaving}
+                t={t}
               />
             </div>
           )}
           <FormErrors
             errors={{
-              'Lines per second': errors.lines?.message,
-              'KiB per second': errors.kib?.message,
+              [t('projectLogBudget.linesLabel')]: errors.lines?.message,
+              [t('projectLogBudget.kibLabel')]: errors.kib?.message,
             }}
           />
         </CardContent>
         <CardFooter>
           <p>
-            Leave a field blank for the{' '}
+            {t('projectLogBudget.footerBefore')}{' '}
             <Link to={settingsHref} className="underline">
-              platform budget
+              {t('projectLogBudget.platformBudgetLink')}
             </Link>
-            , or enter 0 for no limit. Running containers pick it up within a
-            minute.
+            {t('projectLogBudget.footerAfter')}
           </p>
           <Button
             type="submit"
             size="sm"
             disabled={value === undefined || !isDirty}
             busy={isSaving}
-            busyLabel="Saving…"
+            busyLabel={t('projectLogBudget.saving')}
           >
-            Save
+            {t('common.save')}
           </Button>
         </CardFooter>
       </Card>
@@ -183,6 +234,7 @@ function BudgetField({
   platform,
   unit,
   readOnly,
+  t,
 }: {
   form: ReturnType<typeof useForm<FormValues>>
   name: keyof FormValues
@@ -191,13 +243,19 @@ function BudgetField({
   platform: number | undefined
   unit: string
   readOnly: boolean
+  t: TranslateFn
 }) {
   const raw = form.watch(name)
   return (
     <Field
       label={label}
       optional
-      description={describeBudget(parseBudget(raw, max), platform, unit)}
+      description={describeLocalizedBudget(
+        parseBudget(raw, max),
+        platform,
+        unit,
+        t
+      )}
       error={form.formState.errors[name]?.message}
     >
       {(props) => (
@@ -209,7 +267,7 @@ function BudgetField({
           max={max}
           step={1}
           readOnly={readOnly}
-          placeholder={describeBudget(null, platform, unit)}
+          placeholder={describeLocalizedBudget(null, platform, unit, t)}
           {...form.register(name)}
         />
       )}

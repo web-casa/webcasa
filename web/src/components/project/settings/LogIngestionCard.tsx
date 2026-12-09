@@ -7,6 +7,7 @@ import {
   LogIngestionBudgetCard,
   type LogIngestionBudget,
 } from '@/components/logs/LogIngestionBudgetCard'
+import { useI18n } from '@/i18n'
 import { useMutation } from '@tanstack/react-query'
 import { toast } from 'sonner'
 
@@ -18,9 +19,10 @@ export function LogIngestionCard({
   project: ProjectResponse
   refetch: () => void
 }) {
+  const { t } = useI18n()
   const updateProjectSettings = useMutation({
     ...updateProjectSettingsMutation(),
-    meta: { errorTitle: 'Failed to update log ingestion budget' },
+    meta: { errorTitle: t('projectLogBudget.toastFailed') },
   })
 
   // `toast.promise` returns a toast handle, not the request, so awaiting it
@@ -36,9 +38,9 @@ export function LogIngestionCard({
       },
     })
     toast.promise(saving, {
-      loading: 'Updating log ingestion budget...',
-      success: 'Log ingestion budget updated',
-      error: 'Failed to update log ingestion budget',
+      loading: t('projectLogBudget.toastUpdating'),
+      success: t('projectLogBudget.toastUpdated'),
+      error: t('projectLogBudget.toastFailed'),
     })
     await saving
     refetch()

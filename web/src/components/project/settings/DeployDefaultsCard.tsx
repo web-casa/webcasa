@@ -29,17 +29,25 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { BUILD_LOCATION_LABELS } from '@/lib/build-location'
+import { useI18n, type TranslateFn } from '@/i18n'
+import { getBuildLocationLabels } from '@/lib/build-location'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
-import { useState, type FormEvent, type ReactNode } from 'react'
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from 'react'
 import { useForm, useFormState, useWatch } from 'react-hook-form'
 import { toast } from 'sonner'
 import { z } from 'zod'
 import {
   configuredProbeType,
-  healthProbeFormSchema,
+  createHealthProbeFormSchema,
   healthConfigFromForm,
 } from './health-probe'
 import {
@@ -50,47 +58,40 @@ import {
   stopTimeoutSeconds,
 } from '@/lib/deployment-stop-timeout'
 
-const schema = z
-  .object({
-    cpuRequest: z.string().optional(),
-    cpuLimit: z.string().optional(),
-    memoryRequest: z.string().optional(),
-    memoryLimit: z.string().optional(),
-    replicas: z.string().optional(),
-    port: z.string().optional(),
-    healthCheckTimeout: z
-      .string()
-      .optional()
-      .refine(
-        (value) =>
-          !value ||
-          value.trim() === '' ||
-          (Number.isInteger(Number(value)) &&
-            Number(value) >= 30 &&
-            Number(value) <= 3600),
-        { message: 'Enter a whole number of seconds between 30 and 3600' }
-      ),
-    stopTimeout: z
-      .string()
-      .optional()
-      .superRefine((value, ctx) => {
-        const problem = stopTimeoutProblem(value)
-        if (problem) ctx.addIssue({ code: 'custom', message: problem })
-      }),
-    buildLocation: z.enum(['control_plane', 'node', 'ci']),
-  })
-  .and(healthProbeFormSchema)
-
-const probeExamples = {
-  auto: 'HTTP when a port is declared in settings or by the image; process otherwise.',
-  http: 'Example: GET /ready for a web API. Requires a declared port.',
-  tcp: 'Example: connect to port 6379 for a TCP service. Requires a declared port.',
-  process:
-    'Example: a Redis subscriber worker stays running without restarting for 15 seconds.',
-  exec: 'Example: ["redis-cli", "ping"] exits 0 when the worker dependency is ready.',
+function createDeployDefaultsSchema(t: TranslateFn) {
+  return z
+    .object({
+      cpuRequest: z.string().optional(),
+      cpuLimit: z.string().optional(),
+      memoryRequest: z.string().optional(),
+      memoryLimit: z.string().optional(),
+      replicas: z.string().optional(),
+      port: z.string().optional(),
+      healthCheckTimeout: z
+        .string()
+        .optional()
+        .refine(
+          (value) =>
+            !value ||
+            value.trim() === '' ||
+            (Number.isInteger(Number(value)) &&
+              Number(value) >= 30 &&
+              Number(value) <= 3600),
+          { message: t('projectDeploy.defaults.healthCheckTimeoutError') }
+        ),
+      stopTimeout: z
+        .string()
+        .optional()
+        .superRefine((value, ctx) => {
+          const problem = stopTimeoutProblem(value, t)
+          if (problem) ctx.addIssue({ code: 'custom', message: problem })
+        }),
+      buildLocation: z.enum(['control_plane', 'node', 'ci']),
+    })
+    .and(createHealthProbeFormSchema(t))
 }
 
-type FormValues = z.infer<typeof schema>
+type FormValues = z.infer<ReturnType<typeof createDeployDefaultsSchema>>
 
 /**
  * The settings this page saves separately, each from its own card. A card
@@ -121,11 +122,11 @@ const GROUP_FIELDS: Record<Group, (keyof FormValues)[]> = {
   build: ['buildLocation'],
 }
 
-const SAVED: Record<Group, string> = {
-  resources: 'Resources saved',
-  health: 'Port and health check saved',
-  build: 'Build location saved',
-}
+const ALL_DEPLOY_DEFAULT_FIELDS: ReadonlyArray<keyof FormValues> = [
+  ...GROUP_FIELDS.resources,
+  ...GROUP_FIELDS.health,
+  ...GROUP_FIELDS.build,
+]
 
 /** Blank input means "no override" — send null rather than 0/NaN. */
 function optionalInt(value: string | undefined): number | null {
@@ -155,13 +156,35 @@ export function DeployDefaultsCard({
   project: ProjectResponse
   refetch: () => void
 }) {
+  const { t, locale } = useI18n()
+  const buildLocationLabels = useMemo(() => getBuildLocationLabels(t), [t])
+  const probeExamples = useMemo(
+    () => ({
+      auto: t('projectDeploy.probe.example.auto'),
+      http: t('projectDeploy.probe.example.http'),
+      tcp: t('projectDeploy.probe.example.tcp'),
+      process: t('projectDeploy.probe.example.process'),
+      exec: t('projectDeploy.probe.example.exec'),
+    }),
+    [t]
+  )
+  const savedMessages: Record<Group, string> = {
+    resources: t('projectDeploy.defaults.savedResources'),
+    health: t('projectDeploy.defaults.savedHealth'),
+    build: t('projectDeploy.defaults.savedBuild'),
+  }
   const updateDeploymentConfig = useMutation({
     ...updateProjectDeploymentConfigMutation(),
-    meta: { errorTitle: 'Failed to update deployment configuration' },
+    meta: { errorTitle: t('projectDeploy.defaults.errorTitle') },
   })
 
+  const resolver = useMemo(
+    () => zodResolver(createDeployDefaultsSchema(t)),
+    [t]
+  )
+
   const form = useForm<FormValues>({
-    resolver: zodResolver(schema),
+    resolver,
     defaultValues: {
       cpuRequest:
         project?.deployment_config?.cpuRequest != null
@@ -192,6 +215,24 @@ export function DeployDefaultsCard({
         project?.deployment_config?.buildLocation ?? 'control_plane',
     },
   })
+
+  const formErrors = form.formState.errors
+  const formErrorsRef = useRef(formErrors)
+  useEffect(() => {
+    formErrorsRef.current = formErrors
+  })
+  useEffect(() => {
+    const clientFields: Array<keyof FormValues> = []
+    for (const key of ALL_DEPLOY_DEFAULT_FIELDS) {
+      const err = formErrorsRef.current[key]
+      if (err && err.type !== 'server' && err.type !== 'manual') {
+        clientFields.push(key)
+      }
+    }
+    if (clientFields.length > 0) {
+      void form.trigger(clientFields)
+    }
+  }, [locale, form])
 
   const probeType = useWatch({ control: form.control, name: 'probeType' })
 
@@ -235,7 +276,7 @@ export function DeployDefaultsCard({
     if (!project?.id) return
     const fields = GROUP_FIELDS[group]
     if (!(await form.trigger(fields))) {
-      toast.error('Check the highlighted deployment settings')
+      toast.error(t('projectDeploy.defaults.checkHighlighted'))
       return
     }
     const values = form.getValues()
@@ -254,7 +295,7 @@ export function DeployDefaultsCard({
     for (const name of fields) {
       form.resetField(name, { defaultValue: values[name] })
     }
-    toast.success(SAVED[group])
+    toast.success(savedMessages[group])
     refetch()
   }
 
@@ -267,7 +308,7 @@ export function DeployDefaultsCard({
         disabled={!isDirty(group) || saving !== null}
       >
         {saving === group && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-        Save
+        {t('common.save')}
       </Button>
     </CardFooter>
   )
@@ -281,10 +322,9 @@ export function DeployDefaultsCard({
       >
         <Card>
           <CardHeader>
-            <CardTitle>Resources</CardTitle>
+            <CardTitle>{t('projectDeploy.defaults.resourcesTitle')}</CardTitle>
             <CardDescription>
-              CPU, memory and replicas every environment starts with.
-              Environments can override them.
+              {t('projectDeploy.defaults.resourcesDesc')}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -294,18 +334,22 @@ export function DeployDefaultsCard({
                 name="cpuRequest"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>CPU request (cores)</FormLabel>
+                    <FormLabel>
+                      {t('projectDeploy.defaults.cpuRequestLabel')}
+                    </FormLabel>
                     <FormControl>
                       <Input
                         {...field}
                         type="number"
                         step="any"
                         min="0.01"
-                        placeholder="e.g., 0.1"
+                        placeholder={t(
+                          'projectDeploy.defaults.cpuRequestPlaceholder'
+                        )}
                       />
                     </FormControl>
                     <FormDescription className="text-muted-foreground">
-                      Cores reserved for each instance.
+                      {t('projectDeploy.defaults.cpuRequestDesc')}
                     </FormDescription>
                   </FormItem>
                 )}
@@ -316,18 +360,22 @@ export function DeployDefaultsCard({
                 name="cpuLimit"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>CPU limit (cores)</FormLabel>
+                    <FormLabel>
+                      {t('projectDeploy.defaults.cpuLimitLabel')}
+                    </FormLabel>
                     <FormControl>
                       <Input
                         {...field}
                         type="number"
                         step="any"
                         min="0.01"
-                        placeholder="e.g., 1"
+                        placeholder={t(
+                          'projectDeploy.defaults.cpuLimitPlaceholder'
+                        )}
                       />
                     </FormControl>
                     <FormDescription className="text-muted-foreground">
-                      Most cores an instance may use.
+                      {t('projectDeploy.defaults.cpuLimitDesc')}
                     </FormDescription>
                   </FormItem>
                 )}
@@ -338,17 +386,21 @@ export function DeployDefaultsCard({
                 name="memoryRequest"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Memory request (MB)</FormLabel>
+                    <FormLabel>
+                      {t('projectDeploy.defaults.memoryRequestLabel')}
+                    </FormLabel>
                     <FormControl>
                       <Input
                         {...field}
                         type="number"
                         min="1"
-                        placeholder="e.g., 128"
+                        placeholder={t(
+                          'projectDeploy.defaults.memoryRequestPlaceholder'
+                        )}
                       />
                     </FormControl>
                     <FormDescription className="text-muted-foreground">
-                      Memory reserved for each instance.
+                      {t('projectDeploy.defaults.memoryRequestDesc')}
                     </FormDescription>
                   </FormItem>
                 )}
@@ -359,18 +411,23 @@ export function DeployDefaultsCard({
                 name="memoryLimit"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Memory limit (MB)</FormLabel>
+                    <FormLabel>
+                      {t('projectDeploy.defaults.memoryLimitLabel')}
+                    </FormLabel>
                     <FormControl>
                       <Input
                         {...field}
                         type="number"
                         min="0"
-                        placeholder="e.g., 256"
+                        placeholder={t(
+                          'projectDeploy.defaults.memoryLimitPlaceholder'
+                        )}
                       />
                     </FormControl>
                     <FormDescription className="text-muted-foreground">
-                      Maximum memory allocation. Leave empty to use the default,
-                      or set <code>0</code> to run uncapped.
+                      {t('projectDeploy.defaults.memoryLimitDescBefore')}{' '}
+                      <code>0</code>{' '}
+                      {t('projectDeploy.defaults.memoryLimitDescAfter')}
                     </FormDescription>
                   </FormItem>
                 )}
@@ -384,27 +441,28 @@ export function DeployDefaultsCard({
                     id="setting-replicas-and-port"
                     className="scroll-mt-4"
                   >
-                    <FormLabel>Replicas</FormLabel>
+                    <FormLabel>
+                      {t('projectDeploy.defaults.replicasLabel')}
+                    </FormLabel>
                     <FormControl>
                       <Input
                         {...field}
                         type="number"
                         min="1"
-                        placeholder="e.g., 1"
+                        placeholder={t(
+                          'projectDeploy.defaults.replicasPlaceholder'
+                        )}
                       />
                     </FormControl>
                     <FormDescription className="text-muted-foreground">
-                      Container instances per environment.
+                      {t('projectDeploy.defaults.replicasDesc')}
                     </FormDescription>
                   </FormItem>
                 )}
               />
             </div>
           </CardContent>
-          {footer(
-            'resources',
-            'Leave a field empty to use the platform default.'
-          )}
+          {footer('resources', t('projectDeploy.defaults.resourcesHint'))}
         </Card>
       </form>
 
@@ -415,10 +473,9 @@ export function DeployDefaultsCard({
       >
         <Card>
           <CardHeader>
-            <CardTitle>Port and health check</CardTitle>
+            <CardTitle>{t('projectDeploy.defaults.portHealthTitle')}</CardTitle>
             <CardDescription>
-              Where the app listens, and how Temps decides a new deployment is
-              ready before it takes traffic.
+              {t('projectDeploy.defaults.portHealthDesc')}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -428,19 +485,22 @@ export function DeployDefaultsCard({
                 name="port"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Port</FormLabel>
+                    <FormLabel>
+                      {t('projectDeploy.defaults.portLabel')}
+                    </FormLabel>
                     <FormControl>
                       <Input
                         {...field}
                         type="number"
                         min="1"
                         max="65535"
-                        placeholder="e.g., 3000"
+                        placeholder={t(
+                          'projectDeploy.defaults.portPlaceholder'
+                        )}
                       />
                     </FormControl>
                     <FormDescription className="text-muted-foreground">
-                      Leave empty to use the image’s declared port. Images
-                      without a port deploy as background workers.
+                      {t('projectDeploy.defaults.portDesc')}
                     </FormDescription>
                   </FormItem>
                 )}
@@ -451,7 +511,9 @@ export function DeployDefaultsCard({
                 name="probeType"
                 render={({ field }) => (
                   <FormItem id="health-probe" className="scroll-mt-4">
-                    <FormLabel>Health probe</FormLabel>
+                    <FormLabel>
+                      {t('projectDeploy.defaults.probeLabel')}
+                    </FormLabel>
                     <Select value={field.value} onValueChange={field.onChange}>
                       <FormControl>
                         <SelectTrigger>
@@ -459,13 +521,21 @@ export function DeployDefaultsCard({
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        <SelectItem value="auto">Automatic</SelectItem>
-                        <SelectItem value="http">HTTP</SelectItem>
-                        <SelectItem value="tcp">TCP</SelectItem>
-                        <SelectItem value="process">
-                          Process (background worker)
+                        <SelectItem value="auto">
+                          {t('projectDeploy.defaults.probeOption.auto')}
                         </SelectItem>
-                        <SelectItem value="exec">Exec command</SelectItem>
+                        <SelectItem value="http">
+                          {t('projectDeploy.defaults.probeOption.http')}
+                        </SelectItem>
+                        <SelectItem value="tcp">
+                          {t('projectDeploy.defaults.probeOption.tcp')}
+                        </SelectItem>
+                        <SelectItem value="process">
+                          {t('projectDeploy.defaults.probeOption.process')}
+                        </SelectItem>
+                        <SelectItem value="exec">
+                          {t('projectDeploy.defaults.probeOption.exec')}
+                        </SelectItem>
                       </SelectContent>
                     </Select>
                     <FormDescription>
@@ -481,7 +551,9 @@ export function DeployDefaultsCard({
                   name="healthPath"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>HTTP health path</FormLabel>
+                      <FormLabel>
+                        {t('projectDeploy.defaults.httpPathLabel')}
+                      </FormLabel>
                       <FormControl>
                         <Input {...field} placeholder="/ready" />
                       </FormControl>
@@ -496,7 +568,9 @@ export function DeployDefaultsCard({
                   name="stableFor"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Process stability window (seconds)</FormLabel>
+                      <FormLabel>
+                        {t('projectDeploy.defaults.stableForLabel')}
+                      </FormLabel>
                       <FormControl>
                         <Input
                           {...field}
@@ -509,8 +583,7 @@ export function DeployDefaultsCard({
                         />
                       </FormControl>
                       <FormDescription>
-                        The worker must stay running without a restart for this
-                        window. The startup timeout still applies.
+                        {t('projectDeploy.defaults.stableForDesc')}
                       </FormDescription>
                       <FormMessage />
                     </FormItem>
@@ -523,13 +596,14 @@ export function DeployDefaultsCard({
                   name="probeCommand"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Health command (JSON arguments)</FormLabel>
+                      <FormLabel>
+                        {t('projectDeploy.defaults.probeCommandLabel')}
+                      </FormLabel>
                       <FormControl>
                         <Input {...field} placeholder='["redis-cli", "ping"]' />
                       </FormControl>
                       <FormDescription>
-                        Runs inside the container, without an implicit shell.
-                        Exit 0 passes the gate.
+                        {t('projectDeploy.defaults.probeCommandDesc')}
                       </FormDescription>
                       <FormMessage />
                     </FormItem>
@@ -543,7 +617,9 @@ export function DeployDefaultsCard({
                     name="probeTimeout"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Probe timeout (seconds)</FormLabel>
+                        <FormLabel>
+                          {t('projectDeploy.defaults.probeTimeoutLabel')}
+                        </FormLabel>
                         <FormControl>
                           <Input
                             {...field}
@@ -564,7 +640,9 @@ export function DeployDefaultsCard({
                     name="probeInterval"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Probe interval (seconds)</FormLabel>
+                        <FormLabel>
+                          {t('projectDeploy.defaults.probeIntervalLabel')}
+                        </FormLabel>
                         <FormControl>
                           <Input
                             {...field}
@@ -587,7 +665,9 @@ export function DeployDefaultsCard({
                 name="healthCheckTimeout"
                 render={({ field }) => (
                   <FormItem id="startup-timeout">
-                    <FormLabel>Startup timeout (seconds)</FormLabel>
+                    <FormLabel>
+                      {t('projectDeploy.defaults.startupTimeoutLabel')}
+                    </FormLabel>
                     <FormControl>
                       <Input
                         {...field}
@@ -598,9 +678,7 @@ export function DeployDefaultsCard({
                       />
                     </FormControl>
                     <FormDescription className="text-muted-foreground">
-                      How long a new deployment may take to start and pass its
-                      health check before it fails. Raise it for apps that run
-                      migrations or warm caches on boot. Default 300.
+                      {t('projectDeploy.defaults.startupTimeoutDesc')}
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
@@ -611,7 +689,9 @@ export function DeployDefaultsCard({
                 name="stopTimeout"
                 render={({ field }) => (
                   <FormItem id="stop-timeout">
-                    <FormLabel>Stop timeout (seconds)</FormLabel>
+                    <FormLabel>
+                      {t('projectDeploy.defaults.stopTimeoutLabel')}
+                    </FormLabel>
                     <FormControl>
                       <Input
                         {...field}
@@ -622,10 +702,9 @@ export function DeployDefaultsCard({
                       />
                     </FormControl>
                     <FormDescription className="text-muted-foreground">
-                      How long the previous deployment gets to finish in-flight
-                      work after it receives SIGTERM, before it is killed. Raise
-                      it for workers that drain queues or long requests on
-                      shutdown. Default {DEFAULT_STOP_TIMEOUT_SECONDS}.
+                      {t('projectDeploy.defaults.stopTimeoutDesc', {
+                        defaultSeconds: DEFAULT_STOP_TIMEOUT_SECONDS,
+                      })}
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
@@ -633,10 +712,7 @@ export function DeployDefaultsCard({
               />
             </div>
           </CardContent>
-          {footer(
-            'health',
-            'Repository health settings override these. Compose keeps its own service healthchecks.'
-          )}
+          {footer('health', t('projectDeploy.defaults.healthHint'))}
         </Card>
       </form>
 
@@ -647,9 +723,11 @@ export function DeployDefaultsCard({
       >
         <Card>
           <CardHeader>
-            <CardTitle>Build location</CardTitle>
+            <CardTitle>
+              {t('projectDeploy.defaults.buildLocationTitle')}
+            </CardTitle>
             <CardDescription>
-              Where images are built. Environments can override this.
+              {t('projectDeploy.defaults.buildLocationDesc')}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -658,7 +736,9 @@ export function DeployDefaultsCard({
               name="buildLocation"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel className="sr-only">Build location</FormLabel>
+                  <FormLabel className="sr-only">
+                    {t('projectDeploy.defaults.buildLocationTitle')}
+                  </FormLabel>
                   <Select value={field.value} onValueChange={field.onChange}>
                     <FormControl>
                       <SelectTrigger className="w-full sm:w-[240px]">
@@ -667,13 +747,13 @@ export function DeployDefaultsCard({
                     </FormControl>
                     <SelectContent>
                       <SelectItem value="control_plane">
-                        {BUILD_LOCATION_LABELS.control_plane}
+                        {buildLocationLabels.control_plane}
                       </SelectItem>
                       <SelectItem value="node">
-                        {BUILD_LOCATION_LABELS.node}
+                        {buildLocationLabels.node}
                       </SelectItem>
                       <SelectItem value="ci">
-                        {BUILD_LOCATION_LABELS.ci}
+                        {buildLocationLabels.ci}
                       </SelectItem>
                     </SelectContent>
                   </Select>
@@ -684,14 +764,11 @@ export function DeployDefaultsCard({
           {footer(
             'build',
             <>
-              A worker keeps build CPU and memory away from the proxy and
-              running apps. With no worker free, the build runs on the control
-              plane when local builds are enabled, and its log says why. CI
-              builds use the GitHub Actions runner:{' '}
+              {t('projectDeploy.defaults.buildLocationHintBefore')}{' '}
               <a href="/settings/build-limits#ci-builder" className="underline">
-                configure the CI builder
+                {t('projectDeploy.defaults.configureCiBuilder')}
               </a>
-              .
+              {t('projectDeploy.defaults.buildLocationHintAfter')}
             </>
           )}
         </Card>

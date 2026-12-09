@@ -8,6 +8,7 @@
  */
 import { z } from 'zod'
 import type { DnsInternalAccess } from '@/api/client/types.gen'
+import type { TranslateFn } from '@/i18n'
 
 export interface InternalAccessGrantResponse {
   id: number
@@ -66,10 +67,30 @@ export function clampGrantsPage(
 export const INTERNAL_ACCESS_SECTION_ID = 'internal-access'
 
 /** "Checkout worker, all environments" or "Checkout worker, production". */
-export function callerLabel(grant: InternalAccessGrantResponse): string {
-  return grant.caller_environment_id == null
-    ? `${grant.caller_project_name}, all environments`
-    : `${grant.caller_project_name}, ${grant.caller_environment_name ?? `environment ${grant.caller_environment_id}`}`
+export function callerLabel(
+  grant: InternalAccessGrantResponse,
+  t?: TranslateFn
+): string {
+  if (grant.caller_environment_id == null) {
+    return t
+      ? t('projectInternalAccess.callerAllEnvs', {
+          project: grant.caller_project_name,
+        })
+      : `${grant.caller_project_name}, all environments`
+  }
+  const environment =
+    grant.caller_environment_name ??
+    (t
+      ? t('projectInternalAccess.envFallback', {
+          id: grant.caller_environment_id,
+        })
+      : `environment ${grant.caller_environment_id}`)
+  return t
+    ? t('projectInternalAccess.callerEnv', {
+        project: grant.caller_project_name,
+        environment,
+      })
+    : `${grant.caller_project_name}, ${environment}`
 }
 
 /**
@@ -93,18 +114,46 @@ export interface GrantScope {
 }
 
 /** "all environments", "staging only", or "all environments, from production". */
-export function scopeSummary(grant: GrantScope): string {
+export function scopeSummary(grant: GrantScope, t?: TranslateFn): string {
   const target =
     grant.target_environment_id == null
-      ? 'all environments'
-      : `${grant.target_environment_name ?? `environment ${grant.target_environment_id}`} only`
+      ? t
+        ? t('projectInternalAccess.scope.allEnvironments')
+        : 'all environments'
+      : (() => {
+          const environment =
+            grant.target_environment_name ??
+            (t
+              ? t('projectInternalAccess.envFallback', {
+                  id: grant.target_environment_id,
+                })
+              : `environment ${grant.target_environment_id}`)
+          return t
+            ? t('projectInternalAccess.scope.targetOnly', { environment })
+            : `${environment} only`
+        })()
   if (grant.caller_environment_id == null) return target
-  return `${target}, from ${grant.caller_environment_name ?? `environment ${grant.caller_environment_id}`}`
+  const callerEnv =
+    grant.caller_environment_name ??
+    (t
+      ? t('projectInternalAccess.envFallback', {
+          id: grant.caller_environment_id,
+        })
+      : `environment ${grant.caller_environment_id}`)
+  return t
+    ? t('projectInternalAccess.scope.fromCaller', {
+        target,
+        environment: callerEnv,
+      })
+    : `${target}, from ${callerEnv}`
 }
 
 /** Every distinct scope among one caller's grants, joined. */
-export function scopesSummary(grants: GrantScope[]): string {
-  return [...new Set(grants.map(scopeSummary))].join('; ')
+export function scopesSummary(grants: GrantScope[], t?: TranslateFn): string {
+  const separator = t ? t('projectInternalAccess.scope.separator') : '; '
+  return [...new Set(grants.map((grant) => scopeSummary(grant, t)))].join(
+    separator
+  )
 }
 
 /** What one row of a list stands for, from the grants themselves. */
@@ -152,13 +201,29 @@ const ROLES_WITHOUT_PROJECTS_WRITE: Record<string, string> = {
   api_reader: 'API reader',
 }
 
+function localizedRoleName(role: string, t?: TranslateFn): string | undefined {
+  if (!t) return ROLES_WITHOUT_PROJECTS_WRITE[role]
+  switch (role) {
+    case 'platform_admin':
+      return t('projectInternalAccess.role.platformAdmin')
+    case 'reader':
+      return t('projectInternalAccess.role.reader')
+    case 'api_reader':
+      return t('projectInternalAccess.role.apiReader')
+    default:
+      return undefined
+  }
+}
+
 /** Why the user cannot change internal access, or `null` when they may try. */
 export function internalAccessWriteBlock(
-  role: string | null | undefined
+  role: string | null | undefined,
+  t?: TranslateFn
 ): string | null {
-  const name = role ? ROLES_WITHOUT_PROJECTS_WRITE[role] : undefined
-  return name === undefined
-    ? null
+  const name = role ? localizedRoleName(role, t) : undefined
+  if (name === undefined) return null
+  return t
+    ? t('projectInternalAccess.writeBlock', { role: name })
     : `Your role (${name}) cannot change internal access; it needs projects:write.`
 }
 
@@ -175,16 +240,25 @@ export function oneClickProjectGrant(
       }
 }
 
+/** Factory for the "Limit…" form schema so validation messages track locale. */
+export function createGrantLimitsSchema(t?: TranslateFn) {
+  return z.object({
+    /** `null`: every environment of the calling project. */
+    callerEnvironmentId: z.number().int().positive().nullable(),
+    /** `null`: every environment of the project being called. */
+    targetEnvironmentId: z.number().int().positive().nullable(),
+    description: z.string().max(MAX_GRANT_DESCRIPTION_LENGTH, {
+      error: t
+        ? t('projectInternalAccess.validation.descriptionMax', {
+            max: MAX_GRANT_DESCRIPTION_LENGTH,
+          })
+        : `At most ${MAX_GRANT_DESCRIPTION_LENGTH} characters`,
+    }),
+  })
+}
+
 /** The "Limit…" form: the narrower scope and a reason. */
-export const grantLimitsSchema = z.object({
-  /** `null`: every environment of the calling project. */
-  callerEnvironmentId: z.number().int().positive().nullable(),
-  /** `null`: every environment of the project being called. */
-  targetEnvironmentId: z.number().int().positive().nullable(),
-  description: z.string().max(MAX_GRANT_DESCRIPTION_LENGTH, {
-    error: `At most ${MAX_GRANT_DESCRIPTION_LENGTH} characters`,
-  }),
-})
+export const grantLimitsSchema = createGrantLimitsSchema()
 
 export type GrantLimits = z.infer<typeof grantLimitsSchema>
 
@@ -247,7 +321,8 @@ export interface InternalAccessDiagnostic {
  */
 export function internalAccessDiagnostic(
   access: DnsInternalAccess,
-  askedAsName: string
+  askedAsName: string,
+  t?: TranslateFn
 ): InternalAccessDiagnostic | null {
   const owner = `${access.target_project_name} (${access.target_environment_name})`
   switch (access.reach) {
@@ -256,22 +331,44 @@ export function internalAccessDiagnostic(
     case 'granted':
       return {
         tone: 'success',
-        title: 'Calls are allowed',
-        detail: `${owner} lets every environment of ${askedAsName} call this address.`,
+        title: t
+          ? t('projectInternalAccess.diagnostic.allowedTitle')
+          : 'Calls are allowed',
+        detail: t
+          ? t('projectInternalAccess.diagnostic.projectAllowedDetail', {
+              owner,
+              caller: askedAsName,
+            })
+          : `${owner} lets every environment of ${askedAsName} call this address.`,
         setupPath: null,
       }
     case 'some_environments':
       return {
         tone: 'warning',
-        title: 'Only some environments may call it',
-        detail: `${owner} lets only some environments of ${askedAsName} call this address. The others get 403.`,
+        title: t
+          ? t('projectInternalAccess.diagnostic.someEnvsTitle')
+          : 'Only some environments may call it',
+        detail: t
+          ? t('projectInternalAccess.diagnostic.someEnvsDetail', {
+              owner,
+              caller: askedAsName,
+            })
+          : `${owner} lets only some environments of ${askedAsName} call this address. The others get 403.`,
         setupPath: access.setup_path,
       }
     default:
       return {
         tone: 'error',
-        title: 'Calls get 403',
-        detail: `The name resolves, but ${owner} belongs to another project. The internal proxy refuses ${askedAsName} until ${access.target_project_name} allows it under Internal access.`,
+        title: t
+          ? t('projectInternalAccess.diagnostic.deniedTitle')
+          : 'Calls get 403',
+        detail: t
+          ? t('projectInternalAccess.diagnostic.projectDeniedDetail', {
+              owner,
+              caller: askedAsName,
+              target: access.target_project_name,
+            })
+          : `The name resolves, but ${owner} belongs to another project. The internal proxy refuses ${askedAsName} until ${access.target_project_name} allows it under Internal access.`,
         setupPath: access.setup_path,
       }
   }
@@ -297,21 +394,36 @@ export function sandboxCurl(
  */
 export function sandboxAccessDiagnostic(
   access: DnsInternalAccess,
-  sandboxId: string
+  sandboxId: string,
+  t?: TranslateFn
 ): InternalAccessDiagnostic {
   const owner = `${access.target_project_name} (${access.target_environment_name})`
   if (access.reach === 'granted') {
     return {
       tone: 'success',
-      title: 'Calls are allowed',
-      detail: `${owner} lets sandbox ${sandboxId} call this address over plain http.`,
+      title: t
+        ? t('projectInternalAccess.diagnostic.allowedTitle')
+        : 'Calls are allowed',
+      detail: t
+        ? t('projectInternalAccess.diagnostic.sandboxAllowedDetail', {
+            owner,
+            sandboxId,
+          })
+        : `${owner} lets sandbox ${sandboxId} call this address over plain http.`,
       setupPath: null,
     }
   }
   return {
     tone: 'error',
-    title: 'Calls get 403',
-    detail: `The internal proxy refuses sandbox ${sandboxId} until ${access.target_project_name} adds it as a caller under Internal access.`,
+    title: t
+      ? t('projectInternalAccess.diagnostic.deniedTitle')
+      : 'Calls get 403',
+    detail: t
+      ? t('projectInternalAccess.diagnostic.sandboxDeniedDetail', {
+          sandboxId,
+          target: access.target_project_name,
+        })
+      : `The internal proxy refuses sandbox ${sandboxId} until ${access.target_project_name} adds it as a caller under Internal access.`,
     setupPath: access.setup_path,
   }
 }

@@ -8,7 +8,8 @@ import {
   updateProjectSettingsMutation,
 } from '@/api/client/@tanstack/react-query.gen'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
-import { SHIELD_MODES } from '@/lib/shield'
+import { useI18n } from '@/i18n'
+import { getShieldModes } from '@/lib/shield'
 import { ShieldEntriesPanel } from '@/components/shield/ShieldEntriesPanel'
 import { ShieldWouldHaveCounts } from './ShieldWouldHaveCounts'
 import { Button } from '@/components/ui/button'
@@ -78,17 +79,20 @@ export function ProjectSecuritySettings({
   project,
   refetch,
 }: ProjectSecuritySettingsProps) {
+  const { t } = useI18n()
+  const shieldModes = getShieldModes(t)
+
   const updateDeploymentConfig = useMutation({
     ...updateProjectDeploymentConfigMutation(),
     meta: {
-      errorTitle: 'Failed to update security configuration',
+      errorTitle: t('projectSecurity.toast.updateSecurityFailed'),
     },
   })
 
   const updateProjectSettings = useMutation({
     ...updateProjectSettingsMutation(),
     meta: {
-      errorTitle: 'Failed to update service settings',
+      errorTitle: t('projectSecurity.toast.updateSettingsFailed'),
     },
   })
 
@@ -256,8 +260,8 @@ export function ProjectSecuritySettings({
             body: projectSettings,
           }),
           {
-            loading: 'Updating service settings...',
-            success: 'Service settings updated successfully',
+            loading: t('projectSecurity.toast.updatingSettings'),
+            success: t('projectSecurity.toast.settingsUpdated'),
           }
         )
       }
@@ -271,8 +275,8 @@ export function ProjectSecuritySettings({
           },
         }),
         {
-          loading: 'Updating security configuration...',
-          success: 'Security configuration updated successfully',
+          loading: t('projectSecurity.toast.updatingSecurity'),
+          success: t('projectSecurity.toast.securityUpdated'),
         }
       )
 
@@ -340,8 +344,8 @@ export function ProjectSecuritySettings({
       {/* Shield Card (ADR 066): replaces the Attack Mode card */}
       <SettingsSection
         id="shield"
-        title="Shield"
-        description="How this service acts on Shield's verdicts. Environments follow this mode unless they set their own."
+        title={t('projectSecurity.shield.title')}
+        description={t('projectSecurity.shield.description')}
         icon={Shield}
       >
         <div className="space-y-4">
@@ -352,10 +356,10 @@ export function ProjectSecuritySettings({
               <RadioGroup
                 value={field.value}
                 onValueChange={(value) => field.onChange(value as ShieldMode)}
-                aria-label="Shield mode"
+                aria-label={t('projectSecurity.shield.modeAria')}
                 className="gap-0 divide-y rounded-lg border"
               >
-                {SHIELD_MODES.map((mode) => (
+                {shieldModes.map((mode) => (
                   <div key={mode.value} className="flex items-start gap-3 p-3">
                     <RadioGroupItem
                       id={`shield-mode-${mode.value}`}
@@ -386,8 +390,8 @@ export function ProjectSecuritySettings({
       {/* Saved as they change, apart from the form's Save row. */}
       <SettingsSection
         id="shield-entries"
-        title="Shield entries"
-        description="Challenge addresses and act on TLS fingerprints in every environment"
+        title={t('projectSecurity.shieldEntries.title')}
+        description={t('projectSecurity.shieldEntries.description')}
         icon={ListChecks}
       >
         <ShieldEntriesPanel
@@ -398,17 +402,18 @@ export function ProjectSecuritySettings({
       {/* AI Assistance Card */}
       <SettingsSection
         id="ai-assistance"
-        title="AI assistance"
-        description="Configure AI summaries and assistance for this service"
+        title={t('projectSecurity.ai.title')}
+        description={t('projectSecurity.ai.description')}
         icon={Bot}
       >
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <div className="space-y-0.5">
-              <Label htmlFor="ai-alert-summaries">AI alert summaries</Label>
+              <Label htmlFor="ai-alert-summaries">
+                {t('projectSecurity.ai.alertSummariesLabel')}
+              </Label>
               <p className="text-sm text-muted-foreground">
-                Enrich metric alert notifications with a plain-language AI
-                summary.
+                {t('projectSecurity.ai.alertSummariesHelp')}
               </p>
             </div>
             <Switch
@@ -425,12 +430,10 @@ export function ProjectSecuritySettings({
           <div className="flex items-center justify-between">
             <div className="space-y-0.5">
               <Label htmlFor="ai-api-traffic-summary">
-                AI API traffic summary
+                {t('projectSecurity.ai.apiTrafficSummaryLabel')}
               </Label>
               <p className="text-sm text-muted-foreground">
-                Summarize the API Traffic tab&apos;s routes, callers, and error
-                rates into a plain-language headline with findings and
-                anomalies.
+                {t('projectSecurity.ai.apiTrafficSummaryHelp')}
               </p>
             </div>
             <Switch
@@ -449,20 +452,18 @@ export function ProjectSecuritySettings({
       {/* Vulnerability Scanning Card */}
       <SettingsSection
         id="vulnerability-scanning"
-        title="Vulnerability scanning"
-        description="Automatically scan deployed images for known vulnerabilities after every deployment and daily"
+        title={t('projectSecurity.vuln.title')}
+        description={t('projectSecurity.vuln.description')}
         icon={ScanSearch}
       >
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <div className="space-y-0.5">
               <Label htmlFor="vulnerability-scanning-enabled">
-                Enable vulnerability scanning
+                {t('projectSecurity.vuln.enableLabel')}
               </Label>
               <p className="text-sm text-muted-foreground">
-                Scan this service&apos;s deployed Docker images for known CVEs,
-                categorized by severity, after every deploy and once daily. Off
-                by default.
+                {t('projectSecurity.vuln.enableHelp')}
               </p>
             </div>
             <Switch
@@ -481,16 +482,18 @@ export function ProjectSecuritySettings({
       {/* Security Headers Card */}
       <SettingsSection
         id="security-headers"
-        title="Security headers"
-        description="Configure service HTTP security headers that override global settings"
+        title={t('projectSecurity.headers.title')}
+        description={t('projectSecurity.headers.description')}
         icon={ShieldCheck}
       >
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <div className="space-y-0.5">
-              <Label htmlFor="security-enabled">Enable security headers</Label>
+              <Label htmlFor="security-enabled">
+                {t('projectSecurity.headers.enableLabel')}
+              </Label>
               <p className="text-sm text-muted-foreground">
-                Apply security headers to HTTP responses
+                {t('projectSecurity.headers.enableHelp')}
               </p>
             </div>
             <Switch
@@ -506,7 +509,9 @@ export function ProjectSecuritySettings({
             <>
               <Separator />
               <div className="space-y-2">
-                <Label htmlFor="security-preset">Security preset</Label>
+                <Label htmlFor="security-preset">
+                  {t('projectSecurity.headers.presetLabel')}
+                </Label>
                 <Controller
                   name="security.headers.preset"
                   control={control}
@@ -518,40 +523,46 @@ export function ProjectSecuritySettings({
                       }}
                     >
                       <SelectTrigger id="security-preset">
-                        <SelectValue placeholder="Inherit from global" />
+                        <SelectValue
+                          placeholder={t(
+                            'projectSecurity.headers.presetInherit'
+                          )}
+                        />
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="inherit">
-                          Inherit from global
+                          {t('projectSecurity.headers.presetInherit')}
                         </SelectItem>
                         <SelectItem value="strict">
-                          Strict - Maximum security
+                          {t('projectSecurity.headers.presetStrict')}
                         </SelectItem>
                         <SelectItem value="moderate">
-                          Moderate - Balanced security
+                          {t('projectSecurity.headers.presetModerate')}
                         </SelectItem>
                         <SelectItem value="permissive">
-                          Permissive - Development friendly
+                          {t('projectSecurity.headers.presetPermissive')}
                         </SelectItem>
                         <SelectItem value="custom">
-                          Custom - Manual configuration
+                          {t('projectSecurity.headers.presetCustom')}
                         </SelectItem>
                       </SelectContent>
                     </Select>
                   )}
                 />
                 <p className="text-sm text-muted-foreground">
-                  Choose a preset or inherit from global settings
+                  {t('projectSecurity.headers.presetHelp')}
                 </p>
               </div>
 
               {securityConfig?.headers?.preset === 'custom' && (
                 <>
                   <div className="space-y-2">
-                    <Label htmlFor="csp">Content security policy</Label>
+                    <Label htmlFor="csp">
+                      {t('projectSecurity.headers.cspLabel')}
+                    </Label>
                     <Input
                       id="csp"
-                      placeholder="Inherit from global or enter custom CSP"
+                      placeholder={t('projectSecurity.headers.cspPlaceholder')}
                       {...register('security.headers.contentSecurityPolicy')}
                     />
                   </div>
@@ -596,18 +607,18 @@ export function ProjectSecuritySettings({
       {/* Rate Limiting Card */}
       <SettingsSection
         id="rate-limiting"
-        title="Rate limiting"
-        description="Configure service rate limits that override global settings"
+        title={t('projectSecurity.rateLimit.title')}
+        description={t('projectSecurity.rateLimit.description')}
         icon={TrafficCone}
       >
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <div className="space-y-0.5">
               <Label htmlFor="rate-limiting-enabled">
-                Enable rate limiting
+                {t('projectSecurity.rateLimit.enableLabel')}
               </Label>
               <p className="text-sm text-muted-foreground">
-                Limit requests per IP address
+                {t('projectSecurity.rateLimit.enableHelp')}
               </p>
             </div>
             <Switch
@@ -625,37 +636,37 @@ export function ProjectSecuritySettings({
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label htmlFor="max-requests-per-minute">
-                    Max requests per minute
+                    {t('projectSecurity.rateLimit.maxPerMinuteLabel')}
                   </Label>
                   <Input
                     id="max-requests-per-minute"
                     type="number"
                     min="1"
-                    placeholder="Inherit from global"
+                    placeholder={t('projectSecurity.headers.presetInherit')}
                     {...register('security.rateLimiting.maxRequestsPerMinute', {
                       valueAsNumber: true,
                     })}
                   />
                   <p className="text-sm text-muted-foreground">
-                    Override global rate limit per minute
+                    {t('projectSecurity.rateLimit.maxPerMinuteHelp')}
                   </p>
                 </div>
 
                 <div className="space-y-2">
                   <Label htmlFor="max-requests-per-hour">
-                    Max requests per hour
+                    {t('projectSecurity.rateLimit.maxPerHourLabel')}
                   </Label>
                   <Input
                     id="max-requests-per-hour"
                     type="number"
                     min="1"
-                    placeholder="Inherit from global"
+                    placeholder={t('projectSecurity.headers.presetInherit')}
                     {...register('security.rateLimiting.maxRequestsPerHour', {
                       valueAsNumber: true,
                     })}
                   />
                   <p className="text-sm text-muted-foreground">
-                    Override global rate limit per hour
+                    {t('projectSecurity.rateLimit.maxPerHourHelp')}
                   </p>
                 </div>
               </div>
@@ -664,9 +675,9 @@ export function ProjectSecuritySettings({
 
               <div className="space-y-4">
                 <div>
-                  <Label>Whitelist IPs (Service-specific)</Label>
+                  <Label>{t('projectSecurity.rateLimit.whitelistLabel')}</Label>
                   <p className="text-sm text-muted-foreground mb-2">
-                    Additional IPs that bypass rate limiting for this service
+                    {t('projectSecurity.rateLimit.whitelistHelp')}
                   </p>
                   <div className="space-y-2">
                     {(securityConfig?.rateLimiting?.whitelistIps || []).map(
@@ -677,10 +688,14 @@ export function ProjectSecuritySettings({
                             onChange={(e) =>
                               handleUpdateWhitelistIp(index, e.target.value)
                             }
-                            placeholder="192.168.1.1 or 10.0.0.0/24"
+                            placeholder={t(
+                              'projectSecurity.rateLimit.ipPlaceholder'
+                            )}
                           />
                           <Button
-                            aria-label="Remove from allowlist"
+                            aria-label={t(
+                              'projectSecurity.rateLimit.removeAllowlistAria'
+                            )}
                             type="button"
                             variant="outline"
                             size="icon"
@@ -697,15 +712,15 @@ export function ProjectSecuritySettings({
                       size="sm"
                       onClick={handleAddWhitelistIp}
                     >
-                      Add whitelist IP
+                      {t('projectSecurity.rateLimit.addWhitelist')}
                     </Button>
                   </div>
                 </div>
 
                 <div>
-                  <Label>Blacklist IPs (Service-specific)</Label>
+                  <Label>{t('projectSecurity.rateLimit.blacklistLabel')}</Label>
                   <p className="text-sm text-muted-foreground mb-2">
-                    Additional IPs to block for this service
+                    {t('projectSecurity.rateLimit.blacklistHelp')}
                   </p>
                   <div className="space-y-2">
                     {(securityConfig?.rateLimiting?.blacklistIps || []).map(
@@ -716,10 +731,14 @@ export function ProjectSecuritySettings({
                             onChange={(e) =>
                               handleUpdateBlacklistIp(index, e.target.value)
                             }
-                            placeholder="192.168.1.1 or 10.0.0.0/24"
+                            placeholder={t(
+                              'projectSecurity.rateLimit.ipPlaceholder'
+                            )}
                           />
                           <Button
-                            aria-label="Remove from blocklist"
+                            aria-label={t(
+                              'projectSecurity.rateLimit.removeBlocklistAria'
+                            )}
                             type="button"
                             variant="outline"
                             size="icon"
@@ -736,7 +755,7 @@ export function ProjectSecuritySettings({
                       size="sm"
                       onClick={handleAddBlacklistIp}
                     >
-                      Add blacklist IP
+                      {t('projectSecurity.rateLimit.addBlacklist')}
                     </Button>
                   </div>
                 </div>

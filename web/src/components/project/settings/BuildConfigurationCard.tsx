@@ -30,12 +30,13 @@ import {
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { usePresets } from '@/contexts/PresetContext'
+import { useI18n } from '@/i18n'
 import { problemDetail } from '@/lib/api-problem'
 import {
   applyFrameworkSelection,
   buildConfigurationPatch,
-  buildConfigurationSchema,
   buildConfigurationValues,
+  createBuildConfigurationSchema,
   DEFAULT_COMPOSE_PATH,
   DEFAULT_DOCKERFILE_PATH,
   dockerfileWithinDirectory,
@@ -52,7 +53,7 @@ import {
 import { presetSelectionKey } from '@/lib/preset-selection'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Loader2 } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { toast } from 'sonner'
 import FrameworkIcon from '../FrameworkIcon'
@@ -81,6 +82,15 @@ export function BuildConfigurationCard(props: BuildConfigurationCardProps) {
   return <BuildConfigurationForm key={props.project.id} {...props} />
 }
 
+const BUILD_CONFIG_FIELDS: ReadonlyArray<keyof BuildConfigurationValues> = [
+  'preset',
+  'directory',
+  'pullOnlyRootDirectory',
+  'dockerfilePath',
+  'buildContext',
+  'composePath',
+]
+
 function BuildConfigurationForm({
   project,
   saving,
@@ -91,23 +101,49 @@ function BuildConfigurationForm({
   detectionError,
   onRefreshDetection,
 }: BuildConfigurationCardProps) {
+  const { t, locale } = useI18n()
   const isUploadedSource = project.source_type === 'uploaded_source'
   const [frameworkOpen, setFrameworkOpen] = useState(false)
   const { getPresetBySlug } = usePresets()
 
+  const resolver = useMemo(
+    () => zodResolver(createBuildConfigurationSchema(t)),
+    [t]
+  )
+  const formValues = useMemo(() => buildConfigurationValues(project), [project])
   const form = useForm<BuildConfigurationValues>({
-    resolver: zodResolver(buildConfigurationSchema),
+    resolver,
     resetOptions: { keepDirtyValues: true },
-    values: buildConfigurationValues(project),
+    values: formValues,
   })
+  const formErrors = form.formState.errors
+  const formErrorsRef = useRef(formErrors)
+  useEffect(() => {
+    formErrorsRef.current = formErrors
+  })
+  useEffect(() => {
+    const clientFields: Array<keyof BuildConfigurationValues> = []
+    for (const key of BUILD_CONFIG_FIELDS) {
+      const err = formErrorsRef.current[key]
+      if (err && err.type !== 'server' && err.type !== 'manual') {
+        clientFields.push(key)
+      }
+    }
+    if (clientFields.length > 0) {
+      void form.trigger(clientFields)
+    }
+  }, [locale, form])
+
   const values = useWatch({ control: form.control }) as BuildConfigurationValues
   const patch = buildConfigurationPatch(project, values)
   const dirty = Object.keys(patch).length > 0
   const busy = saving || form.formState.isSubmitting
-  const rootError = form.formState.errors.root?.message
-  const directoryError = form.formState.errors.directory?.message
+  const rootError = formErrors.root?.message
+  const directoryError = formErrors.directory?.message
   const frameworkLabel =
-    getPresetBySlug(values.preset)?.label || values.preset || 'None selected'
+    getPresetBySlug(values.preset)?.label ||
+    values.preset ||
+    t('projectBuild.config.noneSelected')
 
   const handleFrameworkSelection = (
     selection: string,
@@ -133,15 +169,16 @@ function BuildConfigurationForm({
       // that beside the field. Edits stay in the form to correct and retry.
       const message = problemDetail(
         error,
-        'The build configuration could not be saved.'
+        t('projectBuild.config.saveFallbackError')
       )
       form.setError(changes.directory !== undefined ? 'directory' : 'root', {
+        type: 'server',
         message,
       })
       return
     }
     form.reset(normalizeBuildConfiguration(submitted))
-    toast.success('Build configuration saved. Deploy to apply it.')
+    toast.success(t('projectBuild.config.toastSaved'))
   }
 
   return (
@@ -153,9 +190,11 @@ function BuildConfigurationForm({
       >
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Build configuration</CardTitle>
+            <CardTitle className="text-base">
+              {t('projectBuild.config.title')}
+            </CardTitle>
             <CardDescription>
-              The framework Temps builds with, and where it finds your code.
+              {t('projectBuild.config.description')}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-5">
@@ -164,7 +203,7 @@ function BuildConfigurationForm({
                 id="build-configuration-framework"
                 className="text-sm font-medium"
               >
-                Framework
+                {t('projectBuild.config.frameworkLabel')}
               </p>
               <div className="flex items-center justify-between gap-3 rounded-md border px-3 py-2">
                 <div className="flex min-w-0 items-center gap-2">
@@ -183,7 +222,7 @@ function BuildConfigurationForm({
                   disabled={busy}
                   onClick={() => setFrameworkOpen(true)}
                 >
-                  Change
+                  {t('projectBuild.config.changeButton')}
                 </Button>
               </div>
             </div>
@@ -193,7 +232,7 @@ function BuildConfigurationForm({
               name="directory"
               render={({ field }) => (
                 <FormItem id="setting-root-directory" className="scroll-mt-4">
-                  <FormLabel>Root directory</FormLabel>
+                  <FormLabel>{t('projectBuild.config.rootDirLabel')}</FormLabel>
                   <FormControl>
                     <Input
                       {...field}
@@ -211,7 +250,8 @@ function BuildConfigurationForm({
                       {rootDirectoryHelp(
                         null,
                         isUploadedSource,
-                        project.main_branch
+                        project.main_branch,
+                        t
                       )}
                     </FormDescription>
                   )}
@@ -240,11 +280,10 @@ function BuildConfigurationForm({
                       </FormControl>
                       <div className="space-y-1">
                         <FormLabel className="font-normal">
-                          Pull only the root directory
+                          {t('projectBuild.config.pullOnlyLabel')}
                         </FormLabel>
                         <FormDescription>
-                          Clone only this subdirectory instead of the whole
-                          repository.
+                          {t('projectBuild.config.pullOnlyDescription')}
                         </FormDescription>
                       </div>
                     </FormItem>
@@ -262,7 +301,9 @@ function BuildConfigurationForm({
                       id="setting-dockerfile-path"
                       className="scroll-mt-4"
                     >
-                      <FormLabel>Dockerfile path</FormLabel>
+                      <FormLabel>
+                        {t('projectBuild.config.dockerfilePathLabel')}
+                      </FormLabel>
                       <FormControl>
                         <Input
                           {...field}
@@ -272,8 +313,7 @@ function BuildConfigurationForm({
                         />
                       </FormControl>
                       <FormDescription>
-                        Relative to the build context, which is the root
-                        directory unless you set one below.
+                        {t('projectBuild.config.dockerfilePathDescription')}
                       </FormDescription>
                       <FormMessage />
                     </FormItem>
@@ -287,7 +327,9 @@ function BuildConfigurationForm({
                       id="setting-build-context"
                       className="scroll-mt-4"
                     >
-                      <FormLabel>Build context</FormLabel>
+                      <FormLabel>
+                        {t('projectBuild.config.buildContextLabel')}
+                      </FormLabel>
                       <FormControl>
                         <Input
                           {...field}
@@ -297,9 +339,7 @@ function BuildConfigurationForm({
                         />
                       </FormControl>
                       <FormDescription>
-                        The directory sent to Docker, relative to the repository
-                        root. Leave it blank to use the root directory; set it
-                        when the Dockerfile needs files outside it.
+                        {t('projectBuild.config.buildContextDescription')}
                       </FormDescription>
                       <FormMessage />
                     </FormItem>
@@ -314,7 +354,9 @@ function BuildConfigurationForm({
                 name="composePath"
                 render={({ field }) => (
                   <FormItem id="setting-compose-file" className="scroll-mt-4">
-                    <FormLabel>Compose file</FormLabel>
+                    <FormLabel>
+                      {t('projectBuild.config.composeFileLabel')}
+                    </FormLabel>
                     <FormControl>
                       <Input
                         {...field}
@@ -324,7 +366,7 @@ function BuildConfigurationForm({
                       />
                     </FormControl>
                     <FormDescription>
-                      Relative to the root directory.
+                      {t('projectBuild.config.composeFileDescription')}
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
@@ -339,10 +381,10 @@ function BuildConfigurationForm({
             )}
           </CardContent>
           <CardFooter>
-            <p>Changes apply on the next deployment.</p>
+            <p>{t('projectBuild.config.footerHint')}</p>
             <Button type="submit" size="sm" disabled={!dirty || busy}>
               {busy && <Loader2 className="mr-2 size-4 animate-spin" />}
-              Save
+              {t('common.save')}
             </Button>
           </CardFooter>
         </Card>
@@ -351,9 +393,11 @@ function BuildConfigurationForm({
       <Dialog open={frameworkOpen} onOpenChange={setFrameworkOpen}>
         <DialogContent className="max-h-[85vh] max-w-5xl overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Choose a framework</DialogTitle>
+            <DialogTitle>
+              {t('projectBuild.config.chooseFrameworkTitle')}
+            </DialogTitle>
             <DialogDescription>
-              Nothing changes until you save the build configuration.
+              {t('projectBuild.config.chooseFrameworkDescription')}
             </DialogDescription>
           </DialogHeader>
           <FrameworkSelector

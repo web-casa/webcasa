@@ -5,6 +5,7 @@ import { useMutation } from '@tanstack/react-query'
 import type { DeploymentConfig, ProjectResponse } from '@/api/client'
 import { updateProjectDeploymentConfigMutation } from '@/api/client/@tanstack/react-query.gen'
 import { SettingToggleRow } from '@/components/settings/SettingToggleRow'
+import { useI18n } from '@/i18n'
 
 type MonitoringField = 'performanceMetricsEnabled' | 'sessionRecordingEnabled'
 
@@ -25,9 +26,10 @@ export function MonitoringToggles({
   project: ProjectResponse
   refetch: () => void
 }) {
+  const { t } = useI18n()
   const updateDeploymentConfig = useMutation({
     ...updateProjectDeploymentConfigMutation(),
-    meta: { errorTitle: 'Failed to update monitoring settings' },
+    meta: { errorTitle: t('projectMonitoring.toast.updateFailed') },
     onSuccess: () => refetch(),
   })
   const saved = (field: MonitoringField) =>
@@ -51,16 +53,16 @@ export function MonitoringToggles({
     <>
       <SettingToggleRow
         id="performance-metrics"
-        label="Performance metrics"
-        description="Collect and display performance metrics for your deployments."
+        label={t('projectMonitoring.performanceMetrics.label')}
+        description={t('projectMonitoring.performanceMetrics.description')}
         checked={value('performanceMetricsEnabled')}
         onCheckedChange={toggle('performanceMetricsEnabled')}
         disabled={updateDeploymentConfig.isPending}
       />
       <SettingToggleRow
         id="session-recording"
-        label="Session recording"
-        description="Record user sessions for debugging and analytics."
+        label={t('projectMonitoring.sessionRecording.label')}
+        description={t('projectMonitoring.sessionRecording.description')}
         checked={value('sessionRecordingEnabled')}
         onCheckedChange={toggle('sessionRecordingEnabled')}
         disabled={updateDeploymentConfig.isPending}

@@ -1,12 +1,10 @@
-import { SaveRow, SettingsGroup } from '@temps-sdk/ds'
-import { SettingToggleRow } from '@/components/settings/SettingToggleRow'
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import {
-  ProjectDeletionPreviewResponse,
-  ProjectResponse,
-} from '@/api/client'
+import { SaveRow, SettingsGroup } from '@temps-sdk/ds'
+import { SettingToggleRow } from '@/components/settings/SettingToggleRow'
+
+import { ProjectDeletionPreviewResponse, ProjectResponse } from '@/api/client'
 import {
   deleteProjectMutation,
   getProjectDeletionPreviewOptions,
@@ -18,7 +16,7 @@ import { Button } from '@/components/ui/button'
 import { ConfirmDeleteDialog } from '@/components/ui/confirm-delete-dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { MonitoringToggles } from './MonitoringCard'
-import { useI18n } from '@/i18n'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { AlertTriangle, RefreshCw } from 'lucide-react'
 import {
   Form,
@@ -36,7 +34,7 @@ import { canDeleteProjects } from '@/lib/instance-admin'
 import { invalidateListsAfterServiceDelete } from '@/lib/project-list-cache'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
@@ -47,26 +45,29 @@ interface GeneralSettingsProps {
   refetch: () => void
 }
 
-const projectSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(1, 'Service name is required')
-    .max(100, 'Service name must be 100 characters or fewer'),
-  slug: z
-    .string()
-    .trim()
-    .min(1, 'Service slug is required')
-    .max(63, 'Service slug must be 63 characters or fewer')
-    .regex(
-      /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
-      'Use lowercase letters, numbers and single hyphens (no leading or trailing hyphen)'
-    ),
-})
+function createProjectSchema(t: TranslateFn) {
+  return z.object({
+    name: z
+      .string()
+      .trim()
+      .min(1, t('projectSettings.general.validation.nameRequired'))
+      .max(100, t('projectSettings.general.validation.nameMax')),
+    slug: z
+      .string()
+      .trim()
+      .min(1, t('projectSettings.general.validation.slugRequired'))
+      .max(63, t('projectSettings.general.validation.slugMax'))
+      .regex(
+        /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
+        t('projectSettings.general.validation.slugPattern')
+      ),
+  })
+}
 
-type ProjectFormValues = z.infer<typeof projectSchema>
+type ProjectFormValues = z.infer<ReturnType<typeof createProjectSchema>>
 
 export function GeneralSettings({ project, refetch }: GeneralSettingsProps) {
+  const { t, locale } = useI18n()
   const navigate = useNavigate()
   // Renaming a project onto — or off — a slug this host grants the Docker
   // socket to is a sensitive action (ADR 045), so the save can come back 428
@@ -78,17 +79,37 @@ export function GeneralSettings({ project, refetch }: GeneralSettingsProps) {
   const updateProjectSettings = useMutation({
     ...updateProjectSettingsMutation(),
     meta: {
-      errorTitle: 'Failed to update service settings',
+      errorTitle: t('projectSettings.general.toast.updateFailed'),
     },
   })
 
+  const resolver = useMemo(() => zodResolver(createProjectSchema(t)), [t])
+
   const projectForm = useForm<ProjectFormValues>({
-    resolver: zodResolver(projectSchema),
+    resolver,
     defaultValues: {
       name: project?.name || '',
       slug: project?.slug || '',
     },
   })
+
+  const projectErrors = projectForm.formState.errors
+  const projectErrorsRef = useRef(projectErrors)
+  useEffect(() => {
+    projectErrorsRef.current = projectErrors
+  })
+  useEffect(() => {
+    const clientFields: Array<keyof ProjectFormValues> = []
+    for (const key of ['name', 'slug'] as const) {
+      const err = projectErrorsRef.current[key]
+      if (err && err.type !== 'server' && err.type !== 'manual') {
+        clientFields.push(key)
+      }
+    }
+    if (clientFields.length > 0) {
+      void projectForm.trigger(clientFields)
+    }
+  }, [locale, projectForm])
 
   // `defaultValues` are only read on mount, but this component stays mounted
   // when the route switches between two projects' settings pages. Without this
@@ -124,7 +145,7 @@ export function GeneralSettings({ project, refetch }: GeneralSettingsProps) {
     // through". Attaching a fixed error toast up front would flash a red
     // "Failed to update project" behind the verification dialog for a save
     // that is about to succeed.
-    const toastId = toast.loading('Updating service...')
+    const toastId = toast.loading(t('projectSettings.general.toast.updating'))
     let updated
     try {
       updated = await request
@@ -141,7 +162,7 @@ export function GeneralSettings({ project, refetch }: GeneralSettingsProps) {
       // Any other failure is toasted by the app-wide mutation handler.
       return
     }
-    toast.success('Service updated successfully', { id: toastId })
+    toast.success(t('projectSettings.general.toast.updated'), { id: toastId })
     // The saved identity is the new baseline, so Save disables again.
     projectForm.reset({
       name: updated?.name ?? values.name,
@@ -165,8 +186,8 @@ export function GeneralSettings({ project, refetch }: GeneralSettingsProps) {
         },
       }),
       {
-        loading: 'Updating cross-service trace sharing...',
-        success: 'Cross-service trace sharing updated',
+        loading: t('projectSettings.general.toast.traceSharingUpdating'),
+        success: t('projectSettings.general.toast.traceSharingUpdated'),
       }
     )
     refetch()
@@ -183,8 +204,8 @@ export function GeneralSettings({ project, refetch }: GeneralSettingsProps) {
         },
       }),
       {
-        loading: 'Updating source context setting...',
-        success: 'Error tracking source context updated',
+        loading: t('projectSettings.general.toast.sourceContextUpdating'),
+        success: t('projectSettings.general.toast.sourceContextUpdated'),
       }
     )
     refetch()
@@ -201,10 +222,10 @@ export function GeneralSettings({ project, refetch }: GeneralSettingsProps) {
         },
       }),
       {
-        loading: 'Updating Temps API routing...',
+        loading: t('projectSettings.general.toast.tempsApiUpdating'),
         success: enabled
-          ? 'Temps API paths now reach this service'
-          : 'Temps API paths now reach this Temps instance',
+          ? t('projectSettings.general.toast.tempsApiEnabled')
+          : t('projectSettings.general.toast.tempsApiDisabled'),
       }
     )
     refetch()
@@ -237,7 +258,7 @@ export function GeneralSettings({ project, refetch }: GeneralSettingsProps) {
   const deleteProjectMutationM = useMutation({
     ...deleteProjectMutation(),
     meta: {
-      errorTitle: 'Failed to delete service',
+      errorTitle: t('projectSettings.general.toast.deleteFailed'),
     },
     // The sidebar outlives this page: refresh the lists it shows, or the
     // deleted service stays listed there.
@@ -252,10 +273,10 @@ export function GeneralSettings({ project, refetch }: GeneralSettingsProps) {
           path: { id: project.id! },
         }),
         {
-          loading: 'Deleting service...',
+          loading: t('projectSettings.general.toast.deleting'),
           success: () => {
             navigate('/projects')
-            return 'Service deleted'
+            return t('projectSettings.general.toast.deleted')
           },
         }
       )
@@ -269,8 +290,8 @@ export function GeneralSettings({ project, refetch }: GeneralSettingsProps) {
       {verificationDialog}
       <SettingsGroup
         id="setting-identity"
-        title="Identity"
-        description="How this service is named in the console, its URL, alerts and traces."
+        title={t('projectSettings.general.identity.title')}
+        description={t('projectSettings.general.identity.description')}
       >
         <Form {...projectForm}>
           <form
@@ -282,13 +303,14 @@ export function GeneralSettings({ project, refetch }: GeneralSettingsProps) {
               name="name"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Service name</FormLabel>
+                  <FormLabel>
+                    {t('projectSettings.general.nameLabel')}
+                  </FormLabel>
                   <FormControl>
                     <Input {...field} className="max-w-md" />
                   </FormControl>
                   <FormDescription>
-                    Also the OpenTelemetry service name for future deployments,
-                    so renaming starts a new series in traces and metrics.
+                    {t('projectSettings.general.nameDescription')}
                   </FormDescription>
                   <FormMessage />
                 </FormItem>
@@ -299,12 +321,14 @@ export function GeneralSettings({ project, refetch }: GeneralSettingsProps) {
               name="slug"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Service slug</FormLabel>
+                  <FormLabel>
+                    {t('projectSettings.general.slugLabel')}
+                  </FormLabel>
                   <FormControl>
                     <Input {...field} className="max-w-md" />
                   </FormControl>
                   <FormDescription>
-                    Used in this service&apos;s URL.
+                    {t('projectSettings.general.slugDescription')}
                   </FormDescription>
                   <FormMessage />
                 </FormItem>
@@ -319,8 +343,8 @@ export function GeneralSettings({ project, refetch }: GeneralSettingsProps) {
       </SettingsGroup>
 
       <SettingsGroup
-        title="Telemetry"
-        description="What this service reports, and who else can see it."
+        title={t('projectSettings.general.telemetry.title')}
+        description={t('projectSettings.general.telemetry.description')}
       >
         <div className="divide-y">
           {project.source_type !== 'external' && (
@@ -328,29 +352,30 @@ export function GeneralSettings({ project, refetch }: GeneralSettingsProps) {
           )}
           <SettingToggleRow
             id="cross-project-trace-sharing"
-            label="Cross-service trace sharing"
-            description="Show this service's spans in other services' unified traces. Off keeps them private to this service."
+            label={t('projectSettings.general.traceSharingLabel')}
+            description={t('projectSettings.general.traceSharingDescription')}
             checked={project?.cross_project_trace_sharing ?? true}
             onCheckedChange={handleToggleCrossProjectTraceSharing}
             disabled={updateProjectSettings.isPending}
           />
           <SettingToggleRow
             id="error-source-context"
-            label="Source code in stack traces"
-            description="Upload source per release (CLI or API) and errors show the code around each frame. Source is only accepted while this is on."
+            label={t('projectSettings.general.sourceContextLabel')}
+            description={t('projectSettings.general.sourceContextDescription')}
             checked={project?.error_source_context_enabled ?? false}
             onCheckedChange={handleToggleErrorSourceContext}
             disabled={updateProjectSettings.isPending}
           />
           <SettingToggleRow
             id="serves-own-temps-api"
-            label="App serves its own Temps API"
+            label={t('projectSettings.general.servesOwnTempsApiLabel')}
             description={
               <>
-                Send <code>/api/_temps</code> and <code>/api/otel</code> on this
-                service&apos;s domains to the app instead of Temps. Only for an
-                app that is itself a Temps console; Temps&apos; analytics and
-                ingest then stop receiving its traffic.
+                {t('projectSettings.general.servesOwnTempsApiDescStart')}{' '}
+                <code>/api/_temps</code>{' '}
+                {t('projectSettings.general.servesOwnTempsApiDescMid')}{' '}
+                <code>/api/otel</code>{' '}
+                {t('projectSettings.general.servesOwnTempsApiDescEnd')}
               </>
             }
             checked={project?.serves_own_temps_api ?? false}
@@ -362,8 +387,8 @@ export function GeneralSettings({ project, refetch }: GeneralSettingsProps) {
 
       <SettingsGroup
         id="setting-danger-zone"
-        title="Danger zone"
-        description="Permanently delete this service and everything in it. This cannot be undone."
+        title={t('projectSettings.general.dangerZone.title')}
+        description={t('projectSettings.general.dangerZone.description')}
       >
         <div className="space-y-3">
           <Button
@@ -371,16 +396,19 @@ export function GeneralSettings({ project, refetch }: GeneralSettingsProps) {
             disabled={!canDeleteProject}
             onClick={() => setIsDeleteDialogOpen(true)}
           >
-            Delete service
+            {t('projectSettings.general.deleteButton')}
           </Button>
           {!canDeleteProject && (
-            <AdminOnlyNote action="delete a service" role={role} />
+            <AdminOnlyNote
+              action={t('projectSettings.general.deleteAdminAction')}
+              role={role}
+            />
           )}
         </div>
         <ConfirmDeleteDialog
           open={isDeleteDialogOpen}
           onOpenChange={setIsDeleteDialogOpen}
-          resourceType="service"
+          resourceType={t('projectSettings.general.resourceTypeService')}
           resourceName={project?.name ?? ''}
           consequences={
             <ProjectDeletionImpactSummary

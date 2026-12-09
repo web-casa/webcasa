@@ -23,41 +23,52 @@ import {
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useForm, useFormState, useWatch } from 'react-hook-form'
 import { toast } from 'sonner'
 import { z } from 'zod'
 
-const schema = z
-  .object({
-    enablePreviewEnvironments: z.boolean(),
-    previewEnvsOnDemand: z.boolean(),
-    previewEnvsIdleTimeoutSeconds: z.string(),
-    previewEnvsWakeTimeoutSeconds: z.string(),
-  })
-  .superRefine((values, ctx) => {
-    if (!values.previewEnvsOnDemand) return
-    const idle = parseInt(values.previewEnvsIdleTimeoutSeconds, 10)
-    if (Number.isNaN(idle) || idle < 60 || idle > 86400) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['previewEnvsIdleTimeoutSeconds'],
-        message: 'Must be between 60 and 86400 seconds',
-      })
-    }
-    const wake = parseInt(values.previewEnvsWakeTimeoutSeconds, 10)
-    if (Number.isNaN(wake) || wake < 5 || wake > 120) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['previewEnvsWakeTimeoutSeconds'],
-        message: 'Must be between 5 and 120 seconds',
-      })
-    }
-  })
+function createPreviewEnvironmentsSchema(t: TranslateFn) {
+  return z
+    .object({
+      enablePreviewEnvironments: z.boolean(),
+      previewEnvsOnDemand: z.boolean(),
+      previewEnvsIdleTimeoutSeconds: z.string(),
+      previewEnvsWakeTimeoutSeconds: z.string(),
+    })
+    .superRefine((values, ctx) => {
+      if (!values.previewEnvsOnDemand) return
+      const idle = parseInt(values.previewEnvsIdleTimeoutSeconds, 10)
+      if (Number.isNaN(idle) || idle < 60 || idle > 86400) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['previewEnvsIdleTimeoutSeconds'],
+          message: t('projectDeploy.previews.idleTimeoutError'),
+        })
+      }
+      const wake = parseInt(values.previewEnvsWakeTimeoutSeconds, 10)
+      if (Number.isNaN(wake) || wake < 5 || wake > 120) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['previewEnvsWakeTimeoutSeconds'],
+          message: t('projectDeploy.previews.wakeTimeoutError'),
+        })
+      }
+    })
+}
 
-type FormValues = z.infer<typeof schema>
+type FormValues = z.infer<ReturnType<typeof createPreviewEnvironmentsSchema>>
+
+const PREVIEW_FIELDS: ReadonlyArray<keyof FormValues> = [
+  'enablePreviewEnvironments',
+  'previewEnvsOnDemand',
+  'previewEnvsIdleTimeoutSeconds',
+  'previewEnvsWakeTimeoutSeconds',
+]
 
 /** Per-branch preview environments and their on-demand sleep behaviour. */
 export function PreviewEnvironmentsCard({
@@ -67,13 +78,19 @@ export function PreviewEnvironmentsCard({
   project: ProjectResponse
   refetch: () => void
 }) {
+  const { t, locale } = useI18n()
   const updateProjectSettings = useMutation({
     ...updateProjectSettingsMutation(),
-    meta: { errorTitle: 'Failed to update preview environment settings' },
+    meta: { errorTitle: t('projectDeploy.previews.errorTitle') },
   })
 
+  const resolver = useMemo(
+    () => zodResolver(createPreviewEnvironmentsSchema(t)),
+    [t]
+  )
+
   const form = useForm<FormValues>({
-    resolver: zodResolver(schema),
+    resolver,
     defaultValues: {
       enablePreviewEnvironments: project?.enable_preview_environments ?? false,
       previewEnvsOnDemand: project?.preview_envs_on_demand ?? false,
@@ -95,7 +112,23 @@ export function PreviewEnvironmentsCard({
     name: 'previewEnvsOnDemand',
   })
 
-  const { isDirty } = useFormState({ control: form.control })
+  const { isDirty, errors } = useFormState({ control: form.control })
+  const errorsRef = useRef(errors)
+  useEffect(() => {
+    errorsRef.current = errors
+  })
+  useEffect(() => {
+    const clientFields: Array<keyof FormValues> = []
+    for (const key of PREVIEW_FIELDS) {
+      const err = errorsRef.current[key]
+      if (err && err.type !== 'server' && err.type !== 'manual') {
+        clientFields.push(key)
+      }
+    }
+    if (clientFields.length > 0) {
+      void form.trigger(clientFields)
+    }
+  }, [locale, form])
 
   // `toast.promise` returns a toast handle, not the request: await the
   // mutation itself so the refetch sees the saved settings.
@@ -122,7 +155,7 @@ export function PreviewEnvironmentsCard({
       return
     }
     form.reset(values)
-    toast.success('Preview environments saved')
+    toast.success(t('projectDeploy.previews.toastSaved'))
     refetch()
   }
 
@@ -131,10 +164,9 @@ export function PreviewEnvironmentsCard({
       <form onSubmit={form.handleSubmit(handleSave)}>
         <Card id="setting-preview-environments" className="scroll-mt-4">
           <CardHeader>
-            <CardTitle>Preview environments</CardTitle>
+            <CardTitle>{t('projectDeploy.previews.title')}</CardTitle>
             <CardDescription>
-              A temporary environment for each branch or pull request that
-              matches no other environment.
+              {t('projectDeploy.previews.description')}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -145,10 +177,11 @@ export function PreviewEnvironmentsCard({
                 render={({ field }) => (
                   <FormItem className="flex flex-row items-start justify-between gap-4 space-y-0 px-4 py-3">
                     <div className="space-y-0.5">
-                      <FormLabel>Create previews</FormLabel>
+                      <FormLabel>
+                        {t('projectDeploy.previews.enableLabel')}
+                      </FormLabel>
                       <FormDescription>
-                        Deploy feature branches and pull requests to their own
-                        environment.
+                        {t('projectDeploy.previews.enableDesc')}
                       </FormDescription>
                     </div>
                     <FormControl>
@@ -166,11 +199,11 @@ export function PreviewEnvironmentsCard({
                 render={({ field }) => (
                   <FormItem className="flex flex-row items-start justify-between gap-4 space-y-0 px-4 py-3">
                     <div className="space-y-0.5">
-                      <FormLabel>Sleep when idle</FormLabel>
+                      <FormLabel>
+                        {t('projectDeploy.previews.onDemandLabel')}
+                      </FormLabel>
                       <FormDescription>
-                        Stop a preview&apos;s containers after the idle timeout
-                        and start them again on the next request. Applies to
-                        previews created after it is turned on.
+                        {t('projectDeploy.previews.onDemandDesc')}
                       </FormDescription>
                     </div>
                     <FormControl>
@@ -192,13 +225,14 @@ export function PreviewEnvironmentsCard({
                   name="previewEnvsIdleTimeoutSeconds"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Idle timeout (seconds)</FormLabel>
+                      <FormLabel>
+                        {t('projectDeploy.previews.idleTimeoutLabel')}
+                      </FormLabel>
                       <FormControl>
                         <Input type="number" min={60} max={86400} {...field} />
                       </FormControl>
                       <FormDescription>
-                        Inactivity before containers stop. 60 to 86400; default
-                        300.
+                        {t('projectDeploy.previews.idleTimeoutDesc')}
                       </FormDescription>
                       <FormMessage />
                     </FormItem>
@@ -209,13 +243,14 @@ export function PreviewEnvironmentsCard({
                   name="previewEnvsWakeTimeoutSeconds"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Wake timeout (seconds)</FormLabel>
+                      <FormLabel>
+                        {t('projectDeploy.previews.wakeTimeoutLabel')}
+                      </FormLabel>
                       <FormControl>
                         <Input type="number" min={5} max={120} {...field} />
                       </FormControl>
                       <FormDescription>
-                        Longest wait for containers to start on wake. 5 to 120;
-                        default 30.
+                        {t('projectDeploy.previews.wakeTimeoutDesc')}
                       </FormDescription>
                       <FormMessage />
                     </FormItem>
@@ -225,10 +260,7 @@ export function PreviewEnvironmentsCard({
             )}
           </CardContent>
           <CardFooter>
-            <p>
-              {!previewEnabled &&
-                'With previews off, pushes to other branches do not deploy.'}
-            </p>
+            <p>{!previewEnabled && t('projectDeploy.previews.offHint')}</p>
             <Button
               type="submit"
               size="sm"
@@ -237,7 +269,7 @@ export function PreviewEnvironmentsCard({
               {updateProjectSettings.isPending && (
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
               )}
-              Save
+              {t('common.save')}
             </Button>
           </CardFooter>
         </Card>

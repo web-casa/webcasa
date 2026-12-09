@@ -39,6 +39,7 @@ import {
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { DeliveryDetailDialog } from './DeliveryDetailDialog'
+import { useI18n } from '@/i18n'
 import { openExternal } from '@/lib/open-external'
 import { settingsSectionHref } from '@/lib/project-settings-sections'
 
@@ -47,6 +48,7 @@ interface WebhookDetailProps {
 }
 
 export function WebhookDetail({ project }: WebhookDetailProps) {
+  const { t, formatDate } = useI18n()
   const navigate = useNavigate()
   const { webhookId } = useParams()
   const [selectedDeliveryId, setSelectedDeliveryId] = useState<number | null>(
@@ -90,7 +92,12 @@ export function WebhookDetail({ project }: WebhookDetailProps) {
     return (
       <div className="space-y-6">
         <div className="flex items-center gap-4">
-          <Button aria-label="Back" variant="ghost" size="icon" disabled>
+          <Button
+            aria-label={t('common.back')}
+            variant="ghost"
+            size="icon"
+            disabled
+          >
             <ArrowLeft className="h-4 w-4" />
           </Button>
           <div className="flex-1">
@@ -116,7 +123,7 @@ export function WebhookDetail({ project }: WebhookDetailProps) {
       <div className="space-y-6">
         <div className="flex items-center gap-4">
           <Button
-            aria-label="Back"
+            aria-label={t('common.back')}
             variant="ghost"
             size="icon"
             onClick={() =>
@@ -129,16 +136,16 @@ export function WebhookDetail({ project }: WebhookDetailProps) {
           </Button>
           <div>
             <h2 className="text-2xl font-bold tracking-tight">
-              Webhook details
+              {t('projectWebhooks.detail.title')}
             </h2>
           </div>
         </div>
         <ErrorAlert
-          title="Failed to load webhook"
+          title={t('projectWebhooks.loadOneFailedTitle')}
           description={
             webhookError instanceof Error
               ? webhookError.message
-              : 'An unexpected error occurred'
+              : t('projectWebhooks.unexpectedError')
           }
           retry={() => refetchWebhook()}
         />
@@ -162,7 +169,7 @@ export function WebhookDetail({ project }: WebhookDetailProps) {
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">
           <Button
-            aria-label="Back"
+            aria-label={t('common.back')}
             variant="ghost"
             size="icon"
             onClick={() =>
@@ -175,7 +182,7 @@ export function WebhookDetail({ project }: WebhookDetailProps) {
           </Button>
           <div>
             <h2 className="text-2xl font-bold tracking-tight">
-              Webhook details
+              {t('projectWebhooks.detail.title')}
             </h2>
             <p className="text-muted-foreground text-sm font-mono">
               {webhook.url}
@@ -190,26 +197,32 @@ export function WebhookDetail({ project }: WebhookDetailProps) {
           }
         >
           <Edit className="h-4 w-4 mr-2" />
-          Edit
+          {t('common.edit')}
         </Button>
       </div>
 
       <div className="grid gap-6 md:grid-cols-3">
         <Card>
           <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-medium">Status</CardTitle>
+            <CardTitle className="text-sm font-medium">
+              {t('projectWebhooks.detail.status')}
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="flex items-center gap-2">
               {webhook.enabled ? (
                 <>
                   <CheckCircle2 className="h-5 w-5 text-green-600" />
-                  <span className="text-2xl font-bold">Enabled</span>
+                  <span className="text-2xl font-bold">
+                    {t('projectWebhooks.status.enabled')}
+                  </span>
                 </>
               ) : (
                 <>
                   <XCircle className="h-5 w-5 text-gray-500" />
-                  <span className="text-2xl font-bold">Disabled</span>
+                  <span className="text-2xl font-bold">
+                    {t('projectWebhooks.status.disabled')}
+                  </span>
                 </>
               )}
             </div>
@@ -218,12 +231,17 @@ export function WebhookDetail({ project }: WebhookDetailProps) {
 
         <Card>
           <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-medium">Success rate</CardTitle>
+            <CardTitle className="text-sm font-medium">
+              {t('projectWebhooks.detail.successRate')}
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{successRate}%</div>
             <p className="text-xs text-muted-foreground mt-1">
-              {successCount} successful, {failureCount} failed
+              {t('projectWebhooks.detail.successSummary', {
+                success: successCount,
+                failed: failureCount,
+              })}
             </p>
           </CardContent>
         </Card>
@@ -231,13 +249,13 @@ export function WebhookDetail({ project }: WebhookDetailProps) {
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-medium">
-              Total deliveries
+              {t('projectWebhooks.detail.totalDeliveries')}
             </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{deliveries?.length || 0}</div>
             <p className="text-xs text-muted-foreground mt-1">
-              Last 100 deliveries
+              {t('projectWebhooks.detail.lastDeliveries')}
             </p>
           </CardContent>
         </Card>
@@ -245,18 +263,22 @@ export function WebhookDetail({ project }: WebhookDetailProps) {
 
       <Card>
         <CardHeader>
-          <CardTitle>Configuration</CardTitle>
-          <CardDescription>Webhook endpoint and settings</CardDescription>
+          <CardTitle>{t('projectWebhooks.detail.configTitle')}</CardTitle>
+          <CardDescription>
+            {t('projectWebhooks.detail.configDescription')}
+          </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div>
-            <div className="text-sm font-medium mb-1">Endpoint URL</div>
+            <div className="text-sm font-medium mb-1">
+              {t('projectWebhooks.detail.endpointUrl')}
+            </div>
             <div className="flex items-center gap-2">
               <code className="text-sm bg-muted px-2 py-1 rounded flex-1 font-mono">
                 {webhook.url}
               </code>
               <Button
-                aria-label="Open webhook URL in a new tab"
+                aria-label={t('projectWebhooks.detail.openUrlAria')}
                 variant="ghost"
                 size="sm"
                 onClick={() => openExternal(webhook.url)}
@@ -267,7 +289,9 @@ export function WebhookDetail({ project }: WebhookDetailProps) {
           </div>
 
           <div>
-            <div className="text-sm font-medium mb-2">Subscribed Events</div>
+            <div className="text-sm font-medium mb-2">
+              {t('projectWebhooks.detail.subscribedEvents')}
+            </div>
             <div className="flex flex-wrap gap-1.5">
               {webhook.events.map((event) => (
                 <Badge key={event} variant="secondary">
@@ -278,24 +302,32 @@ export function WebhookDetail({ project }: WebhookDetailProps) {
           </div>
 
           <div className="flex items-center gap-2">
-            <div className="text-sm font-medium">Security:</div>
+            <div className="text-sm font-medium">
+              {t('projectWebhooks.detail.securityLabel')}
+            </div>
             {webhook.has_secret ? (
               <Badge variant="outline" className="gap-1">
                 <Lock className="h-3 w-3" />
-                HMAC signing enabled
+                {t('projectWebhooks.detail.hmacEnabled')}
               </Badge>
             ) : (
               <Badge variant="outline" className="text-muted-foreground">
-                No secret configured
+                {t('projectWebhooks.detail.noSecret')}
               </Badge>
             )}
           </div>
 
           <div className="text-xs text-muted-foreground">
-            <div>Created: {new Date(webhook.created_at).toLocaleString()}</div>
+            <div>
+              {t('projectWebhooks.detail.createdAt', {
+                date: formatDate(webhook.created_at, 'dateTime'),
+              })}
+            </div>
             {webhook.updated_at !== webhook.created_at && (
               <div>
-                Updated: {new Date(webhook.updated_at).toLocaleString()}
+                {t('projectWebhooks.detail.updatedAt', {
+                  date: formatDate(webhook.updated_at, 'dateTime'),
+                })}
               </div>
             )}
           </div>
@@ -305,9 +337,9 @@ export function WebhookDetail({ project }: WebhookDetailProps) {
       <Card>
         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
           <div>
-            <CardTitle>Recent deliveries</CardTitle>
+            <CardTitle>{t('projectWebhooks.detail.deliveriesTitle')}</CardTitle>
             <CardDescription>
-              Delivery history and event invocations
+              {t('projectWebhooks.detail.deliveriesDescription')}
             </CardDescription>
           </div>
           <Button
@@ -319,7 +351,7 @@ export function WebhookDetail({ project }: WebhookDetailProps) {
             <RefreshCw
               className={`h-4 w-4 mr-2 ${isLoadingDeliveries ? 'animate-spin' : ''}`}
             />
-            Refresh
+            {t('common.refresh')}
           </Button>
         </CardHeader>
         <CardContent>
@@ -334,13 +366,23 @@ export function WebhookDetail({ project }: WebhookDetailProps) {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="w-[100px]">Status</TableHead>
-                    <TableHead>Event</TableHead>
-                    <TableHead>Event ID</TableHead>
-                    <TableHead>Timestamp</TableHead>
-                    <TableHead className="w-[100px]">Duration</TableHead>
+                    <TableHead className="w-[100px]">
+                      {t('projectWebhooks.detail.col.status')}
+                    </TableHead>
+                    <TableHead>
+                      {t('projectWebhooks.detail.col.event')}
+                    </TableHead>
+                    <TableHead>
+                      {t('projectWebhooks.detail.col.eventId')}
+                    </TableHead>
+                    <TableHead>
+                      {t('projectWebhooks.detail.col.timestamp')}
+                    </TableHead>
+                    <TableHead className="w-[100px]">
+                      {t('projectWebhooks.detail.col.duration')}
+                    </TableHead>
                     <TableHead className="text-right w-[80px]">
-                      Attempts
+                      {t('projectWebhooks.detail.col.attempts')}
                     </TableHead>
                   </TableRow>
                 </TableHeader>
@@ -366,7 +408,8 @@ export function WebhookDetail({ project }: WebhookDetailProps) {
                             className="gap-1 border-red-500/50 text-red-700 dark:text-red-600 bg-red-50 dark:bg-red-950"
                           >
                             <XCircle className="h-3 w-3" />
-                            {delivery.status_code || 'Failed'}
+                            {delivery.status_code ||
+                              t('projectWebhooks.delivery.failed')}
                           </Badge>
                         )}
                       </TableCell>
@@ -381,22 +424,23 @@ export function WebhookDetail({ project }: WebhookDetailProps) {
                       <TableCell>
                         <div className="flex items-center gap-1 text-sm">
                           <Clock className="h-3 w-3 text-muted-foreground" />
-                          {new Date(delivery.created_at).toLocaleString()}
+                          {formatDate(delivery.created_at, 'dateTime')}
                         </div>
                       </TableCell>
                       <TableCell>
                         {delivery.delivered_at ? (
                           <span className="text-sm text-muted-foreground">
-                            {Math.round(
-                              (new Date(delivery.delivered_at).getTime() -
-                                new Date(delivery.created_at).getTime()) /
-                                1000
-                            )}
-                            s
+                            {t('projectWebhooks.delivery.durationSeconds', {
+                              seconds: Math.round(
+                                (new Date(delivery.delivered_at).getTime() -
+                                  new Date(delivery.created_at).getTime()) /
+                                  1000
+                              ),
+                            })}
                           </span>
                         ) : (
                           <span className="text-sm text-muted-foreground">
-                            N/A
+                            {t('projectWebhooks.delivery.na')}
                           </span>
                         )}
                       </TableCell>
@@ -411,10 +455,11 @@ export function WebhookDetail({ project }: WebhookDetailProps) {
           ) : (
             <div className="flex flex-col items-center justify-center py-12 text-center">
               <Clock className="h-12 w-12 text-muted-foreground/50 mb-4" />
-              <h3 className="text-lg font-semibold mb-2">No deliveries yet</h3>
+              <h3 className="text-lg font-semibold mb-2">
+                {t('projectWebhooks.detail.emptyDeliveriesTitle')}
+              </h3>
               <p className="text-sm text-muted-foreground max-w-md">
-                Webhook deliveries will appear here when events matching your
-                subscriptions occur in this service.
+                {t('projectWebhooks.detail.emptyDeliveriesDescription')}
               </p>
             </div>
           )}

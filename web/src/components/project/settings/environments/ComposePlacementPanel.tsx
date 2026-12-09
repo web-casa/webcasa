@@ -25,6 +25,7 @@ import {
 } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useI18n, type TranslateFn } from '@/i18n'
 import {
   composeHomeOffline,
   composeHomeSummary,
@@ -75,6 +76,7 @@ export function ComposePlacementPanel({
   sshServers = [],
   sshServersLoaded = true,
 }: ComposePlacementPanelProps) {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const [moveOpen, setMoveOpen] = useState(false)
   const placementQuery = useQuery({
@@ -90,14 +92,14 @@ export function ComposePlacementPanel({
     return (
       <Alert variant="destructive">
         <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-        <AlertTitle>Could not load where this Compose stack runs</AlertTitle>
+        <AlertTitle>{t('projectComposePlacement.loadErrorTitle')}</AlertTitle>
         <AlertDescription>{placementQuery.error.toString()}</AlertDescription>
       </Alert>
     )
   }
 
   const placement = placementQuery.data
-  const summary = composeHomeSummary(placement)
+  const summary = composeHomeSummary(placement, t)
   const homeOffline = composeHomeOffline(placement)
   const movePending = composePlacementHasPendingMove(placement)
   const targetsReady = nodesLoaded && sshServersLoaded
@@ -123,18 +125,21 @@ export function ComposePlacementPanel({
           onClick={() => setMoveOpen(true)}
         >
           <MoveRight className="h-4 w-4" aria-hidden="true" />
-          Move stack
+          {t('projectComposePlacement.moveButton')}
         </Button>
       </div>
 
       {nodesError && (
         <Alert variant="destructive">
           <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-          <AlertTitle>Could not load the cluster&apos;s nodes</AlertTitle>
+          <AlertTitle>
+            {t('projectComposePlacement.nodesErrorTitle')}
+          </AlertTitle>
           <AlertDescription>
             <p>
-              The stack&apos;s placement is shown, but it cannot be moved until
-              the node list loads: {nodesError.toString()}
+              {t('projectComposePlacement.nodesErrorDesc', {
+                error: nodesError.toString(),
+              })}
             </p>
             <Button
               type="button"
@@ -143,7 +148,7 @@ export function ComposePlacementPanel({
               className="mt-2"
               onClick={onRetryNodes}
             >
-              Try again
+              {t('projectComposePlacement.tryAgain')}
             </Button>
           </AlertDescription>
         </Alert>
@@ -151,11 +156,22 @@ export function ComposePlacementPanel({
       {movePending && (
         <Alert variant="warning">
           <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-          <AlertTitle>Move pending: redeploy to complete it</AlertTitle>
+          <AlertTitle>
+            {t('projectComposePlacement.movePendingTitle')}
+          </AlertTitle>
           <AlertDescription>
             {composeMoveSourceActive(placement)
-              ? `The next deployment stops the stack on ${placement.moving_from_node_name} and starts it on ${placement.home_node_name} with empty volumes. The data on ${placement.moving_from_node_name} stays there.`
-              : `${placement.moving_from_node_name} is ${placement.moving_from_node_status ?? 'unavailable'}, so the stack's running state there is unknown. The move must stop any remaining stack there before starting on ${placement.home_node_name} with empty volumes. The data on ${placement.moving_from_node_name} stays there.`}
+              ? t('projectComposePlacement.movePendingActiveDesc', {
+                  source: placement.moving_from_node_name ?? '',
+                  destination: placement.home_node_name ?? '',
+                })
+              : t('projectComposePlacement.movePendingOfflineDesc', {
+                  source: placement.moving_from_node_name ?? '',
+                  status:
+                    placement.moving_from_node_status ??
+                    t('projectComposePlacement.statusUnavailable'),
+                  destination: placement.home_node_name ?? '',
+                })}
           </AlertDescription>
         </Alert>
       )}
@@ -163,17 +179,20 @@ export function ComposePlacementPanel({
         <Alert variant="destructive">
           <AlertTriangle className="h-4 w-4" aria-hidden="true" />
           <AlertTitle>
-            {placement.home_node_name} is {placement.home_node_status}
+            {t('projectComposePlacement.homeOfflineTitle', {
+              host: placement.home_node_name ?? '',
+              status: placement.home_node_status ?? '',
+            })}
           </AlertTitle>
           <AlertDescription>
-            {homeOfflineExplanation(placement, movePending)}
+            {homeOfflineExplanation(placement, movePending, t)}
           </AlertDescription>
         </Alert>
       )}
       {placement.drift && (
         <Alert variant="warning">
           <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-          <AlertTitle>Target settings no longer match this stack</AlertTitle>
+          <AlertTitle>{t('projectComposePlacement.driftTitle')}</AlertTitle>
           <AlertDescription>{placement.drift}</AlertDescription>
         </Alert>
       )}
@@ -204,15 +223,25 @@ export function ComposePlacementPanel({
  */
 function homeOfflineExplanation(
   placement: ComposePlacementResponse,
-  movePending: boolean
+  movePending: boolean,
+  t: TranslateFn
 ): string {
   if (movePending && composeMoveSourceActive(placement)) {
-    return `The next deployment cannot start the stack there, and its volumes remain on ${placement.moving_from_node_name}. Bring ${placement.home_node_name} back online, or move the stack back to ${placement.moving_from_node_name} to cancel the move and keep its data.`
+    return t('projectComposePlacement.homeOfflineMoveActive', {
+      source: placement.moving_from_node_name ?? '',
+      destination: placement.home_node_name ?? '',
+    })
   }
   if (movePending) {
-    return `The next deployment cannot start the stack there, and its volumes are on ${placement.moving_from_node_name}, which is ${placement.moving_from_node_status ?? 'unavailable'}, so its running state is unknown. Bring either host back online: ${placement.moving_from_node_name} to cancel the move and keep its data, or ${placement.home_node_name} to complete it with empty volumes.`
+    return t('projectComposePlacement.homeOfflineMoveOffline', {
+      source: placement.moving_from_node_name ?? '',
+      status:
+        placement.moving_from_node_status ??
+        t('projectComposePlacement.statusUnavailable'),
+      destination: placement.home_node_name ?? '',
+    })
   }
-  return 'Deployments of this stack fail until it is back, because its volumes are on it. Temps never moves a Compose stack on its own; bring the host back online, or move the stack (its data stays behind).'
+  return t('projectComposePlacement.homeOfflineDefault')
 }
 
 interface MoveComposeStackDialogProps {
@@ -232,18 +261,23 @@ function MoveComposeStackDialog({
   sshServers,
   onMoved,
 }: MoveComposeStackDialogProps) {
+  const { t } = useI18n()
   const [target, setTarget] = useState<ComposeTargetSelection | null>(null)
   const [acknowledged, setAcknowledged] = useState(false)
   const move = useMutation({
     ...moveComposeStackMutation(),
-    meta: { errorTitle: 'Failed to move the Compose stack' },
+    meta: { errorTitle: t('projectComposePlacement.moveErrorTitle') },
     onSuccess: (updated) => {
       onMoved(updated)
       toast.success(
         composePlacementHasPendingMove(placement) &&
           !composePlacementHasPendingMove(updated)
-          ? `Move cancelled: the stack stays on ${updated.home_node_name} with its data`
-          : `Stack will move to ${updated.home_node_name} on the next deployment`
+          ? t('projectComposePlacement.moveCancelledToast', {
+              host: updated.home_node_name ?? '',
+            })
+          : t('projectComposePlacement.moveScheduledToast', {
+              host: updated.home_node_name ?? '',
+            })
       )
       close()
     },
@@ -275,22 +309,26 @@ function MoveComposeStackDialog({
     <Dialog open={open} onOpenChange={(next) => (next ? null : close())}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Move this Compose stack</DialogTitle>
+          <DialogTitle>{t('projectComposePlacement.dialog.title')}</DialogTitle>
           <DialogDescription>
-            {composeMoveDescription(placement, runningNodeName)}
+            {composeMoveDescription(placement, runningNodeName, t)}
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-3" role="radiogroup" aria-label="Target host">
+        <div
+          className="space-y-3"
+          role="radiogroup"
+          aria-label={t('projectComposePlacement.dialog.targetHostAria')}
+        >
           {!hasAnyCandidate && (
             <p className="text-sm text-muted-foreground">
-              No other active node or verified SSH server can take this stack.
+              {t('projectComposePlacement.dialog.noCandidates')}
             </p>
           )}
           {nodeCandidates.length > 0 && (
             <div className="space-y-1.5">
               <p className="text-xs font-medium text-muted-foreground">
-                Control plane &amp; worker nodes
+                {t('projectComposePlacement.dialog.clusterNodesHeading')}
               </p>
               {nodeCandidates.map((node) => {
                 const selected =
@@ -320,7 +358,7 @@ function MoveComposeStackDialog({
           {sshCandidates.length > 0 && (
             <div className="space-y-1.5">
               <p className="text-xs font-medium text-muted-foreground">
-                Agentless SSH servers (pure image Compose stacks)
+                {t('projectComposePlacement.dialog.sshServersHeading')}
               </p>
               {sshCandidates.map((server) => {
                 const selected =
@@ -365,15 +403,16 @@ function MoveComposeStackDialog({
               htmlFor="compose-move-acknowledge"
               className="text-sm font-normal leading-snug"
             >
-              I understand the stack starts with empty volumes on the new host.
-              Its data stays on {runningNodeName} and is not copied.
+              {t('projectComposePlacement.dialog.acknowledgeLabel', {
+                host: runningNodeName ?? '',
+              })}
             </Label>
           </div>
         )}
 
         <DialogFooter>
           <Button type="button" variant="outline" onClick={close}>
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button
             type="button"
@@ -399,7 +438,7 @@ function MoveComposeStackDialog({
               })
             }}
           >
-            {moveButtonLabel(move.isPending, cancelsMove)}
+            {moveButtonLabel(move.isPending, cancelsMove, t)}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -409,24 +448,46 @@ function MoveComposeStackDialog({
 
 function composeMoveDescription(
   placement: ComposePlacementResponse,
-  runningNodeName: string | null | undefined
+  runningNodeName: string | null | undefined,
+  t: TranslateFn
 ): string {
   if (!placement.pinned) {
-    return 'It has not run yet. Choose where its first deployment goes.'
+    return t('projectComposePlacement.dialog.descUnpinned')
   }
   if (
     composePlacementHasPendingMove(placement) &&
     composeMoveSourceActive(placement)
   ) {
-    return `Its volumes remain on ${runningNodeName}. The next deployment starts it on ${placement.home_node_name} with empty volumes. Choose ${runningNodeName} to cancel the move and keep its data, or another host to start it there with empty volumes.`
+    return t('projectComposePlacement.dialog.descPendingActive', {
+      source: runningNodeName ?? '',
+      destination: placement.home_node_name ?? '',
+    })
   }
   if (composePlacementHasPendingMove(placement)) {
-    return `Its volumes are on ${runningNodeName}, which is ${placement.moving_from_node_status ?? 'unavailable'}, so the move cannot be cancelled until that host is back. The next deployment starts it on ${placement.home_node_name} with empty volumes; choose another host to start it there instead.`
+    return t('projectComposePlacement.dialog.descPendingOffline', {
+      source: runningNodeName ?? '',
+      status:
+        placement.moving_from_node_status ??
+        t('projectComposePlacement.statusUnavailable'),
+      destination: placement.home_node_name ?? '',
+    })
   }
-  return `It runs on ${placement.home_node_name} and keeps its volumes there. On the next deployment Temps stops it there and starts it on the host you choose with empty volumes.`
+  return t('projectComposePlacement.dialog.descPinned', {
+    host: placement.home_node_name ?? '',
+  })
 }
 
-function moveButtonLabel(pending: boolean, cancelsMove: boolean): string {
-  if (pending) return cancelsMove ? 'Cancelling…' : 'Moving…'
-  return cancelsMove ? 'Cancel move' : 'Move stack'
+function moveButtonLabel(
+  pending: boolean,
+  cancelsMove: boolean,
+  t: TranslateFn
+): string {
+  if (pending) {
+    return cancelsMove
+      ? t('projectComposePlacement.dialog.cancelling')
+      : t('projectComposePlacement.dialog.moving')
+  }
+  return cancelsMove
+    ? t('projectComposePlacement.dialog.cancelMove')
+    : t('projectComposePlacement.moveButton')
 }

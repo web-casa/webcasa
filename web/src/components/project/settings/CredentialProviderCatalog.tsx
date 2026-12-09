@@ -6,13 +6,31 @@ import type { ProviderPreset } from '@/api/client'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import { useI18n, type Locale, type TranslateFn } from '@/i18n'
+import { localizeCredentialProviderDescription } from './http-checks'
 
-function filterCredentialProviders(providers: ProviderPreset[], query: string) {
+function filterCredentialProviders(
+  providers: ProviderPreset[],
+  query: string,
+  locale: Locale,
+  t: TranslateFn
+) {
   const words = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean)
+  const autoLabel = t('projectChecks.catalog.automatic')
+  const manualLabel = t('projectChecks.catalog.configureManually')
   return providers
     .filter((provider) => {
+      const capability = provider.automatic
+        ? `automatic daily ${autoLabel}`
+        : `configure manually ${manualLabel}`
+      const localizedDescription = localizeCredentialProviderDescription(
+        provider.id,
+        provider.description,
+        locale,
+        t
+      )
       const text =
-        `${provider.id} ${provider.name} ${provider.description} ${provider.spec.url} ${provider.automatic ? 'automatic daily' : 'configure manually'}`.toLocaleLowerCase()
+        `${provider.id} ${provider.name} ${provider.description} ${localizedDescription} ${provider.spec.url} ${capability}`.toLocaleLowerCase()
       return words.every((word) => text.includes(word))
     })
     .sort((a, b) => a.name.localeCompare(b.name))
@@ -27,28 +45,35 @@ export function CredentialProviderCatalog({
   selectedId: string
   onSelect: (id: string) => void
 }) {
+  const { locale, t, tPlural } = useI18n()
   const [query, setQuery] = useUrlSearchText('provider_q')
   const [page, setPage] = useState(1)
-  const filtered = filterCredentialProviders(providers, query)
+  const filtered = filterCredentialProviders(providers, query, locale, t)
   const pageSize = 6
-  const currentPage = Math.min(
-    page,
-    Math.max(1, Math.ceil(filtered.length / pageSize))
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
+  const currentPage = Math.min(page, totalPages)
+  const countText = tPlural(
+    filtered.length,
+    'projectChecks.catalog.count.one',
+    'projectChecks.catalog.count.other'
   )
   return (
-    <section aria-label="Credential provider catalog" className="space-y-3">
+    <section
+      aria-label={t('projectChecks.catalog.sectionAria')}
+      className="space-y-3"
+    >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="text-base font-medium">
-            Supported providers{' '}
+            {t('projectChecks.catalog.title')}{' '}
             <span className="text-sm text-muted-foreground">
               ({providers.length})
             </span>
           </h3>
           <p className="mt-1 text-sm text-muted-foreground">
-            {providers.filter((p) => p.automatic).length} support automatic
-            daily checks for recognized tokens. Other templates need explicit
-            configuration.
+            {t('projectChecks.catalog.description', {
+              count: providers.filter((p) => p.automatic).length,
+            })}
           </p>
         </div>
         <Button
@@ -57,12 +82,12 @@ export function CredentialProviderCatalog({
           size="sm"
           onClick={() => onSelect('custom')}
         >
-          Custom HTTP check
+          {t('projectChecks.source.customHttp')}
         </Button>
       </div>
       <Input
-        aria-label="Search credential providers"
-        placeholder="Search providers, endpoints, or capabilities…"
+        aria-label={t('projectChecks.catalog.searchAria')}
+        placeholder={t('projectChecks.catalog.searchPlaceholder')}
         value={query}
         onChange={(event) => {
           setQuery(event.target.value)
@@ -70,16 +95,12 @@ export function CredentialProviderCatalog({
         }}
       />
       <p className="text-xs text-muted-foreground">
-        Checks verify access to the listed endpoint. They do not verify credits
-        or expiration unless stated. Choosing a template does not send a
-        credential. Manual templates can use non-secret variables; write-only
-        secrets require a recognized automatic provider.
+        {t('projectChecks.catalog.disclaimer')}
       </p>
       <div className="overflow-hidden rounded-lg border">
         {filtered.length === 0 ? (
           <div role="status" className="p-6 text-sm text-muted-foreground">
-            No matching providers. Try another search or configure a custom HTTP
-            check.
+            {t('projectChecks.catalog.empty')}
           </div>
         ) : (
           <ul className="divide-y">
@@ -98,12 +119,17 @@ export function CredentialProviderCatalog({
                       </span>
                       <Badge variant="secondary">
                         {provider.automatic
-                          ? 'Automatic'
-                          : 'Configure manually'}
+                          ? t('projectChecks.catalog.automatic')
+                          : t('projectChecks.catalog.configureManually')}
                       </Badge>
                     </div>
                     <p className="text-sm text-muted-foreground">
-                      {provider.description}
+                      {localizeCredentialProviderDescription(
+                        provider.id,
+                        provider.description,
+                        locale,
+                        t
+                      )}
                     </p>
                     <p className="break-all font-mono text-xs text-muted-foreground">
                       GET {provider.spec.url}
@@ -114,8 +140,13 @@ export function CredentialProviderCatalog({
                       rel="noopener noreferrer"
                       className="text-xs underline underline-offset-4"
                     >
-                      Provider documentation
-                      <span className="sr-only"> for {provider.name}</span>
+                      {t('projectChecks.catalog.docsLink')}
+                      <span className="sr-only">
+                        {' '}
+                        {t('projectChecks.catalog.docsFor', {
+                          name: provider.name,
+                        })}
+                      </span>
                     </a>
                   </div>
                   <Button
@@ -125,10 +156,14 @@ export function CredentialProviderCatalog({
                       selectedId === provider.id ? 'secondary' : 'outline'
                     }
                     aria-pressed={selectedId === provider.id}
-                    aria-label={`Use ${provider.name} template`}
+                    aria-label={t('projectChecks.catalog.useTemplateAria', {
+                      name: provider.name,
+                    })}
                     onClick={() => onSelect(provider.id)}
                   >
-                    {selectedId === provider.id ? 'Selected' : 'Use'}
+                    {selectedId === provider.id
+                      ? t('projectChecks.catalog.selected')
+                      : t('projectChecks.catalog.use')}
                   </Button>
                 </li>
               ))}
@@ -137,9 +172,12 @@ export function CredentialProviderCatalog({
       </div>
       <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
         <span role="status">
-          {filtered.length} {filtered.length === 1 ? 'provider' : 'providers'}
+          {countText}
           {filtered.length > pageSize
-            ? ` · Page ${currentPage} of ${Math.ceil(filtered.length / pageSize)}`
+            ? ` · ${t('projectChecks.catalog.pageOf', {
+                current: currentPage,
+                total: totalPages,
+              })}`
             : ''}
         </span>
         {filtered.length > pageSize && (
@@ -151,7 +189,7 @@ export function CredentialProviderCatalog({
               disabled={currentPage === 1}
               onClick={() => setPage(currentPage - 1)}
             >
-              Previous providers
+              {t('projectChecks.catalog.prev')}
             </Button>
             <Button
               type="button"
@@ -160,7 +198,7 @@ export function CredentialProviderCatalog({
               disabled={currentPage * pageSize >= filtered.length}
               onClick={() => setPage(currentPage + 1)}
             >
-              Next providers
+              {t('projectChecks.catalog.next')}
             </Button>
           </div>
         )}

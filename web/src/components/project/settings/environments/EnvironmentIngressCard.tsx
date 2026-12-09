@@ -9,6 +9,7 @@ import { SettingsSection } from '@/components/ui/settings-section'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { ErrorAlert } from '@/components/utils/ErrorAlert'
+import { useI18n, type TranslationKey } from '@/i18n'
 import { problemDetail } from '@/lib/api-problem'
 import { cn } from '@/lib/utils'
 import {
@@ -20,29 +21,27 @@ import {
   type IngressSettingsUpdate,
 } from '@/lib/environment-ingress'
 
-const MODES: { value: IngressMode; title: string; description: string }[] = [
+const MODES: {
+  value: IngressMode
+  titleKey: TranslationKey
+  descriptionKey: TranslationKey
+}[] = [
   {
     value: 'legacy',
-    title: 'Legacy',
-    description: 'The existing access rules decide every request.',
+    titleKey: 'projectEnvIngress.mode.legacy.title',
+    descriptionKey: 'projectEnvIngress.mode.legacy.description',
   },
   {
     value: 'shadow',
-    title: 'Shadow',
-    description:
-      'The existing rules still decide; the compiled endpoint runs alongside and every disagreement is counted in the proxy metrics.',
+    titleKey: 'projectEnvIngress.mode.shadow.title',
+    descriptionKey: 'projectEnvIngress.mode.shadow.description',
   },
   {
     value: 'enforce',
-    title: 'Enforce',
-    description:
-      'The compiled endpoint decides. It applies the same IP, rate-limit, captcha and password rules, plus a Temps login when required.',
+    titleKey: 'projectEnvIngress.mode.enforce.title',
+    descriptionKey: 'projectEnvIngress.mode.enforce.description',
   },
 ]
-
-const TITLE = 'Access Control'
-const DESCRIPTION =
-  "Choose how the proxy decides who may open this environment's URLs, and whether visitors must sign in to Temps."
 
 /**
  * An environment's ingress mode and Temps login requirement (ADR-055 §11).
@@ -54,23 +53,26 @@ export function EnvironmentIngressCard({
   projectId: number
   environmentId: number
 }) {
+  const { t } = useI18n()
+  const title = t('projectEnvIngress.title')
+  const description = t('projectEnvIngress.description')
   const queryClient = useQueryClient()
   const queryKey = ingressSettingsQueryKey(projectId, environmentId)
   const settingsQuery = useQuery({
     queryKey,
     queryFn: () => getIngressSettings(projectId, environmentId),
-    meta: { errorTitle: 'Could not load access control' },
+    meta: { errorTitle: t('projectEnvIngress.loadErrorTitle') },
   })
   const update = useMutation({
     mutationFn: (change: IngressSettingsUpdate) =>
       updateIngressSettings(projectId, environmentId, change),
-    meta: { errorTitle: 'Could not update access control' },
+    meta: { errorTitle: t('projectEnvIngress.updateErrorTitle') },
     onSuccess: (settings) => {
       queryClient.setQueryData(queryKey, settings)
-      toast.success('Access control updated')
+      toast.success(t('projectEnvIngress.updateSuccessToast'))
     },
     onError: (error) => {
-      toast.error(problemDetail(error, 'Could not update access control'))
+      toast.error(problemDetail(error, t('projectEnvIngress.updateErrorTitle')))
     },
   })
 
@@ -78,8 +80,8 @@ export function EnvironmentIngressCard({
     return (
       <SettingsSection
         id="setting-environment-access-control"
-        title={TITLE}
-        description={DESCRIPTION}
+        title={title}
+        description={description}
         icon={ShieldCheck}
       >
         <div className="space-y-3" aria-busy="true">
@@ -94,15 +96,15 @@ export function EnvironmentIngressCard({
     return (
       <SettingsSection
         id="setting-environment-access-control"
-        title={TITLE}
-        description={DESCRIPTION}
+        title={title}
+        description={description}
         icon={ShieldCheck}
       >
         <ErrorAlert
-          title="Could not load access control"
+          title={t('projectEnvIngress.loadErrorTitle')}
           description={problemDetail(
             settingsQuery.error,
-            'The access control settings could not be loaded.'
+            t('projectEnvIngress.loadErrorFallback')
           )}
           retry={() => settingsQuery.refetch()}
           retrying={settingsQuery.isFetching}
@@ -115,8 +117,8 @@ export function EnvironmentIngressCard({
   return (
     <SettingsSection
       id="setting-environment-access-control"
-      title={TITLE}
-      description={DESCRIPTION}
+      title={title}
+      description={description}
       icon={ShieldCheck}
     >
       <div className="space-y-5">
@@ -137,9 +139,9 @@ export function EnvironmentIngressCard({
                 settings.mode === mode.value && 'border-primary bg-primary/5'
               )}
             >
-              <div className="font-medium">{mode.title}</div>
+              <div className="font-medium">{t(mode.titleKey)}</div>
               <p className="mt-1 text-sm text-muted-foreground">
-                {mode.description}
+                {t(mode.descriptionKey)}
               </p>
             </button>
           ))}
@@ -148,12 +150,10 @@ export function EnvironmentIngressCard({
         <div className="flex items-start justify-between gap-4 rounded-lg border p-4">
           <div className="space-y-1">
             <Label htmlFor={`require-login-${environmentId}`}>
-              Require a Temps login
+              {t('projectEnvIngress.requireLogin')}
             </Label>
             <p className="text-sm text-muted-foreground">
-              Visitors are sent to this console to sign in, and only people who
-              can view the project get in — for example, a staging site only
-              your team should see.
+              {t('projectEnvIngress.requireLoginDesc')}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -172,7 +172,7 @@ export function EnvironmentIngressCard({
         </div>
 
         <p className="text-sm text-muted-foreground" role="status">
-          {ingressStatusSummary(settings)}
+          {ingressStatusSummary(settings, t)}
         </p>
       </div>
     </SettingsSection>

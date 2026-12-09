@@ -31,27 +31,82 @@ import { Switch } from '@/components/ui/switch'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { AlertCircle, ArrowLeft, Loader2 } from 'lucide-react'
-import { useForm } from 'react-hook-form'
+import { useEffect, useMemo, useRef } from 'react'
+import { useForm, type Path } from 'react-hook-form'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { z } from 'zod'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { settingsSectionHref } from '@/lib/project-settings-sections'
+import {
+  localizeWebhookEventCategory,
+  localizeWebhookEventDescription,
+  localizeWebhookEventLabel,
+} from './webhook-events'
 
-const formSchema = z.object({
-  url: z.string().min(1, 'URL is required').url('Must be a valid URL'),
-  events: z.array(z.string()).min(1, 'Select at least one event'),
-  secret: z.string().optional(),
-  enabled: z.boolean(),
-})
+function createWebhookFormSchema(t: TranslateFn) {
+  return z.object({
+    url: z
+      .string()
+      .min(1, t('projectWebhooks.validation.urlRequired'))
+      .url(t('projectWebhooks.validation.urlInvalid')),
+    events: z
+      .array(z.string())
+      .min(1, t('projectWebhooks.validation.eventsRequired')),
+    secret: z.string().optional(),
+    enabled: z.boolean(),
+  })
+}
 
-type FormValues = z.infer<typeof formSchema>
+type FormValues = z.infer<ReturnType<typeof createWebhookFormSchema>>
+
+function collectClientErrorPaths(
+  errorObj: unknown,
+  prefix = ''
+): Path<FormValues>[] {
+  if (!errorObj || typeof errorObj !== 'object') return []
+  const record = errorObj as Record<string, unknown>
+  if (typeof record.type === 'string') {
+    if (
+      prefix &&
+      record.type !== 'server' &&
+      record.type !== 'manual' &&
+      record.type !== 'root'
+    ) {
+      return [prefix as Path<FormValues>]
+    }
+    return []
+  }
+  const paths: Path<FormValues>[] = []
+  for (const [key, value] of Object.entries(record)) {
+    if (!value || key === 'ref' || key === 'root') continue
+    const next = prefix ? `${prefix}.${key}` : key
+    paths.push(...collectClientErrorPaths(value, next))
+  }
+  return paths
+}
+
+function errorMessageOf(error: unknown, fallback: string): string {
+  if (error instanceof Error && error.message) return error.message
+  if (
+    typeof error === 'object' &&
+    error !== null &&
+    'message' in error &&
+    typeof error.message === 'string' &&
+    error.message
+  ) {
+    return error.message
+  }
+  return fallback
+}
 
 interface CreateWebhookPageProps {
   project: ProjectResponse
 }
 
 export function CreateWebhookPage({ project }: CreateWebhookPageProps) {
+  const { t, locale } = useI18n()
   const navigate = useNavigate()
 
   // Fetch available event types from API
@@ -63,8 +118,10 @@ export function CreateWebhookPage({ project }: CreateWebhookPageProps) {
     ...listEventTypesOptions(),
   })
 
+  const resolver = useMemo(() => zodResolver(createWebhookFormSchema(t)), [t])
+
   const form = useForm<FormValues>({
-    resolver: zodResolver(formSchema),
+    resolver,
     defaultValues: {
       url: '',
       events: [],
@@ -73,14 +130,27 @@ export function CreateWebhookPage({ project }: CreateWebhookPageProps) {
     },
   })
 
+  const errorsRef = useRef(form.formState.errors)
+  useEffect(() => {
+    errorsRef.current = form.formState.errors
+  })
+  useEffect(() => {
+    const paths = collectClientErrorPaths(errorsRef.current)
+    if (paths.length > 0) {
+      void form.trigger(paths)
+    }
+  }, [locale, form])
+
   const createWebhook = useMutation({
     ...createWebhookMutation(),
     onSuccess: () => {
-      toast.success('Webhook created successfully')
+      toast.success(t('projectWebhooks.toast.created'))
       navigate(settingsSectionHref(project.slug, 'integrations', 'webhooks'))
     },
-    onError: (error: any) => {
-      toast.error(error?.message || 'Failed to create webhook')
+    onError: (error) => {
+      toast.error(
+        errorMessageOf(error, t('projectWebhooks.toast.createFailed'))
+      )
     },
   })
 
@@ -102,7 +172,7 @@ export function CreateWebhookPage({ project }: CreateWebhookPageProps) {
     <div className="space-y-6">
       <div className="flex items-center gap-4">
         <Button
-          aria-label="Back"
+          aria-label={t('common.back')}
           variant="ghost"
           size="icon"
           onClick={() =>
@@ -114,9 +184,11 @@ export function CreateWebhookPage({ project }: CreateWebhookPageProps) {
           <ArrowLeft className="h-4 w-4" />
         </Button>
         <div>
-          <h2 className="text-2xl font-bold tracking-tight">Create webhook</h2>
+          <h2 className="text-2xl font-bold tracking-tight">
+            {t('projectWebhooks.create.title')}
+          </h2>
           <p className="text-muted-foreground">
-            Configure a webhook endpoint to receive real-time notifications
+            {t('projectWebhooks.create.description')}
           </p>
         </div>
       </div>
@@ -125,9 +197,9 @@ export function CreateWebhookPage({ project }: CreateWebhookPageProps) {
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
           <Card>
             <CardHeader>
-              <CardTitle>Endpoint configuration</CardTitle>
+              <CardTitle>{t('projectWebhooks.form.endpointTitle')}</CardTitle>
               <CardDescription>
-                Specify the URL where webhook events will be delivered
+                {t('projectWebhooks.form.endpointDescription')}
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
@@ -136,7 +208,7 @@ export function CreateWebhookPage({ project }: CreateWebhookPageProps) {
                 name="url"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Webhook URL</FormLabel>
+                    <FormLabel>{t('projectWebhooks.form.urlLabel')}</FormLabel>
                     <FormControl>
                       <Input
                         placeholder="https://example.com/webhooks"
@@ -144,8 +216,7 @@ export function CreateWebhookPage({ project }: CreateWebhookPageProps) {
                       />
                     </FormControl>
                     <FormDescription>
-                      The endpoint that will receive webhook events via HTTP
-                      POST requests
+                      {t('projectWebhooks.form.urlDescription')}
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
@@ -157,18 +228,20 @@ export function CreateWebhookPage({ project }: CreateWebhookPageProps) {
                 name="secret"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Signing Secret (Optional)</FormLabel>
+                    <FormLabel>
+                      {t('projectWebhooks.form.secretLabel')}
+                    </FormLabel>
                     <FormControl>
                       <Input
                         type="password"
-                        placeholder="Enter a secret for HMAC signature verification"
+                        placeholder={t(
+                          'projectWebhooks.form.secretPlaceholder'
+                        )}
                         {...field}
                       />
                     </FormControl>
                     <FormDescription>
-                      Used to verify webhook authenticity via HMAC signatures in
-                      the X-Webhook-Signature header. If provided, all webhook
-                      requests will include a signature you can verify.
+                      {t('projectWebhooks.form.secretDescription')}
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
@@ -182,10 +255,10 @@ export function CreateWebhookPage({ project }: CreateWebhookPageProps) {
                   <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
                     <div className="space-y-0.5">
                       <FormLabel className="text-base">
-                        Enable webhook
+                        {t('projectWebhooks.form.enableLabel')}
                       </FormLabel>
                       <FormDescription>
-                        Start receiving events immediately after creation
+                        {t('projectWebhooks.form.enableCreateDescription')}
                       </FormDescription>
                     </div>
                     <FormControl>
@@ -202,9 +275,9 @@ export function CreateWebhookPage({ project }: CreateWebhookPageProps) {
 
           <Card>
             <CardHeader>
-              <CardTitle>Event subscriptions</CardTitle>
+              <CardTitle>{t('projectWebhooks.form.eventsTitle')}</CardTitle>
               <CardDescription>
-                Choose which events should trigger this webhook
+                {t('projectWebhooks.form.eventsDescription')}
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -219,7 +292,7 @@ export function CreateWebhookPage({ project }: CreateWebhookPageProps) {
                 <Alert variant="destructive">
                   <AlertCircle className="h-4 w-4" />
                   <AlertDescription>
-                    Failed to load event types. Please try again later.
+                    {t('projectWebhooks.form.eventTypesLoadFailed')}
                   </AlertDescription>
                 </Alert>
               ) : (
@@ -252,7 +325,11 @@ export function CreateWebhookPage({ project }: CreateWebhookPageProps) {
                                 )}
                                 <div className="space-y-4">
                                   <h4 className="text-sm font-semibold">
-                                    {category}
+                                    {localizeWebhookEventCategory(
+                                      category,
+                                      locale,
+                                      t
+                                    )}
                                   </h4>
                                   <div className="space-y-4">
                                     {events.map((event) => (
@@ -291,19 +368,19 @@ export function CreateWebhookPage({ project }: CreateWebhookPageProps) {
                                               </FormControl>
                                               <div className="space-y-1 leading-none">
                                                 <FormLabel className="font-medium cursor-pointer">
-                                                  {event.event_type
-                                                    .split('.')
-                                                    .map(
-                                                      (word) =>
-                                                        word
-                                                          .charAt(0)
-                                                          .toUpperCase() +
-                                                        word.slice(1)
-                                                    )
-                                                    .join(' ')}
+                                                  {localizeWebhookEventLabel(
+                                                    event.event_type,
+                                                    locale,
+                                                    t
+                                                  )}
                                                 </FormLabel>
                                                 <FormDescription className="text-xs">
-                                                  {event.description}
+                                                  {localizeWebhookEventDescription(
+                                                    event.event_type,
+                                                    event.description,
+                                                    locale,
+                                                    t
+                                                  )}
                                                 </FormDescription>
                                               </div>
                                             </FormItem>
@@ -337,13 +414,13 @@ export function CreateWebhookPage({ project }: CreateWebhookPageProps) {
               }
               disabled={createWebhook.isPending}
             >
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button type="submit" disabled={createWebhook.isPending}>
               {createWebhook.isPending && (
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
               )}
-              Create webhook
+              {t('projectWebhooks.create.submit')}
             </Button>
           </div>
         </form>

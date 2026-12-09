@@ -15,11 +15,10 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { useI18n } from '@/i18n'
 import { shieldModeLabel } from '@/lib/shield'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
-
-const numberFormat = new Intl.NumberFormat()
 
 /**
  * How many of the last 24 hours' requests each environment would have
@@ -33,6 +32,7 @@ export function ShieldWouldHaveCounts({
   projectId: number
   projectSlug: string
 }) {
+  const { t, formatNumber } = useI18n()
   const environments = useQuery({
     ...getEnvironmentsOptions({ path: { project_id: projectId } }),
   })
@@ -49,15 +49,16 @@ export function ShieldWouldHaveCounts({
   return (
     <div className="space-y-2">
       <div>
-        <h3 className="text-sm font-medium">Last 24 hours</h3>
+        <h3 className="text-sm font-medium">
+          {t('projectShield.counts.heading')}
+        </h3>
         <p className="text-sm text-muted-foreground">
-          Requests that would have been blocked or challenged in selective mode.
-          Open an environment to see each request and why.
+          {t('projectShield.counts.description')}
         </p>
       </div>
       {environments.error ? (
         <ReadFailure
-          resource="Environments"
+          resource={t('projectShield.counts.resource')}
           error={environments.error}
           onRetry={() => environments.refetch()}
           retrying={environments.isFetching}
@@ -66,7 +67,7 @@ export function ShieldWouldHaveCounts({
       ) : environments.data === undefined ? (
         <div
           role="status"
-          aria-label="Loading Shield counts"
+          aria-label={t('projectShield.counts.loadingAria')}
           className="space-y-2"
         >
           <Skeleton className="h-8 w-full" />
@@ -74,16 +75,20 @@ export function ShieldWouldHaveCounts({
         </div>
       ) : list.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          This service has no environments yet.
+          {t('projectShield.counts.noEnvironments')}
         </p>
       ) : (
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Environment</TableHead>
-              <TableHead>Mode</TableHead>
-              <TableHead className="text-right">Would block</TableHead>
-              <TableHead className="text-right">Would challenge</TableHead>
+              <TableHead>{t('projectShield.counts.colEnvironment')}</TableHead>
+              <TableHead>{t('projectShield.counts.colMode')}</TableHead>
+              <TableHead className="text-right">
+                {t('projectShield.counts.colWouldBlock')}
+              </TableHead>
+              <TableHead className="text-right">
+                {t('projectShield.counts.colWouldChallenge')}
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -101,18 +106,20 @@ export function ShieldWouldHaveCounts({
                   </TableCell>
                   <TableCell className="text-sm text-muted-foreground">
                     {summary?.data
-                      ? `${shieldModeLabel(summary.data.mode)}${summary.data.mode_source === 'project' ? ' (inherited)' : ''}`
+                      ? summary.data.mode_source === 'project'
+                        ? t('projectShield.counts.modeInherited', {
+                            mode: shieldModeLabel(summary.data.mode, t),
+                          })
+                        : shieldModeLabel(summary.data.mode, t)
                       : '—'}
                   </TableCell>
                   {summary?.data ? (
                     <>
                       <TableCell className="text-right tabular-nums">
-                        {numberFormat.format(summary.data.would_have.blocked)}
+                        {formatNumber(summary.data.would_have.blocked)}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
-                        {numberFormat.format(
-                          summary.data.would_have.challenged
-                        )}
+                        {formatNumber(summary.data.would_have.challenged)}
                       </TableCell>
                     </>
                   ) : summary?.error ? (
@@ -120,7 +127,7 @@ export function ShieldWouldHaveCounts({
                       colSpan={2}
                       className="text-right text-sm text-destructive"
                     >
-                      Counts unavailable
+                      {t('projectShield.counts.unavailable')}
                     </TableCell>
                   ) : (
                     <TableCell colSpan={2} className="text-right">

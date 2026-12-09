@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import type { TranslateFn, TranslationKey } from '@/i18n'
+
 /**
  * Shield modes and the helpers the settings forms and the Shield tab share
  * (ADR 066 D1). The type mirrors the generated `ShieldMode` so this module
@@ -37,14 +39,57 @@ export const SHIELD_MODES: ReadonlyArray<{
   },
 ]
 
-export function shieldModeLabel(mode: ShieldModeValue | null | undefined) {
-  return SHIELD_MODES.find((entry) => entry.value === mode)?.label ?? 'Log'
+const SHIELD_MODE_KEYS: Record<
+  ShieldModeValue,
+  { label: TranslationKey; description: TranslationKey }
+> = {
+  off: {
+    label: 'projectShield.mode.off.label',
+    description: 'projectShield.mode.off.description',
+  },
+  log: {
+    label: 'projectShield.mode.log.label',
+    description: 'projectShield.mode.log.description',
+  },
+  selective: {
+    label: 'projectShield.mode.selective.label',
+    description: 'projectShield.mode.selective.description',
+  },
+  attack: {
+    label: 'projectShield.mode.attack.label',
+    description: 'projectShield.mode.attack.description',
+  },
+}
+
+export function getShieldModes(t?: TranslateFn): ReadonlyArray<{
+  value: ShieldModeValue
+  label: string
+  description: string
+}> {
+  if (!t) return SHIELD_MODES
+  return SHIELD_MODES.map((entry) => ({
+    value: entry.value,
+    label: t(SHIELD_MODE_KEYS[entry.value].label),
+    description: t(SHIELD_MODE_KEYS[entry.value].description),
+  }))
+}
+
+export function shieldModeLabel(
+  mode: ShieldModeValue | null | undefined,
+  t?: TranslateFn
+) {
+  const entry = getShieldModes(t).find((item) => item.value === mode)
+  if (entry) return entry.label
+  return t ? t('projectShield.mode.log.label') : 'Log'
 }
 
 export function shieldModeDescription(
-  mode: ShieldModeValue | null | undefined
+  mode: ShieldModeValue | null | undefined,
+  t?: TranslateFn
 ) {
-  return SHIELD_MODES.find((entry) => entry.value === mode)?.description ?? ''
+  return (
+    getShieldModes(t).find((entry) => entry.value === mode)?.description ?? ''
+  )
 }
 
 /** Whether the mode acts on verdicts rather than only recording them. */
@@ -83,24 +128,60 @@ export function exemptPathsToText(paths: string[] | null | undefined) {
   return (paths ?? []).join('\n')
 }
 
+export type ExemptPathsValidationError =
+  | { kind: 'too_many'; max: number }
+  | { kind: 'must_start_slash'; path: string }
+  | { kind: 'trailing_wildcard_only'; path: string }
+
+/** Structured validation error so forms can re-translate live on locale change. */
+export function validateExemptPathsError(
+  paths: string[]
+): ExemptPathsValidationError | null {
+  if (paths.length > MAX_SHIELD_EXEMPT_PATHS) {
+    return { kind: 'too_many', max: MAX_SHIELD_EXEMPT_PATHS }
+  }
+  for (const path of paths) {
+    if (!path.startsWith('/')) {
+      return { kind: 'must_start_slash', path }
+    }
+    const star = path.indexOf('*')
+    if (star !== -1 && (star !== path.length - 1 || !path.endsWith('/*'))) {
+      return { kind: 'trailing_wildcard_only', path }
+    }
+  }
+  return null
+}
+
+export function formatExemptPathsError(
+  error: ExemptPathsValidationError,
+  t?: TranslateFn
+): string {
+  switch (error.kind) {
+    case 'too_many':
+      return t
+        ? t('projectShield.exempt.tooMany', { max: error.max })
+        : `At most ${error.max} exempt paths are allowed.`
+    case 'must_start_slash':
+      return t
+        ? t('projectShield.exempt.mustStartSlash', { path: error.path })
+        : `"${error.path}" must start with "/".`
+    case 'trailing_wildcard_only':
+      return t
+        ? t('projectShield.exempt.trailingWildcardOnly', { path: error.path })
+        : `"${error.path}" may only end in "/*"; no other wildcards are allowed.`
+  }
+}
+
 /**
  * The same rules the server applies, so a typo is caught next to the field
  * instead of after a round trip. Returns the first problem, or `null`.
  */
-export function validateExemptPaths(paths: string[]): string | null {
-  if (paths.length > MAX_SHIELD_EXEMPT_PATHS) {
-    return `At most ${MAX_SHIELD_EXEMPT_PATHS} exempt paths are allowed.`
-  }
-  for (const path of paths) {
-    if (!path.startsWith('/')) {
-      return `"${path}" must start with "/".`
-    }
-    const star = path.indexOf('*')
-    if (star !== -1 && (star !== path.length - 1 || !path.endsWith('/*'))) {
-      return `"${path}" may only end in "/*"; no other wildcards are allowed.`
-    }
-  }
-  return null
+export function validateExemptPaths(
+  paths: string[],
+  t?: TranslateFn
+): string | null {
+  const err = validateExemptPathsError(paths)
+  return err ? formatExemptPathsError(err, t) : null
 }
 
 export type ShieldWindowValue = '1h' | '24h' | '7d'
@@ -113,6 +194,23 @@ export const SHIELD_WINDOWS: ReadonlyArray<{
   { value: '24h', label: 'Last 24 hours' },
   { value: '7d', label: 'Last 7 days' },
 ]
+
+const SHIELD_WINDOW_KEYS: Record<ShieldWindowValue, TranslationKey> = {
+  '1h': 'projectShield.window.1h',
+  '24h': 'projectShield.window.24h',
+  '7d': 'projectShield.window.7d',
+}
+
+export function getShieldWindows(t?: TranslateFn): ReadonlyArray<{
+  value: ShieldWindowValue
+  label: string
+}> {
+  if (!t) return SHIELD_WINDOWS
+  return SHIELD_WINDOWS.map((entry) => ({
+    value: entry.value,
+    label: t(SHIELD_WINDOW_KEYS[entry.value]),
+  }))
+}
 
 export function formatSolveMs(ms: number | null | undefined): string {
   if (ms === null || ms === undefined) return '—'
@@ -144,7 +242,15 @@ const EVENT_KIND_LABELS: Record<string, string> = {
   challenge_failed: 'Challenge failed',
 }
 
-export function shieldEventKindLabel(kind: string): string {
+const EVENT_KIND_KEYS: Record<string, TranslationKey> = {
+  verdict: 'projectShield.eventKind.verdict',
+  challenge_issued: 'projectShield.eventKind.challengeIssued',
+  challenge_solved: 'projectShield.eventKind.challengeSolved',
+  challenge_failed: 'projectShield.eventKind.challengeFailed',
+}
+
+export function shieldEventKindLabel(kind: string, t?: TranslateFn): string {
+  if (t && EVENT_KIND_KEYS[kind]) return t(EVENT_KIND_KEYS[kind])
   return EVENT_KIND_LABELS[kind] ?? kind
 }
 

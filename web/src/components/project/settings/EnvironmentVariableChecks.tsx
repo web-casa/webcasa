@@ -15,6 +15,7 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover'
 import { Button } from '@/components/ui/button'
+import { useI18n } from '@/i18n'
 import { CHECK_STATUS_PRIORITY, type CheckStatus } from './http-checks'
 
 /** Presentation model for HTTP check results; independent of credential providers. */
@@ -47,6 +48,7 @@ export function EnvironmentVariableChecks({
   /** Icon only, for dense tables; the label moves to the tooltip. */
   compact?: boolean
 }) {
+  const { t } = useI18n()
   const mostSevere = checks.reduce<EnvironmentVariableCheck | undefined>(
     (current, check) =>
       !current ||
@@ -61,12 +63,13 @@ export function EnvironmentVariableChecks({
   const issues = checks.filter(
     (check) => check.status === 'warning' || check.status === 'error'
   )
+  const noIssues = t('projectChecks.indicator.noIssues')
   const label =
     issues.length > 1
-      ? `${issues.length} issues`
+      ? t('projectChecks.indicator.issuesCount', { count: issues.length })
       : status === 'healthy'
-        ? 'No issues'
-        : (mostSevere?.label ?? 'No issues')
+        ? noIssues
+        : (mostSevere?.label ?? noIssues)
 
   return (
     <Popover>
@@ -74,7 +77,7 @@ export function EnvironmentVariableChecks({
         <button
           type="button"
           className={`inline-flex min-h-9 items-center gap-2 rounded-md text-sm whitespace-nowrap underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-4 ${color}`}
-          aria-label={`Checks: ${label}`}
+          aria-label={t('projectChecks.indicator.triggerAria', { label })}
           title={compact ? label : undefined}
         >
           <Icon className="size-4 shrink-0" aria-hidden="true" />
@@ -85,11 +88,12 @@ export function EnvironmentVariableChecks({
         </button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-72 max-w-[calc(100vw-2rem)]">
-        <p className="text-sm font-medium">Checks</p>
+        <p className="text-sm font-medium">
+          {t('projectChecks.indicator.popoverTitle')}
+        </p>
         {checks.length === 0 ? (
           <p className="mt-2 text-sm text-muted-foreground">
-            No checks configured. Credential validity, expiration, and credits
-            have not been verified.
+            {t('projectChecks.indicator.emptyDescription')}
           </p>
         ) : (
           <ul className="mt-3 space-y-3">
@@ -124,7 +128,7 @@ export function EnvironmentVariableChecks({
             className="mt-3 w-full"
             onClick={onManage}
           >
-            View details
+            {t('projectChecks.indicator.viewDetails')}
           </Button>
         )}
       </PopoverContent>

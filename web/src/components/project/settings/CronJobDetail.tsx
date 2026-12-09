@@ -20,71 +20,79 @@ import {
   Skeleton,
 } from '@temps-sdk/ui'
 import { Clock, ArrowLeft, AlertCircle } from 'lucide-react'
+import { useMemo } from 'react'
 import {
   Button,
   Callout,
   DataTable,
   PageState,
   Status,
-  fmtDateTime,
   fmtDuration,
   type DataTableColumn,
 } from '@temps-sdk/ds'
 import { useParams } from 'react-router'
 import { useGoBack } from '@/hooks/useGoBack'
+import { useI18n } from '@/i18n'
 import { executionStatus } from './cronExecutionStatus'
-
-const executionColumns: DataTableColumn<CronExecutionInfo>[] = [
-  {
-    key: 'time',
-    header: 'Time',
-    render: (execution) => fmtDateTime(execution.executed_at),
-  },
-  {
-    key: 'status',
-    header: 'Status',
-    render: (execution) => <Status {...executionStatus(execution)} />,
-  },
-  {
-    key: 'duration',
-    header: 'Response Time',
-    render: (execution) => fmtDuration(execution.response_time_ms),
-  },
-  {
-    key: 'details',
-    header: 'Details',
-    render: (execution) => (
-      <div className="space-y-1">
-        {execution.workflow_run_id ? (
-          <div>
-            Workflow run{' '}
-            <code className="text-xs break-all">
-              {execution.workflow_run_id}
-            </code>
-          </div>
-        ) : execution.state ? null : (
-          <div>Status: {execution.status_code}</div>
-        )}
-        {execution.error_message && (
-          <div className="text-destructive whitespace-normal break-words">
-            {execution.error_message}
-          </div>
-        )}
-      </div>
-    ),
-  },
-]
 
 interface CronJobDetailProps {
   project: ProjectResponse
 }
 
 export function CronJobDetail({ project }: CronJobDetailProps) {
+  const { t, formatDate } = useI18n()
   const goBack = useGoBack(`/projects/${project.slug}/cron-jobs`)
   const { environmentId, cronId } = useParams<{
     environmentId: string
     cronId: string
   }>()
+  const executionColumns = useMemo<DataTableColumn<CronExecutionInfo>[]>(
+    () => [
+      {
+        key: 'time',
+        header: t('projectCron.col.time'),
+        render: (execution) => formatDate(execution.executed_at, 'dateTime'),
+      },
+      {
+        key: 'status',
+        header: t('projectCron.col.status'),
+        render: (execution) => <Status {...executionStatus(execution, t)} />,
+      },
+      {
+        key: 'duration',
+        header: t('projectCron.col.responseTime'),
+        render: (execution) => fmtDuration(execution.response_time_ms),
+      },
+      {
+        key: 'details',
+        header: t('projectCron.col.details'),
+        render: (execution) => (
+          <div className="space-y-1">
+            {execution.workflow_run_id ? (
+              <div>
+                {t('projectCron.details.workflowRun')}{' '}
+                <code className="text-xs break-all">
+                  {execution.workflow_run_id}
+                </code>
+              </div>
+            ) : execution.state ? null : (
+              <div>
+                {t('projectCron.details.httpStatus', {
+                  code: execution.status_code,
+                })}
+              </div>
+            )}
+            {execution.error_message && (
+              <div className="text-destructive whitespace-normal break-words">
+                {execution.error_message}
+              </div>
+            )}
+          </div>
+        ),
+      },
+    ],
+    [t, formatDate]
+  )
   const cronPath = {
     project_id: project.id,
     env_id: Number(environmentId),
@@ -113,15 +121,15 @@ export function CronJobDetail({ project }: CronJobDetailProps) {
         <Button
           variant="ghost"
           size="icon"
-          aria-label="Back to cron jobs"
+          aria-label={t('projectCron.backAria')}
           onClick={() => goBack()}
         >
           <ArrowLeft className="size-4" />
         </Button>
         <div className="min-w-0 flex-1">
-          <h2 className="text-lg font-medium">Cron job details</h2>
+          <h2 className="text-lg font-medium">{t('projectCron.title')}</h2>
           <p className="text-sm text-muted-foreground">
-            View cron job configuration and execution history
+            {t('projectCron.description')}
           </p>
         </div>
         <RefreshButton
@@ -134,20 +142,23 @@ export function CronJobDetail({ project }: CronJobDetailProps) {
 
       <Card>
         <CardHeader>
-          <CardTitle>Configuration</CardTitle>
+          <CardTitle>{t('projectCron.configTitle')}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           {cronQuery.isError && cronJob && (
-            <Callout tone="error" title="Couldn't refresh cron job">
-              Showing the last loaded configuration.{' '}
+            <Callout
+              tone="error"
+              title={t('projectCron.refreshConfigErrorTitle')}
+            >
+              {t('projectCron.refreshConfigErrorBody')}{' '}
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => void cronQuery.refetch()}
                 busy={cronQuery.isFetching}
-                busyLabel="Retrying…"
+                busyLabel={t('projectCron.retrying')}
               >
-                Retry configuration
+                {t('projectCron.retryConfig')}
               </Button>
             </Callout>
           )}
@@ -155,7 +166,7 @@ export function CronJobDetail({ project }: CronJobDetailProps) {
             <div
               role="status"
               className="grid gap-4 md:grid-cols-2"
-              aria-label="Loading cron job configuration"
+              aria-label={t('projectCron.loadingConfigAria')}
             >
               {[0, 1, 2, 3].map((index) => (
                 <div key={index} className="space-y-2">
@@ -169,15 +180,15 @@ export function CronJobDetail({ project }: CronJobDetailProps) {
               variant="failed"
               size="compact"
               icon={AlertCircle}
-              title="Couldn't load cron job"
-              description="The configuration could not be loaded. Retry to check this cron job's schedule."
+              title={t('projectCron.loadConfigErrorTitle')}
+              description={t('projectCron.loadConfigErrorDescription')}
               action={
                 <Button
                   onClick={() => void cronQuery.refetch()}
                   busy={cronQuery.isFetching}
-                  busyLabel="Retrying…"
+                  busyLabel={t('projectCron.retrying')}
                 >
-                  Retry configuration
+                  {t('projectCron.retryConfig')}
                 </Button>
               }
             />
@@ -185,46 +196,58 @@ export function CronJobDetail({ project }: CronJobDetailProps) {
             <dl className="grid gap-4 md:grid-cols-2">
               {cronJob.mode === 'workflow' ? (
                 <div>
-                  <dt className="text-sm font-medium">Starts workflow</dt>
+                  <dt className="text-sm font-medium">
+                    {t('projectCron.field.startsWorkflow')}
+                  </dt>
                   <dd>
                     <code className="text-sm break-all">
                       {cronJob.workflow}
                     </code>
                     <span className="block text-xs text-muted-foreground">
-                      Each run is a durable workflow run
                       {cronJob.has_workflow_input
-                        ? ', with the input set in .temps.yaml'
-                        : ''}
-                      ; concurrency policy {cronJob.concurrency_policy}.
+                        ? t('projectCron.workflowWithInput', {
+                            policy: cronJob.concurrency_policy,
+                          })
+                        : t('projectCron.workflowWithoutInput', {
+                            policy: cronJob.concurrency_policy,
+                          })}
                     </span>
                   </dd>
                 </div>
               ) : (
                 <div>
-                  <dt className="text-sm font-medium">Path</dt>
+                  <dt className="text-sm font-medium">
+                    {t('projectCron.field.path')}
+                  </dt>
                   <dd>
                     <code className="text-sm break-all">{cronJob.path}</code>
                   </dd>
                 </div>
               )}
               <div>
-                <dt className="text-sm font-medium">Schedule</dt>
+                <dt className="text-sm font-medium">
+                  {t('projectCron.field.schedule')}
+                </dt>
                 <dd>
                   <code className="text-sm">{cronJob.schedule}</code>
                 </dd>
               </div>
               <div>
-                <dt className="text-sm font-medium">Next Run</dt>
+                <dt className="text-sm font-medium">
+                  {t('projectCron.field.nextRun')}
+                </dt>
                 <dd className="text-sm text-muted-foreground">
                   {cronJob.next_run
-                    ? fmtDateTime(cronJob.next_run)
-                    : 'Not scheduled'}
+                    ? formatDate(cronJob.next_run, 'dateTime')
+                    : t('projectCron.notScheduled')}
                 </dd>
               </div>
               <div>
-                <dt className="text-sm font-medium">Created</dt>
+                <dt className="text-sm font-medium">
+                  {t('projectCron.field.created')}
+                </dt>
                 <dd className="text-sm text-muted-foreground">
-                  {fmtDateTime(cronJob.created_at)}
+                  {formatDate(cronJob.created_at, 'dateTime')}
                 </dd>
               </div>
             </dl>
@@ -234,21 +257,26 @@ export function CronJobDetail({ project }: CronJobDetailProps) {
 
       <Card>
         <CardHeader>
-          <CardTitle>Recent executions</CardTitle>
-          <CardDescription>Last 10 executions of this cron job</CardDescription>
+          <CardTitle>{t('projectCron.executionsTitle')}</CardTitle>
+          <CardDescription>
+            {t('projectCron.executionsDescription')}
+          </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           {executionsQuery.isError && executions && executions.length > 0 && (
-            <Callout tone="error" title="Couldn't refresh executions">
-              Showing the last loaded executions.{' '}
+            <Callout
+              tone="error"
+              title={t('projectCron.refreshExecutionsErrorTitle')}
+            >
+              {t('projectCron.refreshExecutionsErrorBody')}{' '}
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => void executionsQuery.refetch()}
                 busy={executionsQuery.isFetching}
-                busyLabel="Retrying…"
+                busyLabel={t('projectCron.retrying')}
               >
-                Retry executions
+                {t('projectCron.retryExecutions')}
               </Button>
             </Callout>
           )}
@@ -257,15 +285,15 @@ export function CronJobDetail({ project }: CronJobDetailProps) {
               variant="failed"
               size="compact"
               icon={AlertCircle}
-              title="Couldn't load executions"
-              description="Execution history is unavailable. Retry to see recent runs."
+              title={t('projectCron.loadExecutionsErrorTitle')}
+              description={t('projectCron.loadExecutionsErrorDescription')}
               action={
                 <Button
                   onClick={() => void executionsQuery.refetch()}
                   busy={executionsQuery.isFetching}
-                  busyLabel="Retrying…"
+                  busyLabel={t('projectCron.retrying')}
                 >
-                  Retry executions
+                  {t('projectCron.retryExecutions')}
                 </Button>
               }
             />
@@ -274,12 +302,12 @@ export function CronJobDetail({ project }: CronJobDetailProps) {
               variant="empty"
               size="compact"
               icon={Clock}
-              title="No executions yet"
-              description="Execution history will appear after this cron job runs."
+              title={t('projectCron.emptyExecutionsTitle')}
+              description={t('projectCron.emptyExecutionsDescription')}
             />
           ) : (
             <DataTable
-              aria-label="Recent cron job executions"
+              aria-label={t('projectCron.executionsTableAria')}
               columns={executionColumns}
               rows={executions ?? []}
               rowKey={(execution) => execution.id}

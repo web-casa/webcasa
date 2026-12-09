@@ -1,12 +1,15 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import type { TranslateFn } from '@/i18n'
+
 /** Uniform selection for a Compose stack host (cluster node or agentless SSH server). */
 export type ComposeTargetSelection =
-  | { kind: 'node'; id: number }
-  | { kind: 'ssh'; id: number }
+  { kind: 'node'; id: number } | { kind: 'ssh'; id: number }
 
-export function composeTargetKey(target: ComposeTargetSelection | null): string | null {
+export function composeTargetKey(
+  target: ComposeTargetSelection | null
+): string | null {
   if (!target) return null
   return `${target.kind}:${target.id}`
 }
@@ -186,8 +189,7 @@ export function composeMoveSshCandidates<T extends { id: number }>(
   sshServers: T[]
 ): T[] {
   return sshServers.filter(
-    (server) =>
-      !placement.pinned || server.id !== placement.home_ssh_server_id
+    (server) => !placement.pinned || server.id !== placement.home_ssh_server_id
   )
 }
 
@@ -196,39 +198,85 @@ export function composeMoveSshCandidates<T extends { id: number }>(
  * stays there. A stack is pinned to the host its first deployment ran on
  * because its volumes are there.
  */
-export function composeHomeSummary(placement: ComposeHomeFields): {
+export function composeHomeSummary(
+  placement: ComposeHomeFields,
+  t?: TranslateFn
+): {
   title: string
   detail: string
 } {
   if (!placement.pinned) {
     return {
-      title: 'Not deployed yet',
-      detail:
-        'The first deployment runs on the Target SSH server if configured, or a node the scheduler picks within Target nodes and Label selectors; with both empty it can be the control plane or any worker. The stack then stays on that host, because its volumes live there.',
+      title: t
+        ? t('projectComposePlacement.summary.notDeployedTitle')
+        : 'Not deployed yet',
+      detail: t
+        ? t('projectComposePlacement.summary.notDeployedDetail')
+        : 'The first deployment runs on the Target SSH server if configured, or a node the scheduler picks within Target nodes and Label selectors; with both empty it can be the control plane or any worker. The stack then stays on that host, because its volumes live there.',
     }
   }
   if (composePlacementHasPendingMove(placement)) {
-    const source = placement.moving_from_node_name ?? 'an unknown host'
-    const destination = placement.home_node_name ?? 'an unknown host'
+    const unknownHost = t
+      ? t('projectComposePlacement.unknownHost')
+      : 'an unknown host'
+    const source = placement.moving_from_node_name ?? unknownHost
+    const destination = placement.home_node_name ?? unknownHost
     if (!composeMoveSourceActive(placement)) {
-      const state = placement.moving_from_node_status ?? 'unavailable'
+      const state =
+        placement.moving_from_node_status ??
+        (t ? t('projectComposePlacement.statusUnavailable') : 'unavailable')
       return {
-        title: `Moving from ${source} (${state}) to ${destination}`,
-        detail: `Its volumes are on ${source}, which is ${state}, so its running state is unknown. The next deployment starts it on ${destination} with empty volumes; the data on ${source} stays there.`,
+        title: t
+          ? t('projectComposePlacement.summary.movingOfflineTitle', {
+              source,
+              state,
+              destination,
+            })
+          : `Moving from ${source} (${state}) to ${destination}`,
+        detail: t
+          ? t('projectComposePlacement.summary.movingOfflineDetail', {
+              source,
+              state,
+              destination,
+            })
+          : `Its volumes are on ${source}, which is ${state}, so its running state is unknown. The next deployment starts it on ${destination} with empty volumes; the data on ${source} stays there.`,
       }
     }
     return {
-      title: `Moving from ${source} to ${destination}`,
-      detail: `Its volumes are on ${source}. The next deployment starts it on ${destination} with empty volumes. The data on ${source} stays there.`,
+      title: t
+        ? t('projectComposePlacement.summary.movingTitle', {
+            source,
+            destination,
+          })
+        : `Moving from ${source} to ${destination}`,
+      detail: t
+        ? t('projectComposePlacement.summary.movingDetail', {
+            source,
+            destination,
+          })
+        : `Its volumes are on ${source}. The next deployment starts it on ${destination} with empty volumes. The data on ${source} stays there.`,
     }
   }
   const hostLabel =
     placement.home_kind === 'ssh_server'
-      ? `${placement.home_node_name ?? 'an unknown SSH server'} (agentless SSH)`
-      : (placement.home_node_name ?? 'an unknown node')
+      ? (() => {
+          const name =
+            placement.home_node_name ??
+            (t
+              ? t('projectComposePlacement.unknownSshServer')
+              : 'an unknown SSH server')
+          return t
+            ? t('projectComposePlacement.hostLabelSsh', { name })
+            : `${name} (agentless SSH)`
+        })()
+      : (placement.home_node_name ??
+        (t ? t('projectComposePlacement.unknownNode') : 'an unknown node'))
   return {
-    title: `Runs on ${hostLabel}`,
-    detail:
-      'The stack stays on this host because its volumes live there. Changing Target nodes or Target SSH server does not move it. Use Move stack to change hosts; its data stays behind.',
+    title: t
+      ? t('projectComposePlacement.summary.runsOnTitle', { host: hostLabel })
+      : `Runs on ${hostLabel}`,
+    detail: t
+      ? t('projectComposePlacement.summary.runsOnDetail')
+      : 'The stack stays on this host because its volumes live there. Changing Target nodes or Target SSH server does not move it. Use Move stack to change hosts; its data stays behind.',
   }
 }

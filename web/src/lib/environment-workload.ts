@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { z } from 'zod'
+import type { TranslateFn } from '@/i18n'
 import {
   adminAttachEnvironmentVolume,
   adminCreateEnvironmentVolume,
@@ -163,13 +164,15 @@ export function createVolumeBody(
  * `temps-workload-volumes`, or `null` when it is acceptable. The server is
  * the authority; this only spares a round trip.
  */
-export function volumeNameError(name: string): string | null {
+export function volumeNameError(name: string, t?: TranslateFn): string | null {
   const value = name.trim()
   if (value.length < 2 || value.length > 64) {
-    return 'Use 2 to 64 characters.'
+    return t ? t('projectEnvVolumes.err.nameLength') : 'Use 2 to 64 characters.'
   }
   if (!/^[a-z0-9][a-z0-9_.-]*$/.test(value)) {
-    return 'Use lowercase letters, digits, "_", "." or "-", starting with a letter or digit.'
+    return t
+      ? t('projectEnvVolumes.err.namePattern')
+      : 'Use lowercase letters, digits, "_", "." or "-", starting with a letter or digit.'
   }
   return null
 }
@@ -179,14 +182,22 @@ export function volumeNameError(name: string): string | null {
  * segments), or `null`. Reserved paths such as `/proc` are left to the
  * server, whose refusal names the rule.
  */
-export function mountPathError(path: string): string | null {
+export function mountPathError(path: string, t?: TranslateFn): string | null {
   const value = path.trim()
-  if (!value.startsWith('/'))
-    return 'The mount path must be absolute, e.g. /data.'
-  if (value === '/')
-    return 'A volume cannot be mounted over the root directory.'
+  if (!value.startsWith('/')) {
+    return t
+      ? t('projectEnvVolumes.err.mountAbsolute')
+      : 'The mount path must be absolute, e.g. /data.'
+  }
+  if (value === '/') {
+    return t
+      ? t('projectEnvVolumes.err.mountRoot')
+      : 'A volume cannot be mounted over the root directory.'
+  }
   if (value.split('/').some((segment) => segment === '.' || segment === '..')) {
-    return 'The mount path must not contain "." or ".." segments.'
+    return t
+      ? t('projectEnvVolumes.err.mountDotSegments')
+      : 'The mount path must not contain "." or ".." segments.'
   }
   return null
 }
@@ -200,32 +211,46 @@ export const VOLUMES_REQUIREMENT =
  * workload mode is an internal migration setting the console does not show,
  * so the server's reason, which names it, is not repeated here.
  */
-export function volumeBlockerText(status: EnvironmentVolumeStatus): string {
+export function volumeBlockerText(
+  status: EnvironmentVolumeStatus,
+  t?: TranslateFn
+): string {
   if (status.workload_mode !== 'enforce') {
-    return "This environment's deployments do not mount volumes yet."
+    return t
+      ? t('projectEnvVolumes.blocker.notEnforced')
+      : "This environment's deployments do not mount volumes yet."
   }
-  return status.reason ?? VOLUMES_REQUIREMENT
+  return (
+    status.reason ??
+    (t ? t('projectEnvVolumes.requirement') : VOLUMES_REQUIREMENT)
+  )
 }
 
 // ── Volume forms ────────────────────────────────────────────────────────────
 
-export const createVolumeFormSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .superRefine((value, ctx) => {
-      const error = volumeNameError(value)
-      if (error) ctx.addIssue({ code: 'custom', message: error })
-    }),
-  sizeMb: z
-    .string()
-    .trim()
-    .refine(
-      (value) => value === '' || (/^\d+$/.test(value) && Number(value) > 0),
-      'Size must be a whole number of megabytes, or empty for no limit'
-    ),
-  retainOnDelete: z.boolean(),
-})
+export function createCreateVolumeFormSchema(t?: TranslateFn) {
+  return z.object({
+    name: z
+      .string()
+      .trim()
+      .superRefine((value, ctx) => {
+        const error = volumeNameError(value, t)
+        if (error) ctx.addIssue({ code: 'custom', message: error })
+      }),
+    sizeMb: z
+      .string()
+      .trim()
+      .refine(
+        (value) => value === '' || (/^\d+$/.test(value) && Number(value) > 0),
+        t
+          ? t('projectEnvVolumes.err.sizeMb')
+          : 'Size must be a whole number of megabytes, or empty for no limit'
+      ),
+    retainOnDelete: z.boolean(),
+  })
+}
+
+export const createVolumeFormSchema = createCreateVolumeFormSchema()
 
 export type CreateVolumeFormValues = z.infer<typeof createVolumeFormSchema>
 
@@ -240,24 +265,40 @@ export function toCreateVolumeRequest(
   })
 }
 
-export const attachVolumeFormSchema = z.object({
-  mountPath: z
-    .string()
-    .trim()
-    .superRefine((value, ctx) => {
-      const error = mountPathError(value)
-      if (error) ctx.addIssue({ code: 'custom', message: error })
-    }),
-  readOnly: z.boolean(),
-})
+export function createAttachVolumeFormSchema(t?: TranslateFn) {
+  return z.object({
+    mountPath: z
+      .string()
+      .trim()
+      .superRefine((value, ctx) => {
+        const error = mountPathError(value, t)
+        if (error) ctx.addIssue({ code: 'custom', message: error })
+      }),
+    readOnly: z.boolean(),
+  })
+}
+
+export const attachVolumeFormSchema = createAttachVolumeFormSchema()
 
 export type AttachVolumeFormValues = z.infer<typeof attachVolumeFormSchema>
 
 /** Where a volume's data lives, for a sentence. */
-export function volumeLocation(volume: EnvironmentVolume): string {
-  if (volume.node_id == null) return 'not created on a node yet'
-  return volume.node_id === CONTROL_PLANE_NODE_ID
-    ? 'on the control plane'
+export function volumeLocation(
+  volume: EnvironmentVolume,
+  t?: TranslateFn
+): string {
+  if (volume.node_id == null) {
+    return t
+      ? t('projectEnvVolumes.location.notCreated')
+      : 'not created on a node yet'
+  }
+  if (volume.node_id === CONTROL_PLANE_NODE_ID) {
+    return t
+      ? t('projectEnvVolumes.location.controlPlane')
+      : 'on the control plane'
+  }
+  return t
+    ? t('projectEnvVolumes.location.onNode', { nodeId: volume.node_id })
     : `on node ${volume.node_id}`
 }
 
@@ -265,28 +306,64 @@ export function volumeLocation(volume: EnvironmentVolume): string {
  * What deleting a volume does to its data, for the confirmation dialog:
  * whether the backing data is retained (`retain_on_delete`) or removed.
  */
-export function volumeDeleteConsequence(volume: EnvironmentVolume): string {
-  const mounted = volume.attachment
-    ? ` It is attached at ${volume.attachment.mount_path}: if a running replica still mounts it, the delete is refused until you detach it and redeploy.`
-    : ''
-  if (volume.retain_on_delete) {
-    return `The volume record is removed, but its data is retained (retain on delete is set) and stays ${volumeLocation(volume)}.${mounted}`
-  }
-  if (volume.node_id == null) {
-    return `The volume was never created on a node, so there is no data to remove.${mounted}`
-  }
-  if (volume.node_id === CONTROL_PLANE_NODE_ID) {
-    return `Its Docker volume and all the data in it are removed from the control plane.${mounted}`
-  }
-  return `The record is removed, but its data on node ${volume.node_id} is kept: this release cannot remove it there, so remove the Docker volume on that node by hand.${mounted}`
+export function volumeDeleteConsequence(
+  volume: EnvironmentVolume,
+  t?: TranslateFn
+): string {
+  const base = volume.retain_on_delete
+    ? t
+      ? t('projectEnvVolumes.deleteConsequence.retained', {
+          location: volumeLocation(volume, t),
+        })
+      : `The volume record is removed, but its data is retained (retain on delete is set) and stays ${volumeLocation(volume)}.`
+    : volume.node_id == null
+      ? t
+        ? t('projectEnvVolumes.deleteConsequence.neverCreated')
+        : 'The volume was never created on a node, so there is no data to remove.'
+      : volume.node_id === CONTROL_PLANE_NODE_ID
+        ? t
+          ? t('projectEnvVolumes.deleteConsequence.controlPlane')
+          : 'Its Docker volume and all the data in it are removed from the control plane.'
+        : t
+          ? t('projectEnvVolumes.deleteConsequence.workerNode', {
+              nodeId: volume.node_id,
+            })
+          : `The record is removed, but its data on node ${volume.node_id} is kept: this release cannot remove it there, so remove the Docker volume on that node by hand.`
+
+  if (!volume.attachment) return base
+
+  const attached = t
+    ? t('projectEnvVolumes.deleteConsequence.attachedNote', {
+        mountPath: volume.attachment.mount_path,
+      })
+    : `It is attached at ${volume.attachment.mount_path}: if a running replica still mounts it, the delete is refused until you detach it and redeploy.`
+
+  return t
+    ? t('projectEnvVolumes.deleteConsequence.withAttached', { base, attached })
+    : `${base} ${attached}`
 }
 
 /** The toast after a delete: whether the backing data went with it. */
-export function volumeDeletedMessage(result: DeletedEnvironmentVolume): string {
+export function volumeDeletedMessage(
+  result: DeletedEnvironmentVolume,
+  t?: TranslateFn
+): string {
   if (result.backing_removed) {
-    return `Deleted volume ${result.volume.name} and the data in it`
+    return t
+      ? t('projectEnvVolumes.toast.deletedWithData', {
+          name: result.volume.name,
+        })
+      : `Deleted volume ${result.volume.name} and the data in it`
   }
-  return result.backing_kept_reason
-    ? `Deleted volume ${result.volume.name}; its data was kept: ${result.backing_kept_reason}`
+  if (result.backing_kept_reason) {
+    return t
+      ? t('projectEnvVolumes.toast.deletedKeptWithReason', {
+          name: result.volume.name,
+          reason: result.backing_kept_reason,
+        })
+      : `Deleted volume ${result.volume.name}; its data was kept: ${result.backing_kept_reason}`
+  }
+  return t
+    ? t('projectEnvVolumes.toast.deleted', { name: result.volume.name })
     : `Deleted volume ${result.volume.name}`
 }

@@ -48,11 +48,13 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 
+import { useI18n } from '@/i18n'
+import { RoleSelect } from '@/pages/TeamDetail'
 import {
-  ROLE_DESCRIPTIONS,
-  ROLE_ENFORCEMENT_NOTE,
-  RoleSelect,
-} from '@/pages/TeamDetail'
+  getRoleDescriptions,
+  getRoleEnforcementNote,
+  getTeamRoleLabel,
+} from '@/pages/TeamDetail-shared'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Globe, Lock, Plus, Trash2, Users } from 'lucide-react'
 import { useMemo, useState } from 'react'
@@ -65,6 +67,9 @@ interface ProjectAccessSettingsProps {
 }
 
 export function ProjectAccessSettings({ project }: ProjectAccessSettingsProps) {
+  const { t } = useI18n()
+  const roleDescriptions = getRoleDescriptions(t)
+  const roleEnforcementNote = getRoleEnforcementNote(t)
   const queryClient = useQueryClient()
   const [grantOpen, setGrantOpen] = useState(false)
   const [teamId, setTeamId] = useState<string>('')
@@ -102,19 +107,20 @@ export function ProjectAccessSettings({ project }: ProjectAccessSettingsProps) {
   )
 
   const teamName = (id: number) =>
-    teams.find((t) => t.id === id)?.name ?? `Team ${id}`
+    teams.find((team) => team.id === id)?.name ??
+    t('projectAccess.teamFallback', { id })
 
   const grantMutation = useMutation({
     ...grantProjectAccessMutation(),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: accessQueryKey })
-      toast.success('Team access granted')
+      toast.success(t('projectAccess.toast.granted'))
       setGrantOpen(false)
       setTeamId('')
       setRole('viewer')
     },
     onError: (err: Error) => {
-      toast.error(err.message || 'Failed to grant access')
+      toast.error(err.message || t('projectAccess.toast.grantFailed'))
     },
   })
 
@@ -122,11 +128,11 @@ export function ProjectAccessSettings({ project }: ProjectAccessSettingsProps) {
     ...revokeProjectAccessMutation(),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: accessQueryKey })
-      toast.success('Team access revoked')
+      toast.success(t('projectAccess.toast.revoked'))
       setGrantToRevoke(null)
     },
     onError: (err: Error) => {
-      toast.error(err.message || 'Failed to revoke access')
+      toast.error(err.message || t('projectAccess.toast.revokeFailed'))
     },
   })
 
@@ -137,8 +143,8 @@ export function ProjectAccessSettings({ project }: ProjectAccessSettingsProps) {
     <SettingsSurface>
       <div className="space-y-6">
         <PageHeader
-          title="Access"
-          description="Control which teams can reach this service."
+          title={t('projectAccess.title')}
+          description={t('projectAccess.description')}
           actions={
             <Button
               onClick={() => setGrantOpen(true)}
@@ -151,7 +157,7 @@ export function ProjectAccessSettings({ project }: ProjectAccessSettingsProps) {
               }
             >
               <Plus className="mr-2 h-4 w-4" />
-              Grant access
+              {t('projectAccess.grantAccess')}
             </Button>
           }
         />
@@ -163,7 +169,7 @@ export function ProjectAccessSettings({ project }: ProjectAccessSettingsProps) {
           teams.length > 0 &&
           availableTeams.length === 0 && (
             <p className="text-sm text-muted-foreground">
-              Every team in the current team list already has access.
+              {t('projectAccess.allTeamsHaveAccess')}
             </p>
           )}
 
@@ -176,13 +182,13 @@ export function ProjectAccessSettings({ project }: ProjectAccessSettingsProps) {
             )}
             <AlertTitle>
               {isRestricted
-                ? 'Restricted to the teams below'
-                : 'Open to everyone'}
+                ? t('projectAccess.status.restrictedTitle')
+                : t('projectAccess.status.openTitle')}
             </AlertTitle>
             <AlertDescription>
               {isRestricted
-                ? 'Only members of these teams — and instance administrators — can see or open this service. Revoking the last grant makes it open again.'
-                : 'Any user with the relevant instance permission can see and open this service. Granting a team access is what restricts it.'}
+                ? t('projectAccess.status.restrictedDescription')
+                : t('projectAccess.status.openDescription')}
             </AlertDescription>
           </Alert>
         )}
@@ -191,38 +197,41 @@ export function ProjectAccessSettings({ project }: ProjectAccessSettingsProps) {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Users className="h-4 w-4" />
-              Teams with access
+              {t('projectAccess.card.title')}
             </CardTitle>
             <CardDescription>
-              A member&apos;s permissions here are the narrower of their role in
-              the team and the role the team holds on this service.{' '}
-              {ROLE_ENFORCEMENT_NOTE}
+              {t('projectAccess.card.descriptionPrefix')} {roleEnforcementNote}
             </CardDescription>
           </CardHeader>
           <CardContent>
             <div className="space-y-4">
               {teamsFailed && (
-                <Callout tone="warning" title="Could not load teams">
-                  Existing grants are shown by team ID when names are
-                  unavailable. Retry to grant access to another team.
+                <Callout
+                  tone="warning"
+                  title={t('projectAccess.teamsError.title')}
+                >
+                  {t('projectAccess.teamsError.description')}
                   <Button
                     variant="link"
                     size="sm"
                     onClick={() => void retryTeams()}
                   >
-                    Retry teams
+                    {t('projectAccess.teamsError.retry')}
                   </Button>
                 </Callout>
               )}
               {isError && grants !== undefined && (
-                <Callout tone="error" title="Could not refresh access grants">
-                  Showing the last loaded grants.{' '}
+                <Callout
+                  tone="error"
+                  title={t('projectAccess.refreshError.title')}
+                >
+                  {t('projectAccess.refreshError.description')}{' '}
                   <Button
                     variant="link"
                     size="sm"
                     onClick={() => void refetch()}
                   >
-                    Retry
+                    {t('common.retry')}
                   </Button>
                 </Callout>
               )}
@@ -231,13 +240,17 @@ export function ProjectAccessSettings({ project }: ProjectAccessSettingsProps) {
                   variant="failed"
                   size="compact"
                   icon={Users}
-                  title="Could not load access grants"
+                  title={t('projectAccess.loadError.title')}
                   description={
                     error instanceof Error
                       ? error.message
-                      : 'The access API did not respond.'
+                      : t('projectAccess.loadError.fallback')
                   }
-                  action={<Button onClick={() => void refetch()}>Retry</Button>}
+                  action={
+                    <Button onClick={() => void refetch()}>
+                      {t('common.retry')}
+                    </Button>
+                  }
                 />
               ) : !isLoading &&
                 !teamsLoading &&
@@ -248,31 +261,31 @@ export function ProjectAccessSettings({ project }: ProjectAccessSettingsProps) {
                   variant="not-set-up"
                   size="compact"
                   icon={Users}
-                  title="Create a team to restrict access"
-                  requirement="No teams exist yet."
-                  example="Give your operations team access to this service."
+                  title={t('projectAccess.noTeams.title')}
+                  requirement={t('projectAccess.noTeams.requirement')}
+                  example={t('projectAccess.noTeams.example')}
                   settingsHref="/settings/teams"
-                  settingsLabel="Go to Teams"
+                  settingsLabel={t('projectAccess.noTeams.settingsLabel')}
                 />
               ) : !isLoading && grantList.length === 0 && !teamsLoading ? (
                 <PageState
                   variant="empty"
                   size="compact"
                   icon={Globe}
-                  title="No team restrictions"
-                  description="Grant a team access to restrict this service to its members."
+                  title={t('projectAccess.empty.title')}
+                  description={t('projectAccess.empty.description')}
                   action={
                     !teamsFailed && (
                       <Button onClick={() => setGrantOpen(true)}>
                         <Plus className="size-4 mr-2" />
-                        Grant access
+                        {t('projectAccess.grantAccess')}
                       </Button>
                     )
                   }
                 />
               ) : (
                 <DataTable
-                  aria-label="Teams with service access"
+                  aria-label={t('projectAccess.table.ariaLabel')}
                   rows={grantList}
                   rowKey={(grant) => grant.id}
                   isLoading={
@@ -281,7 +294,7 @@ export function ProjectAccessSettings({ project }: ProjectAccessSettingsProps) {
                   columns={[
                     {
                       key: 'team',
-                      header: 'Team',
+                      header: t('projectAccess.table.colTeam'),
                       render: (grant) => (
                         <Link
                           to={`/settings/teams/${grant.team_id}`}
@@ -293,25 +306,33 @@ export function ProjectAccessSettings({ project }: ProjectAccessSettingsProps) {
                     },
                     {
                       key: 'role',
-                      header: 'Role on this service',
+                      header: t('projectAccess.table.colRole'),
                       render: (grant) => (
                         <>
-                          <span className="capitalize">{grant.role}</span>
+                          <span className="capitalize">
+                            {getTeamRoleLabel(grant.role, t)}
+                          </span>
                           <span className="ml-2 text-xs text-muted-foreground">
-                            {ROLE_DESCRIPTIONS[grant.role]}
+                            {roleDescriptions[grant.role]}
                           </span>
                         </>
                       ),
                     },
                     {
                       key: 'actions',
-                      header: <span className="sr-only">Actions</span>,
+                      header: (
+                        <span className="sr-only">
+                          {t('projectAccess.table.colActions')}
+                        </span>
+                      ),
                       className: 'w-10',
                       render: (grant) => (
                         <Button
                           variant="ghost"
                           size="icon"
-                          aria-label={`Revoke access for ${teamName(grant.team_id)}`}
+                          aria-label={t('projectAccess.table.revokeAria', {
+                            team: teamName(grant.team_id),
+                          })}
                           onClick={() => setGrantToRevoke(grant)}
                         >
                           <Trash2 className="size-4 text-destructive" />
@@ -328,19 +349,23 @@ export function ProjectAccessSettings({ project }: ProjectAccessSettingsProps) {
         <Dialog open={grantOpen} onOpenChange={setGrantOpen}>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Grant team access</DialogTitle>
+              <DialogTitle>{t('projectAccess.dialog.title')}</DialogTitle>
               <DialogDescription>
                 {isRestricted
-                  ? 'Add another team to this service.'
-                  : 'This is the first grant — it will restrict the service to the teams listed here.'}
+                  ? t('projectAccess.dialog.descAdditional')
+                  : t('projectAccess.dialog.descFirst')}
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4 py-2">
               <div className="space-y-2">
-                <Label htmlFor="access-team">Team</Label>
+                <Label htmlFor="access-team">
+                  {t('projectAccess.table.colTeam')}
+                </Label>
                 <Select value={teamId} onValueChange={setTeamId}>
                   <SelectTrigger id="access-team">
-                    <SelectValue placeholder="Select a team" />
+                    <SelectValue
+                      placeholder={t('projectAccess.dialog.teamPlaceholder')}
+                    />
                   </SelectTrigger>
                   <SelectContent>
                     {availableTeams.map((team) => (
@@ -352,18 +377,20 @@ export function ProjectAccessSettings({ project }: ProjectAccessSettingsProps) {
                 </Select>
                 {availableTeams.length === 0 && (
                   <p className="text-xs text-muted-foreground">
-                    Every team already has access to this service.
+                    {t('projectAccess.dialog.noAvailableTeams')}
                   </p>
                 )}
               </div>
               <div className="space-y-2">
-                <Label htmlFor="access-role">Role on this service</Label>
+                <Label htmlFor="access-role">
+                  {t('projectAccess.table.colRole')}
+                </Label>
                 <RoleSelect id="access-role" value={role} onChange={setRole} />
                 <p className="text-xs text-muted-foreground">
-                  {ROLE_DESCRIPTIONS[role]}
+                  {roleDescriptions[role]}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  {ROLE_ENFORCEMENT_NOTE}
+                  {roleEnforcementNote}
                 </p>
               </div>
             </div>
@@ -373,7 +400,7 @@ export function ProjectAccessSettings({ project }: ProjectAccessSettingsProps) {
                 onClick={() => setGrantOpen(false)}
                 disabled={grantMutation.isPending}
               >
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button
                 onClick={() =>
@@ -384,7 +411,9 @@ export function ProjectAccessSettings({ project }: ProjectAccessSettingsProps) {
                 }
                 disabled={!teamId || grantMutation.isPending}
               >
-                {grantMutation.isPending ? 'Granting…' : 'Grant access'}
+                {grantMutation.isPending
+                  ? t('projectAccess.dialog.granting')
+                  : t('projectAccess.grantAccess')}
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -395,15 +424,15 @@ export function ProjectAccessSettings({ project }: ProjectAccessSettingsProps) {
           onOpenChange={(open) => {
             if (!open) setGrantToRevoke(null)
           }}
-          verb="Revoke"
-          confirmLabel="Revoke access"
-          resourceType="access for team"
+          verb={t('projectAccess.revoke.verb')}
+          confirmLabel={t('projectAccess.revoke.confirmLabel')}
+          resourceType={t('projectAccess.revoke.resourceType')}
           resourceName={grantToRevoke ? teamName(grantToRevoke.team_id) : ''}
-          consequences={`Members of this team lose access to this service immediately, unless another team also grants it to them.${
+          consequences={
             grantList.length === 1
-              ? ' This is the last grant — revoking it makes the service open to everyone again.'
-              : ''
-          }`}
+              ? t('projectAccess.revoke.consequencesLast')
+              : t('projectAccess.revoke.consequences')
+          }
           irreversible={false}
           isPending={revokeMutation.isPending}
           onConfirm={() => {

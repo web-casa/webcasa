@@ -34,19 +34,35 @@ import {
 } from '@/components/ui/select'
 import { EnvironmentVariableChecks } from './EnvironmentVariableChecks'
 import { toast } from 'sonner'
+import { useI18n, type TranslateFn } from '@/i18n'
 import {
   DEFAULT_WARNING_DAYS,
-  LOCAL_FORMATS,
+  HttpCheckValidationError,
   checkIndicators,
   checksFor,
   credentialSource,
   describeArtifact,
+  formatLocalFormats,
   httpChecksKey,
+  localizeCredentialProviderDescription,
   markProvider,
   parseWarningDays,
   useHttpChecks,
   type CredentialSubject,
+  type HttpCheckValidationCode,
 } from './http-checks'
+
+function validationErrorMessage(
+  code: HttpCheckValidationCode,
+  t: TranslateFn
+): string {
+  switch (code) {
+    case 'invalid_warning_days':
+      return t('projectChecks.validation.warningDays')
+    case 'invalid_metric_thresholds':
+      return t('projectChecks.validation.metricThresholds')
+  }
+}
 
 function responseField(value: string): ResponseField {
   return value.startsWith('header:')
@@ -58,16 +74,14 @@ const checkKinds = [
   {
     id: 'http',
     icon: Globe,
-    title: 'Provider API',
-    description:
-      'Calls a read-only HTTPS endpoint to verify access, expiry, and credits.',
+    titleKey: 'projectChecks.kind.httpTitle',
+    descriptionKey: 'projectChecks.kind.httpDescription',
   },
   {
     id: 'local',
     icon: CalendarClock,
-    title: 'Credential expiry',
-    description:
-      'Reads certificates, SSH certificates, OpenPGP keys, kubeconfigs and JWTs on this server and warns before they expire. Nothing is sent.',
+    titleKey: 'projectChecks.kind.localTitle',
+    descriptionKey: 'projectChecks.kind.localDescription',
   },
 ] as const
 
@@ -78,6 +92,7 @@ export function HttpChecksSettings({
   projectId: number
   subject: CredentialSubject
 }) {
+  const { locale, t, formatDate } = useI18n()
   const queryClient = useQueryClient()
   const checks = useHttpChecks(projectId)
   const presets = useQuery({
@@ -105,7 +120,17 @@ export function HttpChecksSettings({
     DEFAULT_WARNING_DAYS.join(', ')
   )
   const [presetId, setPresetId] = useState('custom')
-  const [name, setName] = useState(`${subject.key} check`)
+  // Keep untouched generated names derived from the active locale so switching
+  // languages refreshes them live, while preserving any explicitly edited name.
+  const [customName, setCustomName] = useState<string | null>(null)
+  const selectedPreset = presets.data?.find((p) => p.id === presetId)
+  const defaultName =
+    kind === 'local'
+      ? t('projectChecks.defaultName.local', { key: subject.key })
+      : selectedPreset
+        ? t('projectChecks.defaultName.preset', { name: selectedPreset.name })
+        : t('projectChecks.defaultName.http', { key: subject.key })
+  const effectiveName = customName ?? defaultName
   const [url, setUrl] = useState('')
   const [header, setHeader] = useState('Authorization')
   const [prefix, setPrefix] = useState('Bearer ')
@@ -116,9 +141,12 @@ export function HttpChecksSettings({
   const [comparison, setComparison] = useState<'below' | 'above'>('below')
   const [interval, setInterval] = useState('86400')
   const [deleteTarget, setDeleteTarget] = useState<HttpCheckView | null>(null)
+  const [validationError, setValidationError] =
+    useState<HttpCheckValidationCode | null>(null)
   const chooseKind = (next: 'http' | 'local') => {
     setKind(next)
-    setName(next === 'local' ? `${subject.key} expiry` : `${subject.key} check`)
+    setValidationError(null)
+    setCustomName(null)
   }
   const detection = useMutation({
     mutationFn: async () =>
@@ -135,24 +163,25 @@ export function HttpChecksSettings({
               throwOnError: true,
             })
           ).data,
-    onError: () =>
-      toast.error('Could not detect this credential. Check your permissions.'),
+    onError: () => toast.error(t('projectChecks.toast.detectFailed')),
   })
   const invalidate = () =>
     queryClient.invalidateQueries({ queryKey: httpChecksKey(projectId) })
   const save = useMutation({
+    onMutate: () => {
+      setValidationError(null)
+    },
     mutationFn: async () => {
       if (kind === 'local') {
         const warning_days = parseWarningDays(warningDays)
-        if (!warning_days)
-          throw new Error(
-            'Use 1–8 warning thresholds between 1 and 365 days, e.g. 30, 7, 1.'
-          )
+        if (!warning_days) {
+          throw new HttpCheckValidationError('invalid_warning_days')
+        }
         return (
           await createHttpCheck({
             path: { project_id: projectId },
             body: {
-              name: name.trim(),
+              name: effectiveName.trim(),
               ...credentialSource(subject),
               kind: 'local',
               spec: null,
@@ -172,8 +201,9 @@ export function HttpChecksSettings({
           !warning.trim() ||
           !Number.isFinite(Number(warning)) ||
           (critical.trim() && !Number.isFinite(Number(critical)))
-        )
-          throw new Error('Use a JSON pointer and valid numeric thresholds.')
+        ) {
+          throw new HttpCheckValidationError('invalid_metric_thresholds')
+        }
         numeric_rules.push({
           name: comparison === 'below' ? 'Balance' : 'Spending',
           field: responseField(metric.trim()),
@@ -198,7 +228,7 @@ export function HttpChecksSettings({
         await createHttpCheck({
           path: { project_id: projectId },
           body: {
-            name: name.trim(),
+            name: effectiveName.trim(),
             ...credentialSource(subject),
             kind: 'http',
             spec,
@@ -211,19 +241,23 @@ export function HttpChecksSettings({
       ).data
     },
     onSuccess: () => {
+      setValidationError(null)
       void invalidate()
       toast.success(
         kind === 'local'
-          ? 'Expiry check added. The first run is scheduled.'
-          : 'HTTP check added. The first run is scheduled.'
+          ? t('projectChecks.toast.localAdded')
+          : t('projectChecks.toast.httpAdded')
       )
     },
-    onError: (error) =>
-      toast.error(
-        error instanceof Error && error.message.startsWith('Use ')
-          ? error.message
-          : 'Could not save the check. Check the endpoint, thresholds, credential, and your permissions.'
-      ),
+    onError: (error) => {
+      if (error instanceof HttpCheckValidationError) {
+        setValidationError(error.code)
+        toast.error(validationErrorMessage(error.code, t))
+      } else {
+        setValidationError(null)
+        toast.error(t('projectChecks.toast.saveFailed'))
+      }
+    },
   })
   const action = useMutation({
     mutationFn: async ({
@@ -248,44 +282,40 @@ export function HttpChecksSettings({
       setDeleteTarget(null)
       void invalidate()
     },
-    onError: () =>
-      toast.error(
-        'Could not update the check. It may already be running, or you may lack permission.'
-      ),
+    onError: () => toast.error(t('projectChecks.toast.updateFailed')),
   })
   const scopedChecks = checksFor(checks.data ?? [], subject)
+  const localFormatsText = formatLocalFormats(t)
   return (
     <section
-      aria-label="Check configuration"
+      aria-label={t('projectChecks.sectionAria')}
       className="w-full min-w-0 space-y-6"
     >
       <header className="space-y-2">
-        <h2 className="text-2xl font-semibold break-all">{`Checks for ${subject.key}`}</h2>
+        <h2 className="text-2xl font-semibold break-all">
+          {t('projectChecks.title', { key: subject.key })}
+        </h2>
         <p className="text-sm text-muted-foreground">
-          Verify API access, expiration, and numeric thresholds with a read-only
-          HTTPS request, or watch a certificate’s expiry without sending it
-          anywhere. Write-only secrets can only use their recognized provider’s
-          reviewed endpoint and authentication headers. Custom destinations
-          require an explicit credential.
+          {t('projectChecks.description')}
         </p>
       </header>
       {(checks.isPending || presets.isPending || capabilities.isPending) && (
-        <CheckLoading label="Loading check configuration…" />
+        <CheckLoading label={t('projectChecks.loadingConfig')} />
       )}
       {capabilities.data && !capabilities.data.alerts_configured && (
         <p className="text-sm text-muted-foreground">
-          Checks run without alerts until you{' '}
+          {t('projectChecks.alertsNotConfiguredPrefix')}{' '}
           <Link className="underline" to={capabilities.data.alerts_setup_path}>
-            configure notifications
+            {t('projectChecks.alertsNotConfiguredLink')}
           </Link>
-          .
+          {t('projectChecks.alertsNotConfiguredSuffix')}
         </p>
       )}
       {checks.isError && (
         <p role="alert" className="text-sm text-destructive">
-          Could not load checks.{' '}
+          {t('projectChecks.loadChecksFailed')}{' '}
           <Button variant="link" onClick={() => void checks.refetch()}>
-            Retry
+            {t('common.retry')}
           </Button>
         </p>
       )}
@@ -301,7 +331,9 @@ export function HttpChecksSettings({
                   <CredentialProviderMark provider={markProvider(check)} />
                   {check.name}
                 </p>
-                <EnvironmentVariableChecks checks={checkIndicators([check])} />
+                <EnvironmentVariableChecks
+                  checks={checkIndicators([check], t, formatDate)}
+                />
               </div>
               <div className="flex flex-wrap gap-2">
                 <Button
@@ -312,7 +344,7 @@ export function HttpChecksSettings({
                   // confirm-delete-guard: ignore -- running a check is not destructive
                   onClick={() => action.mutate({ check, operation: 'run' })}
                 >
-                  Check now
+                  {t('projectChecks.action.checkNow')}
                 </Button>
                 <Button
                   type="button"
@@ -322,7 +354,9 @@ export function HttpChecksSettings({
                   // confirm-delete-guard: ignore -- pausing a check is not destructive
                   onClick={() => action.mutate({ check, operation: 'pause' })}
                 >
-                  {check.enabled ? 'Pause' : 'Resume'}
+                  {check.enabled
+                    ? t('projectChecks.action.pause')
+                    : t('projectChecks.action.resume')}
                 </Button>
                 <Button
                   type="button"
@@ -331,7 +365,7 @@ export function HttpChecksSettings({
                   disabled={action.isPending}
                   onClick={() => setDeleteTarget(check)}
                 >
-                  Delete
+                  {t('common.delete')}
                 </Button>
               </div>
             </div>
@@ -343,9 +377,11 @@ export function HttpChecksSettings({
         onOpenChange={(open) => {
           if (!open) setDeleteTarget(null)
         }}
-        resourceType="check"
+        resourceType={t('projectChecks.delete.resourceType')}
         resourceName={deleteTarget?.name ?? ''}
-        consequences={`It stops monitoring ${subject.key} and its alerts no longer fire.`}
+        consequences={t('projectChecks.delete.consequences', {
+          key: subject.key,
+        })}
         isPending={action.isPending}
         onConfirm={() => {
           if (deleteTarget)
@@ -354,14 +390,16 @@ export function HttpChecksSettings({
       />
       {presets.isError && (
         <p role="alert" className="text-sm text-destructive">
-          Could not load provider catalog.{' '}
+          {t('projectChecks.loadPresetsFailed')}{' '}
           <Button variant="link" onClick={() => void presets.refetch()}>
-            Retry providers
+            {t('projectChecks.retryProviders')}
           </Button>
         </p>
       )}
       <fieldset className="space-y-2">
-        <legend className="text-sm font-medium">Check type</legend>
+        <legend className="text-sm font-medium">
+          {t('projectChecks.checkTypeLegend')}
+        </legend>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {checkKinds.map((option) => (
             <button
@@ -381,10 +419,10 @@ export function HttpChecksSettings({
               />
               <span>
                 <span className="block text-sm font-medium">
-                  {option.title}
+                  {t(option.titleKey)}
                 </span>
                 <span className="mt-1 block text-sm text-muted-foreground">
-                  {option.description}
+                  {t(option.descriptionKey)}
                 </span>
               </span>
             </button>
@@ -401,9 +439,7 @@ export function HttpChecksSettings({
             setUrl(preset?.spec.url ?? '')
             setHeader(preset?.spec.credential_header ?? 'Authorization')
             setPrefix(preset?.spec.credential_prefix ?? 'Bearer ')
-            setName(
-              preset ? `${preset.name} verification` : `${subject.key} check`
-            )
+            setCustomName(null)
             const field = preset?.spec.expiration?.field
             setExpiry(
               field
@@ -425,7 +461,7 @@ export function HttpChecksSettings({
         }}
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-medium">Add a check</h3>
+          <h3 className="font-medium">{t('projectChecks.addCheckHeading')}</h3>
           <Button
             type="button"
             variant="outline"
@@ -433,7 +469,9 @@ export function HttpChecksSettings({
             onClick={() => detection.mutate()}
             disabled={detection.isPending}
           >
-            {detection.isPending ? 'Detecting…' : 'Detect provider'}
+            {detection.isPending
+              ? t('projectChecks.detecting')
+              : t('projectChecks.detectProvider')}
           </Button>
         </div>
         {detection.data && (
@@ -441,8 +479,7 @@ export function HttpChecksSettings({
             {detection.data.local_artifacts.length ? (
               <>
                 <p>
-                  This value holds items that expire. A local expiry check reads
-                  them on this server.{' '}
+                  {t('projectChecks.detect.localArtifactsIntro')}{' '}
                   {kind !== 'local' && (
                     <Button
                       type="button"
@@ -450,14 +487,14 @@ export function HttpChecksSettings({
                       className="h-auto p-0"
                       onClick={() => chooseKind('local')}
                     >
-                      Use a local expiry check
+                      {t('projectChecks.detect.useLocal')}
                     </Button>
                   )}
                 </p>
                 <ul className="list-disc space-y-1 pl-5">
                   {detection.data.local_artifacts.map((artifact) => (
                     <li key={`${artifact.label}-${artifact.expires_at}`}>
-                      {describeArtifact(artifact)}
+                      {describeArtifact(artifact, t)}
                     </li>
                   ))}
                 </ul>
@@ -465,43 +502,53 @@ export function HttpChecksSettings({
             ) : null}
             <p>
               {detection.data.candidates.length
-                ? `Suggested matches: ${detection.data.candidates.map((candidate) => candidate.id).join(', ')}. Choose a template and verify its endpoint below.`
+                ? t('projectChecks.detect.suggestedMatches', {
+                    candidates: detection.data.candidates
+                      .map((candidate) => candidate.id)
+                      .join(', '),
+                  })
                 : detection.data.local_artifacts.length
-                  ? 'No API provider matched.'
-                  : `No matching provider or expiring item found. Local expiry checks read ${LOCAL_FORMATS.join(', ')}; for anything else, configure a custom HTTP check below.`}{' '}
-              Detection runs locally; no credential has been sent.
+                  ? t('projectChecks.detect.noApiMatch')
+                  : t('projectChecks.detect.noMatch', {
+                      formats: localFormatsText,
+                    })}{' '}
+              {t('projectChecks.detect.localNote')}
             </p>
           </div>
         )}
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
             <Label htmlFor="http-check-template">
-              {kind === 'local' ? 'Type' : 'Template'}
+              {kind === 'local'
+                ? t('projectChecks.field.type')
+                : t('projectChecks.field.template')}
             </Label>
             <p
               id="http-check-template"
               className="flex min-h-9 items-center gap-2 text-sm"
             >
               {kind === 'local' ? (
-                'Credential expiry'
+                t('projectChecks.kind.localTitle')
               ) : (
                 <>
                   <CredentialProviderMark provider={presetId} />
                   {presets.data?.find((preset) => preset.id === presetId)
-                    ?.name ?? 'Custom HTTP / Temps'}
+                    ?.name ?? t('projectChecks.customTemplateLabel')}
                 </>
               )}
             </p>
           </div>
           <div className="space-y-2">
-            <Label htmlFor="http-check-name">Name</Label>
+            <Label htmlFor="http-check-name">
+              {t('projectChecks.field.name')}
+            </Label>
             <Input
               id="http-check-name"
               name="name"
               required
               maxLength={120}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
+              value={effectiveName}
+              onChange={(e) => setCustomName(e.target.value)}
             />
           </div>
         </div>
@@ -513,13 +560,20 @@ export function HttpChecksSettings({
           />
         ) : (
           <HttpFields>
-            {presetId !== 'custom' && (
+            {selectedPreset && (
               <p className="text-sm text-muted-foreground">
-                {presets.data?.find((p) => p.id === presetId)?.description}
+                {localizeCredentialProviderDescription(
+                  selectedPreset.id,
+                  selectedPreset.description,
+                  locale,
+                  t
+                )}
               </p>
             )}
             <div className="space-y-2">
-              <Label htmlFor="http-check-url">Endpoint</Label>
+              <Label htmlFor="http-check-url">
+                {t('projectChecks.field.endpoint')}
+              </Label>
               <Input
                 id="http-check-url"
                 name="url"
@@ -530,13 +584,14 @@ export function HttpChecksSettings({
                 onChange={(e) => setUrl(e.target.value)}
               />
               <p className="text-sm text-muted-foreground">
-                Public HTTPS only. Requests use GET, expect HTTP 200, and never
-                follow redirects.
+                {t('projectChecks.field.endpointHelp')}
               </p>
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
-                <Label htmlFor="http-check-header">Credential header</Label>
+                <Label htmlFor="http-check-header">
+                  {t('projectChecks.field.credentialHeader')}
+                </Label>
                 <Input
                   id="http-check-header"
                   name="header"
@@ -546,39 +601,39 @@ export function HttpChecksSettings({
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="http-check-prefix">Header value prefix</Label>
+                <Label htmlFor="http-check-prefix">
+                  {t('projectChecks.field.headerPrefix')}
+                </Label>
                 <Input
                   id="http-check-prefix"
                   name="prefix"
-                  placeholder="Bearer (with a trailing space)"
+                  placeholder={t('projectChecks.field.headerPrefixPlaceholder')}
                   value={prefix}
                   onChange={(e) => setPrefix(e.target.value)}
                 />
               </div>
             </div>
             <p className="text-sm text-muted-foreground">
-              Uses the stored value of {subject.key}. Saving this check
-              authorizes sending it to the endpoint above.
+              {t('projectChecks.field.storedValueNote', { key: subject.key })}
             </p>
             <div className="space-y-2">
               <Label htmlFor="http-check-expiry">
-                Expiration field (optional)
+                {t('projectChecks.field.expirationField')}
               </Label>
               <Input
                 id="http-check-expiry"
                 name="expiry"
-                placeholder="/expires_at or header:github-authentication-token-expiration"
+                placeholder={t('projectChecks.field.expirationPlaceholder')}
                 value={expiry}
                 onChange={(e) => setExpiry(e.target.value)}
               />
               <p className="text-sm text-muted-foreground">
-                Warns at 30, 7, and 1 day. Missing expiration data is shown as
-                unknown.
+                {t('projectChecks.field.expirationHelp')}
               </p>
             </div>
             <div className="space-y-2">
               <Label htmlFor="http-check-metric">
-                Balance or spending field (optional)
+                {t('projectChecks.field.metricField')}
               </Label>
               <Input
                 id="http-check-metric"
@@ -591,7 +646,9 @@ export function HttpChecksSettings({
             {metric && (
               <div className="grid gap-4 sm:grid-cols-3">
                 <div className="space-y-2">
-                  <Label htmlFor="http-check-comparison">Alert when</Label>
+                  <Label htmlFor="http-check-comparison">
+                    {t('projectChecks.field.alertWhen')}
+                  </Label>
                   <Select
                     value={comparison}
                     onValueChange={(value) =>
@@ -602,13 +659,19 @@ export function HttpChecksSettings({
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="below">Below threshold</SelectItem>
-                      <SelectItem value="above">Above threshold</SelectItem>
+                      <SelectItem value="below">
+                        {t('projectChecks.comparison.below')}
+                      </SelectItem>
+                      <SelectItem value="above">
+                        {t('projectChecks.comparison.above')}
+                      </SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="http-check-warning">Warning</Label>
+                  <Label htmlFor="http-check-warning">
+                    {t('projectChecks.field.warning')}
+                  </Label>
                   <Input
                     id="http-check-warning"
                     name="warning"
@@ -621,7 +684,7 @@ export function HttpChecksSettings({
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="http-check-critical">
-                    Critical (optional)
+                    {t('projectChecks.field.critical')}
                   </Label>
                   <Input
                     id="http-check-critical"
@@ -636,9 +699,16 @@ export function HttpChecksSettings({
             )}
           </HttpFields>
         )}
+        {validationError && (
+          <p role="alert" className="text-sm text-destructive">
+            {validationErrorMessage(validationError, t)}
+          </p>
+        )}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div className="space-y-2">
-            <Label htmlFor="http-check-interval">Schedule</Label>
+            <Label htmlFor="http-check-interval">
+              {t('projectChecks.field.schedule')}
+            </Label>
             <Select value={interval} onValueChange={setInterval}>
               <SelectTrigger
                 id="http-check-interval"
@@ -647,14 +717,22 @@ export function HttpChecksSettings({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="86400">Daily</SelectItem>
-                <SelectItem value="21600">Every 6 hours</SelectItem>
-                <SelectItem value="3600">Hourly</SelectItem>
+                <SelectItem value="86400">
+                  {t('projectChecks.schedule.daily')}
+                </SelectItem>
+                <SelectItem value="21600">
+                  {t('projectChecks.schedule.every6Hours')}
+                </SelectItem>
+                <SelectItem value="3600">
+                  {t('projectChecks.schedule.hourly')}
+                </SelectItem>
               </SelectContent>
             </Select>
           </div>
           <Button type="submit" disabled={save.isPending}>
-            {save.isPending ? 'Saving…' : 'Save check'}
+            {save.isPending
+              ? t('projectChecks.saving')
+              : t('projectChecks.saveCheck')}
           </Button>
         </div>
       </form>
@@ -676,11 +754,14 @@ function LocalExpiryFields({
   warningDays: string
   onWarningDaysChange: (value: string) => void
 }) {
+  const { t } = useI18n()
   const valid = parseWarningDays(warningDays) !== null
   return (
     <div className="space-y-4">
       <div className="space-y-2">
-        <Label htmlFor="expiry-warning-days">Warn before expiry (days)</Label>
+        <Label htmlFor="expiry-warning-days">
+          {t('projectChecks.local.warningDaysLabel')}
+        </Label>
         <Input
           id="expiry-warning-days"
           name="warning_days"
@@ -696,16 +777,14 @@ function LocalExpiryFields({
           id="expiry-warning-days-help"
           className={`text-sm ${valid ? 'text-muted-foreground' : 'text-destructive'}`}
         >
-          Up to 8 thresholds between 1 and 365 days, e.g. 30, 7, 1. Every
-          expiring item in the value is checked; the earliest decides the
-          result.
+          {t('projectChecks.local.warningDaysHelp')}
         </p>
       </div>
       <p className="text-sm text-muted-foreground">
-        Reads the stored value of {subject.key} on this server, raw or
-        base64-encoded: {LOCAL_FORMATS.join(', ')}. The value is never sent
-        anywhere, private key material is never interpreted, and kubeconfig file
-        paths and exec plugins are ignored.
+        {t('projectChecks.local.explanation', {
+          key: subject.key,
+          formats: formatLocalFormats(t),
+        })}
       </p>
     </div>
   )

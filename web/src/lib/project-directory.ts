@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import type { TranslateFn } from '@/i18n'
+
 /** Match the root spellings accepted by normalize_project_directory on the server. */
 export function isRepositoryRootDirectory(
   directory: string | undefined | null
@@ -32,10 +34,21 @@ export function canonicalProjectDirectory(directory: string): string {
 export function rootDirectoryHelp(
   error: string | null,
   uploadedSource: boolean,
-  branch: string | null | undefined
+  branch: string | null | undefined,
+  t?: TranslateFn
 ): string {
   if (error) return error
-  if (uploadedSource) return 'Relative to the root of the uploaded source.'
-  const onBranch = branch ? ` on branch ${branch}` : ''
-  return `Must exist in the repository${onBranch}; it is checked when you save.`
+  if (uploadedSource) {
+    return t
+      ? t('projectBuild.config.rootDirUploadedHelp')
+      : 'Relative to the root of the uploaded source.'
+  }
+  if (branch) {
+    return t
+      ? t('projectBuild.config.rootDirBranchHelp', { branch })
+      : `Must exist in the repository on branch ${branch}; it is checked when you save.`
+  }
+  return t
+    ? t('projectBuild.config.rootDirRepoHelp')
+    : 'Must exist in the repository; it is checked when you save.'
 }

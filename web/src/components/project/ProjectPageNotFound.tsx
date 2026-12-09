@@ -4,6 +4,7 @@
 import type { ProjectResponse } from '@/api/client'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
+import { useI18n } from '@/i18n'
 import { FileQuestion } from 'lucide-react'
 import { Link } from 'react-router'
 
@@ -13,16 +14,19 @@ import { Link } from 'react-router'
  * instead of leaving the section navigation beside an empty content area.
  */
 export function ProjectPageNotFound({ project }: { project: ProjectResponse }) {
+  const { t } = useI18n()
   return (
     <EmptyState
       icon={FileQuestion}
       size="compact"
-      title="Page not found"
-      description={`This project has no page at this address. It may have moved, or the link may be out of date. Use the navigation, or press ⌘K to search ${project.name}.`}
+      title={t('projectSettings.notFound.title')}
+      description={t('projectSettings.notFound.description', {
+        name: project.name,
+      })}
       action={
         <Button asChild variant="outline">
           <Link to={`/projects/${project.slug}/project`}>
-            Go to project overview
+            {t('projectSettings.notFound.goToOverview')}
           </Link>
         </Button>
       }

@@ -37,6 +37,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { ErrorAlert } from '@/components/utils/ErrorAlert'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { problemDetail } from '@/lib/api-problem'
 import { formatBytes } from '@/lib/utils'
 
@@ -59,6 +60,25 @@ const REFRESH_MS = 10_000
 
 type OutcomeChoice = 'all' | EgressOutcomeFilter
 
+function localizedNoun(noun: string, t: TranslateFn): string {
+  if (noun === 'sandbox') return t('projectOutbound.noun.sandbox')
+  if (noun === 'environment') return t('projectOutbound.noun.environment')
+  return noun
+}
+
+function localizedOutcomeBadge(outcome: string, t: TranslateFn): string {
+  switch (outcome) {
+    case 'allowed':
+      return t('projectOutbound.activity.badge.allowed')
+    case 'refused':
+      return t('projectOutbound.activity.badge.refused')
+    case 'failed':
+      return t('projectOutbound.activity.badge.failed')
+    default:
+      return outcome
+  }
+}
+
 export function OutboundActivityCard({
   workload,
   disabled = false,
@@ -67,6 +87,8 @@ export function OutboundActivityCard({
   /** A workload that is gone still shows what it recorded. */
   disabled?: boolean
 }) {
+  const { t } = useI18n()
+  const noun = localizedNoun(workload.noun, t)
   const [page, setPage] = useState(1)
   const [outcome, setOutcome] = useState<OutcomeChoice>('all')
   const status = useQuery({
@@ -108,7 +130,7 @@ export function OutboundActivityCard({
       <CardHeader className="flex flex-col gap-2 pb-3 sm:flex-row sm:items-center sm:justify-between sm:space-y-0">
         <CardTitle className="flex items-center gap-2 text-sm font-medium">
           <Activity className="h-4 w-4" aria-hidden />
-          Outbound activity
+          {t('projectOutbound.activity.title')}
         </CardTitle>
         <Select
           value={outcome}
@@ -119,25 +141,33 @@ export function OutboundActivityCard({
         >
           <SelectTrigger
             className="w-full sm:w-[160px]"
-            aria-label="Filter by outcome"
+            aria-label={t('projectOutbound.activity.filterAria')}
           >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All outcomes</SelectItem>
-            <SelectItem value="allowed">Allowed</SelectItem>
-            <SelectItem value="refused">Refused</SelectItem>
-            <SelectItem value="failed">Failed</SelectItem>
+            <SelectItem value="all">
+              {t('projectOutbound.activity.outcome.all')}
+            </SelectItem>
+            <SelectItem value="allowed">
+              {t('projectOutbound.activity.outcome.allowed')}
+            </SelectItem>
+            <SelectItem value="refused">
+              {t('projectOutbound.activity.outcome.refused')}
+            </SelectItem>
+            <SelectItem value="failed">
+              {t('projectOutbound.activity.outcome.failed')}
+            </SelectItem>
           </SelectContent>
         </Select>
       </CardHeader>
       <CardContent className="@container space-y-3">
         {records.isError ? (
           <ErrorAlert
-            title="Could not load outbound activity"
+            title={t('projectOutbound.activity.loadErrorTitle')}
             description={problemDetail(
               records.error,
-              `This ${workload.noun}'s recorded connections could not be loaded.`
+              t('projectOutbound.activity.loadErrorFallback', { noun })
             )}
             retry={() => records.refetch()}
             retrying={records.isFetching}
@@ -151,7 +181,7 @@ export function OutboundActivityCard({
         ) : records.data.records.length === 0 ? (
           <>
             <EmptyActivity
-              noun={workload.noun}
+              noun={noun}
               status={status.data}
               filtered={outcome !== 'all'}
               disabled={disabled}
@@ -163,7 +193,7 @@ export function OutboundActivityCard({
                 total={total}
                 totalPages={Math.max(totalPages, page)}
                 onPageChange={setPage}
-                ariaLabel="Outbound activity pagination"
+                ariaLabel={t('projectOutbound.activity.paginationAria')}
               />
             )}
           </>
@@ -177,7 +207,7 @@ export function OutboundActivityCard({
                 total={total}
                 totalPages={totalPages}
                 onPageChange={setPage}
-                ariaLabel="Outbound activity pagination"
+                ariaLabel={t('projectOutbound.activity.paginationAria')}
               />
             )}
           </>
@@ -198,10 +228,11 @@ function EmptyActivity({
   filtered: boolean
   disabled: boolean
 }) {
+  const { t } = useI18n()
   if (filtered) {
     return (
       <p className="text-sm text-muted-foreground">
-        No connections with this outcome.
+        {t('projectOutbound.activity.emptyFiltered')}
       </p>
     )
   }
@@ -210,7 +241,7 @@ function EmptyActivity({
   if (status === undefined || status.enabled || disabled) {
     return (
       <p className="text-sm text-muted-foreground">
-        No connections recorded yet.
+        {t('projectOutbound.activity.emptyNone')}
       </p>
     )
   }
@@ -219,10 +250,11 @@ function EmptyActivity({
       role="status"
       className="space-y-2 rounded-md border border-dashed p-3 text-sm"
     >
-      <p className="font-medium">Recording is off</p>
+      <p className="font-medium">
+        {t('projectOutbound.activity.recordingOffTitle')}
+      </p>
       <p className="text-muted-foreground">
-        Turn on “Record outbound connections” to list every connection this{' '}
-        {noun} opens here, e.g.
+        {t('projectOutbound.activity.recordingOffDesc', { noun })}
       </p>
       <ul className="space-y-1 font-mono text-xs text-muted-foreground">
         {EXAMPLE_RECORDS.map((line) => (
@@ -236,15 +268,22 @@ function EmptyActivity({
 }
 
 function ActivityTable({ records }: { records: EgressActivityRecord[] }) {
+  const { t } = useI18n()
   return (
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead className="hidden @xl:table-cell">Time</TableHead>
-          <TableHead>Destination</TableHead>
-          <TableHead>Outcome</TableHead>
-          <TableHead className="hidden @2xl:table-cell">Transfer</TableHead>
-          <TableHead className="hidden @2xl:table-cell">Duration</TableHead>
+          <TableHead className="hidden @xl:table-cell">
+            {t('projectOutbound.activity.col.time')}
+          </TableHead>
+          <TableHead>{t('projectOutbound.activity.col.destination')}</TableHead>
+          <TableHead>{t('projectOutbound.activity.col.outcome')}</TableHead>
+          <TableHead className="hidden @2xl:table-cell">
+            {t('projectOutbound.activity.col.transfer')}
+          </TableHead>
+          <TableHead className="hidden @2xl:table-cell">
+            {t('projectOutbound.activity.col.duration')}
+          </TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -257,13 +296,17 @@ function ActivityTable({ records }: { records: EgressActivityRecord[] }) {
 }
 
 function ActivityRow({ record }: { record: EgressActivityRecord }) {
+  const { t, locale } = useI18n()
   const time = new Date(record.timestamp)
-  const transfer = `${formatBytes(record.bytes_sent, 1)} sent, ${formatBytes(record.bytes_received, 1)} received`
+  const transfer = t('projectOutbound.activity.transfer', {
+    sent: formatBytes(record.bytes_sent, 1),
+    received: formatBytes(record.bytes_received, 1),
+  })
   return (
     <TableRow>
       <TableCell className="hidden whitespace-nowrap text-xs text-muted-foreground @xl:table-cell">
         <time dateTime={record.timestamp} title={time.toISOString()}>
-          {time.toLocaleString()}
+          {time.toLocaleString(locale)}
         </time>
       </TableCell>
       <TableCell>
@@ -271,14 +314,16 @@ function ActivityRow({ record }: { record: EgressActivityRecord }) {
           {describeDestination(record)}
         </span>
         <span className="block text-xs text-muted-foreground @xl:hidden">
-          {time.toLocaleString()}
+          {time.toLocaleString(locale)}
         </span>
         <span className="block text-xs text-muted-foreground @2xl:hidden">
           {transfer} · {formatDuration(record.duration_ms)}
         </span>
       </TableCell>
       <TableCell>
-        <Badge variant={outcomeVariant(record.outcome)}>{record.outcome}</Badge>
+        <Badge variant={outcomeVariant(record.outcome)}>
+          {localizedOutcomeBadge(record.outcome, t)}
+        </Badge>
         {record.count > 1 && (
           <span className="ml-1 text-xs text-muted-foreground">
             ×{record.count}

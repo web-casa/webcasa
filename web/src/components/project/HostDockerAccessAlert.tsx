@@ -5,9 +5,10 @@ import type { ProjectResponse } from '@/api/client'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { useNodeCapability } from '@/hooks/useNodeCapability'
+import { useI18n } from '@/i18n'
 import {
   describeDockerSocket,
-  HOST_DOCKER_ACCESS_EXPLANATION,
+  getHostDockerAccessExplanation,
   hostDockerAccessPlacement,
   type HostDockerAccessPlacement,
 } from '@/lib/docker-socket'
@@ -21,6 +22,7 @@ import { Link } from 'react-router'
  * project holds it, in the collapsed "Advanced" section when an operator
  * could grant it, nowhere otherwise.
  */
+// eslint-disable-next-line react-refresh/only-export-components
 export function useHostDockerAccess(project: ProjectResponse): {
   placement: HostDockerAccessPlacement
   canManageNodes: boolean
@@ -34,12 +36,13 @@ export function useHostDockerAccess(project: ProjectResponse): {
 }
 
 function ViewHostsButton({ project }: { project: ProjectResponse }) {
+  const { t } = useI18n()
   const setupPath = sameOriginSetupPath(
     project.docker_socket?.setup_path ?? undefined
   )
   return (
     <Button asChild size="sm" variant="outline">
-      <Link to={setupPath}>View hosts</Link>
+      <Link to={setupPath}>{t('projectHostDocker.viewHosts')}</Link>
     </Button>
   )
 }
@@ -56,14 +59,15 @@ export function HostDockerAccessAlert({
   project: ProjectResponse
   canManageNodes: boolean
 }) {
-  const description = describeDockerSocket(project.docker_socket)
+  const { t } = useI18n()
+  const description = describeDockerSocket(project.docker_socket, t)
   return (
     <Alert>
       <ShieldAlert className="h-4 w-4" />
       <AlertTitle>{description.label}</AlertTitle>
       <AlertDescription>
         <p>{description.detail}</p>
-        <p className="mt-2">{HOST_DOCKER_ACCESS_EXPLANATION}</p>
+        <p className="mt-2">{getHostDockerAccessExplanation(t)}</p>
         {canManageNodes && (
           <div className="mt-3">
             <ViewHostsButton project={project} />
@@ -89,14 +93,17 @@ export function HostDockerAccessOnboarding({
 }: {
   project: ProjectResponse
 }) {
-  const description = describeDockerSocket(project.docker_socket)
+  const { t } = useI18n()
+  const description = describeDockerSocket(project.docker_socket, t)
   return (
     <div className="space-y-2 text-sm">
       <p className="flex items-center gap-2 font-medium">
         <Plug className="size-4 text-muted-foreground" aria-hidden="true" />
-        Not granted
+        {t('projectHostDocker.notGranted')}
       </p>
-      <p className="text-muted-foreground">{HOST_DOCKER_ACCESS_EXPLANATION}</p>
+      <p className="text-muted-foreground">
+        {getHostDockerAccessExplanation(t)}
+      </p>
       <p className="text-muted-foreground">{description.detail}</p>
       <div className="pt-1">
         <ViewHostsButton project={project} />

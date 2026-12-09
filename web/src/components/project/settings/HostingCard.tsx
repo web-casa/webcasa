@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { Globe, Loader2, Server } from 'lucide-react'
@@ -17,23 +17,8 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { ChoiceList, type Choice } from '@/components/ui/choice-list'
+import { useI18n } from '@/i18n'
 import { getErrorMessage } from '@/utils/errorHandling'
-
-const OPTIONS: Choice<Hosting>[] = [
-  {
-    value: 'hosted',
-    label: 'Temps runs it',
-    description: 'Temps builds and deploys the app from the source below.',
-    icon: Server,
-  },
-  {
-    value: 'external',
-    label: 'It runs elsewhere',
-    description:
-      'The app is hosted outside Temps (Vercel, Netlify, a VPS). Temps receives its analytics, errors and traces, and never deploys it. It is labelled External.',
-    icon: Globe,
-  },
-]
 
 /** Whether Temps runs this service's app or only observes it. */
 export function HostingCard({
@@ -43,6 +28,24 @@ export function HostingCard({
   project: ProjectResponse
   refetch: () => void
 }) {
+  const { t } = useI18n()
+  const options = useMemo<Choice<Hosting>[]>(
+    () => [
+      {
+        value: 'hosted',
+        label: t('projectDeploy.hosting.hostedLabel'),
+        description: t('projectDeploy.hosting.hostedDescription'),
+        icon: Server,
+      },
+      {
+        value: 'external',
+        label: t('projectDeploy.hosting.externalLabel'),
+        description: t('projectDeploy.hosting.externalDescription'),
+        icon: Globe,
+      },
+    ],
+    [t]
+  )
   const current = project.hosting
   const [selected, setSelected] = useState<Hosting>(current)
   const [saving, setSaving] = useState(false)
@@ -65,12 +68,12 @@ export function HostingCard({
       })
       toast.success(
         selected === 'external'
-          ? `${project.name} is now marked as running outside Temps`
-          : `Temps can deploy ${project.name} again`
+          ? t('projectDeploy.hosting.toastExternal', { name: project.name })
+          : t('projectDeploy.hosting.toastHosted', { name: project.name })
       )
       refetch()
     } catch (err) {
-      toast.error(getErrorMessage(err, 'Could not change where it runs'))
+      toast.error(getErrorMessage(err, t('projectDeploy.hosting.toastError')))
     } finally {
       setSaving(false)
     }
@@ -80,17 +83,17 @@ export function HostingCard({
   return (
     <Card id="setting-where-it-runs" className="scroll-mt-4">
       <CardHeader>
-        <CardTitle>Where it runs</CardTitle>
+        <CardTitle>{t('projectDeploy.hosting.title')}</CardTitle>
         <CardDescription>
-          Whether Temps hosts this app or only observes it.
+          {t('projectDeploy.hosting.description')}
         </CardDescription>
       </CardHeader>
       <CardContent>
         <ChoiceList
-          label="Where it runs"
+          label={t('projectDeploy.hosting.title')}
           value={selected}
           onValueChange={setSelected}
-          choices={OPTIONS}
+          choices={options}
           disabled={saving}
         />
       </CardContent>
@@ -98,18 +101,17 @@ export function HostingCard({
         <p>
           {changed && selected === 'external' ? (
             <>
-              Running deployments keep running; Temps refuses new ones. Send its
-              analytics with an ingest key from{' '}
+              {t('projectDeploy.hosting.externalHintBefore')}{' '}
               <Link
                 className="underline"
                 to={`/projects/${project.slug}/analytics`}
               >
-                Analytics
+                {t('projectDeploy.hosting.analyticsLink')}
               </Link>
-              .
+              {t('projectDeploy.hosting.externalHintAfter')}
             </>
           ) : changed ? (
-            'Temps can deploy it again once you save.'
+            t('projectDeploy.hosting.hostedHint')
           ) : null}
         </p>
         <Button
@@ -118,7 +120,7 @@ export function HostingCard({
           disabled={!changed || saving}
         >
           {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-          Save
+          {t('common.save')}
         </Button>
       </CardFooter>
     </Card>

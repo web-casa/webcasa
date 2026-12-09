@@ -34,13 +34,14 @@ import {
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
+import { useI18n } from '@/i18n'
 import { templateEnvironmentVariableDefaultsToSecret } from '@/lib/project-environment-variables'
 import { legacyDatabasesRedirectPath } from '@/lib/project-detail-routes'
 import {
+  createTemplateRuntimeDefaultsSchema,
   serviceTemplateRuntimeDefaults,
   shouldSynchronizeServiceTemplateRuntimeForm,
   templateRuntimeDefaults,
-  templateRuntimeDefaultsSchema,
   templateRuntimeOverrides,
   type TemplateRuntimeDefaults,
 } from '@/lib/template-runtime-defaults'
@@ -61,6 +62,17 @@ import { useForm } from 'react-hook-form'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 
+const TEMPLATE_RUNTIME_FIELDS: ReadonlyArray<keyof TemplateRuntimeDefaults> = [
+  'image',
+  'command',
+  'cpuRequest',
+  'cpuLimit',
+  'memoryRequest',
+  'memoryLimit',
+  'exposedPort',
+  'healthCheckPath',
+]
+
 export function ServiceTemplateRuntimeCard({
   project,
   refetch,
@@ -68,6 +80,7 @@ export function ServiceTemplateRuntimeCard({
   project: ProjectResponse
   refetch: () => void
 }) {
+  const { t, locale } = useI18n()
   const instanceQuery = useQuery({
     ...getProjectServiceTemplateOptions({
       path: { project_id: project.id },
@@ -76,10 +89,14 @@ export function ServiceTemplateRuntimeCard({
   })
   const updateRuntime = useMutation({
     ...updateServiceTemplateRuntimeMutation(),
-    meta: { errorTitle: 'Failed to save service runtime' },
+    meta: { errorTitle: t('projectBuild.template.saveErrorTitle') },
   })
+  const resolver = useMemo(
+    () => zodResolver(createTemplateRuntimeDefaultsSchema(t)),
+    [t]
+  )
   const form = useForm<TemplateRuntimeDefaults>({
-    resolver: zodResolver(templateRuntimeDefaultsSchema),
+    resolver,
     defaultValues: {
       image: '',
       command: '',
@@ -91,6 +108,23 @@ export function ServiceTemplateRuntimeCard({
       healthCheckPath: '/',
     },
   })
+  const formErrors = form.formState.errors
+  const formErrorsRef = useRef(formErrors)
+  useEffect(() => {
+    formErrorsRef.current = formErrors
+  })
+  useEffect(() => {
+    const clientFields: Array<keyof TemplateRuntimeDefaults> = []
+    for (const key of TEMPLATE_RUNTIME_FIELDS) {
+      const err = formErrorsRef.current[key]
+      if (err && err.type !== 'server' && err.type !== 'manual') {
+        clientFields.push(key)
+      }
+    }
+    if (clientFields.length > 0) {
+      void form.trigger(clientFields)
+    }
+  }, [locale, form])
 
   // The service of the applied release this project is; snapshots from
   // before templates had several services name none and have one.
@@ -136,7 +170,7 @@ export function ServiceTemplateRuntimeCard({
       .filter(Boolean)
       .map((part) => part[0]?.toUpperCase() + part.slice(1))
       .join(' ') ||
-      'Service')
+      t('projectBuild.template.fallbackName'))
   const isPending = updateRuntime.isPending
 
   const save = async (values: TemplateRuntimeDefaults) => {
@@ -160,8 +194,8 @@ export function ServiceTemplateRuntimeCard({
         form.reset(values)
       })(),
       {
-        loading: 'Saving service runtime…',
-        success: 'Service runtime saved for the next deployment',
+        loading: t('projectBuild.template.toastSaving'),
+        success: t('projectBuild.template.toastSaved'),
       }
     )
   }
@@ -194,12 +228,10 @@ export function ServiceTemplateRuntimeCard({
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <AlertTriangle className="size-4 text-amber-500" />
-              Service template details unavailable
+              {t('projectBuild.template.detailsUnavailableTitle')}
             </CardTitle>
             <CardDescription>
-              Temps could not read this service&apos;s saved template release.
-              Its current runtime is still editable, but upgrades and resetting
-              to template defaults are disabled until this is resolved.
+              {t('projectBuild.template.detailsUnavailableDesc')}
             </CardDescription>
           </CardHeader>
           <CardFooter>
@@ -213,7 +245,7 @@ export function ServiceTemplateRuntimeCard({
               <RefreshCw
                 className={`mr-1.5 size-3.5 ${instanceQuery.isFetching ? 'animate-spin' : ''}`}
               />
-              Retry
+              {t('common.retry')}
             </Button>
           </CardFooter>
         </Card>
@@ -239,9 +271,11 @@ export function ServiceTemplateRuntimeCard({
                 )}
                 <div className="min-w-0 space-y-1">
                   <CardTitle className="flex items-center gap-2">
-                    {templateName} runtime
+                    {t('projectBuild.template.runtimeTitle', {
+                      name: templateName,
+                    })}
                     <span className="rounded-full border px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
-                      Service template
+                      {t('projectBuild.template.badge')}
                     </span>
                     {appliedVersion && (
                       <span className="rounded-full border px-2 py-0.5 font-mono text-[11px] font-medium text-muted-foreground">
@@ -250,8 +284,9 @@ export function ServiceTemplateRuntimeCard({
                     )}
                   </CardTitle>
                   <CardDescription>
-                    This service was created from the {templateName} template.
-                    Changes below become the source of truth for future deploys.
+                    {t('projectBuild.template.runtimeDesc', {
+                      name: templateName,
+                    })}
                   </CardDescription>
                 </div>
               </div>
@@ -268,7 +303,7 @@ export function ServiceTemplateRuntimeCard({
                   }
                 >
                   <RotateCcw className="mr-1.5 size-3.5" />
-                  Reset template defaults
+                  {t('projectBuild.template.resetDefaults')}
                 </Button>
               ) : (
                 <Button
@@ -281,7 +316,7 @@ export function ServiceTemplateRuntimeCard({
                   <RefreshCw
                     className={`mr-1.5 size-3.5 ${instanceQuery.isFetching ? 'animate-spin' : ''}`}
                   />
-                  Retry saved template
+                  {t('projectBuild.template.retrySavedTemplate')}
                 </Button>
               )}
             </CardHeader>
@@ -289,17 +324,13 @@ export function ServiceTemplateRuntimeCard({
             <CardContent className="space-y-6">
               {!template && !instanceQuery.isPending && (
                 <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-sm text-muted-foreground">
-                  The saved template definition is currently unavailable. You
-                  can still edit and save this service&apos;s stored runtime;
-                  only resetting to template defaults is unavailable.
+                  {t('projectBuild.template.definitionUnavailableNotice')}
                 </div>
               )}
               <div className="flex items-start gap-3 rounded-lg border bg-muted/25 p-3 text-sm">
                 <Boxes className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                 <p className="text-muted-foreground">
-                  Temps pulls this image directly; there is no source build. A
-                  new image version is applied when you deploy again. Existing
-                  containers keep running until that deployment is ready.
+                  {t('projectBuild.template.directPullNotice')}
                 </p>
               </div>
 
@@ -310,7 +341,7 @@ export function ServiceTemplateRuntimeCard({
                   render={({ field }) => (
                     <FormItem className="md:col-span-2">
                       <FormLabel htmlFor="service-runtime-image">
-                        Container image
+                        {t('projectBuild.template.imageLabel')}
                       </FormLabel>
                       <FormControl>
                         <Input
@@ -323,7 +354,7 @@ export function ServiceTemplateRuntimeCard({
                         />
                       </FormControl>
                       <FormDescription>
-                        Pin a version or digest for repeatable deployments.
+                        {t('projectBuild.template.imageDesc')}
                       </FormDescription>
                       <FormMessage />
                     </FormItem>
@@ -336,7 +367,7 @@ export function ServiceTemplateRuntimeCard({
                   render={({ field }) => (
                     <FormItem className="md:col-span-2">
                       <FormLabel htmlFor="service-runtime-command">
-                        Container command
+                        {t('projectBuild.template.commandLabel')}
                       </FormLabel>
                       <FormControl>
                         <Textarea
@@ -351,8 +382,7 @@ export function ServiceTemplateRuntimeCard({
                         />
                       </FormControl>
                       <FormDescription>
-                        One argument per line. Leave empty to use the image
-                        default. Values are passed as argv without a shell.
+                        {t('projectBuild.template.commandDesc')}
                       </FormDescription>
                       <FormMessage />
                     </FormItem>
@@ -363,32 +393,32 @@ export function ServiceTemplateRuntimeCard({
                   [
                     [
                       'cpuRequest',
-                      'CPU request',
-                      'Guaranteed CPU cores',
+                      t('projectBuild.template.cpuRequestLabel'),
+                      t('projectBuild.template.cpuRequestDesc'),
                       '0.5',
                       '0.01',
                       '0.01',
                     ],
                     [
                       'cpuLimit',
-                      'CPU limit',
-                      'Maximum cores; 0 is uncapped',
+                      t('projectBuild.template.cpuLimitLabel'),
+                      t('projectBuild.template.cpuLimitDesc'),
                       '1',
                       '0',
                       '0.01',
                     ],
                     [
                       'memoryRequest',
-                      'Memory request',
-                      'Guaranteed memory in MiB',
+                      t('projectBuild.template.memoryRequestLabel'),
+                      t('projectBuild.template.memoryRequestDesc'),
                       '512',
                       '1',
                       '1',
                     ],
                     [
                       'memoryLimit',
-                      'Memory limit',
-                      'Maximum MiB; 0 is uncapped',
+                      t('projectBuild.template.memoryLimitLabel'),
+                      t('projectBuild.template.memoryLimitDesc'),
                       '1536',
                       '0',
                       '1',
@@ -427,7 +457,7 @@ export function ServiceTemplateRuntimeCard({
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel htmlFor="service-runtime-port">
-                        Container port
+                        {t('projectBuild.template.portLabel')}
                       </FormLabel>
                       <FormControl>
                         <Input
@@ -438,7 +468,9 @@ export function ServiceTemplateRuntimeCard({
                           max="65535"
                         />
                       </FormControl>
-                      <FormDescription>Receives public traffic</FormDescription>
+                      <FormDescription>
+                        {t('projectBuild.template.portDesc')}
+                      </FormDescription>
                       <FormMessage />
                     </FormItem>
                   )}
@@ -449,7 +481,7 @@ export function ServiceTemplateRuntimeCard({
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel htmlFor="service-runtime-health-path">
-                        Health-check path
+                        {t('projectBuild.template.healthPathLabel')}
                       </FormLabel>
                       <FormControl>
                         <Input
@@ -459,7 +491,7 @@ export function ServiceTemplateRuntimeCard({
                         />
                       </FormControl>
                       <FormDescription>
-                        Relative HTTP path used for readiness
+                        {t('projectBuild.template.healthPathDesc')}
                       </FormDescription>
                       <FormMessage />
                     </FormItem>
@@ -473,7 +505,7 @@ export function ServiceTemplateRuntimeCard({
                 disabled={isPending || !form.formState.isDirty}
               >
                 <Save className="mr-2 size-4" />
-                Save runtime
+                {t('projectBuild.template.saveButton')}
               </Button>
             </CardFooter>
           </Card>
@@ -492,9 +524,10 @@ export function ServiceTemplateUpgradeCard({
   instance: ServiceTemplateInstanceResponse
   onUpgraded: () => Promise<void>
 }) {
+  const { t } = useI18n()
   const upgrade = useMutation({
     ...upgradeProjectServiceTemplateMutation(),
-    meta: { errorTitle: 'Failed to update service template' },
+    meta: { errorTitle: t('projectBuild.template.upgradeErrorTitle') },
   })
   const latest = instance.latest
   const requiredConfiguration = instance.required_configuration
@@ -561,8 +594,11 @@ export function ServiceTemplateUpgradeCard({
         await onUpgraded()
       })(),
       {
-        loading: `Applying ${latest.slug} ${latest.version}…`,
-        success: 'Template update saved for the next deployment',
+        loading: t('projectBuild.template.upgradeLoading', {
+          slug: latest.slug,
+          version: latest.version,
+        }),
+        success: t('projectBuild.template.upgradeSaved'),
       }
     )
   }
@@ -573,18 +609,18 @@ export function ServiceTemplateUpgradeCard({
         <div className="space-y-1">
           <CardTitle className="flex items-center gap-2 text-base">
             <ArrowUpCircle className="size-4 text-primary" />
-            Template update
+            {t('projectBuild.template.upgradeTitle')}
           </CardTitle>
           <CardDescription>
             {instance.applied.slug}{' '}
             <span className="font-mono">{instance.applied.version}</span>
             {' → '}
-            <span className="font-mono">{latest.version}</span>. Review and save
-            it, then deploy when you are ready.
+            <span className="font-mono">{latest.version}</span>
+            {t('projectBuild.template.upgradeDescSuffix')}
           </CardDescription>
         </div>
         <span className="w-fit rounded-full border border-primary/25 bg-primary/5 px-2.5 py-1 text-xs font-medium text-primary">
-          Update available
+          {t('projectBuild.template.updateAvailableBadge')}
         </span>
       </CardHeader>
       <CardContent className="space-y-5">
@@ -599,10 +635,11 @@ export function ServiceTemplateUpgradeCard({
           <div className="flex gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm">
             <AlertTriangle className="mt-0.5 size-4 shrink-0 text-destructive" />
             <div>
-              <p className="font-medium">This release cannot be applied</p>
+              <p className="font-medium">
+                {t('projectBuild.template.driftTitle')}
+              </p>
               <p className="mt-1 text-muted-foreground">
-                The catalog changed without a version bump. Publish a new
-                template version so upgrades remain reproducible.
+                {t('projectBuild.template.driftDesc')}
               </p>
             </div>
           </div>
@@ -612,16 +649,18 @@ export function ServiceTemplateUpgradeCard({
           <div className="flex gap-3 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm">
             <Database className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-600" />
             <div className="flex-1">
-              <p className="font-medium">Link the required managed service</p>
+              <p className="font-medium">
+                {t('projectBuild.template.missingServicesTitle')}
+              </p>
               <p className="mt-1 text-muted-foreground">
-                Add {instance.missing_services.join(', ')} to this service
-                before applying the update. Existing service links are never
-                removed automatically.
+                {t('projectBuild.template.missingServicesDesc', {
+                  services: instance.missing_services.join(', '),
+                })}
               </p>
               <Button variant="outline" size="sm" className="mt-3" asChild>
                 <Link to={legacyDatabasesRedirectPath(project.slug)}>
                   <Database className="mr-2 size-4" />
-                  Manage databases
+                  {t('projectBuild.template.manageDatabases')}
                 </Link>
               </Button>
             </div>
@@ -631,7 +670,7 @@ export function ServiceTemplateUpgradeCard({
         {instance.changes.length > 0 && (
           <div className="rounded-lg border">
             <div className="border-b px-3 py-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              What changes
+              {t('projectBuild.template.whatChanges')}
             </div>
             <div className="divide-y">
               {instance.changes.map((change, index) => (
@@ -641,8 +680,15 @@ export function ServiceTemplateUpgradeCard({
                 >
                   <span className="font-medium">{change.field}</span>
                   <span className="min-w-0 break-all font-mono text-xs text-muted-foreground">
-                    {formatTemplateChange(change.current)} →{' '}
-                    {formatTemplateChange(change.target)}
+                    {formatTemplateChange(
+                      change.current,
+                      t('projectBuild.template.notSet')
+                    )}{' '}
+                    →{' '}
+                    {formatTemplateChange(
+                      change.target,
+                      t('projectBuild.template.notSet')
+                    )}
                   </span>
                 </div>
               ))}
@@ -653,10 +699,11 @@ export function ServiceTemplateUpgradeCard({
         {requiredConfiguration.length > 0 && (
           <div className="space-y-3">
             <div>
-              <p className="text-sm font-medium">New required configuration</p>
+              <p className="text-sm font-medium">
+                {t('projectBuild.template.newRequiredConfigTitle')}
+              </p>
               <p className="text-sm text-muted-foreground">
-                These values are added to production. Existing environment
-                variables are preserved and cannot be overwritten here.
+                {t('projectBuild.template.newRequiredConfigDesc')}
               </p>
             </div>
             <div className="grid gap-4 md:grid-cols-2">
@@ -700,7 +747,7 @@ export function ServiceTemplateUpgradeCard({
       <CardFooter className="justify-between gap-4 border-t pt-6">
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <Check className="size-3.5" />
-          Custom runtime values are preserved when defaults change.
+          {t('projectBuild.template.preserveCustomNote')}
         </p>
         <Button
           type="button"
@@ -708,7 +755,7 @@ export function ServiceTemplateUpgradeCard({
           onClick={applyUpgrade}
         >
           <ArrowUpCircle className="mr-2 size-4" />
-          Apply template update
+          {t('projectBuild.template.applyUpgradeButton')}
         </Button>
       </CardFooter>
     </Card>
@@ -724,19 +771,21 @@ export function ServiceTemplateNewerReleaseNotice({
   latest: ServiceTemplateInstance
   message: string
 }) {
+  const { t } = useI18n()
   return (
     <Card className="border-amber-500/30">
       <CardHeader className="gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="space-y-1">
           <CardTitle className="flex items-center gap-2 text-base">
             <ArrowUpCircle className="size-4 text-amber-500" />
-            Newer release cannot be applied to this service
+            {t('projectBuild.template.newerReleaseTitle')}
           </CardTitle>
           <CardDescription>
             {applied.slug} <span className="font-mono">{applied.version}</span>
             {' → '}
-            <span className="font-mono">{latest.version}</span> is available.{' '}
-            {message} Your saved runtime remains deployable and editable below.
+            <span className="font-mono">{latest.version}</span>{' '}
+            {t('projectBuild.template.newerReleaseAvailable')} {message}{' '}
+            {t('projectBuild.template.savedRuntimeStillEditable')}
           </CardDescription>
         </div>
         <Button variant="outline" size="sm" className="w-fit" asChild>
@@ -744,7 +793,7 @@ export function ServiceTemplateNewerReleaseNotice({
             to={`/projects/new?source=templates&template=${encodeURIComponent(latest.slug)}`}
           >
             <Boxes className="mr-2 size-4" />
-            Open in template catalog
+            {t('projectBuild.template.openCatalog')}
           </Link>
         </Button>
       </CardHeader>
@@ -757,15 +806,16 @@ export function ServiceTemplateCatalogUnavailable({
 }: {
   message: string
 }) {
+  const { t } = useI18n()
   return (
     <Card className="border-amber-500/30">
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
           <AlertTriangle className="size-4 text-amber-500" />
-          Template updates unavailable
+          {t('projectBuild.template.updatesUnavailableTitle')}
         </CardTitle>
         <CardDescription>
-          {message} Your saved runtime remains deployable and editable below.
+          {message} {t('projectBuild.template.savedRuntimeStillEditable')}
         </CardDescription>
       </CardHeader>
     </Card>
@@ -784,7 +834,10 @@ function isSecretTemplateVariable(
   })
 }
 
-function formatTemplateChange(value: string | null | undefined): string {
+function formatTemplateChange(
+  value: string | null | undefined,
+  notSetLabel: string
+): string {
   const normalized = value?.trim()
-  return normalized ? normalized : 'not set'
+  return normalized ? normalized : notSetLabel
 }

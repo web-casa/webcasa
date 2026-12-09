@@ -24,6 +24,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { useI18n } from '@/i18n'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { Loader2 } from 'lucide-react'
@@ -41,6 +42,7 @@ export function EnvironmentPortOverrideCard({
 }: {
   project: ProjectResponse
 }) {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const environmentsQuery = useQuery({
     ...getEnvironmentsOptions({ path: { project_id: project.id } }),
@@ -77,7 +79,7 @@ export function EnvironmentPortOverrideCard({
 
   const updateSettings = useMutation({
     ...updateEnvironmentSettingsMutation(),
-    meta: { errorTitle: 'Failed to update port override' },
+    meta: { errorTitle: t('projectDeploy.portOverride.errorTitle') },
   })
 
   const savedPort =
@@ -101,7 +103,11 @@ export function EnvironmentPortOverrideCard({
       return
     }
     toast.success(
-      `Port for ${selectedEnvironment?.name ?? 'the environment'} saved`
+      t('projectDeploy.portOverride.toastSaved', {
+        name:
+          selectedEnvironment?.name ??
+          t('projectDeploy.portOverride.fallbackEnvName'),
+      })
     )
     queryClient.invalidateQueries({ queryKey: ['environments'] })
     queryClient.invalidateQueries({ queryKey: ['environment'] })
@@ -110,15 +116,15 @@ export function EnvironmentPortOverrideCard({
   return (
     <Card id="setting-port-overrides" className="scroll-mt-4">
       <CardHeader>
-        <CardTitle>Port per environment</CardTitle>
+        <CardTitle>{t('projectDeploy.portOverride.title')}</CardTitle>
         <CardDescription>
-          Serve a different port in one environment.
+          {t('projectDeploy.portOverride.description')}
         </CardDescription>
       </CardHeader>
       <CardContent>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-2">
-            <Label>Environment</Label>
+            <Label>{t('projectDeploy.portOverride.environmentLabel')}</Label>
             <Select
               value={selectedEnvId?.toString() ?? ''}
               onValueChange={(value) => setSelectedEnvId(parseInt(value, 10))}
@@ -128,8 +134,8 @@ export function EnvironmentPortOverrideCard({
                 <SelectValue
                   placeholder={
                     environmentsQuery.isLoading
-                      ? 'Loading...'
-                      : 'Select environment...'
+                      ? t('projectDeploy.portOverride.loadingPlaceholder')
+                      : t('projectDeploy.portOverride.selectPlaceholder')
                   }
                 />
               </SelectTrigger>
@@ -143,13 +149,15 @@ export function EnvironmentPortOverrideCard({
             </Select>
           </div>
           <div className="space-y-2">
-            <Label htmlFor="env-port-override">Port</Label>
+            <Label htmlFor="env-port-override">
+              {t('projectDeploy.portOverride.portLabel')}
+            </Label>
             <Input
               id="env-port-override"
               type="number"
               min="1"
               max="65535"
-              placeholder="Default port"
+              placeholder={t('projectDeploy.portOverride.portPlaceholder')}
               value={portInput}
               onChange={(e) => setPortInput(e.target.value)}
               disabled={!selectedEnvId}
@@ -158,7 +166,7 @@ export function EnvironmentPortOverrideCard({
         </div>
       </CardContent>
       <CardFooter>
-        <p>Leave it empty to use the default port.</p>
+        <p>{t('projectDeploy.portOverride.footerHint')}</p>
         <Button
           size="sm"
           onClick={handleSave}
@@ -167,7 +175,7 @@ export function EnvironmentPortOverrideCard({
           {updateSettings.isPending && (
             <Loader2 className="mr-2 h-4 w-4 animate-spin" />
           )}
-          Save
+          {t('common.save')}
         </Button>
       </CardFooter>
     </Card>

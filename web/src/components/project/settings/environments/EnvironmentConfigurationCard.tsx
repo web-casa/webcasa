@@ -1,13 +1,15 @@
+// SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
 import { SettingsSection } from '@/components/ui/settings-section'
 import {
   DEFAULT_STOP_TIMEOUT_SECONDS,
+  hasStopTimeoutProblem,
   MAX_STOP_TIMEOUT_SECONDS,
   MIN_STOP_TIMEOUT_SECONDS,
   stopTimeoutProblem,
   stopTimeoutSeconds,
 } from '@/lib/deployment-stop-timeout'
-// SPDX-FileCopyrightText: 2024-2026 Temps Contributors
-// SPDX-License-Identifier: MIT OR Apache-2.0
 
 import {
   EnvironmentResponse,
@@ -19,10 +21,7 @@ import {
   adminListNodesOptions,
   listSshServersOptions,
 } from '@/api/client/@tanstack/react-query.gen'
-import type {
-  NodeInfoResponse,
-  SshServerView,
-} from '@/api/client/types.gen'
+import type { NodeInfoResponse, SshServerView } from '@/api/client/types.gen'
 import { BranchSelector } from '@/components/deployments/BranchSelector'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -44,21 +43,25 @@ import {
   environmentShieldModeToPayload,
   environmentShieldModeToSelect,
   exemptPathsToText,
+  formatExemptPathsError,
+  getShieldModes,
   parseExemptPathsText,
-  SHIELD_MODES,
   shieldModeDescription,
   shieldModeLabel,
-  validateExemptPaths,
+  validateExemptPathsError,
   type EnvironmentShieldModeSelect,
+  type ExemptPathsValidationError,
 } from '@/lib/shield'
 import { nodeSchedulingRole, targetNodesHint } from '@/lib/node-role'
 import { NodeRoleBadge } from '@/components/nodes/NodeRoleBadge'
 import {
-  BUILD_LOCATION_LABELS,
+  buildLocationLabel,
   buildLocationToPayload,
   buildLocationToSelect,
+  getBuildLocationLabels,
   type BuildLocationSelect,
 } from '@/lib/build-location'
+import { useI18n, type TranslateFn, type TranslationKey } from '@/i18n'
 import {
   Select,
   SelectContent,
@@ -83,7 +86,7 @@ import {
   Shield,
   X,
 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useForm, type UseFormReturn } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -139,46 +142,65 @@ function forceHttpsToPayload(value: ForceHttpsSelect): boolean | null {
   return null
 }
 
-const healthNumberDraft = (max: number) =>
-  z
-    .string()
-    .refine(
-      (value) =>
-        value.trim() !== '' &&
-        Number.isInteger(Number(value)) &&
-        Number(value) >= 1 &&
-        Number(value) <= max,
-      `Enter a whole number from 1 to ${max}`
-    )
-const probePathDraft = z
-  .string()
-  .refine(
-    (path) =>
-      path === '' ||
-      (path.startsWith('/') &&
-        !path.startsWith('//') &&
-        !path.includes('\\') &&
-        !path.includes('#') &&
-        new TextEncoder().encode(path).length <= 2048 &&
-        !Array.from(path).some(
-          (char) =>
-            char.charCodeAt(0) < 32 ||
-            (char.charCodeAt(0) >= 127 && char.charCodeAt(0) <= 159)
-        )),
-    'Use a path starting with /, without fragments or backslashes (maximum 2048 bytes)'
+function isValidHealthNumber(value: string, max: number): boolean {
+  return (
+    value.trim() !== '' &&
+    Number.isInteger(Number(value)) &&
+    Number(value) >= 1 &&
+    Number(value) <= max
   )
-const healthDraftSchema = z.object({
-  path: probePathDraft,
-  maxInFlightPerReplica: z.union([
-    z.literal(''),
-    healthNumberDraft(4294967295),
-  ]),
-  intervalSeconds: healthNumberDraft(3600),
-  timeoutSeconds: healthNumberDraft(60),
-  unhealthyThreshold: healthNumberDraft(100),
-  healthyThreshold: healthNumberDraft(100),
-})
-type HealthDrafts = z.infer<typeof healthDraftSchema>
+}
+
+function isValidProbePath(path: string): boolean {
+  return (
+    path === '' ||
+    (path.startsWith('/') &&
+      !path.startsWith('//') &&
+      !path.includes('\\') &&
+      !path.includes('#') &&
+      new TextEncoder().encode(path).length <= 2048 &&
+      !Array.from(path).some(
+        (char) =>
+          char.charCodeAt(0) < 32 ||
+          (char.charCodeAt(0) >= 127 && char.charCodeAt(0) <= 159)
+      ))
+  )
+}
+
+function createHealthDraftSchema(t: TranslateFn) {
+  const healthNumberDraft = (max: number) =>
+    z
+      .string()
+      .refine(
+        (value) => isValidHealthNumber(value, max),
+        t('projectEnv.lb.err.wholeNumberRange', { max })
+      )
+  const probePathDraft = z
+    .string()
+    .refine(isValidProbePath, t('projectEnv.lb.err.probePath'))
+  return z.object({
+    path: probePathDraft,
+    maxInFlightPerReplica: z.union([
+      z.literal(''),
+      healthNumberDraft(4294967295),
+    ]),
+    intervalSeconds: healthNumberDraft(3600),
+    timeoutSeconds: healthNumberDraft(60),
+    unhealthyThreshold: healthNumberDraft(100),
+    healthyThreshold: healthNumberDraft(100),
+  })
+}
+
+type HealthDrafts = z.infer<ReturnType<typeof createHealthDraftSchema>>
+
+const HEALTH_DRAFT_FIELDS: ReadonlyArray<keyof HealthDrafts> = [
+  'path',
+  'maxInFlightPerReplica',
+  'intervalSeconds',
+  'timeoutSeconds',
+  'unhealthyThreshold',
+  'healthyThreshold',
+]
 
 function healthDraftValues(policy?: LoadBalancingConfig | null): HealthDrafts {
   const health = policy?.healthCheck
@@ -197,13 +219,34 @@ export function EnvironmentConfigurationCard({
   environment,
   onUpdate,
 }: EnvironmentConfigurationCardProps) {
+  const { t, locale } = useI18n()
+  const buildLocationLabels = getBuildLocationLabels(t)
+  const shieldModes = getShieldModes(t)
+  const healthResolver = useMemo(
+    () => zodResolver(createHealthDraftSchema(t)),
+    [t]
+  )
   const healthForm = useForm<HealthDrafts>({
-    resolver: zodResolver(healthDraftSchema),
+    resolver: healthResolver,
     mode: 'onChange',
     defaultValues: healthDraftValues(
       environment.deployment_config?.loadBalancing
     ),
   })
+  const { reset: resetHealthForm, trigger: triggerHealthForm } = healthForm
+  const healthErrorsRef = useRef(healthForm.formState.errors)
+  useEffect(() => {
+    healthErrorsRef.current = healthForm.formState.errors
+  })
+  useEffect(() => {
+    const clientFields = HEALTH_DRAFT_FIELDS.filter((field) => {
+      const err = healthErrorsRef.current[field]
+      return err && err.type !== 'server' && err.type !== 'manual'
+    })
+    if (clientFields.length > 0) {
+      void triggerHealthForm(clientFields)
+    }
+  }, [locale, triggerHealthForm])
   const nodesQuery = useQuery({
     ...adminListNodesOptions(),
   })
@@ -318,6 +361,15 @@ export function EnvironmentConfigurationCard({
   // Label editing state
   const [newLabelKey, setNewLabelKey] = useState('')
   const [newLabelValue, setNewLabelValue] = useState('')
+  const [exemptPathsError, setExemptPathsError] =
+    useState<ExemptPathsValidationError | null>(null)
+  const [stopTimeoutInvalid, setStopTimeoutInvalid] = useState(false)
+  const exemptPathsErrorText = exemptPathsError
+    ? formatExemptPathsError(exemptPathsError, t)
+    : null
+  const stopTimeoutErrorText = stopTimeoutInvalid
+    ? stopTimeoutProblem(formData.stop_timeout_seconds, t)
+    : null
 
   // Sync form data when environment changes
   useEffect(() => {
@@ -325,8 +377,10 @@ export function EnvironmentConfigurationCard({
     if (changedIdentity) {
       environmentId.current = environment.id
       routingDirty.current = { policy: false, nodes: false }
+      setExemptPathsError(null)
+      setStopTimeoutInvalid(false)
     }
-    healthForm.reset(
+    resetHealthForm(
       healthDraftValues(environment.deployment_config?.loadBalancing),
       {
         keepDirtyValues: !changedIdentity,
@@ -417,12 +471,12 @@ export function EnvironmentConfigurationCard({
         },
       } as SecurityConfig,
     }))
-  }, [environment, healthForm])
+  }, [environment, resetHealthForm])
 
   const updateEnvironmentSettings = useMutation({
     ...updateEnvironmentSettingsMutation(),
     meta: {
-      errorTitle: 'Failed to update environment configuration',
+      errorTitle: t('projectEnv.config.updateErrorTitle'),
     },
     onMutate: () => ({
       environmentId: environmentId.current,
@@ -448,16 +502,13 @@ export function EnvironmentConfigurationCard({
           }
         }
       }
-      toast.success('Environment configuration updated successfully')
+      toast.success(t('projectEnv.config.updateSuccessToast'))
       if (updated.placement_warning) {
         toast.warning(updated.placement_warning)
       }
       onUpdate()
     },
   })
-
-  const [exemptPathsError, setExemptPathsError] = useState<string | null>(null)
-  const [stopTimeoutError, setStopTimeoutError] = useState<string | null>(null)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -494,22 +545,28 @@ export function EnvironmentConfigurationCard({
         new Set(ids).size !== ids.length ||
         !ids.every((n) => Number.isInteger(n) && n >= 0 && n <= 2147483647)
       ) {
-        toast.error(
-          'Enter up to 100 distinct nonnegative node IDs separated by commas'
-        )
+        toast.error(t('projectEnv.lb.err.preferredNodeIds'))
         return
       }
       routing = { ...routing, preferredNodeIds: ids }
     }
 
     const exemptPaths = parseExemptPathsText(formData.shield_exempt_paths)
-    const exemptProblem = validateExemptPaths(exemptPaths)
+    const exemptProblem = validateExemptPathsError(exemptPaths)
     setExemptPathsError(exemptProblem)
     if (exemptProblem) return
-    const stopTimeoutError = stopTimeoutProblem(formData.stop_timeout_seconds)
-    setStopTimeoutError(stopTimeoutError)
-    if (stopTimeoutError) {
-      toast.error('Check the stop timeout', { description: stopTimeoutError })
+    const stopTimeoutHasProblem = hasStopTimeoutProblem(
+      formData.stop_timeout_seconds
+    )
+    setStopTimeoutInvalid(stopTimeoutHasProblem)
+    if (stopTimeoutHasProblem) {
+      const stopTimeoutMessage = stopTimeoutProblem(
+        formData.stop_timeout_seconds,
+        t
+      )
+      toast.error(t('projectEnv.stopTimeout.checkToastTitle'), {
+        description: stopTimeoutMessage ?? undefined,
+      })
       return
     }
 
@@ -621,11 +678,11 @@ export function EnvironmentConfigurationCard({
         {hasGitRepo && (
           <SettingsSection
             id="setting-environment-git"
-            title="Git & deployments"
+            title={t('projectEnv.git.title')}
             icon={GitBranch}
           >
             <div>
-              <Label>Branch name</Label>
+              <Label>{t('projectEnv.git.branchName')}</Label>
               <div className="mt-2">
                 <BranchSelector
                   repoOwner={project.repo_owner || ''}
@@ -639,7 +696,7 @@ export function EnvironmentConfigurationCard({
                 />
               </div>
               <p className="text-xs text-muted-foreground mt-2">
-                Deployments will be triggered from this branch
+                {t('projectEnv.git.branchHelp')}
               </p>
             </div>
 
@@ -650,11 +707,10 @@ export function EnvironmentConfigurationCard({
                   htmlFor="env-automatic-deploy"
                   className="text-sm font-medium"
                 >
-                  Deploy on push
+                  {t('projectEnv.git.deployOnPush')}
                 </Label>
                 <p className="text-xs text-muted-foreground">
-                  Automatically deploy when a commit is pushed to this branch.
-                  Disable to deploy on demand only.
+                  {t('projectEnv.git.deployOnPushDesc')}
                 </p>
               </div>
               <Switch
@@ -674,15 +730,17 @@ export function EnvironmentConfigurationCard({
         {/* CPU Resources */}
         <SettingsSection
           id="setting-environment-resources"
-          title="Compute resources"
+          title={t('projectEnv.resources.title')}
           icon={Cpu}
         >
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div className="space-y-4">
-              <h3 className="text-sm font-medium">CPU resources</h3>
+              <h3 className="text-sm font-medium">
+                {t('projectEnv.resources.cpuHeading')}
+              </h3>
               <div className="space-y-4">
                 <div>
-                  <Label>CPU Request (cores)</Label>
+                  <Label>{t('projectEnv.resources.cpuRequest')}</Label>
                   <Input
                     type="number"
                     step="any"
@@ -694,15 +752,17 @@ export function EnvironmentConfigurationCard({
                         cpu_request: e.target.value,
                       }))
                     }
-                    placeholder="e.g., 0.1"
+                    placeholder={t(
+                      'projectEnv.resources.cpuRequestPlaceholder'
+                    )}
                   />
                   <p className="text-xs text-muted-foreground mt-1">
-                    Minimum CPU cores (e.g., 0.25, 0.5, 1, 2)
+                    {t('projectEnv.resources.cpuRequestHelp')}
                   </p>
                 </div>
                 <div>
                   <div className="flex items-center justify-between">
-                    <Label>CPU Limit (cores)</Label>
+                    <Label>{t('projectEnv.resources.cpuLimit')}</Label>
                     <Button
                       type="button"
                       variant="ghost"
@@ -713,7 +773,7 @@ export function EnvironmentConfigurationCard({
                         setFormData((prev) => ({ ...prev, cpu_limit: '' }))
                       }
                     >
-                      No limit
+                      {t('projectEnv.resources.noLimit')}
                     </Button>
                   </div>
                   <Input
@@ -727,11 +787,10 @@ export function EnvironmentConfigurationCard({
                         cpu_limit: e.target.value,
                       }))
                     }
-                    placeholder="No limit"
+                    placeholder={t('projectEnv.resources.noLimit')}
                   />
                   <p className="text-xs text-muted-foreground mt-1">
-                    Maximum CPU cores (e.g., 0.5, 1, 2). Leave empty for no
-                    limit.
+                    {t('projectEnv.resources.cpuLimitHelp')}
                   </p>
                 </div>
               </div>
@@ -739,10 +798,12 @@ export function EnvironmentConfigurationCard({
 
             {/* Memory Resources */}
             <div className="space-y-4">
-              <h3 className="text-sm font-medium">Memory resources</h3>
+              <h3 className="text-sm font-medium">
+                {t('projectEnv.resources.memoryHeading')}
+              </h3>
               <div className="space-y-4">
                 <div>
-                  <Label>Memory Request (MB)</Label>
+                  <Label>{t('projectEnv.resources.memoryRequest')}</Label>
                   <Input
                     type="number"
                     value={formData.memory_request}
@@ -752,15 +813,17 @@ export function EnvironmentConfigurationCard({
                         memory_request: e.target.value,
                       }))
                     }
-                    placeholder="e.g., 128"
+                    placeholder={t(
+                      'projectEnv.resources.memoryRequestPlaceholder'
+                    )}
                   />
                   <p className="text-xs text-muted-foreground mt-1">
-                    Minimum memory allocation
+                    {t('projectEnv.resources.memoryRequestHelp')}
                   </p>
                 </div>
                 <div>
                   <div className="flex items-center justify-between">
-                    <Label>Memory Limit (MB)</Label>
+                    <Label>{t('projectEnv.resources.memoryLimit')}</Label>
                     <div className="flex items-center gap-1">
                       <Button
                         type="button"
@@ -775,7 +838,7 @@ export function EnvironmentConfigurationCard({
                           }))
                         }
                       >
-                        Use default
+                        {t('projectEnv.resources.useDefault')}
                       </Button>
                       <Button
                         type="button"
@@ -790,7 +853,7 @@ export function EnvironmentConfigurationCard({
                           }))
                         }
                       >
-                        Uncapped
+                        {t('projectEnv.resources.uncapped')}
                       </Button>
                     </div>
                   </div>
@@ -804,12 +867,13 @@ export function EnvironmentConfigurationCard({
                         memory_limit: e.target.value,
                       }))
                     }
-                    placeholder="Use default"
+                    placeholder={t('projectEnv.resources.useDefault')}
                   />
                   <p className="text-xs text-muted-foreground mt-1">
-                    Maximum memory allocation. Leave empty to inherit the
-                    service/default limit, or set <code>0</code> (
-                    <strong>Uncapped</strong>) to run with no memory limit.
+                    {t('projectEnv.resources.memoryLimitHelpBefore')}{' '}
+                    <code>0</code> (
+                    <strong>{t('projectEnv.resources.uncapped')}</strong>){' '}
+                    {t('projectEnv.resources.memoryLimitHelpAfter')}
                   </p>
                 </div>
               </div>
@@ -820,7 +884,7 @@ export function EnvironmentConfigurationCard({
         {/* Scaling & Network */}
         <SettingsSection
           id="setting-environment-scaling"
-          title="Scaling"
+          title={t('projectEnv.scaling.title')}
           icon={Network}
         >
           <LoadBalancingFields
@@ -833,7 +897,7 @@ export function EnvironmentConfigurationCard({
           />
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div>
-              <Label>Replicas</Label>
+              <Label>{t('projectEnv.scaling.replicas')}</Label>
               <Input
                 type="number"
                 min="1"
@@ -844,34 +908,34 @@ export function EnvironmentConfigurationCard({
                     replicas: e.target.value,
                   }))
                 }
-                placeholder="e.g., 1"
+                placeholder={t('projectEnv.scaling.replicasPlaceholder')}
               />
               <p className="text-xs text-muted-foreground mt-1">
-                Number of container instances
+                {t('projectEnv.scaling.replicasHelp')}
               </p>
             </div>
           </div>
           <p className="text-xs text-muted-foreground mt-4">
-            Exposed port for this environment is configured under{' '}
-            <strong>Build &amp; Deploy → Deploy</strong>.
+            {t('projectEnv.scaling.exposedPortBefore')}{' '}
+            <strong>{t('projectEnv.scaling.exposedPortLocation')}</strong>
+            {t('projectEnv.scaling.exposedPortAfter')}
           </p>
         </SettingsSection>
 
         {/* On-Demand (Scale-to-Zero) */}
         <SettingsSection
           id="setting-environment-scale-to-zero"
-          title="Scale to zero"
+          title={t('projectEnv.scaleToZero.title')}
           icon={Moon}
         >
           <div className="space-y-4">
             <div className="flex items-start sm:items-center gap-3 p-3 border rounded-lg">
               <div className="flex-1 min-w-0">
                 <Label htmlFor="env-on-demand" className="text-sm font-medium">
-                  Enable On-Demand
+                  {t('projectEnv.scaleToZero.enable')}
                 </Label>
                 <p className="text-xs text-muted-foreground">
-                  Automatically stop containers after idle timeout and restart
-                  on the next request.
+                  {t('projectEnv.scaleToZero.enableDesc')}
                 </p>
               </div>
               <Switch
@@ -889,7 +953,7 @@ export function EnvironmentConfigurationCard({
             {formData.on_demand && (
               <div className="space-y-4 p-4 border rounded-lg bg-muted/30">
                 <div>
-                  <Label>Idle Timeout (seconds)</Label>
+                  <Label>{t('projectEnv.scaleToZero.idleTimeout')}</Label>
                   <Input
                     type="number"
                     min="60"
@@ -904,12 +968,11 @@ export function EnvironmentConfigurationCard({
                     placeholder="300"
                   />
                   <p className="text-xs text-muted-foreground mt-1">
-                    Seconds of inactivity before containers are stopped
-                    (60–86400). Default: 300 (5 minutes).
+                    {t('projectEnv.scaleToZero.idleTimeoutHelp')}
                   </p>
                 </div>
                 <div>
-                  <Label>Wake Timeout (seconds)</Label>
+                  <Label>{t('projectEnv.scaleToZero.wakeTimeout')}</Label>
                   <Input
                     type="number"
                     min="5"
@@ -924,15 +987,13 @@ export function EnvironmentConfigurationCard({
                     placeholder="30"
                   />
                   <p className="text-xs text-muted-foreground mt-1">
-                    Maximum seconds to wait for containers to start when waking
-                    (5–120). Default: 30.
+                    {t('projectEnv.scaleToZero.wakeTimeoutHelp')}
                   </p>
                 </div>
                 {environment.sleeping && (
                   <div className="flex items-center gap-2 p-2 rounded-md bg-yellow-500/10 border border-yellow-500/20 text-yellow-700 dark:text-yellow-400 text-xs">
                     <Moon className="h-3.5 w-3.5" />
-                    This environment is currently sleeping. It will wake on the
-                    next request.
+                    {t('projectEnv.scaleToZero.sleepingNotice')}
                   </div>
                 )}
               </div>
@@ -943,19 +1004,15 @@ export function EnvironmentConfigurationCard({
         {/* Request Timeouts */}
         <SettingsSection
           id="setting-environment-timeouts"
-          title="Request timeouts"
+          title={t('projectEnv.timeouts.title')}
           icon={Clock}
         >
           <p className="text-xs text-muted-foreground mb-4">
-            Override the global request timeout defaults for this environment.
-            Leave blank to inherit the service/global default (no timeout,
-            unless an operator configured one). Enter 0 to explicitly force no
-            timeout for this environment. Nonzero values are always clamped
-            server-side to the operator&apos;s global hard ceiling.
+            {t('projectEnv.timeouts.description')}
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <Label>Regular HTTP (seconds)</Label>
+              <Label>{t('projectEnv.timeouts.regularHttp')}</Label>
               <Input
                 type="number"
                 min="0"
@@ -967,11 +1024,11 @@ export function EnvironmentConfigurationCard({
                     request_timeout_seconds: e.target.value,
                   }))
                 }
-                placeholder="Inherit"
+                placeholder={t('projectEnv.inherit')}
               />
             </div>
             <div>
-              <Label>SSE Idle (seconds)</Label>
+              <Label>{t('projectEnv.timeouts.sseIdle')}</Label>
               <Input
                 type="number"
                 min="0"
@@ -983,11 +1040,11 @@ export function EnvironmentConfigurationCard({
                     sse_idle_timeout_seconds: e.target.value,
                   }))
                 }
-                placeholder="Inherit"
+                placeholder={t('projectEnv.inherit')}
               />
             </div>
             <div>
-              <Label>WebSocket Idle (seconds)</Label>
+              <Label>{t('projectEnv.timeouts.wsIdle')}</Label>
               <Input
                 type="number"
                 min="0"
@@ -999,7 +1056,7 @@ export function EnvironmentConfigurationCard({
                     websocket_idle_timeout_seconds: e.target.value,
                   }))
                 }
-                placeholder="Inherit"
+                placeholder={t('projectEnv.inherit')}
               />
             </div>
           </div>
@@ -1007,36 +1064,37 @@ export function EnvironmentConfigurationCard({
 
         <SettingsSection
           id="setting-environment-stop-timeout"
-          title="Stop timeout"
+          title={t('projectEnv.stopTimeout.title')}
           icon={Clock}
         >
           <p className="text-xs text-muted-foreground mb-4">
-            How long this environment&apos;s previous deployment gets to finish
-            in-flight work after SIGTERM, before it is killed, when a new
-            deployment replaces it. Leave blank to follow the project (default{' '}
-            {DEFAULT_STOP_TIMEOUT_SECONDS} seconds).
+            {t('projectEnv.stopTimeout.description', {
+              seconds: DEFAULT_STOP_TIMEOUT_SECONDS,
+            })}
           </p>
           <div className="w-full sm:w-[200px]">
-            <Label htmlFor="environment-stop-timeout">Seconds</Label>
+            <Label htmlFor="environment-stop-timeout">
+              {t('projectEnv.stopTimeout.secondsLabel')}
+            </Label>
             <Input
               id="environment-stop-timeout"
               type="number"
               min={MIN_STOP_TIMEOUT_SECONDS}
               max={MAX_STOP_TIMEOUT_SECONDS}
               value={formData.stop_timeout_seconds}
-              aria-invalid={stopTimeoutError !== null}
+              aria-invalid={stopTimeoutErrorText !== null}
               onChange={(e) => {
-                setStopTimeoutError(null)
+                setStopTimeoutInvalid(false)
                 setFormData((prev) => ({
                   ...prev,
                   stop_timeout_seconds: e.target.value,
                 }))
               }}
-              placeholder="Inherit"
+              placeholder={t('projectEnv.inherit')}
             />
-            {stopTimeoutError && (
+            {stopTimeoutErrorText && (
               <p className="mt-1 text-xs text-destructive">
-                {stopTimeoutError}
+                {stopTimeoutErrorText}
               </p>
             )}
           </div>
@@ -1045,20 +1103,14 @@ export function EnvironmentConfigurationCard({
         {/* Concurrent Connection Limit */}
         <SettingsSection
           id="setting-environment-connection-limits"
-          title="Connection limits"
+          title={t('projectEnv.connectionLimits.title')}
           icon={Gauge}
         >
           <p className="text-xs text-muted-foreground mb-4">
-            Cap on concurrent in-flight requests to this environment&apos;s
-            upstream. Protects the proxy&apos;s own connection budget from a
-            stalled or malicious app — mainly relevant when this environment
-            shares a node with other tenants. Leave blank to inherit the
-            service/global default (unlimited, unless an operator configured
-            one). Enter 0 to explicitly force unlimited for this environment.
-            Requests over the limit get an immediate 503 instead of queuing.
+            {t('projectEnv.connectionLimits.description')}
           </p>
           <div className="max-w-xs">
-            <Label>Max concurrent connections</Label>
+            <Label>{t('projectEnv.connectionLimits.maxLabel')}</Label>
             <Input
               type="number"
               min="0"
@@ -1069,7 +1121,7 @@ export function EnvironmentConfigurationCard({
                   max_concurrent_connections: e.target.value,
                 }))
               }
-              placeholder="Inherit"
+              placeholder={t('projectEnv.inherit')}
             />
           </div>
         </SettingsSection>
@@ -1078,17 +1130,17 @@ export function EnvironmentConfigurationCard({
             move off the control plane, even before a worker has joined. */}
         <SettingsSection
           id="setting-environment-builds"
-          title="Builds"
+          title={t('projectEnv.builds.title')}
           icon={Hammer}
         >
           <div className="space-y-2">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
               <div className="flex-1 min-w-0">
-                <Label className="text-sm font-medium">Build location</Label>
+                <Label className="text-sm font-medium">
+                  {t('projectEnv.builds.locationLabel')}
+                </Label>
                 <p className="text-xs text-muted-foreground">
-                  Where this environment&apos;s images are built. Building on a
-                  worker node keeps the CPU and memory of a build away from the
-                  proxy and running apps on the control plane.
+                  {t('projectEnv.builds.locationDesc')}
                 </p>
               </div>
               <Select
@@ -1105,37 +1157,35 @@ export function EnvironmentConfigurationCard({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="inherit">
-                    Inherit from project (
-                    {
-                      BUILD_LOCATION_LABELS[
+                    {t('projectEnv.builds.inheritFromProject', {
+                      location: buildLocationLabel(
                         project.deployment_config?.buildLocation ??
-                          'control_plane'
-                      ]
-                    }
-                    )
+                          'control_plane',
+                        t
+                      ),
+                    })}
                   </SelectItem>
                   <SelectItem value="control_plane">
-                    {BUILD_LOCATION_LABELS.control_plane}
+                    {buildLocationLabels.control_plane}
                   </SelectItem>
                   <SelectItem value="node">
-                    {BUILD_LOCATION_LABELS.node}
+                    {buildLocationLabels.node}
                   </SelectItem>
-                  <SelectItem value="ci">{BUILD_LOCATION_LABELS.ci}</SelectItem>
+                  <SelectItem value="ci">{buildLocationLabels.ci}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
             <p className="text-xs text-muted-foreground">
-              A node labelled <code>temps.sh/role=builder</code> is preferred. A{' '}
-              <code>temps.sh/role=dedicated</code> node builds only for
-              environments that select it in Target nodes. When no worker can
-              take a build, it runs on the control plane when local builds are
-              enabled, and the build log says why. CI uses the configured GitHub
-              Actions runner and never falls back locally.{' '}
+              {t('projectEnv.builds.roleHelpPart1')}{' '}
+              <code>temps.sh/role=builder</code>{' '}
+              {t('projectEnv.builds.roleHelpPart2')}{' '}
+              <code>temps.sh/role=dedicated</code>{' '}
+              {t('projectEnv.builds.roleHelpPart3')}{' '}
               <Link
                 to="/settings/build-limits#ci-builder"
                 className="underline"
               >
-                Configure CI builder
+                {t('projectEnv.builds.configureCiBuilder')}
               </Link>
               .
             </p>
@@ -1145,14 +1195,12 @@ export function EnvironmentConfigurationCard({
                 ? project.deployment_config?.buildLocation
                 : formData.build_location) !== 'ci' && (
                 <p className="text-xs text-muted-foreground">
-                  No worker node is active yet. Node builds use the control
-                  plane when local builds are enabled; otherwise they need a
-                  worker.{' '}
+                  {t('projectEnv.builds.noWorkerNotice')}{' '}
                   <Link
                     to="/settings/nodes"
                     className="underline underline-offset-2"
                   >
-                    Add a worker node
+                    {t('projectEnv.builds.addWorkerLink')}
                   </Link>
                 </p>
               )}
@@ -1163,7 +1211,10 @@ export function EnvironmentConfigurationCard({
             active, or the node list failed to load: the stack still lives
             somewhere, possibly on a node that just went offline. */}
         {isComposeProject && activeNodes.length === 0 && (
-          <SettingsSection title="Compose stack placement" icon={Network}>
+          <SettingsSection
+            title={t('projectEnv.composePlacement.sectionTitle')}
+            icon={Network}
+          >
             {composePlacementPanel}
           </SettingsSection>
         )}
@@ -1174,145 +1225,145 @@ export function EnvironmentConfigurationCard({
             needing to install a cluster agent. */}
         <SettingsSection
           id="setting-environment-ssh-target"
-          title="Agentless SSH target"
+          title={t('projectEnv.sshTarget.title')}
           icon={Server}
         >
           <div className="space-y-3">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
               <div className="flex-1 min-w-0">
                 <Label className="text-sm font-medium">
-                  Target SSH server
+                  {t('projectEnv.sshTarget.label')}
                 </Label>
                 <p className="text-xs text-muted-foreground">
                   {isComposeProject
-                    ? 'Deploy pure image: Docker Compose stacks directly over SSH onto a verified Docker host with no worker agent installed (stacks with build: directives require the control plane or a worker). Mutually exclusive with cluster node targeting.'
-                    : "Deploy this environment's containers directly over SSH onto a verified Docker host with no worker agent installed. Mutually exclusive with cluster node targeting and on-demand scale-to-zero."}
+                    ? t('projectEnv.sshTarget.descCompose')
+                    : t('projectEnv.sshTarget.descDefault')}
                 </p>
               </div>
-                {sshServers.length > 0 && (
-                  <Select
-                    value={formData.target_ssh_server_id}
-                    onValueChange={(value) => {
-                      const next = value as TargetSshServerSelect
-                      setFormData((prev) => ({
-                        ...prev,
-                        target_ssh_server_id: next,
-                        ...(next !== 'inherit'
-                          ? { target_nodes: [], target_labels: {} }
-                          : {}),
-                      }))
-                    }}
-                  >
-                    <SelectTrigger className="w-full sm:w-[260px]">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="inherit">
-                        {project.deployment_config?.targetSshServerId
-                          ? `Inherit from project (SSH #${project.deployment_config.targetSshServerId})`
-                          : 'Local / cluster scheduling'}
-                      </SelectItem>
-                      {sshServers.map((server) => {
-                        const deployable = isSshServerDeployable(server)
-                        const isCurrentlySelected =
-                          formData.target_ssh_server_id === `${server.id}`
-                        return (
-                          <SelectItem
-                            key={server.id}
-                            value={`${server.id}`}
-                            disabled={!deployable && !isCurrentlySelected}
-                          >
-                            {server.name} ({server.host})
-                            {!deployable
-                              ? server.status === 'host_key_mismatch'
-                                ? ' — host key mismatch'
-                                : ' — unverified host key'
-                              : ''}
-                          </SelectItem>
-                        )
-                      })}
-                    </SelectContent>
-                  </Select>
-                )}
-              </div>
-
-              {sshServersQuery.isSuccess && sshServers.length === 0 && (
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-lg border border-dashed bg-muted/30">
-                  <div className="space-y-1">
-                    <p className="text-sm font-medium">
-                      No SSH servers configured yet
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      Add any Linux server with Docker and SSH access (for
-                      example, an edge VPS or dedicated GPU host) to deploy
-                      containers and route HTTPS traffic without installing an
-                      agent.
-                    </p>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    asChild
-                    className="shrink-0"
-                  >
-                    <Link to="/servers/ssh">Configure SSH servers</Link>
-                  </Button>
-                </div>
+              {sshServers.length > 0 && (
+                <Select
+                  value={formData.target_ssh_server_id}
+                  onValueChange={(value) => {
+                    const next = value as TargetSshServerSelect
+                    setFormData((prev) => ({
+                      ...prev,
+                      target_ssh_server_id: next,
+                      ...(next !== 'inherit'
+                        ? { target_nodes: [], target_labels: {} }
+                        : {}),
+                    }))
+                  }}
+                >
+                  <SelectTrigger className="w-full sm:w-[260px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="inherit">
+                      {project.deployment_config?.targetSshServerId
+                        ? t('projectEnv.sshTarget.inheritFromProject', {
+                            id: project.deployment_config.targetSshServerId,
+                          })
+                        : t('projectEnv.sshTarget.localCluster')}
+                    </SelectItem>
+                    {sshServers.map((server) => {
+                      const deployable = isSshServerDeployable(server)
+                      const isCurrentlySelected =
+                        formData.target_ssh_server_id === `${server.id}`
+                      return (
+                        <SelectItem
+                          key={server.id}
+                          value={`${server.id}`}
+                          disabled={!deployable && !isCurrentlySelected}
+                        >
+                          {server.name} ({server.host})
+                          {!deployable
+                            ? server.status === 'host_key_mismatch'
+                              ? t('projectEnv.sshTarget.hostKeyMismatchSuffix')
+                              : t(
+                                  'projectEnv.sshTarget.unverifiedHostKeySuffix'
+                                )
+                            : ''}
+                        </SelectItem>
+                      )
+                    })}
+                  </SelectContent>
+                </Select>
               )}
+            </div>
 
-              {sshServersQuery.isSuccess &&
-                sshServers.length > 0 &&
-                deployableSshServers.length === 0 && (
-                  <p className="text-xs text-muted-foreground">
-                    None of your SSH servers have a verified host key yet.
-                    Inspect a server first on{' '}
-                    <Link
-                      to="/servers/ssh"
-                      className="underline underline-offset-2"
-                    >
-                      SSH servers
-                    </Link>{' '}
-                    to pin its host key before selecting it as a deployment
-                    target.
+            {sshServersQuery.isSuccess && sshServers.length === 0 && (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-lg border border-dashed bg-muted/30">
+                <div className="space-y-1">
+                  <p className="text-sm font-medium">
+                    {t('projectEnv.sshTarget.emptyTitle')}
                   </p>
-                )}
+                  <p className="text-xs text-muted-foreground">
+                    {t('projectEnv.sshTarget.emptyDesc')}
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  asChild
+                  className="shrink-0"
+                >
+                  <Link to="/servers/ssh">
+                    {t('projectEnv.sshTarget.configureButton')}
+                  </Link>
+                </Button>
+              </div>
+            )}
 
-              {sshServersQuery.isSuccess && deployableSshServers.length > 0 && (
+            {sshServersQuery.isSuccess &&
+              sshServers.length > 0 &&
+              deployableSshServers.length === 0 && (
                 <p className="text-xs text-muted-foreground">
-                  Manage host keys, credentials, and connectivity on{' '}
+                  {t('projectEnv.sshTarget.unverifiedBefore')}{' '}
                   <Link
                     to="/servers/ssh"
                     className="underline underline-offset-2"
                   >
-                    SSH servers
-                  </Link>
-                  .
+                    {t('projectEnv.sshTarget.sshServersLink')}
+                  </Link>{' '}
+                  {t('projectEnv.sshTarget.unverifiedAfter')}
                 </p>
               )}
 
-              {formData.target_ssh_server_id !== 'inherit' &&
-                formData.on_demand && (
-                  <Alert>
-                    <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-                    <AlertTitle>
-                      On-demand sleep is not supported on SSH targets
-                    </AlertTitle>
-                    <AlertDescription>
-                      Disable Scale to zero above before saving an agentless SSH
-                      server target.
-                    </AlertDescription>
-                  </Alert>
-                )}
-            </div>
-          </SettingsSection>
+            {sshServersQuery.isSuccess && deployableSshServers.length > 0 && (
+              <p className="text-xs text-muted-foreground">
+                {t('projectEnv.sshTarget.manageBefore')}{' '}
+                <Link
+                  to="/servers/ssh"
+                  className="underline underline-offset-2"
+                >
+                  {t('projectEnv.sshTarget.sshServersLink')}
+                </Link>
+                {t('projectEnv.sshTarget.manageAfter')}
+              </p>
+            )}
+
+            {formData.target_ssh_server_id !== 'inherit' &&
+              formData.on_demand && (
+                <Alert>
+                  <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+                  <AlertTitle>
+                    {t('projectEnv.sshTarget.onDemandConflictTitle')}
+                  </AlertTitle>
+                  <AlertDescription>
+                    {t('projectEnv.sshTarget.onDemandConflictDesc')}
+                  </AlertDescription>
+                </Alert>
+              )}
+          </div>
+        </SettingsSection>
 
         {/* Outside node scheduling, which is hidden with no active worker: a
             single-node install, or a failed node list, still needs this. */}
         {environment.placement_warning && (
           <Alert>
             <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-            <AlertTitle>Replicas can&apos;t spread as configured</AlertTitle>
+            <AlertTitle>{t('projectEnv.placementWarning.title')}</AlertTitle>
             <AlertDescription>{environment.placement_warning}</AlertDescription>
           </Alert>
         )}
@@ -1321,7 +1372,7 @@ export function EnvironmentConfigurationCard({
         {activeNodes.length > 0 && (
           <SettingsSection
             id="setting-environment-node-scheduling"
-            title="Node scheduling"
+            title={t('projectEnv.nodeScheduling.title')}
             icon={Network}
           >
             <div className="space-y-4">
@@ -1333,11 +1384,10 @@ export function EnvironmentConfigurationCard({
                     className="text-sm font-medium flex items-center gap-1.5"
                   >
                     <Shield className="h-4 w-4 shrink-0" />
-                    Protected
+                    {t('projectEnv.nodeScheduling.protected')}
                   </Label>
                   <p className="text-xs text-muted-foreground">
-                    Git pushes will not auto-deploy. Deployments must be
-                    promoted from another environment.
+                    {t('projectEnv.nodeScheduling.protectedDesc')}
                   </p>
                 </div>
                 <Switch
@@ -1359,10 +1409,10 @@ export function EnvironmentConfigurationCard({
                     htmlFor="env-anti-affinity"
                     className="text-sm font-medium"
                   >
-                    Anti-affinity
+                    {t('projectEnv.nodeScheduling.antiAffinity')}
                   </Label>
                   <p className="text-xs text-muted-foreground">
-                    Spread replicas across different nodes (best-effort).
+                    {t('projectEnv.nodeScheduling.antiAffinityDesc')}
                   </p>
                 </div>
                 <Switch
@@ -1379,11 +1429,13 @@ export function EnvironmentConfigurationCard({
 
               {/* Target nodes */}
               <div>
-                <Label className="text-sm font-medium">Target nodes</Label>
+                <Label className="text-sm font-medium">
+                  {t('projectEnv.nodeScheduling.targetNodes')}
+                </Label>
                 <p className="text-xs text-muted-foreground mb-2">
                   {isComposeProject
-                    ? 'Choose where this Compose stack first runs. After its first deployment it stays on that node, because its volumes live there.'
-                    : targetNodesHint(activeNodes)}
+                    ? t('projectEnv.nodeScheduling.targetNodesComposeDesc')
+                    : targetNodesHint(activeNodes, t)}
                 </p>
                 {isComposeProject && (
                   <div className="mb-2">{composePlacementPanel}</div>
@@ -1421,8 +1473,7 @@ export function EnvironmentConfigurationCard({
                           </span>
                           {nodeSchedulingRole(node.labels) === 'dedicated' && (
                             <p className="text-xs text-muted-foreground">
-                              Dedicated: only runs environments that select it
-                              here.
+                              {t('projectEnv.nodeScheduling.dedicatedNote')}
                             </p>
                           )}
                         </div>
@@ -1453,18 +1504,18 @@ export function EnvironmentConfigurationCard({
                       }))
                     }
                   >
-                    Clear selection
+                    {t('projectEnv.nodeScheduling.clearSelection')}
                   </Button>
                 )}
               </div>
 
               {/* Target Labels */}
               <div>
-                <Label className="text-sm font-medium">Label selectors</Label>
+                <Label className="text-sm font-medium">
+                  {t('projectEnv.nodeScheduling.labelSelectors')}
+                </Label>
                 <p className="text-xs text-muted-foreground mb-2">
-                  Only deploy to nodes matching these labels. All keys must
-                  match (AND logic). Labels never select a dedicated node; pick
-                  it in Target nodes instead.
+                  {t('projectEnv.nodeScheduling.labelSelectorsDesc')}
                 </p>
 
                 {/* Existing labels */}
@@ -1479,7 +1530,9 @@ export function EnvironmentConfigurationCard({
                         >
                           {key}={value}
                           <button
-                            aria-label="Remove label"
+                            aria-label={t(
+                              'projectEnv.nodeScheduling.removeLabelAria'
+                            )}
                             type="button"
                             className="ml-1 hover:text-destructive"
                             onClick={() => {
@@ -1501,19 +1554,23 @@ export function EnvironmentConfigurationCard({
                 {/* Add label */}
                 <div className="flex flex-col sm:flex-row gap-2">
                   <Input
-                    placeholder="Key (e.g., region)"
+                    placeholder={t(
+                      'projectEnv.nodeScheduling.labelKeyPlaceholder'
+                    )}
                     value={newLabelKey}
                     onChange={(e) => setNewLabelKey(e.target.value)}
                     className="flex-1"
                   />
                   <Input
-                    placeholder="Value (e.g., us)"
+                    placeholder={t(
+                      'projectEnv.nodeScheduling.labelValuePlaceholder'
+                    )}
                     value={newLabelValue}
                     onChange={(e) => setNewLabelValue(e.target.value)}
                     className="flex-1"
                   />
                   <Button
-                    aria-label="Add label"
+                    aria-label={t('projectEnv.nodeScheduling.addLabelAria')}
                     type="button"
                     variant="outline"
                     size="icon"
@@ -1544,7 +1601,7 @@ export function EnvironmentConfigurationCard({
         {/* Security Configuration */}
         <SettingsSection
           id="setting-environment-security"
-          title="Security"
+          title={t('projectEnv.security.title')}
           icon={Shield}
         >
           <div className="space-y-4">
@@ -1555,12 +1612,21 @@ export function EnvironmentConfigurationCard({
                     htmlFor="env-shield-mode"
                     className="text-sm font-medium"
                   >
-                    Shield mode
+                    {t('projectEnv.security.shieldMode')}
                   </Label>
                   <p className="text-xs text-muted-foreground">
                     {formData.shield_mode === 'inherit'
-                      ? `Follows the service, currently ${shieldModeLabel(project.shield_mode).toLowerCase()}: ${shieldModeDescription(project.shield_mode)}`
-                      : shieldModeDescription(formData.shield_mode)}
+                      ? t('projectEnv.security.shieldFollowsService', {
+                          mode: shieldModeLabel(
+                            project.shield_mode,
+                            t
+                          ).toLowerCase(),
+                          description: shieldModeDescription(
+                            project.shield_mode,
+                            t
+                          ),
+                        })
+                      : shieldModeDescription(formData.shield_mode, t)}
                   </p>
                 </div>
                 <Select
@@ -1580,9 +1646,11 @@ export function EnvironmentConfigurationCard({
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="inherit">
-                      Inherit ({shieldModeLabel(project.shield_mode)})
+                      {t('projectEnv.security.shieldInherit', {
+                        mode: shieldModeLabel(project.shield_mode, t),
+                      })}
                     </SelectItem>
-                    {SHIELD_MODES.map((mode) => (
+                    {shieldModes.map((mode) => (
                       <SelectItem key={mode.value} value={mode.value}>
                         {mode.label}
                       </SelectItem>
@@ -1595,7 +1663,7 @@ export function EnvironmentConfigurationCard({
                   htmlFor="env-shield-exempt-paths"
                   className="text-sm font-medium"
                 >
-                  Paths never challenged
+                  {t('projectEnv.security.exemptPaths')}
                 </Label>
                 <Textarea
                   id="env-shield-exempt-paths"
@@ -1610,33 +1678,30 @@ export function EnvironmentConfigurationCard({
                   spellCheck={false}
                   className="font-mono text-xs"
                   placeholder={'/api/*\n/webhooks/incoming'}
-                  aria-invalid={exemptPathsError ? 'true' : undefined}
+                  aria-invalid={exemptPathsErrorText ? 'true' : undefined}
                   aria-describedby="env-shield-exempt-paths-help"
                 />
                 <p
                   id="env-shield-exempt-paths-help"
                   className={
-                    exemptPathsError
+                    exemptPathsErrorText
                       ? 'text-xs text-destructive'
                       : 'text-xs text-muted-foreground'
                   }
                 >
-                  {exemptPathsError ??
-                    'One path per line; a trailing /* covers everything below it. Requests to these paths are never challenged.'}
+                  {exemptPathsErrorText ??
+                    t('projectEnv.security.exemptPathsHelp')}
                 </p>
               </div>
             </div>
 
             <div className="flex items-start sm:items-center gap-3 p-3 border rounded-lg">
               <div className="flex-1 min-w-0">
-                <Label className="text-sm font-medium">Force HTTPS</Label>
+                <Label className="text-sm font-medium">
+                  {t('projectEnv.security.forceHttps')}
+                </Label>
                 <p className="text-xs text-muted-foreground">
-                  Redirect plain HTTP requests to HTTPS with a 301. Inherit
-                  redirects only when this environment&apos;s host has a
-                  certificate issued here — choose Always when TLS is terminated
-                  upstream (CDN or external load balancer), since there is no
-                  local certificate to trigger the default. Let&apos;s Encrypt
-                  HTTP-01 challenges are never redirected.
+                  {t('projectEnv.security.forceHttpsDesc')}
                 </p>
               </div>
               <Select
@@ -1653,10 +1718,14 @@ export function EnvironmentConfigurationCard({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="inherit">
-                    Inherit (when certified)
+                    {t('projectEnv.security.forceHttpsInherit')}
                   </SelectItem>
-                  <SelectItem value="always">Always</SelectItem>
-                  <SelectItem value="never">Never</SelectItem>
+                  <SelectItem value="always">
+                    {t('projectEnv.security.forceHttpsAlways')}
+                  </SelectItem>
+                  <SelectItem value="never">
+                    {t('projectEnv.security.forceHttpsNever')}
+                  </SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -1667,10 +1736,10 @@ export function EnvironmentConfigurationCard({
                   htmlFor="env-security-headers"
                   className="text-sm font-medium"
                 >
-                  Security headers
+                  {t('projectEnv.security.headers')}
                 </Label>
                 <p className="text-xs text-muted-foreground">
-                  Enable security headers
+                  {t('projectEnv.security.headersDesc')}
                 </p>
               </div>
               <Switch
@@ -1691,7 +1760,7 @@ export function EnvironmentConfigurationCard({
             {formData.security?.enabled && (
               <div className="space-y-4 p-4 border rounded-lg bg-muted/30">
                 <div>
-                  <Label>Header preset</Label>
+                  <Label>{t('projectEnv.security.headerPreset')}</Label>
                   <Select
                     value={formData.security?.headers?.preset ?? ''}
                     onValueChange={(value) =>
@@ -1708,16 +1777,26 @@ export function EnvironmentConfigurationCard({
                     }
                   >
                     <SelectTrigger>
-                      <SelectValue placeholder="Select preset" />
+                      <SelectValue
+                        placeholder={t(
+                          'projectEnv.security.headerPresetPlaceholder'
+                        )}
+                      />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="strict">Strict</SelectItem>
-                      <SelectItem value="moderate">Moderate</SelectItem>
-                      <SelectItem value="permissive">Permissive</SelectItem>
+                      <SelectItem value="strict">
+                        {t('projectEnv.security.headerPresetStrict')}
+                      </SelectItem>
+                      <SelectItem value="moderate">
+                        {t('projectEnv.security.headerPresetModerate')}
+                      </SelectItem>
+                      <SelectItem value="permissive">
+                        {t('projectEnv.security.headerPresetPermissive')}
+                      </SelectItem>
                     </SelectContent>
                   </Select>
                   <p className="text-xs text-muted-foreground mt-1">
-                    Choose a preset or customize headers manually
+                    {t('projectEnv.security.headerPresetHelp')}
                   </p>
                 </div>
               </div>
@@ -1731,10 +1810,10 @@ export function EnvironmentConfigurationCard({
                   className="text-sm font-medium flex items-center gap-1.5"
                 >
                   <KeyRound className="h-4 w-4 shrink-0" />
-                  Password protection
+                  {t('projectEnv.security.passwordProtection')}
                 </Label>
                 <p className="text-xs text-muted-foreground">
-                  Require a password to access this environment.
+                  {t('projectEnv.security.passwordProtectionDesc')}
                 </p>
               </div>
               <Switch
@@ -1753,7 +1832,7 @@ export function EnvironmentConfigurationCard({
             {formData.password_enabled && (
               <div className="space-y-3 p-4 border rounded-lg bg-muted/30">
                 <div>
-                  <Label>Password</Label>
+                  <Label>{t('projectEnv.security.password')}</Label>
                   <Input
                     type="password"
                     value={formData.password}
@@ -1766,25 +1845,27 @@ export function EnvironmentConfigurationCard({
                     placeholder={
                       environment.deployment_config?.security
                         ?.passwordProtection?.enabled
-                        ? 'Leave empty to keep current password'
-                        : 'Enter a password'
+                        ? t('projectEnv.security.passwordKeepPlaceholder')
+                        : t('projectEnv.security.passwordEnterPlaceholder')
                     }
                   />
                   <p className="text-xs text-muted-foreground mt-1">
                     {environment.deployment_config?.security?.passwordProtection
                       ?.enabled
-                      ? 'A password is currently set. Enter a new one to change it, or leave empty to keep the current password.'
-                      : 'Set a password that visitors must enter to access this environment. The password is securely hashed.'}
+                      ? t('projectEnv.security.passwordKeepHelp')
+                      : t('projectEnv.security.passwordSetHelp')}
                   </p>
                 </div>
               </div>
             )}
 
             <div className="space-y-4 p-4 border rounded-lg">
-              <h4 className="text-sm font-medium">Rate limiting</h4>
+              <h4 className="text-sm font-medium">
+                {t('projectEnv.security.rateLimiting')}
+              </h4>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <Label>Max requests per minute</Label>
+                  <Label>{t('projectEnv.security.maxReqPerMin')}</Label>
                   <Input
                     type="number"
                     value={
@@ -1805,11 +1886,13 @@ export function EnvironmentConfigurationCard({
                         },
                       }))
                     }
-                    placeholder="e.g., 600"
+                    placeholder={t(
+                      'projectEnv.security.maxReqPerMinPlaceholder'
+                    )}
                   />
                 </div>
                 <div>
-                  <Label>Max requests per hour</Label>
+                  <Label>{t('projectEnv.security.maxReqPerHour')}</Label>
                   <Input
                     type="number"
                     value={
@@ -1829,7 +1912,9 @@ export function EnvironmentConfigurationCard({
                         },
                       }))
                     }
-                    placeholder="e.g., 10000"
+                    placeholder={t(
+                      'projectEnv.security.maxReqPerHourPlaceholder'
+                    )}
                   />
                 </div>
               </div>
@@ -1846,7 +1931,7 @@ export function EnvironmentConfigurationCard({
           {updateEnvironmentSettings.isPending && (
             <Loader2 className="mr-2 h-4 w-4 animate-spin" />
           )}
-          Save changes
+          {t('projectEnv.config.saveChanges')}
         </Button>
       </div>
     </form>
@@ -1867,6 +1952,24 @@ const defaultLoadBalancing: LoadBalancingConfig = {
   },
 }
 
+const HEALTH_NUMERIC_FIELDS: ReadonlyArray<
+  readonly [
+    (
+      | 'intervalSeconds'
+      | 'timeoutSeconds'
+      | 'unhealthyThreshold'
+      | 'healthyThreshold'
+    ),
+    TranslationKey,
+    number,
+  ]
+> = [
+  ['intervalSeconds', 'projectEnv.lb.intervalSeconds', 3600],
+  ['timeoutSeconds', 'projectEnv.lb.timeoutSeconds', 60],
+  ['unhealthyThreshold', 'projectEnv.lb.unhealthyThreshold', 100],
+  ['healthyThreshold', 'projectEnv.lb.healthyThreshold', 100],
+]
+
 function LoadBalancingFields({
   healthForm,
   value,
@@ -1882,17 +1985,17 @@ function LoadBalancingFields({
   onPreferredNodeIdsChange: (value: string) => void
   id: string
 }) {
+  const { t } = useI18n()
   const policy = value ?? defaultLoadBalancing
   const health = policy.healthCheck ?? defaultLoadBalancing.healthCheck!
-  const invalidPath = !probePathDraft.safeParse(healthForm.watch('path'))
-    .success
+  const invalidPath = !isValidProbePath(healthForm.watch('path'))
   const limitDraft = healthForm.watch('maxInFlightPerReplica')
   const invalidLimit =
-    !healthDraftSchema.shape.maxInFlightPerReplica.safeParse(limitDraft).success
+    limitDraft !== '' && !isValidHealthNumber(limitDraft, 4294967295)
   return (
     <div className="space-y-4">
       <div className="space-y-2">
-        <Label htmlFor={`lb-${id}`}>Request routing</Label>
+        <Label htmlFor={`lb-${id}`}>{t('projectEnv.lb.requestRouting')}</Label>
         <Select
           value={value ? policy.strategy : 'inherit'}
           onValueChange={(v) =>
@@ -1907,14 +2010,19 @@ function LoadBalancingFields({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="inherit">Use project default</SelectItem>
-            <SelectItem value="round_robin">Round robin</SelectItem>
-            <SelectItem value="preferred_nodes">Preferred nodes</SelectItem>
+            <SelectItem value="inherit">
+              {t('projectEnv.lb.strategy.inherit')}
+            </SelectItem>
+            <SelectItem value="round_robin">
+              {t('projectEnv.lb.strategy.roundRobin')}
+            </SelectItem>
+            <SelectItem value="preferred_nodes">
+              {t('projectEnv.lb.strategy.preferredNodes')}
+            </SelectItem>
           </SelectContent>
         </Select>
         <p className="text-sm text-muted-foreground">
-          Prefer replicas near your database, with overflow and failover to
-          other nodes. Project defaults use round robin unless configured.
+          {t('projectEnv.lb.requestRoutingHelp')}
         </p>
       </div>
       {value && (
@@ -1922,7 +2030,7 @@ function LoadBalancingFields({
           {policy.strategy === 'preferred_nodes' && (
             <>
               <Label htmlFor={`lb-nodes-${id}`}>
-                Preferred node IDs, in priority order
+                {t('projectEnv.lb.preferredNodeIds')}
               </Label>
               <Input
                 id={`lb-nodes-${id}`}
@@ -1931,21 +2039,20 @@ function LoadBalancingFields({
                 onChange={(e) => onPreferredNodeIdsChange(e.target.value)}
               />
               <p className="text-sm text-muted-foreground">
-                Use 0 for the control plane. Unlisted nodes form the final
-                fallback tier.
+                {t('projectEnv.lb.preferredNodeIdsHelp')}
               </p>
             </>
           )}
           {(policy.strategy === 'preferred_nodes' || invalidLimit) && (
             <>
               <Label htmlFor={`lb-limit-${id}`}>
-                In-flight requests per replica before overflow
+                {t('projectEnv.lb.maxInFlight')}
               </Label>
               <Input
                 id={`lb-limit-${id}`}
                 type="number"
                 min={1}
-                placeholder="Unlimited"
+                placeholder={t('projectEnv.lb.unlimited')}
                 aria-invalid={
                   !!healthForm.formState.errors.maxInFlightPerReplica
                 }
@@ -1958,8 +2065,7 @@ function LoadBalancingFields({
               )}
               {policy.strategy !== 'preferred_nodes' && (
                 <p className="text-sm text-muted-foreground">
-                  Overflow limits apply only to preferred-node routing. Clear or
-                  correct this invalid saved value to continue.
+                  {t('projectEnv.lb.overflowOnlyPreferred')}
                 </p>
               )}
             </>
@@ -1972,21 +2078,24 @@ function LoadBalancingFields({
                 onChange({ ...policy, healthCheck: { ...health, enabled } })
               }
             />
-            <Label htmlFor={`lb-health-${id}`}>Active health checks</Label>
+            <Label htmlFor={`lb-health-${id}`}>
+              {t('projectEnv.lb.activeHealthChecks')}
+            </Label>
           </div>
           <p className="text-sm text-muted-foreground">
-            Stop routing to replicas that fail HTTP probes. If every replica is
-            unhealthy, traffic fails open to all replicas.
+            {t('projectEnv.lb.activeHealthChecksHelp')}
           </p>
           {(health.enabled ||
             invalidPath ||
             Object.keys(healthForm.formState.errors).length > 0) && (
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
-                <Label htmlFor={`lb-path-${id}`}>Probe path</Label>
+                <Label htmlFor={`lb-path-${id}`}>
+                  {t('projectEnv.lb.probePath')}
+                </Label>
                 <Input
                   id={`lb-path-${id}`}
-                  placeholder="Deployment health path"
+                  placeholder={t('projectEnv.lb.probePathPlaceholder')}
                   {...healthForm.register('path')}
                   aria-invalid={!!healthForm.formState.errors.path}
                   aria-describedby={`lb-path-${id}-error`}
@@ -2001,16 +2110,9 @@ function LoadBalancingFields({
                   </p>
                 )}
               </div>
-              {(
-                [
-                  ['intervalSeconds', 'Interval (seconds)', 3600],
-                  ['timeoutSeconds', 'Timeout (seconds)', 60],
-                  ['unhealthyThreshold', 'Failures before removal', 100],
-                  ['healthyThreshold', 'Passes before recovery', 100],
-                ] as const
-              ).map(([key, label, max]) => (
+              {HEALTH_NUMERIC_FIELDS.map(([key, labelKey, max]) => (
                 <div key={key} className="space-y-2">
-                  <Label htmlFor={`lb-${key}-${id}`}>{label}</Label>
+                  <Label htmlFor={`lb-${key}-${id}`}>{t(labelKey)}</Label>
                   <Input
                     id={`lb-${key}-${id}`}
                     type="number"

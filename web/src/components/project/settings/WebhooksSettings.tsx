@@ -26,6 +26,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorAlert } from '@/components/utils/ErrorAlert'
+import { useI18n } from '@/i18n'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import {
   CheckCircle2,
@@ -44,6 +45,7 @@ interface WebhooksSettingsProps {
 }
 
 export function WebhooksSettings({ project }: WebhooksSettingsProps) {
+  const { t, formatDate } = useI18n()
   const navigate = useNavigate()
   const [webhookToDelete, setWebhookToDelete] =
     useState<WebhookResponse | null>(null)
@@ -64,10 +66,10 @@ export function WebhooksSettings({ project }: WebhooksSettingsProps) {
   const deleteWebhook = useMutation({
     ...deleteWebhookMutation(),
     meta: {
-      errorTitle: 'Failed to delete webhook',
+      errorTitle: t('projectWebhooks.toast.deleteFailed'),
     },
     onSuccess: () => {
-      toast.success('Webhook deleted successfully')
+      toast.success(t('projectWebhooks.toast.deleted'))
       refetchWebhooks()
       setWebhookToDelete(null)
     },
@@ -87,24 +89,23 @@ export function WebhooksSettings({ project }: WebhooksSettingsProps) {
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="text-sm text-muted-foreground">
-            Configure webhooks to receive real-time notifications about events
-            in your service
+            {t('projectWebhooks.description')}
           </p>
         </div>
         <CreateActionButton
           to={`/projects/${project.slug}/settings/webhooks/new`}
           disabled={isLoading}
-          label="Add webhook"
+          label={t('projectWebhooks.addWebhook')}
         />
       </div>
 
       {error && (
         <ErrorAlert
-          title="Failed to load webhooks"
+          title={t('projectWebhooks.loadFailedTitle')}
           description={
             error instanceof Error
               ? error.message
-              : 'An unexpected error occurred while loading webhooks'
+              : t('projectWebhooks.loadFailedFallback')
           }
           retry={() => refetchWebhooks()}
         />
@@ -169,7 +170,7 @@ export function WebhooksSettings({ project }: WebhooksSettingsProps) {
                             className="border-green-500/50 text-green-700 bg-green-50 dark:bg-green-950 dark:text-green-400"
                           >
                             <CheckCircle2 className="h-3 w-3 mr-1" />
-                            Enabled
+                            {t('projectWebhooks.status.enabled')}
                           </Badge>
                         ) : (
                           <Badge
@@ -177,24 +178,26 @@ export function WebhooksSettings({ project }: WebhooksSettingsProps) {
                             className="border-gray-500/50 text-gray-600 bg-gray-50 dark:bg-gray-950 dark:text-gray-400"
                           >
                             <XCircle className="h-3 w-3 mr-1" />
-                            Disabled
+                            {t('projectWebhooks.status.disabled')}
                           </Badge>
                         )}
                         {webhook.has_secret && (
                           <Badge variant="outline" className="gap-1">
                             <Lock className="h-3 w-3" />
-                            Secured
+                            {t('projectWebhooks.status.secured')}
                           </Badge>
                         )}
                       </div>
                       <CardDescription className="text-xs">
-                        Created{' '}
-                        {new Date(webhook.created_at).toLocaleDateString()}
+                        {t('projectWebhooks.createdDate', {
+                          date: formatDate(webhook.created_at, 'date'),
+                        })}
                         {webhook.updated_at !== webhook.created_at && (
                           <>
-                            {' '}
-                            • Updated{' '}
-                            {new Date(webhook.updated_at).toLocaleDateString()}
+                            {' • '}
+                            {t('projectWebhooks.updatedSuffix', {
+                              date: formatDate(webhook.updated_at, 'date'),
+                            })}
                           </>
                         )}
                       </CardDescription>
@@ -203,7 +206,7 @@ export function WebhooksSettings({ project }: WebhooksSettingsProps) {
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button
-                        aria-label="Open menu"
+                        aria-label={t('projectWebhooks.openMenuAria')}
                         variant="ghost"
                         size="icon"
                         className="h-8 w-8"
@@ -227,7 +230,7 @@ export function WebhooksSettings({ project }: WebhooksSettingsProps) {
                           )
                         }
                       >
-                        View details
+                        {t('projectWebhooks.viewDetails')}
                       </DropdownMenuItem>
                       <DropdownMenuItem
                         onClick={() =>
@@ -236,14 +239,14 @@ export function WebhooksSettings({ project }: WebhooksSettingsProps) {
                           )
                         }
                       >
-                        Edit
+                        {t('common.edit')}
                       </DropdownMenuItem>
                       <DropdownMenuSeparator />
                       <DropdownMenuItem
                         className="text-destructive"
                         onClick={() => setWebhookToDelete(webhook)}
                       >
-                        Delete
+                        {t('common.delete')}
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
@@ -266,11 +269,10 @@ export function WebhooksSettings({ project }: WebhooksSettingsProps) {
           <CardContent className="flex flex-col items-center justify-center py-12">
             <Webhook className="h-12 w-12 text-muted-foreground/50 mb-4" />
             <h3 className="text-lg font-semibold mb-2">
-              No webhooks configured
+              {t('projectWebhooks.emptyTitle')}
             </h3>
             <p className="text-sm text-muted-foreground text-center mb-4 max-w-md">
-              Webhooks allow you to receive real-time HTTP notifications about
-              events in your service, such as deployments, errors, and more.
+              {t('projectWebhooks.emptyDescription')}
             </p>
             <Button
               onClick={() =>
@@ -278,7 +280,7 @@ export function WebhooksSettings({ project }: WebhooksSettingsProps) {
               }
             >
               <Plus className="h-4 w-4 mr-2" />
-              Create your first webhook
+              {t('projectWebhooks.createFirst')}
             </Button>
           </CardContent>
         </Card>
@@ -289,9 +291,9 @@ export function WebhooksSettings({ project }: WebhooksSettingsProps) {
         onOpenChange={(open) => {
           if (!open) setWebhookToDelete(null)
         }}
-        resourceType="webhook"
+        resourceType={t('projectWebhooks.delete.resourceType')}
         resourceName={webhookToDelete?.url ?? ''}
-        consequences="Event notifications to this endpoint stop immediately."
+        consequences={t('projectWebhooks.delete.consequences')}
         isPending={deleteWebhook.isPending}
         onConfirm={() => {
           if (webhookToDelete) handleDelete(webhookToDelete.id)

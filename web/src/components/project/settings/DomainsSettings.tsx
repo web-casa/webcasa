@@ -37,6 +37,7 @@ import {
 import { EmptyState } from '@/components/ui/empty-state'
 import { KbdBadge } from '@/components/ui/kbd-badge'
 import { useKeyboardShortcut } from '@/hooks/useKeyboardShortcut'
+import { useI18n } from '@/i18n'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { ChevronDown, EllipsisVertical, Globe } from 'lucide-react'
 import { useState } from 'react'
@@ -49,6 +50,7 @@ interface DomainsSettingsProps {
 }
 
 export function DomainsSettings({ project }: DomainsSettingsProps) {
+  const { t } = useI18n()
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false)
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false)
   const [editingDomain, setEditingDomain] = useState<
@@ -100,10 +102,10 @@ export function DomainsSettings({ project }: DomainsSettingsProps) {
   const deleteDomain = useMutation({
     ...deleteCustomDomainMutation(),
     meta: {
-      errorTitle: 'Failed to delete custom domain',
+      errorTitle: t('projectDomains.toast.deleteFailed'),
     },
     onSuccess: () => {
-      toast.success('Domain deleted successfully')
+      toast.success(t('projectDomains.toast.deleted'))
       refreshDomains()
     },
   })
@@ -135,7 +137,9 @@ export function DomainsSettings({ project }: DomainsSettingsProps) {
           variant="ghost"
           size="icon"
           className="-my-1 h-8 w-8 shrink-0"
-          aria-label={`Actions for ${domain.domain}`}
+          aria-label={t('projectDomains.actionsAria', {
+            domain: domain.domain,
+          })}
         >
           <EllipsisVertical className="h-4 w-4" />
         </Button>
@@ -147,21 +151,21 @@ export function DomainsSettings({ project }: DomainsSettingsProps) {
             setIsEditDialogOpen(true)
           }}
         >
-          Edit
+          {t('common.edit')}
         </DropdownMenuItem>
         <DropdownMenuItem
           onClick={() =>
             configureDelivery(domain.domain, domain.environment?.id)
           }
         >
-          Configure delivery
+          {t('projectDomains.configureDelivery')}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem
           className="text-destructive"
           onClick={() => setDomainToDelete(domain)}
         >
-          Delete
+          {t('common.delete')}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -170,7 +174,7 @@ export function DomainsSettings({ project }: DomainsSettingsProps) {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Domains"
+        title={t('projectDomains.title')}
         actions={
           <>
             <RefreshButton
@@ -183,7 +187,7 @@ export function DomainsSettings({ project }: DomainsSettingsProps) {
               ]}
             />
             <Button onClick={() => setIsAddDialogOpen(true)}>
-              Add domain
+              {t('projectDomains.addDomain')}
               <KbdBadge keys={['N']} className="ml-2 hidden sm:inline-flex" />
             </Button>
           </>
@@ -195,7 +199,7 @@ export function DomainsSettings({ project }: DomainsSettingsProps) {
           <AlertDescription>
             {deliveryError(error)}{' '}
             <Button variant="link" onClick={() => refetchCustomDomains()}>
-              Retry
+              {t('common.retry')}
             </Button>
           </AlertDescription>
         </Alert>
@@ -217,11 +221,11 @@ export function DomainsSettings({ project }: DomainsSettingsProps) {
           <EmptyState
             size="compact"
             icon={Globe}
-            title="No domains configured yet"
-            description="Add a domain to get started."
+            title={t('projectDomains.emptyTitle')}
+            description={t('projectDomains.emptyDescription')}
             action={
               <Button onClick={() => setIsAddDialogOpen(true)}>
-                Add domain
+                {t('projectDomains.addDomain')}
                 <KbdBadge keys={['N']} className="ml-2 hidden sm:inline-flex" />
               </Button>
             }
@@ -232,21 +236,20 @@ export function DomainsSettings({ project }: DomainsSettingsProps) {
       <Collapsible className="border-t pt-6">
         <CollapsibleTrigger asChild>
           <Button variant="ghost" className="group w-full justify-between px-0">
-            DNS and CDN settings
+            {t('projectDomains.dnsCdnTitle')}
             <ChevronDown className="h-4 w-4 transition-transform group-data-[state=open]:rotate-180" />
           </Button>
         </CollapsibleTrigger>
         <p className="text-sm text-muted-foreground">
-          Optionally manage DNS records and deliver traffic through Cloudflare
-          or bunny.net.
+          {t('projectDomains.dnsCdnDescription')}
         </p>
         <CollapsibleContent
           role="region"
-          aria-label="DNS and CDN settings"
+          aria-label={t('projectDomains.dnsCdnTitle')}
           className="space-y-6 pt-4"
         >
           <Button variant="outline" onClick={() => configureDelivery()}>
-            Configure delivery
+            {t('projectDomains.configureDelivery')}
           </Button>
           <ProjectDeliverySettings projectId={project.id} />
           <DomainDeliveryBindings
@@ -289,9 +292,11 @@ export function DomainsSettings({ project }: DomainsSettingsProps) {
         onOpenChange={(open) => {
           if (!open) setDomainToDelete(null)
         }}
-        resourceType="custom domain"
+        resourceType={t('projectDomains.delete.resourceType')}
         resourceName={domainToDelete?.domain ?? ''}
-        consequences={`Requests to this domain stop reaching ${project.slug}, and any delivery bindings and redirects configured on it are removed.`}
+        consequences={t('projectDomains.delete.consequences', {
+          slug: project.slug,
+        })}
         onConfirm={() => {
           if (domainToDelete) handleDelete(domainToDelete.id)
           setDomainToDelete(null)

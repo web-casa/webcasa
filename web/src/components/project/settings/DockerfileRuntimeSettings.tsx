@@ -2,13 +2,15 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import type { ProjectResponse } from '@/api/client'
+import { useI18n } from '@/i18n'
 import {
-  containerRuntimeSchema,
+  createContainerRuntimeSchema,
   parseRuntimeArguments,
 } from '@/lib/container-runtime-overrides'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Button, Field, FormErrors, SettingsGroup } from '@temps-sdk/ds'
 import { Textarea } from '@temps-sdk/ui'
+import { useEffect, useMemo, useRef } from 'react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 
@@ -26,32 +28,62 @@ export function DockerfileRuntimeSettings(
   return <DockerfileRuntimeForm key={props.project.id} {...props} />
 }
 
+const RUNTIME_FIELDS = ['command', 'entrypoint'] as const
+
 function DockerfileRuntimeForm({
   project,
   saving,
   onSave,
 }: DockerfileRuntimeSettingsProps) {
+  const { t, locale } = useI18n()
   const config = (project.preset_config ?? {}) as Record<string, unknown>
-  const form = useForm({
-    resolver: zodResolver(containerRuntimeSchema),
-    resetOptions: { keepDirtyValues: true },
-    values: {
+  const resolver = useMemo(
+    () => zodResolver(createContainerRuntimeSchema(t)),
+    [t]
+  )
+  const formValues = useMemo(
+    () => ({
       command: config.command == null ? '' : JSON.stringify(config.command),
       entrypoint:
         config.entrypoint == null ? '' : JSON.stringify(config.entrypoint),
-    },
+    }),
+    [config.command, config.entrypoint]
+  )
+  const form = useForm({
+    resolver,
+    resetOptions: { keepDirtyValues: true },
+    values: formValues,
   })
+  const formErrors = form.formState.errors
+  const formErrorsRef = useRef(formErrors)
+  useEffect(() => {
+    formErrorsRef.current = formErrors
+  })
+  useEffect(() => {
+    const clientFields: Array<(typeof RUNTIME_FIELDS)[number]> = []
+    for (const key of RUNTIME_FIELDS) {
+      const err = formErrorsRef.current[key]
+      if (err && err.type !== 'server' && err.type !== 'manual') {
+        clientFields.push(key)
+      }
+    }
+    if (clientFields.length > 0) {
+      void form.trigger(clientFields)
+    }
+  }, [locale, form])
+
   const busy = saving || form.formState.isSubmitting
   const errors = {
-    Command: form.formState.errors.command?.message,
-    Entrypoint: form.formState.errors.entrypoint?.message,
-    Save: form.formState.errors.root?.message,
+    [t('projectBuild.startup.errorLabelCommand')]: formErrors.command?.message,
+    [t('projectBuild.startup.errorLabelEntrypoint')]:
+      formErrors.entrypoint?.message,
+    [t('projectBuild.startup.errorLabelSave')]: formErrors.root?.message,
   }
   return (
     <SettingsGroup
       id="setting-container-startup"
-      title="Container startup"
-      description="Run a different process from the same Dockerfile image, such as a background worker. Changes apply on the next deployment."
+      title={t('projectBuild.startup.title')}
+      description={t('projectBuild.startup.description')}
     >
       <form
         className="space-y-5"
@@ -61,27 +93,25 @@ function DockerfileRuntimeForm({
             await onSave({
               preset_config: {
                 ...config,
-                command: parseRuntimeArguments(values.command),
-                entrypoint: parseRuntimeArguments(values.entrypoint),
+                command: parseRuntimeArguments(values.command, t),
+                entrypoint: parseRuntimeArguments(values.entrypoint, t),
               },
             })
             form.reset(values)
-            toast.success(
-              'Container startup settings saved. Deploy to apply them.'
-            )
+            toast.success(t('projectBuild.startup.toastSaved'))
           } catch {
             form.setError('root', {
-              message:
-                'Could not save container startup settings. Your edits have been kept; try again.',
+              type: 'server',
+              message: t('projectBuild.startup.saveError'),
             })
           }
         })}
       >
         <Field
-          label="Command (CMD)"
+          label={t('projectBuild.startup.commandLabel')}
           optional
-          description='A JSON argument list, for example ["python", "-m", "worker"]. Leave blank to inherit the image command.'
-          error={errors.Command}
+          description={t('projectBuild.startup.commandDescription')}
+          error={formErrors.command?.message}
         >
           {(props) => (
             <Textarea
@@ -94,10 +124,10 @@ function DockerfileRuntimeForm({
           )}
         </Field>
         <Field
-          label="Entrypoint (ENTRYPOINT)"
+          label={t('projectBuild.startup.entrypointLabel')}
           optional
-          description='Leave blank to inherit the image entrypoint, or enter [] to remove it. An override replaces the image startup program; Command is inherited unless you override it too. For shell syntax, use ["/bin/sh", "-c"] with a single command string in Command.'
-          error={errors.Entrypoint}
+          description={t('projectBuild.startup.entrypointDescription')}
+          error={formErrors.entrypoint?.message}
         >
           {(props) => (
             <Textarea
@@ -114,7 +144,7 @@ function DockerfileRuntimeForm({
           <Button
             type="submit"
             busy={busy}
-            busyLabel="Saving…"
+            busyLabel={t('projectBuild.startup.saving')}
             aria-disabled={!form.formState.isDirty}
             className={
               !form.formState.isDirty
@@ -125,7 +155,7 @@ function DockerfileRuntimeForm({
               if (!form.formState.isDirty) event.preventDefault()
             }}
           >
-            Save startup settings
+            {t('projectBuild.startup.saveButton')}
           </Button>
         </div>
       </form>

@@ -13,8 +13,8 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery } from '@tanstack/react-query'
 import type { LucideIcon } from 'lucide-react'
 import { Search, SlidersHorizontal, Trash2 } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
-import { useForm } from 'react-hook-form'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useForm, type Path } from 'react-hook-form'
 import { getEnvironmentsOptions } from '@/api/client/@tanstack/react-query.gen'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -42,18 +42,45 @@ import {
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorAlert } from '@/components/utils/ErrorAlert'
+import { useI18n } from '@/i18n'
 import { problemDetail } from '@/lib/api-problem'
 import {
   GRANTS_PAGE_SIZE,
   MAX_GRANT_DESCRIPTION_LENGTH,
+  createGrantLimitsSchema,
   defaultGrantLimits,
-  grantLimitsSchema,
   scopesSummary,
   type CallerState,
   type GrantLimits,
   type GrantScope,
 } from './internal-access'
 import type { GrantsLookup } from './internal-access-queries'
+
+function collectClientErrorPaths(
+  errorObj: unknown,
+  prefix = ''
+): Path<GrantLimits>[] {
+  if (!errorObj || typeof errorObj !== 'object') return []
+  const record = errorObj as Record<string, unknown>
+  if (typeof record.type === 'string') {
+    if (
+      prefix &&
+      record.type !== 'server' &&
+      record.type !== 'manual' &&
+      record.type !== 'root'
+    ) {
+      return [prefix as Path<GrantLimits>]
+    }
+    return []
+  }
+  const paths: Path<GrantLimits>[] = []
+  for (const [key, value] of Object.entries(record)) {
+    if (!value || key === 'ref' || key === 'root') continue
+    const next = prefix ? `${prefix}.${key}` : key
+    paths.push(...collectClientErrorPaths(value, next))
+  }
+  return paths
+}
 
 export function AllowListSection({
   title,
@@ -73,6 +100,7 @@ export function AllowListSection({
   note?: ReactNode
   children: ReactNode
 }) {
+  const { t } = useI18n()
   return (
     <section className="space-y-3" aria-label={title}>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -89,7 +117,7 @@ export function AllowListSection({
             type="search"
             value={search}
             onChange={(event) => onSearchChange(event.target.value)}
-            placeholder="Search…"
+            placeholder={t('projectInternalAccess.searchPlaceholder')}
             aria-label={searchLabel}
             className="pl-8"
           />
@@ -109,11 +137,17 @@ export function LookupNotice({
   lookup: GrantsLookup
   plural: string
 }) {
+  const { t } = useI18n()
   if (lookup.state === 'failed') {
     return (
       <ErrorAlert
-        title={`Could not check which ${plural} are allowed`}
-        description={`${problemDetail(lookup.error, 'The grants could not be loaded.')} Allowing is paused until this check succeeds.`}
+        title={t('projectInternalAccess.lookup.failedTitle', { plural })}
+        description={t('projectInternalAccess.lookup.failedDescription', {
+          detail: problemDetail(
+            lookup.error,
+            t('projectInternalAccess.lookup.failedFallback')
+          ),
+        })}
         retry={lookup.retry}
         retrying={lookup.retrying}
       />
@@ -122,8 +156,7 @@ export function LookupNotice({
   if (lookup.state === 'incomplete') {
     return (
       <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
-        This project holds more grants than one lookup returns, so which{' '}
-        {plural} are allowed cannot be shown. Allowing is paused.
+        {t('projectInternalAccess.lookup.incomplete', { plural })}
       </p>
     )
   }
@@ -150,11 +183,15 @@ export function AllowListRows({
   empty: ReactNode | null
   children: ReactNode
 }) {
+  const { t } = useI18n()
   if (isError) {
     return (
       <ErrorAlert
-        title={`Could not load ${plural}`}
-        description={problemDetail(error, `The ${plural} could not be loaded.`)}
+        title={t('projectInternalAccess.rows.loadFailedTitle', { plural })}
+        description={problemDetail(
+          error,
+          t('projectInternalAccess.rows.loadFailedFallback', { plural })
+        )}
         retry={retry}
         retrying={retrying}
       />
@@ -243,6 +280,7 @@ export function AllowRow({
   /** The "Limit…" popover; shown while the row is not allowed. */
   limits: ReactNode
 }) {
+  const { t } = useI18n()
   const allowed = state.grants.length > 0
   // Until the grants are known, a row may already be allowed.
   const paused: RowPause =
@@ -267,10 +305,14 @@ export function AllowRow({
           ) : null}
           {allowed && !paused ? (
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-              <Badge variant="success-subtle">Allowed</Badge>
-              <span>{scopesSummary(state.grants)}</span>
+              <Badge variant="success-subtle">
+                {t('projectInternalAccess.row.allowed')}
+              </Badge>
+              <span>{scopesSummary(state.grants, t)}</span>
               {state.inherited ? (
-                <Badge variant="neutral-subtle">Project-wide</Badge>
+                <Badge variant="neutral-subtle">
+                  {t('projectInternalAccess.row.projectWide')}
+                </Badge>
               ) : null}
             </div>
           ) : null}
@@ -284,7 +326,10 @@ export function AllowRow({
               role="alert"
               className="text-xs text-destructive [overflow-wrap:anywhere]"
             >
-              {problemDetail(error, 'The change was refused.')}
+              {problemDetail(
+                error,
+                t('projectInternalAccess.row.changeRefused')
+              )}
             </p>
           ) : null}
         </div>
@@ -333,10 +378,13 @@ function RowActions({
   onRemove: () => void
   limits: ReactNode
 }) {
+  const { t } = useI18n()
   if (blockReason !== null) {
     return (
       <span className="text-xs text-muted-foreground">
-        {allowed ? 'Allowed · ' : ''}Needs projects:write
+        {allowed
+          ? t('projectInternalAccess.row.allowedNeedsWrite')
+          : t('projectInternalAccess.row.needsWrite')}
       </span>
     )
   }
@@ -344,7 +392,7 @@ function RowActions({
     if (inherited) {
       return (
         <span className="text-xs text-muted-foreground">
-          Set on the project&apos;s card
+          {t('projectInternalAccess.row.setOnProjectCard')}
         </span>
       )
     }
@@ -355,11 +403,13 @@ function RowActions({
         size="sm"
         onClick={onRemove}
         disabled={removing}
-        aria-label={`Remove internal access for ${name}`}
+        aria-label={t('projectInternalAccess.row.removeAria', { name })}
       >
         <Trash2 className="h-4 w-4" />
         <span className="max-sm:sr-only">
-          {removing ? 'Removing…' : 'Remove'}
+          {removing
+            ? t('projectInternalAccess.row.removing')
+            : t('projectInternalAccess.row.remove')}
         </span>
       </Button>
     )
@@ -372,15 +422,15 @@ function RowActions({
         size="sm"
         onClick={onAllow}
         disabled={paused !== false || allowing}
-        aria-label={`Allow ${name}`}
+        aria-label={t('projectInternalAccess.row.allowAria', { name })}
       >
         {allowing
-          ? 'Allowing…'
+          ? t('projectInternalAccess.row.allowing')
           : paused === 'pending'
-            ? 'Checking…'
+            ? t('projectInternalAccess.row.checking')
             : paused
-              ? 'Paused'
-              : 'Allow'}
+              ? t('projectInternalAccess.row.paused')
+              : t('projectInternalAccess.row.allow')}
       </Button>
     </>
   )
@@ -422,11 +472,23 @@ export function GrantLimitsPopover({
   pending: boolean
   onSubmit: (limits: GrantLimits) => Promise<unknown>
 }) {
+  const { t, locale } = useI18n()
   const [open, setOpen] = useState(false)
+  const resolver = useMemo(() => zodResolver(createGrantLimitsSchema(t)), [t])
   const form = useForm<GrantLimits>({
-    resolver: zodResolver(grantLimitsSchema),
+    resolver,
     defaultValues: defaultGrantLimits(fixedTargetEnvironmentId),
   })
+  const errorsRef = useRef(form.formState.errors)
+  useEffect(() => {
+    errorsRef.current = form.formState.errors
+  })
+  useEffect(() => {
+    const paths = collectClientErrorPaths(errorsRef.current)
+    if (paths.length > 0) {
+      void form.trigger(paths)
+    }
+  }, [locale, form])
   const callerEnvironments = useQuery({
     ...getEnvironmentsOptions({ path: { project_id: callerProjectId ?? 0 } }),
     enabled: open && callerProjectId !== undefined,
@@ -452,10 +514,12 @@ export function GrantLimitsPopover({
           variant="ghost"
           size="sm"
           disabled={disabled}
-          aria-label={`Allow ${name} with limits`}
+          aria-label={t('projectInternalAccess.limits.triggerAria', { name })}
         >
           <SlidersHorizontal className="h-4 w-4" />
-          <span className="max-sm:sr-only">Limit…</span>
+          <span className="max-sm:sr-only">
+            {t('projectInternalAccess.limits.triggerLabel')}
+          </span>
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80">
@@ -464,7 +528,7 @@ export function GrantLimitsPopover({
             onSubmit={submit}
             className="space-y-3"
             noValidate
-            aria-label={`Allow ${name} with limits`}
+            aria-label={t('projectInternalAccess.limits.triggerAria', { name })}
           >
             {callerProjectId !== undefined ? (
               <FormField
@@ -472,7 +536,9 @@ export function GrantLimitsPopover({
                 name="callerEnvironmentId"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>From</FormLabel>
+                    <FormLabel>
+                      {t('projectInternalAccess.limits.fromLabel')}
+                    </FormLabel>
                     <Select
                       value={environmentValue(field.value)}
                       onValueChange={(value) =>
@@ -486,14 +552,16 @@ export function GrantLimitsPopover({
                       </FormControl>
                       <SelectContent>
                         <SelectItem value={ALL}>
-                          All its environments, including new ones
+                          {t('projectInternalAccess.limits.allCallerEnvs')}
                         </SelectItem>
                         {callerEnvironments.data?.map((environment) => (
                           <SelectItem
                             key={environment.id}
                             value={String(environment.id)}
                           >
-                            {environment.name} only
+                            {t('projectInternalAccess.limits.envOnly', {
+                              name: environment.name,
+                            })}
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -509,7 +577,9 @@ export function GrantLimitsPopover({
                 name="targetEnvironmentId"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>May call</FormLabel>
+                    <FormLabel>
+                      {t('projectInternalAccess.limits.mayCallLabel')}
+                    </FormLabel>
                     <Select
                       value={environmentValue(field.value)}
                       onValueChange={(value) =>
@@ -523,14 +593,18 @@ export function GrantLimitsPopover({
                       </FormControl>
                       <SelectContent>
                         <SelectItem value={ALL}>
-                          Every environment of {targetName}
+                          {t('projectInternalAccess.limits.allTargetEnvs', {
+                            targetName,
+                          })}
                         </SelectItem>
                         {targetEnvironments.data?.map((environment) => (
                           <SelectItem
                             key={environment.id}
                             value={String(environment.id)}
                           >
-                            {environment.name} only
+                            {t('projectInternalAccess.limits.envOnly', {
+                              name: environment.name,
+                            })}
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -545,12 +619,16 @@ export function GrantLimitsPopover({
               name="description"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Reason (optional)</FormLabel>
+                  <FormLabel>
+                    {t('projectInternalAccess.limits.reasonLabel')}
+                  </FormLabel>
                   <FormControl>
                     <Input
                       {...field}
                       maxLength={MAX_GRANT_DESCRIPTION_LENGTH}
-                      placeholder="e.g. the agent tests the orders API"
+                      placeholder={t(
+                        'projectInternalAccess.limits.reasonPlaceholder'
+                      )}
                     />
                   </FormControl>
                   <FormMessage />
@@ -558,7 +636,9 @@ export function GrantLimitsPopover({
               )}
             />
             <Button type="submit" size="sm" disabled={pending}>
-              {pending ? 'Allowing…' : 'Allow'}
+              {pending
+                ? t('projectInternalAccess.row.allowing')
+                : t('projectInternalAccess.row.allow')}
             </Button>
           </form>
         </Form>

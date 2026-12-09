@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import type { TranslateFn } from '@/i18n'
 import {
   getIngressSettings as getIngressSettingsOperation,
   updateIngressSettings as updateIngressSettingsOperation,
@@ -55,18 +56,36 @@ export async function updateIngressSettings(
  * The sentence that tells the operator what a saved setting does right
  * now, since a required login only applies once the endpoint decides.
  */
-export function ingressStatusSummary(settings: IngressSettings): string {
+export function ingressStatusSummary(
+  settings: IngressSettings,
+  t?: TranslateFn
+): string {
   if (settings.mode === 'legacy') {
-    return settings.require_login
-      ? 'The existing access rules decide. The Temps login is saved but only applies in Enforce mode.'
+    if (settings.require_login) {
+      return t
+        ? t('projectEnvIngress.status.legacyWithLogin')
+        : 'The existing access rules decide. The Temps login is saved but only applies in Enforce mode.'
+    }
+    return t
+      ? t('projectEnvIngress.status.legacy')
       : 'The existing access rules decide.'
   }
   if (settings.mode === 'shadow') {
-    return settings.require_login
-      ? 'The existing access rules decide; the compiled endpoint, including the Temps login, is evaluated alongside and disagreements are counted.'
+    if (settings.require_login) {
+      return t
+        ? t('projectEnvIngress.status.shadowWithLogin')
+        : 'The existing access rules decide; the compiled endpoint, including the Temps login, is evaluated alongside and disagreements are counted.'
+    }
+    return t
+      ? t('projectEnvIngress.status.shadow')
       : 'The existing access rules decide; the compiled endpoint is evaluated alongside and disagreements are counted.'
   }
-  return settings.login_enforced
-    ? 'The compiled endpoint decides, and visitors must sign in to Temps.'
+  if (settings.login_enforced) {
+    return t
+      ? t('projectEnvIngress.status.enforceWithLogin')
+      : 'The compiled endpoint decides, and visitors must sign in to Temps.'
+  }
+  return t
+    ? t('projectEnvIngress.status.enforce')
     : 'The compiled endpoint decides.'
 }
