@@ -9,16 +9,7 @@ impl FromJobRecord for DeploymentWorkflowsJob {
     const JOB_TYPES: &'static [&'static str] = &["DeploymentWorkflowsJob"];
     async fn from_record(record: &JobRecord<'_>) -> Result<Self, WorkflowExecutionError> {
         let config = record.config()?;
-        let control = record
-            .service
-            .workflow_control
-            .get()
-            .cloned()
-            .ok_or_else(|| {
-                WorkflowExecutionError::JobCreationFailed(
-                    "Durable workflows service is required for deployment workflow jobs".into(),
-                )
-            })?;
+        let control = record.service.workflow_control.get().cloned();
         Ok(Self {
             job_id: record.db_job.job_id.clone(),
             download_job_id: config

@@ -553,7 +553,11 @@ pub(crate) fn build_docker_run_command(request: &DeployRequest) -> Result<String
                         "Invalid host_ip '{ip}' in port mapping"
                     )));
                 }
-                ip.to_string()
+                if ip.contains(':') && !ip.starts_with('[') {
+                    format!("[{ip}]")
+                } else {
+                    ip.to_string()
+                }
             }
             // Bind 0.0.0.0 so the control plane Pingora proxy can reach the
             // remote ephemeral port over the network.
@@ -1440,5 +1444,52 @@ mod tests {
         let out = truncate_utf8_bytes(&s, MAX_EXEC_OUTPUT_BYTES, &mut trunc);
         assert!(trunc);
         assert!(out.len() <= MAX_EXEC_OUTPUT_BYTES);
+    }
+
+    #[test]
+    fn docker_run_command_respects_private_ipv4_and_ipv6_host_ip_bindings() {
+        let base_req = |host_ip: Option<String>| DeployRequest {
+            image_name: "python:3.12-alpine".into(),
+            container_name: "demo-bind-1".into(),
+            environment_vars: HashMap::new(),
+            secrets: HashMap::new(),
+            port_mappings: vec![PortMapping {
+                host_port: 0,
+                container_port: 8080,
+                protocol: Protocol::Tcp,
+                host_ip,
+            }],
+            network_name: None,
+            extra_networks: vec![],
+            resource_limits: ResourceLimits {
+                cpu_limit: None,
+                memory_limit_mb: None,
+                disk_limit_mb: None,
+            },
+            restart_policy: RestartPolicy::UnlessStopped,
+            log_path: PathBuf::from("/tmp/log"),
+            log_config: None,
+            command: None,
+            entrypoint: None,
+            labels: HashMap::new(),
+            project_slug: Some("demo-bind".into()),
+            control_plane_grants_socket: false,
+            allowed_capabilities: vec![],
+        };
+
+        let ipv4_cmd = build_docker_run_command(&base_req(Some("10.0.0.5".into())))
+            .expect("ipv4 bind command");
+        assert!(
+            ipv4_cmd.contains("10.0.0.5:0:8080/tcp"),
+            "unexpected ipv4 cmd: {ipv4_cmd}"
+        );
+        assert!(!ipv4_cmd.contains("0.0.0.0:0:8080/tcp"), "{ipv4_cmd}");
+
+        let ipv6_cmd = build_docker_run_command(&base_req(Some("fd12::1".into())))
+            .expect("ipv6 bind command");
+        assert!(
+            ipv6_cmd.contains("[fd12::1]:0:8080/tcp"),
+            "unexpected ipv6 cmd: {ipv6_cmd}"
+        );
     }
 }

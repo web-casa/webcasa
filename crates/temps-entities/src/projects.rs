@@ -56,6 +56,7 @@ pub struct Model {
     /// ADR 066 D1: how Shield acts on verdicts for the project's
     /// environments: `off`, `log`, `selective` or `attack`. Replaces
     /// `attack_mode`, which the API keeps writing for one release.
+    #[sea_orm(default_value = "log")]
     #[serde(default = "default_shield_mode")]
     pub shield_mode: String,
     /// ADR-021 Tier 2: opt-in AI summarization of metric alert notifications for

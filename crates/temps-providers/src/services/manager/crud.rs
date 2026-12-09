@@ -522,6 +522,7 @@ impl ExternalServiceManager {
     fn creation_failure(service_id: i32, error: ExternalServiceError) -> ExternalServiceError {
         match error {
             ExternalServiceError::ServiceResourceConflict { .. } => error,
+            ExternalServiceError::Engine { ref source, .. } if source.is_client_error() => error,
             ExternalServiceError::ParameterValidationFailed { reason, .. } => {
                 ExternalServiceError::ParameterValidationFailed { service_id, reason }
             }

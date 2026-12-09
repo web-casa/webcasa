@@ -368,13 +368,20 @@ impl VolumeStore {
     /// Every live volume of `owner` (bounded by what one owner creates),
     /// with attachments, for a create: one query.
     pub async fn all_of(&self, owner: &Owner) -> Result<Vec<VolumeRecord>, VolumeStoreError> {
+        Self::all_of_on(self.db.as_ref(), owner).await
+    }
+
+    pub async fn all_of_on<C: ConnectionTrait>(
+        conn: &C,
+        owner: &Owner,
+    ) -> Result<Vec<VolumeRecord>, VolumeStoreError> {
         volumes::Entity::find()
             .filter(volumes::Column::OwnerKind.eq(owner.kind.as_str()))
             .filter(volumes::Column::OwnerId.eq(owner.id))
             .filter(volumes::Column::DeletedAt.is_null())
             .find_also_related(attachments::Entity)
             .order_by_asc(volumes::Column::Id)
-            .all(self.db.as_ref())
+            .all(conn)
             .await
             .map_err(db("reading the owner's volumes", owner))?
             .into_iter()
@@ -398,12 +405,20 @@ impl VolumeStore {
         owner: &Owner,
         volume_id: i64,
     ) -> Result<VolumeRecord, VolumeStoreError> {
+        Self::get_on(self.db.as_ref(), owner, volume_id).await
+    }
+
+    pub async fn get_on<C: ConnectionTrait>(
+        conn: &C,
+        owner: &Owner,
+        volume_id: i64,
+    ) -> Result<VolumeRecord, VolumeStoreError> {
         let found = volumes::Entity::find_by_id(volume_id)
             .filter(volumes::Column::OwnerKind.eq(owner.kind.as_str()))
             .filter(volumes::Column::OwnerId.eq(owner.id))
             .filter(volumes::Column::DeletedAt.is_null())
             .find_also_related(attachments::Entity)
-            .one(self.db.as_ref())
+            .one(conn)
             .await
             .map_err(db("reading the volume", owner))?;
         match found {
@@ -424,7 +439,19 @@ impl VolumeStore {
         mount_path: &str,
         read_only: bool,
     ) -> Result<VolumeRecord, VolumeStoreError> {
-        let volume = self.get(owner, volume_id).await?;
+        Self::attach_on(self.db.as_ref(), owner, volume_id, mount_path, read_only).await
+    }
+
+    /// Transactional variant of [`Self::attach`] that runs on any Sea-ORM
+    /// connection or transaction.
+    pub async fn attach_on<C: ConnectionTrait>(
+        conn: &C,
+        owner: &Owner,
+        volume_id: i64,
+        mount_path: &str,
+        read_only: bool,
+    ) -> Result<VolumeRecord, VolumeStoreError> {
+        let volume = Self::get_on(conn, owner, volume_id).await?;
         // The same checks admission runs, against this one mount and every
         // other attachment of the owner, so a bad path is refused here and
         // not at the next deploy.
@@ -435,7 +462,7 @@ impl VolumeStore {
             source: None,
         };
         let lent = WorkloadRef::new(temps_workload::WorkloadKind::Deployment, 0);
-        let all = self.all_of(owner).await?;
+        let all = Self::all_of_on(conn, owner).await?;
         let mut mounts: Vec<VolumeMount> = all
             .iter()
             .filter(|other| other.id != volume_id)
@@ -461,24 +488,23 @@ impl VolumeStore {
             },
         )?;
         let now = Utc::now();
-        self.db
-            .execute_raw(Statement::from_sql_and_values(
-                DatabaseBackend::Sqlite,
-                "INSERT INTO workload_volume_attachments (volume_id, mount_path, read_only) \
-                 VALUES ($1, $2, $3) \
-                 ON CONFLICT (volume_id) DO UPDATE \
-                 SET mount_path = EXCLUDED.mount_path, read_only = EXCLUDED.read_only, \
-                     updated_at = $4",
-                vec![
-                    volume_id.into(),
-                    mount_path.into(),
-                    read_only.into(),
-                    now.into(),
-                ],
-            ))
-            .await
-            .map_err(db("attaching the volume", owner))?;
-        self.get(owner, volume_id).await
+        conn.execute_raw(Statement::from_sql_and_values(
+            conn.get_database_backend(),
+            "INSERT INTO workload_volume_attachments (volume_id, mount_path, read_only) \
+             VALUES ($1, $2, $3) \
+             ON CONFLICT (volume_id) DO UPDATE \
+             SET mount_path = EXCLUDED.mount_path, read_only = EXCLUDED.read_only, \
+                 updated_at = $4",
+            vec![
+                volume_id.into(),
+                mount_path.into(),
+                read_only.into(),
+                now.into(),
+            ],
+        ))
+        .await
+        .map_err(db("attaching the volume", owner))?;
+        Self::get_on(conn, owner, volume_id).await
     }
 
     /// Stop mounting volume `volume_id`. The data stays. Idempotent.

@@ -7,7 +7,9 @@
 
 use super::image_source::{DeployImageSource, ExpectedImageIdentity};
 use super::node_image::{copy_node_built_image, NodeImageCopy};
-use crate::services::entrypoint_capability::{detect_exec_eperm, EntrypointCapabilityFailure};
+use crate::services::entrypoint_capability::{
+    detect_exec_eperm, detect_privilege_drop_eperm, EntrypointCapabilityFailure,
+};
 use crate::workflow::JobResult;
 use crate::workflow::WorkflowCancellationProvider;
 use crate::workflow::WorkflowContext;
@@ -318,6 +320,12 @@ pub struct DeploymentOutput {
     /// Parallel to `container_ids`.
     #[serde(default)]
     pub ssh_server_ids: Vec<Option<i32>>,
+    /// Per-replica published port bindings (persists the exact `host_ip` bound
+    /// on agentless SSH targets so Pingora routes keep dialing the bound IP
+    /// even if `ssh_servers.published_bind_ip` or DNS changes before redeploy).
+    /// Parallel to `container_ids`.
+    #[serde(default)]
+    pub port_bindings: Vec<temps_entities::deployment_containers::ContainerPortBindings>,
     /// Image tag each replica actually runs. Parallel to `container_ids`.
     ///
     /// On a mixed-architecture deployment these differ per replica
@@ -1542,28 +1550,31 @@ impl DeployImageJob {
                 .log(context, format!("Container startup log excerpt: {excerpt}"))
                 .await;
         }
-        let binary = detect_exec_eperm(exit_code, &logs)?;
-        let probe = match tokio::time::timeout(
-            FILE_CAPABILITIES_PROBE_TIMEOUT,
-            deployer.file_capabilities(container_id, &binary),
-        )
-        .await
-        {
-            Ok(result) => result.map_err(|error| error.to_string()),
-            Err(_) => Err(format!(
-                "timed out after {}s",
-                FILE_CAPABILITIES_PROBE_TIMEOUT.as_secs()
-            )),
+        let failure = if let Some(binary) = detect_exec_eperm(exit_code, &logs) {
+            let probe = match tokio::time::timeout(
+                FILE_CAPABILITIES_PROBE_TIMEOUT,
+                deployer.file_capabilities(container_id, &binary),
+            )
+            .await
+            {
+                Ok(result) => result.map_err(|error| error.to_string()),
+                Err(_) => Err(format!(
+                    "timed out after {}s",
+                    FILE_CAPABILITIES_PROBE_TIMEOUT.as_secs()
+                )),
+            };
+            if let Err(reason) = &probe {
+                tracing::warn!(
+                    container_id,
+                    binary = %binary,
+                    %reason,
+                    "Could not read the entrypoint's file capabilities; inferring NET_BIND_SERVICE"
+                );
+            }
+            EntrypointCapabilityFailure::from_probe(binary, probe)?
+        } else {
+            detect_privilege_drop_eperm(exit_code, &logs)?
         };
-        if let Err(reason) = &probe {
-            tracing::warn!(
-                container_id,
-                binary = %binary,
-                %reason,
-                "Could not read the entrypoint's file capabilities; inferring NET_BIND_SERVICE"
-            );
-        }
-        let failure = EntrypointCapabilityFailure::from_probe(binary, probe)?;
         if failure.already_allowed(&self.config.allowed_capabilities) {
             let _ = self
                 .log(
@@ -3638,6 +3649,31 @@ impl DeployImageJob {
                     self.log(context, format!("ERROR: {msg}")).await?;
                     return Err(WorkflowError::JobValidationFailed(msg));
                 }
+                let resolved_addrs =
+                    webcasa_ssh::resolve_ssh_targets(&server.host, server.port as u16)
+                        .await
+                        .map_err(|e| {
+                            WorkflowError::JobValidationFailed(format!(
+                                "Failed to resolve target SSH server '{}' (id={ssh_server_id}): {e}",
+                                server.name
+                            ))
+                        })?;
+                let resolved_bind = webcasa_ssh::resolve_ssh_published_bind_ip(
+                    ssh_server_id,
+                    &server.name,
+                    server.published_bind_ip.as_deref(),
+                    server.allow_public_port_bind,
+                    &resolved_addrs,
+                )
+                .map_err(|e| WorkflowError::JobValidationFailed(e.to_string()))?;
+                let published_bind_ip = if resolved_bind.is_public {
+                    None
+                } else {
+                    Some(resolved_bind.ip.to_string())
+                };
+                let reachable_host = published_bind_ip
+                    .clone()
+                    .unwrap_or_else(|| server.host.clone());
                 let ssh_deployer = ssh_service.deployer_for_server(ssh_server_id);
                 let remote_platform = ssh_deployer.remote_platform().await.map_err(|e| {
                     WorkflowError::JobExecutionFailed(format!(
@@ -3648,11 +3684,12 @@ impl DeployImageJob {
                 self.log(
                     context,
                     format!(
-                        "Scheduling {} replica(s) on agentless SSH server '{}' (id={}, host={}, platform={})",
+                        "Scheduling {} replica(s) on agentless SSH server '{}' (id={}, host={}, bind_ip={}, platform={})",
                         self.config.replicas,
                         server.name,
                         ssh_server_id,
-                        server.host,
+                        reachable_host,
+                        published_bind_ip.as_deref().unwrap_or("0.0.0.0"),
                         remote_platform.as_deref().unwrap_or("unknown")
                     ),
                 )
@@ -3662,7 +3699,8 @@ impl DeployImageJob {
                         crate::services::NodeAssignment::SshServer {
                             ssh_server_id,
                             server_name: server.name,
-                            host: server.host,
+                            host: reachable_host,
+                            published_bind_ip,
                             platform: remote_platform,
                         };
                         self.config.replicas as usize
@@ -3902,6 +3940,8 @@ impl DeployImageJob {
         let mut all_host_ports = Vec::new();
         let mut all_node_ids: Vec<Option<i32>> = Vec::new();
         let mut all_ssh_server_ids: Vec<Option<i32>> = Vec::new();
+        let mut all_port_bindings: Vec<temps_entities::deployment_containers::ContainerPortBindings> =
+            Vec::new();
         let mut all_image_names: Vec<String> = Vec::new();
         let mut resolved_container_port: Option<u16> = None;
         let mut deployment_error: Option<WorkflowError> = None;
@@ -4172,6 +4212,24 @@ impl DeployImageJob {
                     all_host_ports.push(host_port);
                     all_node_ids.push(assignment.node_id());
                     all_ssh_server_ids.push(assignment.ssh_server_id());
+                    let replica_bindings = match (assignment, container_port) {
+                        (
+                            crate::services::NodeAssignment::SshServer {
+                                published_bind_ip, ..
+                            },
+                            Some(cport),
+                        ) if host_port > 0 => {
+                            temps_entities::deployment_containers::ContainerPortBindings(vec![
+                                temps_entities::deployment_containers::ContainerPortBinding {
+                                    container_port: i32::from(cport),
+                                    host_port: i32::from(host_port),
+                                    host_ip: published_bind_ip.clone(),
+                                },
+                            ])
+                        }
+                        _ => temps_entities::deployment_containers::ContainerPortBindings::default(),
+                    };
+                    all_port_bindings.push(replica_bindings);
                     all_image_names.push(replica_image_tag.clone());
                     // All replicas share the same container port
                     resolved_container_port = container_port;
@@ -4230,6 +4288,7 @@ impl DeployImageJob {
             container_port: resolved_container_port,
             node_ids: all_node_ids,
             ssh_server_ids: all_ssh_server_ids,
+            port_bindings: all_port_bindings,
             image_names: all_image_names,
         })
     }
@@ -4557,6 +4616,17 @@ impl WorkflowTask for DeployImageJob {
             "ssh_server_ids",
             &deployment_output.ssh_server_ids,
         )?;
+        if deployment_output
+            .port_bindings
+            .iter()
+            .any(|bindings| !bindings.0.is_empty())
+        {
+            context.set_output(
+                &self.job_id,
+                "port_bindings",
+                &deployment_output.port_bindings,
+            )?;
+        }
         // Consumed by MarkDeploymentCompleteJob to record what each container
         // actually runs; without it every replica of a mixed-architecture
         // deployment is stored under the primary tag.

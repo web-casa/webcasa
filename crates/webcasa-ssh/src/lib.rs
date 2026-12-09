@@ -24,8 +24,9 @@ pub use error::SshServerError;
 pub use health::{SshContainerInspectOutcome, SshHostInspectResult};
 pub use plugin::WebcasaSshPlugin;
 pub use policy::{
-    is_host_key_deployable, normalize_fingerprint, resolve_ssh_target, resolve_ssh_targets,
-    shell_escape_single_quoted, SecretRedactor,
+    is_host_key_deployable, normalize_fingerprint, resolve_ssh_published_bind_ip,
+    resolve_ssh_target, resolve_ssh_targets, shell_escape_single_quoted, ResolvedSshBindIp,
+    SecretRedactor,
 };
 pub use service::{
     CreateSshServerInput, DeployableSshTarget, SshActionApprovalView, SshAuthType,

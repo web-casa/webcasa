@@ -45,6 +45,46 @@ struct DomainAudit {
     action: String,
 }
 
+/// Resolve the ACME contact email to send to Let's Encrypt.
+///
+/// Prefers `settings.letsencrypt.email` (the instance-wide ACME contact) so
+/// operators whose login account uses an internal/local email (e.g.
+/// `admin@e2e.local`) still provision valid certificates once they configure
+/// Let's Encrypt settings. Falls back to the logged-in user's email when
+/// `settings.letsencrypt.email` is unset.
+fn pick_acme_contact_email(
+    configured_email: Option<String>,
+    user_email: &str,
+) -> Result<String, Problem> {
+    if let Some(configured) = configured_email {
+        let trimmed = configured.trim();
+        if !trimmed.is_empty() {
+            return Ok(trimmed.to_string());
+        }
+    }
+    let trimmed = user_email.trim();
+    if trimmed.is_empty() {
+        return Err(ErrorBuilder::new(StatusCode::BAD_REQUEST)
+            .title("Email Required")
+            .detail(
+                "Configure a valid Let's Encrypt contact email in Settings (letsencrypt.email) \
+                 or on your account before provisioning SSL certificates",
+            )
+            .build());
+    }
+    Ok(trimmed.to_string())
+}
+
+async fn resolve_acme_contact_email(
+    app_state: &DomainAppState,
+    user_email: &str,
+) -> Result<String, Problem> {
+    pick_acme_contact_email(
+        app_state.tls_service.configured_acme_email().await,
+        user_email,
+    )
+}
+
 /// Exact provider records created by `setup-dns`. Values are retained inside
 /// the already-private ACME order so finalization removes only this order's
 /// challenges, never a concurrent wildcard/base-domain sibling record that
@@ -656,13 +696,8 @@ async fn create_domain(
             .detail(msg)
             .build()
     })?;
-    let user_email = &user.email;
-    if user_email.is_empty() {
-        return Err(ErrorBuilder::new(StatusCode::BAD_REQUEST)
-            .title("Email Required")
-            .detail("Your account must have a valid email address to provision SSL certificates with Let's Encrypt")
-            .build());
-    }
+    let user_email = resolve_acme_contact_email(&app_state, &user.email).await?;
+    let user_email = user_email.as_str();
 
     info!(
         "Creating new domain: {} with challenge type: {} for user: {}",
@@ -928,13 +963,8 @@ async fn provision_domain(
             .detail(msg)
             .build()
     })?;
-    let user_email = &user.email;
-    if user_email.is_empty() {
-        return Err(ErrorBuilder::new(StatusCode::BAD_REQUEST)
-            .title("Email Required")
-            .detail("Your account must have a valid email address to provision SSL certificates with Let's Encrypt")
-            .build());
-    }
+    let user_email = resolve_acme_contact_email(&app_state, &user.email).await?;
+    let user_email = user_email.as_str();
 
     // Look up the domain to check the stored verification method
     let domain_model = app_state
@@ -1260,13 +1290,8 @@ async fn finalize_order(
             .detail(msg)
             .build()
     })?;
-    let user_email = &user.email;
-    if user_email.is_empty() {
-        return Err(ErrorBuilder::new(StatusCode::BAD_REQUEST)
-            .title("Email Required")
-            .detail("Your account must have a valid email address to provision SSL certificates with Let's Encrypt")
-            .build());
-    }
+    let user_email = resolve_acme_contact_email(&app_state, &user.email).await?;
+    let user_email = user_email.as_str();
 
     // Get domain name from ID
     let domain_model = app_state
@@ -1875,13 +1900,8 @@ async fn renew_domain(
             .detail(msg)
             .build()
     })?;
-    let user_email = &user.email;
-    if user_email.is_empty() {
-        return Err(ErrorBuilder::new(StatusCode::BAD_REQUEST)
-            .title("Email Required")
-            .detail("Your account must have a valid email address to provision SSL certificates with Let's Encrypt")
-            .build());
-    }
+    let user_email = resolve_acme_contact_email(&app_state, &user.email).await?;
+    let user_email = user_email.as_str();
 
     info!(
         "Renewing certificate for domain: {} for user: {}",
@@ -2383,13 +2403,8 @@ async fn create_or_recreate_order(
             .detail(msg)
             .build()
     })?;
-    let user_email = &user.email;
-    if user_email.is_empty() {
-        return Err(ErrorBuilder::new(StatusCode::BAD_REQUEST)
-            .title("Email Required")
-            .detail("Your account must have a valid email address to provision SSL certificates with Let's Encrypt")
-            .build());
-    }
+    let user_email = resolve_acme_contact_email(&app_state, &user.email).await?;
+    let user_email = user_email.as_str();
 
     // Get domain name from ID
     let domain_model = app_state
@@ -6230,5 +6245,30 @@ mod tests {
         assert_eq!(records_created, 1);
         assert_eq!(results.len(), 2);
         assert!(!results[1].success);
+    }
+
+    #[test]
+    fn acme_contact_email_prefers_settings_letsencrypt_email_over_user_email() {
+        assert_eq!(
+            pick_acme_contact_email(
+                Some("  acme@example.com  ".into()),
+                "admin@e2e.local"
+            )
+            .expect("configured settings email should win"),
+            "acme@example.com"
+        );
+        assert_eq!(
+            pick_acme_contact_email(None, "owner@example.com")
+                .expect("falls back to user email when settings unset"),
+            "owner@example.com"
+        );
+        assert_eq!(
+            pick_acme_contact_email(Some("   ".into()), "owner@example.com")
+                .expect("blank settings email falls back to user email"),
+            "owner@example.com"
+        );
+        let err = pick_acme_contact_email(None, "   ")
+            .expect_err("both empty must return 400 Email Required");
+        assert_eq!(err.status_code, StatusCode::BAD_REQUEST);
     }
 }

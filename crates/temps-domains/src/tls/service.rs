@@ -618,6 +618,12 @@ impl TlsService {
     /// when no email is configured; callers must treat empty as "no contact
     /// configured" and skip/abort issuance rather than provision with a bogus
     /// address.
+    /// Return the configured `letsencrypt.email` from system settings, if non-empty.
+    pub async fn configured_acme_email(&self) -> Option<String> {
+        let email = self.get_acme_email().await;
+        (!email.is_empty()).then_some(email)
+    }
+
     async fn get_acme_email(&self) -> String {
         if let Some(config_service) = &self.config_service {
             if let Ok(settings) = config_service.get_settings().await {

@@ -907,6 +907,8 @@ fn test_deployment_output_carries_a_tag_per_replica() {
         host_ports: vec![30001, 30002],
         container_port: Some(3000),
         node_ids: vec![None, Some(7)],
+        ssh_server_ids: vec![None, None],
+        port_bindings: vec![],
         image_names: vec!["app:latest".to_string(), "app:latest-arm64".to_string()],
     };
 

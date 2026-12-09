@@ -4673,7 +4673,6 @@ mod tests {
         // Some jobs need a service the plugin binds late: they read their
         // config first, then refuse without it.
         let refusal = |job_type: &str| match job_type {
-            "DeploymentWorkflowsJob" => Some("Job creation failed: Durable workflows service is required for deployment workflow jobs"),
             "MarkDeploymentCompleteJob" => {
                 Some("Workflow error: Job validation failed: encryption_service is required")
             }

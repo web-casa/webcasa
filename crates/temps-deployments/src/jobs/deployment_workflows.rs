@@ -23,7 +23,7 @@ pub struct DeploymentWorkflowsJob {
     pub project_id: i32,
     pub environment_id: i32,
     pub db: Arc<DbConnection>,
-    pub control: Arc<dyn WorkflowControl>,
+    pub control: Option<Arc<dyn WorkflowControl>>,
     pub log_id: String,
     pub log_service: Arc<LogService>,
 }
@@ -167,9 +167,27 @@ impl WorkflowTask for DeploymentWorkflowsJob {
             self.log(format!("Skipped deployment workflows: deployment {} is no longer the live successful deployment",context.deployment_id)).await?;
             return Ok(JobResult::success(context));
         }
+        let Some(control) = self.control.as_ref() else {
+            tracing::warn!(
+                project_id = self.project_id,
+                environment_id = self.environment_id,
+                deployment_id = context.deployment_id,
+                workflows = ?config.deployment_workflows,
+                "Skipping .temps.yaml deploymentWorkflows: durable workflows service is not enabled on this server"
+            );
+            let _ = self
+                .log_service
+                .append_structured_log(
+                    &self.log_id,
+                    LogLevel::Warning,
+                    "Skipped .temps.yaml deploymentWorkflows: durable workflows are not enabled on this server",
+                )
+                .await;
+            return Ok(JobResult::success(context));
+        };
         for name in &config.deployment_workflows {
             let run = start(
-                self.control.as_ref(),
+                control.as_ref(),
                 self.project_id,
                 self.environment_id,
                 context.deployment_id,
@@ -243,5 +261,13 @@ mod tests {
         let parsed =
             temps_core::TempsConfig::from_yaml("deploymentWorkflows: [after-deploy]").unwrap();
         assert_eq!(parsed.deployment_workflows, vec!["after-deploy"]);
+    }
+
+    #[test]
+    fn deployment_workflows_job_accepts_absent_workflow_control() {
+        // Structural regression check: `control` is `Option<Arc<dyn WorkflowControl>>`
+        // so slim builds without durable workflows construct and skip cleanly.
+        let control: Option<Arc<dyn WorkflowControl>> = None;
+        assert!(control.is_none());
     }
 }

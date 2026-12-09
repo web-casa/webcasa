@@ -458,7 +458,7 @@ pub fn resolve_ssh_published_bind_ip(
         field: "published_bind_ip",
         reason: format!(
             "SSH server '{server_name}' (id {server_id}) resolves only to public IP address(es), \
-             and publishing Compose ports on a public interface can bypass Pingora TLS and access \
+             and publishing ports on a public interface can bypass Pingora TLS and access \
              control. Configure a private/VPN published_bind_ip on this SSH server, or explicitly \
              enable allow_public_port_bind after restricting host firewall ingress to the control plane."
         ),

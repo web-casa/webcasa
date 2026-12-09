@@ -408,6 +408,57 @@ mod tests {
         assert_eq!(slug1, "turso-json-demo-1");
         assert_eq!(slug2, "turso-json-demo-2");
 
+        // Regression (P0 #2): project_custom_domains.audience defaults to 'public'
+        // and projects.shield_mode defaults to 'log' on embedded Turso.
+        assert_eq!(inserted.shield_mode, "log");
+        let custom_domain = temps_entities::project_custom_domains::ActiveModel {
+            project_id: Set(inserted.id),
+            environment_id: Set(env.id),
+            domain: Set("app.example.test".to_string()),
+            status: Set("pending".to_string()),
+            created_at: Set(now),
+            updated_at: Set(now),
+            ..Default::default()
+        }
+        .insert(&db)
+        .await
+        .expect("insert project_custom_domains without explicit audience");
+        assert_eq!(
+            custom_domain.audience, "public",
+            "project_custom_domains.audience must default to 'public' on embedded Turso"
+        );
+
+        // Regression (P0 #2 backfill): an empty legacy audience row is repaired by the migration.
+        db.execute_raw(Statement::from_sql_and_values(
+            DbBackend::Sqlite,
+            "UPDATE project_custom_domains SET audience = '' WHERE id = ?1",
+            [custom_domain.id.into()],
+        ))
+        .await
+        .expect("simulate legacy empty audience");
+        let manager = SchemaManager::new(&db);
+        migration::m20261209_000002_backfill_custom_domain_audience::Migration
+            .up(&manager)
+            .await
+            .expect("backfill migration succeeds");
+        let repaired = temps_entities::project_custom_domains::Entity::find_by_id(custom_domain.id)
+            .one(&db)
+            .await
+            .expect("reload custom domain")
+            .expect("custom domain exists");
+        assert_eq!(repaired.audience, "public");
+
+        // Regression (P1 #3): SQLite/Turso event-trimming query with LIMIT -1 OFFSET $2 executes cleanly.
+        db.execute_raw(Statement::from_sql_and_values(
+            DbBackend::Sqlite,
+            "DELETE FROM workload_events WHERE id IN ( \
+                 SELECT id FROM workload_events WHERE workload_id = $1 \
+                 ORDER BY last_seen_at DESC, id DESC LIMIT -1 OFFSET $2)",
+            [1_i64.into(), 100_i64.into()],
+        ))
+        .await
+        .expect("LIMIT -1 OFFSET $2 must execute cleanly on embedded Turso");
+
         temps_database::shutdown_database(&db)
             .await
             .expect("graceful shutdown");

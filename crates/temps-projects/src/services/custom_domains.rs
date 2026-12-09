@@ -632,6 +632,7 @@ impl CustomDomainService {
             message: Set(None),
             certificate_id: Set(None),
             service_name: Set(service_name),
+            audience: Set(temps_entities::audience::PUBLIC.to_string()),
             ..Default::default()
         };
         shape(&mut new_custom_domain);

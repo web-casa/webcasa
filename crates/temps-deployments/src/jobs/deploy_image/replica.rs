@@ -455,13 +455,17 @@ impl DeployImageJob {
         .await?;
 
         // Remote Temps worker agents bind published ports to their private mesh
-        // IP. Agentless SSH servers leave host_ip unset so remote Docker binds
-        // 0.0.0.0:0:<container_port> (reachable by Pingora over the SSH host IP).
+        // IP. Agentless SSH servers bind the validated `published_bind_ip`
+        // (private/VPN IP by default), or `0.0.0.0` (`None`) ONLY when
+        // `allow_public_port_bind` was explicitly enabled on the SSH server.
         let host_ip = match assignment {
             NodeAssignment::Remote {
                 private_address, ..
             } => Some(private_remote_bind_address(private_address)?),
-            NodeAssignment::Local | NodeAssignment::SshServer { .. } => None,
+            NodeAssignment::SshServer {
+                published_bind_ip, ..
+            } => published_bind_ip.clone(),
+            NodeAssignment::Local => None,
         };
         Ok(container_port
             .map(|container_port| PortMapping {
@@ -1105,8 +1109,14 @@ impl DeployImageJob {
         self.log(context, format!("Health check URL: {}", health_check_url))
             .await?;
 
+        // Do not follow HTTP redirects: HTTPS-enforcing apps (e.g. Ghost with
+        // `url=https://...`) reply to plain HTTP probes with `301 https://...`.
+        // Following the redirect would probe an external URL/TLS endpoint
+        // instead of the container itself; stopping at the 3xx lets
+        // `http_probe_status_is_healthy` treat the live listener as ready.
         let client = reqwest::Client::builder()
             .timeout(std::time::Duration::from_secs(5))
+            .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(|e| {
                 WorkflowError::JobExecutionFailed(format!("Failed to create HTTP client: {}", e))
@@ -2674,5 +2684,98 @@ mod tests {
             labels["sh.temps.environment"],
             context.environment_id.to_string()
         );
+    }
+
+    #[tokio::test]
+    async fn ssh_replica_port_mappings_preserve_published_bind_ip() {
+        let deployer = Arc::new(ScriptedDeployer::default());
+        let job = builder().build(deployer).unwrap();
+        let context = context_writing_to(&Arc::default());
+
+        let private_ssh = NodeAssignment::SshServer {
+            ssh_server_id: 1,
+            server_name: "ssh-worker-1".into(),
+            host: "10.0.0.5".into(),
+            published_bind_ip: Some("10.0.0.5".into()),
+            platform: Some("linux/amd64".into()),
+        };
+        let mappings = job
+            .replica_port_mappings(&context, &private_ssh, Some(8080))
+            .await
+            .expect("private ssh port mapping");
+        assert_eq!(mappings.len(), 1);
+        assert_eq!(mappings[0].host_ip.as_deref(), Some("10.0.0.5"));
+        assert_eq!(mappings[0].host_port, 0);
+        assert_eq!(mappings[0].container_port, 8080);
+
+        let public_ssh = NodeAssignment::SshServer {
+            ssh_server_id: 2,
+            server_name: "public-opt-in".into(),
+            host: "203.0.113.10".into(),
+            published_bind_ip: None,
+            platform: Some("linux/amd64".into()),
+        };
+        let pub_mappings = job
+            .replica_port_mappings(&context, &public_ssh, Some(8080))
+            .await
+            .expect("public opt-in ssh port mapping");
+        assert_eq!(pub_mappings[0].host_ip, None);
+    }
+
+    #[tokio::test]
+    async fn readiness_probe_treats_301_redirect_as_healthy_without_following() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let port = listener.local_addr().expect("addr").port();
+        let server = tokio::spawn(async move {
+            for _ in 0..4 {
+                let Ok((mut sock, _)) = listener.accept().await else {
+                    break;
+                };
+                let mut buf = [0u8; 512];
+                let _ = sock.read(&mut buf).await;
+                let _ = sock
+                    .write_all(
+                        b"HTTP/1.1 301 Moved Permanently\r\nLocation: https://nonexistent.invalid/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                    )
+                    .await;
+            }
+        });
+
+        let deployer = Arc::new(ScriptedDeployer::default());
+        let job = builder()
+            .health_check_path(Some("/".into()))
+            .health_check_timeout_secs(10)
+            .build(deployer.clone())
+            .unwrap();
+        let context = context_writing_to(&Arc::default());
+        let assignment = NodeAssignment::Remote {
+            node_id: 1,
+            node_name: "local-loopback".into(),
+            address: "http://127.0.0.1:1".into(),
+            private_address: "127.0.0.1".into(),
+            platform: None,
+        };
+        let replica = CreatedReplica {
+            context: &context,
+            deployer,
+            assignment: &assignment,
+            result: DeployResult {
+                container_id: "c-301".into(),
+                container_name: "ghost-301".into(),
+                container_port: 2368,
+                host_port: port,
+                status: temps_deployer::ContainerStatus::Running,
+                docker_socket_mounted: false,
+            },
+            container_port: Some(2368),
+        };
+        let clock = StartupClock::start(std::time::Duration::from_secs(10));
+        job.probe_replica_over_http(&replica, "/", &clock)
+            .await
+            .expect("301 redirect from HTTPS-enforcing app must pass readiness without following");
+        server.abort();
     }
 }

@@ -10,6 +10,7 @@ mod m20261207_000001_ssh_deployment_targets;
 mod m20261207_000002_ssh_phase2_compose_and_settings;
 mod m20261208_000001_repair_legacy_automatic_http_checks;
 mod m20261209_000001_deployment_pinned;
+pub(crate) mod m20261209_000002_backfill_custom_domain_audience;
 
 pub struct Migrator;
 
@@ -24,6 +25,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20261207_000002_ssh_phase2_compose_and_settings::Migration),
             Box::new(m20261208_000001_repair_legacy_automatic_http_checks::Migration),
             Box::new(m20261209_000001_deployment_pinned::Migration),
+            Box::new(m20261209_000002_backfill_custom_domain_audience::Migration),
         ]
     }
 }

@@ -64,10 +64,18 @@ pub async fn record<C: ConnectionTrait>(
     ))
     .await
     .map_err(PlaneError::db("recording an event", workload_id))?;
-    db.execute_raw(stmt(
+    let trim_sql = if matches!(db.get_database_backend(), DatabaseBackend::Sqlite) {
         "DELETE FROM workload_events WHERE id IN ( \
              SELECT id FROM workload_events WHERE workload_id = $1 \
-             ORDER BY last_seen_at DESC, id DESC OFFSET $2)",
+             ORDER BY last_seen_at DESC, id DESC LIMIT -1 OFFSET $2)"
+    } else {
+        "DELETE FROM workload_events WHERE id IN ( \
+             SELECT id FROM workload_events WHERE workload_id = $1 \
+             ORDER BY last_seen_at DESC, id DESC OFFSET $2)"
+    };
+    db.execute_raw(Statement::from_sql_and_values(
+        db.get_database_backend(),
+        trim_sql,
         vec![workload_id.into(), MAX_EVENTS_PER_WORKLOAD.into()],
     ))
     .await

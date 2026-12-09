@@ -1920,7 +1920,18 @@ async fn execute_import(cmd: ImportCertificateCommand) -> anyhow::Result<()> {
 
     // Connect to database
     println!("{} Connecting to database...", "→".bright_blue());
-    let db = establish_connection(database.url()).await?;
+    let db = establish_connection(database.url()).await.map_err(|e| {
+        let msg = e.to_string();
+        if msg.contains("File is locked") || msg.contains("Locking error") {
+            anyhow::anyhow!(
+                "{msg}\n\nHint: The embedded Turso database holds an exclusive file lock while \
+                 `webcasa` is running. Stop the service briefly (`sudo systemctl stop webcasa`), \
+                 re-run `webcasa domain import`, then start it again (`sudo systemctl start webcasa`)."
+            )
+        } else {
+            anyhow::Error::from(e)
+        }
+    })?;
 
     // Check if domain already exists
     let existing = domains::Entity::find()

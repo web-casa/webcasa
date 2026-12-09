@@ -5,6 +5,16 @@
 
 use super::*;
 
+fn past_participle_operation(operation: &str) -> String {
+    match operation {
+        "pin" => "pinned".to_string(),
+        "unpin" => "unpinned".to_string(),
+        "stop" => "stopped".to_string(),
+        other if other.ends_with('e') => format!("{other}d"),
+        other => format!("{other}ed"),
+    }
+}
+
 #[derive(Error, Debug)]
 pub enum DeploymentError {
     #[error("Database connection error: {0}")]
@@ -22,13 +32,14 @@ pub enum DeploymentError {
     #[error("Invalid deployment state: {0}")]
     InvalidDeploymentState(String),
 
-    /// A lifecycle action (pause, resume) was asked of a deployment whose
+    /// A lifecycle action (pause, resume, pin) was asked of a deployment whose
     /// current state does not allow it, e.g. resuming a stopped or failed
     /// deployment. Mapped to 409: the request is well formed, the
     /// deployment is just not in a state it applies to.
     #[error(
         "Cannot {operation} deployment {deployment_id}: it is '{state}', and only a deployment \
-         that is {expected} can be {operation}d"
+         that is {expected} can be {}",
+        past_participle_operation(operation)
     )]
     DeploymentStateConflict {
         deployment_id: i32,
@@ -187,5 +198,38 @@ impl From<sea_orm::DbErr> for DeploymentError {
                 reason: error.to_string(),
             },
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn deployment_state_conflict_formats_past_participle_correctly() {
+        let pin_err = DeploymentError::DeploymentStateConflict {
+            deployment_id: 7,
+            operation: "pin",
+            state: "failed".into(),
+            expected: "deployed, completed, or stopped",
+        };
+        assert!(
+            pin_err.to_string().contains("can be pinned"),
+            "{}",
+            pin_err
+        );
+        assert!(!pin_err.to_string().contains("pind"), "{}", pin_err);
+
+        let pause_err = DeploymentError::DeploymentStateConflict {
+            deployment_id: 7,
+            operation: "pause",
+            state: "stopped".into(),
+            expected: "running",
+        };
+        assert!(
+            pause_err.to_string().contains("can be paused"),
+            "{}",
+            pause_err
+        );
     }
 }

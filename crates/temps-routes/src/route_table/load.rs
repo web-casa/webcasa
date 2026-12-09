@@ -1049,7 +1049,9 @@ impl CachedPeerTable {
                         custom_domain.gate_access_aud.as_deref(),
                     ),
                 );
-            } else if custom_domain.audience != temps_entities::audience::PUBLIC {
+            } else if !custom_domain.audience.is_empty()
+                && custom_domain.audience != temps_entities::audience::PUBLIC
+            {
                 let mut address = private_address(
                     &custom_domain.audience,
                     temps_core::worker_ingress::private_address_id(true, custom_domain.id),

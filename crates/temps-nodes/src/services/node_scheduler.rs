@@ -99,8 +99,12 @@ pub enum NodeAssignment {
     SshServer {
         ssh_server_id: i32,
         server_name: String,
-        /// Hostname or IP where published ports are reached by Pingora.
+        /// Hostname or IP where published ports are reached by Pingora (prefers
+        /// validated private `published_bind_ip` when configured).
         host: String,
+        /// Explicit bind IP passed to remote Docker `-p <bind_ip>:0:<port>`.
+        /// `None` binds `0.0.0.0` (only when `allow_public_port_bind` is explicitly enabled).
+        published_bind_ip: Option<String>,
         /// Container platform reported by remote `docker info`, if discovered.
         platform: Option<String>,
     },

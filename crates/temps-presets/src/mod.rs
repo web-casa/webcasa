@@ -516,6 +516,22 @@ pub fn resolve_preset_slug(
     slug: &str,
     config: Option<StoredPresetConfig>,
 ) -> Result<StoredPreset, PresetResolutionError> {
+    if slug.eq_ignore_ascii_case("static") {
+        let resolved_config = match config {
+            None => StoredPresetConfig::Static(Default::default()),
+            Some(cfg @ StoredPresetConfig::Static(_)) => cfg,
+            Some(other) => {
+                return Err(PresetResolutionError::ConfigMismatch {
+                    config_preset: other.preset_type(),
+                    slug: "static".to_string(),
+                });
+            }
+        };
+        return Ok(StoredPreset {
+            preset: PresetType::Static,
+            config: Some(resolved_config),
+        });
+    }
     let preset = get_preset_by_slug(slug).ok_or_else(|| PresetResolutionError::UnknownSlug {
         slug: slug.to_string(),
     })?;
@@ -3627,5 +3643,19 @@ mod git_tree_detection_tests {
             .all(|candidate| candidate.path == "a/b/c/app"));
         // Dependency folders stay excluded even with a public/ document root.
         assert!(detect_project_candidates(&archive(&["vendor/pkg/public/index.php"])).is_empty());
+    }
+
+    #[test]
+    fn resolve_preset_slug_accepts_static_and_rejects_mismatched_config() {
+        let resolved = resolve_preset_slug("static", None).expect("static slug should resolve");
+        assert_eq!(resolved.preset, PresetType::Static);
+        assert!(matches!(resolved.config, Some(StoredPresetConfig::Static(_))));
+
+        let err = resolve_preset_slug(
+            "static",
+            Some(StoredPresetConfig::Dockerfile(Default::default())),
+        )
+        .expect_err("mismatched preset config must fail");
+        assert!(matches!(err, PresetResolutionError::ConfigMismatch { .. }));
     }
 }

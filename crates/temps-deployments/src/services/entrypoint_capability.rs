@@ -94,6 +94,50 @@ fn exec_eperm_path(exit_code: i32, line: &str) -> Option<&str> {
     None
 }
 
+/// Detect official Docker Hub entrypoints (such as `su-exec` or `gosu` in
+/// `ghost:5-alpine`, `postgres`, `redis`, etc.) that attempt to drop
+/// privileges via `setgroups`/`setgid`/`setuid` and fail with EPERM under
+/// `cap_drop: ALL`.
+pub fn detect_privilege_drop_eperm(
+    exit_code: Option<i32>,
+    logs: &str,
+) -> Option<EntrypointCapabilityFailure> {
+    let code = exit_code?;
+    if code == 0 {
+        return None;
+    }
+    let lines: Vec<&str> = logs.lines().collect();
+    let start = lines.len().saturating_sub(MAX_SCANNED_LINES);
+    for raw in lines[start..].iter().rev() {
+        let lower = raw.trim().to_ascii_lowercase();
+        let has_eperm = lower.contains("operation not permitted");
+        if !has_eperm {
+            continue;
+        }
+        let is_priv_drop = lower.contains("failed switching to")
+            || lower.contains("gosu:")
+            || lower.contains("su-exec:")
+            || lower.contains("setgroups")
+            || lower.contains("setuid")
+            || lower.contains("setgid");
+        if is_priv_drop {
+            let tool = if lower.contains("gosu") || lower.contains("failed switching to") {
+                "gosu/su-exec"
+            } else if lower.contains("su-exec") {
+                "su-exec"
+            } else {
+                "entrypoint privilege-drop"
+            };
+            return Some(EntrypointCapabilityFailure {
+                binary: tool.to_string(),
+                required: vec!["SETUID".to_string(), "SETGID".to_string()],
+                verified: false,
+            });
+        }
+    }
+    None
+}
+
 /// What the deploy job found: the binary, the capabilities it carries, and
 /// how sure Temps is of them.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -175,6 +219,13 @@ impl EntrypointCapabilityFailure {
         } else {
             "capabilities"
         };
+        let is_priv_drop = self.required.iter().any(|c| c == "SETUID" || c == "SETGID");
+        if is_priv_drop {
+            return format!(
+                "The image's entrypoint ({}) tried to switch users (needs {}), which fails under Web.Casa's default `cap_drop: ALL` sandbox. Override the container `command`/`entrypoint` to start the application process directly without `su-exec`/`gosu`, or use a rootless image.",
+                self.binary, names
+            );
+        }
         let image_fix = format!(
             "remove {} from the image (`setcap -r {}`) and listen on a port above 1024",
             if self.required.len() == 1 {
@@ -489,5 +540,22 @@ mod tests {
         assert!(mixed.allow_capabilities.is_empty());
         assert_eq!(mixed.not_allowed_capabilities, vec!["NET_RAW"]);
         assert_eq!(mixed.setting_path, None);
+    }
+
+    #[test]
+    fn privilege_drop_eperm_from_gosu_or_su_exec_is_diagnosed_clearly() {
+        let ghost_logs = "error: failed switching to 'node': operation not permitted\n";
+        let failure = detect_privilege_drop_eperm(Some(1), ghost_logs)
+            .expect("ghost gosu/su-exec EPERM should be detected");
+        assert_eq!(failure.required, vec!["SETUID", "SETGID"]);
+        assert!(!failure.verified);
+        let line = failure.log_line();
+        assert!(line.contains("cap_drop: ALL"), "{line}");
+        assert!(line.contains("SETUID, SETGID"), "{line}");
+
+        let su_exec_logs = "su-exec: setgroups: Operation not permitted\n";
+        assert!(detect_privilege_drop_eperm(Some(1), su_exec_logs).is_some());
+        assert!(detect_privilege_drop_eperm(Some(0), ghost_logs).is_none());
+        assert!(detect_privilege_drop_eperm(Some(1), "normal startup error\n").is_none());
     }
 }

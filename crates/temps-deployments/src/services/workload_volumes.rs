@@ -24,7 +24,10 @@
 
 use std::sync::Arc;
 
-use sea_orm::{DatabaseConnection, DbErr, EntityTrait};
+use sea_orm::{
+    ColumnTrait, ConnectionTrait, DatabaseConnection, DbErr, EntityTrait, QueryFilter,
+    TransactionTrait,
+};
 use temps_entities::environment_workload_mode::EnvironmentWorkloadMode;
 use temps_entities::{environments, projects};
 use temps_workload_plane::scheduler::CONTROL_PLANE_NODE_ID;
@@ -197,6 +200,79 @@ pub struct WorkloadVolumeService {
     provider: Option<Arc<dyn VolumeProvider>>,
 }
 
+fn effective_replicas(environment: &environments::Model, project: Option<&projects::Model>) -> i32 {
+    environment
+        .deployment_config
+        .as_ref()
+        .map(|c| c.replicas)
+        .or_else(|| {
+            project
+                .and_then(|p| p.deployment_config.as_ref())
+                .map(|c| c.replicas)
+        })
+        .map(|replicas| replicas.max(1))
+        .unwrap_or(1)
+}
+
+/// Whether attaching a volume should automatically promote a `legacy`
+/// environment to `enforce` so the volume mounts on the next deploy without
+/// exposing the hidden `workload_mode` control in the UI.
+fn should_auto_promote_to_enforce(
+    environment: &environments::Model,
+    project: Option<&projects::Model>,
+    volume_node_id: Option<i32>,
+) -> bool {
+    if environment.workload_mode != EnvironmentWorkloadMode::Legacy {
+        return false;
+    }
+    if effective_replicas(environment, project) != 1 {
+        return false;
+    }
+    if volume_node_id.is_some_and(|node| node != CONTROL_PLANE_NODE_ID) {
+        return false;
+    }
+    if temps_entities::deployment_config::DeploymentConfig::resolve_target_ssh_server_id(
+        environment.deployment_config.as_ref(),
+        project.and_then(|p| p.deployment_config.as_ref()),
+    )
+    .is_some()
+    {
+        return false;
+    }
+    // Do not silently relocate workloads that explicitly target worker nodes
+    // or node labels: enforced volumes are currently pinned to control plane
+    // node 0 and would override the requested worker placement on redeploy.
+    let target_nodes = environment
+        .deployment_config
+        .as_ref()
+        .and_then(|c| c.target_nodes.as_ref())
+        .or_else(|| {
+            project
+                .and_then(|p| p.deployment_config.as_ref())
+                .and_then(|c| c.target_nodes.as_ref())
+        });
+    if let Some(nodes) = target_nodes {
+        if !nodes.is_empty() && nodes.iter().any(|&node| node != CONTROL_PLANE_NODE_ID) {
+            return false;
+        }
+    }
+    let target_labels = environment
+        .deployment_config
+        .as_ref()
+        .and_then(|c| c.target_labels.as_ref())
+        .or_else(|| {
+            project
+                .and_then(|p| p.deployment_config.as_ref())
+                .and_then(|c| c.target_labels.as_ref())
+        });
+    if target_labels
+        .is_some_and(|labels| !labels.is_null() && !labels.as_object().is_some_and(|m| m.is_empty()))
+    {
+        return false;
+    }
+    true
+}
+
 impl WorkloadVolumeService {
     pub fn new(db: Arc<DatabaseConnection>, provider: Option<Arc<dyn VolumeProvider>>) -> Self {
         Self {
@@ -206,13 +282,13 @@ impl WorkloadVolumeService {
         }
     }
 
-    async fn environment(
-        &self,
+    async fn environment_on<C: ConnectionTrait>(
+        conn: &C,
         environment_id: i32,
     ) -> Result<(environments::Model, Option<projects::Model>), WorkloadVolumeError> {
         environments::Entity::find_by_id(environment_id)
             .find_also_related(projects::Entity)
-            .one(self.db.as_ref())
+            .one(conn)
             .await
             .map_err(|source| WorkloadVolumeError::Database {
                 operation: "reading the environment",
@@ -220,6 +296,13 @@ impl WorkloadVolumeService {
                 source,
             })?
             .ok_or(WorkloadVolumeError::EnvironmentNotFound { environment_id })
+    }
+
+    async fn environment(
+        &self,
+        environment_id: i32,
+    ) -> Result<(environments::Model, Option<projects::Model>), WorkloadVolumeError> {
+        Self::environment_on(self.db.as_ref(), environment_id).await
     }
 
     pub async fn create(
@@ -261,16 +344,64 @@ impl WorkloadVolumeService {
         mount_path: &str,
         read_only: bool,
     ) -> Result<VolumeRecord, WorkloadVolumeError> {
-        self.environment(environment_id).await?;
-        self.store
-            .attach(
-                &environment_volume_owner(environment_id),
-                volume_id,
-                mount_path,
-                read_only,
-            )
+        let txn = self
+            .db
+            .begin()
             .await
-            .map_err(|e| WorkloadVolumeError::from_store(environment_id, e))
+            .map_err(|source| WorkloadVolumeError::Database {
+                operation: "starting a transaction to attach volume",
+                environment_id,
+                source,
+            })?;
+
+        let (environment, project) = Self::environment_on(&txn, environment_id).await?;
+        let record = VolumeStore::attach_on(
+            &txn,
+            &environment_volume_owner(environment_id),
+            volume_id,
+            mount_path,
+            read_only,
+        )
+        .await
+        .map_err(|e| WorkloadVolumeError::from_store(environment_id, e))?;
+
+        if should_auto_promote_to_enforce(&environment, project.as_ref(), record.node_id) {
+            // Conditional CAS: only promote if the environment is still in
+            // `legacy` mode so a concurrent update to `shadow` or another mode
+            // is never clobbered.
+            let updated = environments::Entity::update_many()
+                .col_expr(
+                    environments::Column::WorkloadMode,
+                    sea_orm::sea_query::Expr::value(EnvironmentWorkloadMode::Enforce),
+                )
+                .filter(environments::Column::Id.eq(environment_id))
+                .filter(environments::Column::WorkloadMode.eq(EnvironmentWorkloadMode::Legacy))
+                .exec(&txn)
+                .await
+                .map_err(|source| WorkloadVolumeError::Database {
+                    operation: "enabling enforce workload_mode for attached volume",
+                    environment_id,
+                    source,
+                })?;
+            if updated.rows_affected > 0 {
+                tracing::info!(
+                    environment_id,
+                    volume_id,
+                    mount_path,
+                    "Automatically promoted environment workload_mode from legacy to enforce for attached volume"
+                );
+            }
+        }
+
+        txn.commit()
+            .await
+            .map_err(|source| WorkloadVolumeError::Database {
+                operation: "committing volume attachment",
+                environment_id,
+                source,
+            })?;
+
+        Ok(record)
     }
 
     pub async fn detach(
@@ -356,18 +487,7 @@ impl WorkloadVolumeService {
         environment_id: i32,
     ) -> Result<EnvironmentVolumeStatus, WorkloadVolumeError> {
         let (environment, project) = self.environment(environment_id).await?;
-        let replicas = environment
-            .deployment_config
-            .as_ref()
-            .map(|c| c.replicas)
-            .or_else(|| {
-                project
-                    .as_ref()
-                    .and_then(|p| p.deployment_config.as_ref())
-                    .map(|c| c.replicas)
-            })
-            .map(|replicas| replicas.max(1))
-            .unwrap_or(1);
+        let replicas = effective_replicas(&environment, project.as_ref());
         let records = self
             .store
             .all_of(&environment_volume_owner(environment_id))
@@ -439,5 +559,70 @@ mod tests {
             }
         ));
         assert_eq!(error.to_string(), "Volume 9 not found in environment 3");
+    }
+
+    #[test]
+    fn auto_promote_to_enforce_respects_mode_replicas_node_and_ssh() {
+        use chrono::Utc;
+        use temps_entities::deployment_config::DeploymentConfig;
+
+        let make_env = |mode: EnvironmentWorkloadMode, cfg: Option<DeploymentConfig>| {
+            environments::Model {
+                id: 3,
+                name: "production".into(),
+                slug: "production".into(),
+                subdomain: "app-production".into(),
+                last_deployment: None,
+                host: String::new(),
+                upstreams: temps_entities::upstream_config::UpstreamList::default(),
+                created_at: Utc::now(),
+                updated_at: Utc::now(),
+                project_id: 1,
+                current_deployment_id: None,
+                branch: Some("main".into()),
+                deleted_at: None,
+                is_preview: false,
+                protected: false,
+                deployment_config: cfg,
+                sleeping: false,
+                last_activity_at: None,
+                attack_mode: None,
+                shield_mode: None,
+                shield_exempt_paths: Default::default(),
+                force_https: None,
+                workload_mode: mode,
+                egress_recording: false,
+                ingress_mode: Default::default(),
+            }
+        };
+
+        let legacy_ok = make_env(EnvironmentWorkloadMode::Legacy, None);
+        assert!(should_auto_promote_to_enforce(&legacy_ok, None, None));
+        assert!(should_auto_promote_to_enforce(&legacy_ok, None, Some(0)));
+        assert!(!should_auto_promote_to_enforce(&legacy_ok, None, Some(7)));
+
+        let shadow = make_env(EnvironmentWorkloadMode::Shadow, None);
+        assert!(!should_auto_promote_to_enforce(&shadow, None, None));
+
+        let enforce = make_env(EnvironmentWorkloadMode::Enforce, None);
+        assert!(!should_auto_promote_to_enforce(&enforce, None, None));
+
+        let two_replicas = make_env(
+            EnvironmentWorkloadMode::Legacy,
+            Some(DeploymentConfig {
+                replicas: 2,
+                ..Default::default()
+            }),
+        );
+        assert!(!should_auto_promote_to_enforce(&two_replicas, None, None));
+
+        let ssh_env = make_env(
+            EnvironmentWorkloadMode::Legacy,
+            Some(DeploymentConfig {
+                target_ssh_server_id: Some(1),
+                ..Default::default()
+            }),
+        );
+        assert!(!should_auto_promote_to_enforce(&ssh_env, None, None));
     }
 }

@@ -67,6 +67,12 @@ pub(crate) fn external_service_problem(
     error: &crate::services::ExternalServiceError,
     detail: String,
 ) -> Problem {
+    if matches!(
+        error,
+        crate::services::ExternalServiceError::ParameterValidationFailed { .. }
+    ) {
+        return bad_request().detail(error.to_string()).build();
+    }
     engine_problem(error)
         .or_else(|| worker_node_required(error))
         .or_else(|| missing_resource_problem(error))
@@ -6296,5 +6302,21 @@ mod tests {
                 "{handler_name} must verify the caller can access service {{id}}"
             );
         }
+    }
+
+    #[test]
+    fn external_service_problem_maps_parameter_validation_failed_to_400() {
+        let err = crate::services::ExternalServiceError::ParameterValidationFailed {
+            service_id: 2,
+            reason: "Docker image 'postgres:19-bookworm' is not in the allowed list".into(),
+        };
+        let problem = external_service_problem(&err, "fallback 500".into());
+        assert_eq!(problem.status_code, StatusCode::BAD_REQUEST);
+        assert!(problem
+            .body
+            .detail
+            .as_deref()
+            .unwrap_or("")
+            .contains("postgres:19-bookworm"));
     }
 }

@@ -27,6 +27,7 @@ pub struct Model {
     pub service_name: Option<String>,
     /// Who this address is for (ADR 064): `public`, or the reserved
     /// `private` / `signed_in`. Defaults to `public`.
+    #[sea_orm(default_value = "public")]
     #[serde(default = "crate::audience::default_audience")]
     pub audience: String,
     /// For a `private` address (ADR 064 D5): the network range a visitor
