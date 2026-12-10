@@ -9832,7 +9832,7 @@ dependencies = [
 
 [[package]]
 name = "temps-ai-api-tools"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "arc-swap",
  "async-trait",
@@ -9858,7 +9858,7 @@ dependencies = [
 
 [[package]]
 name = "temps-alarms"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "async-trait",
  "axum",
@@ -9879,7 +9879,7 @@ dependencies = [
 
 [[package]]
 name = "temps-audit"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "anyhow",
  "axum",
@@ -9901,7 +9901,7 @@ dependencies = [
 
 [[package]]
 name = "temps-auth"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "argon2",
  "async-trait",
@@ -9940,7 +9940,7 @@ dependencies = [
 
 [[package]]
 name = "temps-authz"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "async-trait",
  "axum",
@@ -9956,7 +9956,7 @@ dependencies = [
 
 [[package]]
 name = "temps-backup"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -10015,7 +10015,7 @@ dependencies = [
 
 [[package]]
 name = "temps-cli"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "anyhow",
  "argon2",
@@ -10121,7 +10121,7 @@ dependencies = [
 
 [[package]]
 name = "temps-config"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "anyhow",
  "chrono",
@@ -10154,7 +10154,7 @@ dependencies = [
 
 [[package]]
 name = "temps-config-handlers"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "async-trait",
  "axum",
@@ -10179,7 +10179,7 @@ dependencies = [
 
 [[package]]
 name = "temps-core"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "aes-gcm 0.11.1",
  "anyhow",
@@ -10227,7 +10227,7 @@ dependencies = [
 
 [[package]]
 name = "temps-credential-checks"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -10248,7 +10248,7 @@ dependencies = [
 
 [[package]]
 name = "temps-database"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "anyhow",
  "chrono",
@@ -10268,7 +10268,7 @@ dependencies = [
 
 [[package]]
 name = "temps-deployer"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "arc-swap",
  "async-trait",
@@ -10325,7 +10325,7 @@ dependencies = [
 
 [[package]]
 name = "temps-deployment-logs"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "async-stream",
  "async-trait",
@@ -10348,7 +10348,7 @@ dependencies = [
 
 [[package]]
 name = "temps-deployments"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -10424,7 +10424,7 @@ dependencies = [
 
 [[package]]
 name = "temps-dns"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "async-trait",
  "axum",
@@ -10470,7 +10470,7 @@ dependencies = [
 
 [[package]]
 name = "temps-docker-housekeeping"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "async-trait",
  "axum",
@@ -10505,7 +10505,7 @@ dependencies = [
 
 [[package]]
 name = "temps-docker-util"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "bollard",
  "bytes",
@@ -10526,7 +10526,7 @@ dependencies = [
 
 [[package]]
 name = "temps-domains"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -10578,7 +10578,7 @@ dependencies = [
 
 [[package]]
 name = "temps-entities"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "chrono",
  "sea-orm",
@@ -10593,7 +10593,7 @@ dependencies = [
 
 [[package]]
 name = "temps-environments"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "argon2",
  "axum",
@@ -10623,7 +10623,7 @@ dependencies = [
 
 [[package]]
 name = "temps-file-store"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "async-trait",
  "aws-sdk-s3",
@@ -10641,7 +10641,7 @@ dependencies = [
 
 [[package]]
 name = "temps-git"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "async-trait",
  "axum",
@@ -10692,7 +10692,7 @@ dependencies = [
 
 [[package]]
 name = "temps-import"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "axum",
  "bollard",
@@ -10736,7 +10736,7 @@ dependencies = [
 
 [[package]]
 name = "temps-import-caprover"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "async-trait",
  "chrono",
@@ -10757,7 +10757,7 @@ dependencies = [
 
 [[package]]
 name = "temps-import-coolify"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "async-trait",
  "chrono",
@@ -10778,7 +10778,7 @@ dependencies = [
 
 [[package]]
 name = "temps-import-docker"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "async-trait",
  "bollard",
@@ -10798,7 +10798,7 @@ dependencies = [
 
 [[package]]
 name = "temps-import-dokploy"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "async-trait",
  "chrono",
@@ -10820,7 +10820,7 @@ dependencies = [
 
 [[package]]
 name = "temps-import-kamal"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "async-trait",
  "chrono",
@@ -10839,7 +10839,7 @@ dependencies = [
 
 [[package]]
 name = "temps-import-kubernetes"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -10862,7 +10862,7 @@ dependencies = [
 
 [[package]]
 name = "temps-import-portainer"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "async-trait",
  "chrono",
@@ -10883,7 +10883,7 @@ dependencies = [
 
 [[package]]
 name = "temps-import-types"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "async-trait",
  "chrono",
@@ -10896,7 +10896,7 @@ dependencies = [
 
 [[package]]
 name = "temps-infra"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -10924,7 +10924,7 @@ dependencies = [
 
 [[package]]
 name = "temps-mcp-server"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "arc-swap",
  "async-trait",
@@ -10947,7 +10947,7 @@ dependencies = [
 
 [[package]]
 name = "temps-metrics"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "async-trait",
  "aws-config",
@@ -10979,7 +10979,7 @@ dependencies = [
 
 [[package]]
 name = "temps-migrations"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "anyhow",
  "sea-orm",
@@ -10993,7 +10993,7 @@ dependencies = [
 
 [[package]]
 name = "temps-monitoring"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -11032,7 +11032,7 @@ dependencies = [
 
 [[package]]
 name = "temps-network"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -11063,7 +11063,7 @@ dependencies = [
 
 [[package]]
 name = "temps-node-dns"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "arc-swap",
  "async-trait",
@@ -11085,7 +11085,7 @@ dependencies = [
 
 [[package]]
 name = "temps-nodes"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "async-trait",
  "axum",
@@ -11138,7 +11138,7 @@ dependencies = [
 
 [[package]]
 name = "temps-notifications"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "async-trait",
  "axum",
@@ -11166,7 +11166,7 @@ dependencies = [
 
 [[package]]
 name = "temps-presets"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -11195,7 +11195,7 @@ dependencies = [
 
 [[package]]
 name = "temps-project-groups"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "async-trait",
  "axum",
@@ -11226,7 +11226,7 @@ dependencies = [
 
 [[package]]
 name = "temps-projects"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -11264,7 +11264,7 @@ dependencies = [
 
 [[package]]
 name = "temps-providers"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -11326,7 +11326,7 @@ dependencies = [
 
 [[package]]
 name = "temps-providers-core"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -11372,7 +11372,7 @@ dependencies = [
 
 [[package]]
 name = "temps-providers-mariadb"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -11405,7 +11405,7 @@ dependencies = [
 
 [[package]]
 name = "temps-providers-mongodb"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -11436,7 +11436,7 @@ dependencies = [
 
 [[package]]
 name = "temps-providers-postgres"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -11481,7 +11481,7 @@ dependencies = [
 
 [[package]]
 name = "temps-providers-redis"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -11513,7 +11513,7 @@ dependencies = [
 
 [[package]]
 name = "temps-proxy"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "anyhow",
  "arc-swap",
@@ -11578,7 +11578,7 @@ dependencies = [
 
 [[package]]
 name = "temps-queue"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "sea-orm",
  "serde_json",
@@ -11593,7 +11593,7 @@ dependencies = [
 
 [[package]]
 name = "temps-routes"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "anyhow",
  "arc-swap",
@@ -11626,7 +11626,7 @@ dependencies = [
 
 [[package]]
 name = "temps-runtime-health"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "async-trait",
  "bollard",
@@ -11645,7 +11645,7 @@ dependencies = [
 
 [[package]]
 name = "temps-schema"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "anyhow",
  "sea-orm",
@@ -11661,7 +11661,7 @@ dependencies = [
 
 [[package]]
 name = "temps-service-protocol"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "async-trait",
  "bollard",
@@ -11676,7 +11676,7 @@ dependencies = [
 
 [[package]]
 name = "temps-shield"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "arc-swap",
  "async-trait",
@@ -11702,11 +11702,11 @@ dependencies = [
 
 [[package]]
 name = "temps-signatures"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 
 [[package]]
 name = "temps-teams"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "async-trait",
  "axum",
@@ -11727,7 +11727,7 @@ dependencies = [
 
 [[package]]
 name = "temps-test-utils"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "anyhow",
  "bollard",
@@ -11742,7 +11742,7 @@ dependencies = [
 
 [[package]]
 name = "temps-traefik-discovery"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "async-trait",
  "axum",
@@ -11772,7 +11772,7 @@ dependencies = [
 
 [[package]]
 name = "temps-webhooks"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "axum",
  "chrono",
@@ -11797,7 +11797,7 @@ dependencies = [
 
 [[package]]
 name = "temps-workload"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "async-trait",
  "bytes",
@@ -11812,7 +11812,7 @@ dependencies = [
 
 [[package]]
 name = "temps-workload-activator"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "arc-swap",
  "async-trait",
@@ -11823,7 +11823,7 @@ dependencies = [
 
 [[package]]
 name = "temps-workload-docker"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "async-trait",
  "bollard",
@@ -11841,7 +11841,7 @@ dependencies = [
 
 [[package]]
 name = "temps-workload-env"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "async-trait",
  "temps-workload",
@@ -11851,7 +11851,7 @@ dependencies = [
 
 [[package]]
 name = "temps-workload-ingress"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "base64 0.23.1",
  "hmac 0.13.0",
@@ -11863,7 +11863,7 @@ dependencies = [
 
 [[package]]
 name = "temps-workload-plane"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "async-trait",
  "bollard",
@@ -11889,7 +11889,7 @@ dependencies = [
 
 [[package]]
 name = "temps-workload-volumes"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "async-trait",
  "serde",
@@ -13299,7 +13299,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-mcp"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "async-trait",
  "axum",
@@ -13335,7 +13335,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-ssh"
-version = "0.1.0-beta.67"
+version = "2.0.0-beta.1"
 dependencies = [
  "async-trait",
  "axum",

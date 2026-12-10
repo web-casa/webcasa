@@ -13,9 +13,9 @@
 #   `WEBCASA_SHA256` when provided.
 #
 # Usage:
-#   WEBCASA_VERSION=v2.0.0-alpha.1 sudo ./scripts/install.sh
-#   curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh | sudo WEBCASA_VERSION=v2.0.0-alpha.1 bash
-#   WEBCASA_PROFILE=control-plane WEBCASA_VERSION=v2.0.0-alpha.1 sudo ./scripts/install.sh
+#   WEBCASA_VERSION=v2.0.0-beta.1 sudo ./scripts/install.sh
+#   curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh | sudo WEBCASA_VERSION=v2.0.0-beta.1 bash
+#   WEBCASA_PROFILE=control-plane WEBCASA_VERSION=v2.0.0-beta.1 sudo ./scripts/install.sh
 #   WEBCASA_BINARY=/path/to/webcasa sudo ./scripts/install.sh
 
 set -euo pipefail

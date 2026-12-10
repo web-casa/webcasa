@@ -16,6 +16,7 @@ Web.Casa 2.0 编译为**单个精简 Rust 二进制（`webcasa`）**，内嵌 We
 
 - **单二进制、零外部控制面数据库** — 控制面完全基于本地嵌入式 Turso（`<data_dir>/data/webcasa.db`）+ WAL 持久化，专为 1–2 vCPU / 2–4 GB 小内存 VPS 打造。
 - **Pingora 高性能反代与自动 HTTPS** — Rust 原生边缘代理，支持路由零停机热重载、自定义域名/泛域名与 Let's Encrypt 自动签发续期。
+- **全站中英双语控制台（`en` / `zh-CN`）与 Olive Studio 离线视觉体系** — 控制台支持全量中英文无缝切换与 100% 本地离线字体，内置跨项目运维 **行动中心（Action Center）**、部署 **还原方案与版本固定（Restore Plan & Pinning）**、新建项目直选 SSH 部署目标与离线 `webcasa.json` 配置自动识别。
 - **Git / Dockerfile / Docker Compose 部署与托管数据库** — 支持本机或远端多环境发布、按服务隔离的 `/run/secrets`，以及一键拉起托管 PostgreSQL、Redis、MongoDB、MariaDB。
 - **无 Agent SSH 多机部署** — 只要目标 Linux 主机装有 Docker 并开放 SSH，无需安装任何远端守护进程即可纳管：
   - 两阶段 TOFU 主机指纹锁定、SSRF 防护、凭据 AES-256-GCM 静态加密；
@@ -41,11 +42,11 @@ Web.Casa 2.0 编译为**单个精简 Rust 二进制（`webcasa`）**，内嵌 We
 ```bash
 # 完整模式（需本机已运行 Docker）
 curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
-  | sudo WEBCASA_VERSION=v2.0.0-alpha.1 bash
+  | sudo WEBCASA_VERSION=v2.0.0-beta.1 bash
 
 # 或纯控制面模式（无需本机 Docker，仅管理远端无 Agent SSH 主机）
 curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
-  | sudo WEBCASA_PROFILE=control-plane WEBCASA_VERSION=v2.0.0-alpha.1 bash
+  | sudo WEBCASA_PROFILE=control-plane WEBCASA_VERSION=v2.0.0-beta.1 bash
 ```
 
 常用可选环境变量：
@@ -80,7 +81,7 @@ docker run -d --name webcasa --restart unless-stopped \
   -v /tmp/webcasa-admin-password:/run/secrets/admin-password:ro \
   -e TEMPS_ADMIN_EMAIL=admin@example.com \
   -e TEMPS_ADMIN_PASSWORD_FILE=/run/secrets/admin-password \
-  ghcr.io/web-casa/webcasa:v2.0.0-alpha.1
+  ghcr.io/web-casa/webcasa:v2.0.0-beta.1
 ```
 
 **完整模式**（挂载本机 Docker Socket 运行本机单容器工作负载；注意精简发行镜像不含 `docker` / `docker compose` CLI，如需本机 Compose 部署请使用上方 Linux 二进制安装，或直接通过无 Agent SSH 部署远端 Compose）：
@@ -94,7 +95,7 @@ docker run -d --name webcasa --restart unless-stopped \
   -v /tmp/webcasa-admin-password:/run/secrets/admin-password:ro \
   -e TEMPS_ADMIN_EMAIL=admin@example.com \
   -e TEMPS_ADMIN_PASSWORD_FILE=/run/secrets/admin-password \
-  ghcr.io/web-casa/webcasa:v2.0.0-alpha.1 \
+  ghcr.io/web-casa/webcasa:v2.0.0-beta.1 \
   serve --profile full --console-address 0.0.0.0:3000 --address 0.0.0.0:8080 --data-dir /app/data
 ```
 

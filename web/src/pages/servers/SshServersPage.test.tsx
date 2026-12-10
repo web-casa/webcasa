@@ -563,4 +563,171 @@ describe('SshServersPage', () => {
     })
     expect(view.queryByText('No SSH servers yet')).toBeNull()
   })
+
+  it('clears previous deletion preview and keeps Delete disabled while reopening for the same server', async () => {
+    let previewCalls = 0
+    let resolveSecondPreview: ((res: Response) => void) | null = null
+
+    globalThis.fetch = mock(
+      async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.includes('/deletion-preview')) {
+          previewCalls += 1
+          if (previewCalls === 1) {
+            return new Response(
+              JSON.stringify({
+                server_id: 21,
+                server_name: 'edge-reopen-test',
+                active_container_count: 0,
+                active_compose_placement_count: 0,
+                bound_project_count: 0,
+                bound_projects: [],
+                bound_environment_count: 0,
+                bound_environments: [],
+                pending_approval_count: 0,
+                truncated: false,
+                can_delete: true,
+                blocking_reasons: [],
+              }),
+              { status: 200, headers: { 'Content-Type': 'application/json' } }
+            )
+          }
+          return await new Promise<Response>((resolve) => {
+            resolveSecondPreview = resolve
+          })
+        }
+        if (url.includes('/ssh-servers/approvals')) {
+          return new Response(JSON.stringify({ items: [], total: 0 }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        }
+        return new Response(
+          JSON.stringify({
+            items: [
+              {
+                id: 21,
+                name: 'edge-reopen-test',
+                host: '10.0.1.21',
+                port: 22,
+                username: 'ops',
+                auth_type: 'private_key',
+                has_credential: true,
+                has_passphrase: false,
+                host_key_algorithm: 'ssh-ed25519',
+                host_key_fingerprint: 'SHA256:test',
+                host_key_verified_at: new Date().toISOString(),
+                config_version: 1,
+                status: 'online',
+                last_error: null,
+                last_inspected_at: null,
+                inspection: null,
+                tags: [],
+                created_at: new Date().toISOString(),
+                updated_at: new Date().toISOString(),
+              },
+            ],
+            total: 1,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      }
+    ) as unknown as typeof fetch
+
+    const view = render(
+      <MemoryRouter initialEntries={['/servers/ssh']}>
+        <BreadcrumbProvider>
+          <SshServersPage />
+        </BreadcrumbProvider>
+      </MemoryRouter>
+    )
+
+    await waitFor(() => {
+      expect(view.getByText('edge-reopen-test')).toBeTruthy()
+    })
+
+    // First open loads a deletable preview.
+    fireEvent.click(view.getByRole('button', { name: /Delete/i }))
+    await waitFor(() => {
+      expect(
+        view.getByText(
+          /No active containers, project bindings, or Compose stacks/i
+        )
+      ).toBeTruthy()
+    })
+    const firstDeleteButtons = view.getAllByRole('button', { name: /^Delete$/i })
+    expect(
+      (firstDeleteButtons[firstDeleteButtons.length - 1] as HTMLButtonElement)
+        .disabled
+    ).toBe(false)
+
+    // Close the dialog, then immediately reopen for the same server.
+    fireEvent.click(view.getByRole('button', { name: /Cancel/i }))
+    await waitFor(() => {
+      expect(
+        view.queryByText('Remove SSH server "edge-reopen-test"?')
+      ).toBeNull()
+    })
+
+    fireEvent.click(view.getByRole('button', { name: /Delete/i }))
+    await waitFor(() => {
+      expect(
+        view.getByText('Remove SSH server "edge-reopen-test"?')
+      ).toBeTruthy()
+      expect(previewCalls).toBe(2)
+    })
+
+    // Before the second preview resolves, the stale preview must NOT be reused
+    // and Delete must remain disabled.
+    expect(
+      view.queryByText(
+        /No active containers, project bindings, or Compose stacks/i
+      )
+    ).toBeNull()
+    const pendingDeleteButtons = view.getAllByRole('button', {
+      name: /^Delete$/i,
+    })
+    expect(
+      (
+        pendingDeleteButtons[
+          pendingDeleteButtons.length - 1
+        ] as HTMLButtonElement
+      ).disabled
+    ).toBe(true)
+
+    // Resolve the second preview with a new blocking reference and confirm UI updates.
+    resolveSecondPreview!(
+      new Response(
+        JSON.stringify({
+          server_id: 21,
+          server_name: 'edge-reopen-test',
+          active_container_count: 1,
+          active_compose_placement_count: 0,
+          bound_project_count: 0,
+          bound_projects: [],
+          bound_environment_count: 0,
+          bound_environments: [],
+          pending_approval_count: 0,
+          truncated: false,
+          can_delete: false,
+          blocking_reasons: ['1 active container'],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    )
+
+    await waitFor(() => {
+      expect(view.getByText(/1 active container/i)).toBeTruthy()
+    })
+    const blockedDeleteButtons = view.getAllByRole('button', {
+      name: /^Delete$/i,
+    })
+    expect(
+      (
+        blockedDeleteButtons[
+          blockedDeleteButtons.length - 1
+        ] as HTMLButtonElement
+      ).disabled
+    ).toBe(true)
+  })
 })

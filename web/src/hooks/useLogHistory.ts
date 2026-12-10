@@ -137,6 +137,8 @@ export async function fetchLogSearchPage(
 // ── React Query hook ───────────────────────────────────────────────────
 
 export function useLogHistory(params: LogSearchParams, enabled = true) {
+  // Log history search is disabled in the slim build; keep signature intact.
+  void enabled
   return useQuery({
     queryKey: [
       'log-history',
@@ -156,7 +158,7 @@ export function useLogHistory(params: LogSearchParams, enabled = true) {
       params.nodeIds,
     ],
     queryFn: () => fetchLogSearchPage(params),
-    enabled: false && enabled && (!!params.projectId || params.externalServiceId != null),
+    enabled: false,
     staleTime: 1000 * 30, // 30 seconds
     placeholderData: keepPreviousData,
   })
@@ -178,6 +180,7 @@ export function useLogHistoryInfinite(
   params: Omit<LogSearchParams, 'cursor'>,
   enabled = true
 ) {
+  void enabled
   return useInfiniteQuery({
     queryKey: [
       'log-history-infinite',
@@ -202,7 +205,7 @@ export function useLogHistoryInfinite(
     // lastPage is the most recently fetched (oldest) page; its next_cursor
     // points at the next-older page. Undefined stops the "load older" walk.
     getNextPageParam: (lastPage) => lastPage?.next_cursor ?? undefined,
-    enabled: false && enabled && (!!params.projectId || params.externalServiceId != null),
+    enabled: false,
     staleTime: 1000 * 30,
   })
 }

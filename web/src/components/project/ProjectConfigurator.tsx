@@ -1028,6 +1028,14 @@ export function ProjectConfigurator({
     outputDir?: string
     addedEnvKeys: string[]
   } | null>(null)
+  const appliedWebcasaRef = useRef<{
+    contextKey: string
+    commitKey: string
+    buildCommand?: string
+    installCommand?: string
+    outputDir?: string
+    addedEnvKeys: string[]
+  } | null>(null)
   const [dismissedWebcasaContextKey, setDismissedWebcasaContextKey] = useState<
     string | null
   >(null)
@@ -1058,33 +1066,41 @@ export function ProjectConfigurator({
     webcasaConfigSuggestion,
   ])
 
+  if (
+    appliedWebcasaState &&
+    appliedWebcasaState.contextKey !== webcasaContextKey
+  ) {
+    setAppliedWebcasaState(null)
+  }
+
   // Whenever the repository, branch, root directory, or detected commit SHA
   // changes, clear any still-matching executable values copied from a previous
   // `webcasa.json` confirmation so stale commands cannot survive a context switch.
   useEffect(() => {
-    if (!appliedWebcasaState || appliedWebcasaState.contextKey === webcasaContextKey) {
+    const applied = appliedWebcasaRef.current
+    if (!applied || applied.contextKey === webcasaContextKey) {
       return
     }
     if (
-      appliedWebcasaState.buildCommand !== undefined &&
-      form.getValues('buildCommand') === appliedWebcasaState.buildCommand
+      applied.buildCommand !== undefined &&
+      form.getValues('buildCommand') === applied.buildCommand
     ) {
       form.setValue('buildCommand', '', { shouldDirty: true })
     }
     if (
-      appliedWebcasaState.installCommand !== undefined &&
-      form.getValues('installCommand') === appliedWebcasaState.installCommand
+      applied.installCommand !== undefined &&
+      form.getValues('installCommand') === applied.installCommand
     ) {
       form.setValue('installCommand', '', { shouldDirty: true })
     }
     if (
-      appliedWebcasaState.outputDir !== undefined &&
-      form.getValues('outputDir') === appliedWebcasaState.outputDir
+      applied.outputDir !== undefined &&
+      form.getValues('outputDir') === applied.outputDir
     ) {
       form.setValue('outputDir', '', { shouldDirty: true })
     }
-    if (appliedWebcasaState.addedEnvKeys.length > 0) {
-      const addedSet = new Set(appliedWebcasaState.addedEnvKeys)
+    if (applied.addedEnvKeys.length > 0) {
+      const addedSet = new Set(applied.addedEnvKeys)
       const current = form.getValues('environmentVariables') || []
       const filtered = current.filter(
         (item) => !(addedSet.has(item.key) && !item.value.trim())
@@ -1093,8 +1109,8 @@ export function ProjectConfigurator({
         form.setValue('environmentVariables', filtered, { shouldDirty: true })
       }
     }
-    setAppliedWebcasaState(null)
-  }, [appliedWebcasaState, webcasaContextKey, form])
+    appliedWebcasaRef.current = null
+  }, [webcasaContextKey, form])
 
   const handleApplyWebcasaConfig = useCallback(
     (cfg: WebcasaConfig, commitKey: string) => {
@@ -1137,14 +1153,16 @@ export function ProjectConfigurator({
           })
         }
       }
-      setAppliedWebcasaState({
+      const nextAppliedState = {
         contextKey: webcasaContextKey,
         commitKey,
         buildCommand: cfg.build_command ?? undefined,
         installCommand: cfg.install_command ?? undefined,
         outputDir: cfg.output_directory ?? undefined,
         addedEnvKeys,
-      })
+      }
+      appliedWebcasaRef.current = nextAppliedState
+      setAppliedWebcasaState(nextAppliedState)
     },
     [form, webcasaContextKey]
   )
@@ -1305,15 +1323,12 @@ export function ProjectConfigurator({
     ].includes(selectedPresetName)
       ? t('deployTarget.sshUnsupportedPreset')
       : null
+  if (sshUnsupportedReason && targetSshServerId !== null) {
+    setTargetSshServerId(null)
+  }
   const effectiveTargetSshServerId = sshUnsupportedReason
     ? null
     : targetSshServerId
-
-  useEffect(() => {
-    if (sshUnsupportedReason && targetSshServerId !== null) {
-      setTargetSshServerId(null)
-    }
-  }, [sshUnsupportedReason, targetSshServerId])
   const effectiveDetectedPort =
     selectedPresetName === 'dockerfile' &&
     (selectedDockerfilePath || 'Dockerfile') === 'Dockerfile'

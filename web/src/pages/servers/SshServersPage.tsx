@@ -248,12 +248,12 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
   const [deletingServer, setDeletingServer] = useState<SshServerView | null>(
     null
   )
-  const [deletePreview, setDeletePreview] =
-    useState<SshServerDeletionPreview | null>(null)
-  const [deletePreviewLoading, setDeletePreviewLoading] = useState(false)
-  const [deletePreviewError, setDeletePreviewError] = useState<string | null>(
-    null
-  )
+  const [deletePreviewState, setDeletePreviewState] = useState<{
+    serverId: number
+    retryNonce: number
+    preview: SshServerDeletionPreview | null
+    error: string | null
+  } | null>(null)
   const [deletePreviewRetryNonce, setDeletePreviewRetryNonce] = useState(0)
   const [deletingId, setDeletingId] = useState<number | null>(null)
   const [selectedServer, setSelectedServer] = useState<SshServerView | null>(
@@ -326,19 +326,15 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
   // Fetch point-in-time deletion impact preview whenever the delete dialog opens.
   useEffect(() => {
     if (!deletingServer) {
-      setDeletePreview(null)
-      setDeletePreviewLoading(false)
-      setDeletePreviewError(null)
       return
     }
+    const serverId = deletingServer.id
+    const retryNonce = deletePreviewRetryNonce
     const controller = new AbortController()
-    setDeletePreview(null)
-    setDeletePreviewLoading(true)
-    setDeletePreviewError(null)
     void (async () => {
       try {
         const res = await fetch(
-          `${apiBase}/ssh-servers/${deletingServer.id}/deletion-preview`,
+          `${apiBase}/ssh-servers/${serverId}/deletion-preview`,
           {
             credentials: 'include',
             signal: controller.signal,
@@ -349,18 +345,23 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
         }
         const preview = (await res.json()) as SshServerDeletionPreview
         if (!controller.signal.aborted) {
-          setDeletePreview(preview)
+          setDeletePreviewState({
+            serverId,
+            retryNonce,
+            preview,
+            error: null,
+          })
         }
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return
         if (!controller.signal.aborted) {
-          setDeletePreviewError(
-            err instanceof Error ? err.message : t('ssh.deletePreviewError')
-          )
-        }
-      } finally {
-        if (!controller.signal.aborted) {
-          setDeletePreviewLoading(false)
+          setDeletePreviewState({
+            serverId,
+            retryNonce,
+            preview: null,
+            error:
+              err instanceof Error ? err.message : t('ssh.deletePreviewError'),
+          })
         }
       }
     })()
@@ -368,6 +369,20 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
       controller.abort()
     }
   }, [apiBase, deletingServer, deletePreviewRetryNonce, t])
+
+  const deletePreviewMatchesCurrent =
+    deletingServer !== null &&
+    deletePreviewState !== null &&
+    deletePreviewState.serverId === deletingServer.id &&
+    deletePreviewState.retryNonce === deletePreviewRetryNonce
+  const deletePreview = deletePreviewMatchesCurrent
+    ? deletePreviewState.preview
+    : null
+  const deletePreviewError = deletePreviewMatchesCurrent
+    ? deletePreviewState.error
+    : null
+  const deletePreviewLoading =
+    deletingServer !== null && !deletePreviewMatchesCurrent
 
   const deleteConfirmReady =
     deletingServer !== null &&
@@ -662,6 +677,7 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
         setSelectedServer(null)
       }
       setDeletingServer(null)
+      setDeletePreviewState(null)
       toast.success(`Removed ${server.name}`)
       await loadAll()
     } catch (err) {
@@ -1060,7 +1076,11 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                       variant="ghost"
                       className="text-destructive hover:text-destructive"
                       disabled={deletingId === server.id}
-                      onClick={() => setDeletingServer(server)}
+                      onClick={() => {
+                        setDeletePreviewState(null)
+                        setDeletePreviewRetryNonce((prev) => prev + 1)
+                        setDeletingServer(server)
+                      }}
                     >
                       <Trash2 className="mr-1.5 h-3.5 w-3.5" />
                       {deletingId === server.id
@@ -1606,7 +1626,10 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
       <AlertDialog
         open={deletingServer !== null}
         onOpenChange={(open) => {
-          if (!open && deletingId === null) setDeletingServer(null)
+          if (!open && deletingId === null) {
+            setDeletingServer(null)
+            setDeletePreviewState(null)
+          }
         }}
       >
         <AlertDialogContent>

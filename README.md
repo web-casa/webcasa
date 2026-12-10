@@ -16,6 +16,7 @@ Web.Casa 2.0 ships as **one stripped Rust binary (`webcasa`)** with an embedded 
 
 - **Single Binary, Zero External Control-Plane DB** — Runs on an embedded Turso database (`<data_dir>/data/webcasa.db`) with WAL persistence, designed to fit comfortably on a 1–2 vCPU / 2–4 GB VPS.
 - **Pingora Reverse Proxy & Automatic HTTPS** — High-performance Rust edge proxy with zero-downtime route reloads, custom & wildcard domains, and automated Let's Encrypt TLS.
+- **Full Bilingual Console (`en` / `zh-CN`) & Olive Studio UI** — Complete English and Simplified Chinese console experience with live switching, 100% self-hosted offline fonts & design tokens, an **Action Center** for cross-project approvals/incidents, deployment **Restore Plan & Pinning**, direct SSH deploy target selection, and offline `webcasa.json` auto-detection.
 - **Git, Dockerfile & Docker Compose Deployments** — Deploy apps locally or across remote hosts, with preview environments, scoped `/run/secrets`, and one-click managed databases (PostgreSQL, Redis, MongoDB, MariaDB).
 - **Agentless SSH Multi-Host Deployments** — Connect any Linux Docker host over standard SSH (zero remote agent installed):
   - Two-stage TOFU host-key pinning, SSRF protection, and AES-256-GCM encrypted credentials;
@@ -41,11 +42,11 @@ The installer downloads the release tarball, enforces fail-closed **SHA-256 veri
 ```bash
 # Full profile (requires local Docker running)
 curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
-  | sudo WEBCASA_VERSION=v2.0.0-alpha.1 bash
+  | sudo WEBCASA_VERSION=v2.0.0-beta.1 bash
 
 # Or Docker-free control-plane profile (agentless SSH management only)
 curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
-  | sudo WEBCASA_PROFILE=control-plane WEBCASA_VERSION=v2.0.0-alpha.1 bash
+  | sudo WEBCASA_PROFILE=control-plane WEBCASA_VERSION=v2.0.0-beta.1 bash
 ```
 
 Optional environment variables:
@@ -80,7 +81,7 @@ docker run -d --name webcasa --restart unless-stopped \
   -v /tmp/webcasa-admin-password:/run/secrets/admin-password:ro \
   -e TEMPS_ADMIN_EMAIL=admin@example.com \
   -e TEMPS_ADMIN_PASSWORD_FILE=/run/secrets/admin-password \
-  ghcr.io/web-casa/webcasa:v2.0.0-alpha.1
+  ghcr.io/web-casa/webcasa:v2.0.0-beta.1
 ```
 
 **Full mode** (with local Docker socket for single-container local workloads; note that the slim release image does not bundle the `docker`/`docker compose` CLI, so use the Linux binary install for local host Compose or use agentless SSH Compose):
@@ -94,7 +95,7 @@ docker run -d --name webcasa --restart unless-stopped \
   -v /tmp/webcasa-admin-password:/run/secrets/admin-password:ro \
   -e TEMPS_ADMIN_EMAIL=admin@example.com \
   -e TEMPS_ADMIN_PASSWORD_FILE=/run/secrets/admin-password \
-  ghcr.io/web-casa/webcasa:v2.0.0-alpha.1 \
+  ghcr.io/web-casa/webcasa:v2.0.0-beta.1 \
   serve --profile full --console-address 0.0.0.0:3000 --address 0.0.0.0:8080 --data-dir /app/data
 ```
 

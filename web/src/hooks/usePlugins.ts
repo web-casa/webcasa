@@ -50,6 +50,7 @@ const PLUGINS_UNAVAILABLE = {
 }
 
 export function usePluginServices(enabled = true, name?: string) {
+  void enabled
   return useQuery({
     queryKey:
       name === undefined
@@ -57,7 +58,7 @@ export function usePluginServices(enabled = true, name?: string) {
         : [...PLUGIN_SERVICES_QUERY_KEY, name],
     queryFn: () =>
       name === undefined ? everyPluginService() : pluginServiceNamed(name),
-    enabled: false && enabled,
+    enabled: false,
     retry: false,
     refetchOnWindowFocus: 'always',
   })
@@ -148,7 +149,7 @@ export function pluginPagePathQueryOptions(name: string | undefined) {
     queryFn: async (): Promise<string> => {
       throw PLUGINS_UNAVAILABLE
     },
-    enabled: false && Boolean(name),
+    enabled: false,
     retry: false,
     staleTime: PLUGIN_PAGE_RENEWAL_MS,
     gcTime: 0,

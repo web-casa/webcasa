@@ -56,18 +56,24 @@ function formatBadgeCount(total: number, capped: boolean): string {
 
 type SeverityFilter = 'all' | 'critical' | 'warning'
 
-function kindIcon(kind: ActionItemKind) {
+function ActionKindIcon({
+  kind,
+  className,
+}: {
+  kind: ActionItemKind
+  className?: string
+}) {
   switch (kind) {
     case 'ssh_approval':
-      return Terminal
+      return <Terminal className={className} />
     case 'system_alarm':
-      return ShieldAlert
+      return <ShieldAlert className={className} />
     case 'project_alarm':
-      return AlertTriangle
+      return <AlertTriangle className={className} />
     case 'failed_deployment':
-      return XCircle
+      return <XCircle className={className} />
     case 'certificate_issue':
-      return ShieldCheck
+      return <ShieldCheck className={className} />
   }
 }
 
@@ -334,7 +340,6 @@ function ActionItemRow({
   onNavigate: () => void
 }) {
   const { locale, t } = useI18n()
-  const Icon = kindIcon(item.kind)
   const styles = severityStyles(item.severity)
   const safeHref = isSafeInternalActionHref(item.action_href)
     ? item.action_href
@@ -369,7 +374,7 @@ function ActionItemRow({
         className={`mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full ${styles.iconWrap}`}
         aria-hidden="true"
       >
-        <Icon className="size-4" />
+        <ActionKindIcon kind={item.kind} className="size-4" />
       </span>
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex items-center justify-between gap-2">

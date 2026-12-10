@@ -40,7 +40,8 @@ jobs:
           TEMPS_VERSION: ${{ github.ref_name }}
         run: |
           bun install --frozen-lockfile
-          bun test src/lib/compose-placement.test.ts src/lib/environment-placement.test.ts src/lib/support.test.ts
+          bun test src/lib/compose-placement.test.ts src/lib/environment-placement.test.ts src/lib/support.test.ts src/i18n/i18n.test.tsx src/components/deployments/DeploymentStages.test.tsx
+          bunx eslint . --quiet
           bunx tsc --noEmit
           RSBUILD_OUTPUT_PATH=../crates/temps-cli/dist bun run build
       - name: Upload web-dist artifact
