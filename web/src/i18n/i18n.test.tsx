@@ -32,6 +32,10 @@ import { enProjectIntegrations } from './locales/en/projectIntegrations'
 import { enProjectSecurity } from './locales/en/projectSecurity'
 import { enProxyOpsDetail } from './locales/en/proxyOpsDetail'
 import { enRuntimeLogs } from './locales/en/runtimeLogs'
+import { enServicesCreate } from './locales/en/servicesCreate'
+import { enServicesDetail } from './locales/en/servicesDetail'
+import { enServicesHealthCluster } from './locales/en/servicesHealthCluster'
+import { enServicesUpgradeResources } from './locales/en/servicesUpgradeResources'
 import { enSettings } from './locales/en/settings'
 import { enSettingsInfra } from './locales/en/settingsInfra'
 import { enSettingsSecurity } from './locales/en/settingsSecurity'
@@ -57,6 +61,10 @@ import { zhCNProjectIntegrations } from './locales/zh-CN/projectIntegrations'
 import { zhCNProjectSecurity } from './locales/zh-CN/projectSecurity'
 import { zhCNProxyOpsDetail } from './locales/zh-CN/proxyOpsDetail'
 import { zhCNRuntimeLogs } from './locales/zh-CN/runtimeLogs'
+import { zhCNServicesCreate } from './locales/zh-CN/servicesCreate'
+import { zhCNServicesDetail } from './locales/zh-CN/servicesDetail'
+import { zhCNServicesHealthCluster } from './locales/zh-CN/servicesHealthCluster'
+import { zhCNServicesUpgradeResources } from './locales/zh-CN/servicesUpgradeResources'
 import { zhCNSettings } from './locales/zh-CN/settings'
 import { zhCNSettingsInfra } from './locales/zh-CN/settingsInfra'
 import { zhCNSettingsSecurity } from './locales/zh-CN/settingsSecurity'
@@ -116,6 +124,10 @@ const EN_LOCALE_MODULES = {
   proxyOpsDetail: enProxyOpsDetail,
   importWizard: enImportWizard,
   runtimeLogs: enRuntimeLogs,
+  servicesCreate: enServicesCreate,
+  servicesDetail: enServicesDetail,
+  servicesUpgradeResources: enServicesUpgradeResources,
+  servicesHealthCluster: enServicesHealthCluster,
 } as const
 
 const ZH_CN_LOCALE_MODULES = {
@@ -144,6 +156,10 @@ const ZH_CN_LOCALE_MODULES = {
   proxyOpsDetail: zhCNProxyOpsDetail,
   importWizard: zhCNImportWizard,
   runtimeLogs: zhCNRuntimeLogs,
+  servicesCreate: zhCNServicesCreate,
+  servicesDetail: zhCNServicesDetail,
+  servicesUpgradeResources: zhCNServicesUpgradeResources,
+  servicesHealthCluster: zhCNServicesHealthCluster,
 } as const
 
 describe('i18n dictionaries', () => {

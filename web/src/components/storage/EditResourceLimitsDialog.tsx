@@ -23,6 +23,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
+import { useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Loader2 } from 'lucide-react'
@@ -85,6 +86,7 @@ export function EditResourceLimitsDialog({
   serviceName,
   currentLimits,
 }: EditResourceLimitsDialogProps) {
+  const { t } = useI18n()
   // -- Form state ---------------------------------------------------------
   // Each cap is independently toggleable. Docker's wire format wants
   // `memory_swap` as the *total* (memory + swap); we hide that footgun by
@@ -166,25 +168,25 @@ export function EditResourceLimitsDialog({
     if (memoryEnabled) {
       const m = Number(memoryMb)
       if (!Number.isFinite(m) || m <= 0) {
-        return 'Memory must be a positive number of MiB.'
+        return t('serviceResources.edit.validation.memoryPositive')
       }
       if (swapEnabled) {
         const s = Number(swapMb)
         if (!Number.isFinite(s) || s <= 0) {
-          return 'Swap must be a positive number of MiB.'
+          return t('serviceResources.edit.validation.swapPositive')
         }
       }
     }
     if (cpuEnabled) {
       const c = Number(cpuCores)
       if (!Number.isFinite(c) || c <= 0) {
-        return 'CPU cores must be greater than zero.'
+        return t('serviceResources.edit.validation.cpuPositive')
       }
     }
     if (shmEnabled) {
       const s = Number(shmMb)
       if (!Number.isFinite(s) || s <= 0) {
-        return 'Shared memory must be a positive number of MiB.'
+        return t('serviceResources.edit.validation.shmPositive')
       }
     }
     return null
@@ -197,6 +199,7 @@ export function EditResourceLimitsDialog({
     cpuCores,
     shmEnabled,
     shmMb,
+    t,
   ])
 
   // -- Mutation -----------------------------------------------------------
@@ -209,7 +212,7 @@ export function EditResourceLimitsDialog({
       // next start; "missing" = container doesn't exist yet; "failed" = the
       // Docker daemon rejected the update (typically: new memory cap is
       // below current usage).
-      for (const message of resourceUpdateMessages(response)) {
+      for (const message of resourceUpdateMessages(response, t)) {
         const show = message.kind === 'success' ? toast.success : toast.warning
         show(message.title, {
           description: message.description,
@@ -229,8 +232,12 @@ export function EditResourceLimitsDialog({
     },
     onError: (err) => {
       const message =
-        err instanceof Error ? err.message : 'Unknown error updating limits.'
-      toast.error('Failed to update resource limits', { description: message })
+        err instanceof Error
+          ? err.message
+          : t('serviceResources.edit.unknownError')
+      toast.error(t('serviceResources.edit.updateFailed'), {
+        description: message,
+      })
     },
   })
 
@@ -294,17 +301,19 @@ export function EditResourceLimitsDialog({
   const currentMemoryLabel =
     currentLimits?.memory_mb != null
       ? `${currentLimits.memory_mb} MiB`
-      : 'Unlimited'
+      : t('serviceResources.limits.unlimited')
   const currentCpuLabel =
     currentLimits?.nano_cpus != null
-      ? `${formatCores(nanoCpusToCores(currentLimits.nano_cpus))} cores`
-      : 'Unlimited'
+      ? t('serviceResources.edit.coresValue', {
+          value: formatCores(nanoCpusToCores(currentLimits.nano_cpus)),
+        })
+      : t('serviceResources.limits.unlimited')
   // /dev/shm has a real Docker default (64 MiB) rather than "unlimited", so
   // show that when the operator hasn't set an explicit size.
   const currentShmLabel =
     currentLimits?.shm_size_mb != null
       ? `${currentLimits.shm_size_mb} MiB`
-      : `${DEFAULT_SHM_MB} MiB (default)`
+      : t('serviceResources.edit.shmDefault', { size: DEFAULT_SHM_MB })
   const currentSwapExtra =
     currentLimits?.memory_mb != null &&
     currentLimits?.memory_swap_mb != null &&
@@ -324,26 +333,26 @@ export function EditResourceLimitsDialog({
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="text-base">
-            Resource limits
+            {t('serviceResources.edit.title')}
             <span className="ml-2 font-normal text-muted-foreground">
               {serviceName}
             </span>
           </DialogTitle>
           <DialogDescription className="text-xs">
-            Memory and CPU apply live. Changing shared memory recreates the
-            container.
+            {t('serviceResources.edit.description')}
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-5">
           {/* Memory ---------------------------------------------------- */}
           <LimitSection
-            label="Memory"
+            label={t('serviceResources.meter.memory')}
             currentLabel={currentMemoryLabel}
+            isCurrentlyLimited={currentLimits?.memory_mb != null}
             enabled={memoryEnabled}
             onToggle={handleMemoryToggle}
             toggleId="resource-memory-toggle"
-            description="Hard cap. Container is OOM-killed past this."
+            description={t('serviceResources.edit.memoryDescription')}
           >
             <div className="space-y-3">
               <PresetInput
@@ -365,10 +374,10 @@ export function EditResourceLimitsDialog({
                       htmlFor="resource-swap-toggle"
                       className="cursor-pointer text-sm"
                     >
-                      Allow swap
+                      {t('serviceResources.edit.allowSwap')}
                     </Label>
                     <p className="text-xs text-muted-foreground">
-                      Page out N MiB beyond the memory cap.
+                      {t('serviceResources.edit.allowSwapDescription')}
                     </p>
                   </div>
                   <Switch
@@ -390,7 +399,7 @@ export function EditResourceLimitsDialog({
                     />
                     {memoryTotal != null && (
                       <p className="text-xs tabular-nums text-muted-foreground">
-                        Total memory + swap{' '}
+                        {t('serviceResources.edit.totalMemorySwap')}{' '}
                         <span className="font-medium text-foreground">
                           {memoryTotal} MiB
                         </span>
@@ -404,19 +413,20 @@ export function EditResourceLimitsDialog({
 
           {/* CPU ------------------------------------------------------- */}
           <LimitSection
-            label="CPU"
+            label={t('serviceResources.meter.cpu')}
             currentLabel={currentCpuLabel}
+            isCurrentlyLimited={currentLimits?.nano_cpus != null}
             enabled={cpuEnabled}
             onToggle={handleCpuToggle}
             toggleId="resource-cpu-toggle"
-            description="Cap at N cores. Fractional allowed."
+            description={t('serviceResources.edit.cpuDescription')}
           >
             <PresetInput
               id="resource-cpu-cores"
               value={cpuCores}
               onChange={setCpuCores}
               presets={CPU_PRESETS}
-              unit="cores"
+              unit={t('serviceResources.edit.coresUnit')}
               min={0.1}
               step={0.1}
               decimal
@@ -425,16 +435,13 @@ export function EditResourceLimitsDialog({
 
           {/* Shared memory (/dev/shm) -------------------------------- */}
           <LimitSection
-            label="Shared memory"
+            label={t('serviceResources.edit.shmLabel')}
             currentLabel={currentShmLabel}
+            isCurrentlyLimited={currentLimits?.shm_size_mb != null}
             enabled={shmEnabled}
             onToggle={handleShmToggle}
             toggleId="resource-shm-toggle"
-            description={
-              'Shared memory (/dev/shm). Postgres uses it for parallel queries; ' +
-              'the 64 MB default can cause "No space left on device" errors. ' +
-              'Changing this recreates the container (brief downtime).'
-            }
+            description={t('serviceResources.edit.shmDescription')}
           >
             <PresetInput
               id="resource-shm-mb"
@@ -460,7 +467,11 @@ export function EditResourceLimitsDialog({
         <DialogFooter className="gap-2 sm:gap-2">
           <div className="mr-auto text-xs text-muted-foreground">
             {currentSwapExtra > 0 && !swapEnabled && memoryEnabled && (
-              <span>+{currentSwapExtra} MiB swap currently allowed</span>
+              <span>
+                {t('serviceResources.edit.currentSwapAllowed', {
+                  amount: currentSwapExtra,
+                })}
+              </span>
             )}
           </div>
           <Button
@@ -469,7 +480,7 @@ export function EditResourceLimitsDialog({
             onClick={() => onOpenChange(false)}
             disabled={mutation.isPending}
           >
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button
             type="button"
@@ -479,12 +490,12 @@ export function EditResourceLimitsDialog({
             {mutation.isPending ? (
               <>
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                Saving…
+                {t('serviceResources.edit.saving')}
               </>
             ) : !isDirty ? (
-              'No changes'
+              t('serviceResources.edit.noChanges')
             ) : (
-              'Save'
+              t('common.save')
             )}
           </Button>
         </DialogFooter>
@@ -515,6 +526,7 @@ function LimitSection({
   label,
   description,
   currentLabel,
+  isCurrentlyLimited,
   enabled,
   onToggle,
   toggleId,
@@ -523,12 +535,13 @@ function LimitSection({
   label: string
   description: string
   currentLabel: string
+  isCurrentlyLimited: boolean
   enabled: boolean
   onToggle: (v: boolean) => void
   toggleId: string
   children: React.ReactNode
 }) {
-  const isCurrentlyLimited = !currentLabel.toLowerCase().includes('unlimited')
+  const { t } = useI18n()
   return (
     <section className="space-y-3">
       <div className="flex items-center justify-between gap-3">
@@ -541,12 +554,12 @@ function LimitSection({
               {label}
             </Label>
             <span className="rounded-sm bg-muted px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wide text-muted-foreground">
-              now {currentLabel}
+              {t('serviceResources.edit.currentChip', { value: currentLabel })}
             </span>
           </div>
           <p className="mt-0.5 text-xs text-muted-foreground">
             {!enabled && isCurrentlyLimited
-              ? 'Toggle on to change, or save now to remove the limit.'
+              ? t('serviceResources.edit.removeLimitHint')
               : description}
           </p>
         </div>

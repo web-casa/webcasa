@@ -32,15 +32,19 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { zodResolver } from '@hookform/resolvers/zod'
+import { useI18n } from '@/i18n'
 import { serviceCreationDefaults } from '@/lib/service-creation-defaults'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { AlertTriangle, ChevronDown, ChevronRight } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { toast } from 'sonner'
 import * as z from 'zod'
 
-import { handleServiceCreateError } from '@/lib/service-create-error'
+import {
+  handleServiceCreateError,
+  hasServiceNameConflictDetail,
+} from '@/lib/service-create-error'
 import { placementNodeId } from '@/lib/service-placement'
 import { ServicePlacementField } from './ServicePlacementField'
 import { useServicePlacement } from '@/hooks/useServicePlacement'
@@ -50,6 +54,35 @@ import {
   completeServiceCreation,
   ServiceCreationSuccessMessage,
 } from '@/lib/service-creation-success'
+
+function collectClientErrorPaths(
+  errors: Record<string, unknown>,
+  prefix = ''
+): string[] {
+  const paths: string[] = []
+  for (const [key, value] of Object.entries(errors)) {
+    if (!value || typeof value !== 'object') continue
+    const path = prefix ? `${prefix}.${key}` : key
+    if (
+      'type' in value &&
+      typeof (value as { type?: unknown }).type === 'string'
+    ) {
+      const errType = (value as { type: string }).type
+      if (
+        errType !== 'server' &&
+        errType !== 'server_fallback' &&
+        errType !== 'manual'
+      ) {
+        paths.push(path)
+      }
+    } else {
+      paths.push(
+        ...collectClientErrorPaths(value as Record<string, unknown>, path)
+      )
+    }
+  }
+  return paths
+}
 
 /**
  * Parameter names that get tucked into the "Advanced" collapsible by
@@ -81,6 +114,7 @@ function BackupWarning({
   control: any
   serviceType: string
 }) {
+  const { t } = useI18n()
   const dockerImage = useWatch({
     control,
     name: 'parameters.docker_image',
@@ -97,15 +131,12 @@ function BackupWarning({
       <AlertTriangle className="h-4 w-4 text-amber-700 dark:text-amber-400 mt-0.5 flex-shrink-0" />
       <div className="space-y-1">
         <p className="text-sm font-medium text-amber-800 dark:text-amber-200">
-          Atomic backups only
+          {t('serviceCreate.backupWarning.title')}
         </p>
         <p className="text-xs text-amber-700 dark:text-amber-300">
-          This image does not include WAL-G. Each backup must stage a complete
-          copy of the data (a dump or snapshot) on local disk before uploading
-          to S3. For large datasets this can exhaust disk space and interrupt
-          backup jobs. Use the default image or a{' '}
-          <code className="font-mono">gotempsh/</code> image for streaming
-          backups with constant disk usage.
+          {t('serviceCreate.backupWarning.prefix')}{' '}
+          <code className="font-mono">gotempsh/</code>{' '}
+          {t('serviceCreate.backupWarning.suffix')}
         </p>
       </div>
     </div>
@@ -137,6 +168,8 @@ function ParamField({
   paramObj: ParamFieldObj
   control: any
 }) {
+  const { t } = useI18n()
+
   return (
     <FormField
       control={control}
@@ -155,7 +188,10 @@ function ParamField({
               >
                 <SelectTrigger>
                   <SelectValue
-                    placeholder={paramObj.default_value || 'Select value'}
+                    placeholder={
+                      paramObj.default_value ||
+                      t('serviceCreate.form.selectValue')
+                    }
                   />
                 </SelectTrigger>
                 <SelectContent>
@@ -201,6 +237,7 @@ export function CreateServiceForm({
   onSuccess,
   successMessage,
 }: CreateServiceFormProps) {
+  const { t, locale } = useI18n()
   const [isAdvancedOpen, setIsAdvancedOpen] = useState(false)
   // Where the database runs. Without it a control plane that runs no
   // workloads has nowhere to put it, and the create is rejected.
@@ -300,7 +337,7 @@ export function CreateServiceForm({
           if (validationPattern) {
             fieldSchema = fieldSchema.regex(
               new RegExp(validationPattern),
-              `Invalid format for ${paramName}`
+              t('serviceCreate.form.invalidFormat', { field: paramName })
             )
           }
 
@@ -308,7 +345,7 @@ export function CreateServiceForm({
           if (isRequired) {
             paramSchema[paramName] = fieldSchema.min(
               1,
-              `${paramName} is required`
+              t('serviceCreate.form.fieldRequired', { field: paramName })
             )
           } else {
             paramSchema[paramName] = fieldSchema.optional()
@@ -320,20 +357,19 @@ export function CreateServiceForm({
     return z.object({
       name: z
         .string()
-        .min(1, 'Service name is required')
-        .regex(
-          /^[a-z0-9-]+$/,
-          'Name must contain only lowercase letters, numbers, and hyphens'
-        ),
+        .min(1, t('serviceCreate.form.serviceNameRequired'))
+        .regex(/^[a-z0-9-]+$/, t('serviceCreate.form.serviceNameInvalid')),
       service_type: z.string(),
       parameters: z.object(paramSchema),
     })
-  }, [parameters])
+  }, [parameters, t])
 
   type FormValues = z.infer<typeof formSchema>
 
+  const resolver = useMemo(() => zodResolver(formSchema), [formSchema])
+
   const form = useForm<FormValues>({
-    resolver: zodResolver(formSchema),
+    resolver,
     mode: 'onChange', // Validate on change for immediate feedback
     reValidateMode: 'onChange', // Revalidate on every change
     defaultValues: {
@@ -342,6 +378,24 @@ export function CreateServiceForm({
       parameters: {},
     },
   })
+
+  const prevLocaleRef = useRef(locale)
+  useEffect(() => {
+    if (prevLocaleRef.current === locale) return
+    prevLocaleRef.current = locale
+    if (form.formState.errors.name?.type === 'server_fallback') {
+      form.setError('name', {
+        type: 'server_fallback',
+        message: t('serviceCreate.error.chooseUniqueName'),
+      })
+    }
+    const clientErrorFields = collectClientErrorPaths(
+      form.formState.errors as Record<string, unknown>
+    )
+    if (clientErrorFields.length > 0) {
+      void form.trigger(clientErrorFields as (keyof FormValues)[])
+    }
+  }, [locale, form, t])
 
   // Set default values for parameters when they are loaded
   useEffect(() => {
@@ -370,22 +424,33 @@ export function CreateServiceForm({
   const createServiceMut = useMutation({
     ...createServiceMutation(),
     meta: {
-      errorTitle: 'Failed to create service',
+      errorTitle: t('serviceCreate.failedToCreate'),
     },
     onError: (error, _variables, _onMutateResult, context) =>
-      handleServiceCreateError(error, context, (message) => {
-        form.setError(
-          'name',
-          { type: 'server', message },
-          { shouldFocus: true }
-        )
-      }),
+      handleServiceCreateError(
+        error,
+        context,
+        (message) => {
+          form.setError(
+            'name',
+            {
+              type: hasServiceNameConflictDetail(error)
+                ? 'server'
+                : 'server_fallback',
+              message,
+            },
+            { shouldFocus: true }
+          )
+        },
+        t
+      ),
     onSuccess: (data) => {
       completeServiceCreation({
         createdService: data,
         notifySuccess: toast.success,
         onSuccess,
         successMessage,
+        t,
       })
     },
   })
@@ -419,20 +484,24 @@ export function CreateServiceForm({
       // Never fall back to a machine other than the one chosen.
       toast.error(
         placement.chosenUnavailable
-          ? 'The machine you chose is no longer available. Choose another one.'
-          : 'Choose the machine that will run this database.'
+          ? t('serviceCreate.error.chosenMachineUnavailable')
+          : t('serviceCreate.error.chooseMachineDatabase')
       )
       return
     }
 
-    await createServiceMut.mutateAsync({
-      body: {
-        service_type: values.service_type as CreatableServiceTypeRoute,
-        name: values.name,
-        parameters: processedParameters,
-        node_id: placementNodeId(placement.value),
-      },
-    })
+    try {
+      await createServiceMut.mutateAsync({
+        body: {
+          service_type: values.service_type as CreatableServiceTypeRoute,
+          name: values.name,
+          parameters: processedParameters,
+          node_id: placementNodeId(placement.value),
+        },
+      })
+    } catch {
+      // Reported by the mutation's onError.
+    }
   }
 
   if (isLoadingParameters) {
@@ -456,7 +525,7 @@ export function CreateServiceForm({
           name="name"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Name</FormLabel>
+              <FormLabel>{t('serviceCreate.nameLabel')}</FormLabel>
               <FormControl>
                 <Input {...field} placeholder={`my-${serviceType}`} />
               </FormControl>
@@ -511,9 +580,9 @@ export function CreateServiceForm({
                         ) : (
                           <ChevronRight className="h-4 w-4" />
                         )}
-                        Advanced configuration
+                        {t('serviceCreate.advancedConfiguration')}
                         <span className="text-xs text-muted-foreground">
-                          {advancedParamsHint(serviceType)}
+                          {advancedParamsHint(serviceType, t)}
                         </span>
                       </button>
                     </CollapsibleTrigger>
@@ -551,7 +620,7 @@ export function CreateServiceForm({
             onClick={onCancel}
             disabled={createServiceMut.isPending}
           >
-            Cancel
+            {t('serviceCreate.cancel')}
           </Button>
           <Button
             type="submit"
@@ -561,7 +630,9 @@ export function CreateServiceForm({
               placement.value === null
             }
           >
-            {createServiceMut.isPending ? 'Creating...' : 'Create database'}
+            {createServiceMut.isPending
+              ? t('serviceCreate.creating')
+              : t('serviceCreate.createDatabase')}
           </Button>
         </div>
       </form>

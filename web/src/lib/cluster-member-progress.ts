@@ -1,6 +1,10 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import { translate, type TranslateFn } from '@/i18n'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
+
 /** The member fields that say where its provisioning is. */
 export interface MemberProgressInput {
   role: string
@@ -20,19 +24,20 @@ export type MemberProgress =
  * running, so a healthy cluster shows nothing extra.
  */
 export function memberProgress(
-  member: MemberProgressInput
+  member: MemberProgressInput,
+  t: TranslateFn = defaultT
 ): MemberProgress | null {
   const where =
     member.node_id != null
-      ? `on node ${member.node_id}`
-      : 'on the control plane'
+      ? t('serviceDetail.memberProgress.onNode', { nodeId: member.node_id })
+      : t('serviceDetail.memberProgress.onControlPlane')
 
   if (member.status === 'failed' || member.provisioning_step === 'failed') {
     return {
       tone: 'error',
       text: member.provisioning_error
         ? member.provisioning_error
-        : 'Provisioning stopped before this member was created.',
+        : t('serviceDetail.memberProgress.failedFallback'),
     }
   }
   if (member.status === 'pending') {
@@ -40,8 +45,8 @@ export function memberProgress(
       tone: 'progress',
       text:
         member.role === 'monitor'
-          ? 'Queued: created first.'
-          : 'Queued: created after the monitor is ready.',
+          ? t('serviceDetail.memberProgress.queuedMonitor')
+          : t('serviceDetail.memberProgress.queuedReplica'),
     }
   }
   if (member.status !== 'creating') return null
@@ -50,16 +55,22 @@ export function memberProgress(
     case 'waiting_for_health':
       return {
         tone: 'progress',
-        text: `Container started ${where}; waiting for it to accept connections (up to 60s).`,
+        text: t('serviceDetail.memberProgress.waitingForHealth', { where }),
       }
     case 'registering_dns':
-      return { tone: 'progress', text: 'Publishing its cluster DNS name.' }
+      return {
+        tone: 'progress',
+        text: t('serviceDetail.memberProgress.registeringDns'),
+      }
     case 'done':
-      return { tone: 'progress', text: 'Joining the cluster.' }
+      return {
+        tone: 'progress',
+        text: t('serviceDetail.memberProgress.joiningCluster'),
+      }
     default:
       return {
         tone: 'progress',
-        text: `Pulling the image and starting the container ${where}.`,
+        text: t('serviceDetail.memberProgress.pullingAndStarting', { where }),
       }
   }
 }

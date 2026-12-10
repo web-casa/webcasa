@@ -12,6 +12,9 @@ import type {
   ServiceTlsMemberResponse,
   ServiceTlsStatusResponse,
 } from '@/api/client/types.gen'
+import { translate, type TranslateFn } from '@/i18n'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
 
 export interface TlsModeOption {
   value: ServerTlsMode
@@ -42,38 +45,55 @@ export const TLS_MODE_OPTIONS: TlsModeOption[] = [
   },
 ]
 
-/** A cluster's data nodes always offer TLS; Off means unverifiable TLS. */
-const CLUSTER_OFF_DESCRIPTION =
-  "Data nodes serve pg_auto_failover's self-signed certificate: clients can encrypt but cannot verify the server. Plaintext is accepted."
-
 /** The modes as they apply to this service's topology. */
 export function tlsModeOptions(
-  status: ServiceTlsStatusResponse
+  status: ServiceTlsStatusResponse,
+  t: TranslateFn = defaultT
 ): TlsModeOption[] {
-  if (status.change_restarts_database) return TLS_MODE_OPTIONS
-  return TLS_MODE_OPTIONS.map((option) =>
-    option.value === 'off'
-      ? { ...option, description: CLUSTER_OFF_DESCRIPTION }
-      : option
-  )
+  return [
+    {
+      value: 'off',
+      title: t('serviceTls.mode.off.title'),
+      description: status.change_restarts_database
+        ? t('serviceTls.mode.off.description')
+        : t('serviceTls.mode.off.clusterDescription'),
+    },
+    {
+      value: 'available',
+      title: t('serviceTls.mode.available.title'),
+      description: t('serviceTls.mode.available.description'),
+    },
+    {
+      value: 'required',
+      title: t('serviceTls.mode.required.title'),
+      description: t('serviceTls.mode.required.description'),
+      unavailable: t('serviceTls.mode.required.unavailable'),
+    },
+  ]
 }
 
 /** Example client connection string that verifies the server certificate. */
 export const VERIFY_FULL_EXAMPLE =
   'postgresql://user:password@host:5432/db?sslmode=verify-full&sslrootcert=temps-managed-services-ca.pem'
 
-/** The one-word answer to "is this database's TLS what was asked for?". */
-export function tlsVerdict(status: ServiceTlsStatusResponse): {
-  tone: StatusTone
-  label: string
-} {
-  if (!status.supported) return { tone: 'idle', label: 'Not supported' }
+type TlsVerdictKind =
+  | 'not_supported'
+  | 'restart_pending'
+  | 'not_on_every_node'
+  | 'off'
+  | 'unknown'
+  | 'not_active'
+  | 'required'
+  | 'available'
+
+function tlsVerdictKind(status: ServiceTlsStatusResponse): TlsVerdictKind {
+  if (!status.supported) return 'not_supported'
   if (status.pending_restart) {
     return status.change_restarts_database
-      ? { tone: 'warn', label: 'Restart pending' }
-      : { tone: 'warn', label: 'Not on every node' }
+      ? 'restart_pending'
+      : 'not_on_every_node'
   }
-  if (status.mode === 'off') return { tone: 'idle', label: 'Off' }
+  if (status.mode === 'off') return 'off'
   // A cluster reports per data node; its own `active` is never set.
   const served = status.change_restarts_database
     ? [status.active]
@@ -83,12 +103,37 @@ export function tlsVerdict(status: ServiceTlsStatusResponse): {
     served.some((a) => a === null || a === undefined)
   ) {
     // Stopped, unreachable or not inspected: never shown as healthy.
-    return { tone: 'idle', label: 'Unknown' }
+    return 'unknown'
   }
-  if (served.includes(false)) return { tone: 'warn', label: 'Not active' }
-  return {
-    tone: 'ok',
-    label: status.mode === 'required' ? 'Required' : 'Available',
+  if (served.includes(false)) return 'not_active'
+  return status.mode === 'required' ? 'required' : 'available'
+}
+
+/** The one-word answer to "is this database's TLS what was asked for?". */
+export function tlsVerdict(
+  status: ServiceTlsStatusResponse,
+  t: TranslateFn = defaultT
+): {
+  tone: StatusTone
+  label: string
+} {
+  switch (tlsVerdictKind(status)) {
+    case 'not_supported':
+      return { tone: 'idle', label: t('serviceTls.verdict.notSupported') }
+    case 'restart_pending':
+      return { tone: 'warn', label: t('serviceTls.verdict.restartPending') }
+    case 'not_on_every_node':
+      return { tone: 'warn', label: t('serviceTls.verdict.notOnEveryNode') }
+    case 'off':
+      return { tone: 'idle', label: t('serviceTls.verdict.off') }
+    case 'unknown':
+      return { tone: 'idle', label: t('serviceTls.verdict.unknown') }
+    case 'not_active':
+      return { tone: 'warn', label: t('serviceTls.verdict.notActive') }
+    case 'required':
+      return { tone: 'ok', label: t('serviceTls.verdict.required') }
+    case 'available':
+      return { tone: 'ok', label: t('serviceTls.verdict.available') }
   }
 }
 
@@ -119,83 +164,112 @@ export function tlsRefetchInterval(
   if (msSinceChange > TLS_SETTLE_WINDOW_MS) return false
   const unsettled =
     status.pending_restart ||
-    tlsVerdict(status).label === 'Unknown' ||
+    tlsVerdictKind(status) === 'unknown' ||
     status.members.some((m) => m.pending)
   return unsettled ? TLS_SETTLE_POLL_MS : false
 }
 
 /** Plain-language state of a cluster's data nodes against the setting. */
-export function clusterTlsLine(status: ServiceTlsStatusResponse): string {
+export function clusterTlsLine(
+  status: ServiceTlsStatusResponse,
+  t: TranslateFn = defaultT
+): string {
   const members = status.members
-  if (members.length === 0) return 'The cluster has no data nodes yet.'
+  if (members.length === 0) return t('serviceTls.cluster.noDataNodes')
   const managed = members.filter((m) => m.active === true).length
   const unknown = members.filter(
     (m) => m.active === null || m.active === undefined
   ).length
   const total = members.length
-  const nodes = `data node${total === 1 ? '' : 's'}`
   const parts = [
     status.mode === 'off'
-      ? `Self-signed certificate on ${total - managed - unknown} of ${total} ${nodes}.`
-      : `Managed certificate on ${managed} of ${total} ${nodes}.`,
+      ? total === 1
+        ? t('serviceTls.cluster.selfSignedOne', {
+            active: total - managed - unknown,
+            total,
+          })
+        : t('serviceTls.cluster.selfSignedOther', {
+            active: total - managed - unknown,
+            total,
+          })
+      : total === 1
+        ? t('serviceTls.cluster.managedOne', { managed, total })
+        : t('serviceTls.cluster.managedOther', { managed, total }),
   ]
-  if (unknown > 0) parts.push(`${unknown} could not be checked.`)
-  if (status.pending_restart) {
-    parts.push('The rest get it at the next start of the cluster.')
+  if (unknown > 0) {
+    parts.push(t('serviceTls.cluster.unknownCount', { count: unknown }))
   }
-  return parts.join(' ')
+  if (status.pending_restart) {
+    parts.push(t('serviceTls.cluster.pendingRestart'))
+  }
+  return parts.reduce((acc, part) =>
+    t('serviceTls.cluster.join', { acc, part })
+  )
 }
 
 /** Plain-language state of the running container against the setting. */
-export function containerTlsLine(status: ServiceTlsStatusResponse): string {
-  if (!status.change_restarts_database) return clusterTlsLine(status)
+export function containerTlsLine(
+  status: ServiceTlsStatusResponse,
+  t: TranslateFn = defaultT
+): string {
+  if (!status.change_restarts_database) return clusterTlsLine(status, t)
   if (status.active === null || status.active === undefined) {
-    return 'The database container was not found, so whether it serves TLS is unknown.'
+    return t('serviceTls.container.notFound')
   }
   if (status.pending_restart) {
     return status.active
-      ? 'The running container still offers TLS; it turns off at the next restart.'
-      : 'The running container does not offer TLS yet; it starts offering it at the next start.'
+      ? t('serviceTls.container.pendingOff')
+      : t('serviceTls.container.pendingOn')
   }
   return status.active
-    ? 'The running container offers TLS with the certificate below.'
-    : 'The running container does not offer TLS.'
+    ? t('serviceTls.container.active')
+    : t('serviceTls.container.inactive')
 }
 
 /** One data node's TLS state, in words. */
-export function memberTlsLabel(member: ServiceTlsMemberResponse): string {
+export function memberTlsLabel(
+  member: ServiceTlsMemberResponse,
+  t: TranslateFn = defaultT
+): string {
   if (member.active === null || member.active === undefined) {
-    return member.detail ? `Unknown: ${member.detail}` : 'Unknown'
+    return member.detail
+      ? t('serviceTls.member.unknownWithDetail', { detail: member.detail })
+      : t('serviceTls.member.unknown')
   }
   const what = member.active
-    ? 'Managed certificate'
+    ? t('serviceTls.member.managed')
     : member.self_signed
-      ? 'Self-signed certificate'
-      : 'No TLS'
-  return member.pending ? `${what} (pending)` : what
+      ? t('serviceTls.member.selfSigned')
+      : t('serviceTls.member.noTls')
+  return member.pending
+    ? t('serviceTls.member.pendingSuffix', { status: what })
+    : what
 }
 
 export function confirmCopy(
   serviceName: string,
   mode: ServerTlsMode,
-  restartsDatabase: boolean
+  restartsDatabase: boolean,
+  t: TranslateFn = defaultT
 ) {
   const how = restartsDatabase
-    ? 'If the database is running it is restarted with brief downtime.'
-    : 'Each running data node switches certificate in place; nothing restarts.'
+    ? t('serviceTls.confirm.howRestart')
+    : t('serviceTls.confirm.howInPlace')
   return mode === 'off'
     ? {
         title: restartsDatabase
-          ? `Turn TLS off for ${serviceName}?`
-          : `Stop serving the managed certificate on ${serviceName}?`,
+          ? t('serviceTls.confirm.offRestartTitle', { serviceName })
+          : t('serviceTls.confirm.offInPlaceTitle', { serviceName }),
         description: restartsDatabase
-          ? `${how} Clients that require TLS can no longer connect.`
-          : `${how} Clients that verify the server with the CA can no longer connect.`,
-        confirmLabel: restartsDatabase ? 'Turn TLS off' : 'Use self-signed',
+          ? t('serviceTls.confirm.offRestartDescription', { how })
+          : t('serviceTls.confirm.offInPlaceDescription', { how }),
+        confirmLabel: restartsDatabase
+          ? t('serviceTls.confirm.offRestartButton')
+          : t('serviceTls.confirm.offInPlaceButton'),
       }
     : {
-        title: `Offer TLS on ${serviceName}?`,
-        description: `${how} Clients that do not request TLS keep connecting as before.`,
-        confirmLabel: 'Offer TLS',
+        title: t('serviceTls.confirm.onTitle', { serviceName }),
+        description: t('serviceTls.confirm.onDescription', { how }),
+        confirmLabel: t('serviceTls.confirm.onButton'),
       }
 }

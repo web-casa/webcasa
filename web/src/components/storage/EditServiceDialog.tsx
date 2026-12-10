@@ -8,6 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { useI18n } from '@/i18n'
 import { EditServiceForm } from './EditServiceForm'
 
 interface EditServiceDialogProps {
@@ -25,11 +26,15 @@ export function EditServiceDialog({
   currentParameters,
   onSuccess,
 }: EditServiceDialogProps) {
+  const { t } = useI18n()
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Edit {service.name}</DialogTitle>
+          <DialogTitle>
+            {t('serviceEdit.dialogTitle', { name: service.name })}
+          </DialogTitle>
         </DialogHeader>
         <EditServiceForm
           service={service}

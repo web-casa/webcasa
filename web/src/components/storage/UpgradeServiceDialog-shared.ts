@@ -1,18 +1,22 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import { translate, type TranslateFn } from '@/i18n'
 import { DEFAULT_REDIS_IMAGE } from '@/lib/service-images'
 import { z } from 'zod'
 
-export const upgradeFormSchema = z.object({
-  docker_image: z
-    .string()
-    .min(1, 'Docker image is required')
-    .regex(
-      /^[\w.\-/:]+$/,
-      'Invalid Docker image format. Example: postgres:18-bookworm'
-    ),
-})
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
+
+export function createUpgradeFormSchema(t: TranslateFn = defaultT) {
+  return z.object({
+    docker_image: z
+      .string()
+      .min(1, t('serviceUpgradeShared.validation.imageRequired'))
+      .regex(/^[\w.\-/:]+$/, t('serviceUpgradeShared.validation.imageInvalid')),
+  })
+}
+
+export const upgradeFormSchema = createUpgradeFormSchema()
 
 export type UpgradeFormValues = z.infer<typeof upgradeFormSchema>
 

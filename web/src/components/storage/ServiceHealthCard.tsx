@@ -11,6 +11,7 @@ import {
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { TimeAgo } from '@/components/utils/TimeAgo'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertCircle, Loader2, RefreshCcw } from 'lucide-react'
 import { Link } from 'react-router'
@@ -32,22 +33,28 @@ function statusColor(status: HealthStatus | 'unknown'): string {
   }
 }
 
-function statusLabel(status?: HealthStatus | null): string {
-  if (!status) return 'Pending check'
-  if (status === 'operational') return 'Operational'
-  if (status === 'degraded') return 'Degraded'
-  return 'Down'
+function statusLabel(
+  status: HealthStatus | null | undefined,
+  t: TranslateFn
+): string {
+  if (!status) return t('serviceHealth.status.pending')
+  if (status === 'operational') return t('serviceHealth.status.operational')
+  if (status === 'degraded') return t('serviceHealth.status.degraded')
+  return t('serviceHealth.status.down')
 }
 
 /**
  * Toast for a manual check. No status means the service is not expected to
  * answer yet (still starting, or stopped), which is not a failure.
  */
-function manualCheckMessage(status?: HealthStatus | null): string {
-  if (!status) return 'No result yet: the service is not running'
-  if (status === 'operational') return 'Service is operational'
-  if (status === 'degraded') return 'Service is degraded'
-  return 'Service is down'
+function manualCheckMessage(
+  status: HealthStatus | null | undefined,
+  t: TranslateFn
+): string {
+  if (!status) return t('serviceHealth.toast.notRunning')
+  if (status === 'operational') return t('serviceHealth.toast.operational')
+  if (status === 'degraded') return t('serviceHealth.toast.degraded')
+  return t('serviceHealth.toast.down')
 }
 
 /**
@@ -61,9 +68,10 @@ export function ServiceHealthBadge({
   serviceId: number
   className?: string
 }) {
+  const { t } = useI18n()
   const { data, isLoading } = useQuery<ServiceHealthResponse>({
     queryKey: ['service-health', serviceId],
-    queryFn: () => getServiceHealthStatus(serviceId, 50),
+    queryFn: () => getServiceHealthStatus(serviceId, 50, t),
     refetchInterval: 30_000,
     staleTime: 25_000,
   })
@@ -85,7 +93,7 @@ export function ServiceHealthBadge({
       <span
         className={`inline-block h-2 w-2 rounded-full ${statusColor(status ?? 'unknown')}`}
       />
-      {statusLabel(status)}
+      {statusLabel(status, t)}
     </span>
   )
 }
@@ -98,10 +106,11 @@ export function ServiceHealthBadge({
  * otherwise it stays thin and out of the way.
  */
 export function ServiceHealthCard({ serviceId }: { serviceId: number }) {
+  const { t, locale, formatDate } = useI18n()
   const queryClient = useQueryClient()
   const { data, isLoading, isError } = useQuery<ServiceHealthResponse>({
     queryKey: ['service-health', serviceId],
-    queryFn: () => getServiceHealthStatus(serviceId, 50),
+    queryFn: () => getServiceHealthStatus(serviceId, 50, t),
     refetchInterval: 30_000,
     staleTime: 25_000,
   })
@@ -109,14 +118,16 @@ export function ServiceHealthCard({ serviceId }: { serviceId: number }) {
   // Manual probe. Reuses the monitor's check logic server-side so the
   // consecutive-failure counter and alerts stay honest.
   const manualCheck = useMutation({
-    mutationFn: () => triggerServiceHealthCheck(serviceId),
+    mutationFn: () => triggerServiceHealthCheck(serviceId, t),
     onSuccess: (snapshot) => {
       queryClient.setQueryData(['service-health', serviceId], snapshot)
       queryClient.invalidateQueries({ queryKey: ['service-health-batch'] })
-      toast.success(manualCheckMessage(snapshot.status))
+      toast.success(manualCheckMessage(snapshot.status, t))
     },
     onError: (err: Error) => {
-      toast.error('Health check failed', { description: err.message })
+      toast.error(t('serviceHealth.toast.checkFailed'), {
+        description: err.message,
+      })
     },
   })
 
@@ -124,7 +135,7 @@ export function ServiceHealthCard({ serviceId }: { serviceId: number }) {
     return (
       <div className="flex h-10 items-center gap-2 px-1 text-xs text-muted-foreground">
         <Loader2 className="h-3.5 w-3.5 animate-spin" />
-        Loading health…
+        {t('serviceHealth.loading')}
       </div>
     )
   }
@@ -141,7 +152,13 @@ export function ServiceHealthCard({ serviceId }: { serviceId: number }) {
   // responded in 10007ms (>2000ms)". Surface it as an amber notice so the
   // bare "Degraded" badge in the header is no longer unexplained.
   const isDegraded = !hasFailure && data.status === 'degraded'
-  const failure = serviceFailureSummary(data, serviceId)
+  const failure = serviceFailureSummary(
+    data,
+    serviceId,
+    (iso) => formatDate(iso, 'dateTimeSeconds') || iso,
+    t,
+    locale
+  )
 
   return (
     <div className="space-y-3">
@@ -150,16 +167,16 @@ export function ServiceHealthCard({ serviceId }: { serviceId: number }) {
         thing reads as a single compact line instead of three card tiles.
       */}
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-md border bg-muted/20 px-3 py-2 text-xs">
-        <Stat label="Uptime 24h">
+        <Stat label={t('serviceHealth.stats.uptime24h')}>
           {data.uptime_24h_percent != null
             ? `${data.uptime_24h_percent.toFixed(2)}%`
             : '—'}
         </Stat>
-        <Stat label="Response">
+        <Stat label={t('serviceHealth.stats.response')}>
           {data.response_time_ms != null ? `${data.response_time_ms} ms` : '—'}
         </Stat>
         {data.last_checked_at ? (
-          <Stat label="Checked">
+          <Stat label={t('serviceHealth.stats.checked')}>
             <TimeAgo date={data.last_checked_at} />
           </Stat>
         ) : null}
@@ -168,20 +185,35 @@ export function ServiceHealthCard({ serviceId }: { serviceId: number }) {
           <div
             role="group"
             className="ml-auto flex h-5 items-stretch gap-px overflow-hidden rounded-sm"
-            aria-label={`Last ${data.recent_checks.length} health checks`}
+            aria-label={t('serviceHealth.recentChecksAria', {
+              count: data.recent_checks.length,
+            })}
           >
             {/* Backend returns DESC → reverse so newest is rightmost. */}
-            {[...data.recent_checks].reverse().map((entry, idx) => (
-              <span
-                key={`${entry.checked_at}-${idx}`}
-                className={`w-1 ${statusColor(entry.status)}`}
-                title={`${new Date(entry.checked_at).toLocaleString()} — ${entry.status}${
-                  entry.response_time_ms != null
-                    ? ` (${entry.response_time_ms}ms)`
-                    : ''
-                }`}
-              />
-            ))}
+            {[...data.recent_checks].reverse().map((entry, idx) => {
+              const checkedAt =
+                formatDate(entry.checked_at, 'dateTimeSeconds') ||
+                entry.checked_at
+              const label = statusLabel(entry.status, t)
+              return (
+                <span
+                  key={`${entry.checked_at}-${idx}`}
+                  className={`w-1 ${statusColor(entry.status)}`}
+                  title={
+                    entry.response_time_ms != null
+                      ? t('serviceHealth.recentCheckTooltipWithMs', {
+                          time: checkedAt,
+                          status: label,
+                          ms: entry.response_time_ms,
+                        })
+                      : t('serviceHealth.recentCheckTooltip', {
+                          time: checkedAt,
+                          status: label,
+                        })
+                  }
+                />
+              )
+            })}
           </div>
         ) : null}
 
@@ -191,14 +223,14 @@ export function ServiceHealthCard({ serviceId }: { serviceId: number }) {
           className="h-7 gap-1.5 px-2 text-xs"
           onClick={() => manualCheck.mutate()}
           disabled={manualCheck.isPending}
-          title="Run a health check right now"
+          title={t('serviceHealth.checkNowTitle')}
         >
           {manualCheck.isPending ? (
             <Loader2 className="h-3 w-3 animate-spin" />
           ) : (
             <RefreshCcw className="h-3 w-3" />
           )}
-          Check now
+          {t('serviceHealth.checkNow')}
         </Button>
       </div>
 
@@ -222,7 +254,7 @@ export function ServiceHealthCard({ serviceId }: { serviceId: number }) {
                       to={failure.setupHref}
                       className="font-medium underline underline-offset-2"
                     >
-                      Set up notifications
+                      {t('serviceHealth.actions.setupNotifications')}
                     </Link>
                   </>
                 ) : null}
@@ -233,7 +265,7 @@ export function ServiceHealthCard({ serviceId }: { serviceId: number }) {
                       to={failure.alarmHref}
                       className="font-medium underline underline-offset-2"
                     >
-                      View alarms
+                      {t('serviceHealth.actions.viewAlarms')}
                     </Link>
                   </>
                 ) : null}
@@ -245,15 +277,16 @@ export function ServiceHealthCard({ serviceId }: { serviceId: number }) {
         <Alert variant="warning">
           <AlertCircle className="h-4 w-4" />
           <AlertDescription className="space-y-1">
-            <p className="font-medium">Service is degraded.</p>
+            <p className="font-medium">
+              {t('serviceHealth.degraded.headline')}
+            </p>
             {data.last_error ? (
               <p className="break-words text-xs opacity-80">
                 {data.last_error}
               </p>
             ) : (
               <p className="text-xs opacity-80">
-                The last health check succeeded but the service responded
-                slowly. Check load and network latency to this instance.
+                {t('serviceHealth.degraded.fallbackDetail')}
               </p>
             )}
           </AlertDescription>

@@ -11,6 +11,10 @@
  * those gets its own message; none hides another.
  */
 
+import { translate, type TranslateFn } from '@/i18n'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
+
 /** The parts of a member outcome the messages need. */
 export interface MemberOutcomeLike {
   container_name: string
@@ -36,7 +40,8 @@ export const RECREATE_REQUIRED_DESCRIPTION =
   "Some changes (shared memory, or removing a memory cap) can't be applied live. Restart the service to recreate the container and apply them."
 
 export function resourceUpdateMessages(
-  response: ResourceUpdateLike
+  response: ResourceUpdateLike,
+  t: TranslateFn = defaultT
 ): ResourceUpdateMessage[] {
   const members = response.applied ?? []
   const failed = members.filter((m) => m.outcome === 'failed')
@@ -48,7 +53,7 @@ export function resourceUpdateMessages(
   if (response.shm_not_applied) {
     messages.push({
       kind: 'warning',
-      title: 'Limits saved, but the shared memory size was not applied',
+      title: t('serviceResources.feedback.shmNotAppliedTitle'),
       description: response.shm_not_applied,
       duration: 15000,
     })
@@ -56,17 +61,20 @@ export function resourceUpdateMessages(
   if (failed.length > 0) {
     messages.push({
       kind: 'warning',
-      title: 'Limits saved, but some containers rejected the update',
+      title: t('serviceResources.feedback.failedTitle'),
       description: failed
-        .map((f) => `${f.container_name}: ${f.error ?? 'failed'}`)
+        .map(
+          (f) =>
+            `${f.container_name}: ${f.error ?? t('serviceResources.feedback.failedFallback')}`
+        )
         .join('\n'),
     })
   }
   if (recreate.length > 0) {
     messages.push({
       kind: 'warning',
-      title: 'Limits saved — restart required',
-      description: RECREATE_REQUIRED_DESCRIPTION,
+      title: t('serviceResources.feedback.recreateTitle'),
+      description: t('serviceResources.feedback.recreateDescription'),
     })
   }
   if (messages.length > 0) return messages
@@ -75,9 +83,10 @@ export function resourceUpdateMessages(
     return [
       {
         kind: 'success',
-        title: 'Resource limits saved',
-        description:
-          'No running containers found — caps will apply on next start.',
+        title: t('serviceResources.feedback.savedTitle'),
+        description: t(
+          'serviceResources.feedback.savedNoContainersDescription'
+        ),
       },
     ]
   }
@@ -85,14 +94,18 @@ export function resourceUpdateMessages(
   const stopped = members.filter((m) => m.outcome === 'stopped').length
   const missing = members.filter((m) => m.outcome === 'missing').length
   const parts = [
-    live > 0 ? `${live} live` : null,
-    stopped > 0 ? `${stopped} on next start` : null,
-    missing > 0 ? `${missing} not yet created` : null,
+    live > 0 ? t('serviceResources.feedback.countLive', { count: live }) : null,
+    stopped > 0
+      ? t('serviceResources.feedback.countOnNextStart', { count: stopped })
+      : null,
+    missing > 0
+      ? t('serviceResources.feedback.countNotCreated', { count: missing })
+      : null,
   ].filter(Boolean) as string[]
   return [
     {
       kind: 'success',
-      title: 'Resource limits applied',
+      title: t('serviceResources.feedback.appliedTitle'),
       description: parts.join(' · '),
     },
   ]

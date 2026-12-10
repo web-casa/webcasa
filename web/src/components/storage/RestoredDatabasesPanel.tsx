@@ -30,6 +30,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { useI18n } from '@/i18n'
 import { problemDetail } from '@/lib/api-problem'
 import { serviceRestoreRunsQuery } from '@/pages/service-restore/restore-queries'
 import {
@@ -59,6 +60,7 @@ function MissingProjectRow({
   disabled: boolean
   onUse: (project: MissingProject, database: string) => void
 }) {
+  const { t } = useI18n()
   const [picked, setPicked] = useState<string | null>(null)
   const choice =
     picked && candidates.includes(picked)
@@ -73,7 +75,9 @@ function MissingProjectRow({
         >
           {project.projectName}
         </Link>{' '}
-        {expectedLine(project)}, which the backup does not have.
+        {t('restoredDbs.missing.notInBackup', {
+          expected: expectedLine(project, t),
+        })}
       </span>
       {choice ? (
         <span className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -85,7 +89,9 @@ function MissingProjectRow({
             >
               <SelectTrigger
                 className="w-full sm:w-[200px]"
-                aria-label={`Restored database for ${project.projectName}`}
+                aria-label={t('restoredDbs.missing.selectAria', {
+                  projectName: project.projectName,
+                })}
               >
                 <SelectValue />
               </SelectTrigger>
@@ -105,17 +111,19 @@ function MissingProjectRow({
           <Button
             size="sm"
             disabled={disabled}
-            title={`Point ${project.projectName} at ${choice}`}
+            title={t('restoredDbs.missing.useTitle', {
+              projectName: project.projectName,
+              database: choice,
+            })}
             onClick={() => onUse(project, choice)}
           >
             {pending && <Loader2 className="mr-1 h-3 w-3 animate-spin" />}
-            Use
+            {t('restoredDbs.missing.useButton')}
           </Button>
         </span>
       ) : (
         <span className="text-xs text-muted-foreground">
-          Rename a restored database to lowercase letters, digits and _ to use
-          it.
+          {t('restoredDbs.missing.renameHint')}
         </span>
       )}
     </li>
@@ -135,15 +143,17 @@ export function RestoredDatabasesView({
   pendingProjectId = null,
   onUse,
 }: RestoredDatabasesViewProps) {
+  const { t, locale, formatDate } = useI18n()
   const [open, setOpen] = useState(false)
   const projects = missingProjects(report.missing)
   const candidates = candidateDatabases(report)
-  const restoredAt = new Date(report.restored_at).toLocaleString()
+  const restoredAt =
+    formatDate(report.restored_at, 'dateTimeSeconds') || report.restored_at
 
   return (
     <>
       {projects.length > 0 && (
-        <Callout tone="warning" title="Restored data no linked app reads">
+        <Callout tone="warning" title={t('restoredDbs.missing.calloutTitle')}>
           <ul className="mt-2 space-y-3">
             {projects.map((project) => (
               <MissingProjectRow
@@ -167,7 +177,9 @@ export function RestoredDatabasesView({
                 className="flex w-full items-center justify-between gap-2 text-left"
               >
                 <CardTitle className="text-sm font-medium">
-                  Last restore brought back {restoredSummary(report)}
+                  {t('restoredDbs.summary.title', {
+                    summary: restoredSummary(report, t, locale),
+                  })}
                   <span className="block text-xs font-normal text-muted-foreground sm:ml-2 sm:inline">
                     {restoredAt}
                   </span>
@@ -185,7 +197,7 @@ export function RestoredDatabasesView({
             <CardContent className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <div className="space-y-2">
                 <p className="text-xs font-medium text-muted-foreground">
-                  Databases
+                  {t('restoredDbs.sections.databases')}
                 </p>
                 <ul className="space-y-1.5">
                   {report.databases.map((database) => (
@@ -201,7 +213,7 @@ export function RestoredDatabasesView({
                             : 'text-muted-foreground'
                         )}
                       >
-                        {databaseRole(database)}
+                        {databaseRole(database, t)}
                       </span>
                     </li>
                   ))}
@@ -209,7 +221,7 @@ export function RestoredDatabasesView({
               </div>
               <div className="space-y-2">
                 <p className="text-xs font-medium text-muted-foreground">
-                  Users
+                  {t('restoredDbs.sections.users')}
                 </p>
                 <ul className="flex flex-wrap gap-1.5">
                   {report.roles.map((role) => (
@@ -221,7 +233,7 @@ export function RestoredDatabasesView({
                         {role.name}
                         {role.superuser && (
                           <span className="ml-1 font-sans text-muted-foreground">
-                            superuser
+                            {t('restoredDbs.sections.superuser')}
                           </span>
                         )}
                       </Badge>
@@ -229,7 +241,7 @@ export function RestoredDatabasesView({
                   ))}
                 </ul>
                 <p className="text-xs text-muted-foreground">
-                  Users from another server keep their passwords from it.
+                  {t('restoredDbs.sections.usersPasswordNote')}
                 </p>
               </div>
             </CardContent>
@@ -250,11 +262,9 @@ export function RestoredDatabasesError({
   retrying: boolean
   onRetry: () => void
 }) {
+  const { t } = useI18n()
   return (
-    <Callout
-      tone="error"
-      title="Could not load what the last restore brought back"
-    >
+    <Callout tone="error" title={t('restoredDbs.error.title')}>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm [overflow-wrap:anywhere]">{detail}</p>
         <Button
@@ -264,7 +274,7 @@ export function RestoredDatabasesError({
           onClick={onRetry}
         >
           {retrying && <Loader2 className="mr-1 h-3 w-3 animate-spin" />}
-          Retry
+          {t('restoredDbs.error.retry')}
         </Button>
       </div>
     </Callout>
@@ -284,6 +294,7 @@ export function RestoredDatabasesPanel({
   serviceId: number
   serviceType: string
 }) {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const [confirming, setConfirming] = useState<{
@@ -310,10 +321,13 @@ export function RestoredDatabasesPanel({
     ...updateLinkDatabaseMutation(),
     onSuccess: (link) => {
       toast.success(
-        `${link.project.slug} reads ${link.custom_database_name} from its next deployment`,
+        t('restoredDbs.toast.linkUpdated', {
+          projectSlug: link.project.slug,
+          database: link.custom_database_name ?? '',
+        }),
         {
           action: {
-            label: 'Open project',
+            label: t('restoredDbs.toast.openProject'),
             onClick: () => {
               void navigate(`/projects/${link.project.slug}`)
             },
@@ -328,7 +342,7 @@ export function RestoredDatabasesPanel({
       })
     },
     onError: (error) => {
-      toast.error(problemDetail(error, 'The link could not be changed'))
+      toast.error(problemDetail(error, t('restoredDbs.toast.linkUpdateFailed')))
     },
   })
 
@@ -339,7 +353,7 @@ export function RestoredDatabasesPanel({
       <RestoredDatabasesError
         detail={problemDetail(
           reportQuery.error,
-          'The restored databases could not be listed'
+          t('restoredDbs.error.listFailed')
         )}
         retrying={reportQuery.isFetching}
         onRetry={() => void reportQuery.refetch()}
@@ -377,15 +391,23 @@ export function RestoredDatabasesPanel({
         }}
         title={
           confirming
-            ? `Point every environment of ${confirming.project.projectName} at ${confirming.database}?`
+            ? t('restoredDbs.confirm.title', {
+                projectName: confirming.project.projectName,
+                database: confirming.database,
+              })
             : ''
         }
         description={
           confirming
-            ? `${confirming.project.environmentNames.join(', ')} will all read ${confirming.database} from their next deployment, so they share its data.`
+            ? t('restoredDbs.confirm.description', {
+                environments: confirming.project.environmentNames.join(
+                  t('restoredDbs.expected.listSeparator')
+                ),
+                database: confirming.database,
+              })
             : ''
         }
-        confirmLabel="Use database"
+        confirmLabel={t('restoredDbs.confirm.confirmLabel')}
         onConfirm={() => {
           if (confirming) apply(confirming.project, confirming.database)
           setConfirming(null)

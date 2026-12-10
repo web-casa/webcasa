@@ -21,6 +21,7 @@ import {
 } from '@/api/client/types.gen'
 import { PageHeader } from '@/components/layout/PageContainer'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useI18n, type TranslationKey } from '@/i18n'
 import { Button } from '@/components/ui/button'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { JsonSchemaForm } from '@/components/forms/JsonSchemaForm'
@@ -129,10 +130,19 @@ const DEFAULT_CLUSTER_ROLES: Record<string, string[]> = {
   postgres: ['monitor', 'replica'],
 }
 
-const ROLE_DESCRIPTIONS: Record<string, string> = {
-  monitor: 'pg_auto_failover monitor — coordinates failover',
-  replica: 'Data node — pg_auto_failover elects one as primary at runtime',
+const ROLE_LABEL_KEYS: Record<string, TranslationKey> = {
+  monitor: 'serviceCreate.cluster.role.monitor',
+  replica: 'serviceCreate.cluster.role.replica',
 }
+
+const ROLE_DESCRIPTION_KEYS: Record<string, TranslationKey> = {
+  monitor: 'serviceCreate.cluster.roleDesc.monitor',
+  replica: 'serviceCreate.cluster.roleDesc.replica',
+}
+
+type ServiceNameError =
+  | { kind: 'key'; key: 'serviceCreate.error.chooseUniqueName' }
+  | { kind: 'server'; message: string }
 
 function ClusterMemberConfig({
   members,
@@ -145,6 +155,7 @@ function ClusterMemberConfig({
   nodes: NodeInfoResponse[]
   serviceType: string
 }) {
+  const { t } = useI18n()
   const roles = DEFAULT_CLUSTER_ROLES[serviceType] || []
 
   const addMember = () => {
@@ -188,21 +199,20 @@ function ClusterMemberConfig({
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <Label>Cluster members</Label>
+          <Label>{t('serviceCreate.cluster.membersLabel')}</Label>
           <p className="text-sm text-muted-foreground">
-            Assign each member to a different node for true HA
+            {t('serviceCreate.cluster.membersHint')}
           </p>
         </div>
         <Button type="button" variant="outline" size="sm" onClick={addMember}>
           <Plus className="h-4 w-4 mr-1" />
-          Add member
+          {t('serviceCreate.cluster.addMember')}
         </Button>
       </div>
 
       {members.length === 0 && (
         <div className="text-sm text-muted-foreground text-center py-4 border border-dashed rounded-md">
-          No members configured. Add a monitor and at least two replicas
-          (pg_auto_failover elects one as primary at runtime).
+          {t('serviceCreate.cluster.noMembers')}
         </div>
       )}
 
@@ -218,7 +228,9 @@ function ClusterMemberConfig({
 
             <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label className="text-xs">Role</Label>
+                <Label className="text-xs">
+                  {t('serviceCreate.cluster.roleLabel')}
+                </Label>
                 <Select
                   value={member.role}
                   onValueChange={(v) => updateMember(index, 'role', v)}
@@ -229,20 +241,26 @@ function ClusterMemberConfig({
                   <SelectContent>
                     {roles.map((role) => (
                       <SelectItem key={role} value={role}>
-                        <span className="capitalize">{role}</span>
+                        {ROLE_LABEL_KEYS[role] ? (
+                          t(ROLE_LABEL_KEYS[role])
+                        ) : (
+                          <span className="capitalize">{role}</span>
+                        )}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-                {ROLE_DESCRIPTIONS[member.role] && (
+                {ROLE_DESCRIPTION_KEYS[member.role] && (
                   <p className="text-xs text-muted-foreground">
-                    {ROLE_DESCRIPTIONS[member.role]}
+                    {t(ROLE_DESCRIPTION_KEYS[member.role])}
                   </p>
                 )}
               </div>
 
               <div className="space-y-1.5">
-                <Label className="text-xs">Node</Label>
+                <Label className="text-xs">
+                  {t('serviceCreate.cluster.nodeLabel')}
+                </Label>
                 <Select
                   value={
                     member.node_id !== null && member.node_id !== undefined
@@ -258,13 +276,15 @@ function ClusterMemberConfig({
                   }
                 >
                   <SelectTrigger>
-                    <SelectValue placeholder="Select node..." />
+                    <SelectValue
+                      placeholder={t('serviceCreate.cluster.selectNode')}
+                    />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="control-plane">
                       <div className="flex items-center gap-2">
                         <Server className="h-3 w-3" />
-                        Control plane
+                        {t('serviceCreate.placement.controlPlane')}
                       </div>
                     </SelectItem>
                     {nodes.map((node) => (
@@ -284,7 +304,7 @@ function ClusterMemberConfig({
             </div>
 
             <Button
-              aria-label="Remove member"
+              aria-label={t('serviceCreate.cluster.removeMember')}
               type="button"
               variant="ghost"
               size="icon"
@@ -299,11 +319,11 @@ function ClusterMemberConfig({
 
       {members.length > 0 && (!hasMonitor || !hasEnoughReplicas) && (
         <div className="rounded-lg border border-amber-500/20 bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-200">
-          A PostgreSQL cluster requires at least:{' '}
+          {t('serviceCreate.cluster.requirementsPrefix')}{' '}
           <span
             className={hasMonitor ? 'line-through opacity-50' : 'font-medium'}
           >
-            1 monitor
+            {t('serviceCreate.cluster.requirementMonitor')}
           </span>
           ,{' '}
           <span
@@ -311,23 +331,21 @@ function ClusterMemberConfig({
               hasEnoughReplicas ? 'line-through opacity-50' : 'font-medium'
             }
           >
-            2 replicas
+            {t('serviceCreate.cluster.requirementReplicas')}
           </span>{' '}
-          (pg_auto_failover elects one as primary at runtime).
+          {t('serviceCreate.cluster.requirementsSuffix')}
         </div>
       )}
 
       {hasMonitor && hasEnoughReplicas && !allHaveNodes && (
         <div className="rounded-lg border border-amber-500/20 bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-200">
-          For true high availability, assign each member to a different node.
-          Members on the control plane share the same machine.
+          {t('serviceCreate.cluster.sameMachineWarning')}
         </div>
       )}
 
       {hasMonitor && hasEnoughReplicas && allHaveNodes && (
         <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/10 p-3 text-sm text-emerald-800 dark:text-emerald-200">
-          Cluster configuration looks good. Members will communicate via their
-          private addresses.
+          {t('serviceCreate.cluster.configValid')}
         </div>
       )}
     </div>
@@ -335,7 +353,8 @@ function ClusterMemberConfig({
 }
 
 export function CreateService() {
-  usePageTitle('Create database')
+  const { t } = useI18n()
+  usePageTitle(t('serviceCreate.title'))
   const navigate = useNavigate()
   const [backupDestination, setBackupDestination] = useState('later')
   const destinations = useQuery({ ...listS3SourcesOptions(), retry: false })
@@ -359,7 +378,12 @@ export function CreateService() {
   const [serviceNameOverride, setServiceNameOverride] = useState<string | null>(
     null
   )
-  const [nameError, setNameError] = useState<string | null>(null)
+  const [nameError, setNameError] = useState<ServiceNameError | null>(null)
+  const resolvedNameError = nameError
+    ? nameError.kind === 'key'
+      ? t(nameError.key)
+      : nameError.message
+    : null
   const nameInput = useRef<HTMLInputElement>(null)
   const supportsCluster = useMemo(
     () =>
@@ -476,10 +500,10 @@ export function CreateService() {
 
   useEffect(() => {
     setBreadcrumbs([
-      { label: 'Databases', href: '/storage' },
-      { label: 'Create database', href: '/storage/create' },
+      { label: t('serviceCreate.databasesBreadcrumb'), href: '/storage' },
+      { label: t('serviceCreate.title'), href: '/storage/create' },
     ])
-  }, [setBreadcrumbs])
+  }, [setBreadcrumbs, t])
 
   // Fetch provider metadata for display
   const { data: providerMetadata } = useQuery({
@@ -528,22 +552,20 @@ export function CreateService() {
         onSuccess: (run) => {
           queryClient.setQueryData(restoreRunQuery(run.id).queryKey, run)
           setCreatedForRestore(null)
-          toast.success('Restoring the backup into the new service')
+          toast.success(t('serviceCreate.restore.startedToast'))
           navigate(restoreRunHref(target.id, run.id))
         },
         onError: (error, variables) => {
           if (handleSensitiveActionError(error, () => startRestoreInto(target)))
             return
-          toast.error(
-            'The service was created, but the restore did not start',
-            {
-              description: restoreRequestFailure(
-                error,
-                'start',
-                !!variables.body.backup_location
-              ),
-            }
-          )
+          toast.error(t('serviceCreate.restore.startFailedTitle'), {
+            description: restoreRequestFailure(
+              error,
+              'start',
+              !!variables.body.backup_location,
+              t
+            ),
+          })
           setCreatedForRestore(null)
           navigate(
             restoreSelectionHref(target.id, target.sourceId, target.backup)
@@ -556,13 +578,24 @@ export function CreateService() {
   const createServiceMut = useMutation({
     ...createServiceMutation(),
     meta: {
-      errorTitle: 'Failed to create service',
+      errorTitle: t('serviceCreate.failedToCreate'),
     },
-    onError: (error, _variables, _onMutateResult, context) =>
-      handleServiceCreateError(error, context, (message) => {
-        setNameError(message)
-        nameInput.current?.focus()
-      }),
+    onError: (error, _variables, _onMutateResult, context) => {
+      const fallback = t('serviceCreate.error.chooseUniqueName')
+      handleServiceCreateError(
+        error,
+        context,
+        (message) => {
+          setNameError(
+            message === fallback
+              ? { kind: 'key', key: 'serviceCreate.error.chooseUniqueName' }
+              : { kind: 'server', message }
+          )
+          nameInput.current?.focus()
+        },
+        t
+      )
+    },
   })
   const submitting = createServiceMut.isPending || startRestoreMut.isPending
 
@@ -570,11 +603,11 @@ export function CreateService() {
     parameterValues: Record<string, string | null | number>
   ) => {
     if (!serviceName.trim()) {
-      toast.error('Service name is required')
+      toast.error(t('serviceCreate.form.serviceNameRequired'))
       return
     }
     if (!serviceType) {
-      toast.error('Select a supported service type')
+      toast.error(t('serviceCreate.error.selectSupportedType'))
       return
     }
     if (createdForRestore) {
@@ -582,15 +615,15 @@ export function CreateService() {
       return
     }
     if (startFrom === 'backup' && !restoreBackup) {
-      toast.error('Choose the backup to restore')
+      toast.error(t('serviceCreate.error.chooseBackupToRestore'))
       return
     }
     if (topology === 'standalone' && standaloneNodeId === null) {
       // Never fall back to another machine than the one chosen.
       toast.error(
         placement.chosenUnavailable
-          ? 'The machine you chose is no longer available. Choose another deployment node.'
-          : 'Choose the machine that will run this service.'
+          ? t('serviceCreate.error.chosenMachineUnavailableNode')
+          : t('serviceCreate.error.chooseMachineService')
       )
       return
     }
@@ -653,9 +686,9 @@ export function CreateService() {
       return
     }
     if (data.status === 'creating') {
-      toast.success('Cluster creation started — tracking progress...')
+      toast.success(t('serviceCreate.clusterCreationStarted'))
     } else {
-      toast.success('Service created successfully')
+      toast.success(t('serviceCreate.createdSuccessfully'))
     }
     navigate(creationBackupHref(data.id, submittedDestination))
   }
@@ -673,12 +706,12 @@ export function CreateService() {
             <Link to="/storage">
               <Button variant="ghost" size="sm" className="gap-2 -ml-2 mb-2">
                 <ArrowLeft className="h-4 w-4" />
-                Back to databases
+                {t('serviceCreate.backToDatabases')}
               </Button>
             </Link>
             <PageHeader
-              title="Create database"
-              description="Choose a service type to get started."
+              title={t('serviceCreate.title')}
+              description={t('serviceCreate.chooseTypeToStart')}
             />
           </div>
           {isLoadingProviders ? (
@@ -762,7 +795,7 @@ export function CreateService() {
           <Link to="/storage">
             <Button variant="ghost" size="sm" className="gap-2">
               <ArrowLeft className="h-4 w-4" />
-              Back to databases
+              {t('serviceCreate.backToDatabases')}
             </Button>
           </Link>
 
@@ -774,7 +807,9 @@ export function CreateService() {
               >
                 <img
                   src={providerMetadata.icon_url}
-                  alt={`${providerMetadata.display_name} logo`}
+                  alt={t('serviceCreate.providerLogoAlt', {
+                    name: providerMetadata.display_name,
+                  })}
                   width={40}
                   height={40}
                   className="rounded-md brightness-0 invert"
@@ -782,7 +817,9 @@ export function CreateService() {
               </div>
               <PageHeader
                 className="min-w-0 flex-1"
-                title={`Create ${providerMetadata.display_name} service`}
+                title={t('serviceCreate.createServiceTitle', {
+                  name: providerMetadata.display_name,
+                })}
                 description={providerMetadata.description}
               />
             </div>
@@ -793,18 +830,21 @@ export function CreateService() {
           <Alert>
             <Link2 className="size-4" />
             <AlertTitle>
-              Create and link to{' '}
-              {projectQuery.data?.name ?? `service ${projectId}`}
+              {t('serviceCreate.createAndLinkTitle', {
+                name:
+                  projectQuery.data?.name ??
+                  t('serviceCreate.serviceFallback', { id: projectId }),
+              })}
             </AlertTitle>
             <AlertDescription>
-              {createAndLinkDescription(serviceType ?? '')}
+              {createAndLinkDescription(serviceType ?? '', t)}
             </AlertDescription>
           </Alert>
         )}
 
         <div className="space-y-2">
           <Label htmlFor="serviceName">
-            Service name
+            {t('serviceCreate.serviceNameLabel')}
             <span className="text-destructive ml-1">*</span>
           </Label>
           <Input
@@ -817,23 +857,23 @@ export function CreateService() {
             }}
             placeholder={`my-${serviceType}`}
             disabled={createdForRestore !== null}
-            aria-invalid={!!nameError || !serviceName.trim()}
+            aria-invalid={!!resolvedNameError || !serviceName.trim()}
             aria-describedby="serviceName-description"
           />
-          {nameError ? (
+          {resolvedNameError ? (
             <p
               id="serviceName-description"
               role="alert"
               className="text-sm text-destructive"
             >
-              {nameError}
+              {resolvedNameError}
             </p>
           ) : !serviceName.trim() ? (
             <p
               id="serviceName-description"
               className="text-sm text-destructive"
             >
-              Service name is required
+              {t('serviceCreate.form.serviceNameRequired')}
             </p>
           ) : null}
         </div>
@@ -880,17 +920,19 @@ export function CreateService() {
         {createdForRestore && (
           <Alert>
             <AlertTitle>
-              {createdForRestore.name} was created; its restore has not started
+              {t('serviceCreate.restore.pendingTitle', {
+                name: createdForRestore.name,
+              })}
             </AlertTitle>
             <AlertDescription>
-              Confirm your identity to restore the backup into it, or{' '}
+              {t('serviceCreate.restore.pendingPrefix')}{' '}
               <Link
                 to={`/storage/${createdForRestore.id}/restore`}
                 className="underline"
               >
-                open its restore page
+                {t('serviceCreate.restore.pendingLink')}
               </Link>
-              .
+              {t('serviceCreate.restore.pendingSuffix')}
             </AlertDescription>
           </Alert>
         )}
@@ -903,25 +945,24 @@ export function CreateService() {
           !placement.noTarget && (
             <Alert variant="destructive">
               <AlertTitle>
-                The machine you chose is no longer available
+                {t('serviceCreate.placement.chosenUnavailableTitle')}
               </AlertTitle>
               <AlertDescription>
-                It went offline, started draining or can no longer run services.
-                Choose another deployment node under Advanced settings; the
-                service is not moved to another machine without your choice.
+                {t('serviceCreate.placement.chosenUnavailableDescription')}
               </AlertDescription>
             </Alert>
           )}
         {topology === 'standalone' && placement.noTarget && (
           <Alert variant="destructive">
-            <AlertTitle>No machine can run this service</AlertTitle>
+            <AlertTitle>
+              {t('serviceCreate.placement.noTargetServiceTitle')}
+            </AlertTitle>
             <AlertDescription>
-              This control plane runs no services itself, and no worker node is
-              active.{' '}
+              {t('serviceCreate.placement.noTargetPrefix')}{' '}
               <Link to="/settings/nodes" className="underline">
-                Join a worker node
+                {t('serviceCreate.placement.joinWorkerLink')}
               </Link>{' '}
-              to create one.
+              {t('serviceCreate.placement.noTargetSuffix')}
             </AlertDescription>
           </Alert>
         )}
@@ -937,7 +978,7 @@ export function CreateService() {
             topology === 'cluster'
               ? null
               : standaloneNodeId === CONTROL_PLANE_PLACEMENT
-                ? 'Control plane'
+                ? t('serviceCreate.placement.controlPlane')
                 : (nodes.find((node) => String(node.id) === standaloneNodeId)
                     ?.name ?? null)
           }
@@ -950,12 +991,14 @@ export function CreateService() {
           onCancel={() => navigate('/storage')}
           submitText={
             createdForRestore
-              ? 'Restore the backup'
+              ? t('serviceCreate.restoreTheBackup')
               : startFrom === 'backup'
-                ? 'Create and restore'
+                ? t('serviceCreate.createAndRestore')
                 : serviceName.trim()
-                  ? `Create ${serviceName.trim()}`
-                  : 'Create database'
+                  ? t('serviceCreate.createNamed', {
+                      name: serviceName.trim(),
+                    })
+                  : t('serviceCreate.createDatabase')
           }
           submitDisabled={
             (backupDestination !== 'later' &&
@@ -971,7 +1014,7 @@ export function CreateService() {
           serviceType={serviceType}
           managedByTemps
           allFieldsAdvanced
-          advancedLabel="Advanced settings"
+          advancedLabel={t('serviceCreate.advancedSettings')}
           advancedContent={
             <AdvancedPlacement
               showTopology={
@@ -1029,21 +1072,20 @@ export function CreateService() {
 
 const START_FROM_OPTIONS: {
   value: StartFrom
-  label: string
-  detail: string
+  labelKey: TranslationKey
+  detailKey: TranslationKey
   icon: typeof Database
 }[] = [
   {
     value: 'empty',
-    label: 'Empty database',
-    detail: 'A new, empty service',
+    labelKey: 'serviceCreate.startFrom.empty.label',
+    detailKey: 'serviceCreate.startFrom.empty.detail',
     icon: Database,
   },
   {
     value: 'backup',
-    label: 'From a backup',
-    detail:
-      'Restore a backup from your storage, including one another server made',
+    labelKey: 'serviceCreate.startFrom.backup.label',
+    detailKey: 'serviceCreate.startFrom.backup.detail',
     icon: ArchiveRestore,
   },
 ]
@@ -1057,9 +1099,11 @@ function StartFromChoice({
   disabled: boolean
   onChange: (value: StartFrom) => void
 }) {
+  const { t } = useI18n()
+
   return (
     <div className="space-y-2">
-      <Label id="start-from-label">Start from</Label>
+      <Label id="start-from-label">{t('serviceCreate.startFrom.label')}</Label>
       <RadioGroup
         aria-labelledby="start-from-label"
         value={value}
@@ -1084,10 +1128,10 @@ function StartFromChoice({
               <Icon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
               <span className="space-y-1">
                 <span className="block text-sm font-medium">
-                  {option.label}
+                  {t(option.labelKey)}
                 </span>
                 <span className="block text-xs text-muted-foreground">
-                  {option.detail}
+                  {t(option.detailKey)}
                 </span>
               </span>
             </label>
@@ -1125,11 +1169,13 @@ function AdvancedPlacement({
   showClusterDnsNotice: boolean
   backups: ReactNode
 }) {
+  const { t } = useI18n()
+
   return (
     <>
       {showTopology && (
         <div className="space-y-3">
-          <Label>Topology</Label>
+          <Label>{t('serviceCreate.topology.label')}</Label>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <button
               type="button"
@@ -1140,9 +1186,11 @@ function AdvancedPlacement({
                   : 'border-border hover:border-muted-foreground/50'
               }`}
             >
-              <span className="text-sm font-medium">Standalone</span>
+              <span className="text-sm font-medium">
+                {t('serviceCreate.topology.standalone.label')}
+              </span>
               <span className="text-xs text-muted-foreground">
-                Single container. Simple, fast. No failover.
+                {t('serviceCreate.topology.standalone.detail')}
               </span>
             </button>
             <button
@@ -1154,9 +1202,11 @@ function AdvancedPlacement({
                   : 'border-border hover:border-muted-foreground/50'
               }`}
             >
-              <span className="text-sm font-medium">Cluster (HA)</span>
+              <span className="text-sm font-medium">
+                {t('serviceCreate.topology.cluster.label')}
+              </span>
               <span className="text-xs text-muted-foreground">
-                Multi-node with pg_auto_failover. Requires 3+ nodes.
+                {t('serviceCreate.topology.cluster.detail')}
               </span>
             </button>
           </div>
@@ -1173,20 +1223,24 @@ function AdvancedPlacement({
 
       {topology === 'standalone' && (
         <div className="space-y-2">
-          <Label htmlFor="deployment-node">Deployment node</Label>
+          <Label htmlFor="deployment-node">
+            {t('serviceCreate.placement.deploymentNode')}
+          </Label>
           <Select
             value={standaloneNodeId ?? undefined}
             onValueChange={onNodeChange}
           >
             <SelectTrigger id="deployment-node">
-              <SelectValue placeholder="Select node..." />
+              <SelectValue
+                placeholder={t('serviceCreate.cluster.selectNode')}
+              />
             </SelectTrigger>
             <SelectContent>
               {offerControlPlane && (
                 <SelectItem value={CONTROL_PLANE_PLACEMENT}>
                   <div className="flex items-center gap-2">
                     <Server className="h-3 w-3" />
-                    Control plane
+                    {t('serviceCreate.placement.controlPlane')}
                   </div>
                 </SelectItem>
               )}
@@ -1207,10 +1261,12 @@ function AdvancedPlacement({
       )}
 
       {showClusterDnsNotice && (
-        <ClusterDnsOffNotice title="Apps on other nodes won't reach it">
+        <ClusterDnsOffNotice
+          title={t('serviceCreate.clusterDns.unreachableTitle')}
+        >
           {topology === 'cluster'
-            ? 'Members on different machines are reached through *.temps.local names, which resolve only with Cluster DNS on.'
-            : 'Apps on other nodes reach a service on a worker through its *.temps.local name, which resolves only with Cluster DNS on. Apps on the same node are unaffected.'}
+            ? t('serviceCreate.clusterDns.clusterBody')
+            : t('serviceCreate.clusterDns.standaloneBody')}
         </ClusterDnsOffNotice>
       )}
 
@@ -1244,7 +1300,8 @@ function ServicePreviewCard({
   nodeLabel,
   backup,
 }: ServicePreviewCardProps) {
-  const displayName = serviceName.trim() || `<unnamed>`
+  const { t, formatDate } = useI18n()
+  const displayName = serviceName.trim() || t('serviceCreate.preview.unnamed')
   let dockerImage: string | null
   if (topology === 'cluster' && serviceType === 'postgres') {
     // Must match DEFAULT_CLUSTER_IMAGE in
@@ -1254,7 +1311,7 @@ function ServicePreviewCard({
     dockerImage = 'gotempsh/postgres-ha:18-bookworm-walg'
   } else if (presetOwnsImage) {
     // Preset owns the field — show what it resolved to, or a placeholder.
-    dockerImage = dockerImageOverride || 'Custom (not set)'
+    dockerImage = dockerImageOverride || t('serviceCreate.preview.customNotSet')
   } else {
     dockerImage = schema?.properties?.docker_image?.default ?? null
   }
@@ -1262,25 +1319,41 @@ function ServicePreviewCard({
   const highlights: { label: string; value: string }[] = []
   if (backup !== undefined) {
     highlights.push({
-      label: 'Data',
+      label: t('serviceCreate.preview.dataLabel'),
       value: backup
-        ? `Backup of ${backup.origin_service_name || backup.name}, ${new Date(
-            backup.created_at
-          ).toLocaleString()}`
-        : 'Choose a backup',
+        ? t('serviceCreate.preview.backupValue', {
+            name: backup.origin_service_name || backup.name,
+            date: formatDate(backup.created_at, 'dateTimeSeconds'),
+          })
+        : t('serviceCreate.preview.chooseBackup'),
     })
   }
   if (nodeLabel) {
-    highlights.push({ label: 'Runs on', value: nodeLabel })
+    highlights.push({
+      label: t('serviceCreate.placement.runsOn'),
+      value: nodeLabel,
+    })
   }
   if (topology === 'cluster') {
-    highlights.push({ label: 'Topology', value: 'Cluster (HA)' })
+    highlights.push({
+      label: t('serviceCreate.topology.label'),
+      value: t('serviceCreate.topology.cluster.label'),
+    })
   }
   if (dockerImage) {
-    highlights.push({ label: 'Image', value: dockerImage })
+    highlights.push({
+      label: t('serviceCreate.preview.imageLabel'),
+      value: dockerImage,
+    })
   }
-  highlights.push({ label: 'Port', value: 'Auto-assigned' })
-  highlights.push({ label: 'Password', value: 'Auto-generated if empty' })
+  highlights.push({
+    label: t('serviceCreate.preview.portLabel'),
+    value: t('serviceCreate.preview.autoAssigned'),
+  })
+  highlights.push({
+    label: t('serviceCreate.preview.passwordLabel'),
+    value: t('serviceCreate.preview.autoGenerated'),
+  })
 
   return (
     <div className="rounded-lg border bg-muted/30 p-4">
@@ -1289,17 +1362,19 @@ function ServicePreviewCard({
         <div className="flex-1 min-w-0 space-y-2">
           <div>
             <p className="text-sm">
-              Will create{' '}
+              {t('serviceCreate.preview.willCreatePrefix')}{' '}
               <span className="font-mono font-medium">{displayName}</span>
             </p>
             <p className="text-xs text-muted-foreground">
-              Change any of these under Advanced settings.
+              {t('serviceCreate.preview.changeHint')}
             </p>
           </div>
           <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 text-xs">
             {highlights.map((h) => (
               <div key={h.label} className="flex gap-1.5">
-                <dt className="text-muted-foreground">{h.label}:</dt>
+                <dt className="text-muted-foreground">
+                  {t('serviceCreate.preview.labelColon', { label: h.label })}
+                </dt>
                 <dd className="font-mono truncate" title={h.value}>
                   {h.value}
                 </dd>

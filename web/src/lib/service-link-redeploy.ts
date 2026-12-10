@@ -21,8 +21,11 @@ import {
   getEnvironments,
   triggerProjectPipeline,
 } from '@/api/client/sdk.gen'
+import { translate, type TranslateFn } from '@/i18n'
 import { deploymentRedeployPlan } from '@/lib/deployment-source-summary'
 import { historicalImageRuntime } from '@/lib/template-runtime-defaults'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
 
 export type ServiceLinkChange = {
   kind: 'linked' | 'unlinked'
@@ -80,29 +83,50 @@ export function serviceLinkRedeployMessage(
   change: ServiceLinkChange,
   environments: Pick<EnvironmentResponse, 'name'>[],
   redeployable = true,
-  uploadAccepted = true
+  uploadAccepted = true,
+  t: TranslateFn = defaultT
 ): { title: string; description: string } {
-  const verb = change.kind === 'linked' ? 'linked' : 'unlinked'
   const effect =
     change.kind === 'linked'
-      ? 'Its connection variables reach your app on its next deployment.'
-      : 'Its connection variables stay in the running app until its next deployment.'
+      ? t('serviceDetail.linkRedeploy.effectLinked')
+      : t('serviceDetail.linkRedeploy.effectUnlinked')
   const names = environments.map((environment) => environment.name)
   const where =
     names.length === 0
       ? ''
       : !redeployable
         ? uploadAccepted
-          ? ' Upload the source again to apply the change now.'
-          : ' It runs an uploaded archive, which this service accepts only while Other sources is on in its settings. Turn it on (or ask an administrator to), then upload the source again to apply the change now.'
+          ? t('serviceDetail.linkRedeploy.whereUpload')
+          : t('serviceDetail.linkRedeploy.whereOtherSources')
         : names.length === 1
-          ? ` Redeploy ${names[0]} to apply the change now.`
-          : ` Redeploy ${names.length} environments (${names.join(', ')}) to apply the change now.`
+          ? t('serviceDetail.linkRedeploy.whereSingle', { name: names[0] })
+          : t('serviceDetail.linkRedeploy.whereMultiple', {
+              count: names.length,
+              names: names.join(', '),
+            })
+  const title =
+    change.kind === 'linked'
+      ? change.appName
+        ? t('serviceDetail.linkRedeploy.titleLinkedApp', {
+            serviceName: change.serviceName,
+            appName: change.appName,
+          })
+        : t('serviceDetail.linkRedeploy.titleLinked', {
+            serviceName: change.serviceName,
+          })
+      : change.appName
+        ? t('serviceDetail.linkRedeploy.titleUnlinkedApp', {
+            serviceName: change.serviceName,
+            appName: change.appName,
+          })
+        : t('serviceDetail.linkRedeploy.titleUnlinked', {
+            serviceName: change.serviceName,
+          })
   return {
-    title: change.appName
-      ? `${change.serviceName} was ${verb} ${change.kind === 'linked' ? 'to' : 'from'} ${change.appName}`
-      : `${change.serviceName} was ${verb}`,
-    description: `${effect}${where}`,
+    title,
+    description: where
+      ? t('serviceDetail.linkRedeploy.joinDescription', { effect, where })
+      : effect,
   }
 }
 
@@ -136,7 +160,8 @@ export async function redeployDeployment(
   api: RedeployApi,
   projectId: number,
   projectSourceType: SourceType,
-  deployment: DeploymentResponse
+  deployment: DeploymentResponse,
+  t: TranslateFn = defaultT
 ): Promise<string | undefined> {
   const plan = deploymentRedeployPlan(deployment, projectSourceType)
   const environmentId = deployment.environment_id
@@ -155,7 +180,9 @@ export async function redeployDeployment(
       return undefined
     case 'docker_image': {
       const imageRef = deployment.metadata?.externalImageRef
-      if (!imageRef) return 'its image reference is unknown'
+      if (!imageRef) {
+        return t('serviceDetail.linkRedeploy.skip.imageRefUnknown')
+      }
       await api.deployFromImage({
         path: { project_id: projectId, environment_id: environmentId },
         body: {
@@ -167,7 +194,9 @@ export async function redeployDeployment(
       return undefined
     }
     case 'static_files':
-      if (!plan.staticBundleId) return 'its static bundle is no longer stored'
+      if (!plan.staticBundleId) {
+        return t('serviceDetail.linkRedeploy.skip.staticBundleMissing')
+      }
       await api.deployFromStatic({
         path: { project_id: projectId, environment_id: environmentId },
         body: {
@@ -179,8 +208,8 @@ export async function redeployDeployment(
       return undefined
     case 'unsupported':
       return plan.sourceType === 'uploaded_source'
-        ? 'it was deployed from an uploaded archive; upload it again'
-        : 'it has no reusable source to rebuild from'
+        ? t('serviceDetail.linkRedeploy.skip.uploadedArchive')
+        : t('serviceDetail.linkRedeploy.skip.noReusableSource')
   }
 }
 
@@ -294,7 +323,8 @@ export async function redeployCurrentDeployments(
   projectSourceType: SourceType,
   environments: EnvironmentResponse[],
   api: RedeployApi = sdkRedeployApi,
-  completed: Set<number> = new Set()
+  completed: Set<number> = new Set(),
+  t: TranslateFn = defaultT
 ): Promise<RedeployOutcome[]> {
   const outcomes: RedeployOutcome[] = []
   for (const environment of environmentsToRedeploy(environments)) {
@@ -311,7 +341,8 @@ export async function redeployCurrentDeployments(
         api,
         projectId,
         projectSourceType,
-        deployment
+        deployment,
+        t
       )
       outcomes.push({
         environment: environment.name,
@@ -321,7 +352,9 @@ export async function redeployCurrentDeployments(
     } catch (error) {
       const failed =
         (error as { detail?: string })?.detail ??
-        (error instanceof Error ? error.message : 'Request failed')
+        (error instanceof Error
+          ? error.message
+          : t('serviceDetail.linkRedeploy.requestFailed'))
       outcomes.push({
         environment: environment.name,
         failed,
@@ -343,7 +376,10 @@ export async function fetchProjectEnvironments(
 }
 
 /** One line summarising a redeploy for a toast. */
-export function redeploySummary(outcomes: RedeployOutcome[]): {
+export function redeploySummary(
+  outcomes: RedeployOutcome[],
+  t: TranslateFn = defaultT
+): {
   started: number
   message: string
 } {
@@ -353,20 +389,39 @@ export function redeploySummary(outcomes: RedeployOutcome[]): {
   const skipped = outcomes.filter((outcome) => outcome.skipped)
   const parts: string[] = outcomes
     .filter((o) => o.failed)
-    .map((o) => `${o.environment} redeploy failed: ${o.failed}`)
+    .map((o) =>
+      t('serviceDetail.linkRedeploy.summary.failed', {
+        environment: o.environment,
+        reason: o.failed ?? '',
+      })
+    )
   if (started.length > 0) {
     parts.push(
       started.length === 1
-        ? `Redeploying ${started[0].environment}`
-        : `Redeploying ${started.length} environments`
+        ? t('serviceDetail.linkRedeploy.summary.startedOne', {
+            environment: started[0].environment,
+          })
+        : t('serviceDetail.linkRedeploy.summary.startedMany', {
+            count: started.length,
+          })
     )
   }
   for (const outcome of skipped) {
-    parts.push(`${outcome.environment} not redeployed: ${outcome.skipped}`)
+    parts.push(
+      t('serviceDetail.linkRedeploy.summary.skipped', {
+        environment: outcome.environment,
+        reason: outcome.skipped ?? '',
+      })
+    )
   }
   return {
     started: started.length,
-    message: parts.join('. ') || 'Nothing to redeploy',
+    message:
+      parts.length === 0
+        ? t('serviceDetail.linkRedeploy.summary.nothing')
+        : parts.reduce((acc, part) =>
+            t('serviceDetail.linkRedeploy.summary.join', { acc, part })
+          ),
   }
 }
 
@@ -395,14 +450,21 @@ export async function toastRedeployAfterLinkChange(
     success: (message: string) => void
     warning: (message: string) => void
     error: (message: string) => void
-  }
+  },
+  t: TranslateFn = defaultT
 ): Promise<void> {
   let environments: EnvironmentResponse[]
   try {
     environments = await fetchProjectEnvironments(project.id)
   } catch {
     notify.warning(
-      `${project.name}: the service was ${change.kind}. Running apps retain their old connection variables until redeployed. Open the project's deployments to apply the change.`
+      change.kind === 'linked'
+        ? t('serviceDetail.linkRedeploy.toast.envFetchFailedLinked', {
+            projectName: project.name,
+          })
+        : t('serviceDetail.linkRedeploy.toast.envFetchFailedUnlinked', {
+            projectName: project.name,
+          })
     )
     return
   }
@@ -418,48 +480,63 @@ export async function toastRedeployAfterLinkChange(
     change,
     targets,
     redeployable,
-    uploadAccepted
+    uploadAccepted,
+    t
   )
   if (!redeployable) {
     // Nothing the toast could start: the source has to be uploaded again from
     // the project (once Other sources is on, if it is off), so it only says so.
-    const next = uploadAccepted
-      ? 'upload the source to apply'
-      : 'turn on Other sources to apply'
-    notify.info(`${project.name}: ${next}`, {
+    const title = uploadAccepted
+      ? t('serviceDetail.linkRedeploy.toast.uploadTitle', {
+          projectName: project.name,
+        })
+      : t('serviceDetail.linkRedeploy.toast.otherSourcesTitle', {
+          projectName: project.name,
+        })
+    notify.info(title, {
       description,
       duration: 20_000,
     })
     return
   }
   const completed = new Set<number>()
-  notify.info(`${project.name}: redeploy to apply`, {
-    description,
-    duration: 20_000,
-    action: {
-      label: 'Redeploy now',
-      onClick: () => {
-        redeployCurrentDeployments(
-          project.id,
-          project.source_type,
-          environments,
-          sdkRedeployApi,
-          completed
-        )
-          .then((outcomes) => {
-            const summary = redeploySummary(outcomes)
-            if (summary.started > 0) notify.success(summary.message)
-            else notify.warning(summary.message)
-          })
-          .catch((error: unknown) =>
-            notify.error(
-              `Failed to start the redeploy of ${project.name}: ${
-                (error as { detail?: string })?.detail ??
-                (error instanceof Error ? error.message : 'unknown error')
-              }`
-            )
+  notify.info(
+    t('serviceDetail.linkRedeploy.toast.redeployTitle', {
+      projectName: project.name,
+    }),
+    {
+      description,
+      duration: 20_000,
+      action: {
+        label: t('serviceDetail.linkRedeploy.toast.redeployAction'),
+        onClick: () => {
+          redeployCurrentDeployments(
+            project.id,
+            project.source_type,
+            environments,
+            sdkRedeployApi,
+            completed,
+            t
           )
+            .then((outcomes) => {
+              const summary = redeploySummary(outcomes, t)
+              if (summary.started > 0) notify.success(summary.message)
+              else notify.warning(summary.message)
+            })
+            .catch((error: unknown) =>
+              notify.error(
+                t('serviceDetail.linkRedeploy.toast.redeployError', {
+                  projectName: project.name,
+                  error:
+                    (error as { detail?: string })?.detail ??
+                    (error instanceof Error
+                      ? error.message
+                      : t('serviceDetail.linkRedeploy.toast.unknownError')),
+                })
+              )
+            )
+        },
       },
-    },
-  })
+    }
+  )
 }

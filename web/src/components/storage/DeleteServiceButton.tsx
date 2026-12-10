@@ -4,6 +4,7 @@
 import { deleteServiceMutation } from '@/api/client/@tanstack/react-query.gen'
 import { Button } from '@/components/ui/button'
 import { ConfirmDeleteDialog } from '@/components/ui/confirm-delete-dialog'
+import { useI18n } from '@/i18n'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Trash2 } from 'lucide-react'
 import { useState } from 'react'
@@ -19,13 +20,14 @@ export function DeleteServiceButton({
   serviceName,
   onSuccess,
 }: DeleteServiceButtonProps) {
+  const { t } = useI18n()
   const [isOpen, setIsOpen] = useState(false)
   const queryClient = useQueryClient()
 
   const deleteMutation = useMutation({
     ...deleteServiceMutation(),
     meta: {
-      errorTitle: 'Failed to delete service',
+      errorTitle: t('serviceDetail.delete.failedToast'),
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['listServices'] })
@@ -40,7 +42,7 @@ export function DeleteServiceButton({
         variant="ghost"
         size="icon"
         className="h-8 w-8 text-muted-foreground hover:text-destructive"
-        aria-label={`Delete ${serviceName}`}
+        aria-label={t('serviceDetail.delete.ariaLabel', { name: serviceName })}
         onClick={(e) => {
           e.stopPropagation()
           setIsOpen(true)
@@ -54,9 +56,9 @@ export function DeleteServiceButton({
         <ConfirmDeleteDialog
           open={isOpen}
           onOpenChange={setIsOpen}
-          resourceType="storage service"
+          resourceType={t('serviceDetail.delete.storageResourceType')}
           resourceName={serviceName}
-          consequences="All data stored in this service will be permanently removed, and anything linked to it will lose access."
+          consequences={t('serviceDetail.delete.storageConsequences')}
           requireTypedName
           isPending={deleteMutation.isPending}
           onConfirm={() => deleteMutation.mutate({ path: { id: serviceId } })}

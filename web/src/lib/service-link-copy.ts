@@ -13,6 +13,10 @@
  * - S3 / RustFS / MinIO / Blob: a bucket named `<project>-<env>`.
  */
 
+import { translate, type TranslateFn } from '@/i18n'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
+
 export type LinkedResourceKind = 'database' | 'redis' | 'bucket' | 'other'
 
 export function linkedResourceKind(serviceType: string): LinkedResourceKind {
@@ -44,62 +48,66 @@ export interface LinkedResourceCopy {
 }
 
 /** What a linked project gets from this service, per environment. */
-export function linkedResourceCopy(serviceType: string): LinkedResourceCopy {
+export function linkedResourceCopy(
+  serviceType: string,
+  t: TranslateFn = defaultT
+): LinkedResourceCopy {
   switch (linkedResourceKind(serviceType)) {
     case 'database':
       return {
-        lead: 'With the default per-environment strategy, each environment gets a database named',
+        lead: t('serviceShared.linkCopy.database.lead'),
         example: '<project>_<env>',
-        trail:
-          'on its first deployment. Per-project and custom database strategies can share a database. No extra services are spun up.',
+        trail: t('serviceShared.linkCopy.database.trail'),
       }
     case 'redis':
       return {
-        lead: 'Each linked environment gets its own Redis logical database (index 1-15) on this instance, assigned on its first deployment. One instance holds up to 15 project environments.',
-        trail: 'No extra services are spun up.',
+        lead: t('serviceShared.linkCopy.redis.lead'),
+        trail: t('serviceShared.linkCopy.noExtraServices'),
       }
     case 'bucket':
       return {
-        lead: 'Each linked environment gets its own bucket, named',
+        lead: t('serviceShared.linkCopy.bucket.lead'),
         example: '<project>-<env>',
-        trail:
-          'created on its first deployment. No extra services are spun up.',
+        trail: t('serviceShared.linkCopy.bucket.trail'),
       }
     case 'other':
       return {
-        lead: "Linked projects receive this service's connection variables on their next deployment.",
-        trail: 'No extra services are spun up.',
+        lead: t('serviceShared.linkCopy.other.lead'),
+        trail: t('serviceShared.linkCopy.noExtraServices'),
       }
   }
 }
 
 /** Hint next to the "Advanced configuration" toggle on the create form. */
-export function advancedParamsHint(serviceType: string): string {
+export function advancedParamsHint(
+  serviceType: string,
+  t: TranslateFn = defaultT
+): string {
   switch (linkedResourceKind(serviceType)) {
     case 'database':
-      return '(default database and admin credentials. Links use a per-environment database strategy by default)'
+      return t('serviceShared.advancedHint.database')
     case 'redis':
-      return '(instance password. Each linked project environment gets its own logical database automatically)'
+      return t('serviceShared.advancedHint.redis')
     case 'bucket':
-      return '(root access keys. Each linked project environment gets its own bucket automatically)'
+      return t('serviceShared.advancedHint.bucket')
     case 'other':
-      return '(credentials and connection defaults)'
+      return t('serviceShared.advancedHint.other')
   }
 }
 
-const PER_ENVIRONMENT_RESOURCE: Record<LinkedResourceKind, string | null> = {
-  database:
-    'databases according to its configured naming strategy (per environment by default)',
-  redis: "a Redis logical database for each of this project's environments",
-  bucket: "a bucket for each of this project's environments",
-  other: null,
-}
-
 /** Body of the "Create and link to <project>" notice. */
-export function createAndLinkDescription(serviceType: string): string {
-  const resource = PER_ENVIRONMENT_RESOURCE[linkedResourceKind(serviceType)]
-  const provisioning = resource
-    ? `On its next deployment, the project gets ${resource} and the matching runtime variables.`
-    : 'On its next deployment, the project receives the runtime variables for this service.'
-  return `Temps will create the service, link it to this project, and update its application sandbox network as one operation. ${provisioning}`
+export function createAndLinkDescription(
+  serviceType: string,
+  t: TranslateFn = defaultT
+): string {
+  switch (linkedResourceKind(serviceType)) {
+    case 'database':
+      return t('serviceShared.createAndLink.database')
+    case 'redis':
+      return t('serviceShared.createAndLink.redis')
+    case 'bucket':
+      return t('serviceShared.createAndLink.bucket')
+    case 'other':
+      return t('serviceShared.createAndLink.other')
+  }
 }

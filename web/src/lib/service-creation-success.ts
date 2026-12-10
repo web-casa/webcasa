@@ -1,6 +1,10 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import { translate, type TranslateFn } from '@/i18n'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
+
 export type ServiceCreationSuccessMessage<T> =
   string | ((createdService: T) => string)
 
@@ -9,9 +13,8 @@ interface CompleteServiceCreationOptions<T> {
   onSuccess: (createdService: T) => void
   notifySuccess: (message: string) => void
   successMessage?: ServiceCreationSuccessMessage<T>
+  t?: TranslateFn
 }
-
-const DEFAULT_SUCCESS_MESSAGE = 'Service created successfully'
 
 /**
  * Completes service creation through one notification path.
@@ -23,12 +26,15 @@ export function completeServiceCreation<T>({
   createdService,
   onSuccess,
   notifySuccess,
-  successMessage = DEFAULT_SUCCESS_MESSAGE,
+  successMessage,
+  t = defaultT,
 }: CompleteServiceCreationOptions<T>): void {
   const message =
-    typeof successMessage === 'function'
-      ? successMessage(createdService)
-      : successMessage
+    successMessage === undefined
+      ? t('serviceCreate.createdSuccessfully')
+      : typeof successMessage === 'function'
+        ? successMessage(createdService)
+        : successMessage
 
   notifySuccess(message)
   onSuccess(createdService)

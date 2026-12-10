@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { TimeAgo } from '@/components/utils/TimeAgo'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { formatBytes, cn } from '@/lib/utils'
 import { formatCpuUsage } from '@/lib/cpu-format'
 import { useQuery } from '@tanstack/react-query'
@@ -46,6 +47,7 @@ export function ServiceResourcesPanel({
   serviceId,
   serviceName,
 }: ServiceResourcesPanelProps) {
+  const { t } = useI18n()
   const [dialogOpen, setDialogOpen] = useState(false)
 
   const runtimeQuery = useQuery({
@@ -75,13 +77,13 @@ export function ServiceResourcesPanel({
             <Alert variant="destructive">
               <AlertTriangle className="h-4 w-4" />
               <AlertDescription>
-                Failed to load runtime info. Try reloading.
+                {t('serviceResources.loadError')}
               </AlertDescription>
             </Alert>
           ) : runtimeQuery.data?.members.length === 0 ? (
             <div className="flex items-center justify-between py-1">
               <p className="text-sm text-muted-foreground">
-                No containers yet — runtime details appear once it starts.
+                {t('serviceResources.noContainers')}
               </p>
               <EditLimitsButton onClick={() => setDialogOpen(true)} />
             </div>
@@ -120,6 +122,48 @@ export function ServiceResourcesPanel({
   )
 }
 
+function getMemberRoleLabel(role: string, t: TranslateFn): string {
+  switch (role) {
+    case 'primary':
+      return t('serviceResources.role.primary')
+    case 'replica':
+      return t('serviceResources.role.replica')
+    case 'secondary':
+      return t('serviceResources.role.secondary')
+    case 'monitor':
+      return t('serviceResources.role.monitor')
+    case 'standalone':
+      return t('serviceResources.role.standalone')
+    case 'arbiter':
+      return t('serviceResources.role.arbiter')
+    case 'sentinel':
+      return t('serviceResources.role.sentinel')
+    default:
+      return role
+  }
+}
+
+function getContainerStatusLabel(status: string, t: TranslateFn): string {
+  switch (status) {
+    case 'running':
+      return t('serviceResources.status.running')
+    case 'exited':
+      return t('serviceResources.status.exited')
+    case 'dead':
+      return t('serviceResources.status.dead')
+    case 'restarting':
+      return t('serviceResources.status.restarting')
+    case 'paused':
+      return t('serviceResources.status.paused')
+    case 'created':
+      return t('serviceResources.status.created')
+    case 'removing':
+      return t('serviceResources.status.removing')
+    default:
+      return status
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Member row: identity left, inline meters right, edit-limits trailing on
 // the first row. Live pulse rides on the first row's status dot to avoid a
@@ -139,6 +183,7 @@ function MemberRow({
   statsFresh: boolean
   onEditLimits?: () => void
 }) {
+  const { t, tPlural } = useI18n()
   const restartCount = member.restart_count ?? 0
   const oomKilled = member.oom_killed === true
   const status = member.status ?? null
@@ -153,7 +198,7 @@ function MemberRow({
             {member.container_name}
           </span>
           <Badge variant="outline" className="h-5 px-1.5 text-[10px]">
-            {member.role}
+            {getMemberRoleLabel(member.role, t)}
           </Badge>
           <StatusDot
             status={status}
@@ -193,12 +238,17 @@ function MemberRow({
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
           {member.started_at ? (
             <span>
-              Started <TimeAgo date={member.started_at} />
+              {t('serviceResources.startedPrefix')}{' '}
+              <TimeAgo date={member.started_at} />
             </span>
           ) : null}
           {showRestartWarning && (
             <span className="font-medium text-amber-700 dark:text-amber-400">
-              {restartCount} restart{restartCount === 1 ? '' : 's'}
+              {tPlural(
+                restartCount,
+                'serviceResources.restarts.one',
+                'serviceResources.restarts.other'
+              )}
             </span>
           )}
         </div>
@@ -207,19 +257,19 @@ function MemberRow({
       {oomKilled ? (
         <Alert variant="destructive">
           <AlertTriangle className="h-4 w-4" />
-          <AlertTitle>Last termination was an OOM kill</AlertTitle>
+          <AlertTitle>{t('serviceResources.oom.title')}</AlertTitle>
           <AlertDescription>
-            The kernel killed this container because it exceeded its memory
-            limit
-            {member.exit_code != null ? ` (exit ${member.exit_code})` : ''}
+            {t('serviceResources.oom.bodyPrefix')}
+            {member.exit_code != null
+              ? t('serviceResources.oom.exitCode', { code: member.exit_code })
+              : ''}
             {member.finished_at ? (
               <>
                 {' '}
                 <TimeAgo date={member.finished_at} />
               </>
             ) : null}
-            . Either raise the memory cap, or investigate the workload that
-            pushed past it.
+            {t('serviceResources.oom.bodySuffix')}
           </AlertDescription>
         </Alert>
       ) : null}
@@ -240,6 +290,7 @@ export function UnavailableNote({
   runtimeReason?: string | null
   statsReason?: string | null
 }) {
+  const { t } = useI18n()
   const reasons = [runtimeReason, statsReason].filter(
     (reason, index, all): reason is string =>
       Boolean(reason) && all.indexOf(reason) === index
@@ -250,8 +301,8 @@ export function UnavailableNote({
       <AlertTriangle className="h-4 w-4" />
       <AlertTitle>
         {runtimeReason
-          ? 'Container state unavailable'
-          : 'Resource usage unavailable'}
+          ? t('serviceResources.unavailable.stateTitle')
+          : t('serviceResources.unavailable.usageTitle')}
       </AlertTitle>
       <AlertDescription>
         {reasons.map((reason) => (
@@ -277,11 +328,14 @@ function StatusDot({
   /** The state could not be read, so an empty status is not "missing". */
   unknown?: boolean
 }) {
+  const { t } = useI18n()
   if (!status) {
     return (
       <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
         <span className="size-1.5 rounded-full bg-muted-foreground/40" />
-        {unknown ? 'unknown' : 'missing'}
+        {unknown
+          ? t('serviceResources.status.unknown')
+          : t('serviceResources.status.missing')}
       </span>
     )
   }
@@ -299,7 +353,7 @@ function StatusDot({
         )}
         <span className={cn('relative size-1.5 rounded-full', tone)} />
       </span>
-      {status}
+      {getContainerStatusLabel(status, t)}
     </span>
   )
 }
@@ -307,13 +361,14 @@ function StatusDot({
 // Compact icon-only "Edit limits" trigger — title attribute carries the
 // label since the panel header that used to spell it out is gone.
 function EditLimitsButton({ onClick }: { onClick: () => void }) {
+  const { t } = useI18n()
   return (
     <Button
       variant="ghost"
       size="icon"
       onClick={onClick}
-      title="Edit limits"
-      aria-label="Edit limits"
+      title={t('serviceResources.editLimits')}
+      aria-label={t('serviceResources.editLimits')}
       className="size-7 shrink-0 text-muted-foreground hover:text-foreground"
     >
       <Settings2 className="size-3.5" />
@@ -338,6 +393,7 @@ function CpuMeter({
   /** Whether the stats query is current; "live" is shown only then. */
   fresh: boolean
 }) {
+  const { t } = useI18n()
   const hostCpuPercent = sample?.cpu_percent ?? null
   const onlineCpus = sample?.online_cpus ?? null
   const capCores =
@@ -361,25 +417,26 @@ function CpuMeter({
   return (
     <Meter
       icon={<Cpu className="size-3.5" />}
-      label="CPU"
+      label={t('serviceResources.meter.cpu')}
       // "live" only for a current reading: not for a missing sample, nor for
       // the last value kept while the stats request fails or the tab is in
       // the background.
-      hint={fresh && hostCpuPercent != null ? 'live' : undefined}
-      title={CPU_METER_TITLE}
+      hint={
+        fresh && hostCpuPercent != null
+          ? t('serviceResources.meter.live')
+          : undefined
+      }
+      title={t('serviceResources.meter.cpuTitle')}
       value={
-        hostCpuPercent != null ? formatCpuUsage(hostCpuPercent, capCores) : '—'
+        hostCpuPercent != null
+          ? formatCpuUsage(hostCpuPercent, capCores, t)
+          : '—'
       }
       barPercent={barValue}
       tone={barValue >= 90 ? 'danger' : barValue >= 70 ? 'warn' : 'normal'}
     />
   )
 }
-
-const CPU_METER_TITLE =
-  'Cores used over a one-second sample, refreshed every 5 seconds. The ' +
-  "Monitoring card's CPU tile averages since the previous health check " +
-  '(about 30 seconds), so short bursts show here first.'
 
 function MemoryMeter({
   sample,
@@ -388,6 +445,7 @@ function MemoryMeter({
   sample: ContainerStatsSample | undefined
   limits: ContainerRuntimeInfo['resource_limits']
 }) {
+  const { t } = useI18n()
   const usage = sample?.memory_usage_bytes ?? null
   const limit = sample?.memory_limit_bytes ?? null
   const percent = sample?.memory_percent ?? null
@@ -405,7 +463,7 @@ function MemoryMeter({
   return (
     <Meter
       icon={<MemoryStick className="size-3.5" />}
-      label="Memory"
+      label={t('serviceResources.meter.memory')}
       value={
         usage != null
           ? hasUserLimit && limit != null
@@ -415,7 +473,11 @@ function MemoryMeter({
       }
       barPercent={barValue}
       tone={tone}
-      hint={!hasUserLimit && limit != null ? 'unlimited' : undefined}
+      hint={
+        !hasUserLimit && limit != null
+          ? t('serviceResources.meter.unlimited')
+          : undefined
+      }
     />
   )
 }
@@ -486,6 +548,7 @@ function LimitsInline({
 }: {
   limits: ContainerRuntimeInfo['resource_limits']
 }) {
+  const { t } = useI18n()
   const memory = limits?.memory_mb ?? null
   const swap = limits?.memory_swap_mb ?? null
   const nano = limits?.nano_cpus ?? null
@@ -495,7 +558,7 @@ function LimitsInline({
   if (memory == null && nano == null && shm == null) {
     return (
       <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
-        Unlimited
+        {t('serviceResources.limits.unlimited')}
       </span>
     )
   }
@@ -506,18 +569,21 @@ function LimitsInline({
           <span className="text-foreground/80">
             {cpuCores.toFixed(cpuCores % 1 === 0 ? 0 : 2)}
           </span>{' '}
-          cpu
+          {t('serviceResources.limits.cpuUnit')}
         </span>
       )}
       {memory != null && (
         <span>
           <span className="text-foreground/80">{memory}</span> MiB
-          {swap != null && swap > memory ? ` (+${swap - memory} swap)` : ''}
+          {swap != null && swap > memory
+            ? t('serviceResources.limits.swapExtra', { amount: swap - memory })
+            : ''}
         </span>
       )}
       {shm != null && (
         <span>
-          <span className="text-foreground/80">{shm}</span> MiB shm
+          <span className="text-foreground/80">{shm}</span>{' '}
+          {t('serviceResources.limits.shmUnit')}
         </span>
       )}
     </span>

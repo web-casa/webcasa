@@ -13,6 +13,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useI18n } from '@/i18n'
 import { Link } from 'react-router'
 
 export function CreationBackupSetup({
@@ -29,22 +30,28 @@ export function CreationBackupSetup({
   destination: string
   onDestinationChange: (value: string) => void
 }) {
+  const { t } = useI18n()
+
   return (
     <div className="space-y-3">
-      <Label htmlFor="backup-destination">Backups</Label>
+      <Label htmlFor="backup-destination">
+        {t('serviceCreate.backupSetup.label')}
+      </Label>
       {query.isError && (
         <Alert>
-          <AlertTitle>Backup destinations unavailable</AlertTitle>
+          <AlertTitle>
+            {t('serviceCreate.backupSetup.unavailableTitle')}
+          </AlertTitle>
           <AlertDescription>
-            Check your permissions or{' '}
+            {t('serviceCreate.backupSetup.unavailablePrefix')}{' '}
             <Button
               type="button"
               variant="link"
               onClick={() => void query.refetch()}
             >
-              retry
+              {t('serviceCreate.backupSetup.unavailableRetry')}
             </Button>
-            . You can set up backups after creation.
+            {t('serviceCreate.backupSetup.unavailableSuffix')}
           </AlertDescription>
         </Alert>
       )}
@@ -52,39 +59,39 @@ export function CreationBackupSetup({
         <Skeleton className="h-10 w-full" />
       ) : !query.data ? null : !query.data.length ? (
         <Alert>
-          <AlertTitle>No backup destination configured</AlertTitle>
+          <AlertTitle>{t('serviceCreate.backupSetup.emptyTitle')}</AlertTitle>
           <AlertDescription>
-            Add an S3-compatible destination for nightly backups.{' '}
+            {t('serviceCreate.backupSetup.emptyPrefix')}{' '}
             <Link
               to="/backups/s3-sources/new"
               className="underline"
               target="_blank"
               rel="noreferrer"
             >
-              Create destination
+              {t('serviceCreate.backupSetup.createDestination')}
             </Link>{' '}
             <Button
               type="button"
               variant="link"
               onClick={() => void query.refetch()}
             >
-              Refresh destinations
+              {t('serviceCreate.backupSetup.refreshDestinations')}
             </Button>
           </AlertDescription>
         </Alert>
       ) : (
         <>
           <p className="text-sm text-muted-foreground">
-            Choose a destination to configure a schedule after creation. No
-            additional schedule is enabled until you save it. Existing instance
-            schedules may already cover this service.
+            {t('serviceCreate.backupSetup.description')}
           </p>
           <Select value={destination} onValueChange={onDestinationChange}>
             <SelectTrigger id="backup-destination">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="later">Set up backups later</SelectItem>
+              <SelectItem value="later">
+                {t('serviceCreate.backupSetup.later')}
+              </SelectItem>
               {query.data.map((source) => (
                 <SelectItem key={source.id} value={String(source.id)}>
                   {source.name}
@@ -100,7 +107,7 @@ export function CreationBackupSetup({
           variant="outline"
           onClick={() => onDestinationChange('later')}
         >
-          Set up backups later
+          {t('serviceCreate.backupSetup.later')}
         </Button>
       )}
     </div>

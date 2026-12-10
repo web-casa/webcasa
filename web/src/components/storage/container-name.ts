@@ -1,7 +1,10 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import { translate, type TranslateFn } from '@/i18n'
 import * as z from 'zod'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
 
 /** Longest container name the API accepts (a DNS label). */
 export const MAX_CONTAINER_NAME_LENGTH = 63
@@ -14,27 +17,30 @@ export const MAX_CONTAINER_NAME_LENGTH = 63
  */
 export function containerNameError(
   name: string,
-  prefix: string
+  prefix: string,
+  t: TranslateFn = defaultT
 ): string | null {
   const trimmed = name.trim()
   if (trimmed === '') return null
   if (trimmed.length > MAX_CONTAINER_NAME_LENGTH) {
-    return `Use at most ${MAX_CONTAINER_NAME_LENGTH} characters.`
+    return t('serviceCreate.containerName.maxLength', {
+      max: MAX_CONTAINER_NAME_LENGTH,
+    })
   }
   if (!trimmed.startsWith(prefix) || trimmed.length === prefix.length) {
-    return `The name must start with “${prefix}” followed by at least one character.`
+    return t('serviceCreate.containerName.mustStartWith', { prefix })
   }
   if (!/^[A-Za-z0-9_-]+$/.test(trimmed)) {
-    return 'Use only letters, digits, “-” and “_”.'
+    return t('serviceCreate.containerName.allowedChars')
   }
   return null
 }
 
 /** Form schema for the container-name field of a service whose names start with `prefix`. */
-export function containerNameSchema(prefix: string) {
+export function containerNameSchema(prefix: string, t: TranslateFn = defaultT) {
   return z.object({
     container_name: z.string().superRefine((value, context) => {
-      const message = containerNameError(value, prefix)
+      const message = containerNameError(value, prefix, t)
       if (message) context.addIssue({ code: 'custom', message })
     }),
   })

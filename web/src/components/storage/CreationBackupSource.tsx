@@ -19,6 +19,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useI18n } from '@/i18n'
 import { backupKey, restorableBackups } from '@/lib/create-from-backup'
 import { formatBytesBinary } from '@/lib/server-monitoring'
 import { cn } from '@/lib/utils'
@@ -59,6 +60,7 @@ export function CreationBackupSource({
   /** Locks the choice, e.g. while the service is being created. */
   disabled?: boolean
 }) {
+  const { t, formatDate } = useI18n()
   const [page, setPage] = useState(1)
   const backupsQuery = useQuery({
     ...restoreSourceBackupsQuery(sourceId ?? 0, true),
@@ -86,7 +88,7 @@ export function CreationBackupSource({
       className="h-auto p-0"
       onClick={() => void sources.refetch()}
     >
-      Retry
+      {t('serviceCreate.retry')}
     </Button>
   )
   const retryBackups = (
@@ -96,7 +98,7 @@ export function CreationBackupSource({
       className="h-auto p-0"
       onClick={() => void backupsQuery.refetch()}
     >
-      Retry
+      {t('serviceCreate.retry')}
     </Button>
   )
 
@@ -104,9 +106,11 @@ export function CreationBackupSource({
   if (sources.isError && !sources.data?.length) {
     return (
       <Alert variant="destructive">
-        <AlertTitle>Storage sources could not be loaded</AlertTitle>
+        <AlertTitle>
+          {t('serviceCreate.backupSource.loadErrorTitle')}
+        </AlertTitle>
         <AlertDescription>
-          Backups are listed from a storage source. {retrySources}
+          {t('serviceCreate.backupSource.loadErrorBody')} {retrySources}
         </AlertDescription>
       </Alert>
     )
@@ -117,17 +121,16 @@ export function CreationBackupSource({
   if (!sources.data?.length) {
     return (
       <Alert>
-        <AlertTitle>No storage source is configured</AlertTitle>
+        <AlertTitle>{t('serviceCreate.backupSource.emptyTitle')}</AlertTitle>
         <AlertDescription>
-          Add the S3-compatible bucket that holds your backups to start from one
-          of them.{' '}
+          {t('serviceCreate.backupSource.emptyBody')}{' '}
           <Link
             to="/backups/s3-sources/new"
             className="underline"
             target="_blank"
             rel="noreferrer"
           >
-            Add a storage source
+            {t('serviceCreate.backupSource.addSource')}
           </Link>{' '}
           <Button
             type="button"
@@ -135,7 +138,7 @@ export function CreationBackupSource({
             className="h-auto p-0"
             onClick={() => void sources.refetch()}
           >
-            Refresh
+            {t('serviceCreate.refresh')}
           </Button>
         </AlertDescription>
       </Alert>
@@ -146,14 +149,18 @@ export function CreationBackupSource({
     <div className="space-y-3">
       {sourcesRefreshFailed && (
         <Alert variant="destructive">
-          <AlertTitle>Storage sources could not be refreshed</AlertTitle>
+          <AlertTitle>
+            {t('serviceCreate.backupSource.refreshErrorTitle')}
+          </AlertTitle>
           <AlertDescription>
-            Showing the last list loaded. {retrySources}
+            {t('serviceCreate.backupSource.showingLastLoaded')} {retrySources}
           </AlertDescription>
         </Alert>
       )}
       <div className="space-y-2">
-        <Label htmlFor="restore-source">Storage source</Label>
+        <Label htmlFor="restore-source">
+          {t('serviceCreate.backupSource.label')}
+        </Label>
         <Select
           disabled={disabled}
           value={sourceId === undefined ? undefined : String(sourceId)}
@@ -163,7 +170,9 @@ export function CreationBackupSource({
           }}
         >
           <SelectTrigger id="restore-source">
-            <SelectValue placeholder="Select a storage source" />
+            <SelectValue
+              placeholder={t('serviceCreate.backupSource.placeholder')}
+            />
           </SelectTrigger>
           <SelectContent>
             {sources.data.map((source) => (
@@ -177,9 +186,11 @@ export function CreationBackupSource({
 
       {backupsRefreshFailed && (
         <Alert variant="destructive">
-          <AlertTitle>Backups could not be refreshed</AlertTitle>
+          <AlertTitle>
+            {t('serviceCreate.backupSource.backupsRefreshErrorTitle')}
+          </AlertTitle>
           <AlertDescription>
-            Showing the last list loaded. {retryBackups}
+            {t('serviceCreate.backupSource.showingLastLoaded')} {retryBackups}
           </AlertDescription>
         </Alert>
       )}
@@ -187,9 +198,12 @@ export function CreationBackupSource({
       {sourceId === undefined ? null : backupsQuery.isError &&
         !backupsQuery.data ? (
         <Alert variant="destructive">
-          <AlertTitle>Backups could not be listed</AlertTitle>
+          <AlertTitle>
+            {t('serviceCreate.backupSource.backupsListErrorTitle')}
+          </AlertTitle>
           <AlertDescription>
-            Check that this server can read the bucket. {retryBackups}
+            {t('serviceCreate.backupSource.backupsListErrorBody')}{' '}
+            {retryBackups}
           </AlertDescription>
         </Alert>
       ) : backupsQuery.isPending ? (
@@ -200,15 +214,19 @@ export function CreationBackupSource({
         </div>
       ) : backups.length === 0 ? (
         <Alert>
-          <AlertTitle>No {engineName} backups in this source</AlertTitle>
+          <AlertTitle>
+            {t('serviceCreate.backupSource.noEngineBackupsTitle', {
+              engineName,
+            })}
+          </AlertTitle>
           <AlertDescription>
-            Choose another storage source, or start from an empty database.
+            {t('serviceCreate.backupSource.noEngineBackupsBody')}
           </AlertDescription>
         </Alert>
       ) : (
         <div className="space-y-2">
           <RadioGroup
-            aria-label="Backup to restore"
+            aria-label={t('serviceCreate.backupSource.backupToRestoreAria')}
             disabled={disabled}
             value={selectedKey ?? ''}
             onValueChange={(key) => {
@@ -239,12 +257,12 @@ export function CreationBackupSource({
                       </span>
                       {backup.source === 's3_scan' && (
                         <Badge variant="outline" className="text-xs">
-                          Found in S3
+                          {t('serviceCreate.backupSource.foundInS3')}
                         </Badge>
                       )}
                     </span>
                     <span className="block text-xs text-muted-foreground">
-                      {new Date(backup.created_at).toLocaleString()}
+                      {formatDate(backup.created_at, 'dateTimeSeconds')}
                       {backup.size_bytes ? (
                         <> · {formatBytesBinary(backup.size_bytes)}</>
                       ) : null}
@@ -262,7 +280,7 @@ export function CreationBackupSource({
               total={backups.length}
               totalPages={totalPages}
               onPageChange={setPage}
-              ariaLabel="Backups"
+              ariaLabel={t('serviceCreate.backupSource.backupsAria')}
             />
           )}
         </div>
@@ -270,7 +288,9 @@ export function CreationBackupSource({
 
       {scanErrors.length > 0 && (
         <Alert>
-          <AlertTitle>Part of the bucket could not be read</AlertTitle>
+          <AlertTitle>
+            {t('serviceCreate.backupSource.scanErrorsTitle')}
+          </AlertTitle>
           <AlertDescription className="[overflow-wrap:anywhere]">
             {scanErrors.join(' ')}
           </AlertDescription>

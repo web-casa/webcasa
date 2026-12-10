@@ -18,7 +18,16 @@ import type {
   ServiceHealthResponse as ServiceHealthResponseDto,
   ServiceHealthStatusEntryResponse,
 } from '@/api/client'
+import {
+  formatLocalizedDate,
+  selectPluralKey,
+  translate,
+  type Locale,
+  type TranslateFn,
+} from '@/i18n'
 import { problemDetail } from '@/lib/api-problem'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
 
 export type HealthStatus = 'operational' | 'degraded' | 'down'
 
@@ -71,19 +80,27 @@ export interface ServiceFailureSummary {
 export function serviceFailureSummary(
   health: Pick<ServiceHealthResponse, 'consecutive_failures' | 'down_alert'>,
   serviceId: number,
-  formatTime: (iso: string) => string = (iso) => new Date(iso).toLocaleString()
+  formatTime?: (iso: string) => string,
+  t: TranslateFn = defaultT,
+  locale: Locale = 'en'
 ): ServiceFailureSummary {
+  const resolveTime =
+    formatTime ??
+    ((iso: string) =>
+      formatLocalizedDate(locale, iso, 'dateTimeSeconds') || iso)
   const failures = health.consecutive_failures
   if (failures < FAILURES_BEFORE_ALERT) {
-    return { headline: `Service has failed ${failures} check(s) in a row.` }
+    return {
+      headline: t('serviceHealth.failure.inARow', { count: failures }),
+    }
   }
-  const headline = `Service has failed ${failures} consecutive checks.`
+  const headline = t('serviceHealth.failure.consecutive', { count: failures })
   const alert = health.down_alert
   if (!alert) return { headline }
   if (alert.alarm_id == null) {
     return {
       headline,
-      alertNote: 'No open down alarm is recorded for this service.',
+      alertNote: t('serviceHealth.failure.noOpenAlarm'),
     }
   }
   const alarmHref = '/monitoring/alarms'
@@ -91,7 +108,9 @@ export function serviceFailureSummary(
   if (alert.silenced_until) {
     return {
       headline,
-      alertNote: `A down alarm was raised, but its notifications are silenced until ${formatTime(alert.silenced_until)}.`,
+      alertNote: t('serviceHealth.failure.silencedUntil', {
+        time: resolveTime(alert.silenced_until),
+      }),
       alarmHref,
     }
   }
@@ -100,23 +119,29 @@ export function serviceFailureSummary(
     const returnTo = encodeURIComponent(`/storage/${serviceId}`)
     return {
       headline,
-      alertNote: `A down alarm was raised, but no notification destination receives ${severity} alerts, so nobody is being notified.`,
+      alertNote: t('serviceHealth.failure.noDestinations', { severity }),
       setupHref: `${alert.notification_setup_path}?returnTo=${returnTo}`,
       alarmHref,
     }
   }
   if (destinations != null) {
-    const phrase =
-      destinations === 1
-        ? '1 notification destination currently receives'
-        : `${destinations} notification destinations currently receive`
+    const key = selectPluralKey(
+      locale,
+      destinations,
+      'serviceHealth.failure.destinationsOne',
+      'serviceHealth.failure.destinationsOther'
+    )
     return {
       headline,
-      alertNote: `A down alarm was raised. ${phrase} ${severity} alerts; Temps doesn't record whether this alarm reached them. If nothing arrived, test the provider in Settings → Notifications.`,
+      alertNote: t(key, { count: destinations, severity }),
       alarmHref,
     }
   }
-  return { headline, alertNote: 'A down alarm was raised.', alarmHref }
+  return {
+    headline,
+    alertNote: t('serviceHealth.failure.alarmRaised'),
+    alarmHref,
+  }
 }
 
 function healthError(error: unknown, fallback: string): Error {
@@ -128,7 +153,8 @@ function healthError(error: unknown, fallback: string): Error {
  * Used on the Storage list page so we don't fan out one GET per row.
  */
 export async function listServiceHealthStatuses(
-  ids: number[]
+  ids: number[],
+  t: TranslateFn = defaultT
 ): Promise<Map<number, ServiceHealthStatusEntry>> {
   try {
     const { data } = await listServiceHealthStatusesSdk({
@@ -142,13 +168,14 @@ export async function listServiceHealthStatuses(
       ])
     )
   } catch (error) {
-    throw healthError(error, 'Failed to load service health')
+    throw healthError(error, t('serviceHealth.error.loadList'))
   }
 }
 
 export async function getServiceHealthStatus(
   id: number,
-  limit = 50
+  limit = 50,
+  t: TranslateFn = defaultT
 ): Promise<ServiceHealthResponse> {
   try {
     const { data } = await getServiceHealthStatusSdk({
@@ -158,7 +185,7 @@ export async function getServiceHealthStatus(
     })
     return data as ServiceHealthResponse
   } catch (error) {
-    throw healthError(error, `Failed to load health for service ${id}`)
+    throw healthError(error, t('serviceHealth.error.loadService', { id }))
   }
 }
 
@@ -168,7 +195,8 @@ export async function getServiceHealthStatus(
  * with periodic ones. Returns the fresh snapshot.
  */
 export async function triggerServiceHealthCheck(
-  id: number
+  id: number,
+  t: TranslateFn = defaultT
 ): Promise<ServiceHealthResponse> {
   try {
     const { data } = await triggerServiceHealthCheckSdk({
@@ -177,6 +205,6 @@ export async function triggerServiceHealthCheck(
     })
     return data as ServiceHealthResponse
   } catch (error) {
-    throw healthError(error, `Health check failed for service ${id}`)
+    throw healthError(error, t('serviceHealth.error.checkService', { id }))
   }
 }

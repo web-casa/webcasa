@@ -7,6 +7,14 @@ import type {
   RestoredDatabasesReport,
   RestoreRunView,
 } from '@/api/client/types.gen'
+import {
+  selectPluralKey,
+  translate,
+  type Locale,
+  type TranslateFn,
+} from '@/i18n'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
 
 /** One linked project whose database the backup does not have. */
 export type MissingProject = {
@@ -79,22 +87,35 @@ export function needsConfirmation(project: MissingProject): boolean {
  * shop_production", "(production, staging) reads shop_production and
  * shop_staging", or "reads shop" for a whole project.
  */
-export function expectedLine(project: MissingProject): string {
+export function expectedLine(
+  project: MissingProject,
+  t: TranslateFn = defaultT
+): string {
   const environments = project.expected
     .map(({ environment }) => environment)
     .filter((environment): environment is string => environment !== null)
   const databases = project.expected.map(({ database }) => database)
+  const separator = t('restoredDbs.expected.listSeparator')
   const listed =
     databases.length > 1
-      ? `${databases.slice(0, -1).join(', ')} and ${databases[databases.length - 1]}`
+      ? t('restoredDbs.expected.listPair', {
+          head: databases.slice(0, -1).join(separator),
+          last: databases[databases.length - 1],
+        })
       : databases.join('')
   return environments.length > 0
-    ? `(${environments.join(', ')}) reads ${listed}`
-    : `reads ${listed}`
+    ? t('restoredDbs.expected.withEnvironments', {
+        environments: environments.join(separator),
+        databases: listed,
+      })
+    : t('restoredDbs.expected.projectOnly', { databases: listed })
 }
 
 /** How a restored database relates to the service, for its row. */
-export function databaseRole(database: RestoredDatabase): string {
+export function databaseRole(
+  database: RestoredDatabase,
+  t: TranslateFn = defaultT
+): string {
   switch (database.kind) {
     case 'linked': {
       const readers = database.used_by.map((use) =>
@@ -102,32 +123,46 @@ export function databaseRole(database: RestoredDatabase): string {
           ? `${use.project_name} (${use.environment_name})`
           : use.project_name
       )
-      if (database.used_by_other_projects) readers.push('another project')
-      return `Read by ${readers.join(', ')}`
+      if (database.used_by_other_projects)
+        readers.push(t('restoredDbs.role.anotherProject'))
+      return t('restoredDbs.role.readBy', {
+        readers: readers.join(t('restoredDbs.expected.listSeparator')),
+      })
     }
     case 'unused':
-      return 'No linked project reads it'
+      return t('restoredDbs.role.unused')
     case 'service':
-      return "This service's database"
+      return t('restoredDbs.role.service')
     case 'system':
-      return "PostgreSQL's own database"
+      return t('restoredDbs.role.system')
     case 'sandbox':
-      return 'A sandbox database'
+      return t('restoredDbs.role.sandbox')
   }
 }
 
-function plural(count: number, one: string, many: string): string {
-  return `${count} ${count === 1 ? one : many}`
-}
-
 /** "3 databases and 2 users", with "+" when a list was cut. */
-export function restoredSummary(report: RestoredDatabasesReport): string {
+export function restoredSummary(
+  report: RestoredDatabasesReport,
+  t: TranslateFn = defaultT,
+  locale: Locale = 'en'
+): string {
   const more = report.truncated ? '+' : ''
-  return `${plural(report.databases.length, 'database', 'databases')}${more} and ${plural(
+  const dbKey = selectPluralKey(
+    locale,
+    report.databases.length,
+    'restoredDbs.summary.databaseOne',
+    'restoredDbs.summary.databaseOther'
+  )
+  const userKey = selectPluralKey(
+    locale,
     report.roles.length,
-    'user',
-    'users'
-  )}${more}`
+    'restoredDbs.summary.userOne',
+    'restoredDbs.summary.userOther'
+  )
+  return t('restoredDbs.summary.combined', {
+    databases: t(dbKey, { count: report.databases.length, more }),
+    users: t(userKey, { count: report.roles.length, more }),
+  })
 }
 
 /** How long after a restore finishes the page waits for what it recorded. */

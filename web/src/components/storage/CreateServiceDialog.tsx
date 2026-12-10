@@ -8,6 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { useI18n } from '@/i18n'
 import { ServiceCreationSuccessMessage } from '@/lib/service-creation-success'
 import { CreateServiceForm } from './CreateServiceForm'
 
@@ -26,11 +27,15 @@ export function CreateServiceDialog({
   onSuccess,
   successMessage,
 }: CreateServiceDialogProps) {
+  const { t } = useI18n()
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Create {serviceType} Service</DialogTitle>
+          <DialogTitle>
+            {t('serviceCreate.dialogTitle', { serviceType })}
+          </DialogTitle>
         </DialogHeader>
         <CreateServiceForm
           serviceType={serviceType}

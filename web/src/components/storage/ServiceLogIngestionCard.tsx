@@ -10,18 +10,20 @@ import {
   LogIngestionBudgetCard,
   type LogIngestionBudget,
 } from '@/components/logs/LogIngestionBudgetCard'
+import { useI18n } from '@/i18n'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 
 /** A managed service's own container log ingestion budget. */
 export function ServiceLogIngestionCard({ serviceId }: { serviceId: number }) {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const current = useQuery(
     getServiceLogIngestionOptions({ path: { id: serviceId } })
   )
   const update = useMutation({
     ...updateServiceLogIngestionMutation(),
-    meta: { errorTitle: 'Failed to update log ingestion budget' },
+    meta: { errorTitle: t('serviceDetail.logIngestion.updateFailed') },
     onSuccess: () =>
       queryClient.invalidateQueries({
         queryKey: getServiceLogIngestionQueryKey({ path: { id: serviceId } }),
@@ -37,9 +39,9 @@ export function ServiceLogIngestionCard({ serviceId }: { serviceId: number }) {
       },
     })
     toast.promise(saving, {
-      loading: 'Updating log ingestion budget...',
-      success: 'Log ingestion budget updated',
-      error: 'Failed to update log ingestion budget',
+      loading: t('serviceDetail.logIngestion.updating'),
+      success: t('serviceDetail.logIngestion.updated'),
+      error: t('serviceDetail.logIngestion.updateFailed'),
     })
     return saving
   }

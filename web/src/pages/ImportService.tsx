@@ -31,12 +31,13 @@ import { ServiceLogo } from '@/components/ui/service-logo'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { PageHeader } from '@/components/layout/PageContainer'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useI18n } from '@/i18n'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { ArrowLeft, AlertCircle, Loader2, CheckCircle } from 'lucide-react'
 import { customAlphabet } from 'nanoid'
 import { getServiceTypeWithFallback } from '@/lib/service-type-detector'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
@@ -44,10 +45,36 @@ import * as z from 'zod'
 
 const generateId = customAlphabet('0123456789abcdefghijklmnopqrstuvwxyz', 4)
 
+function collectClientErrorPaths(
+  errors: Record<string, unknown>,
+  prefix = ''
+): string[] {
+  const paths: string[] = []
+  for (const [key, value] of Object.entries(errors)) {
+    if (!value || typeof value !== 'object') continue
+    const path = prefix ? `${prefix}.${key}` : key
+    if (
+      'type' in value &&
+      typeof (value as { type?: unknown }).type === 'string'
+    ) {
+      const errType = (value as { type: string }).type
+      if (errType !== 'server' && errType !== 'manual') {
+        paths.push(path)
+      }
+    } else {
+      paths.push(
+        ...collectClientErrorPaths(value as Record<string, unknown>, path)
+      )
+    }
+  }
+  return paths
+}
+
 type Step = 'select-container' | 'configure-service'
 
 export function ImportService() {
-  usePageTitle('Import database')
+  const { t, locale } = useI18n()
+  usePageTitle(t('serviceImport.title'))
   const navigate = useNavigate()
   const { setBreadcrumbs } = useBreadcrumbs()
   const [step, setStep] = useState<Step>('select-container')
@@ -59,10 +86,10 @@ export function ImportService() {
 
   useEffect(() => {
     setBreadcrumbs([
-      { label: 'Databases', href: '/storage' },
-      { label: 'Import database', href: '/storage/import' },
+      { label: t('serviceCreate.databasesBreadcrumb'), href: '/storage' },
+      { label: t('serviceImport.title'), href: '/storage/import' },
     ])
-  }, [setBreadcrumbs])
+  }, [setBreadcrumbs, t])
 
   // Fetch available containers
   const {
@@ -164,14 +191,14 @@ export function ImportService() {
           if (validationPattern) {
             fieldSchema = fieldSchema.regex(
               new RegExp(validationPattern),
-              `Invalid format for ${paramName}`
+              t('serviceCreate.form.invalidFormat', { field: paramName })
             )
           }
 
           if (isRequired) {
             paramSchema[paramName] = fieldSchema.min(
               1,
-              `${paramName} is required`
+              t('serviceCreate.form.fieldRequired', { field: paramName })
             )
           } else {
             paramSchema[paramName] = fieldSchema.optional()
@@ -183,19 +210,18 @@ export function ImportService() {
     return z.object({
       name: z
         .string()
-        .min(1, 'Service name is required')
-        .regex(
-          /^[a-z0-9-]+$/,
-          'Name must contain only lowercase letters, numbers, and hyphens'
-        ),
+        .min(1, t('serviceCreate.form.serviceNameRequired'))
+        .regex(/^[a-z0-9-]+$/, t('serviceCreate.form.serviceNameInvalid')),
       parameters: z.object(paramSchema),
     })
-  }, [parameters])
+  }, [parameters, t])
 
   type FormValues = z.infer<typeof formSchema>
 
+  const resolver = useMemo(() => zodResolver(formSchema), [formSchema])
+
   const form = useForm<FormValues>({
-    resolver: zodResolver(formSchema),
+    resolver,
     mode: 'onChange',
     reValidateMode: 'onChange',
     defaultValues: {
@@ -205,6 +231,18 @@ export function ImportService() {
       parameters: {},
     },
   })
+
+  const prevLocaleRef = useRef(locale)
+  useEffect(() => {
+    if (prevLocaleRef.current === locale) return
+    prevLocaleRef.current = locale
+    const clientErrorFields = collectClientErrorPaths(
+      form.formState.errors as Record<string, unknown>
+    )
+    if (clientErrorFields.length > 0) {
+      void form.trigger(clientErrorFields as (keyof FormValues)[])
+    }
+  }, [locale, form])
 
   const { setValue } = form
 
@@ -230,14 +268,14 @@ export function ImportService() {
   const importServiceMut = useMutation({
     ...importExternalServiceMutation(),
     meta: {
-      errorTitle: 'Failed to import service',
+      errorTitle: t('serviceImport.failedToImport'),
     },
     onSuccess: () => {
-      toast.success('Service imported successfully')
+      toast.success(t('serviceImport.importedSuccessfully'))
       navigate('/storage')
     },
     onError: (error) => {
-      toast.error(error?.message || 'Failed to import service')
+      toast.error(error?.message || t('serviceImport.failedToImport'))
     },
   })
 
@@ -276,17 +314,22 @@ export function ImportService() {
         {/* Header */}
         <div className="flex items-start gap-3">
           <Button asChild variant="ghost" size="icon">
-            <Link to="/storage" aria-label="Back to storage">
+            <Link
+              to="/storage"
+              aria-label={t('serviceImport.backToStorageAria')}
+            >
               <ArrowLeft className="h-4 w-4" />
             </Link>
           </Button>
           <PageHeader
             className="min-w-0 flex-1"
-            title="Import database"
+            title={t('serviceImport.title')}
             description={
               step === 'select-container'
-                ? 'Select a running container to import as a service'
-                : `Configure ${selectedContainer?.container_name}`
+                ? t('serviceImport.selectContainerDescription')
+                : t('serviceImport.configureDescription', {
+                    name: selectedContainer?.container_name ?? '',
+                  })
             }
           />
         </div>
@@ -304,7 +347,7 @@ export function ImportService() {
               <Alert variant="destructive">
                 <AlertCircle className="h-4 w-4" />
                 <AlertDescription>
-                  Failed to load available containers. Please try again.
+                  {t('serviceImport.failedToLoadContainers')}
                 </AlertDescription>
               </Alert>
             )}
@@ -315,8 +358,7 @@ export function ImportService() {
                 <Alert>
                   <AlertCircle className="h-4 w-4" />
                   <AlertDescription>
-                    No containers available to import. Make sure you have
-                    running containers in your environment.
+                    {t('serviceImport.noContainers')}
                   </AlertDescription>
                 </Alert>
               )}
@@ -367,7 +409,7 @@ export function ImportService() {
                               handleContainerSelected(container)
                             }}
                           >
-                            Select
+                            {t('serviceImport.select')}
                           </Button>
                         </div>
                       </div>
@@ -384,13 +426,15 @@ export function ImportService() {
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
               {/* Service Type Selection */}
               <FormItem>
-                <FormLabel>Service type</FormLabel>
+                <FormLabel>{t('serviceImport.serviceTypeLabel')}</FormLabel>
                 <Select
                   value={selectedServiceType || ''}
                   onValueChange={setSelectedServiceType}
                 >
                   <SelectTrigger>
-                    <SelectValue placeholder="Select service type" />
+                    <SelectValue
+                      placeholder={t('serviceImport.serviceTypePlaceholder')}
+                    />
                   </SelectTrigger>
                   <SelectContent>
                     {serviceTypes?.map((type) => (
@@ -401,7 +445,7 @@ export function ImportService() {
                   </SelectContent>
                 </Select>
                 <p className="text-xs text-muted-foreground mt-2">
-                  Select the type of service this container is running
+                  {t('serviceImport.serviceTypeHint')}
                 </p>
               </FormItem>
 
@@ -411,7 +455,7 @@ export function ImportService() {
                 name="name"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Service name</FormLabel>
+                    <FormLabel>{t('serviceCreate.serviceNameLabel')}</FormLabel>
                     <FormControl>
                       <Input
                         placeholder="my-service"
@@ -427,7 +471,7 @@ export function ImportService() {
               {/* Dynamic Parameters */}
               {selectedServiceType && isLoadingParameters && (
                 <div className="text-sm text-muted-foreground py-4">
-                  Loading service parameters...
+                  {t('serviceImport.loadingParameters')}
                 </div>
               )}
 
@@ -494,7 +538,7 @@ export function ImportService() {
                   onClick={handleBackToContainers}
                   disabled={importServiceMut.isPending}
                 >
-                  Back
+                  {t('serviceImport.back')}
                 </Button>
                 <Button
                   type="submit"
@@ -506,8 +550,8 @@ export function ImportService() {
                   }
                 >
                   {importServiceMut.isPending
-                    ? 'Importing...'
-                    : 'Import database'}
+                    ? t('serviceImport.importing')
+                    : t('serviceImport.button')}
                 </Button>
               </div>
             </form>

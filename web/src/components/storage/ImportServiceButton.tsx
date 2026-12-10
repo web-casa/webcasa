@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { Button } from '@/components/ui/button'
+import { useI18n } from '@/i18n'
 import { Download } from 'lucide-react'
 import { useNavigate } from 'react-router'
 
 export function ImportServiceButton(_props: { onSuccess?: () => void }) {
+  const { t } = useI18n()
   const navigate = useNavigate()
 
   return (
@@ -15,7 +17,7 @@ export function ImportServiceButton(_props: { onSuccess?: () => void }) {
       onClick={() => navigate('/storage/import')}
     >
       <Download className="h-4 w-4" />
-      Import database
+      {t('serviceImport.button')}
     </Button>
   )
 }

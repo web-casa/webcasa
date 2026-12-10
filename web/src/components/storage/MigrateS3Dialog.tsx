@@ -31,22 +31,28 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { problemDetail } from '@/lib/api-problem'
 import { serverDatabasesQuery } from '@/lib/server-databases'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import { z } from 'zod'
 
 const S3_SOURCE_TYPES = ['s3', 'blob', 'rustfs']
 
-const migrateFormSchema = z.object({
-  source_service_id: z.string().min(1, 'Choose the service to copy from'),
-})
+function createMigrateFormSchema(t: TranslateFn) {
+  return z.object({
+    source_service_id: z
+      .string()
+      .min(1, t('serviceMigrateS3.validation.sourceRequired')),
+  })
+}
 
-type MigrateFormValues = z.infer<typeof migrateFormSchema>
+type MigrateFormValues = z.infer<ReturnType<typeof createMigrateFormSchema>>
 
 interface MigrateS3DialogProps {
   open: boolean
@@ -68,11 +74,27 @@ export function MigrateS3Dialog({
   serviceName,
   onSuccess,
 }: MigrateS3DialogProps) {
+  const { t, tPlural, locale } = useI18n()
   const queryClient = useQueryClient()
+  const resolver = useMemo(() => zodResolver(createMigrateFormSchema(t)), [t])
   const form = useForm<MigrateFormValues>({
-    resolver: zodResolver(migrateFormSchema),
+    resolver,
     defaultValues: { source_service_id: '' },
   })
+
+  // Re-validate only already-errored client fields on live locale switches so
+  // validation messages update in place without clearing user selections.
+  const errorsRef = useRef(form.formState.errors)
+  useEffect(() => {
+    errorsRef.current = form.formState.errors
+  })
+  const triggerValidation = form.trigger
+  useEffect(() => {
+    const err = errorsRef.current.source_service_id
+    if (err && err.type !== 'server' && err.type !== 'manual') {
+      void triggerValidation('source_service_id')
+    }
+  }, [locale, triggerValidation])
 
   // Every page is read: a source beyond the first page must be selectable.
   const { data: services, isPending: isLoadingServices } = useQuery({
@@ -90,9 +112,17 @@ export function MigrateS3Dialog({
     ...migrateS3ServiceMutation(),
     onSuccess: (report) => {
       toast.success(
-        `Copied ${report.buckets.length} bucket(s) to ${serviceName}`,
+        tPlural(
+          report.buckets.length,
+          'serviceMigrateS3.toast.copiedOne',
+          'serviceMigrateS3.toast.copiedOther',
+          { count: report.buckets.length, serviceName }
+        ),
         {
-          description: `From ${report.source_backend} to ${report.target_backend}. Re-run it to pick up later writes.`,
+          description: t('serviceMigrateS3.toast.copiedDescription', {
+            sourceBackend: report.source_backend,
+            targetBackend: report.target_backend,
+          }),
         }
       )
       queryClient.invalidateQueries({
@@ -103,8 +133,11 @@ export function MigrateS3Dialog({
       form.reset()
     },
     onError: (error) => {
-      toast.error('Failed to migrate data', {
-        description: problemDetail(error, 'The copy did not complete.'),
+      toast.error(t('serviceMigrateS3.toast.failedTitle'), {
+        description: problemDetail(
+          error,
+          t('serviceMigrateS3.toast.failedFallback')
+        ),
       })
     },
   })
@@ -126,10 +159,11 @@ export function MigrateS3Dialog({
     >
       <DialogContent className="sm:max-w-[500px]">
         <DialogHeader>
-          <DialogTitle>Migrate data into {serviceName}</DialogTitle>
+          <DialogTitle>
+            {t('serviceMigrateS3.title', { serviceName })}
+          </DialogTitle>
           <DialogDescription>
-            Copy every bucket from another S3 service (RustFS or Garage). The
-            source is only read and nothing in {serviceName} is deleted.
+            {t('serviceMigrateS3.description', { serviceName })}
           </DialogDescription>
         </DialogHeader>
 
@@ -140,7 +174,7 @@ export function MigrateS3Dialog({
               name="source_service_id"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Copy from</FormLabel>
+                  <FormLabel>{t('serviceMigrateS3.copyFromLabel')}</FormLabel>
                   {isLoadingServices ? (
                     <Skeleton className="h-10 w-full" />
                   ) : (
@@ -154,8 +188,8 @@ export function MigrateS3Dialog({
                           <SelectValue
                             placeholder={
                               sources.length === 0
-                                ? 'No other S3 service on the control plane'
-                                : 'Select a service'
+                                ? t('serviceMigrateS3.noOtherSourcePlaceholder')
+                                : t('serviceMigrateS3.selectServicePlaceholder')
                             }
                           />
                         </SelectTrigger>
@@ -170,8 +204,7 @@ export function MigrateS3Dialog({
                     </Select>
                   )}
                   <FormDescription>
-                    Both services must run on the control plane. Create the
-                    target service first to switch engines.
+                    {t('serviceMigrateS3.copyFromDescription')}
                   </FormDescription>
                   <FormMessage />
                 </FormItem>
@@ -183,13 +216,13 @@ export function MigrateS3Dialog({
                 variant="outline"
                 onClick={() => onOpenChange(false)}
               >
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button type="submit" disabled={migrate.isPending}>
                 {migrate.isPending && (
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                 )}
-                Copy data
+                {t('serviceMigrateS3.submitButton')}
               </Button>
             </DialogFooter>
           </form>

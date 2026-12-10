@@ -12,12 +12,12 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useI18n } from '@/i18n'
 import { AlertCircle, AlertTriangle, HardDrive, RefreshCw } from 'lucide-react'
 import { Link } from 'react-router'
 import {
-  DESTINATIONS_LOAD_FAILED_MESSAGE,
-  DESTINATIONS_RESTRICTED_MESSAGE,
-  DESTINATIONS_REFRESH_FAILED_MESSAGE,
+  DESTINATIONS_PERMISSION_EXPLANATION,
+  DESTINATIONS_UNAVAILABLE_EXPLANATION,
   type DestinationFailure,
 } from './trigger-backup-state'
 
@@ -26,12 +26,13 @@ export const CREATE_S3_SOURCE_PATH = '/backups/s3-sources/new'
 
 /** Placeholder shaped like the destination and backup-type fields. */
 export function DestinationsSkeleton() {
+  const { t } = useI18n()
   return (
     <div
       role="status"
       className="space-y-4"
       aria-busy="true"
-      aria-label="Loading backup destinations"
+      aria-label={t('serviceBackup.destinations.loadingAriaLabel')}
     >
       <div className="space-y-2">
         <Skeleton className="h-4 w-36" />
@@ -55,12 +56,21 @@ interface RetryProps {
 }
 
 function FailureDetails({ failure }: { failure: DestinationFailure }) {
+  const { t } = useI18n()
+  const explanation =
+    failure.explanation === DESTINATIONS_PERMISSION_EXPLANATION
+      ? t('serviceBackup.destinations.permissionExplanation')
+      : failure.explanation === DESTINATIONS_UNAVAILABLE_EXPLANATION
+        ? t('serviceBackup.destinations.unavailableExplanation')
+        : failure.explanation
   return (
     <>
-      {failure.explanation ? <p>{failure.explanation}</p> : null}
+      {explanation ? <p>{explanation}</p> : null}
       {failure.detail ? (
         <p className="text-muted-foreground">
-          Server response: {failure.detail}
+          {t('serviceBackup.destinations.serverResponse', {
+            detail: failure.detail,
+          })}
         </p>
       ) : null}
     </>
@@ -71,6 +81,7 @@ function RetryButton({
   onRetry,
   isRetrying,
 }: Pick<RetryProps, 'onRetry' | 'isRetrying'>) {
+  const { t } = useI18n()
   return (
     <Button
       type="button"
@@ -82,7 +93,9 @@ function RetryButton({
       <RefreshCw
         className={isRetrying ? 'mr-2 h-4 w-4 animate-spin' : 'mr-2 h-4 w-4'}
       />
-      {isRetrying ? 'Retrying...' : 'Retry'}
+      {isRetrying
+        ? t('serviceBackup.destinations.retrying')
+        : t('common.retry')}
     </Button>
   )
 }
@@ -96,11 +109,12 @@ export function DestinationsLoadError({
   onRetry,
   isRetrying,
 }: RetryProps) {
+  const { t } = useI18n()
   return (
     <Alert variant="destructive">
       <AlertCircle className="h-4 w-4" />
       <AlertTitle className="leading-snug">
-        {DESTINATIONS_LOAD_FAILED_MESSAGE}
+        {t('serviceBackup.destinations.loadFailed')}
       </AlertTitle>
       <AlertDescription className="space-y-3">
         <FailureDetails failure={failure} />
@@ -119,11 +133,12 @@ export function DestinationsRefreshWarning({
   onRetry,
   isRetrying,
 }: RetryProps) {
+  const { t } = useI18n()
   return (
     <Alert variant="warning">
       <AlertTriangle className="h-4 w-4" />
       <AlertTitle className="leading-snug">
-        {DESTINATIONS_REFRESH_FAILED_MESSAGE}
+        {t('serviceBackup.destinations.refreshFailed')}
       </AlertTitle>
       <AlertDescription className="space-y-3">
         <FailureDetails failure={failure} />
@@ -135,16 +150,19 @@ export function DestinationsRefreshWarning({
 
 /** The server successfully reported that no destination exists. */
 export function NoDestinationsConfigured() {
+  const { t } = useI18n()
   return (
     <div className="rounded-lg border bg-card text-card-foreground">
       <EmptyState
         size="compact"
         icon={HardDrive}
-        title="No S3 sources configured"
-        description="You need to create an S3 source before you can trigger backups."
+        title={t('serviceBackup.destinations.emptyTitle')}
+        description={t('serviceBackup.destinations.emptyDescription')}
         action={
           <Button asChild>
-            <Link to={CREATE_S3_SOURCE_PATH}>Create S3 source</Link>
+            <Link to={CREATE_S3_SOURCE_PATH}>
+              {t('serviceBackup.destinations.createS3Source')}
+            </Link>
           </Button>
         }
       />
@@ -157,9 +175,10 @@ export function NoDestinationsConfigured() {
  * no retry: the refusal is about the role, and a retry cannot change it.
  */
 export function DestinationsRestricted() {
+  const { t } = useI18n()
   return (
     <p role="note" className="text-sm text-muted-foreground">
-      {DESTINATIONS_RESTRICTED_MESSAGE}
+      {t('serviceBackup.destinations.restricted')}
     </p>
   )
 }

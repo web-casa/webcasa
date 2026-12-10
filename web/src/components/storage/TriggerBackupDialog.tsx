@@ -37,6 +37,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { backupDestinationsOptions } from './backup-destinations-query'
 import { announceOperation } from '@/components/operations/operations-tray-store'
+import { useI18n } from '@/i18n'
 import { AlertTriangle, HardDrive, Loader2, Star } from 'lucide-react'
 import { useEffect } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
@@ -48,7 +49,6 @@ import {
   NoDestinationsConfigured,
 } from './TriggerBackupDestinationStatus'
 import {
-  SELECTED_DESTINATION_MISSING_MESSAGE,
   canSubmitBackup,
   confirmRestartParam,
   deriveDestinationState,
@@ -83,6 +83,7 @@ export function TriggerBackupDialog({
   serviceName,
   onSuccess,
 }: TriggerBackupDialogProps) {
+  const { t } = useI18n()
   const destinationsQuery = useQuery({
     ...backupDestinationsOptions(),
     enabled: open,
@@ -91,12 +92,15 @@ export function TriggerBackupDialog({
 
   // Loading, failed read, failed refresh over cached data, empty, or ready.
   // A failed read must never look like "no destinations configured".
-  const destinationState = deriveDestinationState({
-    data: destinationsQuery.data,
-    error: destinationsQuery.error,
-    isPending: destinationsQuery.isPending,
-    isError: destinationsQuery.isError,
-  })
+  const destinationState = deriveDestinationState(
+    {
+      data: destinationsQuery.data,
+      error: destinationsQuery.error,
+      isPending: destinationsQuery.isPending,
+      isError: destinationsQuery.isError,
+    },
+    t
+  )
   // The list the form shows: fresh, or the last loaded one after a failed
   // refresh. Undefined while availability is unknown or nothing exists.
   const s3Sources = knownDestinations(destinationState)
@@ -113,11 +117,14 @@ export function TriggerBackupDialog({
     staleTime: 0,
     retry: false,
   })
-  const restartGate = deriveRestartGate({
-    data: preflightQuery.data,
-    isPending: preflightQuery.isPending,
-    isError: preflightQuery.isError,
-  })
+  const restartGate = deriveRestartGate(
+    {
+      data: preflightQuery.data,
+      isPending: preflightQuery.isPending,
+      isError: preflightQuery.isError,
+    },
+    t
+  )
 
   const form = useForm<FormValues>({
     defaultValues: {
@@ -162,7 +169,7 @@ export function TriggerBackupDialog({
   const runBackupMutation = useMutation({
     ...runExternalServiceBackupMutation(),
     meta: {
-      errorTitle: 'Failed to trigger backup',
+      errorTitle: t('serviceBackup.dialog.triggerFailed'),
     },
     // onSettled, not onError: a local onError would replace the app-wide
     // default that shows the error toast, leaving a failed run unexplained.
@@ -177,11 +184,19 @@ export function TriggerBackupDialog({
       })
     },
     onSuccess: (response) => {
-      announceOperation(queryClient, 'Backup started successfully', {
-        description: response.restarts_database
-          ? `A backup of ${serviceName} has been triggered. It restarts ${serviceName} to turn on WAL archiving first.`
-          : `A backup of ${serviceName} has been triggered.`,
-      })
+      announceOperation(
+        queryClient,
+        t('serviceBackup.dialog.startedToastTitle'),
+        {
+          description: response.restarts_database
+            ? t('serviceBackup.dialog.startedToastRestartDescription', {
+                serviceName,
+              })
+            : t('serviceBackup.dialog.startedToastDescription', {
+                serviceName,
+              }),
+        }
+      )
       form.reset()
       onOpenChange(false)
       onSuccess?.()
@@ -225,11 +240,12 @@ export function TriggerBackupDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <HardDrive className="h-5 w-5" />
-            Trigger backup
+            {t('serviceBackup.dialog.title')}
           </DialogTitle>
           <DialogDescription>
-            Create a backup of <strong>{serviceName}</strong> and store it in an
-            S3-compatible storage.
+            {t('serviceBackup.dialog.descriptionPrefix')}{' '}
+            <strong>{serviceName}</strong>{' '}
+            {t('serviceBackup.dialog.descriptionSuffix')}
           </DialogDescription>
         </DialogHeader>
 
@@ -251,11 +267,11 @@ export function TriggerBackupDialog({
               variant="outline"
               onClick={() => handleOpenChange(false)}
             >
-              Cancel
+              {t('common.cancel')}
             </Button>
             {destinationState.kind !== 'empty' ? (
               <Button type="button" disabled>
-                Start backup
+                {t('serviceBackup.dialog.startButton')}
               </Button>
             ) : null}
           </DialogFooter>
@@ -285,7 +301,9 @@ export function TriggerBackupDialog({
                       selectedSource?.is_default === true
                     return (
                       <FormItem>
-                        <FormLabel>Storage destination</FormLabel>
+                        <FormLabel>
+                          {t('serviceBackup.dialog.destinationLabel')}
+                        </FormLabel>
                         <Select
                           onValueChange={(v) => field.onChange(Number(v))}
                           value={field.value?.toString()}
@@ -300,7 +318,11 @@ export function TriggerBackupDialog({
                               single-line summary here instead; the bucket
                               path is still visible in the open dropdown and
                               in the FormDescription below. */}
-                              <SelectValue placeholder="Select an S3 source">
+                              <SelectValue
+                                placeholder={t(
+                                  'serviceBackup.dialog.destinationPlaceholder'
+                                )}
+                              >
                                 {selectedSource && (
                                   <span className="flex min-w-0 items-center gap-1.5">
                                     <span className="truncate">
@@ -308,11 +330,13 @@ export function TriggerBackupDialog({
                                     </span>
                                     {selectedIsDefault ? (
                                       <span
-                                        title="Default source"
+                                        title={t(
+                                          'serviceBackup.dialog.defaultSourceTitle'
+                                        )}
                                         className="inline-flex shrink-0 items-center gap-0.5 text-xs text-amber-700 dark:text-amber-400"
                                       >
                                         <Star className="h-3 w-3 fill-current" />
-                                        Default
+                                        {t('serviceBackup.dialog.defaultBadge')}
                                       </span>
                                     ) : null}
                                   </span>
@@ -342,11 +366,15 @@ export function TriggerBackupDialog({
                                       {source.name}
                                       {isDefault ? (
                                         <span
-                                          title="Default source"
+                                          title={t(
+                                            'serviceBackup.dialog.defaultSourceTitle'
+                                          )}
                                           className="inline-flex items-center gap-0.5 text-xs text-amber-700 dark:text-amber-400"
                                         >
                                           <Star className="h-3 w-3 fill-current" />
-                                          Default
+                                          {t(
+                                            'serviceBackup.dialog.defaultBadge'
+                                          )}
                                         </span>
                                       ) : null}
                                     </span>
@@ -363,13 +391,18 @@ export function TriggerBackupDialog({
                         </Select>
                         {selection === 'missing' ? (
                           <p className="text-sm font-medium text-destructive">
-                            {SELECTED_DESTINATION_MISSING_MESSAGE}
+                            {t('serviceBackup.destinations.selectedMissing')}
                           </p>
                         ) : null}
                         <FormDescription>
                           {defaultSource
-                            ? `Defaults to ⭐ ${defaultSource.name}. Pick a different source to override.`
-                            : 'The S3-compatible storage where the backup will be saved.'}
+                            ? t(
+                                'serviceBackup.dialog.destinationDescriptionDefault',
+                                { name: defaultSource.name }
+                              )
+                            : t(
+                                'serviceBackup.dialog.destinationDescriptionFallback'
+                              )}
                         </FormDescription>
                         <FormMessage />
                       </FormItem>
@@ -383,26 +416,33 @@ export function TriggerBackupDialog({
                 name="backup_type"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Backup type</FormLabel>
+                    <FormLabel>
+                      {t('serviceBackup.dialog.backupTypeLabel')}
+                    </FormLabel>
                     <Select
                       onValueChange={field.onChange}
                       value={field.value || 'full'}
                     >
                       <FormControl>
                         <SelectTrigger>
-                          <SelectValue placeholder="Select backup type" />
+                          <SelectValue
+                            placeholder={t(
+                              'serviceBackup.dialog.backupTypePlaceholder'
+                            )}
+                          />
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        <SelectItem value="full">Full Backup</SelectItem>
+                        <SelectItem value="full">
+                          {t('serviceBackup.dialog.backupTypeFull')}
+                        </SelectItem>
                         <SelectItem value="incremental">
-                          Incremental backup
+                          {t('serviceBackup.dialog.backupTypeIncremental')}
                         </SelectItem>
                       </SelectContent>
                     </Select>
                     <FormDescription>
-                      Full backups include all data. Incremental backups only
-                      include changes since the last backup.
+                      {t('serviceBackup.dialog.backupTypeDescription')}
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
@@ -425,8 +465,9 @@ export function TriggerBackupDialog({
                         />
                       </FormControl>
                       <FormLabel className="font-normal leading-snug">
-                        I understand {serviceName} will restart, and its
-                        connections will drop briefly
+                        {t('serviceBackup.dialog.confirmRestartLabel', {
+                          serviceName,
+                        })}
                       </FormLabel>
                     </FormItem>
                   )}
@@ -439,7 +480,7 @@ export function TriggerBackupDialog({
                   variant="outline"
                   onClick={() => handleOpenChange(false)}
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </Button>
                 <Button
                   type="submit"
@@ -448,7 +489,7 @@ export function TriggerBackupDialog({
                   {runBackupMutation.isPending && (
                     <Loader2 className="h-4 w-4 mr-2 animate-spin" />
                   )}
-                  Start backup
+                  {t('serviceBackup.dialog.startButton')}
                 </Button>
               </DialogFooter>
             </form>
@@ -461,6 +502,7 @@ export function TriggerBackupDialog({
 
 /** What the backup will do to the running database, before it starts. */
 function RestartNotice({ gate }: { gate: RestartGate }) {
+  const { t } = useI18n()
   switch (gate.kind) {
     case 'checking':
       return <Skeleton className="h-16 w-full" />
@@ -469,15 +511,14 @@ function RestartNotice({ gate }: { gate: RestartGate }) {
     case 'unknown':
       return (
         <p className="text-sm text-muted-foreground">
-          Could not check whether this backup restarts the database. If it
-          would, you will be asked to confirm before anything changes.
+          {t('serviceBackup.restart.unknown')}
         </p>
       )
     case 'needs-confirmation':
       return (
         <Alert variant="warning">
           <AlertTriangle className="h-4 w-4" />
-          <AlertTitle>This backup restarts the database</AlertTitle>
+          <AlertTitle>{t('serviceBackup.restart.alertTitle')}</AlertTitle>
           <AlertDescription>{gate.reason}</AlertDescription>
         </Alert>
       )

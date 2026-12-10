@@ -13,9 +13,10 @@ import {
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useI18n } from '@/i18n'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Loader2 } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import {
   containerNameSchema,
@@ -63,10 +64,25 @@ function ContainerNameForm({
   onSave,
   onCancel,
 }: ContainerNameFormProps) {
+  const { t, locale } = useI18n()
+  const resolver = useMemo(
+    () => zodResolver(containerNameSchema(settings.required_prefix, t)),
+    [settings.required_prefix, t]
+  )
   const form = useForm<ContainerNameFormValues>({
-    resolver: zodResolver(containerNameSchema(settings.required_prefix)),
+    resolver,
     defaultValues: { container_name: settings.container_name },
   })
+
+  const prevLocaleRef = useRef(locale)
+  useEffect(() => {
+    if (prevLocaleRef.current === locale) return
+    prevLocaleRef.current = locale
+    const err = form.formState.errors.container_name
+    if (err && err.type !== 'server' && err.type !== 'manual') {
+      void form.trigger('container_name')
+    }
+  }, [locale, form])
 
   return (
     <Form {...form}>
@@ -85,7 +101,9 @@ function ContainerNameForm({
           name="container_name"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Container name</FormLabel>
+              <FormLabel>
+                {t('serviceCreate.containerName.fieldLabel')}
+              </FormLabel>
               <FormControl>
                 <Input
                   {...field}
@@ -95,10 +113,11 @@ function ContainerNameForm({
                 />
               </FormControl>
               <FormDescription>
-                Must start with <code>{settings.required_prefix}</code>. Give
-                each Temps instance that shares this Docker host its own name.
-                Leave empty for the default{' '}
-                <code>{settings.default_container_name}</code>.
+                {t('serviceCreate.containerName.descPrefix')}{' '}
+                <code>{settings.required_prefix}</code>
+                {t('serviceCreate.containerName.descMiddle')}{' '}
+                <code>{settings.default_container_name}</code>
+                {t('serviceCreate.containerName.descSuffix')}
               </FormDescription>
               <FormMessage />
             </FormItem>
@@ -109,10 +128,10 @@ function ContainerNameForm({
             {isSaving ? (
               <>
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                Saving...
+                {t('serviceCreate.containerName.saving')}
               </>
             ) : (
-              'Save name'
+              t('serviceCreate.containerName.save')
             )}
           </Button>
           <Button
@@ -125,7 +144,7 @@ function ContainerNameForm({
             }}
             disabled={isSaving}
           >
-            Cancel
+            {t('serviceCreate.cancel')}
           </Button>
         </div>
       </form>
@@ -149,6 +168,7 @@ export function ContainerNameField({
   onSave,
   onRetry,
 }: ContainerNameFieldProps) {
+  const { t } = useI18n()
   const [editing, setEditing] = useState(false)
 
   if (isLoading) {
@@ -158,9 +178,11 @@ export function ContainerNameField({
   if (error != null || !settings) {
     return (
       <div className="rounded-lg border bg-muted/30 p-3">
-        <p className="text-xs text-muted-foreground">Docker container</p>
+        <p className="text-xs text-muted-foreground">
+          {t('serviceCreate.containerName.dockerContainer')}
+        </p>
         <p className="mt-0.5 text-sm text-muted-foreground">
-          The container name for {serviceName} could not be read.
+          {t('serviceCreate.containerName.readError', { serviceName })}
         </p>
         <Button
           variant="link"
@@ -168,7 +190,7 @@ export function ContainerNameField({
           className="h-auto p-0"
           onClick={onRetry}
         >
-          Retry
+          {t('serviceCreate.retry')}
         </Button>
       </div>
     )
@@ -180,24 +202,26 @@ export function ContainerNameField({
     <div className="space-y-2 rounded-lg border bg-muted/30 p-3">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="text-xs text-muted-foreground">Docker container</p>
+          <p className="text-xs text-muted-foreground">
+            {t('serviceCreate.containerName.dockerContainer')}
+          </p>
           <p className="mt-0.5 truncate font-mono text-sm font-medium">
             {settings.container_name}
           </p>
         </div>
         {canEdit && !editing && (
           <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
-            Change name
+            {t('serviceCreate.containerName.changeName')}
           </Button>
         )}
       </div>
       <p className="text-xs text-muted-foreground">
         {settings.custom
-          ? 'Custom name for this instance.'
-          : 'Default name for this instance.'}{' '}
+          ? t('serviceCreate.containerName.customName')
+          : t('serviceCreate.containerName.defaultName')}{' '}
         {settings.in_use
-          ? 'It cannot change while the service exists; delete the service first to pick another name.'
-          : `If another Temps instance on this Docker host already uses it, enabling ${serviceName} fails with a conflict. Pick a unique name first.`}
+          ? t('serviceCreate.containerName.inUseHint')
+          : t('serviceCreate.containerName.conflictHint', { serviceName })}
       </p>
       <ContainerNameForm
         key={settings.container_name}

@@ -14,13 +14,14 @@ import { ProviderMetadata } from '@/api/client/types.gen'
 import { getProvidersMetadataOptions } from '@/api/client/@tanstack/react-query.gen'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router'
+import { useI18n } from '@/i18n'
 import { serviceCreateHref } from '@/lib/service-project-link'
 
 export function CreateServiceButton({
   open,
   onOpenChange,
   projectId = null,
-  label = 'Create database',
+  label,
 }: {
   projectId?: number | null
   label?: string
@@ -28,7 +29,9 @@ export function CreateServiceButton({
   open?: boolean
   onOpenChange?: (open: boolean) => void
 }) {
+  const { t } = useI18n()
   const navigate = useNavigate()
+  const buttonLabel = label ?? t('serviceCreate.createDatabase')
 
   const {
     data: providers,
@@ -48,7 +51,7 @@ export function CreateServiceButton({
           ) : (
             <Plus className="h-4 w-4" />
           )}
-          {label}
+          {buttonLabel}
           <KbdBadge keys="N" className="ml-1" />
           <ChevronDown className="h-4 w-4 ml-1" />
         </Button>
@@ -61,12 +64,12 @@ export function CreateServiceButton({
               void refetch()
             }}
           >
-            Could not load database types. Retry
+            {t('serviceCreate.couldNotLoadTypesRetry')}
           </DropdownMenuItem>
         )}
         {!isError && !isLoading && !providers?.length && (
           <p className="p-3 text-sm text-muted-foreground">
-            No database types are available.
+            {t('serviceCreate.noDatabaseTypesAvailable')}
           </p>
         )}
         {providers?.map((provider: ProviderMetadata) => (
@@ -83,7 +86,9 @@ export function CreateServiceButton({
             >
               <img
                 src={provider.icon_url}
-                alt={`${provider.display_name} logo`}
+                alt={t('serviceCreate.providerLogoAlt', {
+                  name: provider.display_name,
+                })}
                 width={20}
                 height={20}
                 className="rounded-sm brightness-0 invert"

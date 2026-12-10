@@ -9,6 +9,7 @@ import { getProvidersMetadataOptions } from '@/api/client/@tanstack/react-query.
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { ServiceLogo } from '@/components/ui/service-logo'
+import { useI18n } from '@/i18n'
 import { serviceCreateHref } from '@/lib/service-project-link'
 
 /**
@@ -27,6 +28,7 @@ export function DatabaseTypeCards({
   /** Shown between the heading and the cards, e.g. which service to link. */
   controls?: ReactNode
 }) {
+  const { t } = useI18n()
   const providers = useQuery({ ...getProvidersMetadataOptions(), retry: false })
 
   return (
@@ -39,7 +41,7 @@ export function DatabaseTypeCards({
       {providers.isPending ? (
         <div
           role="status"
-          aria-label="Loading database types"
+          aria-label={t('serviceCreate.loadingDatabaseTypes')}
           className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3"
         >
           {Array.from({ length: 5 }, (_, index) => (
@@ -51,14 +53,14 @@ export function DatabaseTypeCards({
         </div>
       ) : providers.isError ? (
         <Alert variant="destructive">
-          <AlertTitle>Database types could not be loaded</AlertTitle>
+          <AlertTitle>{t('serviceCreate.databaseTypesLoadError')}</AlertTitle>
           <AlertDescription>
             <Button
               variant="outline"
               size="sm"
               onClick={() => void providers.refetch()}
             >
-              Retry
+              {t('serviceCreate.retry')}
             </Button>
           </AlertDescription>
         </Alert>
@@ -78,7 +80,7 @@ export function DatabaseTypeCards({
                 {provider.description}
               </p>
               <span className="mt-5 inline-flex items-center gap-2 text-sm font-medium">
-                Create database{' '}
+                {t('serviceCreate.createDatabase')}{' '}
                 <ChevronRight
                   aria-hidden="true"
                   className="size-4 transition-transform group-hover:translate-x-0.5"
@@ -89,7 +91,7 @@ export function DatabaseTypeCards({
         </div>
       ) : (
         <p className="text-sm text-muted-foreground">
-          No database types are available.
+          {t('serviceCreate.noDatabaseTypesAvailable')}
         </p>
       )}
     </section>

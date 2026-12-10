@@ -17,16 +17,12 @@ import type {
   ServiceTlsStatusResponse,
 } from '@/api/client/types.gen'
 import { Button } from '@/components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { CopyButton } from '@/components/ui/copy-button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorAlert } from '@/components/utils/ErrorAlert'
+import { useI18n } from '@/i18n'
 import { problemDetail } from '@/lib/api-problem'
 import {
   confirmCopy,
@@ -38,17 +34,6 @@ import {
   VERIFY_FULL_EXAMPLE,
 } from '@/lib/service-tls'
 import { cn } from '@/lib/utils'
-
-function formatDate(iso: string): string {
-  const date = new Date(iso)
-  return Number.isNaN(date.getTime())
-    ? iso
-    : date.toLocaleDateString(undefined, {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-      })
-}
 
 export interface ServiceTlsViewProps {
   serviceName: string
@@ -69,7 +54,8 @@ export function ServiceTlsView({
   onChooseMode,
   onDownloadCa,
 }: ServiceTlsViewProps) {
-  const verdict = tlsVerdict(status)
+  const { t, formatDate } = useI18n()
+  const verdict = tlsVerdict(status, t)
   const busy = applyingMode !== null
 
   return (
@@ -78,29 +64,28 @@ export function ServiceTlsView({
         <Status tone={verdict.tone} label={verdict.label} />
         <span className="text-sm text-muted-foreground" role="status">
           {status.supported
-            ? containerTlsLine(status)
-            : `${serviceName} cannot offer TLS.`}
+            ? containerTlsLine(status, t)
+            : t('serviceTls.cannotOffer', { serviceName })}
         </span>
       </div>
 
       {!status.supported ? (
-        <Callout tone="info" title="TLS is not available for this database">
-          {status.unsupported_reason ??
-            'This database cannot be given a managed certificate.'}
+        <Callout tone="info" title={t('serviceTls.unsupportedTitle')}>
+          {status.unsupported_reason ?? t('serviceTls.unsupportedFallback')}
         </Callout>
       ) : null}
 
       <div
         className="grid grid-cols-1 gap-3 md:grid-cols-3"
         role="group"
-        aria-label="TLS mode"
+        aria-label={t('serviceTls.modeGroupLabel')}
       >
-        {tlsModeOptions(status).map((option) => {
+        {tlsModeOptions(status, t).map((option) => {
           const selected = status.mode === option.value
           const unavailable =
             option.unavailable ??
             (!status.supported && option.value !== 'off'
-              ? 'This database cannot offer TLS.'
+              ? t('serviceTls.optionUnavailable')
               : undefined)
           return (
             <button
@@ -146,7 +131,7 @@ export function ServiceTlsView({
                 {member.container_name}
               </span>
               <span className="text-xs text-muted-foreground">
-                {memberTlsLabel(member)}
+                {memberTlsLabel(member, t)}
               </span>
             </li>
           ))}
@@ -154,21 +139,19 @@ export function ServiceTlsView({
       ) : null}
 
       {status.mode === 'available' ? (
-        <Callout
-          tone="info"
-          title="Only clients that ask for TLS are encrypted"
-        >
+        <Callout tone="info" title={t('serviceTls.availableCallout.title')}>
           <p>
-            Available mode does not force encryption. A client gets TLS only
-            when it requests it, for example with <code>sslmode=require</code>.
-            Add the CA below and use <code>sslmode=verify-full</code> to also
-            check the server&apos;s identity:
+            {t('serviceTls.availableCallout.bodyPrefix')}{' '}
+            <code>sslmode=require</code>
+            {t('serviceTls.availableCallout.bodyMiddle')}{' '}
+            <code>sslmode=verify-full</code>{' '}
+            {t('serviceTls.availableCallout.bodySuffix')}
           </p>
           <code className="mt-2 block rounded bg-muted px-2 py-1 font-mono text-xs [overflow-wrap:anywhere]">
             {VERIFY_FULL_EXAMPLE}
           </code>
           <p className="mt-2">
-            Linked apps keep their current connection string.
+            {t('serviceTls.availableCallout.linkedAppsNote')}
           </p>
         </Callout>
       ) : null}
@@ -176,11 +159,18 @@ export function ServiceTlsView({
       {status.certificate ? (
         <dl className="grid grid-cols-1 gap-3 text-sm md:grid-cols-2">
           <div className="space-y-0.5">
-            <dt className="text-muted-foreground">Certificate valid until</dt>
-            <dd>{formatDate(status.certificate.not_after)}</dd>
+            <dt className="text-muted-foreground">
+              {t('serviceTls.certificate.validUntil')}
+            </dt>
+            <dd>
+              {formatDate(status.certificate.not_after, 'date') ||
+                status.certificate.not_after}
+            </dd>
           </div>
           <div className="space-y-0.5">
-            <dt className="text-muted-foreground">Names</dt>
+            <dt className="text-muted-foreground">
+              {t('serviceTls.certificate.names')}
+            </dt>
             <dd className="font-mono text-xs [overflow-wrap:anywhere]">
               {status.certificate.subject_alt_names.join(', ')}
             </dd>
@@ -191,10 +181,13 @@ export function ServiceTlsView({
       {status.certificate_authority ? (
         <div className="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0 space-y-1">
-            <p className="text-sm font-medium">Temps managed services CA</p>
+            <p className="text-sm font-medium">{t('serviceTls.ca.title')}</p>
             <p className="text-xs text-muted-foreground">
-              Valid until {formatDate(status.certificate_authority.not_after)}.
-              SHA-256 fingerprint:
+              {t('serviceTls.ca.validUntilAndFingerprint', {
+                date:
+                  formatDate(status.certificate_authority.not_after, 'date') ||
+                  status.certificate_authority.not_after,
+              })}
             </p>
             <p className="font-mono text-xs [overflow-wrap:anywhere]">
               {status.certificate_authority.fingerprint_sha256}
@@ -203,7 +196,7 @@ export function ServiceTlsView({
           <div className="flex shrink-0 gap-2">
             <CopyButton
               value={status.certificate_authority.fingerprint_sha256}
-              label="Copy fingerprint"
+              label={t('serviceTls.ca.copyFingerprint')}
               variant="outline"
               size="sm"
             />
@@ -219,14 +212,15 @@ export function ServiceTlsView({
               ) : (
                 <Download className="h-4 w-4 sm:mr-2" />
               )}
-              <span className="max-sm:sr-only">Download CA certificate</span>
+              <span className="max-sm:sr-only">
+                {t('serviceTls.ca.downloadButton')}
+              </span>
             </Button>
           </div>
         </div>
       ) : status.supported ? (
         <p className="text-sm text-muted-foreground">
-          The CA certificate clients use to verify this database is created the
-          first time TLS is turned on.
+          {t('serviceTls.ca.createdOnFirstEnable')}
         </p>
       ) : null}
     </div>
@@ -244,8 +238,6 @@ function downloadPem(fileName: string, pem: string) {
   URL.revokeObjectURL(url)
 }
 
-const TITLE = 'Connection encryption (TLS)'
-
 /** A managed database's TLS setting, its certificate and the CA download. */
 export function ServiceTlsCard({
   serviceId,
@@ -257,6 +249,7 @@ export function ServiceTlsCard({
   /** The service's lifecycle status; a change re-reads what TLS it serves. */
   serviceStatus?: string
 }) {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const [confirmMode, setConfirmMode] = useState<ServerTlsMode | null>(null)
   const queryKey = getServiceTlsQueryKey({ path: { id: serviceId } })
@@ -290,14 +283,17 @@ export function ServiceTlsCard({
       void queryClient.invalidateQueries({ queryKey })
       toast.success(
         result.tls.mode === 'off'
-          ? `TLS turned off for ${serviceName}`
-          : `${serviceName} now offers TLS`
+          ? t('serviceTls.toast.turnedOff', { serviceName })
+          : t('serviceTls.toast.enabled', { serviceName })
       )
     },
     onError: (error) => {
       void queryClient.invalidateQueries({ queryKey })
-      toast.error('Could not change the TLS mode', {
-        description: problemDetail(error, 'The TLS mode was not changed.'),
+      toast.error(t('serviceTls.toast.changeFailed'), {
+        description: problemDetail(
+          error,
+          t('serviceTls.toast.changeFailedFallback')
+        ),
       })
     },
   })
@@ -312,13 +308,16 @@ export function ServiceTlsCard({
     },
     onSuccess: (ca) => {
       downloadPem(ca.file_name, ca.certificate_pem)
-      toast.success('CA certificate downloaded', {
+      toast.success(t('serviceTls.toast.caDownloaded'), {
         description: ca.file_name,
       })
     },
     onError: (error) =>
-      toast.error('Could not download the CA certificate', {
-        description: problemDetail(error, 'The CA certificate is unavailable.'),
+      toast.error(t('serviceTls.toast.caDownloadFailed'), {
+        description: problemDetail(
+          error,
+          t('serviceTls.toast.caDownloadFailedFallback')
+        ),
       }),
   })
 
@@ -326,7 +325,8 @@ export function ServiceTlsCard({
     ? confirmCopy(
         serviceName,
         confirmMode,
-        statusQuery.data?.change_restarts_database ?? true
+        statusQuery.data?.change_restarts_database ?? true,
+        t
       )
     : null
 
@@ -335,7 +335,7 @@ export function ServiceTlsCard({
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Lock className="h-4 w-4" />
-          {TITLE}
+          {t('serviceTls.cardTitle')}
         </CardTitle>
       </CardHeader>
       <CardContent>
@@ -366,10 +366,10 @@ export function ServiceTlsCard({
           </div>
         ) : statusQuery.isError ? (
           <ErrorAlert
-            title="Could not load the TLS status"
+            title={t('serviceTls.error.loadTitle')}
             description={problemDetail(
               statusQuery.error,
-              'The TLS status could not be loaded.'
+              t('serviceTls.error.loadFallback')
             )}
             retry={() => statusQuery.refetch()}
             retrying={statusQuery.isFetching}

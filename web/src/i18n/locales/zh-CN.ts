@@ -24,6 +24,10 @@ import { zhCNProjectIntegrations } from './zh-CN/projectIntegrations'
 import { zhCNProjectSecurity } from './zh-CN/projectSecurity'
 import { zhCNProxyOpsDetail } from './zh-CN/proxyOpsDetail'
 import { zhCNRuntimeLogs } from './zh-CN/runtimeLogs'
+import { zhCNServicesCreate } from './zh-CN/servicesCreate'
+import { zhCNServicesDetail } from './zh-CN/servicesDetail'
+import { zhCNServicesHealthCluster } from './zh-CN/servicesHealthCluster'
+import { zhCNServicesUpgradeResources } from './zh-CN/servicesUpgradeResources'
 import { zhCNSettings } from './zh-CN/settings'
 import { zhCNSettingsInfra } from './zh-CN/settingsInfra'
 import { zhCNSettingsSecurity } from './zh-CN/settingsSecurity'
@@ -54,4 +58,8 @@ export const zhCN = {
   ...zhCNProxyOpsDetail,
   ...zhCNImportWizard,
   ...zhCNRuntimeLogs,
+  ...zhCNServicesCreate,
+  ...zhCNServicesDetail,
+  ...zhCNServicesUpgradeResources,
+  ...zhCNServicesHealthCluster,
 } as const satisfies TranslationDictionary

@@ -19,6 +19,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { CopyButton } from '@/components/ui/copy-button'
 import { TimeAgo } from '@/components/utils/TimeAgo'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { getErrorMessage } from '@/utils/errorHandling'
 import { isRoleRefusal } from '@/lib/read-failure'
 import { ROUTE_FAILURE_IGNORE } from '@/lib/route-query-failures'
@@ -41,13 +42,14 @@ export function WalHealthPanel({
   onBackup,
   isImported = false,
 }: Props) {
+  const { t } = useI18n()
   // Only Postgres services produce WAL health snapshots. Bail out early so
   // we don't spam the API with 404s for Redis / Mongo / S3 services.
   const enabled = serviceType === 'postgres'
 
   const { data } = useQuery({
     queryKey: ['wal-health', serviceId],
-    queryFn: () => getPostgresWalHealth(serviceId),
+    queryFn: () => getPostgresWalHealth(serviceId, t),
     enabled,
     refetchInterval: 60_000,
     staleTime: 55_000,
@@ -101,10 +103,11 @@ export function WalHealthPanel({
           <AlertTriangle className="h-4 w-4" />
           <AlertDescription>
             <div className="flex items-baseline justify-between gap-3">
-              <p className="font-medium">WAL health is not being checked</p>
+              <p className="font-medium">{t('walHealth.notChecked.title')}</p>
               {notChecked.checked_at ? (
                 <p className="text-xs text-muted-foreground">
-                  Last tried <TimeAgo date={notChecked.checked_at} />
+                  {t('walHealth.notChecked.lastTriedPrefix')}{' '}
+                  <TimeAgo date={notChecked.checked_at} />
                 </p>
               ) : null}
             </div>
@@ -112,8 +115,7 @@ export function WalHealthPanel({
               {notChecked.reason}
             </p>
             <p className="mt-1 text-xs text-muted-foreground">
-              Until it is, this page cannot warn you when WAL fills the disk or
-              archiving stops.
+              {t('walHealth.notChecked.note')}
             </p>
           </AlertDescription>
         </Alert>
@@ -123,11 +125,11 @@ export function WalHealthPanel({
           <AlertTriangle className="h-4 w-4" />
           <AlertDescription className="space-y-3">
             <div>
-              <p className="font-medium">Backup compatibility unavailable</p>
+              <p className="font-medium">{t('walHealth.checkFailed.title')}</p>
               <p className="mt-1 text-xs text-muted-foreground">
                 {getErrorMessage(
                   backupCapability.error,
-                  'The server could not check whether this service supports Cloud backups.'
+                  t('walHealth.checkFailed.fallback')
                 )}
               </p>
             </div>
@@ -137,7 +139,7 @@ export function WalHealthPanel({
               onClick={() => void backupCapability.refetch()}
               disabled={backupCapability.isFetching}
             >
-              Check again
+              {t('walHealth.checkFailed.retry')}
             </Button>
           </AlertDescription>
         </Alert>
@@ -149,8 +151,8 @@ export function WalHealthPanel({
             <div>
               <p className="font-medium">
                 {upgradeImage
-                  ? 'Cloud backups need WAL-G'
-                  : 'Cloud backups are not available for this service'}
+                  ? t('walHealth.incompatible.needsWalG')
+                  : t('walHealth.incompatible.unavailable')}
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
                 {backupCapability.data?.reason}
@@ -163,7 +165,7 @@ export function WalHealthPanel({
             </div>
             {onUpgrade && upgradeImage ? (
               <Button size="sm" onClick={onUpgrade}>
-                Upgrade backup engine
+                {t('walHealth.incompatible.upgradeButton')}
               </Button>
             ) : null}
           </AlertDescription>
@@ -175,31 +177,17 @@ export function WalHealthPanel({
           <AlertDescription className="space-y-3">
             <div>
               <p className="font-medium">
-                Continuous WAL archiving is disabled
+                {t('walHealth.archivingDisabled.title')}
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
-                {isImported ? (
-                  <>
-                    This imported database’s startup settings are managed
-                    outside Temps. Enable archive_mode in its external
-                    PostgreSQL startup settings and restart it before creating a
-                    full backup. Alternatively, restore into a new managed
-                    service. Temps cannot change the imported container’s
-                    startup command.
-                  </>
-                ) : (
-                  <>
-                    A restore disables WAL pushes to protect its source backup.
-                    Point-in-time recovery needs a new full backup to configure
-                    and verify this service’s pinned archive destination.
-                    Restarting alone keeps archiving disabled.
-                  </>
-                )}
+                {isImported
+                  ? t('walHealth.archivingDisabled.importedBody')
+                  : t('walHealth.archivingDisabled.managedBody')}
               </p>
             </div>
             {onBackup && !isImported ? (
               <Button size="sm" onClick={onBackup}>
-                Create full backup
+                {t('walHealth.archivingDisabled.createBackupButton')}
               </Button>
             ) : null}
           </AlertDescription>
@@ -216,11 +204,12 @@ export function WalHealthPanel({
             <div className="flex items-baseline justify-between gap-3">
               <p className="font-medium">
                 {hasCritical
-                  ? 'WAL is filling disk'
-                  : 'WAL health needs attention'}
+                  ? t('walHealth.warnings.criticalTitle')
+                  : t('walHealth.warnings.attentionTitle')}
               </p>
               <p className="text-xs text-muted-foreground">
-                Probed <TimeAgo date={snapshot.probed_at} />
+                {t('walHealth.warnings.probedPrefix')}{' '}
+                <TimeAgo date={snapshot.probed_at} />
               </p>
             </div>
 
@@ -229,7 +218,7 @@ export function WalHealthPanel({
                 <span className="font-medium text-foreground">
                   {formatBytes(snapshot.pg_wal_bytes)}
                 </span>{' '}
-                in pg_wal
+                {t('walHealth.warnings.inPgWal')}
               </span>
               <span>
                 max_wal_size:{' '}
@@ -271,7 +260,8 @@ function WarningRow({
   warning: WalWarning
   archiveCommand?: string | null
 }) {
-  const { title, body, fix } = describeWarning(warning, archiveCommand)
+  const { t } = useI18n()
+  const { title, body, fix } = describeWarning(warning, t, archiveCommand)
   return (
     <li className="flex flex-col gap-1 border-t border-border/50 pt-2 first:border-t-0 first:pt-0">
       <p className="text-sm font-medium">{title}</p>
@@ -298,59 +288,76 @@ interface WarningView {
 
 function describeWarning(
   w: WalWarning,
+  t: TranslateFn,
   archiveCommand?: string | null
 ): WarningView {
   switch (w.kind) {
     case 'wal_bloat':
       return {
-        title: `pg_wal is ${w.ratio.toFixed(1)}× max_wal_size`,
-        body: `WAL has grown to ${formatBytes(w.pg_wal_bytes)} against a max_wal_size of ${formatBytes(w.max_wal_size_bytes)}. Usually caused by a stuck replication slot, a failing archive_command, or an open transaction.`,
+        title: t('walHealth.warning.walBloat.title', {
+          ratio: w.ratio.toFixed(1),
+        }),
+        body: t('walHealth.warning.walBloat.body', {
+          size: formatBytes(w.pg_wal_bytes),
+          maxSize: formatBytes(w.max_wal_size_bytes),
+        }),
       }
     case 'stale_slot':
       return {
-        title: `Replication slot "${w.slot_name}" is retaining ${formatBytes(w.retained_bytes)} of WAL`,
+        title: t('walHealth.warning.staleSlot.title', {
+          slotName: w.slot_name,
+          size: formatBytes(w.retained_bytes),
+        }),
         body: w.active
-          ? 'Slot is active but its consumer is lagging.'
-          : 'Slot is inactive — likely abandoned by a dead replica.',
+          ? t('walHealth.warning.staleSlot.activeBody')
+          : t('walHealth.warning.staleSlot.inactiveBody'),
         fix: `SELECT pg_drop_replication_slot('${w.slot_name}');`,
       }
     case 'archive_backlog':
       return {
-        title: `${w.ready_count} WAL segments queued for archiving`,
-        body: 'archive_command is failing or running slower than WAL generation. Check the container logs for the archiver process.',
+        title: t('walHealth.warning.archiveBacklog.title', {
+          count: w.ready_count,
+        }),
+        body: t('walHealth.warning.archiveBacklog.body'),
       }
     case 'archive_mode_without_command':
       return {
         title: archiveCommand?.trim()
-          ? 'archive_mode is on, but archive_command discards WAL'
-          : 'archive_mode is on, but archive_command is empty',
+          ? t('walHealth.warning.archiveModeWithoutCommand.discardingTitle')
+          : t('walHealth.warning.archiveModeWithoutCommand.emptyTitle'),
         body: archiveCommand?.trim()
-          ? 'The no-op archive command reports success without storing WAL. Continuous recovery coverage is unavailable. Create a full backup to configure and verify the pinned archive destination.'
-          : 'An empty archive command leaves WAL waiting for a destination and can fill disk. Create a full backup to configure and verify the pinned archive destination.',
+          ? t('walHealth.warning.archiveModeWithoutCommand.discardingBody')
+          : t('walHealth.warning.archiveModeWithoutCommand.emptyBody'),
       }
     case 'archive_failing':
       return {
         title: w.last_failed_wal
-          ? `WAL archiving is failing at segment ${w.last_failed_wal}`
+          ? t('walHealth.warning.archiveFailing.segmentTitle', {
+              segment: w.last_failed_wal,
+            })
           : w.stalled_secs
-            ? `WAL archiving has stalled: a segment has waited ${Math.round(w.stalled_secs / 60)} min`
-            : 'WAL archiving is failing',
+            ? t('walHealth.warning.archiveFailing.stalledTitle', {
+                minutes: Math.round(w.stalled_secs / 60),
+              })
+            : t('walHealth.warning.archiveFailing.genericTitle'),
         body:
           w.stalled_secs && !w.last_failed_wal
-            ? 'archive_command has not finished archiving the oldest waiting segment and has reported no error yet; WAL-G is likely retrying an endpoint it cannot reach. PostgreSQL keeps every WAL segment until archiving succeeds, so pg_wal grows until the disk is full. Test the archive target below to see why.'
+            ? t('walHealth.warning.archiveFailing.stalledBody')
             : w.last_archived_at
-              ? 'archive_command has failed since the last segment it archived. PostgreSQL keeps every WAL segment until archiving succeeds, so pg_wal grows until the disk is full. Test the archive target below to see why.'
-              : 'archive_command has never archived a segment. PostgreSQL keeps every WAL segment until archiving succeeds, so pg_wal grows until the disk is full. Test the archive target below to see why.',
+              ? t('walHealth.warning.archiveFailing.sinceLastBody')
+              : t('walHealth.warning.archiveFailing.neverBody'),
       }
     case 'archive_stall_check_unavailable':
       return {
-        title: 'Stalled WAL archiving cannot be detected',
-        body: 'The database role Temps monitors with may not list pg_wal/archive_status (that needs superuser or pg_monitor), so an archive_command that hangs without reporting an error goes unnoticed and the waiting-segment count reads 0. Failures it reports are still caught. Grant pg_monitor to that role to detect stalls.',
+        title: t('walHealth.warning.stallCheckUnavailable.title'),
+        body: t('walHealth.warning.stallCheckUnavailable.body'),
       }
     case 'wal_not_recycled':
       return {
-        title: `Oldest WAL segment is ${Math.round(w.oldest_age_secs / 3600)}h old`,
-        body: 'WAL recycling has stalled. Run CHECKPOINT and check pg_replication_slots / pg_stat_archiver for the underlying cause.',
+        title: t('walHealth.warning.walNotRecycled.title', {
+          hours: Math.round(w.oldest_age_secs / 3600),
+        }),
+        body: t('walHealth.warning.walNotRecycled.body'),
         fix: 'CHECKPOINT;',
       }
   }

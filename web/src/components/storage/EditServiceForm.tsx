@@ -25,9 +25,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { useI18n } from '@/i18n'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { toast } from 'sonner'
 import * as z from 'zod'
@@ -57,6 +58,8 @@ export function EditServiceForm({
   onCancel,
   onSuccess,
 }: EditServiceFormProps) {
+  const { t, locale } = useI18n()
+
   // Fetch parameters for the service type
   const { data: parametersResponse, isLoading: isLoadingParameters } = useQuery(
     {
@@ -156,7 +159,7 @@ export function EditServiceForm({
   // whose save would fail.
   const envUnavailableReason =
     currentParameters?.backend === 'minio'
-      ? 'Environment overrides are not available for MinIO services; RustFS and Garage support them.'
+      ? t('serviceEdit.env.unavailableMinio')
       : undefined
 
   // Dynamically create the form schema based on parameters
@@ -179,14 +182,14 @@ export function EditServiceForm({
           if (validationPattern) {
             fieldSchema = fieldSchema.regex(
               new RegExp(validationPattern),
-              `Invalid format for ${paramName}`
+              t('serviceEdit.validation.invalidFormat', { name: paramName })
             )
           }
 
           if (isRequired) {
             paramSchema[paramName] = fieldSchema.min(
               1,
-              `${paramName} is required`
+              t('serviceEdit.validation.required', { name: paramName })
             )
           } else {
             paramSchema[paramName] = fieldSchema.optional()
@@ -198,18 +201,20 @@ export function EditServiceForm({
     return z.object({
       parameters: z.object(paramSchema),
       envText: z.string().superRefine((text, ctx) => {
-        const parsed = parseEnvText(text)
+        const parsed = parseEnvText(text, t)
         if (!parsed.ok) {
           ctx.addIssue({ code: z.ZodIssueCode.custom, message: parsed.error })
         }
       }),
     })
-  }, [parameters])
+  }, [parameters, t])
 
   type FormValues = z.infer<typeof formSchema>
 
+  const resolver = useMemo(() => zodResolver(formSchema), [formSchema])
+
   const form = useForm<FormValues>({
-    resolver: zodResolver(formSchema),
+    resolver,
     mode: 'onChange',
     reValidateMode: 'onChange',
     defaultValues: {
@@ -217,6 +222,42 @@ export function EditServiceForm({
       envText: '',
     },
   })
+
+  // Re-validate only already-errored client fields on live locale switches so
+  // validation messages update in place without clearing user inputs.
+  const errorsRef = useRef(form.formState.errors)
+  useEffect(() => {
+    errorsRef.current = form.formState.errors
+  })
+  const triggerValidation = form.trigger
+  useEffect(() => {
+    const fieldsToRevalidate: Array<'envText' | `parameters.${string}`> = []
+    const currentErrors = errorsRef.current
+    if (
+      currentErrors.envText &&
+      currentErrors.envText.type !== 'server' &&
+      currentErrors.envText.type !== 'manual'
+    ) {
+      fieldsToRevalidate.push('envText')
+    }
+    const paramErrors = currentErrors.parameters
+    if (paramErrors && typeof paramErrors === 'object') {
+      for (const [key, err] of Object.entries(paramErrors)) {
+        if (
+          err &&
+          typeof err === 'object' &&
+          'type' in err &&
+          err.type !== 'server' &&
+          err.type !== 'manual'
+        ) {
+          fieldsToRevalidate.push(`parameters.${key}`)
+        }
+      }
+    }
+    if (fieldsToRevalidate.length > 0) {
+      void triggerValidation(fieldsToRevalidate)
+    }
+  }, [locale, triggerValidation])
 
   // Load the stored overrides, but never over an edit in progress: a
   // refetch of the service must not discard what the user typed.
@@ -271,10 +312,10 @@ export function EditServiceForm({
   const updateServiceMut = useMutation({
     ...updateServiceMutation(),
     meta: {
-      errorTitle: 'Failed to update service',
+      errorTitle: t('serviceEdit.toast.updateFailed'),
     },
     onSuccess: () => {
-      toast.success('Service updated successfully')
+      toast.success(t('serviceEdit.toast.updated'))
       onSuccess()
     },
   })
@@ -306,12 +347,15 @@ export function EditServiceForm({
     }
 
     if (envSchema && !envUnavailableReason) {
-      const parsed = parseEnvText(values.envText)
+      const parsed = parseEnvText(values.envText, t)
       if (parsed.ok) {
         // Diff against the text the editor was loaded with (the field's
         // default), not the latest refetch: a save changes only what the
         // user edited and never removes a variable added elsewhere since.
-        const loaded = parseEnvText(form.formState.defaultValues?.envText ?? '')
+        const loaded = parseEnvText(
+          form.formState.defaultValues?.envText ?? '',
+          t
+        )
         const baseline = loaded.ok ? loaded.overrides : storedEnv
         const patch = buildEnvPatch(baseline, parsed.overrides)
         if (patch !== undefined) {
@@ -392,7 +436,11 @@ export function EditServiceForm({
                         >
                           <FormControl>
                             <SelectTrigger>
-                              <SelectValue placeholder="Select an image..." />
+                              <SelectValue
+                                placeholder={t(
+                                  'serviceEdit.image.selectPlaceholder'
+                                )}
+                              />
                             </SelectTrigger>
                           </FormControl>
                           <SelectContent>
@@ -402,7 +450,7 @@ export function EditServiceForm({
                               </SelectItem>
                             ))}
                             <SelectItem value={CUSTOM_IMAGE_VALUE}>
-                              Custom image...
+                              {t('serviceEdit.image.customOption')}
                             </SelectItem>
                           </SelectContent>
                         </Select>
@@ -411,7 +459,9 @@ export function EditServiceForm({
                             <Input
                               value={field.value as string}
                               onChange={field.onChange}
-                              placeholder="e.g. postgres:18-bookworm"
+                              placeholder={t(
+                                'serviceEdit.image.customPlaceholder'
+                              )}
                               autoFocus
                             />
                           </FormControl>
@@ -457,7 +507,7 @@ export function EditServiceForm({
                         pattern={paramObj.validation_pattern || undefined}
                         placeholder={
                           paramObj.encrypted
-                            ? 'Leave blank to keep current value'
+                            ? t('serviceEdit.keepCurrentValue')
                             : paramObj.default_value || undefined
                         }
                       />
@@ -469,7 +519,7 @@ export function EditServiceForm({
                     )}
                     {paramObj.encrypted && (
                       <p className="text-xs text-muted-foreground">
-                        Leave blank to keep current value
+                        {t('serviceEdit.keepCurrentValue')}
                       </p>
                     )}
                     <FormMessage />
@@ -491,7 +541,7 @@ export function EditServiceForm({
             name="envText"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Container environment overrides</FormLabel>
+                <FormLabel>{t('serviceEdit.env.label')}</FormLabel>
                 <FormControl>
                   <Textarea
                     {...field}
@@ -502,12 +552,11 @@ export function EditServiceForm({
                   />
                 </FormControl>
                 <FormDescription>
-                  One KEY=VALUE per line; quote a value as a JSON string to
-                  include line breaks. {envSchema.description} Saving recreates
-                  the container; data is kept.
+                  {t('serviceEdit.env.descriptionPrefix')}{' '}
+                  {envSchema.description ? `${envSchema.description} ` : null}
+                  {t('serviceEdit.env.descriptionSuffix')}
                   <span className="mt-1 block text-xs">
-                    Secret values show as *** — leave them as *** to keep the
-                    stored value, or remove the line to delete it.
+                    {t('serviceEdit.env.secretHint')}
                   </span>
                 </FormDescription>
                 <FormMessage />
@@ -523,13 +572,15 @@ export function EditServiceForm({
             onClick={onCancel}
             disabled={updateServiceMut.isPending}
           >
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button
             type="submit"
             disabled={updateServiceMut.isPending || !form.formState.isValid}
           >
-            {updateServiceMut.isPending ? 'Saving…' : 'Save'}
+            {updateServiceMut.isPending
+              ? t('serviceEdit.saving')
+              : t('common.save')}
           </Button>
         </div>
       </form>

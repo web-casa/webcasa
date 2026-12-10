@@ -4,6 +4,7 @@
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { useSettings } from '@/hooks/useSettings'
+import { useI18n } from '@/i18n'
 import { CLUSTER_DNS_URL } from '@/lib/worker-nodes'
 import { AlertTriangle } from 'lucide-react'
 import { Link } from 'react-router'
@@ -33,6 +34,7 @@ export function ClusterDnsOffAlert({
   title: string
   children: React.ReactNode
 }) {
+  const { t } = useI18n()
   return (
     <Alert className="border-amber-500/30 bg-amber-500/5">
       <AlertTriangle className="h-4 w-4 text-amber-500" />
@@ -42,7 +44,9 @@ export function ClusterDnsOffAlert({
       <AlertDescription className="space-y-2 text-amber-700 dark:text-amber-300">
         <p>{children}</p>
         <Button asChild size="sm" variant="outline">
-          <Link to={CLUSTER_DNS_URL}>Open Cluster DNS settings</Link>
+          <Link to={CLUSTER_DNS_URL}>
+            {t('serviceCreate.clusterDns.openSettings')}
+          </Link>
         </Button>
       </AlertDescription>
     </Alert>

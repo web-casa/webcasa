@@ -28,16 +28,18 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { useI18n } from '@/i18n'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { AlertCircle, Loader2 } from 'lucide-react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { toast } from 'sonner'
 import {
+  createUpgradeFormSchema,
   type UpgradeFormValues,
   getSupportedImages,
   type UpgradeServiceDialogProps,
-  upgradeFormSchema,
 } from './UpgradeServiceDialog-shared'
 
 const CUSTOM_IMAGE_VALUE = '__custom__'
@@ -51,15 +53,45 @@ export function UpgradeServiceDialog({
   serviceType,
   onSuccess,
 }: UpgradeServiceDialogProps) {
+  const { locale, t } = useI18n()
   const queryClient = useQueryClient()
   const supportedImages = getSupportedImages(serviceType)
 
+  const resolver = useMemo(() => zodResolver(createUpgradeFormSchema(t)), [t])
+
   const form = useForm<UpgradeFormValues>({
-    resolver: zodResolver(upgradeFormSchema),
+    resolver,
     defaultValues: {
       docker_image: '',
     },
   })
+
+  const errorsRef = useRef(form.formState.errors)
+  useEffect(() => {
+    errorsRef.current = form.formState.errors
+  })
+
+  const previousLocaleRef = useRef(locale)
+  useEffect(() => {
+    if (previousLocaleRef.current === locale) return
+    previousLocaleRef.current = locale
+    const clientErrorFields = (
+      Object.entries(errorsRef.current) as Array<
+        [keyof UpgradeFormValues | 'root', { type?: string } | undefined]
+      >
+    )
+      .filter(
+        ([field, err]) =>
+          field !== 'root' &&
+          err &&
+          err.type !== 'server' &&
+          err.type !== 'manual'
+      )
+      .map(([field]) => field as keyof UpgradeFormValues)
+    if (clientErrorFields.length > 0) {
+      void form.trigger(clientErrorFields)
+    }
+  }, [locale, form])
 
   const selectedImage = useWatch({
     control: form.control,
@@ -74,9 +106,7 @@ export function UpgradeServiceDialog({
   const upgradeService = useMutation({
     ...upgradeServiceMutation(),
     onSuccess: () => {
-      toast.success(
-        `${serviceName} is being upgraded. This may take a few minutes.`
-      )
+      toast.success(t('serviceUpgrade.toast.upgrading', { serviceName }))
       queryClient.invalidateQueries({
         queryKey: ['get', '/external-services/:id'],
       })
@@ -87,11 +117,11 @@ export function UpgradeServiceDialog({
       form.reset()
     },
     onError: (error: Error) => {
-      toast.error('Failed to upgrade service', {
+      toast.error(t('serviceUpgrade.toast.failed'), {
         description:
-          (error as any).detail ||
+          (error as { detail?: string }).detail ||
           error.message ||
-          'An unexpected error occurred',
+          t('serviceUpgrade.toast.unexpectedError'),
       })
     },
   })
@@ -137,10 +167,11 @@ export function UpgradeServiceDialog({
     >
       <DialogContent className="sm:max-w-[500px]">
         <DialogHeader>
-          <DialogTitle>Upgrade {serviceName}</DialogTitle>
+          <DialogTitle>
+            {t('serviceUpgrade.title', { serviceName })}
+          </DialogTitle>
           <DialogDescription>
-            Select a new Docker image. The service will be stopped during the
-            upgrade. Data is preserved on the Docker volume.
+            {t('serviceUpgrade.description')}
           </DialogDescription>
         </DialogHeader>
 
@@ -148,7 +179,9 @@ export function UpgradeServiceDialog({
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
             {currentImage && (
               <div className="rounded-lg border bg-muted/50 p-3">
-                <p className="text-sm font-medium mb-1">Current Image</p>
+                <p className="text-sm font-medium mb-1">
+                  {t('serviceUpgrade.currentImage')}
+                </p>
                 <code className="text-xs text-muted-foreground break-all">
                   {currentImage}
                 </code>
@@ -160,7 +193,7 @@ export function UpgradeServiceDialog({
               name="docker_image"
               render={() => (
                 <FormItem>
-                  <FormLabel>New Docker image</FormLabel>
+                  <FormLabel>{t('serviceUpgrade.newImageLabel')}</FormLabel>
                   <Select
                     value={selectValue}
                     onValueChange={handleSelectChange}
@@ -168,7 +201,11 @@ export function UpgradeServiceDialog({
                   >
                     <FormControl>
                       <SelectTrigger>
-                        <SelectValue placeholder="Select an image..." />
+                        <SelectValue
+                          placeholder={t(
+                            'serviceUpgrade.selectImagePlaceholder'
+                          )}
+                        />
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
@@ -178,19 +215,22 @@ export function UpgradeServiceDialog({
                           value={img.image}
                           disabled={currentImage === img.image}
                         >
-                          {img.label}
-                          {currentImage === img.image ? ' (current)' : ''}
+                          {currentImage === img.image
+                            ? t('serviceUpgrade.imageOptionCurrent', {
+                                label: img.label,
+                              })
+                            : img.label}
                         </SelectItem>
                       ))}
                       <SelectItem value={CUSTOM_IMAGE_VALUE}>
-                        Custom image...
+                        {t('serviceUpgrade.customImageOption')}
                       </SelectItem>
                     </SelectContent>
                   </Select>
                   <FormDescription>
-                    WAL-G images include streaming backups to S3.{' '}
-                    {serviceType === 'postgres' &&
-                      'PostgreSQL images also get continuous WAL archiving for point-in-time recovery.'}
+                    {serviceType === 'postgres'
+                      ? t('serviceUpgrade.walgDescriptionPostgres')
+                      : t('serviceUpgrade.walgDescription')}
                   </FormDescription>
                   <FormMessage />
                 </FormItem>
@@ -205,7 +245,7 @@ export function UpgradeServiceDialog({
                   <FormItem>
                     <FormControl>
                       <Input
-                        placeholder="e.g. postgres:18-bookworm"
+                        placeholder={t('serviceUpgrade.customImagePlaceholder')}
                         {...field}
                         disabled={upgradeService.isPending}
                         autoFocus
@@ -222,9 +262,7 @@ export function UpgradeServiceDialog({
                 <div className="rounded-lg border border-blue-500/20 bg-blue-500/10 p-3 flex gap-2">
                   <AlertCircle className="h-4 w-4 text-blue-600 dark:text-blue-400 mt-0.5 flex-shrink-0" />
                   <p className="text-xs text-blue-700 dark:text-blue-300">
-                    WAL-G images provide streaming backups directly to S3 with
-                    constant memory usage. PostgreSQL images also get continuous
-                    WAL archiving for point-in-time recovery.
+                    {t('serviceUpgrade.walgUpgradeBanner')}
                   </p>
                 </div>
               )}
@@ -233,12 +271,10 @@ export function UpgradeServiceDialog({
               <AlertCircle className="h-4 w-4 text-yellow-600 dark:text-yellow-500 mt-0.5 flex-shrink-0" />
               <div className="space-y-1">
                 <p className="text-sm font-medium text-yellow-800 dark:text-yellow-200">
-                  Important
+                  {t('serviceUpgrade.importantTitle')}
                 </p>
                 <p className="text-xs text-yellow-700 dark:text-yellow-300">
-                  The service will be stopped during the upgrade. For PostgreSQL
-                  major version changes (e.g., 17 → 18), data migration runs
-                  automatically via pg_upgrade.
+                  {t('serviceUpgrade.importantDescription')}
                 </p>
               </div>
             </div>
@@ -250,7 +286,7 @@ export function UpgradeServiceDialog({
                 onClick={handleCancel}
                 disabled={upgradeService.isPending}
               >
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button
                 type="submit"
@@ -259,7 +295,7 @@ export function UpgradeServiceDialog({
                 {upgradeService.isPending && (
                   <Loader2 className="h-4 w-4 mr-2 animate-spin" />
                 )}
-                Upgrade service
+                {t('serviceUpgrade.submit')}
               </Button>
             </DialogFooter>
           </form>

@@ -1,19 +1,55 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+/* eslint-disable react-refresh/only-export-components -- shared preset hooks and constants (components live in ServiceTypePresets-components.tsx) */
+
+import { useI18n, type TranslateFn } from '@/i18n'
 import {
   DEFAULT_GARAGE_IMAGE,
   DEFAULT_REDIS_IMAGE,
   DEFAULT_RUSTFS_IMAGE,
 } from '@/lib/service-images'
 import {
-  bucketNamesError,
+  MAX_S3_BUCKETS,
+  MAX_S3_BUCKET_LENGTH,
+  MIN_S3_BUCKET_LENGTH,
   bucketsParameter,
   parseBucketInput,
 } from '@/lib/s3-buckets'
 import type { ReactNode } from 'react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { BucketListField, PresetGroup } from './ServiceTypePresets-components'
+
+function localizeBucketNamesError(
+  names: string[],
+  t: TranslateFn
+): string | null {
+  if (names.length > MAX_S3_BUCKETS) {
+    return t('servicePresets.buckets.errorMaxCount', {
+      max: MAX_S3_BUCKETS,
+      count: names.length,
+    })
+  }
+  for (const name of names) {
+    if (
+      name.length < MIN_S3_BUCKET_LENGTH ||
+      name.length > MAX_S3_BUCKET_LENGTH
+    ) {
+      return t('servicePresets.buckets.errorLength', {
+        name,
+        min: MIN_S3_BUCKET_LENGTH,
+        max: MAX_S3_BUCKET_LENGTH,
+      })
+    }
+    if (!/^[a-z0-9-]+$/.test(name)) {
+      return t('servicePresets.buckets.errorChars', { name })
+    }
+    if (!/^[a-z0-9]/.test(name) || !/[a-z0-9]$/.test(name)) {
+      return t('servicePresets.buckets.errorBoundary', { name })
+    }
+  }
+  return null
+}
 
 /**
  * Preset option card. Used by every service preset to pick a common config
@@ -134,9 +170,27 @@ export const MARIADB_OPTIONS: PresetOption[] = [
 ]
 
 export function useMariDbPreset(): PresetState {
+  const { t } = useI18n()
   const [selected, setSelected] = useState('managed')
   const [custom, setCustom] = useState('')
-  const option = MARIADB_OPTIONS.find((o) => o.id === selected)
+  const options = useMemo<PresetOption[]>(
+    () => [
+      {
+        id: 'managed',
+        title: 'MariaDB 11.4',
+        subtitle: t('servicePresets.managedWalg'),
+        value: MARIADB_MANAGED_IMAGE,
+      },
+      {
+        id: 'custom',
+        title: t('servicePresets.customImage'),
+        subtitle: t('servicePresets.mariadb.customSubtitle'),
+        custom: true,
+      },
+    ],
+    [t]
+  )
+  const option = options.find((o) => o.id === selected)
   const resolved = option?.value ?? (option?.custom ? custom.trim() : '')
   const overrides: Record<string, string | undefined> = {
     docker_image: resolved || undefined,
@@ -147,14 +201,14 @@ export function useMariDbPreset(): PresetState {
     ownedFields: ['docker_image'],
     ui: (
       <PresetGroup
-        label="MariaDB version"
-        description="Create a shared MariaDB server. Linked services get separate databases inside it; use the size profile below to tune the container for the host."
-        options={MARIADB_OPTIONS}
+        label={t('servicePresets.mariadb.label')}
+        description={t('servicePresets.mariadb.description')}
+        options={options}
         selected={selected}
         customValue={custom}
         onSelect={setSelected}
         onCustomChange={setCustom}
-        customPlaceholder="e.g. mariadb:11"
+        customPlaceholder={t('servicePresets.mariadb.customPlaceholder')}
       />
     ),
   }
@@ -184,9 +238,29 @@ export const POSTGRES_OPTIONS: PresetOption[] = [
 ]
 
 export function usePostgresPreset(): PresetState {
+  const { t } = useI18n()
   const [selected, setSelected] = useState('managed')
   const [custom, setCustom] = useState('')
-  const option = POSTGRES_OPTIONS.find((o) => o.id === selected)
+  const options = useMemo<PresetOption[]>(
+    () => [
+      {
+        id: 'managed',
+        title: 'PostgreSQL 18',
+        subtitle: t('servicePresets.managedWalg'),
+        value: POSTGRES_MANAGED_IMAGE,
+        hint: t('servicePresets.pitrReady'),
+        supportsPitr: true,
+      },
+      {
+        id: 'custom',
+        title: t('servicePresets.customImage'),
+        subtitle: t('servicePresets.noPitr'),
+        custom: true,
+      },
+    ],
+    [t]
+  )
+  const option = options.find((o) => o.id === selected)
   const resolved = option?.value ?? (option?.custom ? custom.trim() : '')
   const overrides: Record<string, string | undefined> = {
     docker_image: resolved || undefined,
@@ -197,14 +271,14 @@ export function usePostgresPreset(): PresetState {
     ownedFields: ['docker_image'],
     ui: (
       <PresetGroup
-        label="PostgreSQL version"
-        description="The managed image bundles WAL-G for point-in-time recovery. Custom images only support basic snapshot backups."
-        options={POSTGRES_OPTIONS}
+        label={t('servicePresets.postgres.label')}
+        description={t('servicePresets.postgres.description')}
+        options={options}
         selected={selected}
         customValue={custom}
         onSelect={setSelected}
         onCustomChange={setCustom}
-        customPlaceholder="e.g. postgres:17-alpine"
+        customPlaceholder={t('servicePresets.postgres.customPlaceholder')}
         pitrWarning={!option?.supportsPitr}
         pitrManagedImage={POSTGRES_MANAGED_IMAGE}
       />
@@ -239,9 +313,28 @@ export const REDIS_OPTIONS: PresetOption[] = [
 ]
 
 export function useRedisPreset(): PresetState {
+  const { t } = useI18n()
   const [selected, setSelected] = useState('managed')
   const [custom, setCustom] = useState('')
-  const option = REDIS_OPTIONS.find((o) => o.id === selected)
+  const options = useMemo<PresetOption[]>(
+    () => [
+      {
+        id: 'managed',
+        title: 'Redis 8',
+        subtitle: t('servicePresets.managedImage'),
+        value: REDIS_MANAGED_IMAGE,
+        hint: t('servicePresets.redis.managedHint'),
+      },
+      {
+        id: 'custom',
+        title: t('servicePresets.customImage'),
+        subtitle: t('servicePresets.redis.customSubtitle'),
+        custom: true,
+      },
+    ],
+    [t]
+  )
+  const option = options.find((o) => o.id === selected)
   const resolved = option?.value ?? (option?.custom ? custom.trim() : '')
   const overrides: Record<string, string | undefined> = {
     docker_image: resolved || undefined,
@@ -252,14 +345,14 @@ export function useRedisPreset(): PresetState {
     ownedFields: ['docker_image'],
     ui: (
       <PresetGroup
-        label="Redis version"
-        description="Backups are RDB snapshots uploaded to your S3 backup destination. The managed image streams each snapshot straight to S3; custom images first write a full snapshot copy to local disk, then upload it."
-        options={REDIS_OPTIONS}
+        label={t('servicePresets.redis.label')}
+        description={t('servicePresets.redis.description')}
+        options={options}
         selected={selected}
         customValue={custom}
         onSelect={setSelected}
         onCustomChange={setCustom}
-        customPlaceholder="e.g. redis:7.2-alpine"
+        customPlaceholder={t('servicePresets.redis.customPlaceholder')}
       />
     ),
   }
@@ -290,9 +383,28 @@ export const MONGO_OPTIONS: PresetOption[] = [
 ]
 
 export function useMongodbPreset(): PresetState {
+  const { t } = useI18n()
   const [selected, setSelected] = useState('managed')
   const [custom, setCustom] = useState('')
-  const option = MONGO_OPTIONS.find((o) => o.id === selected)
+  const options = useMemo<PresetOption[]>(
+    () => [
+      {
+        id: 'managed',
+        title: 'MongoDB 8',
+        subtitle: t('servicePresets.managedImage'),
+        value: MONGO_MANAGED_IMAGE,
+        hint: t('servicePresets.mongodb.managedHint'),
+      },
+      {
+        id: 'custom',
+        title: t('servicePresets.customImage'),
+        subtitle: t('servicePresets.mongodb.customSubtitle'),
+        custom: true,
+      },
+    ],
+    [t]
+  )
+  const option = options.find((o) => o.id === selected)
   const resolved = option?.value ?? (option?.custom ? custom.trim() : '')
   const overrides: Record<string, string | undefined> = {
     docker_image: resolved || undefined,
@@ -303,14 +415,14 @@ export function useMongodbPreset(): PresetState {
     ownedFields: ['docker_image'],
     ui: (
       <PresetGroup
-        label="MongoDB version"
-        description="Backups are mongodump archives uploaded to your S3 backup destination. The managed image streams each dump straight to S3; custom images first write the full dump to local disk, then upload it."
-        options={MONGO_OPTIONS}
+        label={t('servicePresets.mongodb.label')}
+        description={t('servicePresets.mongodb.description')}
+        options={options}
         selected={selected}
         customValue={custom}
         onSelect={setSelected}
         onCustomChange={setCustom}
-        customPlaceholder="e.g. mongo:7.0"
+        customPlaceholder={t('servicePresets.mongodb.customPlaceholder')}
       />
     ),
   }
@@ -352,14 +464,41 @@ export function s3OptionsFor(serviceType: string | null): PresetOption[] {
 }
 
 export function useS3Preset(serviceType: string | null): PresetState {
+  const { t } = useI18n()
   const [selected, setSelected] = useState('rustfs')
   const [custom, setCustom] = useState('')
   const [bucketText, setBucketText] = useState('')
-  const options = s3OptionsFor(serviceType)
+  const options = useMemo<PresetOption[]>(() => {
+    const all: PresetOption[] = [
+      {
+        id: 'rustfs',
+        title: 'RustFS',
+        subtitle: t('servicePresets.s3.rustfsSubtitle'),
+        value: DEFAULT_RUSTFS_IMAGE,
+        hint: t('servicePresets.s3.rustfsHint'),
+      },
+      {
+        id: 'garage',
+        title: 'Garage',
+        subtitle: t('servicePresets.s3.garageSubtitle'),
+        value: DEFAULT_GARAGE_IMAGE,
+        hint: t('servicePresets.s3.garageHint'),
+      },
+      {
+        id: 'custom',
+        title: t('servicePresets.customImage'),
+        subtitle: t('servicePresets.s3.customSubtitle'),
+        custom: true,
+      },
+    ]
+    return serviceType === 's3'
+      ? all
+      : all.filter((option) => option.id !== 'garage')
+  }, [serviceType, t])
   const option = options.find((o) => o.id === selected) ?? options[0]
   const resolved = option?.value ?? (option?.custom ? custom.trim() : '')
   const buckets = parseBucketInput(bucketText)
-  const error = bucketNamesError(buckets)
+  const error = localizeBucketNamesError(buckets, t)
   const backend = option?.id === 'garage' ? 'garage' : 'rustfs'
   const overrides: Record<string, string | undefined> = {
     docker_image: resolved || undefined,
@@ -375,14 +514,14 @@ export function useS3Preset(serviceType: string | null): PresetState {
     ui: (
       <div className="space-y-6">
         <PresetGroup
-          label="Storage engine"
-          description="Pick the S3-compatible engine. It cannot be changed later; data can be migrated to a new service."
+          label={t('servicePresets.s3.label')}
+          description={t('servicePresets.s3.description')}
           options={options}
           selected={option?.id ?? 'rustfs'}
           customValue={custom}
           onSelect={setSelected}
           onCustomChange={setCustom}
-          customPlaceholder="e.g. rustfs/rustfs:1.0.0"
+          customPlaceholder={t('servicePresets.s3.customPlaceholder')}
         />
         <BucketListField
           value={bucketText}

@@ -23,6 +23,10 @@ import { enProjectIntegrations } from './en/projectIntegrations'
 import { enProjectSecurity } from './en/projectSecurity'
 import { enProxyOpsDetail } from './en/proxyOpsDetail'
 import { enRuntimeLogs } from './en/runtimeLogs'
+import { enServicesCreate } from './en/servicesCreate'
+import { enServicesDetail } from './en/servicesDetail'
+import { enServicesHealthCluster } from './en/servicesHealthCluster'
+import { enServicesUpgradeResources } from './en/servicesUpgradeResources'
 import { enSettings } from './en/settings'
 import { enSettingsInfra } from './en/settingsInfra'
 import { enSettingsSecurity } from './en/settingsSecurity'
@@ -53,6 +57,10 @@ export const en = {
   ...enProxyOpsDetail,
   ...enImportWizard,
   ...enRuntimeLogs,
+  ...enServicesCreate,
+  ...enServicesDetail,
+  ...enServicesUpgradeResources,
+  ...enServicesHealthCluster,
 } as const
 
 export type TranslationKey = keyof typeof en

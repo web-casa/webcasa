@@ -25,9 +25,10 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { zodResolver } from '@hookform/resolvers/zod'
+import { useI18n, type TranslationKey } from '@/i18n'
 import { customAlphabet } from 'nanoid'
 import { ChevronDown, Eye, EyeOff, Loader2, Sparkles } from 'lucide-react'
-import { type ReactNode, useEffect, useMemo, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { type FieldErrors, useForm } from 'react-hook-form'
 import { toast } from 'sonner'
@@ -202,11 +203,11 @@ const FIELD_HINTS: Record<string, Record<string, FieldHint>> = {
   },
 }
 
-const GROUP_LABELS: Record<FieldGroup, string> = {
-  basic: 'Basic',
-  connection: 'Connection',
-  credentials: 'Credentials',
-  advanced: 'Other',
+const GROUP_LABEL_KEYS: Record<FieldGroup, TranslationKey> = {
+  basic: 'jsonSchemaForm.group.basic',
+  connection: 'jsonSchemaForm.group.connection',
+  credentials: 'jsonSchemaForm.group.credentials',
+  advanced: 'jsonSchemaForm.group.advanced',
 }
 
 /** nanoid alphabet for passwords: letters + digits, no ambiguous chars. */
@@ -235,8 +236,8 @@ export function JsonSchemaForm({
   schema,
   onSubmit,
   onCancel,
-  submitText = 'Submit',
-  cancelText = 'Cancel',
+  submitText,
+  cancelText,
   showCancel = true,
   isSubmitting = false,
   submitDisabled = false,
@@ -253,8 +254,13 @@ export function JsonSchemaForm({
   presetOwnedFields,
   allFieldsAdvanced = false,
   advancedContent,
-  advancedLabel = 'Advanced configuration',
+  advancedLabel,
 }: JsonSchemaFormProps) {
+  const { t, tPlural, locale } = useI18n()
+  const resolvedSubmitText = submitText ?? t('jsonSchemaForm.submit')
+  const resolvedCancelText = cancelText ?? t('jsonSchemaForm.cancel')
+  const resolvedAdvancedLabel =
+    advancedLabel ?? t('jsonSchemaForm.advancedConfiguration')
   const ownedFields = useMemo(
     () => presetOwnedFields ?? Object.keys(fieldOverrides ?? {}),
     [presetOwnedFields, fieldOverrides]
@@ -298,7 +304,7 @@ export function JsonSchemaForm({
       if (isRequired && !isNullable) {
         fieldSchema = (fieldSchema as z.ZodString).min(
           1,
-          `${humanizeLabel(key)} is required`
+          t('jsonSchemaForm.fieldRequired', { field: humanizeLabel(key) })
         )
       }
 
@@ -306,7 +312,7 @@ export function JsonSchemaForm({
     })
 
     return z.object(zodFields)
-  }, [schema])
+  }, [schema, t])
 
   type FormValues = z.infer<typeof formSchema>
 
@@ -326,11 +332,35 @@ export function JsonSchemaForm({
     return defaults
   }, [schema.properties, initialValues])
 
+  const resolver = useMemo(() => zodResolver(formSchema), [formSchema])
+
   const form = useForm<FormValues>({
-    resolver: zodResolver(formSchema),
+    resolver,
     mode: 'onSubmit',
     defaultValues,
   })
+
+  const prevLocaleRef = useRef(locale)
+  useEffect(() => {
+    if (prevLocaleRef.current === locale) return
+    prevLocaleRef.current = locale
+    const clientErrorFields = Object.entries(form.formState.errors)
+      .filter(([, err]) => {
+        const errType =
+          err && typeof err === 'object' && 'type' in err
+            ? (err as { type?: unknown }).type
+            : undefined
+        return (
+          typeof errType === 'string' &&
+          errType !== 'server' &&
+          errType !== 'manual'
+        )
+      })
+      .map(([key]) => key as keyof FormValues)
+    if (clientErrorFields.length > 0) {
+      void form.trigger(clientErrorFields)
+    }
+  }, [locale, form])
 
   const defaultValuesString = JSON.stringify(defaultValues)
   useEffect(() => {
@@ -396,12 +426,13 @@ export function JsonSchemaForm({
     if (hiddenFailures.length > 0) {
       // The field can't be fixed by the user -- it isn't on screen -- so this
       // is a form/schema bug, not a validation message to act on.
-      toast.error('Unable to create service', {
-        description: `Internal form error: ${hiddenFailures
-          .map(humanizeLabel)
-          .join(', ')} failed validation but ${
-          hiddenFailures.length === 1 ? "isn't" : "aren't"
-        } shown on this form. Please report this as a bug.`,
+      toast.error(t('jsonSchemaForm.unableToCreateService'), {
+        description: tPlural(
+          hiddenFailures.length,
+          'jsonSchemaForm.internalFormError.one',
+          'jsonSchemaForm.internalFormError.other',
+          { fields: hiddenFailures.map(humanizeLabel).join(', ') }
+        ),
       })
       return
     }
@@ -419,7 +450,7 @@ export function JsonSchemaForm({
       flushSync(() => setAdvancedOpen(true))
       void form.trigger(collapsedFailures as (keyof FormValues)[])
     }
-    toast.error('Check the highlighted fields before creating this service')
+    toast.error(t('jsonSchemaForm.checkHighlightedFields'))
   }
 
   const isPairedField = (fieldName: string, nextFieldName?: string) => {
@@ -477,7 +508,7 @@ export function JsonSchemaForm({
                   }}
                 >
                   <Sparkles className="h-3 w-3" />
-                  Generate
+                  {t('jsonSchemaForm.generate')}
                 </Button>
               )}
             </div>
@@ -491,7 +522,7 @@ export function JsonSchemaForm({
                   className="pr-10"
                   placeholder={
                     isGeneratable
-                      ? 'Leave empty to auto-generate'
+                      ? t('jsonSchemaForm.leaveEmptyToAutoGenerate')
                       : property.examples?.[0] ||
                         (property.default
                           ? String(property.default)
@@ -508,7 +539,11 @@ export function JsonSchemaForm({
                     }))
                   }
                   className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground"
-                  aria-label={revealed ? 'Hide value' : 'Show value'}
+                  aria-label={
+                    revealed
+                      ? t('jsonSchemaForm.hideValue')
+                      : t('jsonSchemaForm.showValue')
+                  }
                 >
                   {revealed ? (
                     <EyeOff className="h-4 w-4" />
@@ -561,8 +596,12 @@ export function JsonSchemaForm({
                     <SelectValue
                       placeholder={
                         property.default
-                          ? `Default: ${property.default}`
-                          : `Select ${humanizeLabel(fieldName).toLowerCase()}`
+                          ? t('jsonSchemaForm.defaultValue', {
+                              value: property.default,
+                            })
+                          : t('jsonSchemaForm.selectField', {
+                              field: humanizeLabel(fieldName).toLowerCase(),
+                            })
                       }
                     />
                   </SelectTrigger>
@@ -685,7 +724,7 @@ export function JsonSchemaForm({
                   {upfrontGroups.filter((g) => grouped[g].length > 0).length >
                     1 && (
                     <h3 className="text-sm font-medium text-muted-foreground">
-                      {GROUP_LABELS[group]}
+                      {t(GROUP_LABEL_KEYS[group])}
                     </h3>
                   )}
                   <div className="space-y-6">{renderFieldList(names)}</div>
@@ -701,11 +740,14 @@ export function JsonSchemaForm({
                     className="flex w-full items-center justify-between rounded-md border bg-muted/30 px-4 py-3 text-sm font-medium hover:bg-muted/50 transition-colors"
                   >
                     <span className="flex items-center gap-2">
-                      {advancedLabel}
+                      {resolvedAdvancedLabel}
                       {collapsedFieldCount > 0 && !advancedContent && (
                         <span className="text-xs font-normal text-muted-foreground">
-                          {collapsedFieldCount} field
-                          {collapsedFieldCount === 1 ? '' : 's'}
+                          {tPlural(
+                            collapsedFieldCount,
+                            'jsonSchemaForm.fieldCount.one',
+                            'jsonSchemaForm.fieldCount.other'
+                          )}
                         </span>
                       )}
                     </span>
@@ -723,7 +765,7 @@ export function JsonSchemaForm({
                       <section key={group} className="space-y-4">
                         {visibleCollapsedGroups.length > 1 && (
                           <h3 className="text-sm font-medium text-muted-foreground">
-                            {GROUP_LABELS[group]}
+                            {t(GROUP_LABEL_KEYS[group])}
                           </h3>
                         )}
                         <div className="space-y-6">
@@ -748,17 +790,17 @@ export function JsonSchemaForm({
               onClick={onCancel}
               disabled={isSubmitting}
             >
-              {cancelText}
+              {resolvedCancelText}
             </Button>
           )}
           <Button type="submit" disabled={isSubmitting || submitDisabled}>
             {isSubmitting ? (
               <>
                 <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                Submitting...
+                {t('jsonSchemaForm.submitting')}
               </>
             ) : (
-              submitText
+              resolvedSubmitText
             )}
           </Button>
         </div>

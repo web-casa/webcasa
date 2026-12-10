@@ -21,13 +21,14 @@ import {
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useSensitiveActionVerification } from '@/hooks/useSensitiveActionVerification'
+import { useI18n, type TranslateFn } from '@/i18n'
 import {
   cancelPgUpgrade,
   getPgUpgrade,
   getPgUpgradeLogs,
+  getPgUpgradePhaseLabel,
   isTerminal,
   PG_UPGRADE_PHASES,
-  PHASE_LABELS,
   phaseIndex,
   retryPgUpgrade,
   rollbackPgUpgrade,
@@ -40,8 +41,6 @@ import {
   Detail,
   PageState,
   Status,
-  fmtDateTime,
-  fmtRelativeTime,
   type DetailFact,
   type StatusTone,
 } from '@temps-sdk/ds'
@@ -63,15 +62,24 @@ import { httpStatusOf } from '@/lib/http-error-status'
 
 // Mirrors `statusVariant`'s old Badge mapping — the Detail template's single
 // verdict, derived from the record's own status field.
-const UPGRADE_STATUS_VERDICT: Record<
-  string,
-  { tone: StatusTone; label: string }
-> = {
-  completed: { tone: 'ok', label: 'Completed' },
-  failed: { tone: 'error', label: 'Failed' },
-  running: { tone: 'running', label: 'Running' },
-  cancelled: { tone: 'idle', label: 'Cancelled' },
-  pending: { tone: 'idle', label: 'Pending' },
+function getUpgradeStatusVerdict(
+  status: string,
+  t: TranslateFn
+): { tone: StatusTone; label: string } {
+  switch (status) {
+    case 'completed':
+      return { tone: 'ok', label: t('majorUpgrade.status.completed') }
+    case 'failed':
+      return { tone: 'error', label: t('majorUpgrade.status.failed') }
+    case 'running':
+      return { tone: 'running', label: t('majorUpgrade.status.running') }
+    case 'cancelled':
+      return { tone: 'idle', label: t('majorUpgrade.status.cancelled') }
+    case 'pending':
+      return { tone: 'idle', label: t('majorUpgrade.status.pending') }
+    default:
+      return { tone: 'idle', label: status }
+  }
 }
 
 interface PhaseRowProps {
@@ -80,6 +88,7 @@ interface PhaseRowProps {
 }
 
 function PhaseRow({ phase, state }: PhaseRowProps) {
+  const { t } = useI18n()
   const icon =
     state === 'done' ? (
       <CheckCircle2 className="h-4 w-4 text-success" />
@@ -101,7 +110,7 @@ function PhaseRow({ phase, state }: PhaseRowProps) {
             : 'text-sm font-medium'
         }
       >
-        {PHASE_LABELS[phase]}
+        {getPgUpgradePhaseLabel(phase, t)}
       </span>
     </li>
   )
@@ -133,6 +142,7 @@ function MajorUpgradeDetailSkeleton({
 
 export function MajorUpgradeDetail() {
   const { id, upgradeId } = useParams<{ id: string; upgradeId: string }>()
+  const { t, formatDate, formatRelativeTime } = useI18n()
   const serviceIdNum = id ? parseInt(id, 10) : NaN
   const upgradeIdNum = upgradeId ? parseInt(upgradeId, 10) : NaN
   const queryClient = useQueryClient()
@@ -141,15 +151,18 @@ export function MajorUpgradeDetail() {
   const { handleSensitiveActionError, verificationDialog } =
     useSensitiveActionVerification()
 
-  usePageTitle(`Upgrade #${upgradeId}`)
+  usePageTitle(t('majorUpgrade.detail.pageTitle', { id: upgradeId ?? '' }))
 
   useEffect(() => {
     setBreadcrumbs([
-      { label: 'Databases', href: '/storage' },
-      { label: `Service ${id}`, href: `/storage/${id}` },
-      { label: `Upgrade #${upgradeId}` },
+      { label: t('nav.databases'), href: '/storage' },
+      {
+        label: t('majorUpgrade.detail.breadcrumbService', { id: id ?? '' }),
+        href: `/storage/${id}`,
+      },
+      { label: t('majorUpgrade.detail.pageTitle', { id: upgradeId ?? '' }) },
     ])
-  }, [id, upgradeId, setBreadcrumbs])
+  }, [id, upgradeId, setBreadcrumbs, t])
 
   const upgradeQuery = useQuery<PgUpgrade>({
     queryKey: ['pg-upgrades', serviceIdNum, upgradeIdNum],
@@ -180,35 +193,38 @@ export function MajorUpgradeDetail() {
   const retryMutation = useMutation({
     mutationFn: () => retryPgUpgrade(serviceIdNum, upgradeIdNum),
     onSuccess: () => {
-      toast.success('Retry scheduled')
+      toast.success(t('majorUpgrade.detail.toast.retryScheduled'))
       queryClient.invalidateQueries({
         queryKey: ['pg-upgrades', serviceIdNum, upgradeIdNum],
       })
     },
     onError: (error: Error) => {
-      toast.error('Failed to retry upgrade', { description: error.message })
+      toast.error(t('majorUpgrade.detail.toast.retryFailed'), {
+        description: error.message,
+      })
     },
   })
 
   const cancelMutation = useMutation({
     mutationFn: () => cancelPgUpgrade(serviceIdNum, upgradeIdNum),
     onSuccess: () => {
-      toast.success('Cancellation requested')
+      toast.success(t('majorUpgrade.detail.toast.cancelRequested'))
       queryClient.invalidateQueries({
         queryKey: ['pg-upgrades', serviceIdNum, upgradeIdNum],
       })
     },
     onError: (error: Error) => {
-      toast.error('Failed to cancel upgrade', { description: error.message })
+      toast.error(t('majorUpgrade.detail.toast.cancelFailed'), {
+        description: error.message,
+      })
     },
   })
 
   const rollbackMutation = useMutation({
     mutationFn: () => rollbackPgUpgrade(serviceIdNum, upgradeIdNum),
     onSuccess: () => {
-      toast.success('Rollback complete', {
-        description:
-          'The service has been restored to its pre-upgrade PGDATA volume.',
+      toast.success(t('majorUpgrade.detail.toast.rollbackComplete'), {
+        description: t('majorUpgrade.detail.toast.rollbackCompleteDesc'),
       })
       queryClient.invalidateQueries({
         queryKey: ['pg-upgrades', serviceIdNum, upgradeIdNum],
@@ -223,14 +239,20 @@ export function MajorUpgradeDetail() {
       const msg =
         error instanceof Error
           ? error.message
-          : ((error as { detail?: string })?.detail ?? 'Unknown error')
-      toast.error('Failed to roll back upgrade', { description: msg })
+          : ((error as { detail?: string })?.detail ??
+            t('majorUpgrade.detail.unknownError'))
+      toast.error(t('majorUpgrade.detail.toast.rollbackFailed'), {
+        description: msg,
+      })
     },
   })
 
   const backAction = (
     <Button variant="ghost" size="icon" asChild>
-      <Link to={`/storage/${id}`} aria-label="Back to storage service">
+      <Link
+        to={`/storage/${id}`}
+        aria-label={t('majorUpgrade.detail.backToStorageAria')}
+      >
         <ArrowLeft className="h-4 w-4" />
       </Link>
     </Button>
@@ -241,8 +263,8 @@ export function MajorUpgradeDetail() {
       <PageState
         variant="failed"
         icon={XCircle}
-        title="Invalid upgrade"
-        description="This upgrade id isn't valid."
+        title={t('majorUpgrade.detail.invalidTitle')}
+        description={t('majorUpgrade.detail.invalidDescription')}
         action={backAction}
       />
     )
@@ -260,15 +282,22 @@ export function MajorUpgradeDetail() {
       <PageState
         variant="failed"
         icon={XCircle}
-        title="Upgrade not found"
-        description={`Upgrade #${upgradeIdNum} does not exist for service ${serviceIdNum}. It may have been removed, or the link may be out of date.`}
+        title={t('majorUpgrade.detail.notFoundTitle')}
+        description={t('majorUpgrade.detail.notFoundDescription', {
+          upgradeId: upgradeIdNum,
+          serviceId: serviceIdNum,
+        })}
         action={
           <div className="flex flex-wrap items-center justify-center gap-2">
             <Button asChild variant="outline">
-              <Link to={`/storage/${id}`}>Back to service</Link>
+              <Link to={`/storage/${id}`}>
+                {t('majorUpgrade.detail.backToService')}
+              </Link>
             </Button>
             <Button asChild variant="ghost">
-              <Link to="/storage">All storage services</Link>
+              <Link to="/storage">
+                {t('majorUpgrade.detail.allStorageServices')}
+              </Link>
             </Button>
           </div>
         }
@@ -281,10 +310,10 @@ export function MajorUpgradeDetail() {
       <PageState
         variant="failed"
         icon={XCircle}
-        title="Couldn't load upgrade"
+        title={t('majorUpgrade.detail.loadErrorTitle')}
         description={
           (upgradeQuery.error as Error | undefined)?.message ??
-          'Upgrade not found.'
+          t('majorUpgrade.detail.loadErrorFallback')
         }
         action={
           <Button
@@ -295,7 +324,7 @@ export function MajorUpgradeDetail() {
               void logsQuery.refetch()
             }}
           >
-            Retry
+            {t('common.retry')}
           </Button>
         }
       />
@@ -315,32 +344,34 @@ export function MajorUpgradeDetail() {
     return 'pending'
   }
 
-  const verdict = UPGRADE_STATUS_VERDICT[upgrade.status] ?? {
-    tone: 'idle' as StatusTone,
-    label: upgrade.status,
-  }
+  const verdict = getUpgradeStatusVerdict(upgrade.status, t)
+  const phaseLabel = (PG_UPGRADE_PHASES as readonly string[]).includes(
+    upgrade.phase
+  )
+    ? getPgUpgradePhaseLabel(upgrade.phase as PgUpgradePhase, t)
+    : upgrade.phase
 
   const facts: DetailFact[] = [
-    { label: 'Attempt', value: upgrade.attempt },
+    { label: t('majorUpgrade.detail.fact.attempt'), value: upgrade.attempt },
     {
-      label: 'Phase',
-      value: PHASE_LABELS[upgrade.phase as PgUpgradePhase] ?? upgrade.phase,
+      label: t('majorUpgrade.detail.fact.phase'),
+      value: phaseLabel,
     },
     {
-      label: 'Started',
+      label: t('majorUpgrade.detail.fact.started'),
       value: upgrade.started_at ? (
-        <span title={fmtDateTime(upgrade.started_at)}>
-          {fmtRelativeTime(upgrade.started_at)}
+        <span title={formatDate(upgrade.started_at, 'dateTimeSeconds')}>
+          {formatRelativeTime(upgrade.started_at)}
         </span>
       ) : (
-        'Not started'
+        t('majorUpgrade.detail.notStarted')
       ),
     },
     {
-      label: 'Created',
+      label: t('majorUpgrade.detail.fact.created'),
       value: (
-        <span title={fmtDateTime(upgrade.created_at)}>
-          {fmtRelativeTime(upgrade.created_at)}
+        <span title={formatDate(upgrade.created_at, 'dateTimeSeconds')}>
+          {formatRelativeTime(upgrade.created_at)}
         </span>
       ),
     },
@@ -349,7 +380,7 @@ export function MajorUpgradeDetail() {
   return (
     <>
       <Detail
-        title={`Major Upgrade #${upgrade.id}`}
+        title={t('majorUpgrade.detail.title', { id: upgrade.id })}
         description={`PostgreSQL ${upgrade.from_version} → ${upgrade.to_version}`}
         verdict={<Status tone={verdict.tone} label={verdict.label} />}
         facts={facts}
@@ -362,10 +393,10 @@ export function MajorUpgradeDetail() {
                 variant="outline"
                 onClick={() => cancelMutation.mutate()}
                 busy={cancelMutation.isPending}
-                busyLabel="Cancelling…"
+                busyLabel={t('majorUpgrade.detail.cancelling')}
               >
                 <Ban className="h-4 w-4 mr-2" />
-                Cancel
+                {t('common.cancel')}
               </Button>
             ) : null}
             {upgrade.status === 'failed' || upgrade.status === 'cancelled' ? (
@@ -373,10 +404,10 @@ export function MajorUpgradeDetail() {
                 size="sm"
                 onClick={() => retryMutation.mutate()}
                 busy={retryMutation.isPending}
-                busyLabel="Retrying…"
+                busyLabel={t('majorUpgrade.detail.retrying')}
               >
                 <RefreshCcw className="h-4 w-4 mr-2" />
-                Retry
+                {t('common.retry')}
               </Button>
             ) : null}
             {upgrade.status === 'completed' && upgrade.rollback_volume_name ? (
@@ -387,7 +418,7 @@ export function MajorUpgradeDetail() {
                 disabled={rollbackMutation.isPending}
               >
                 <RotateCcw className="h-4 w-4 mr-2" />
-                Roll back
+                {t('majorUpgrade.detail.rollBack')}
               </Button>
             ) : null}
           </>
@@ -395,7 +426,10 @@ export function MajorUpgradeDetail() {
         main={
           <>
             {upgrade.error_message ? (
-              <Callout tone="error" title="Upgrade error">
+              <Callout
+                tone="error"
+                title={t('majorUpgrade.detail.upgradeErrorTitle')}
+              >
                 <span className="break-all font-mono text-xs">
                   {upgrade.error_message}
                 </span>
@@ -404,10 +438,9 @@ export function MajorUpgradeDetail() {
 
             <Card>
               <CardHeader>
-                <CardTitle>Phases</CardTitle>
+                <CardTitle>{t('majorUpgrade.detail.phasesTitle')}</CardTitle>
                 <CardDescription>
-                  Each phase is idempotent; failures mark this row as failed at
-                  the phase shown, and a retry resumes from that same phase.
+                  {t('majorUpgrade.detail.phasesDescription')}
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -425,13 +458,13 @@ export function MajorUpgradeDetail() {
 
             <Card>
               <CardHeader>
-                <CardTitle>Logs</CardTitle>
+                <CardTitle>{t('majorUpgrade.detail.logsTitle')}</CardTitle>
                 <CardDescription>
-                  JSONL log stream (
-                  <code className="text-xs">{upgrade.log_id}</code>).
+                  {t('majorUpgrade.detail.logsStreamPrefix')} (
+                  <code className="text-xs">{upgrade.log_id}</code>) ·{' '}
                   {isTerminal(upgrade.status)
-                    ? ' Streaming stopped.'
-                    : ' Auto-refreshing every 3s.'}
+                    ? t('majorUpgrade.detail.logsStopped')
+                    : t('majorUpgrade.detail.logsAutoRefresh')}
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -439,7 +472,8 @@ export function MajorUpgradeDetail() {
                   tabIndex={0}
                   className="text-xs bg-muted rounded-md p-3 max-h-[480px] overflow-auto whitespace-pre-wrap break-all"
                 >
-                  {logsQuery.data?.content?.trim() || '(no log output yet)'}
+                  {logsQuery.data?.content?.trim() ||
+                    t('majorUpgrade.detail.noLogOutput')}
                 </pre>
               </CardContent>
             </Card>
@@ -449,17 +483,21 @@ export function MajorUpgradeDetail() {
           <>
             <Card>
               <CardHeader>
-                <CardTitle>Images</CardTitle>
+                <CardTitle>{t('majorUpgrade.detail.imagesTitle')}</CardTitle>
               </CardHeader>
               <CardContent className="space-y-3 text-sm">
                 <div>
-                  <p className="text-xs text-muted-foreground">From</p>
+                  <p className="text-xs text-muted-foreground">
+                    {t('majorUpgrade.detail.imageFrom')}
+                  </p>
                   <code className="text-xs break-all">
                     {upgrade.from_image}
                   </code>
                 </div>
                 <div>
-                  <p className="text-xs text-muted-foreground">To</p>
+                  <p className="text-xs text-muted-foreground">
+                    {t('majorUpgrade.detail.imageTo')}
+                  </p>
                   <code className="text-xs break-all">{upgrade.to_image}</code>
                 </div>
               </CardContent>
@@ -467,12 +505,14 @@ export function MajorUpgradeDetail() {
 
             <Card>
               <CardHeader>
-                <CardTitle>Rollback info</CardTitle>
+                <CardTitle>
+                  {t('majorUpgrade.detail.rollbackInfoTitle')}
+                </CardTitle>
               </CardHeader>
               <CardContent className="text-sm space-y-2">
                 <div>
                   <span className="text-muted-foreground">
-                    Pre-upgrade backup:{' '}
+                    {t('majorUpgrade.detail.preUpgradeBackupLabel')}{' '}
                   </span>
                   {upgrade.pre_upgrade_backup_id ? (
                     <span className="font-mono">
@@ -480,13 +520,13 @@ export function MajorUpgradeDetail() {
                     </span>
                   ) : (
                     <span className="text-muted-foreground">
-                      (not taken yet)
+                      {t('majorUpgrade.detail.notTakenYet')}
                     </span>
                   )}
                 </div>
                 <div>
                   <span className="text-muted-foreground">
-                    Rollback volume:{' '}
+                    {t('majorUpgrade.detail.rollbackVolumeLabel')}{' '}
                   </span>
                   {upgrade.rollback_volume_name ? (
                     <code className="text-xs">
@@ -494,12 +534,12 @@ export function MajorUpgradeDetail() {
                     </code>
                   ) : (
                     <span className="text-muted-foreground">
-                      (not created yet)
+                      {t('majorUpgrade.detail.notCreatedYet')}
                     </span>
                   )}
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  The rollback volume is retained for 7 days before it is swept.
+                  {t('majorUpgrade.detail.rollbackRetentionNote')}
                 </p>
               </CardContent>
             </Card>
@@ -515,17 +555,16 @@ export function MajorUpgradeDetail() {
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Roll back this upgrade?</AlertDialogTitle>
+            <AlertDialogTitle>
+              {t('majorUpgrade.detail.rollbackDialogTitle')}
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              This will stop the live PostgreSQL container and replace its data
-              volume with the pre-upgrade snapshot. The upgrade is reversed and
-              all data written after the upgrade was applied will be permanently
-              lost. This action cannot be undone.
+              {t('majorUpgrade.detail.rollbackDialogDescription')}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={rollbackMutation.isPending}>
-              Keep upgraded version
+              {t('majorUpgrade.detail.keepUpgradedVersion')}
             </AlertDialogCancel>
             <AlertDialogAction
               onClick={(e: { preventDefault: () => void }) => {
@@ -535,7 +574,9 @@ export function MajorUpgradeDetail() {
               disabled={rollbackMutation.isPending}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
-              {rollbackMutation.isPending ? 'Rolling back…' : 'Roll back'}
+              {rollbackMutation.isPending
+                ? t('majorUpgrade.detail.rollingBack')
+                : t('majorUpgrade.detail.rollBack')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

@@ -18,6 +18,7 @@ import type {
 } from '@/api/client/types.gen'
 import { Button } from '@/components/ui/button'
 import { TimeAgo } from '@/components/utils/TimeAgo'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { problemDetail, problemSetupPath } from '@/lib/api-problem'
 import { locationPath, withReturnTo } from '@/lib/safe-return-to'
 import {
@@ -33,13 +34,19 @@ import { toast } from 'sonner'
 
 const linkClass = 'font-medium underline underline-offset-4'
 
-const STATE_LABEL: Record<ArchivingState, string> = {
-  archiving: 'Archiving',
-  failing: 'Failing',
-  waiting: 'No WAL archived yet',
-  discarding: 'Not storing WAL: archive_command does nothing',
-  no_command:
-    'Not archiving: archive_command is empty, so pg_wal keeps growing',
+function archivingStateLabel(state: ArchivingState, t: TranslateFn): string {
+  switch (state) {
+    case 'archiving':
+      return t('walHealth.archiving.state.archiving')
+    case 'failing':
+      return t('walHealth.archiving.state.failing')
+    case 'waiting':
+      return t('walHealth.archiving.state.waiting')
+    case 'discarding':
+      return t('walHealth.archiving.state.discarding')
+    case 'no_command':
+      return t('walHealth.archiving.state.noCommand')
+  }
 }
 
 const STATE_CLASS: Record<ArchivingState, string> = {
@@ -64,6 +71,7 @@ export function WalArchivingStatus(props: Props) {
 }
 
 function WalArchivingStatusForService({ serviceId, snapshot }: Props) {
+  const { t } = useI18n()
   const location = useLocation()
   const coverage = useQuery({
     ...getNotificationDeliveryCoverageOptions({
@@ -74,15 +82,15 @@ function WalArchivingStatusForService({ serviceId, snapshot }: Props) {
   const test = useMutation({
     ...testWalArchiveTargetMutation(),
     onSuccess: (result) => {
-      if (!result.ok) toast.error('WAL-G could not write to the archive target')
+      if (!result.ok) toast.error(t('walHealth.archiving.test.failedTitle'))
       else if (result.live_settings_drift)
-        toast.warning(
-          'The archive target works, but the running database uses different settings'
-        )
-      else toast.success('WAL-G can write to the archive target')
+        toast.warning(t('walHealth.archiving.test.driftToast'))
+      else toast.success(t('walHealth.archiving.test.okTitle'))
     },
     onError: (error) => {
-      toast.error(problemDetail(error, 'Could not test the archive target.'))
+      toast.error(
+        problemDetail(error, t('walHealth.archiving.test.couldNotTest'))
+      )
     },
   })
 
@@ -98,7 +106,7 @@ function WalArchivingStatusForService({ serviceId, snapshot }: Props) {
           ? {
               message: problemDetail(
                 test.error,
-                'Could not test the archive target.'
+                t('walHealth.archiving.test.couldNotTest')
               ),
               setupPath: problemSetupPath(test.error),
             }
@@ -110,19 +118,25 @@ function WalArchivingStatusForService({ serviceId, snapshot }: Props) {
 }
 
 function WaitingSegments({ snapshot }: { snapshot: PostgresWalHealth }) {
+  const { t, tPlural } = useI18n()
   if (snapshot.archive_status_unreadable)
-    return <>Unknown: the database role may not list archive_status</>
-  return (
-    <>
-      {snapshot.archive_backlog}{' '}
-      {snapshot.archive_backlog === 1 ? 'segment' : 'segments'}
-      {snapshot.archive_oldest_ready_age_secs ? (
-        <>
-          , oldest {Math.round(snapshot.archive_oldest_ready_age_secs / 60)} min
-        </>
-      ) : null}
-    </>
+    return <>{t('walHealth.archiving.waiting.unreadable')}</>
+  const segments = tPlural(
+    snapshot.archive_backlog,
+    'walHealth.archiving.waiting.segmentOne',
+    'walHealth.archiving.waiting.segmentOther'
   )
+  if (snapshot.archive_oldest_ready_age_secs) {
+    return (
+      <>
+        {t('walHealth.archiving.waiting.withOldest', {
+          segments,
+          minutes: Math.round(snapshot.archive_oldest_ready_age_secs / 60),
+        })}
+      </>
+    )
+  }
+  return <>{segments}</>
 }
 
 interface ViewProps {
@@ -144,76 +158,82 @@ export function WalArchivingStatusView({
   testError,
   onTest,
 }: ViewProps) {
+  const { t } = useI18n()
   const state = archivingState(snapshot)
   return (
     <section
-      aria-label="WAL archiving"
+      aria-label={t('walHealth.archiving.sectionAria')}
       className="space-y-3 rounded-md border p-4"
     >
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm font-medium">
-          WAL archiving:{' '}
-          <span className={STATE_CLASS[state]}>{STATE_LABEL[state]}</span>
+          {t('walHealth.archiving.headingPrefix')}{' '}
+          <span className={STATE_CLASS[state]}>
+            {archivingStateLabel(state, t)}
+          </span>
         </p>
         <Button size="sm" variant="outline" onClick={onTest} disabled={testing}>
           {testing ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-          Test archive target
+          {t('walHealth.archiving.testButton')}
         </Button>
       </div>
 
       <dl className="grid grid-cols-2 gap-x-5 gap-y-2 text-xs md:grid-cols-3 xl:grid-cols-5">
-        <Fact label="Last archived">
+        <Fact label={t('walHealth.archiving.facts.lastArchived')}>
           {snapshot.archiver_last_archived_at ? (
             <TimeAgo date={snapshot.archiver_last_archived_at} />
           ) : (
-            'Never'
+            t('walHealth.archiving.facts.never')
           )}
         </Fact>
-        <Fact label="Last failure">
+        <Fact label={t('walHealth.archiving.facts.lastFailure')}>
           {snapshot.archiver_last_failed_at ? (
             <TimeAgo date={snapshot.archiver_last_failed_at} />
           ) : (
-            'None'
+            t('walHealth.archiving.facts.none')
           )}
         </Fact>
-        <Fact label="Failed segment">
+        <Fact label={t('walHealth.archiving.facts.failedSegment')}>
           <span className="font-mono [overflow-wrap:anywhere]">
             {snapshot.archiver_last_failed_wal ?? '—'}
           </span>
         </Fact>
-        <Fact label="Waiting to archive">
+        <Fact label={t('walHealth.archiving.facts.waiting')}>
           <WaitingSegments snapshot={snapshot} />
         </Fact>
         <Fact label="pg_wal">
-          {formatBytes(snapshot.pg_wal_bytes)} of{' '}
-          {formatBytes(snapshot.max_wal_size_bytes)} max_wal_size
+          {t('walHealth.archiving.facts.pgWalUsage', {
+            used: formatBytes(snapshot.pg_wal_bytes),
+            max: formatBytes(snapshot.max_wal_size_bytes),
+          })}
         </Fact>
       </dl>
 
       {result ? <TestResult result={result} /> : null}
       {testError ? (
-        <Callout tone="error" title="The archive target could not be tested">
+        <Callout
+          tone="error"
+          title={t('walHealth.archiving.test.errorCalloutTitle')}
+        >
           {testError.message}
           {testError.setupPath ? (
             <>
               {' '}
               <Link to={testError.setupPath} className={linkClass}>
-                Fix it here
+                {t('walHealth.archiving.test.fixHere')}
               </Link>
-              .
             </>
           ) : null}
         </Callout>
       ) : null}
 
       {coverage && !coverage.configured ? (
-        <Callout
-          tone="warning"
-          title="Archiving alarms won't notify anyone yet"
-        >
-          {coverage.reason ?? 'No notification destination is configured'}. The
-          &ldquo;WAL archiving failing&rdquo; and &ldquo;WAL backlog&rdquo;
-          alarms still fire on this page.{' '}
+        <Callout tone="warning" title={t('walHealth.archiving.coverage.title')}>
+          {t('walHealth.archiving.coverage.stillFire', {
+            reason:
+              coverage.reason ??
+              t('walHealth.archiving.coverage.defaultReason'),
+          })}{' '}
           <Link
             to={withReturnTo(
               coverage.setup_path ?? '/settings/notifications/new',
@@ -221,9 +241,9 @@ export function WalArchivingStatusView({
             )}
             className={linkClass}
           >
-            Add a notification provider
+            {t('walHealth.archiving.coverage.addProvider')}
           </Link>{' '}
-          to be told when WAL stops reaching the archive.
+          {t('walHealth.archiving.coverage.addProviderSuffix')}
         </Callout>
       ) : null}
     </section>
@@ -246,13 +266,14 @@ function Fact({
 }
 
 function TestResult({ result }: { result: ArchiveTargetTestResponse }) {
+  const { t } = useI18n()
   return (
     <>
       <TestOutcome result={result} />
       {result.live_settings_drift ? (
         <Callout
           tone="warning"
-          title="The running database archives with different settings"
+          title={t('walHealth.archiving.test.driftTitle')}
         >
           <span className="block [overflow-wrap:anywhere]">
             {result.live_settings_drift}
@@ -264,25 +285,33 @@ function TestResult({ result }: { result: ArchiveTargetTestResponse }) {
 }
 
 function TestOutcome({ result }: { result: ArchiveTargetTestResponse }) {
+  const { t } = useI18n()
   return (
     <Callout
       tone={result.ok ? 'success' : 'error'}
       title={
         result.ok
-          ? 'WAL-G can write to the archive target'
-          : 'WAL-G could not write to the archive target'
+          ? t('walHealth.archiving.test.okTitle')
+          : t('walHealth.archiving.test.failedTitle')
       }
     >
       <span className="block [overflow-wrap:anywhere]">
-        {result.endpoint} (scheme {result.scheme}, path-style addressing{' '}
-        {result.force_path_style ? 'on' : 'off'}, {result.path_style_reason}),
-        S3 source {result.s3_source_name}.
+        {t('walHealth.archiving.test.details', {
+          endpoint: result.endpoint,
+          scheme: result.scheme,
+          pathStyle: result.force_path_style
+            ? t('walHealth.archiving.test.pathStyleOn')
+            : t('walHealth.archiving.test.pathStyleOff'),
+          reason: result.path_style_reason,
+          sourceName: result.s3_source_name,
+        })}
       </span>
       <span className="mt-1 block font-mono text-xs [overflow-wrap:anywhere]">
         {result.message}
       </span>
       <span className="mt-1 block text-xs text-muted-foreground">
-        Checked <TimeAgo date={result.checked_at} />
+        {t('walHealth.archiving.test.checkedPrefix')}{' '}
+        <TimeAgo date={result.checked_at} />
       </span>
     </Callout>
   )

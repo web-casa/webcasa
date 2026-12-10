@@ -17,6 +17,10 @@
  * once these endpoints are included in the OpenAPI spec / generated client.
  */
 
+import { translate, type TranslateFn } from '@/i18n'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
+
 export interface PgUpgrade {
   id: number
   service_id: number
@@ -182,6 +186,30 @@ export const PHASE_LABELS: Record<PgUpgradePhase, string> = {
   swap: 'Swap containers',
   analyze: 'ANALYZE planner stats',
   completed: 'Completed',
+}
+
+export function getPgUpgradePhaseLabel(
+  phase: PgUpgradePhase,
+  t: TranslateFn = defaultT
+): string {
+  switch (phase) {
+    case 'pre_backup':
+      return t('pgUpgrades.phase.pre_backup')
+    case 'snapshot':
+      return t('pgUpgrades.phase.snapshot')
+    case 'dump':
+      return t('pgUpgrades.phase.dump')
+    case 'new_container':
+      return t('pgUpgrades.phase.new_container')
+    case 'restore':
+      return t('pgUpgrades.phase.restore')
+    case 'swap':
+      return t('pgUpgrades.phase.swap')
+    case 'analyze':
+      return t('pgUpgrades.phase.analyze')
+    case 'completed':
+      return t('pgUpgrades.phase.completed')
+  }
 }
 
 export function phaseIndex(phase: string): number {

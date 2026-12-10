@@ -12,6 +12,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { EmptyState } from '@/components/ui/empty-state'
+import { useI18n } from '@/i18n'
 import {
   createBackupDestinationHref,
   scheduleServiceBackupsHref,
@@ -40,14 +41,19 @@ export function ScheduleBackupsAction({
   state,
   sources,
 }: ScheduleBackupsActionProps) {
+  const { t } = useI18n()
   if (state === 'loading' || state === 'unknown') return null
   if (state === 'none') {
     return (
       <Button variant="outline" size="sm" className="gap-2" asChild>
         <Link to={createBackupDestinationHref(serviceId)}>
           <Plus className="h-4 w-4" />
-          <span className="hidden sm:inline">Set up backups</span>
-          <span className="sm:hidden">Set up</span>
+          <span className="hidden sm:inline">
+            {t('serviceBackup.setup.setUpBackups')}
+          </span>
+          <span className="sm:hidden">
+            {t('serviceBackup.setup.setUpShort')}
+          </span>
         </Link>
       </Button>
     )
@@ -57,8 +63,12 @@ export function ScheduleBackupsAction({
       <Button variant="outline" size="sm" className="gap-2" asChild>
         <Link to={scheduleServiceBackupsHref(sources[0].id, serviceId)}>
           <CalendarClock className="h-4 w-4" />
-          <span className="hidden sm:inline">Schedule backups</span>
-          <span className="sm:hidden">Schedule</span>
+          <span className="hidden sm:inline">
+            {t('serviceBackup.setup.scheduleBackups')}
+          </span>
+          <span className="sm:hidden">
+            {t('serviceBackup.setup.scheduleShort')}
+          </span>
         </Link>
       </Button>
     )
@@ -68,13 +78,19 @@ export function ScheduleBackupsAction({
       <DropdownMenuTrigger asChild>
         <Button variant="outline" size="sm" className="gap-2">
           <CalendarClock className="h-4 w-4" />
-          <span className="hidden sm:inline">Schedule backups</span>
-          <span className="sm:hidden">Schedule</span>
+          <span className="hidden sm:inline">
+            {t('serviceBackup.setup.scheduleBackups')}
+          </span>
+          <span className="sm:hidden">
+            {t('serviceBackup.setup.scheduleShort')}
+          </span>
           <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-56">
-        <DropdownMenuLabel>Store the backups in</DropdownMenuLabel>
+        <DropdownMenuLabel>
+          {t('serviceBackup.setup.storeIn')}
+        </DropdownMenuLabel>
         <DropdownMenuSeparator />
         {sources.map((source) => (
           <DropdownMenuItem
@@ -110,18 +126,19 @@ export function ServiceBackupsEmpty({
   sources,
   onTriggerBackup,
 }: ServiceBackupsEmptyProps) {
+  const { t } = useI18n()
   if (state === 'none') {
     return (
       <EmptyState
         size="compact"
         icon={HardDrive}
-        title="No backup destination configured"
-        description="Backups are stored in an S3-compatible bucket, such as AWS S3, Cloudflare R2 or MinIO. Add one, then back up this database now or on a schedule, for example every night at 02:00."
+        title={t('serviceBackup.empty.noDestinationTitle')}
+        description={t('serviceBackup.empty.noDestinationDescription')}
         action={
           <Button size="sm" className="gap-2" asChild>
             <Link to={createBackupDestinationHref(serviceId)}>
               <Plus className="h-4 w-4" />
-              Create destination
+              {t('serviceBackup.empty.createDestination')}
             </Link>
           </Button>
         }
@@ -132,8 +149,8 @@ export function ServiceBackupsEmpty({
     <EmptyState
       size="compact"
       icon={HardDrive}
-      title="No backups of this database yet"
-      description="Take one now, or schedule recurring backups so a recent copy always exists."
+      title={t('serviceBackup.empty.noBackupsTitle')}
+      description={t('serviceBackup.empty.noBackupsDescription')}
       action={
         <div className="flex flex-wrap justify-center gap-2">
           <Button
@@ -143,7 +160,7 @@ export function ServiceBackupsEmpty({
             onClick={onTriggerBackup}
           >
             <HardDrive className="h-4 w-4" />
-            Back up now
+            {t('serviceBackup.empty.backUpNow')}
           </Button>
           {state === 'configured' ? (
             <ScheduleBackupsAction

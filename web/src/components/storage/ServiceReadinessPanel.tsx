@@ -7,9 +7,10 @@ import type {
   ReadinessNextAction,
   ServiceReadiness,
 } from '@/api/client/types.gen'
+import { useI18n } from '@/i18n'
 import {
-  FAILURE_KIND_TITLE,
-  NEXT_ACTION_COPY,
+  getFailureKindTitle,
+  getNextActionCopy,
   readinessView,
   startingProgress,
 } from '@/lib/service-readiness'
@@ -44,28 +45,25 @@ export function ServiceReadinessPanel({
   onRecreate,
   now,
 }: ServiceReadinessPanelProps) {
+  const { t } = useI18n()
   const view = readinessView({ status, readiness }, now)
 
   if (view.kind === 'starting') {
     return (
-      <Callout
-        tone="info"
-        title="Starting: waiting for the service to accept requests"
-      >
+      <Callout tone="info" title={t('serviceHealth.readiness.startingTitle')}>
         <div className="space-y-1">
-          <p>
-            The container is up. Temps marks the service running once an
-            authenticated request with its own credentials succeeds, so
-            don&apos;t rely on it until then.
-          </p>
-          <p>{startingProgress(view)}</p>
+          <p>{t('serviceHealth.readiness.startingBody')}</p>
+          <p>{startingProgress(view, t)}</p>
           {view.reason ? (
-            <p className="break-words">Last check: {view.reason}</p>
+            <p className="break-words">
+              {t('serviceHealth.readiness.lastCheck', { reason: view.reason })}
+            </p>
           ) : null}
           {view.restartCount > 0 ? (
             <p>
-              The container has restarted {view.restartCount} time(s) since it
-              started.
+              {t('serviceHealth.readiness.restartCount', {
+                count: view.restartCount,
+              })}
             </p>
           ) : null}
         </div>
@@ -78,14 +76,16 @@ export function ServiceReadinessPanel({
     return (
       <Callout
         tone="error"
-        title={`Initialization failed: ${FAILURE_KIND_TITLE[failure.kind]}`}
+        title={t('serviceHealth.readiness.failedTitle', {
+          kind: getFailureKindTitle(failure.kind, t),
+        })}
       >
         <div className="space-y-3">
           <p className="break-words">{failure.reason}</p>
           {failure.log_excerpt.length > 0 ? (
             <div className="space-y-1">
               <p className="font-medium text-foreground">
-                From the container logs
+                {t('serviceHealth.readiness.fromContainerLogs')}
               </p>
               <pre
                 tabIndex={0}
@@ -95,33 +95,33 @@ export function ServiceReadinessPanel({
               </pre>
             </div>
           ) : null}
-          <p>
-            Temps has not changed or deleted this service&apos;s container or
-            volumes.
-          </p>
+          <p>{t('serviceHealth.readiness.notModifiedNote')}</p>
           {failure.next_actions.length > 0 ? (
             <ul className="space-y-2">
-              {failure.next_actions.map((action) => (
-                <li
-                  key={action}
-                  className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div>
-                    <p className="font-medium text-foreground">
-                      {NEXT_ACTION_COPY[action].title}
-                    </p>
-                    <p>{NEXT_ACTION_COPY[action].description}</p>
-                  </div>
-                  <NextActionButton
-                    action={action}
-                    serviceId={serviceId}
-                    onRetry={onRetry}
-                    retryPending={retryPending}
-                    onTryAnotherImage={onTryAnotherImage}
-                    onRecreate={onRecreate}
-                  />
-                </li>
-              ))}
+              {failure.next_actions.map((action) => {
+                const copy = getNextActionCopy(action, t)
+                return (
+                  <li
+                    key={action}
+                    className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div>
+                      <p className="font-medium text-foreground">
+                        {copy.title}
+                      </p>
+                      <p>{copy.description}</p>
+                    </div>
+                    <NextActionButton
+                      action={action}
+                      serviceId={serviceId}
+                      onRetry={onRetry}
+                      retryPending={retryPending}
+                      onTryAnotherImage={onTryAnotherImage}
+                      onRecreate={onRecreate}
+                    />
+                  </li>
+                )
+              })}
             </ul>
           ) : null}
         </div>
@@ -147,7 +147,8 @@ function NextActionButton({
   onTryAnotherImage: () => void
   onRecreate: () => void
 }) {
-  const label = NEXT_ACTION_COPY[action].button
+  const { t } = useI18n()
+  const label = getNextActionCopy(action, t).button
   switch (action) {
     case 'view_logs':
       return (
@@ -162,7 +163,7 @@ function NextActionButton({
           size="sm"
           className="shrink-0"
           busy={retryPending}
-          busyLabel="Starting…"
+          busyLabel={t('serviceHealth.readiness.startingBusy')}
           onClick={onRetry}
         >
           {label}

@@ -24,13 +24,14 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorAlert } from '@/components/utils/ErrorAlert'
 import { useIsInstanceAdmin } from '@/hooks/useIsInstanceAdmin'
+import { useI18n } from '@/i18n'
 import { problemDetail } from '@/lib/api-problem'
 import {
-  APPLY_ON_RECREATE,
   applyNowCopy,
   checksPerMinute,
   formatHealthcheckValue,
   HEALTHCHECK_FIELDS,
+  healthcheckFieldLabel,
   sourceLabel,
 } from '@/lib/service-healthcheck'
 import { HealthcheckOverridesForm } from './HealthcheckOverridesForm'
@@ -63,6 +64,7 @@ export function ServiceHealthcheckView({
   onEdit,
   canReadDefaults = false,
 }: ServiceHealthcheckViewProps) {
+  const { t } = useI18n()
   const [confirming, setConfirming] = useState(false)
   const [dirty, setDirty] = useState(false)
   const inherited = useMemo(
@@ -84,34 +86,49 @@ export function ServiceHealthcheckView({
 
   if (!capability.configurable || !effective) {
     return (
-      <Callout tone="info" title="Health check settings are not available">
+      <Callout tone="info" title={t('serviceHealthcheck.unavailableTitle')}>
         {capability.reason
-          ? `${healthcheck.service_name} has no configurable health check: ${capability.reason}.`
-          : `${healthcheck.service_name} has no configurable health check.`}
+          ? t('serviceHealthcheck.unavailableWithReason', {
+              serviceName: healthcheck.service_name,
+              reason: capability.reason,
+            })
+          : t('serviceHealthcheck.unavailableNoReason', {
+              serviceName: healthcheck.service_name,
+            })}
       </Callout>
     )
   }
 
-  const copy = applyNowCopy(healthcheck.service_name)
+  const copy = applyNowCopy(healthcheck.service_name, t)
   const busy = saving || applying
   const applyBlocked = !capability.can_apply_now
-    ? (capability.apply_now_reason ?? 'Temps cannot recreate it from here')
+    ? (capability.apply_now_reason ??
+      t('serviceHealthcheck.applyBlocked.cannotRecreate'))
     : dirty
-      ? 'Save your changes first'
+      ? t('serviceHealthcheck.applyBlocked.saveFirst')
       : null
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-2" role="status">
         {healthcheck.pending_recreate ? (
-          <Status tone="warn" label="Pending recreate" />
+          <Status
+            tone="warn"
+            label={t('serviceHealthcheck.status.pendingRecreate')}
+          />
         ) : running ? (
-          <Status tone="ok" label="Applied" />
+          <Status tone="ok" label={t('serviceHealthcheck.status.applied')} />
         ) : null}
         <span className="text-sm text-muted-foreground">
           {running
-            ? `The running container is checked every ${formatHealthcheckValue('interval_secs', running.interval_secs)} (${checksPerMinute(running.interval_secs)} per minute).`
-            : APPLY_ON_RECREATE}
+            ? t('serviceHealthcheck.runningSummary', {
+                interval: formatHealthcheckValue(
+                  'interval_secs',
+                  running.interval_secs
+                ),
+                perMinute: checksPerMinute(running.interval_secs),
+              })
+            : t('settingsHealthchecks.applyOnRecreate')}
         </span>
       </div>
 
@@ -127,18 +144,22 @@ export function ServiceHealthcheckView({
               : running?.[spec.field]
           return (
             <div key={spec.field} className="space-y-1">
-              <dt className="text-muted-foreground">{spec.label}</dt>
+              <dt className="text-muted-foreground">
+                {healthcheckFieldLabel(spec.field, t)}
+              </dt>
               <dd className="font-medium">
                 {formatHealthcheckValue(spec.field, value)}
               </dd>
               <dd>
                 <Badge variant="outline" className="font-normal">
-                  {sourceLabel(effective.sources[spec.field])}
+                  {sourceLabel(effective.sources[spec.field], t)}
                 </Badge>
               </dd>
               {runningValue !== undefined && runningValue !== value ? (
                 <dd className="text-xs text-muted-foreground">
-                  Running: {formatHealthcheckValue(spec.field, runningValue)}
+                  {t('serviceHealthcheck.runningValue', {
+                    value: formatHealthcheckValue(spec.field, runningValue),
+                  })}
                 </dd>
               ) : null}
             </div>
@@ -149,30 +170,29 @@ export function ServiceHealthcheckView({
       {healthcheck.overrides_ignored_reason ? (
         <Callout
           tone="warning"
-          title="This service's overrides are not being used"
+          title={t('serviceHealthcheck.overridesIgnored.title')}
         >
-          They no longer combine with the instance default, so new containers
-          get the values above without them:{' '}
-          {healthcheck.overrides_ignored_reason}. Change or clear them below.
+          {t('serviceHealthcheck.overridesIgnored.body', {
+            reason: healthcheck.overrides_ignored_reason,
+          })}
         </Callout>
       ) : null}
 
       {healthcheck.start_interval_supported === false ? (
         <Callout
           tone="warning"
-          title="This host's Docker ignores the start interval"
+          title={t('serviceHealthcheck.startIntervalIgnored.title')}
         >
-          Containers here are checked every{' '}
-          {formatHealthcheckValue(
-            'start_interval_secs',
-            effective.timings.start_interval_secs
-          )}{' '}
-          for as long as they run. Docker Engine 25 or later checks them every{' '}
-          {formatHealthcheckValue(
-            'interval_secs',
-            effective.timings.interval_secs
-          )}{' '}
-          once healthy.
+          {t('serviceHealthcheck.startIntervalIgnored.body', {
+            startInterval: formatHealthcheckValue(
+              'start_interval_secs',
+              effective.timings.start_interval_secs
+            ),
+            interval: formatHealthcheckValue(
+              'interval_secs',
+              effective.timings.interval_secs
+            ),
+          })}
         </Callout>
       ) : null}
 
@@ -182,10 +202,10 @@ export function ServiceHealthcheckView({
         key={healthcheck.service_id}
         overrides={healthcheck.overrides}
         inherited={inherited}
-        inheritedFrom="the instance default"
+        inheritedFrom={t('serviceHealthcheck.inheritedFromInstanceDefault')}
         saving={saving}
         disabled={applying}
-        submitLabel="Save overrides"
+        submitLabel={t('serviceHealthcheck.saveOverrides')}
         onSave={onSave}
         onDirtyChange={onDirtyChange}
         saveError={saveError}
@@ -194,19 +214,20 @@ export function ServiceHealthcheckView({
 
       <div className="flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0 space-y-1">
-          <p className="text-sm font-medium">{APPLY_ON_RECREATE}</p>
+          <p className="text-sm font-medium">
+            {t('settingsHealthchecks.applyOnRecreate')}
+          </p>
           <p className="text-xs text-muted-foreground">
-            {applyBlocked ??
-              'Apply now recreates the container; it restarts briefly.'}{' '}
+            {applyBlocked ?? t('serviceHealthcheck.applyNowHint')}{' '}
             {canReadDefaults ? (
               <Link
                 to={HEALTHCHECK_DEFAULTS_HREF}
                 className="text-primary hover:text-primary/80"
               >
-                Instance default
+                {t('settingsHealthchecks.source.instance_default')}
               </Link>
             ) : (
-              'An administrator sets the instance default.'
+              t('serviceHealthcheck.adminSetsDefault')
             )}
           </p>
         </div>
@@ -223,7 +244,7 @@ export function ServiceHealthcheckView({
           ) : (
             <RotateCw className="mr-2 h-4 w-4" />
           )}
-          Apply now
+          {t('serviceHealthcheck.applyNow')}
         </Button>
       </div>
 
@@ -243,8 +264,6 @@ export function ServiceHealthcheckView({
   )
 }
 
-const TITLE = 'Health checks'
-
 /** The Docker healthcheck of a managed service's container. */
 export function ServiceHealthcheckCard({
   serviceId,
@@ -257,6 +276,7 @@ export function ServiceHealthcheckCard({
    * is possible (it is not while the service is stopped). */
   serviceStatus?: string
 }) {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const canReadDefaults = useIsInstanceAdmin()
   const seenStatus = useRef(serviceStatus)
@@ -282,13 +302,19 @@ export function ServiceHealthcheckCard({
     onMutate: target,
     onSuccess: (result, _variables, sent) => {
       queryClient.setQueryData(sent.queryKey, result)
-      toast.success(`Health check settings saved for ${sent.serviceName}`, {
-        description: APPLY_ON_RECREATE,
-      })
+      toast.success(
+        t('serviceHealthcheck.toast.saved', { serviceName: sent.serviceName }),
+        {
+          description: t('settingsHealthchecks.applyOnRecreate'),
+        }
+      )
     },
     onError: (error) =>
-      toast.error('Could not save the health check settings', {
-        description: problemDetail(error, 'The settings were not changed.'),
+      toast.error(t('serviceHealthcheck.toast.saveFailed'), {
+        description: problemDetail(
+          error,
+          t('serviceHealthcheck.toast.saveFailedFallback')
+        ),
       }),
     onSettled: (_data, _error, _variables, sent) => {
       if (sent) void queryClient.invalidateQueries({ queryKey: sent.queryKey })
@@ -302,12 +328,24 @@ export function ServiceHealthcheckCard({
       // Null when it could not be read back; onSettled reads it again.
       if (result.healthcheck)
         queryClient.setQueryData(sent.queryKey, result.healthcheck)
-      toast.success(`${sent.serviceName} was recreated with its health check`)
+      toast.success(
+        t('serviceHealthcheck.toast.recreated', {
+          serviceName: sent.serviceName,
+        })
+      )
     },
     onError: (error, _variables, sent) =>
-      toast.error(`Could not recreate ${sent?.serviceName ?? serviceName}`, {
-        description: problemDetail(error, 'The original container was kept.'),
-      }),
+      toast.error(
+        t('serviceHealthcheck.toast.recreateFailed', {
+          serviceName: sent?.serviceName ?? serviceName,
+        }),
+        {
+          description: problemDetail(
+            error,
+            t('serviceHealthcheck.toast.recreateFailedFallback')
+          ),
+        }
+      ),
     onSettled: (_data, _error, _variables, sent) => {
       if (sent) void queryClient.invalidateQueries({ queryKey: sent.queryKey })
     },
@@ -330,7 +368,7 @@ export function ServiceHealthcheckCard({
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <HeartPulse className="h-4 w-4" />
-          {TITLE}
+          {t('serviceHealthcheck.cardTitle')}
         </CardTitle>
       </CardHeader>
       <CardContent>
@@ -350,11 +388,11 @@ export function ServiceHealthcheckCard({
             {query.isError ? (
               <Callout
                 tone="error"
-                title="Could not refresh the health check settings"
+                title={t('serviceHealthcheck.error.refreshTitle')}
               >
                 {problemDetail(
                   query.error,
-                  'Showing the settings as last loaded.'
+                  t('serviceHealthcheck.error.refreshFallback')
                 )}
               </Callout>
             ) : null}
@@ -367,7 +405,10 @@ export function ServiceHealthcheckCard({
               applying={apply.isPending}
               saveError={
                 save.isError
-                  ? problemDetail(save.error, 'The settings were not changed.')
+                  ? problemDetail(
+                      save.error,
+                      t('serviceHealthcheck.toast.saveFailedFallback')
+                    )
                   : null
               }
               onEdit={save.reset}
@@ -380,10 +421,10 @@ export function ServiceHealthcheckCard({
           </div>
         ) : (
           <ErrorAlert
-            title="Could not load the health check settings"
+            title={t('serviceHealthcheck.error.loadTitle')}
             description={problemDetail(
               query.error,
-              'The health check settings could not be loaded.'
+              t('serviceHealthcheck.error.loadFallback')
             )}
             retry={() => query.refetch()}
             retrying={query.isFetching}

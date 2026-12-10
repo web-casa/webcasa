@@ -11,6 +11,10 @@
  * untouched round-trips without ever exposing the real value.
  */
 
+import { translate, type TranslateFn } from '@/i18n'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
+
 export const ENV_OVERRIDES_PARAMETER = 'env'
 
 export type EnvOverrides = Record<string, string>
@@ -80,7 +84,10 @@ export type ParseEnvResult =
  * variables each type reserves are enforced by the server, whose error
  * names the variable and why.
  */
-export function parseEnvText(text: string): ParseEnvResult {
+export function parseEnvText(
+  text: string,
+  t: TranslateFn = defaultT
+): ParseEnvResult {
   const overrides: EnvOverrides = Object.create(null)
   const lines = text.split('\n')
   for (let i = 0; i < lines.length; i++) {
@@ -90,16 +97,28 @@ export function parseEnvText(text: string): ParseEnvResult {
     const eq = line.indexOf('=')
     const name = eq < 0 ? '' : line.slice(0, eq).trim()
     if (!name) {
-      return { ok: false, error: `Line ${i + 1}: expected KEY=VALUE` }
+      return {
+        ok: false,
+        error: t('serviceEdit.env.error.expectedKeyValue', { line: i + 1 }),
+      }
     }
     if (/\s/.test(name)) {
       return {
         ok: false,
-        error: `Line ${i + 1}: "${name}" is not a valid variable name`,
+        error: t('serviceEdit.env.error.invalidName', {
+          line: i + 1,
+          name,
+        }),
       }
     }
     if (hasOwn(overrides, name)) {
-      return { ok: false, error: `Line ${i + 1}: ${name} is set twice` }
+      return {
+        ok: false,
+        error: t('serviceEdit.env.error.duplicateName', {
+          line: i + 1,
+          name,
+        }),
+      }
     }
     const raw = line.slice(eq + 1)
     if (raw.startsWith('"')) {
@@ -112,7 +131,10 @@ export function parseEnvText(text: string): ParseEnvResult {
       if (typeof decoded !== 'string') {
         return {
           ok: false,
-          error: `Line ${i + 1}: the quoted value of ${name} is not a valid JSON string`,
+          error: t('serviceEdit.env.error.invalidJsonString', {
+            line: i + 1,
+            name,
+          }),
         }
       }
       overrides[name] = decoded

@@ -7,6 +7,9 @@ import type {
   ReadinessNextAction,
   ServiceReadiness,
 } from '@/api/client/types.gen'
+import { translate, type TranslateFn } from '@/i18n'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
 
 /**
  * What the console shows about a service's startup readiness gate.
@@ -101,15 +104,76 @@ export const NEXT_ACTION_COPY: Record<
   },
 }
 
+export function getFailureKindTitle(
+  kind: InitializationFailureKind,
+  t: TranslateFn = defaultT
+): string {
+  switch (kind) {
+    case 'store_init_failed':
+      return t('serviceReadiness.failure.store_init_failed')
+    case 'restart_loop':
+      return t('serviceReadiness.failure.restart_loop')
+    case 'timeout':
+      return t('serviceReadiness.failure.timeout')
+  }
+}
+
+export function getNextActionCopy(
+  action: ReadinessNextAction,
+  t: TranslateFn = defaultT
+): { title: string; description: string; button: string } {
+  switch (action) {
+    case 'view_logs':
+      return {
+        title: t('serviceReadiness.nextAction.view_logs.title'),
+        description: t('serviceReadiness.nextAction.view_logs.description'),
+        button: t('serviceReadiness.nextAction.view_logs.button'),
+      }
+    case 'retry':
+      return {
+        title: t('serviceReadiness.nextAction.retry.title'),
+        description: t('serviceReadiness.nextAction.retry.description'),
+        button: t('serviceReadiness.nextAction.retry.button'),
+      }
+    case 'try_another_image':
+      return {
+        title: t('serviceReadiness.nextAction.try_another_image.title'),
+        description: t(
+          'serviceReadiness.nextAction.try_another_image.description'
+        ),
+        button: t('serviceReadiness.nextAction.try_another_image.button'),
+      }
+    case 'recreate_with_fresh_volumes':
+      return {
+        title: t(
+          'serviceReadiness.nextAction.recreate_with_fresh_volumes.title'
+        ),
+        description: t(
+          'serviceReadiness.nextAction.recreate_with_fresh_volumes.description'
+        ),
+        button: t(
+          'serviceReadiness.nextAction.recreate_with_fresh_volumes.button'
+        ),
+      }
+  }
+}
+
 /** "Waiting 42s of 180s" style progress line for a starting service. */
 export function startingProgress(
-  view: Extract<ReadinessView, { kind: 'starting' }>
+  view: Extract<ReadinessView, { kind: 'starting' }>,
+  t: TranslateFn = defaultT
 ): string {
   if (view.elapsedSecs === null)
-    return 'Waiting for the first successful request.'
-  const deadline =
-    view.deadlineSecs !== null ? ` (gives up after ${view.deadlineSecs}s)` : ''
-  return `Waiting ${view.elapsedSecs}s so far${deadline}.`
+    return t('serviceReadiness.starting.waitingFirst')
+  if (view.deadlineSecs !== null) {
+    return t('serviceReadiness.starting.waitingElapsedWithDeadline', {
+      elapsed: view.elapsedSecs,
+      deadline: view.deadlineSecs,
+    })
+  }
+  return t('serviceReadiness.starting.waitingElapsed', {
+    elapsed: view.elapsedSecs,
+  })
 }
 
 /** Whether the detail page should keep polling the service record. */

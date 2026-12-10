@@ -13,6 +13,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useI18n } from '@/i18n'
 import {
   CONTROL_PLANE_PLACEMENT,
   placementFieldView,
@@ -47,6 +48,7 @@ export function ServicePlacementField({
   onChange,
   disabled,
 }: ServicePlacementFieldProps) {
+  const { t } = useI18n()
   const view = placementFieldView(placement, workers.length, workersLoad)
   if (view === 'hidden') return null
   if (view === 'loading') {
@@ -60,12 +62,9 @@ export function ServicePlacementField({
   if (view === 'load-error') {
     return (
       <Alert variant="destructive">
-        <AlertTitle>Could not load the worker nodes</AlertTitle>
+        <AlertTitle>{t('serviceCreate.placement.loadErrorTitle')}</AlertTitle>
         <AlertDescription className="space-y-2">
-          <p>
-            This control plane runs no services itself, so the database needs a
-            worker node.
-          </p>
+          <p>{t('serviceCreate.placement.loadErrorBody')}</p>
           <Button
             type="button"
             variant="outline"
@@ -76,7 +75,7 @@ export function ServicePlacementField({
             {retryingWorkers && (
               <Loader2 className="mr-2 h-3 w-3 animate-spin" />
             )}
-            Retry
+            {t('serviceCreate.retry')}
           </Button>
         </AlertDescription>
       </Alert>
@@ -85,35 +84,40 @@ export function ServicePlacementField({
   if (view === 'no-target') {
     return (
       <Alert variant="destructive">
-        <AlertTitle>No machine can run this database</AlertTitle>
+        <AlertTitle>
+          {t('serviceCreate.placement.noTargetDatabaseTitle')}
+        </AlertTitle>
         <AlertDescription>
-          This control plane runs no services itself, and no worker node is
-          active.{' '}
+          {t('serviceCreate.placement.noTargetPrefix')}{' '}
           <Link to="/settings/nodes" className="underline">
-            Join a worker node
+            {t('serviceCreate.placement.joinWorkerLink')}
           </Link>{' '}
-          to create one.
+          {t('serviceCreate.placement.noTargetSuffix')}
         </AlertDescription>
       </Alert>
     )
   }
   return (
     <div className="space-y-2">
-      <Label htmlFor="service-placement">Runs on</Label>
+      <Label htmlFor="service-placement">
+        {t('serviceCreate.placement.runsOn')}
+      </Label>
       <Select
         value={placement.value ?? undefined}
         onValueChange={onChange}
         disabled={disabled}
       >
         <SelectTrigger id="service-placement">
-          <SelectValue placeholder="Select a machine..." />
+          <SelectValue
+            placeholder={t('serviceCreate.placement.selectMachine')}
+          />
         </SelectTrigger>
         <SelectContent>
           {placement.offerControlPlane && (
             <SelectItem value={CONTROL_PLANE_PLACEMENT}>
               <div className="flex items-center gap-2">
                 <Server className="h-3 w-3" />
-                Control plane
+                {t('serviceCreate.placement.controlPlane')}
               </div>
             </SelectItem>
           )}
@@ -132,14 +136,12 @@ export function ServicePlacementField({
       </Select>
       {placement.chosenUnavailable ? (
         <p className="text-sm text-destructive">
-          The machine you chose is no longer available. Choose another one; the
-          database is not moved to another machine without your choice.
+          {t('serviceCreate.placement.chosenUnavailableInline')}
         </p>
       ) : (
         !placement.offerControlPlane && (
           <p className="text-xs text-muted-foreground">
-            This control plane runs no services itself, so the database runs on
-            a worker node.
+            {t('serviceCreate.placement.workerOnlyHint')}
           </p>
         )
       )}

@@ -7,7 +7,10 @@ import type {
   WalWarning,
   WalWarningSeverity,
 } from '@/api/client/types.gen'
+import { translate, type TranslateFn } from '@/i18n'
 import { problemDetail } from '@/lib/api-problem'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
 
 export type {
   ArchiveMode,
@@ -56,7 +59,8 @@ export function notCheckedFromProblem(
 }
 
 export async function getPostgresWalHealth(
-  id: number
+  id: number,
+  t: TranslateFn = defaultT
 ): Promise<WalHealthResponse> {
   const { data, error, response } = await getPostgresWalHealthRequest({
     path: { id },
@@ -64,9 +68,7 @@ export async function getPostgresWalHealth(
   if (response?.status === 404)
     return { wal_health: null, not_checked: notCheckedFromProblem(error) }
   if (error)
-    throw new Error(
-      problemDetail(error, 'Unable to check PostgreSQL WAL health.')
-    )
+    throw new Error(problemDetail(error, t('walHealth.error.checkFailed')))
   return { wal_health: data ?? null }
 }
 

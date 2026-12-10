@@ -5,6 +5,9 @@ import type {
   ClusterMemberHealthResponse,
   ClusterProtectionResponse,
 } from '@/api/client'
+import { translate, type TranslateFn } from '@/i18n'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
 
 /**
  * Pure helpers for the cluster Members table. The data comes from the
@@ -32,29 +35,32 @@ function withoutPrefix(detail: string, title: string): string {
  * failure could not fail over. Say so instead of looking ready.
  */
 export function describeProtection(
-  protection: ClusterProtectionResponse
+  protection: ClusterProtectionResponse,
+  t: TranslateFn = defaultT
 ): ProtectionPresentation {
   switch (protection.state) {
     case 'protected':
       return {
         tone: 'protected',
-        title: 'Protected by a standby',
+        title: t('clusterHealth.protection.protectedTitle'),
         body: protection.detail,
       }
     case 'not_protected': {
-      const title = protection.detail.startsWith('Not yet protected')
-        ? 'Not yet protected'
-        : 'Not protected'
+      const notYet = protection.detail.startsWith('Not yet protected')
+      const rawPrefix = notYet ? 'Not yet protected' : 'Not protected'
+      const title = notYet
+        ? t('clusterHealth.protection.notYetProtectedTitle')
+        : t('clusterHealth.protection.notProtectedTitle')
       return {
         tone: 'not-protected',
         title,
-        body: withoutPrefix(protection.detail, title),
+        body: withoutPrefix(protection.detail, rawPrefix),
       }
     }
     case 'unknown':
       return {
         tone: 'unknown',
-        title: 'Protection unknown',
+        title: t('clusterHealth.protection.unknownTitle'),
         body: protection.detail,
       }
   }

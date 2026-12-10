@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import type { DatabaseProvisioningMode } from '@/api/client'
+import { useI18n, type TranslationKey } from '@/i18n'
 import {
   buildDatabaseProvisioningSelection,
   type DatabaseProvisioningSelection,
@@ -27,29 +28,26 @@ export type { DatabaseProvisioningSelection }
 
 const options: Array<{
   mode: DatabaseProvisioningMode
-  title: string
-  description: string
+  titleKey: TranslationKey
+  descriptionKey: TranslationKey
   icon: typeof Layers3
 }> = [
   {
     mode: 'project_environment',
-    title: 'Database per environment',
-    description:
-      'Production and previews stay isolated. This is the existing Temps behavior.',
+    titleKey: 'serviceProvision.mode.projectEnvironment.title',
+    descriptionKey: 'serviceProvision.mode.projectEnvironment.description',
     icon: Layers3,
   },
   {
     mode: 'project',
-    title: 'Database per service',
-    description:
-      'Every environment in this service connects to the same database.',
+    titleKey: 'serviceProvision.mode.project.title',
+    descriptionKey: 'serviceProvision.mode.project.description',
     icon: Network,
   },
   {
     mode: 'custom',
-    title: 'Custom database',
-    description:
-      'Use an exact database name, including one shared by multiple services.',
+    titleKey: 'serviceProvision.mode.custom.title',
+    descriptionKey: 'serviceProvision.mode.custom.description',
     icon: Database,
   },
 ]
@@ -79,6 +77,7 @@ export function DatabaseProvisioningDialog({
   isPending: boolean
   onConfirm: (selection: DatabaseProvisioningSelection) => Promise<void>
 }) {
+  const { t } = useI18n()
   const [mode, setMode] = useState<DatabaseProvisioningMode>(
     'project_environment'
   )
@@ -88,7 +87,7 @@ export function DatabaseProvisioningDialog({
   const customNameIsValid = isValidCustomDatabaseName(customName)
   const customNameError =
     mode === 'custom' && submitted && !customNameIsValid
-      ? 'Use lowercase letters, numbers, and underscores; start with a letter or underscore (63 characters max).'
+      ? t('serviceProvision.customNameError')
       : null
   const preview = useMemo(
     () => databasePreview(mode, projectSlug, customName),
@@ -106,12 +105,13 @@ export function DatabaseProvisioningDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-xl gap-5">
         <DialogHeader>
-          <DialogTitle>Choose database isolation</DialogTitle>
+          <DialogTitle>{t('serviceProvision.title')}</DialogTitle>
           <DialogDescription>
-            Decide which logical database deployments use when{' '}
+            {t('serviceProvision.descriptionPrefix')}{' '}
             <span className="font-medium text-foreground">{serviceName}</span>{' '}
-            is linked to{' '}
-            <span className="font-medium text-foreground">{projectSlug}</span>.
+            {t('serviceProvision.descriptionMiddle')}{' '}
+            <span className="font-medium text-foreground">{projectSlug}</span>
+            {t('serviceProvision.descriptionSuffix')}
           </DialogDescription>
         </DialogHeader>
 
@@ -149,15 +149,15 @@ export function DatabaseProvisioningDialog({
                   </span>
                   <span className="min-w-0">
                     <span className="flex items-center gap-2 text-sm font-medium text-foreground">
-                      {option.title}
+                      {t(option.titleKey)}
                       {option.mode === 'project_environment' ? (
                         <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-                          Default
+                          {t('serviceProvision.defaultBadge')}
                         </span>
                       ) : null}
                     </span>
                     <span className="mt-0.5 block text-xs font-normal leading-relaxed text-muted-foreground">
-                      {option.description}
+                      {t(option.descriptionKey)}
                     </span>
                   </span>
                 </span>
@@ -168,7 +168,9 @@ export function DatabaseProvisioningDialog({
 
         {mode === 'custom' ? (
           <div className="space-y-2 rounded-lg border bg-muted/20 p-3.5">
-            <Label htmlFor="custom-database-name">Database name</Label>
+            <Label htmlFor="custom-database-name">
+              {t('serviceProvision.databaseNameLabel')}
+            </Label>
             <Input
               id="custom-database-name"
               value={customName}
@@ -189,15 +191,16 @@ export function DatabaseProvisioningDialog({
               </p>
             ) : (
               <p className="text-xs leading-relaxed text-muted-foreground">
-                Temps reuses this database if it exists, or creates it on the
-                first deployment.
+                {t('serviceProvision.customNameHint')}
               </p>
             )}
           </div>
         ) : null}
 
         <div className="flex items-center justify-between gap-4 rounded-md bg-muted/50 px-3 py-2.5 text-xs">
-          <span className="text-muted-foreground">Production database</span>
+          <span className="text-muted-foreground">
+            {t('serviceProvision.productionDatabase')}
+          </span>
           <code className="truncate rounded bg-background px-2 py-1 font-mono text-foreground shadow-sm ring-1 ring-border">
             {preview}
           </code>
@@ -210,7 +213,7 @@ export function DatabaseProvisioningDialog({
             onClick={() => onOpenChange(false)}
             disabled={isPending}
           >
-            Cancel
+            {t('serviceCreate.cancel')}
           </Button>
           <Button
             type="button"
@@ -218,7 +221,7 @@ export function DatabaseProvisioningDialog({
             disabled={isPending}
           >
             {isPending ? <Loader2 className="size-4 animate-spin" /> : null}
-            Link database
+            {t('serviceProvision.linkDatabase')}
           </Button>
         </DialogFooter>
       </DialogContent>

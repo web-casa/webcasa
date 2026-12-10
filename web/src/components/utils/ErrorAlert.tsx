@@ -5,6 +5,7 @@ import { AlertCircle } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { DiscordHelpLink } from '@/components/support/DiscordHelpLink'
+import { useI18n } from '@/i18n'
 
 interface ErrorAlertProps {
   title?: string
@@ -15,15 +16,17 @@ interface ErrorAlertProps {
 }
 
 export function ErrorAlert({
-  title = 'Error',
+  title,
   description,
   retry,
   retrying = false,
 }: ErrorAlertProps) {
+  const { t } = useI18n()
+  const resolvedTitle = title ?? t('serviceShared.errorAlert.defaultTitle')
   return (
     <Alert variant="destructive">
       <AlertCircle className="h-4 w-4" />
-      <AlertTitle>{title}</AlertTitle>
+      <AlertTitle>{resolvedTitle}</AlertTitle>
       <div className="flex items-center justify-between gap-4">
         <AlertDescription>{description}</AlertDescription>
         {retry && (
@@ -35,12 +38,14 @@ export function ErrorAlert({
               if (!retrying) retry()
             }}
           >
-            {retrying ? 'Retrying…' : 'Try again'}
+            {retrying
+              ? t('serviceShared.errorAlert.retrying')
+              : t('serviceShared.errorAlert.tryAgain')}
           </Button>
         )}
       </div>
       <p className="mt-3 text-sm text-muted-foreground">
-        Need help with Temps? <DiscordHelpLink />
+        {t('serviceShared.errorAlert.needHelp')} <DiscordHelpLink />
       </p>
     </Alert>
   )

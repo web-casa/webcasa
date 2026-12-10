@@ -58,11 +58,14 @@ import { MigrateS3Dialog } from '@/components/storage/MigrateS3Dialog'
 import { UpgradeServiceDialog } from '@/components/storage/UpgradeServiceDialog'
 import { s3EngineLabel, s3MigrationSupported } from '@/lib/s3-engine'
 import {
+  getPgUpgradePhaseLabel,
   listPgUpgrades,
   phaseIndex,
   PG_UPGRADE_PHASES,
   isTerminal,
+  type PgUpgradePhase,
 } from '@/lib/pg-upgrades'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { Badge } from '@/components/ui/badge'
 import {
   Card,
@@ -116,7 +119,6 @@ import {
   PageState,
   Status,
   fmtBytes,
-  fmtDateTime,
   fmtRelativeTime,
   useUrlState,
   type DetailFact,
@@ -192,19 +194,28 @@ import { scrollToElementId } from '@/lib/scroll-to-element'
  * Sub-second durations render as `<1s` so a backup that legitimately
  * finished doesn't look like a zero-duration ghost row.
  */
-function formatShortDuration(ms: number): string {
-  if (!Number.isFinite(ms) || ms <= 0) return '<1s'
+function formatShortDuration(ms: number, t: TranslateFn): string {
+  if (!Number.isFinite(ms) || ms <= 0) {
+    return t('serviceDetail.duration.lessThanSecond')
+  }
   const seconds = Math.floor(ms / 1000)
-  if (seconds === 0) return '<1s'
-  if (seconds < 60) return `${seconds}s`
+  if (seconds === 0) return t('serviceDetail.duration.lessThanSecond')
+  if (seconds < 60) return t('serviceDetail.duration.seconds', { seconds })
   const minutes = Math.floor(seconds / 60)
   const remSeconds = seconds % 60
   if (minutes < 60) {
-    return remSeconds ? `${minutes}m ${remSeconds}s` : `${minutes}m`
+    return remSeconds
+      ? t('serviceDetail.duration.minutesSeconds', {
+          minutes,
+          seconds: remSeconds,
+        })
+      : t('serviceDetail.duration.minutes', { minutes })
   }
   const hours = Math.floor(minutes / 60)
   const remMinutes = minutes % 60
-  return remMinutes ? `${hours}h ${remMinutes}m` : `${hours}h`
+  return remMinutes
+    ? t('serviceDetail.duration.hoursMinutes', { hours, minutes: remMinutes })
+    : t('serviceDetail.duration.hours', { hours })
 }
 
 /** A running service, or one still waiting on its readiness check, can be stopped. */
@@ -223,7 +234,76 @@ function memberDisplayRole(member: {
   return member.role
 }
 
+function memberRoleLabel(role: string, t: TranslateFn): string {
+  switch (role) {
+    case 'monitor':
+      return t('serviceDetail.cluster.role.monitor')
+    case 'primary':
+      return t('serviceDetail.cluster.role.primary')
+    case 'replica':
+      return t('serviceDetail.cluster.role.replica')
+    default:
+      return role
+  }
+}
+
+function serviceStatusLabel(status: string, t: TranslateFn): string {
+  switch (status) {
+    case 'running':
+      return t('serviceDetail.status.running')
+    case 'stopped':
+      return t('serviceDetail.status.stopped')
+    case 'pending':
+      return t('serviceDetail.status.pending')
+    case 'creating':
+      return t('serviceDetail.status.creating')
+    case 'starting':
+      return t('serviceDetail.status.starting')
+    case 'failed':
+      return t('serviceDetail.status.failed')
+    default:
+      return status
+  }
+}
+
+function backupTypeLabel(backupType: string, t: TranslateFn): string {
+  switch (backupType) {
+    case 'full':
+      return t('serviceDetail.backups.type.full')
+    case 'incremental':
+      return t('serviceDetail.backups.type.incremental')
+    default:
+      return backupType
+  }
+}
+
+function pgUpgradeStatusLabel(status: string, t: TranslateFn): string {
+  switch (status) {
+    case 'pending':
+      return t('serviceDetail.upgrades.status.pending')
+    case 'running':
+      return t('serviceDetail.upgrades.status.running')
+    case 'in_progress':
+      return t('serviceDetail.upgrades.status.in_progress')
+    case 'completed':
+      return t('serviceDetail.upgrades.status.completed')
+    case 'failed':
+      return t('serviceDetail.upgrades.status.failed')
+    case 'cancelled':
+      return t('serviceDetail.upgrades.status.cancelled')
+    case 'rolled_back':
+      return t('serviceDetail.upgrades.status.rolled_back')
+    default:
+      return status
+  }
+}
+
+function isPgUpgradePhase(phase: string): phase is PgUpgradePhase {
+  return (PG_UPGRADE_PHASES as readonly string[]).includes(phase)
+}
+
 export function ServiceDetail() {
+  const { t, formatDate, formatRelativeTime } = useI18n()
   const { id } = useParams<{ id: string }>()
   const location = useLocation()
   const { setBreadcrumbs } = useBreadcrumbs()
@@ -418,9 +498,9 @@ export function ServiceDetail() {
 
   const linkService = useMutation({
     ...linkServiceToProjectMutation(),
-    meta: { errorTitle: 'Failed to link service' },
+    meta: { errorTitle: t('serviceDetail.toast.linkFailed') },
     onSuccess: (_data, variables) => {
-      toast.success('Service linked successfully')
+      toast.success(t('serviceDetail.toast.linked'))
       refetchLinkedProjects()
       void queryClient.invalidateQueries({
         queryKey: getRestoredDatabasesQueryKey({
@@ -435,7 +515,8 @@ export function ServiceDetail() {
         void toastRedeployAfterLinkChange(
           project,
           { kind: 'linked', serviceName: service.service.name },
-          toast
+          toast,
+          t
         )
       }
     },
@@ -444,21 +525,28 @@ export function ServiceDetail() {
   useEffect(() => {
     if (service) {
       setBreadcrumbs([
-        { label: 'Databases', href: '/storage' },
+        { label: t('serviceDetail.breadcrumbs.databases'), href: '/storage' },
         {
-          label: service.service.name || 'Service Details',
+          label:
+            service.service.name ||
+            t('serviceDetail.breadcrumbs.serviceDetails'),
           href: `/storage/${id}`,
         },
       ])
     } else {
       setBreadcrumbs([
-        { label: 'Databases', href: '/storage' },
-        { label: 'Service details', href: `/storage/${id}` },
+        { label: t('serviceDetail.breadcrumbs.databases'), href: '/storage' },
+        {
+          label: t('serviceDetail.breadcrumbs.serviceDetails'),
+          href: `/storage/${id}`,
+        },
       ])
     }
-  }, [setBreadcrumbs, id, service])
+  }, [setBreadcrumbs, id, service, t])
 
-  usePageTitle(service?.service?.name || 'Service Details')
+  usePageTitle(
+    service?.service?.name || t('serviceDetail.breadcrumbs.serviceDetails')
+  )
 
   // Links back from backup setup land on the Backups card (`#backups`).
   const serviceLoaded = !!service
@@ -471,23 +559,24 @@ export function ServiceDetail() {
   useEffect(() => {
     const currentStatus = service?.service?.status
     const prevStatus = prevStatusRef.current
-    const name = service?.service?.name ?? 'Service'
+    const name =
+      service?.service?.name ?? t('serviceDetail.fallbackServiceName')
     if (prevStatus === 'creating' && currentStatus === 'running') {
-      toast.success('Cluster created successfully')
+      toast.success(t('serviceDetail.toast.clusterCreated'))
     } else if (prevStatus === 'creating' && currentStatus === 'failed') {
-      toast.error('Cluster creation failed')
+      toast.error(t('serviceDetail.toast.clusterCreateFailed'))
     } else if (prevStatus === 'starting' && currentStatus === 'running') {
-      toast.success(`${name} is ready and accepting requests`)
+      toast.success(t('serviceDetail.toast.serviceReady', { name }))
     } else if (prevStatus === 'starting' && currentStatus === 'failed') {
-      toast.error(`${name} failed to initialize`)
+      toast.error(t('serviceDetail.toast.serviceInitFailed', { name }))
     }
     prevStatusRef.current = currentStatus
-  }, [service?.service?.status, service?.service?.name])
+  }, [service?.service?.status, service?.service?.name, t])
 
   const startService = useMutation({
     ...startServiceMutation(),
     meta: {
-      errorTitle: 'Failed to start service',
+      errorTitle: t('serviceDetail.toast.startFailed'),
     },
     onSuccess: () => {
       refetch()
@@ -498,10 +587,10 @@ export function ServiceDetail() {
   const stopService = useMutation({
     ...stopServiceMutation(),
     meta: {
-      errorTitle: 'Failed to stop service',
+      errorTitle: t('serviceDetail.toast.stopFailed'),
     },
     onSuccess: () => {
-      toast.success('Service stopped successfully')
+      toast.success(t('serviceDetail.toast.stopped'))
       refetch()
     },
   })
@@ -522,16 +611,18 @@ export function ServiceDetail() {
       )
       if (!response.ok) {
         const error = await response.json().catch(() => ({}))
-        throw new Error(error.detail || 'Retry failed')
+        throw new Error(
+          error.detail || t('serviceDetail.toast.retryFailedFallback')
+        )
       }
       return response.json()
     },
     onSuccess: () => {
-      toast.success('Cluster retry initiated')
+      toast.success(t('serviceDetail.toast.clusterRetryInitiated'))
       refetch()
     },
     onError: (error: Error) => {
-      toast.error('Failed to retry cluster', {
+      toast.error(t('serviceDetail.toast.clusterRetryFailed'), {
         description: error.message,
       })
     },
@@ -551,11 +642,13 @@ export function ServiceDetail() {
       )
       if (!response.ok) {
         const err = await response.json().catch(() => ({}))
-        throw new Error(err.detail || 'Failed to remove member')
+        throw new Error(
+          err.detail || t('serviceDetail.toast.removeMemberFailed')
+        )
       }
     },
     onSuccess: () => {
-      toast.success('Cluster member removed')
+      toast.success(t('serviceDetail.toast.memberRemoved'))
       setMemberToRemove(null)
       refetch()
       queryClient.invalidateQueries({
@@ -563,7 +656,7 @@ export function ServiceDetail() {
       })
     },
     onError: (error: Error) => {
-      toast.error('Failed to remove cluster member', {
+      toast.error(t('serviceDetail.toast.removeMemberFailed'), {
         description: error.message,
       })
     },
@@ -584,13 +677,14 @@ export function ServiceDetail() {
       )
       if (!response.ok) {
         const err = await response.json().catch(() => ({}))
-        throw new Error(err.detail || 'Failed to promote member')
+        throw new Error(
+          err.detail || t('serviceDetail.toast.promoteMemberFailed')
+        )
       }
     },
     onSuccess: () => {
-      toast.success('Promotion initiated', {
-        description:
-          'pg_auto_failover is demoting the current primary; the table will update as roles flip.',
+      toast.success(t('serviceDetail.toast.promotionInitiated'), {
+        description: t('serviceDetail.toast.promotionInitiatedDesc'),
       })
       setMemberToPromote(null)
 
@@ -611,7 +705,7 @@ export function ServiceDetail() {
       delays.forEach((ms) => setTimeout(ping, ms))
     },
     onError: (error: Error) => {
-      toast.error('Failed to promote cluster member', {
+      toast.error(t('serviceDetail.toast.promoteMemberFailed'), {
         description: error.message,
       })
     },
@@ -620,16 +714,18 @@ export function ServiceDetail() {
   const deleteService = useMutation({
     ...deleteServiceMutation(),
     meta: {
-      errorTitle: 'Failed to delete service',
+      errorTitle: t('serviceDetail.delete.failedToast'),
     },
     onSuccess: () => {
-      toast.success('Service deleted successfully')
+      toast.success(t('serviceDetail.toast.deleted'))
       navigate('/storage')
     },
     onError: (error: any) => {
-      toast.error('Failed to delete service', {
+      toast.error(t('serviceDetail.delete.failedToast'), {
         description:
-          error.detail || error.message || 'An unexpected error occurred',
+          error.detail ||
+          error.message ||
+          t('serviceDetail.toast.unexpectedError'),
       })
       setIsDeleteDialogOpen(false)
     },
@@ -648,8 +744,12 @@ export function ServiceDetail() {
       // toast.promise surfaces all three states without blocking the UI,
       // matching the rollback/promote patterns elsewhere in the app.
       toast.promise(startService.mutateAsync({ path: { id: parseInt(id!) } }), {
-        loading: `Starting ${service.service.name}…`,
-        success: `${service.service.name} started`,
+        loading: t('serviceDetail.toast.starting', {
+          name: service.service.name,
+        }),
+        success: t('serviceDetail.toast.started', {
+          name: service.service.name,
+        }),
       })
     }
   }
@@ -689,11 +789,11 @@ export function ServiceDetail() {
       <PageState
         variant="empty"
         icon={AlertCircle}
-        title="Service not found"
-        description="This storage service does not exist, or it has been deleted."
+        title={t('serviceDetail.notFound.title')}
+        description={t('serviceDetail.notFound.description')}
         action={
           <Button asChild>
-            <Link to="/storage">All storage services</Link>
+            <Link to="/storage">{t('serviceDetail.notFound.action')}</Link>
           </Button>
         }
       />
@@ -707,9 +807,11 @@ export function ServiceDetail() {
       <PageState
         variant="failed"
         icon={AlertCircle}
-        title="Couldn't load service"
-        description="This service may not exist, or you may not have permission to view it."
-        action={<Button onClick={() => void refetch()}>Retry</Button>}
+        title={t('serviceDetail.loadError.title')}
+        description={t('serviceDetail.loadError.description')}
+        action={
+          <Button onClick={() => void refetch()}>{t('common.retry')}</Button>
+        }
       />
     )
   }
@@ -722,12 +824,12 @@ export function ServiceDetail() {
     string,
     { tone: StatusTone; label: string }
   > = {
-    running: { tone: 'ok', label: 'Running' },
-    stopped: { tone: 'idle', label: 'Stopped' },
-    pending: { tone: 'running', label: 'Pending' },
-    creating: { tone: 'running', label: 'Creating' },
-    starting: { tone: 'running', label: 'Starting' },
-    failed: { tone: 'error', label: 'Failed' },
+    running: { tone: 'ok', label: t('serviceDetail.status.running') },
+    stopped: { tone: 'idle', label: t('serviceDetail.status.stopped') },
+    pending: { tone: 'running', label: t('serviceDetail.status.pending') },
+    creating: { tone: 'running', label: t('serviceDetail.status.creating') },
+    starting: { tone: 'running', label: t('serviceDetail.status.starting') },
+    failed: { tone: 'error', label: t('serviceDetail.status.failed') },
   }
   const verdict = SERVICE_STATUS_VERDICT[service.service.status] ?? {
     tone: 'idle' as StatusTone,
@@ -736,7 +838,8 @@ export function ServiceDetail() {
 
   const s3Engine = s3EngineLabel(
     service.service.service_type,
-    service.current_parameters
+    service.current_parameters,
+    t
   )
   const canMigrateS3 = s3MigrationSupported(
     service.service.service_type,
@@ -745,7 +848,7 @@ export function ServiceDetail() {
 
   const facts: DetailFact[] = [
     {
-      label: 'Type',
+      label: t('serviceDetail.facts.type'),
       value: (
         <span className="inline-flex items-center gap-1.5">
           <ServiceLogo
@@ -756,16 +859,20 @@ export function ServiceDetail() {
         </span>
       ),
     },
-    ...(s3Engine ? [{ label: 'Engine', value: s3Engine }] : []),
+    ...(s3Engine
+      ? [{ label: t('serviceDetail.facts.engine'), value: s3Engine }]
+      : []),
     {
-      label: 'Topology',
+      label: t('serviceDetail.facts.topology'),
       value:
         service.service.topology === 'cluster'
-          ? `Cluster (${service.service.members?.length ?? 0})`
-          : 'Standalone',
+          ? t('serviceDetail.facts.topologyCluster', {
+              count: service.service.members?.length ?? 0,
+            })
+          : t('serviceDetail.facts.topologyStandalone'),
     },
     {
-      label: 'Health',
+      label: t('serviceDetail.facts.health'),
       value:
         service.service.status === 'running' ? (
           <ServiceHealthBadge serviceId={parseInt(id!)} />
@@ -774,10 +881,16 @@ export function ServiceDetail() {
         ),
     },
     {
-      label: 'Created',
+      label: t('serviceDetail.facts.created'),
       value: (
-        <span title={fmtDateTime(service.service.created_at)}>
-          {fmtRelativeTime(service.service.created_at)}
+        <span
+          title={
+            formatDate(service.service.created_at, 'dateTimeSeconds') ||
+            service.service.created_at
+          }
+        >
+          {formatRelativeTime(service.service.created_at) ||
+            fmtRelativeTime(service.service.created_at)}
         </span>
       ),
     },
@@ -822,14 +935,18 @@ export function ServiceDetail() {
                   {linkedProjectsLoading ? (
                     <Loader2 className="h-3 w-3 animate-spin" />
                   ) : (
-                    <span>{linkedProjectsResponse?.length || 0} linked</span>
+                    <span>
+                      {t('serviceDetail.linked.count', {
+                        count: linkedProjectsResponse?.length || 0,
+                      })}
+                    </span>
                   )}
                 </Button>
               </PopoverTrigger>
               <PopoverContent className="w-[320px] p-0" align="end">
                 <div className="border-b p-3">
                   <p className="text-xs font-medium text-muted-foreground">
-                    Linked services
+                    {t('serviceDetail.linked.title')}
                   </p>
                   <LinkedResourceNote
                     serviceType={service.service.service_type}
@@ -837,7 +954,7 @@ export function ServiceDetail() {
                   {linkedProjectsLoading ? (
                     <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
                       <Loader2 className="h-3 w-3 animate-spin" />
-                      Loading…
+                      {t('common.loading')}
                     </div>
                   ) : linkedProjectsResponse &&
                     linkedProjectsResponse.length > 0 ? (
@@ -852,21 +969,25 @@ export function ServiceDetail() {
                             to={`/projects/${link.project.slug}`}
                             className="text-xs text-muted-foreground hover:text-foreground"
                           >
-                            View →
+                            {t('serviceDetail.linked.viewLink')}
                           </Link>
                         </li>
                       ))}
                     </ul>
                   ) : (
                     <p className="mt-2 text-xs text-muted-foreground">
-                      No services linked yet.
+                      {t('serviceDetail.linked.empty')}
                     </p>
                   )}
                 </div>
                 <Command>
-                  <CommandInput placeholder="Link a service..." />
+                  <CommandInput
+                    placeholder={t('serviceDetail.linked.searchPlaceholder')}
+                  />
                   <CommandList>
-                    <CommandEmpty>No services found.</CommandEmpty>
+                    <CommandEmpty>
+                      {t('serviceDetail.linked.noResults')}
+                    </CommandEmpty>
                     <CommandGroup>
                       {allProjectsData?.projects
                         ?.filter(
@@ -903,7 +1024,7 @@ export function ServiceDetail() {
                   className="min-h-12 gap-2 sm:min-h-8"
                 >
                   <Eye className="h-4 w-4" />
-                  Explore
+                  {t('serviceDetail.explore.trigger')}
                   <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
                 </Button>
               </DropdownMenuTrigger>
@@ -912,27 +1033,27 @@ export function ServiceDetail() {
                   <DropdownMenuItem asChild className="min-h-12 sm:min-h-8">
                     <Link to={`/storage/${id}/monitoring`}>
                       <Activity className="mr-2 h-4 w-4" />
-                      Monitoring
+                      {t('serviceDetail.explore.monitoring')}
                     </Link>
                   </DropdownMenuItem>
                 )}
                 <DropdownMenuItem asChild className="min-h-12 sm:min-h-8">
                   <Link to={`/storage/${id}/browse`}>
                     <Database className="mr-2 h-4 w-4" />
-                    Browse data
+                    {t('serviceDetail.explore.browseData')}
                   </Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild className="min-h-12 sm:min-h-8">
                   <Link to={`/storage/${id}/logs`}>
                     <ScrollText className="mr-2 h-4 w-4" />
-                    Logs
+                    {t('serviceDetail.explore.logs')}
                   </Link>
                 </DropdownMenuItem>
                 {service.service.service_type === 'postgres' && (
                   <DropdownMenuItem asChild className="min-h-12 sm:min-h-8">
                     <Link to={`/storage/${id}/query-performance`}>
                       <BarChart2 className="mr-2 h-4 w-4" />
-                      Query performance
+                      {t('serviceDetail.explore.queryPerformance')}
                     </Link>
                   </DropdownMenuItem>
                 )}
@@ -945,7 +1066,7 @@ export function ServiceDetail() {
                   size="sm"
                   className="min-h-12 gap-2 sm:min-h-8"
                 >
-                  Actions
+                  {t('serviceDetail.actions.trigger')}
                   <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
                 </Button>
               </DropdownMenuTrigger>
@@ -955,14 +1076,14 @@ export function ServiceDetail() {
                   onClick={() => setIsBackupDialogOpen(true)}
                 >
                   <HardDrive className="h-4 w-4 mr-2" />
-                  Backup
+                  {t('serviceDetail.actions.backup')}
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   className="min-h-12 sm:min-h-8"
                   onClick={() => navigate(`/storage/${parseInt(id!)}/restore`)}
                 >
                   <RotateCcw className="h-4 w-4 mr-2" />
-                  Restore…
+                  {t('serviceDetail.actions.restore')}
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   className="min-h-12 sm:min-h-8"
@@ -971,21 +1092,21 @@ export function ServiceDetail() {
                   }
                 >
                   <DatabaseZap className="h-4 w-4 mr-2" />
-                  Import data…
+                  {t('serviceDetail.actions.importData')}
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   className="min-h-12 sm:min-h-8"
                   onClick={() => setIsEditDialogOpen(true)}
                 >
                   <Pencil className="h-4 w-4 mr-2" />
-                  Edit
+                  {t('common.edit')}
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   className="min-h-12 sm:min-h-8"
                   onClick={() => setIsUpgradeDialogOpen(true)}
                 >
                   <ArrowUpCircle className="h-4 w-4 mr-2" />
-                  Upgrade
+                  {t('serviceDetail.actions.upgrade')}
                 </DropdownMenuItem>
                 {canMigrateS3 ? (
                   <DropdownMenuItem
@@ -993,7 +1114,7 @@ export function ServiceDetail() {
                     onClick={() => setIsMigrateS3DialogOpen(true)}
                   >
                     <DatabaseZap className="h-4 w-4 mr-2" />
-                    Migrate data from another S3 service…
+                    {t('serviceDetail.actions.migrateS3')}
                   </DropdownMenuItem>
                 ) : null}
                 {service.service.service_type === 'postgres' ? (
@@ -1002,7 +1123,7 @@ export function ServiceDetail() {
                     onClick={() => setIsMajorUpgradeDialogOpen(true)}
                   >
                     <ArrowUpCircle className="h-4 w-4 mr-2" />
-                    Major Version Upgrade…
+                    {t('serviceDetail.actions.majorUpgrade')}
                   </DropdownMenuItem>
                 ) : null}
                 <DropdownMenuSeparator />
@@ -1027,10 +1148,10 @@ export function ServiceDetail() {
                     <RefreshCcw className="h-4 w-4 mr-2" />
                   )}
                   {isStoppable(service.service.status)
-                    ? 'Stop'
+                    ? t('serviceDetail.actions.stop')
                     : service.service.status === 'creating'
-                      ? 'Creating...'
-                      : 'Start'}
+                      ? t('serviceDetail.actions.creating')
+                      : t('serviceDetail.actions.start')}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
@@ -1038,7 +1159,7 @@ export function ServiceDetail() {
                   className="min-h-12 text-destructive focus:text-destructive sm:min-h-8"
                 >
                   <Trash2 className="h-4 w-4 mr-2" />
-                  Delete
+                  {t('common.delete')}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -1048,15 +1169,18 @@ export function ServiceDetail() {
           <>
             {error ? <Callout tone="error">{error}</Callout> : null}
             {queryError ? (
-              <Callout tone="error" title="Couldn't refresh service">
-                Showing the last loaded service.{' '}
+              <Callout
+                tone="error"
+                title={t('serviceDetail.refreshError.title')}
+              >
+                {t('serviceDetail.refreshError.description')}{' '}
                 <Button
                   variant="outline"
                   size="sm"
                   onClick={() => void refetch()}
                   disabled={isFetchingService}
                 >
-                  Retry service
+                  {t('serviceDetail.refreshError.retryButton')}
                 </Button>
               </Callout>
             ) : null}
@@ -1135,16 +1259,21 @@ export function ServiceDetail() {
             {/* Cluster Creation Progress */}
             {service.service.topology === 'cluster' &&
               service.service.status === 'creating' && (
-                <Callout tone="info" title="Creating cluster members…">
-                  Members are created one at a time, the monitor first. Each row
-                  below shows what it is doing.
+                <Callout
+                  tone="info"
+                  title={t('serviceDetail.cluster.creatingTitle')}
+                >
+                  {t('serviceDetail.cluster.creatingDescription')}
                 </Callout>
               )}
 
             {/* Cluster Creation Failed */}
             {service.service.topology === 'cluster' &&
               service.service.status === 'failed' && (
-                <Callout tone="error" title="Cluster creation failed">
+                <Callout
+                  tone="error"
+                  title={t('serviceDetail.cluster.failedTitle')}
+                >
                   <div className="flex items-center justify-between gap-4">
                     <span>
                       {(service.service as Record<string, unknown>)
@@ -1153,13 +1282,13 @@ export function ServiceDetail() {
                             (service.service as Record<string, unknown>)
                               .error_message
                           )
-                        : 'An unknown error occurred.'}
+                        : t('serviceDetail.cluster.unknownError')}
                     </span>
                     <Button
                       size="sm"
                       variant="outline"
                       busy={retryCluster.isPending}
-                      busyLabel="Retrying…"
+                      busyLabel={t('serviceDetail.cluster.retrying')}
                       onClick={() => {
                         // Reconstruct members from preserved service_members records,
                         // or send empty array to let the backend reconstruct.
@@ -1183,7 +1312,7 @@ export function ServiceDetail() {
                       }}
                     >
                       <RefreshCcw className="h-4 w-4 mr-1" />
-                      Retry
+                      {t('common.retry')}
                     </Button>
                   </div>
                 </Callout>
@@ -1198,13 +1327,13 @@ export function ServiceDetail() {
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <CardTitle className="flex items-center gap-2">
-                          <span>Cluster Members</span>
+                          <span>{t('serviceDetail.cluster.membersTitle')}</span>
                           <Badge variant="outline">
                             {service.service.members.length}
                           </Badge>
                         </CardTitle>
                         <CardDescription>
-                          pg_auto_failover cluster nodes
+                          {t('serviceDetail.cluster.membersDescription')}
                         </CardDescription>
                       </div>
                       {/* Scaling is only safe while the cluster is healthy and
@@ -1218,7 +1347,7 @@ export function ServiceDetail() {
                           <Button variant="outline" size="sm" asChild>
                             <Link to={`/storage/${id}/members/add`}>
                               <Plus className="h-4 w-4 mr-1" />
-                              Add replica
+                              {t('serviceDetail.cluster.addReplica')}
                             </Link>
                           </Button>
                         )}
@@ -1240,8 +1369,8 @@ export function ServiceDetail() {
                         // "Is this currently the primary?" is a runtime
                         // question — read live_state, not the stored role
                         // (which is now `replica` for every data node).
-                        const isLivePrimary =
-                          memberDisplayRole(member) === 'primary'
+                        const displayRole = memberDisplayRole(member)
+                        const isLivePrimary = displayRole === 'primary'
                         const removable =
                           member.role !== 'monitor' &&
                           !isLivePrimary &&
@@ -1273,13 +1402,13 @@ export function ServiceDetail() {
                                   </span>
                                   <Badge
                                     variant={
-                                      memberDisplayRole(member) === 'primary'
+                                      displayRole === 'primary'
                                         ? 'default'
                                         : 'secondary'
                                     }
-                                    className="capitalize text-xs"
+                                    className="text-xs"
                                   >
-                                    {memberDisplayRole(member)}
+                                    {memberRoleLabel(displayRole, t)}
                                   </Badge>
                                 </div>
                                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -1289,7 +1418,9 @@ export function ServiceDetail() {
                                   {member.port && <span>:{member.port}</span>}
                                   {member.node_id && (
                                     <span className="ml-1">
-                                      (node {member.node_id})
+                                      {t('serviceDetail.cluster.nodeTag', {
+                                        nodeId: member.node_id,
+                                      })}
                                     </span>
                                   )}
                                 </div>
@@ -1307,20 +1438,24 @@ export function ServiceDetail() {
                                         ? 'outline'
                                         : 'secondary'
                                 }
-                                className="capitalize"
                               >
                                 {member.status === 'creating' && (
                                   <Loader2 className="h-3 w-3 animate-spin mr-1" />
                                 )}
-                                {member.status}
+                                {serviceStatusLabel(member.status, t)}
                               </Badge>
                               {promotable && (
                                 <Button
                                   variant="ghost"
                                   size="icon"
                                   className="h-8 w-8 text-muted-foreground hover:text-foreground"
-                                  aria-label={`Promote ${member.container_name} to primary`}
-                                  title="Promote to primary"
+                                  aria-label={t(
+                                    'serviceDetail.cluster.promoteAriaLabel',
+                                    { name: member.container_name }
+                                  )}
+                                  title={t(
+                                    'serviceDetail.cluster.promoteTitle'
+                                  )}
                                   onClick={() =>
                                     setMemberToPromote({
                                       id: member.id,
@@ -1336,7 +1471,10 @@ export function ServiceDetail() {
                                   variant="ghost"
                                   size="icon"
                                   className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                                  aria-label={`Remove ${member.container_name}`}
+                                  aria-label={t(
+                                    'serviceDetail.cluster.removeAriaLabel',
+                                    { name: member.container_name }
+                                  )}
                                   onClick={() =>
                                     setMemberToRemove({
                                       id: member.id,
@@ -1391,7 +1529,7 @@ export function ServiceDetail() {
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div className="space-y-1.5 min-w-0">
                     <CardTitle className="flex items-center gap-2">
-                      <span>Backups</span>
+                      <span>{t('serviceDetail.backups.title')}</span>
                       <Badge variant="outline">
                         {isLoadingBackups ? (
                           <Loader2 className="h-3 w-3 animate-spin" />
@@ -1401,7 +1539,7 @@ export function ServiceDetail() {
                       </Badge>
                     </CardTitle>
                     <CardDescription>
-                      Backups of this service stored across your S3 sources
+                      {t('serviceDetail.backups.description')}
                     </CardDescription>
                   </div>
                   <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -1409,8 +1547,8 @@ export function ServiceDetail() {
                       variant="outline"
                       size="icon"
                       className="h-9 w-9"
-                      aria-label="Refresh backups"
-                      title="Refresh backups"
+                      aria-label={t('serviceDetail.backups.refreshAriaLabel')}
+                      title={t('serviceDetail.backups.refreshAriaLabel')}
                       onClick={() => void refetchBackups()}
                       disabled={isFetchingBackups}
                     >
@@ -1428,8 +1566,12 @@ export function ServiceDetail() {
                       onClick={() => setIsBackupDialogOpen(true)}
                     >
                       <HardDrive className="h-4 w-4" />
-                      <span className="hidden sm:inline">Trigger backup</span>
-                      <span className="sm:hidden">Backup</span>
+                      <span className="hidden sm:inline">
+                        {t('serviceDetail.backups.triggerButton')}
+                      </span>
+                      <span className="sm:hidden">
+                        {t('serviceDetail.backups.triggerButtonShort')}
+                      </span>
                     </Button>
                     <ScheduleBackupsAction
                       serviceId={service.service.id}
@@ -1444,7 +1586,7 @@ export function ServiceDetail() {
                   <div className="flex items-center justify-center py-8">
                     <Loader2 className="h-4 w-4 animate-spin mr-2" />
                     <span className="text-sm text-muted-foreground">
-                      Loading backups...
+                      {t('serviceDetail.backups.loading')}
                     </span>
                   </div>
                 ) : serviceBackups.length === 0 ? (
@@ -1475,7 +1617,7 @@ export function ServiceDetail() {
                         : null
                       const durationLabel =
                         finishedMs && finishedMs > startedMs
-                          ? formatShortDuration(finishedMs - startedMs)
+                          ? formatShortDuration(finishedMs - startedMs, t)
                           : null
 
                       const linkTo = backup.backup_id
@@ -1522,7 +1664,10 @@ export function ServiceDetail() {
                                     ·
                                   </span>
                                   <span className="font-mono text-xs text-muted-foreground tabular-nums hidden @md:inline">
-                                    {fmtDateTime(backup.started_at)}
+                                    {formatDate(
+                                      backup.started_at,
+                                      'dateTimeSeconds'
+                                    ) || backup.started_at}
                                   </span>
                                 </div>
                                 <div className="flex basis-full items-center gap-2 @2xl:basis-auto">
@@ -1531,7 +1676,7 @@ export function ServiceDetail() {
                                       variant="outline"
                                       className="text-xs"
                                     >
-                                      {backup.backup_type}
+                                      {backupTypeLabel(backup.backup_type, t)}
                                     </Badge>
                                   ) : null}
                                   {isCompleted ? (
@@ -1540,7 +1685,9 @@ export function ServiceDetail() {
                                       className="gap-1 border-emerald-500/50 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 text-xs"
                                     >
                                       <CheckCircle2 className="h-3 w-3" />
-                                      Completed
+                                      {t(
+                                        'serviceDetail.backups.state.completed'
+                                      )}
                                     </Badge>
                                   ) : isRunning ? (
                                     <Badge
@@ -1549,8 +1696,12 @@ export function ServiceDetail() {
                                     >
                                       <Radio className="h-3 w-3 animate-pulse" />
                                       {state === 'pending'
-                                        ? 'Pending'
-                                        : 'Running'}
+                                        ? t(
+                                            'serviceDetail.backups.state.pending'
+                                          )
+                                        : t(
+                                            'serviceDetail.backups.state.running'
+                                          )}
                                     </Badge>
                                   ) : isFailed ? (
                                     <Badge
@@ -1558,7 +1709,7 @@ export function ServiceDetail() {
                                       className="gap-1 text-xs"
                                     >
                                       <XCircle className="h-3 w-3" />
-                                      Failed
+                                      {t('serviceDetail.backups.state.failed')}
                                     </Badge>
                                   ) : (
                                     <Badge
@@ -1618,7 +1769,7 @@ export function ServiceDetail() {
                               tabIndex={-1}
                               asChild={false}
                             >
-                              View
+                              {t('serviceDetail.backups.viewButton')}
                               <ArrowLeft className="h-4 w-4 rotate-180" />
                             </Button>
                           </Link>
@@ -1635,7 +1786,7 @@ export function ServiceDetail() {
                     total={serviceBackupsData?.total ?? 0}
                     totalPages={backupsTotalPages}
                     onPageChange={setBackupsPage}
-                    ariaLabel="Backups pagination"
+                    ariaLabel={t('serviceDetail.backups.paginationAriaLabel')}
                   />
                 )}
               </CardContent>
@@ -1646,11 +1797,10 @@ export function ServiceDetail() {
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
                     <ArrowUpCircle className="h-5 w-5" />
-                    Major version upgrades
+                    {t('serviceDetail.upgrades.title')}
                   </CardTitle>
                   <CardDescription>
-                    History of PostgreSQL major-version upgrades for this
-                    service. Click a row to see phase progress and logs.
+                    {t('serviceDetail.upgrades.description')}
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
@@ -1673,6 +1823,9 @@ export function ServiceDetail() {
                               ? 'secondary'
                               : 'outline'
                       const isActive = !isTerminal(u.status)
+                      const phaseLabel = isPgUpgradePhase(u.phase)
+                        ? getPgUpgradePhaseLabel(u.phase, t)
+                        : u.phase
                       return (
                         <Link
                           key={u.id}
@@ -1696,7 +1849,7 @@ export function ServiceDetail() {
                                 variant={statusVariant}
                                 className="text-xs"
                               >
-                                {u.status}
+                                {pgUpgradeStatusLabel(u.status, t)}
                               </Badge>
                               <span className="text-xs text-muted-foreground whitespace-nowrap">
                                 <TimeAgo date={u.created_at} />
@@ -1707,7 +1860,9 @@ export function ServiceDetail() {
                             <div className="mt-2">
                               <div className="flex justify-between text-xs text-muted-foreground mb-1">
                                 <span className="truncate">
-                                  Phase: {u.phase}
+                                  {t('serviceDetail.upgrades.phaseLine', {
+                                    phase: phaseLabel,
+                                  })}
                                 </span>
                                 <span className="whitespace-nowrap ml-2">
                                   {pct}%
@@ -1739,8 +1894,10 @@ export function ServiceDetail() {
             {/* Service Configuration Section */}
             <Card>
               <CardHeader>
-                <CardTitle>Configuration</CardTitle>
-                <CardDescription>Current service parameters</CardDescription>
+                <CardTitle>{t('serviceDetail.config.title')}</CardTitle>
+                <CardDescription>
+                  {t('serviceDetail.config.description')}
+                </CardDescription>
               </CardHeader>
               <CardContent>
                 {service.current_parameters &&
@@ -1791,7 +1948,9 @@ export function ServiceDetail() {
                                 {hasValue ? (
                                   displayValue
                                 ) : (
-                                  <span className="italic">Not set</span>
+                                  <span className="italic">
+                                    {t('serviceDetail.config.notSet')}
+                                  </span>
                                 )}
                               </span>
                               {hasValue && isSensitive && (
@@ -1857,7 +2016,9 @@ export function ServiceDetail() {
                                       })
                                     } catch {
                                       toast.error(
-                                        `Failed to reveal ${key.replace(/_/g, ' ')}`
+                                        t('serviceDetail.config.revealFailed', {
+                                          name: key.replace(/_/g, ' '),
+                                        })
                                       )
                                     } finally {
                                       if (
@@ -1880,7 +2041,9 @@ export function ServiceDetail() {
                                     }
                                   }}
                                   title={
-                                    isVisible ? 'Hide value' : 'Reveal value'
+                                    isVisible
+                                      ? t('serviceDetail.config.hideValue')
+                                      : t('serviceDetail.config.revealValue')
                                   }
                                 >
                                   {isRevealing ? (
@@ -1911,7 +2074,7 @@ export function ServiceDetail() {
                   </dl>
                 ) : (
                   <div className="text-sm text-muted-foreground">
-                    No parameters configured
+                    {t('serviceDetail.config.noParameters')}
                   </div>
                 )}
               </CardContent>
@@ -1920,10 +2083,9 @@ export function ServiceDetail() {
             {/* Environment Variables Section */}
             <Card>
               <CardHeader>
-                <CardTitle>Environment variables</CardTitle>
+                <CardTitle>{t('serviceDetail.envVars.title')}</CardTitle>
                 <CardDescription>
-                  Preview of environment variables available to the services
-                  linked to it
+                  {t('serviceDetail.envVars.description')}
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -1931,14 +2093,14 @@ export function ServiceDetail() {
                   <div className="flex items-center justify-center py-8">
                     <Loader2 className="h-4 w-4 animate-spin mr-2" />
                     <span className="text-sm text-muted-foreground">
-                      Loading environment variables...
+                      {t('serviceDetail.envVars.loading')}
                     </span>
                   </div>
                 ) : envVarsError ? (
                   <div className="text-center py-8">
                     <AlertCircle className="h-8 w-8 mx-auto text-muted-foreground mb-2" />
                     <p className="text-sm text-muted-foreground">
-                      Failed to load environment variables
+                      {t('serviceDetail.envVars.loadFailed')}
                     </p>
                   </div>
                 ) : envVars ? (
@@ -1960,8 +2122,7 @@ export function ServiceDetail() {
                       }
                     />
                     <p className="text-xs text-muted-foreground text-center mt-3">
-                      These variables are automatically available to every
-                      linked service
+                      {t('serviceDetail.envVars.footerHint')}
                     </p>
                   </>
                 ) : null}
@@ -1974,14 +2135,13 @@ export function ServiceDetail() {
       <Dialog open={isStopDialogOpen} onOpenChange={setIsStopDialogOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Stop service</DialogTitle>
+            <DialogTitle>{t('serviceDetail.stopDialog.title')}</DialogTitle>
             <DialogDescription>
-              Are you sure you want to stop{' '}
+              {t('serviceDetail.stopDialog.descriptionPrefix')}{' '}
               <span className="font-medium text-foreground">
                 {service.service.name}
               </span>
-              ? Every linked service will lose access to it until it is started
-              again.
+              {t('serviceDetail.stopDialog.descriptionSuffix')}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -1989,15 +2149,15 @@ export function ServiceDetail() {
               variant="outline"
               onClick={() => setIsStopDialogOpen(false)}
             >
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               variant="destructive"
               onClick={handleStop}
               busy={stopService.isPending}
-              busyLabel="Stopping…"
+              busyLabel={t('serviceDetail.stopDialog.stopping')}
             >
-              Stop service
+              {t('serviceDetail.stopDialog.confirmButton')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -2006,10 +2166,10 @@ export function ServiceDetail() {
       <ConfirmDeleteDialog
         open={isDeleteDialogOpen}
         onOpenChange={setIsDeleteDialogOpen}
-        resourceType="service"
+        resourceType={t('serviceDetail.delete.serviceResourceType')}
         resourceName={service.service.name}
         requireTypedName
-        consequences="All data associated with this service will be permanently removed."
+        consequences={t('serviceDetail.delete.serviceConsequences')}
         isPending={deleteService.isPending}
         onConfirm={handleDelete}
       />
@@ -2019,16 +2179,16 @@ export function ServiceDetail() {
         onOpenChange={(open) => {
           if (!open) setMemberToRemove(null)
         }}
-        resourceType="cluster member"
+        resourceType={t('serviceDetail.removeMember.resourceType')}
         resourceName={memberToRemove?.container_name ?? ''}
-        verb="Remove"
+        verb={t('serviceDetail.removeMember.verb')}
         consequences={
           <>
-            Stops and removes it from {service.service.name}. The container, its
-            data volume, and the member&apos;s DNS record will be deleted. The
-            pg_auto_failover monitor will mark the node as unreachable; run{' '}
-            <span className="font-mono">pg_autoctl drop node</span> manually if
-            you want a fully-clean monitor view.
+            {t('serviceDetail.removeMember.consequencesPrefix', {
+              serviceName: service.service.name,
+            })}{' '}
+            <span className="font-mono">pg_autoctl drop node</span>{' '}
+            {t('serviceDetail.removeMember.consequencesSuffix')}
           </>
         }
         isPending={removeMember.isPending}
@@ -2049,17 +2209,13 @@ export function ServiceDetail() {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Promote to primary</DialogTitle>
+            <DialogTitle>{t('serviceDetail.promoteDialog.title')}</DialogTitle>
             <DialogDescription>
-              Trigger a pg_auto_failover failover so{' '}
+              {t('serviceDetail.promoteDialog.descriptionPrefix')}{' '}
               <span className="font-mono text-foreground">
                 {memberToPromote?.container_name}
               </span>{' '}
-              becomes the new primary. The current primary will be demoted to a
-              replica. Brief write unavailability is expected during the
-              transition (typically a few seconds). The role reconciler
-              refreshes the role-aliased VIP DNS records on its next tick (≤30s)
-              so app connections that use the FQDN follow without restart.
+              {t('serviceDetail.promoteDialog.descriptionSuffix')}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -2068,7 +2224,7 @@ export function ServiceDetail() {
               onClick={() => setMemberToPromote(null)}
               disabled={promoteMember.isPending}
             >
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               onClick={() =>
@@ -2079,9 +2235,9 @@ export function ServiceDetail() {
                 })
               }
               busy={promoteMember.isPending}
-              busyLabel="Promoting…"
+              busyLabel={t('serviceDetail.promoteDialog.promoting')}
             >
-              Promote
+              {t('serviceDetail.promoteDialog.confirmButton')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -2164,7 +2320,8 @@ export function ServiceDetail() {
 
 /** What linking gives a project, worded for this service's engine. */
 function LinkedResourceNote({ serviceType }: { serviceType: string }) {
-  const copy = linkedResourceCopy(serviceType)
+  const { t } = useI18n()
+  const copy = linkedResourceCopy(serviceType, t)
   return (
     <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
       {copy.lead}{' '}
@@ -2181,7 +2338,8 @@ function LinkedResourceNote({ serviceType }: { serviceType: string }) {
 }
 
 function MemberProgressLine({ member }: { member: MemberProgressInput }) {
-  const progress = memberProgress(member)
+  const { t } = useI18n()
+  const progress = memberProgress(member, t)
   if (!progress) return null
   return (
     <p

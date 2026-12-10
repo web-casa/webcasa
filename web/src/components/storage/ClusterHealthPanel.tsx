@@ -40,6 +40,7 @@ import {
   type MemberHealthBucket,
 } from '@/lib/cluster-health'
 import { ScrollRegion } from '@/components/ui/scroll-region'
+import { useI18n, type TranslateFn } from '@/i18n'
 
 interface Props {
   serviceId: number
@@ -58,18 +59,30 @@ const DOT_CLASS: Record<MemberHealthBucket, string> = {
   unreachable: 'bg-zinc-500',
 }
 
-const DOT_LABEL: Record<MemberHealthBucket, string> = {
-  healthy: 'Healthy',
-  degraded: 'Degraded',
-  down: 'Down',
-  unreachable: 'Unreachable',
+function dotLabel(bucket: MemberHealthBucket, t: TranslateFn): string {
+  switch (bucket) {
+    case 'healthy':
+      return t('clusterHealth.health.healthy')
+    case 'degraded':
+      return t('clusterHealth.health.degraded')
+    case 'down':
+      return t('clusterHealth.health.down')
+    case 'unreachable':
+      return t('clusterHealth.health.unreachable')
+  }
 }
 
 /** Compact "no report for X" summary for a stale row. */
-function formatLastSeen(seconds: number): string {
-  if (seconds < 60) return `${seconds}s ago`
-  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`
-  return `${Math.floor(seconds / 3600)}h ago`
+function formatLastSeen(seconds: number, t: TranslateFn): string {
+  if (seconds < 60)
+    return t('clusterHealth.lastSeen.seconds', { count: seconds })
+  if (seconds < 3600)
+    return t('clusterHealth.lastSeen.minutes', {
+      count: Math.floor(seconds / 60),
+    })
+  return t('clusterHealth.lastSeen.hours', {
+    count: Math.floor(seconds / 3600),
+  })
 }
 
 /** Format `replay_lag_ms` for the "Lag" column. */
@@ -116,6 +129,7 @@ export function ClusterHealthPanel({
   serviceId,
   refetchInterval = 5000,
 }: Props) {
+  const { t } = useI18n()
   const {
     data: report,
     error,
@@ -141,8 +155,8 @@ export function ClusterHealthPanel({
     return (
       <Card>
         <CardHeader>
-          <CardTitle>Cluster health</CardTitle>
-          <CardDescription>Loading per-member health…</CardDescription>
+          <CardTitle>{t('clusterHealth.title')}</CardTitle>
+          <CardDescription>{t('clusterHealth.loading')}</CardDescription>
         </CardHeader>
       </Card>
     )
@@ -155,12 +169,14 @@ export function ClusterHealthPanel({
     return (
       <Card>
         <CardHeader>
-          <CardTitle>Cluster health</CardTitle>
+          <CardTitle>{t('clusterHealth.title')}</CardTitle>
         </CardHeader>
         <CardContent>
           <Alert variant="destructive">
             <AlertDescription>
-              Failed to load cluster health: {clusterHealthErrorMessage(error)}
+              {t('clusterHealth.loadError', {
+                message: clusterHealthErrorMessage(error, t),
+              })}
             </AlertDescription>
           </Alert>
         </CardContent>
@@ -175,16 +191,19 @@ export function ClusterHealthPanel({
       <CardHeader>
         <div className="flex items-center justify-between gap-3">
           <div>
-            <CardTitle>Cluster health</CardTitle>
+            <CardTitle>{t('clusterHealth.title')}</CardTitle>
             <CardDescription>
-              Live state from pg_auto_failover monitor — polls every{' '}
-              {refetchInterval ? `${refetchInterval / 1000}s` : 'manual'}
+              {refetchInterval
+                ? t('clusterHealth.descriptionPolling', {
+                    seconds: refetchInterval / 1000,
+                  })
+                : t('clusterHealth.descriptionManual')}
             </CardDescription>
           </div>
           <div className="flex items-center gap-2">
             <div className="text-right text-xs text-muted-foreground">
               <div>
-                Updated{' '}
+                {t('clusterHealth.updatedPrefix')}{' '}
                 <TimeAgo
                   date={
                     dataUpdatedAt
@@ -193,21 +212,25 @@ export function ClusterHealthPanel({
                   }
                 />
               </div>
-              <div>monitor RTT {report.monitor_response_ms} ms</div>
+              <div>
+                {t('clusterHealth.monitorRtt', {
+                  ms: report.monitor_response_ms,
+                })}
+              </div>
             </div>
             <Button
               variant="outline"
               size="sm"
               onClick={() => refetch()}
               disabled={isFetching}
-              title="Force a fresh probe of the monitor"
+              title={t('clusterHealth.refreshTitle')}
             >
               {isFetching ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
                 <RefreshCw className="h-3.5 w-3.5" />
               )}
-              <span className="ml-1.5">Refresh</span>
+              <span className="ml-1.5">{t('clusterHealth.refresh')}</span>
             </Button>
           </div>
         </div>
@@ -219,25 +242,41 @@ export function ClusterHealthPanel({
         {report.monitor_error ? (
           <Alert variant="destructive">
             <AlertDescription>
-              Monitor unreachable: {report.monitor_error}
+              {t('clusterHealth.monitorUnreachable', {
+                error: report.monitor_error,
+              })}
             </AlertDescription>
           </Alert>
         ) : report.members.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            Monitor reports zero data nodes registered yet.
+            {t('clusterHealth.emptyMembers')}
           </p>
         ) : (
-          <ScrollRegion regionLabel="Cluster members, scrollable">
+          <ScrollRegion regionLabel={t('clusterHealth.tableScrollLabel')}>
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">
-                  <th className="py-2 pr-3 font-medium">Health</th>
-                  <th className="py-2 pr-3 font-medium">Node</th>
-                  <th className="py-2 pr-3 font-medium">State</th>
-                  <th className="py-2 pr-3 font-medium">Sync</th>
-                  <th className="py-2 pr-3 font-medium text-right">Lag</th>
-                  <th className="py-2 pr-3 font-medium text-right">Quorum</th>
-                  <th className="py-2 pr-3 font-medium text-right">Priority</th>
+                  <th className="py-2 pr-3 font-medium">
+                    {t('clusterHealth.columns.health')}
+                  </th>
+                  <th className="py-2 pr-3 font-medium">
+                    {t('clusterHealth.columns.node')}
+                  </th>
+                  <th className="py-2 pr-3 font-medium">
+                    {t('clusterHealth.columns.state')}
+                  </th>
+                  <th className="py-2 pr-3 font-medium">
+                    {t('clusterHealth.columns.sync')}
+                  </th>
+                  <th className="py-2 pr-3 font-medium text-right">
+                    {t('clusterHealth.columns.lag')}
+                  </th>
+                  <th className="py-2 pr-3 font-medium text-right">
+                    {t('clusterHealth.columns.quorum')}
+                  </th>
+                  <th className="py-2 pr-3 font-medium text-right">
+                    {t('clusterHealth.columns.priority')}
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -254,14 +293,14 @@ export function ClusterHealthPanel({
 }
 
 /** The API's problem detail, or the thrown error's message. */
-function clusterHealthErrorMessage(error: unknown): string {
+function clusterHealthErrorMessage(error: unknown, t: TranslateFn): string {
   if (error instanceof Error) return error.message
   if (error && typeof error === 'object') {
     const problem = error as { detail?: unknown; title?: unknown }
     if (typeof problem.detail === 'string') return problem.detail
     if (typeof problem.title === 'string') return problem.title
   }
-  return 'unknown error'
+  return t('clusterHealth.unknownError')
 }
 
 /**
@@ -273,7 +312,8 @@ function ProtectionBanner({
 }: {
   protection: ClusterProtectionResponse
 }) {
-  const { tone, title, body } = describeProtection(protection)
+  const { t } = useI18n()
+  const { tone, title, body } = describeProtection(protection, t)
   if (tone === 'unknown') return null
   if (tone === 'protected') {
     return (
@@ -293,12 +333,14 @@ function ProtectionBanner({
 }
 
 function MemberRow({ member }: { member: ClusterMemberHealth }) {
+  const { t } = useI18n()
   const bucket = bucketMemberHealth(member)
   const transitioning = isTransitioning(member)
+  const lastSeen = formatLastSeen(member.seconds_since_report, t)
   const dotTitle =
     bucket === 'unreachable'
-      ? `Unreachable — last report ${formatLastSeen(member.seconds_since_report)}`
-      : DOT_LABEL[bucket]
+      ? t('clusterHealth.member.unreachableTitle', { lastSeen })
+      : dotLabel(bucket, t)
   return (
     <tr className="border-b border-border last:border-b-0">
       <td className="py-2.5 pr-3">
@@ -321,7 +363,7 @@ function MemberRow({ member }: { member: ClusterMemberHealth }) {
               <>
                 {' · '}
                 <span className="text-rose-700 dark:text-rose-400">
-                  no report {formatLastSeen(member.seconds_since_report)}
+                  {t('clusterHealth.member.noReport', { lastSeen })}
                 </span>
               </>
             )}
@@ -345,14 +387,16 @@ function MemberRow({ member }: { member: ClusterMemberHealth }) {
               <span
                 role="img"
                 className="text-muted-foreground"
-                aria-label="transitioning to"
+                aria-label={t('clusterHealth.member.transitioningTo')}
               >
                 →
               </span>
               <Badge
                 variant={reportedStateBadgeVariant(member.goal_state)}
                 className="capitalize"
-                title={`Monitor wants this node to become "${member.goal_state}"`}
+                title={t('clusterHealth.member.goalStateTitle', {
+                  state: member.goal_state,
+                })}
               >
                 {member.goal_state.replace(/_/g, ' ')}
               </Badge>
@@ -383,21 +427,21 @@ function MemberRow({ member }: { member: ClusterMemberHealth }) {
         {bucket === 'unreachable' ? (
           <span
             className="text-muted-foreground"
-            title="Node is unreachable; quorum-membership setting is irrelevant until it reports back"
+            title={t('clusterHealth.member.quorumUnreachable')}
           >
             ○
           </span>
         ) : member.replication_quorum ? (
           <span
             className="text-emerald-700 dark:text-emerald-500"
-            title="Member of the synchronous quorum"
+            title={t('clusterHealth.member.quorumMember')}
           >
             ●
           </span>
         ) : (
           <span
             className="text-muted-foreground"
-            title="Not part of the quorum"
+            title={t('clusterHealth.member.quorumNonMember')}
           >
             ○
           </span>

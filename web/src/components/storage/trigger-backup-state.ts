@@ -12,8 +12,11 @@
  * unit-testable without rendering the dialog.
  */
 
+import { translate, type TranslateFn } from '@/i18n'
 import { httpStatusOf } from '@/lib/http-error-status'
 import { extractProblemDetails } from '@/utils/errorHandling'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
 
 /** Headline for any failed read of the destination list. */
 export const DESTINATIONS_LOAD_FAILED_MESSAGE =
@@ -116,11 +119,14 @@ function isNetworkError(error: unknown): boolean {
  * guaranteed to carry `status` (proxies and older handlers omit it), so the
  * RFC 7807 `title` is used as a fallback for the permission case.
  */
-export function classifyDestinationError(error: unknown): DestinationFailure {
+export function classifyDestinationError(
+  error: unknown,
+  t: TranslateFn = defaultT
+): DestinationFailure {
   if (isNetworkError(error)) {
     return {
       reason: 'unavailable',
-      explanation: DESTINATIONS_UNAVAILABLE_EXPLANATION,
+      explanation: t('serviceBackup.destinations.unavailableExplanation'),
     }
   }
 
@@ -129,7 +135,7 @@ export function classifyDestinationError(error: unknown): DestinationFailure {
   if (typeof error === 'string') {
     return {
       reason: 'unavailable',
-      explanation: DESTINATIONS_UNAVAILABLE_EXPLANATION,
+      explanation: t('serviceBackup.destinations.unavailableExplanation'),
     }
   }
 
@@ -151,7 +157,7 @@ export function classifyDestinationError(error: unknown): DestinationFailure {
     return {
       reason: 'permission',
       status,
-      explanation: DESTINATIONS_PERMISSION_EXPLANATION,
+      explanation: t('serviceBackup.destinations.permissionExplanation'),
       detail,
     }
   }
@@ -160,7 +166,7 @@ export function classifyDestinationError(error: unknown): DestinationFailure {
     return {
       reason: 'unavailable',
       status,
-      explanation: DESTINATIONS_UNAVAILABLE_EXPLANATION,
+      explanation: t('serviceBackup.destinations.unavailableExplanation'),
       detail,
     }
   }
@@ -193,13 +199,14 @@ export function shouldRetryDestinationRead(
  * read that currently succeeds.
  */
 export function deriveDestinationState<T extends DestinationLike>(
-  snapshot: DestinationQuerySnapshot<T>
+  snapshot: DestinationQuerySnapshot<T>,
+  t: TranslateFn = defaultT
 ): DestinationState<T> {
   const { data, error, isError } = snapshot
 
   if (data !== undefined) {
     if (isError) {
-      const failure = classifyDestinationError(error)
+      const failure = classifyDestinationError(error, t)
       return data.length > 0
         ? { kind: 'stale', destinations: data, failure }
         : failure.reason === 'permission'
@@ -212,7 +219,7 @@ export function deriveDestinationState<T extends DestinationLike>(
   }
 
   if (isError) {
-    const failure = classifyDestinationError(error)
+    const failure = classifyDestinationError(error, t)
     return failure.reason === 'permission'
       ? { kind: 'restricted', failure }
       : { kind: 'error', failure }
@@ -304,16 +311,21 @@ export type RestartGate =
 export const RESTART_REASON_FALLBACK =
   'This backup restarts the database to turn on WAL archiving.'
 
-export function deriveRestartGate(query: {
-  data?: RunPreflightLike
-  isPending: boolean
-  isError: boolean
-}): RestartGate {
+export function deriveRestartGate(
+  query: {
+    data?: RunPreflightLike
+    isPending: boolean
+    isError: boolean
+  },
+  t: TranslateFn = defaultT
+): RestartGate {
   if (query.data) {
     return query.data.restarts_database
       ? {
           kind: 'needs-confirmation',
-          reason: query.data.reason?.trim() || RESTART_REASON_FALLBACK,
+          reason:
+            query.data.reason?.trim() ||
+            t('serviceBackup.restart.reasonFallback'),
         }
       : { kind: 'not-needed' }
   }

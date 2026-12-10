@@ -3,6 +3,7 @@
 
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { useI18n } from '@/i18n'
 import { AlertTriangle } from 'lucide-react'
 import { bucketEnvVarName } from '@/lib/s3-buckets'
 import { type PresetGroupProps } from './ServiceTypePresets-shared'
@@ -19,6 +20,7 @@ export function PresetGroup({
   pitrWarning,
   pitrManagedImage,
 }: PresetGroupProps) {
+  const { t } = useI18n()
   const selectedOption = options.find((o) => o.id === selected)
   return (
     <div className="space-y-3">
@@ -75,18 +77,19 @@ export function PresetGroup({
         <div className="flex items-start gap-2 rounded-md border border-amber-500/20 bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-200">
           <AlertTriangle className="h-4 w-4 flex-shrink-0 mt-0.5" />
           <div className="space-y-1">
-            <p className="font-medium">Point-in-time recovery not available</p>
+            <p className="font-medium">
+              {t('servicePresets.pitrWarning.title')}
+            </p>
             <p className="text-xs">
-              This image does not include WAL-G. Backups will be basic snapshots
-              — you won&apos;t be able to restore to a specific timestamp.
+              {t('servicePresets.pitrWarning.body')}
               {pitrManagedImage && (
                 <>
                   {' '}
-                  For full PITR support, use{' '}
+                  {t('servicePresets.pitrWarning.usePrefix')}{' '}
                   <code className="font-mono bg-amber-500/10 px-1 rounded">
                     {pitrManagedImage}
                   </code>
-                  .
+                  {t('servicePresets.pitrWarning.useSuffix')}
                 </>
               )}
             </p>
@@ -115,15 +118,16 @@ export function BucketListField({
   buckets,
   error,
 }: BucketListFieldProps) {
+  const { t } = useI18n()
+
   return (
     <div className="space-y-2">
       <div className="space-y-1">
-        <Label htmlFor="s3-buckets">Buckets</Label>
+        <Label htmlFor="s3-buckets">{t('servicePresets.buckets.label')}</Label>
         <p className="text-sm text-muted-foreground">
-          Comma-separated names, for example{' '}
-          <code className="font-mono text-xs">uploads, exports</code>. Each
-          linked environment gets its own copy of every bucket and its own
-          access key. Leave empty for one bucket per environment.
+          {t('servicePresets.buckets.descriptionPrefix')}{' '}
+          <code className="font-mono text-xs">uploads, exports</code>
+          {t('servicePresets.buckets.descriptionSuffix')}
         </p>
       </div>
       <Input
@@ -147,7 +151,9 @@ export function BucketListField({
                 <li
                   key={bucket}
                   className="rounded-md bg-muted px-2 py-0.5 font-mono text-xs"
-                  title={`Injected into the app as ${bucketEnvVarName(bucket)}`}
+                  title={t('servicePresets.buckets.envVarTooltip', {
+                    envVar: bucketEnvVarName(bucket),
+                  })}
                 >
                   {bucketEnvVarName(bucket)}
                 </li>

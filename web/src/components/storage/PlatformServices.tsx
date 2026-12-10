@@ -13,31 +13,38 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { ServiceLogo } from '@/components/ui/service-logo'
+import { useI18n, type TranslationKey } from '@/i18n'
 
-const MANAGED_ENGINES = [
+const MANAGED_ENGINES: ReadonlyArray<{
+  type: 'postgres' | 'mariadb' | 'mongodb' | 'redis'
+  name: string
+  descriptionKey: TranslationKey
+}> = [
   {
     type: 'postgres',
     name: 'PostgreSQL',
-    description: 'Relational database with automated backups and extensions.',
+    descriptionKey: 'serviceCreate.platform.engine.postgres',
   },
   {
     type: 'mariadb',
     name: 'MariaDB',
-    description: 'MySQL-compatible relational database for web applications.',
+    descriptionKey: 'serviceCreate.platform.engine.mariadb',
   },
   {
     type: 'mongodb',
     name: 'MongoDB',
-    description: 'Document database for flexible schemas and JSON workloads.',
+    descriptionKey: 'serviceCreate.platform.engine.mongodb',
   },
   {
     type: 'redis',
     name: 'Redis',
-    description: 'In-memory key-value store for caching, queues, and sessions.',
+    descriptionKey: 'serviceCreate.platform.engine.redis',
   },
-] as const
+]
 
 export function PlatformServices() {
+  const { t } = useI18n()
+
   return (
     <div className="space-y-6">
       <Card className="shadow-none">
@@ -49,16 +56,17 @@ export function PlatformServices() {
               </div>
               <div>
                 <CardTitle className="text-base">
-                  Managed database engines
+                  {t('serviceCreate.platform.title')}
                 </CardTitle>
                 <CardDescription>
-                  Create dedicated database instances from the Databases tab and
-                  link them directly to your projects.
+                  {t('serviceCreate.platform.description')}
                 </CardDescription>
               </div>
             </div>
             <Button variant="outline" size="sm" asChild>
-              <Link to="/storage?tab=external">Open Databases</Link>
+              <Link to="/storage?tab=external">
+                {t('serviceCreate.platform.openDatabases')}
+              </Link>
             </Button>
           </div>
         </CardHeader>
@@ -77,11 +85,11 @@ export function PlatformServices() {
                     <span className="font-medium text-sm">{engine.name}</span>
                   </div>
                   <Badge variant="secondary" className="text-[10px]">
-                    Supported
+                    {t('serviceCreate.platform.supported')}
                   </Badge>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  {engine.description}
+                  {t(engine.descriptionKey)}
                 </p>
               </div>
             ))}

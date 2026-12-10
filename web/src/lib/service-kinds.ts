@@ -13,7 +13,10 @@
  * here: that can only show a page too many, never hide one.
  */
 
+import { translate, type TranslateFn } from '@/i18n'
 import type { GroupSectionId } from './console-scope'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
 
 export type ServiceKind = 'deployed' | 'static' | 'monitored'
 
@@ -38,6 +41,20 @@ export const SERVICE_KIND_LABEL: Record<ServiceKind, string> = {
   deployed: 'App',
   static: 'Static site',
   monitored: 'Monitored',
+}
+
+export function getServiceKindLabel(
+  kind: ServiceKind,
+  t: TranslateFn = defaultT
+): string {
+  switch (kind) {
+    case 'deployed':
+      return t('serviceShared.kind.deployed')
+    case 'static':
+      return t('serviceShared.kind.static')
+    case 'monitored':
+      return t('serviceShared.kind.monitored')
+  }
 }
 
 /**

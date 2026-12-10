@@ -27,11 +27,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { startPgUpgrade, type PgUpgrade } from '@/lib/pg-upgrades'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Loader2 } from 'lucide-react'
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
@@ -79,14 +80,18 @@ function detectOsFamily(
   return 'unknown'
 }
 
-const schema = z.object({
-  from_version: z.string().min(1),
-  to_version: z.string().min(1),
-  from_image: z.string().min(1),
-  to_image: z.string().min(1, 'Target image is required'),
-})
+function createMajorUpgradeSchema(t: TranslateFn) {
+  return z.object({
+    from_version: z.string().min(1),
+    to_version: z.string().min(1),
+    from_image: z.string().min(1),
+    to_image: z
+      .string()
+      .min(1, t('majorUpgrade.dialog.validation.targetImageRequired')),
+  })
+}
 
-type FormValues = z.infer<typeof schema>
+type FormValues = z.infer<ReturnType<typeof createMajorUpgradeSchema>>
 
 interface MajorUpgradeDialogProps {
   open: boolean
@@ -103,6 +108,7 @@ export function MajorUpgradeDialog({
   serviceName,
   currentImage,
 }: MajorUpgradeDialogProps) {
+  const { locale, t } = useI18n()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
 
@@ -114,8 +120,10 @@ export function MajorUpgradeDialog({
 
   const candidates = UPGRADE_TARGETS[fromVersion] ?? []
 
+  const resolver = useMemo(() => zodResolver(createMajorUpgradeSchema(t)), [t])
+
   const form = useForm<FormValues>({
-    resolver: zodResolver(schema),
+    resolver,
     defaultValues: {
       from_version: fromVersion,
       to_version: candidates[0]?.version ?? '',
@@ -123,6 +131,33 @@ export function MajorUpgradeDialog({
       to_image: candidates[0]?.image ?? '',
     },
   })
+
+  const errorsRef = useRef(form.formState.errors)
+  useEffect(() => {
+    errorsRef.current = form.formState.errors
+  })
+
+  const previousLocaleRef = useRef(locale)
+  useEffect(() => {
+    if (previousLocaleRef.current === locale) return
+    previousLocaleRef.current = locale
+    const clientErrorFields = (
+      Object.entries(errorsRef.current) as Array<
+        [keyof FormValues | 'root', { type?: string } | undefined]
+      >
+    )
+      .filter(
+        ([field, err]) =>
+          field !== 'root' &&
+          err &&
+          err.type !== 'server' &&
+          err.type !== 'manual'
+      )
+      .map(([field]) => field as keyof FormValues)
+    if (clientErrorFields.length > 0) {
+      void form.trigger(clientErrorFields)
+    }
+  }, [locale, form])
 
   // Re-seed form when the dialog opens against a different service
   useEffect(() => {
@@ -141,6 +176,10 @@ export function MajorUpgradeDialog({
   const toOs = useMemo(() => detectOsFamily(toImage), [toImage])
   const osMismatch =
     fromOs !== 'unknown' && toOs !== 'unknown' && fromOs !== toOs
+  const fromOsLabel =
+    fromOs === 'unknown' ? t('majorUpgrade.dialog.osUnknown') : fromOs
+  const toOsLabel =
+    toOs === 'unknown' ? t('majorUpgrade.dialog.osUnknown') : toOs
 
   const startMutation = useMutation({
     mutationFn: (values: FormValues) =>
@@ -151,14 +190,15 @@ export function MajorUpgradeDialog({
         to_image: values.to_image,
       }),
     onSuccess: (upgrade: PgUpgrade) => {
-      toast.success(`Upgrade started for ${serviceName}`)
+      toast.success(t('majorUpgrade.dialog.toast.started', { serviceName }))
       queryClient.invalidateQueries({ queryKey: ['pg-upgrades', serviceId] })
       onOpenChange(false)
       navigate(`/storage/${serviceId}/upgrades/${upgrade.id}`)
     },
     onError: (error: Error) => {
-      toast.error('Failed to start upgrade', {
-        description: error.message ?? 'An unexpected error occurred',
+      toast.error(t('majorUpgrade.dialog.toast.startFailed'), {
+        description:
+          error.message ?? t('majorUpgrade.dialog.toast.unexpectedError'),
       })
     },
   })
@@ -181,12 +221,10 @@ export function MajorUpgradeDialog({
       <DialogContent className="w-[95vw] max-w-[540px] max-h-[90vh] overflow-y-auto sm:w-full">
         <DialogHeader>
           <DialogTitle className="text-base sm:text-lg break-words">
-            Major Version Upgrade — {serviceName}
+            {t('majorUpgrade.dialog.title', { serviceName })}
           </DialogTitle>
           <DialogDescription className="text-xs sm:text-sm">
-            Run a declarative pg_upgrade between PostgreSQL major versions. A
-            full backup is taken before anything changes, and the old volume is
-            retained for 7 days in case you need to roll back.
+            {t('majorUpgrade.dialog.description')}
           </DialogDescription>
         </DialogHeader>
 
@@ -196,17 +234,22 @@ export function MajorUpgradeDialog({
             className="space-y-4"
           >
             <div className="rounded-lg border bg-muted/50 p-3 space-y-1">
-              <p className="text-sm font-medium">Current Image</p>
+              <p className="text-sm font-medium">
+                {t('majorUpgrade.dialog.currentImage')}
+              </p>
               <code className="text-xs text-muted-foreground break-all">
-                {currentImage || '(unknown)'}
+                {currentImage || t('majorUpgrade.dialog.unknownImage')}
               </code>
               {fromVersion ? (
                 <p className="text-xs text-muted-foreground">
-                  Detected: PostgreSQL {fromVersion} ({fromOs})
+                  {t('majorUpgrade.dialog.detectedVersion', {
+                    version: fromVersion,
+                    os: fromOsLabel,
+                  })}
                 </p>
               ) : (
                 <p className="text-xs text-destructive">
-                  Could not detect a PostgreSQL major version from this image.
+                  {t('majorUpgrade.dialog.detectFailed')}
                 </p>
               )}
             </div>
@@ -215,7 +258,9 @@ export function MajorUpgradeDialog({
               <div className="rounded-lg border border-yellow-500/20 bg-yellow-500/10 p-3 flex gap-2">
                 <AlertTriangle className="h-4 w-4 text-yellow-600 mt-0.5" />
                 <p className="text-xs text-yellow-800 dark:text-yellow-200">
-                  No supported upgrade targets from PostgreSQL {fromVersion}.
+                  {t('majorUpgrade.dialog.noSupportedTargets', {
+                    version: fromVersion,
+                  })}
                 </p>
               </div>
             ) : null}
@@ -225,7 +270,9 @@ export function MajorUpgradeDialog({
               name="to_version"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Target version</FormLabel>
+                  <FormLabel>
+                    {t('majorUpgrade.dialog.targetVersionLabel')}
+                  </FormLabel>
                   <Select
                     value={field.value}
                     onValueChange={onSelectTarget}
@@ -235,7 +282,11 @@ export function MajorUpgradeDialog({
                   >
                     <FormControl>
                       <SelectTrigger>
-                        <SelectValue placeholder="Select a target version..." />
+                        <SelectValue
+                          placeholder={t(
+                            'majorUpgrade.dialog.targetVersionPlaceholder'
+                          )}
+                        />
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
@@ -247,8 +298,7 @@ export function MajorUpgradeDialog({
                     </SelectContent>
                   </Select>
                   <FormDescription>
-                    The orchestrator only supports single-step upgrades to
-                    higher major versions on the same OS family.
+                    {t('majorUpgrade.dialog.targetVersionDescription')}
                   </FormDescription>
                   <FormMessage />
                 </FormItem>
@@ -260,7 +310,9 @@ export function MajorUpgradeDialog({
               name="to_image"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Target image</FormLabel>
+                  <FormLabel>
+                    {t('majorUpgrade.dialog.targetImageLabel')}
+                  </FormLabel>
                   <FormControl>
                     <Input
                       {...field}
@@ -269,9 +321,7 @@ export function MajorUpgradeDialog({
                     />
                   </FormControl>
                   <FormDescription>
-                    Override if you run a custom image. Must match the target
-                    version above and use the same OS family as the current
-                    image.
+                    {t('majorUpgrade.dialog.targetImageDescription')}
                   </FormDescription>
                   <FormMessage />
                 </FormItem>
@@ -282,8 +332,10 @@ export function MajorUpgradeDialog({
               <div className="rounded-lg border border-red-500/20 bg-red-500/10 p-3 flex gap-2">
                 <AlertTriangle className="h-4 w-4 text-red-600 mt-0.5" />
                 <p className="text-xs text-red-700 dark:text-red-300">
-                  OS family mismatch: {fromOs} → {toOs}. Cross-OS upgrades
-                  corrupt PGDATA and are rejected by the backend.
+                  {t('majorUpgrade.dialog.osMismatch', {
+                    fromOs: fromOsLabel,
+                    toOs: toOsLabel,
+                  })}
                 </p>
               </div>
             ) : null}
@@ -292,15 +344,13 @@ export function MajorUpgradeDialog({
               <AlertTriangle className="h-4 w-4 text-yellow-600 mt-0.5" />
               <div className="space-y-1 text-xs">
                 <p className="font-medium text-yellow-800 dark:text-yellow-200">
-                  What happens next
+                  {t('majorUpgrade.dialog.whatHappensNext')}
                 </p>
                 <ul className="list-disc pl-4 space-y-0.5 text-yellow-700 dark:text-yellow-300">
-                  <li>Full backup is taken to your default S3 source.</li>
-                  <li>
-                    Service is stopped; data volume is snapshotted for rollback.
-                  </li>
-                  <li>New container runs pg_upgrade, then ANALYZE.</li>
-                  <li>Old volume is retained for 7 days, then swept.</li>
+                  <li>{t('majorUpgrade.dialog.stepBackup')}</li>
+                  <li>{t('majorUpgrade.dialog.stepSnapshot')}</li>
+                  <li>{t('majorUpgrade.dialog.stepUpgrade')}</li>
+                  <li>{t('majorUpgrade.dialog.stepRetain')}</li>
                 </ul>
               </div>
             </div>
@@ -313,7 +363,7 @@ export function MajorUpgradeDialog({
                 disabled={startMutation.isPending}
                 className="w-full sm:w-auto"
               >
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button
                 type="submit"
@@ -323,7 +373,7 @@ export function MajorUpgradeDialog({
                 {startMutation.isPending ? (
                   <Loader2 className="h-4 w-4 mr-2 animate-spin" />
                 ) : null}
-                Start Upgrade
+                {t('majorUpgrade.dialog.startUpgrade')}
               </Button>
             </DialogFooter>
           </form>
