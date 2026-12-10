@@ -25,6 +25,15 @@
  * measure it" is itself a state the operator needs to see.
  */
 
+import {
+  formatLocalizedNumber,
+  translate,
+  type Locale,
+  type TranslateFn,
+} from '@/i18n'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
+
 export type ProjectHealthTone =
   'healthy' | 'degraded' | 'down' | 'idle' | 'unavailable' | 'pending'
 
@@ -61,26 +70,38 @@ export interface ProjectHealthIndicatorOptions {
   monitor?: ProjectMonitorHealthInput
   /** Hours the summary covers, for the explanatory detail text. */
   windowHours?: number
+  t?: TranslateFn
+  locale?: Locale
 }
 
-function windowLabel(hours: number): string {
-  if (hours === 24) return 'the last 24 hours'
-  if (hours === 1) return 'the last hour'
-  return `the last ${hours} hours`
+function windowLabel(hours: number, t: TranslateFn): string {
+  if (hours === 24) return t('dashboardWidgets.health.window24h')
+  if (hours === 1) return t('dashboardWidgets.health.window1h')
+  return t('dashboardWidgets.health.windowHours', { hours })
 }
 
 function measuredDetail(
   health: ProjectHealthInput,
   windowHours: number,
-  lead: string
+  lead: string,
+  t: TranslateFn,
+  locale: Locale
 ): string {
-  const requests = health.total_requests.toLocaleString()
-  const errors = health.total_errors.toLocaleString()
-  const latency = Math.round(health.avg_response_time_ms).toLocaleString()
-  return (
-    `${lead} ${requests} requests over ${windowLabel(windowHours)}, ` +
-    `${errors} server errors (${health.error_rate}%), ${latency} ms average response time.`
+  const requests = formatLocalizedNumber(locale, health.total_requests)
+  const errors = formatLocalizedNumber(locale, health.total_errors)
+  const errorRate = formatLocalizedNumber(locale, health.error_rate)
+  const latency = formatLocalizedNumber(
+    locale,
+    Math.round(health.avg_response_time_ms)
   )
+  return t('dashboardWidgets.health.measuredDetail', {
+    lead,
+    requests,
+    window: windowLabel(windowHours, t),
+    errors,
+    errorRate,
+    latency,
+  })
 }
 
 /**
@@ -103,82 +124,77 @@ export function usesRuntimeHealth(
  * declines to answer and lets the traffic signal decide.
  */
 function monitorIndicator(
-  monitor: ProjectMonitorHealthInput
+  monitor: ProjectMonitorHealthInput,
+  t: TranslateFn
 ): ProjectHealthIndicator | null {
   if (usesRuntimeHealth(monitor.status) && monitor.runtime_status != null) {
     const portless = monitor.status === 'not_applicable'
     if (monitor.runtime_status === 'healthy')
       return {
         tone: 'healthy',
-        label: 'Healthy',
+        label: t('dashboardWidgets.health.labelHealthy'),
         detail: portless
-          ? 'This background worker reports fresh, passing container health checks.'
-          : 'The worker reports fresh, passing container health checks. Public reachability is separate.',
+          ? t('dashboardWidgets.health.runtimeHealthyPortless')
+          : t('dashboardWidgets.health.runtimeHealthy'),
       }
     if (monitor.runtime_status === 'unhealthy')
       return {
         tone: 'down',
-        label: 'Unhealthy',
+        label: t('dashboardWidgets.health.labelUnhealthy'),
         detail:
           monitor.runtime_reason ||
-          'The worker reports a failing container health check.',
+          t('dashboardWidgets.health.runtimeUnhealthyFallback'),
       }
     return {
       tone: 'idle',
-      label: 'Health unknown',
+      label: t('dashboardWidgets.health.labelHealthUnknown'),
       detail: portless
-        ? 'No fresh container health observation of this background worker is available. Check runtime monitoring in Monitors.'
-        : 'No fresh supported worker health observation is available. Check the worker connection and runtime monitoring in Monitors.',
+        ? t('dashboardWidgets.health.runtimeUnknownPortless')
+        : t('dashboardWidgets.health.runtimeUnknown'),
     }
   }
   switch (monitor.status) {
     case 'operational':
       return {
         tone: 'healthy',
-        label: 'Uptime healthy',
-        detail:
-          'The production uptime monitor reports every check operational.',
+        label: t('dashboardWidgets.health.labelUptimeHealthy'),
+        detail: t('dashboardWidgets.health.detailUptimeHealthy'),
       }
     case 'degraded':
       return {
         tone: 'degraded',
-        label: 'Uptime degraded',
-        detail:
-          'Some production uptime monitors are failing their checks. Open Monitors to see which.',
+        label: t('dashboardWidgets.health.labelUptimeDegraded'),
+        detail: t('dashboardWidgets.health.detailUptimeDegraded'),
       }
     case 'down':
       return {
         tone: 'down',
-        label: 'Uptime down',
-        detail:
-          'Every production uptime monitor is failing its checks, or has not reported in over a day.',
+        label: t('dashboardWidgets.health.labelUptimeDown'),
+        detail: t('dashboardWidgets.health.detailUptimeDown'),
       }
     case 'not_deployed':
       // The monitor exists but production has no deployment for it to check,
       // so there is no failure to report — only a next step.
       return {
         tone: 'idle',
-        label: 'Not deployed yet',
-        detail:
-          'Production has no deployment yet, so its uptime monitor has nothing to check. Uptime checks start with the first production deployment.',
+        label: t('dashboardWidgets.health.labelNotDeployedYet'),
+        detail: t('dashboardWidgets.health.detailNotDeployedYet'),
       }
     case 'no_address':
       // ADR 068 D4: nobody can reach production yet, so the monitor does
       // not probe. Grey, never down: nothing failed.
       return {
         tone: 'idle',
-        label: 'Nothing to check',
-        detail:
-          'Nothing to check: nobody can reach this environment yet. Uptime checks start once it has an address.',
+        label: t('dashboardWidgets.health.labelNothingToCheck'),
+        detail: t('dashboardWidgets.health.detailNothingToCheck'),
       }
     case 'not_applicable':
       // A background worker exposes no port, so there is no uptime check to
       // run, and nothing to add one to.
       return {
         tone: 'idle',
-        label: 'Background worker',
-        detail:
-          'Production runs a background worker with no port, so there is no uptime check to run.',
+        label: t('dashboardWidgets.health.labelBackgroundWorker'),
+        detail: t('dashboardWidgets.health.detailBackgroundWorker'),
       }
     default:
       // 'no_monitors', or a status this build does not know about.
@@ -192,11 +208,13 @@ export function projectHealthIndicator({
   error = false,
   monitor,
   windowHours = 24,
+  t = defaultT,
+  locale = 'en',
 }: ProjectHealthIndicatorOptions): ProjectHealthIndicator {
   // Checked before the traffic branches — a monitor answers even when the
   // traffic query failed or came back empty, which is the whole point of it.
   if (monitor) {
-    const fromMonitor = monitorIndicator(monitor)
+    const fromMonitor = monitorIndicator(monitor, t)
     if (fromMonitor) return fromMonitor
   }
 
@@ -207,26 +225,26 @@ export function projectHealthIndicator({
       tone: 'unavailable',
       // Short enough to sit beside a long project name; the detail carries the
       // rest, and is exposed to screen readers rather than hidden in a tooltip.
-      label: 'Unavailable',
-      detail:
-        'Temps could not load request health for this service. Reload the page to try again; if it persists, check that the proxy is running.',
+      label: t('dashboardWidgets.health.labelUnavailable'),
+      detail: t('dashboardWidgets.health.detailUnavailable'),
     }
   }
 
   if (loading && !health) {
     return {
       tone: 'pending',
-      label: 'Checking…',
-      detail: `Loading request health for ${windowLabel(windowHours)}.`,
+      label: t('dashboardWidgets.health.labelChecking'),
+      detail: t('dashboardWidgets.health.detailChecking', {
+        window: windowLabel(windowHours, t),
+      }),
     }
   }
 
   if (!health) {
     return {
       tone: 'unavailable',
-      label: 'No health data',
-      detail:
-        'The health summary returned no entry for this service, so its status could not be determined.',
+      label: t('dashboardWidgets.health.labelNoHealthData'),
+      detail: t('dashboardWidgets.health.detailNoHealthData'),
     }
   }
 
@@ -235,10 +253,10 @@ export function projectHealthIndicator({
   if (health.total_requests === 0) {
     return {
       tone: 'idle',
-      label: 'No traffic',
-      detail:
-        `No user requests reached this service in ${windowLabel(windowHours)}, so there is no traffic to measure. ` +
-        'Add an uptime monitor to get a health signal that does not depend on visitors.',
+      label: t('dashboardWidgets.health.labelNoTraffic'),
+      detail: t('dashboardWidgets.health.detailNoTraffic', {
+        window: windowLabel(windowHours, t),
+      }),
     }
   }
 
@@ -247,27 +265,37 @@ export function projectHealthIndicator({
     case 'operational':
       return {
         tone: 'healthy',
-        label: 'Healthy',
-        detail: measuredDetail(health, windowHours, 'Serving normally:'),
+        label: t('dashboardWidgets.health.labelHealthy'),
+        detail: measuredDetail(
+          health,
+          windowHours,
+          t('dashboardWidgets.health.leadHealthy'),
+          t,
+          locale
+        ),
       }
     case 'degraded':
       return {
         tone: 'degraded',
-        label: 'Degraded',
+        label: t('dashboardWidgets.health.labelDegraded'),
         detail: measuredDetail(
           health,
           windowHours,
-          'Elevated error rate over 10%:'
+          t('dashboardWidgets.health.leadDegraded'),
+          t,
+          locale
         ),
       }
     case 'down':
       return {
         tone: 'down',
-        label: 'Down',
+        label: t('dashboardWidgets.health.labelDown'),
         detail: measuredDetail(
           health,
           windowHours,
-          'More than half of requests are failing:'
+          t('dashboardWidgets.health.leadDown'),
+          t,
+          locale
         ),
       }
     default:
@@ -275,11 +303,13 @@ export function projectHealthIndicator({
       // it, so report the numbers rather than pretending the project is idle.
       return {
         tone: 'unavailable',
-        label: 'Unknown',
+        label: t('dashboardWidgets.health.labelUnknown'),
         detail: measuredDetail(
           health,
           windowHours,
-          `Unrecognized health status "${health.status}".`
+          t('dashboardWidgets.health.leadUnknown', { status: health.status }),
+          t,
+          locale
         ),
       }
   }

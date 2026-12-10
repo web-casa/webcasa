@@ -1,11 +1,13 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import { enApiKeysAuditUsers } from './en/apiKeysAuditUsers'
 import { enBackups } from './en/backups'
 import { enBase } from './en/base'
 import { enChartsDeployNav } from './en/chartsDeployNav'
 import { enContainersDetail } from './en/containersDetail'
 import { enDeployments } from './en/deployments'
+import { enDomainsDelivery } from './en/domainsDelivery'
 import { enDomainsDnsDetail } from './en/domainsDnsDetail'
 import { enGitDeliveryDetail } from './en/gitDeliveryDetail'
 import { enImportWizard } from './en/importWizard'
@@ -36,6 +38,8 @@ import { enServicesUpgradeResources } from './en/servicesUpgradeResources'
 import { enSettings } from './en/settings'
 import { enSettingsInfra } from './en/settingsInfra'
 import { enSettingsSecurity } from './en/settingsSecurity'
+import { enSharedShellWidgets } from './en/sharedShellWidgets'
+import { enShieldReachability } from './en/shieldReachability'
 import { enTemplatesCatalog } from './en/templatesCatalog'
 import { enTemplatesMultiAndGlobal } from './en/templatesMultiAndGlobal'
 
@@ -77,6 +81,10 @@ export const en = {
   ...enTemplatesMultiAndGlobal,
   ...enMonitoringAlerts,
   ...enChartsDeployNav,
+  ...enDomainsDelivery,
+  ...enShieldReachability,
+  ...enApiKeysAuditUsers,
+  ...enSharedShellWidgets,
 } as const
 
 export type TranslationKey = keyof typeof en

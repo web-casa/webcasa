@@ -2,57 +2,54 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { CopyButton } from '@/components/ui/copy-button'
-import { problemDetail } from '@/lib/api-problem'
+import { useI18n } from '@/i18n'
 import type { McpKeyAccess } from '@/lib/mcp-clients'
 import { Button } from '@temps-sdk/ds'
 import { Check } from 'lucide-react'
+import { useMemo } from 'react'
 import { toast } from 'sonner'
 import { type Choice, ChoiceList } from './ChoiceList'
 import type { McpAccess } from './useMcpAccess'
 
-const KEY_ACCESS: Choice<McpKeyAccess>[] = [
-  { id: 'changes', label: 'Can make changes' },
-  { id: 'read', label: 'Read only' },
-]
-
-const KEY_ACCESS_DETAIL: Record<McpKeyAccess, string> = {
-  changes:
-    'Create projects, deploy, set variables. Each change waits for your approval.',
-  read: 'Projects, deployments, logs and errors. Changes are refused.',
-}
-
 export function McpServerStep({ mcp }: { mcp: McpAccess }) {
+  const { t } = useI18n()
+
   return (
     <li className="space-y-2">
-      <p className="font-medium">1. Turn on the MCP server</p>
+      <p className="font-medium">{t('welcomeSetup.serverStep.heading')}</p>
       {mcp.mcpState === 'unknown' ? (
         <p className="text-muted-foreground">
-          An admin turns it on under Settings, MCP server.
+          {t('welcomeSetup.serverStep.adminTurnsOn')}
         </p>
       ) : mcp.mcpState === 'loading' ? (
-        <p className="text-muted-foreground">Checking…</p>
+        <p className="text-muted-foreground">
+          {t('welcomeSetup.serverStep.checking')}
+        </p>
       ) : mcp.mcpState === 'on' ? (
         <p className="inline-flex items-center gap-1.5 text-muted-foreground">
           <Check className="size-4 text-success" aria-hidden />
-          The MCP server is on.
+          {t('welcomeSetup.serverStep.isOn')}
         </p>
       ) : (
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <p className="text-muted-foreground sm:flex-1">
-            It is off, so nothing can connect to it yet.
+            {t('welcomeSetup.serverStep.isOff')}
           </p>
           <Button
             variant="outline"
             busy={mcp.turnOn.isPending}
-            busyLabel="Turning on…"
+            busyLabel={t('welcomeSetup.serverStep.turningOn')}
             onClick={() =>
               mcp.turnOn.mutate(
                 { mcp_server: { enabled: true } },
-                { onSuccess: () => toast.success('MCP server turned on') }
+                {
+                  onSuccess: () =>
+                    toast.success(t('welcomeSetup.serverStep.turnedOnToast')),
+                }
               )
             }
           >
-            Turn on
+            {t('welcomeSetup.serverStep.turnOn')}
           </Button>
         </div>
       )}
@@ -68,9 +65,22 @@ export function McpKeyStep({
   /** Where the key goes, for the line under it. */
   pasteHint: string
 }) {
+  const { t } = useI18n()
+  const keyAccessChoices = useMemo<Choice<McpKeyAccess>[]>(
+    () => [
+      { id: 'changes', label: t('welcomeSetup.keyAccess.changesLabel') },
+      { id: 'read', label: t('welcomeSetup.keyAccess.readLabel') },
+    ],
+    [t]
+  )
+  const accessDetail =
+    mcp.access === 'changes'
+      ? t('welcomeSetup.keyAccess.changesDetail')
+      : t('welcomeSetup.keyAccess.readDetail')
+
   return (
     <li className="space-y-2">
-      <p className="font-medium">2. Create a key</p>
+      <p className="font-medium">{t('welcomeSetup.keyStep.heading')}</p>
       {mcp.apiKey ? (
         <div className="space-y-1.5">
           <div className="flex items-center gap-2 rounded-md border bg-muted/40 px-3 py-2">
@@ -80,31 +90,29 @@ export function McpKeyStep({
             <CopyButton value={mcp.apiKey} />
           </div>
           <p className="text-xs text-muted-foreground">
-            Shown once. {pasteHint} Revoke it any time under Settings, API keys.
+            {t('welcomeSetup.keyStep.shownOnce', { pasteHint })}
           </p>
         </div>
       ) : (
         <div className="space-y-3">
           <div className="space-y-1.5 sm:max-w-md">
             <ChoiceList
-              label="What the key may do"
-              choices={KEY_ACCESS}
+              label={t('welcomeSetup.keyStep.accessLabel')}
+              choices={keyAccessChoices}
               value={mcp.access}
               onChange={mcp.setAccess}
               columns={2}
               size="compact"
             />
-            <p className="text-xs text-muted-foreground">
-              {KEY_ACCESS_DETAIL[mcp.access]}
-            </p>
+            <p className="text-xs text-muted-foreground">{accessDetail}</p>
           </div>
           <Button
             variant="outline"
             busy={mcp.createKey.isPending}
-            busyLabel="Creating…"
+            busyLabel={t('welcomeSetup.keyStep.creating')}
             onClick={mcp.create}
           >
-            Create key
+            {t('welcomeSetup.keyStep.createKey')}
           </Button>
         </div>
       )}
@@ -116,9 +124,9 @@ export function McpKeyStep({
 export function McpAccessFooter({ mcp }: { mcp: McpAccess }) {
   return (
     <>
-      {mcp.error && (
+      {mcp.errorMessage && (
         <p className="text-sm text-destructive" role="status">
-          {problemDetail(mcp.error, 'Something went wrong. Try again.')}
+          {mcp.errorMessage}
         </p>
       )}
       {mcp.verificationDialog}

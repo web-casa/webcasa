@@ -16,6 +16,7 @@ import {
 import { cn } from '@/lib/utils'
 import { projectSectionLinkMatches } from '@/lib/project-section-search'
 import { useUrlSearchText } from '@temps-sdk/ds'
+import { useI18n } from '@/i18n'
 
 export interface SectionNavLink {
   key: string
@@ -41,6 +42,7 @@ export function SectionNavLayout({
   links: SectionNavLink[]
   children: ReactNode
 }) {
+  const { t } = useI18n()
   // `find` keeps the page finder across reload, back/forward and shared links.
   const [search, setSearch] = useUrlSearchText('find')
   const [open, setOpen] = useState(false)
@@ -55,14 +57,19 @@ export function SectionNavLayout({
       <p className="mb-3 text-sm font-semibold">{title}</p>
       {links.length > 7 && (
         <Input
-          aria-label={`Find ${title.toLowerCase()} page`}
-          placeholder="Find a page…"
+          aria-label={t('layoutShell.sectionNav.findPageAria', {
+            title: title.toLowerCase(),
+          })}
+          placeholder={t('layoutShell.sectionNav.findPagePlaceholder')}
           value={search}
           onChange={(event) => setSearch(event.target.value)}
           className="mb-2 h-8 text-xs"
         />
       )}
-      <nav aria-label={`${title} pages`} className="space-y-0.5">
+      <nav
+        aria-label={t('layoutShell.sectionNav.pagesLabel', { title })}
+        className="space-y-0.5"
+      >
         {visible.map(({ key, title: label, to, icon: Icon, active }) => (
           <Link
             key={key}
@@ -87,7 +94,7 @@ export function SectionNavLayout({
         ))}
         {visible.length === 0 && (
           <p className="px-2 py-3 text-xs text-muted-foreground">
-            No matching pages.
+            {t('layoutShell.sectionNav.noMatchingPages')}
           </p>
         )}
       </nav>
@@ -97,7 +104,7 @@ export function SectionNavLayout({
     <div className="grid min-w-0 gap-6 lg:grid-cols-[184px_minmax(0,1fr)]">
       <aside
         className="hidden self-start border-r pr-4 lg:sticky lg:top-0 lg:block lg:max-h-[calc(100vh-180px)] lg:overflow-y-auto"
-        aria-label={`${title} navigation`}
+        aria-label={t('layoutShell.sectionNav.navigationAria', { title })}
       >
         {navigation}
       </aside>
@@ -107,7 +114,7 @@ export function SectionNavLayout({
             <SheetTrigger asChild>
               <Button variant="outline" size="sm">
                 <Menu className="mr-2 size-4" />
-                {title} pages
+                {t('layoutShell.sectionNav.pagesLabel', { title })}
               </Button>
             </SheetTrigger>
             <SheetContent side="left" className="overflow-y-auto">

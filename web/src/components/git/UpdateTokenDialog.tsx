@@ -15,8 +15,10 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { useI18n } from '@/i18n'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { AlertCircle, Key, Loader2 } from 'lucide-react'
+import { useEffect, useRef } from 'react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 
@@ -38,6 +40,7 @@ export function UpdateTokenDialog({
   open,
   onOpenChange,
 }: UpdateTokenDialogProps) {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
 
   const {
@@ -46,6 +49,7 @@ export function UpdateTokenDialog({
     formState: { isDirty, isSubmitting, errors },
     reset,
     setError,
+    trigger,
   } = useForm<TokenFormData>({
     defaultValues: {
       access_token: '',
@@ -53,13 +57,28 @@ export function UpdateTokenDialog({
     },
   })
 
+  const hasClientTokenError =
+    Boolean(errors.access_token) && errors.access_token?.type !== 'manual'
+  const hasClientTokenErrorRef = useRef(false)
+  useEffect(() => {
+    hasClientTokenErrorRef.current = hasClientTokenError
+  }, [hasClientTokenError])
+
+  useEffect(() => {
+    if (hasClientTokenErrorRef.current) {
+      void trigger('access_token')
+    }
+  }, [t, trigger])
+
   const updateTokenMutation = useMutation({
     ...updateConnectionTokenMutation(),
     meta: {
-      errorTitle: 'Failed to update connection token',
+      errorTitle: t('sharedWidgets.updateToken.errorTitle'),
     },
     onSuccess: (data) => {
-      toast.success(data?.message || 'Token updated successfully')
+      toast.success(
+        data?.message || t('sharedWidgets.updateToken.successToast')
+      )
       queryClient.invalidateQueries({ queryKey: ['listConnections'] })
       reset()
       onOpenChange(false)
@@ -71,7 +90,9 @@ export function UpdateTokenDialog({
       if (problemDetails?.detail?.toLowerCase().includes('invalid token')) {
         setError('access_token', {
           type: 'manual',
-          message: problemDetails.detail || 'Invalid access token',
+          message:
+            problemDetails.detail ||
+            t('sharedWidgets.updateToken.invalidTokenFallback'),
         })
       }
     },
@@ -100,10 +121,11 @@ export function UpdateTokenDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Key className="h-5 w-5" />
-            Update access token
+            {t('sharedWidgets.updateToken.title')}
           </DialogTitle>
           <DialogDescription>
-            Update the access token for <strong>{connectionName}</strong>
+            {t('sharedWidgets.updateToken.descriptionBefore')}{' '}
+            <strong>{connectionName}</strong>
           </DialogDescription>
         </DialogHeader>
 
@@ -116,7 +138,7 @@ export function UpdateTokenDialog({
               const errorMessage =
                 problemDetails?.detail ||
                 problemDetails?.title ||
-                'An error occurred while updating the token'
+                t('sharedWidgets.updateToken.genericError')
 
               return (
                 <Alert variant="destructive">
@@ -128,21 +150,23 @@ export function UpdateTokenDialog({
 
           <div className="space-y-2">
             <Label htmlFor="access_token">
-              Access Token <span className="text-destructive">*</span>
+              {t('sharedWidgets.updateToken.accessTokenLabel')}{' '}
+              <span className="text-destructive">*</span>
             </Label>
             <Input
               id="access_token"
               type="password"
               placeholder="ghp_xxxxxxxxxxxx"
               {...register('access_token', {
-                required: 'Access token is required',
+                required: t('sharedWidgets.updateToken.accessTokenRequired'),
                 minLength: {
                   value: 10,
-                  message: 'Access token must be at least 10 characters',
+                  message: t('sharedWidgets.updateToken.accessTokenMinLength'),
                 },
                 validate: {
                   notEmpty: (value) =>
-                    value.trim().length > 0 || 'Access token cannot be empty',
+                    value.trim().length > 0 ||
+                    t('sharedWidgets.updateToken.accessTokenNotEmpty'),
                 },
               })}
               disabled={isSubmitting}
@@ -154,13 +178,15 @@ export function UpdateTokenDialog({
               </p>
             ) : (
               <p className="text-sm text-muted-foreground">
-                Enter the new personal access token for this connection
+                {t('sharedWidgets.updateToken.accessTokenHelp')}
               </p>
             )}
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="refresh_token">Refresh Token (Optional)</Label>
+            <Label htmlFor="refresh_token">
+              {t('sharedWidgets.updateToken.refreshTokenLabel')}
+            </Label>
             <Input
               id="refresh_token"
               type="password"
@@ -169,7 +195,7 @@ export function UpdateTokenDialog({
               disabled={isSubmitting}
             />
             <p className="text-sm text-muted-foreground">
-              Optional refresh token if your provider supports it
+              {t('sharedWidgets.updateToken.refreshTokenHelp')}
             </p>
           </div>
 
@@ -180,18 +206,18 @@ export function UpdateTokenDialog({
               onClick={handleClose}
               disabled={isSubmitting}
             >
-              Cancel
+              {t('sharedWidgets.updateToken.cancel')}
             </Button>
             <Button type="submit" disabled={!isDirty || isSubmitting}>
               {isSubmitting ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Updating...
+                  {t('sharedWidgets.updateToken.updating')}
                 </>
               ) : (
                 <>
                   <Key className="mr-2 h-4 w-4" />
-                  Update token
+                  {t('sharedWidgets.updateToken.submit')}
                 </>
               )}
             </Button>

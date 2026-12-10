@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import { useI18n } from '@/i18n'
+
 /**
  * The very first paint, shown while the console's code is still downloading.
  * It can't depend on anything the app loads (no auth, no query client), so it
@@ -10,10 +12,11 @@
  * because a static bar looks identical to a hung load.
  */
 export function InitialLoadScreen() {
+  const { t } = useI18n()
   return (
     <div
       role="status"
-      aria-label="Loading application"
+      aria-label={t('layoutShell.initialLoad.ariaLabel')}
       className="flex min-h-dvh items-center justify-center bg-background text-foreground"
     >
       <div className="flex flex-col items-center gap-6">

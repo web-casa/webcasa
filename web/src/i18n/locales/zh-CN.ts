@@ -2,11 +2,13 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import type { TranslationDictionary } from './en'
+import { zhCNApiKeysAuditUsers } from './zh-CN/apiKeysAuditUsers'
 import { zhCNBackups } from './zh-CN/backups'
 import { zhCNBase } from './zh-CN/base'
 import { zhCNChartsDeployNav } from './zh-CN/chartsDeployNav'
 import { zhCNContainersDetail } from './zh-CN/containersDetail'
 import { zhCNDeployments } from './zh-CN/deployments'
+import { zhCNDomainsDelivery } from './zh-CN/domainsDelivery'
 import { zhCNDomainsDnsDetail } from './zh-CN/domainsDnsDetail'
 import { zhCNGitDeliveryDetail } from './zh-CN/gitDeliveryDetail'
 import { zhCNImportWizard } from './zh-CN/importWizard'
@@ -37,6 +39,8 @@ import { zhCNServicesUpgradeResources } from './zh-CN/servicesUpgradeResources'
 import { zhCNSettings } from './zh-CN/settings'
 import { zhCNSettingsInfra } from './zh-CN/settingsInfra'
 import { zhCNSettingsSecurity } from './zh-CN/settingsSecurity'
+import { zhCNSharedShellWidgets } from './zh-CN/sharedShellWidgets'
+import { zhCNShieldReachability } from './zh-CN/shieldReachability'
 import { zhCNTemplatesCatalog } from './zh-CN/templatesCatalog'
 import { zhCNTemplatesMultiAndGlobal } from './zh-CN/templatesMultiAndGlobal'
 
@@ -78,4 +82,8 @@ export const zhCN = {
   ...zhCNTemplatesMultiAndGlobal,
   ...zhCNMonitoringAlerts,
   ...zhCNChartsDeployNav,
+  ...zhCNDomainsDelivery,
+  ...zhCNShieldReachability,
+  ...zhCNApiKeysAuditUsers,
+  ...zhCNSharedShellWidgets,
 } as const satisfies TranslationDictionary

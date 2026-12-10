@@ -3,6 +3,7 @@
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { useI18n } from '@/i18n'
 import { AlertCircle } from 'lucide-react'
 import { Link } from 'react-router'
 
@@ -15,19 +16,24 @@ import { Link } from 'react-router'
  */
 export function GitConnectionExpiredAlert({
   /** Shown in the message so the user knows which step failed. */
-  operation = 'read this repository',
+  operation,
   className,
 }: {
   operation?: string
   className?: string
 }) {
+  const { t } = useI18n()
+  const resolvedOperation =
+    operation ?? t('sharedWidgets.gitExpired.defaultOperation')
+
   return (
     <Alert variant="destructive" className={className}>
       <AlertCircle className="size-4" />
       <AlertDescription className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <span>
-          Your git provider connection is no longer authorized, so Temps could
-          not {operation}. Reconnect the provider to restore access.
+          {t('sharedWidgets.gitExpired.message', {
+            operation: resolvedOperation,
+          })}
         </span>
         <Button
           variant="outline"
@@ -35,7 +41,9 @@ export function GitConnectionExpiredAlert({
           className="shrink-0 bg-transparent"
           asChild
         >
-          <Link to="/git-providers">Reconnect provider</Link>
+          <Link to="/git-providers">
+            {t('sharedWidgets.gitExpired.reconnectButton')}
+          </Link>
         </Button>
       </AlertDescription>
     </Alert>

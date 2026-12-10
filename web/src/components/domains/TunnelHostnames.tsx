@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { Badge } from '@/components/ui/badge'
+import { useI18n } from '@/i18n'
 import type { ConnectorView, HostnameView } from '@/lib/tunnel-domains'
 
 export function RetryHostnameDns(_props: {
@@ -12,16 +13,29 @@ export function RetryHostnameDns(_props: {
 }
 
 export function StateBadge({ view }: { view: HostnameView }) {
+  const { t } = useI18n()
   if (view.state === 'published') {
-    return <Badge variant="success-subtle">Published</Badge>
+    return (
+      <Badge variant="success-subtle">{t('tunnelHosts.state.published')}</Badge>
+    )
   }
   if (view.state === 'error') {
-    return <Badge variant="destructive-subtle">Failed</Badge>
+    return (
+      <Badge variant="destructive-subtle">
+        {t('tunnelHosts.state.failed')}
+      </Badge>
+    )
   }
   if (view.state === 'pending') {
-    return <Badge variant="warning-subtle">Pending</Badge>
+    return (
+      <Badge variant="warning-subtle">{t('tunnelHosts.state.pending')}</Badge>
+    )
   }
-  return <Badge variant="neutral-subtle">Not published</Badge>
+  return (
+    <Badge variant="neutral-subtle">
+      {t('tunnelHosts.state.notPublished')}
+    </Badge>
+  )
 }
 
 export function HostnameChoice(_props: { view: HostnameView }) {

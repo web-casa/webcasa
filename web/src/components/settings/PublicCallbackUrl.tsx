@@ -7,6 +7,7 @@ import { CopyButton } from '@/components/ui/copy-button'
 import { ScrollRegion } from '@/components/ui/scroll-region'
 import { Skeleton } from '@/components/ui/skeleton'
 import { usePublicIngress } from '@/hooks/usePublicIngress'
+import { useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
 
 interface PublicCallbackUrlProps {
@@ -32,10 +33,12 @@ interface PublicCallbackUrlProps {
 export function PublicCallbackUrl({
   path,
   prefix,
-  label = 'Copy URL',
+  label,
   className,
   codeClassName,
 }: PublicCallbackUrlProps) {
+  const { t } = useI18n()
+  const copyLabel = label ?? t('settingsShared.publicCallback.copyUrl')
   const { callbackUrl, isPending, isError, isRefetching, refetch } =
     usePublicIngress()
   const url = callbackUrl(path)
@@ -56,8 +59,8 @@ export function PublicCallbackUrl({
       >
         <p className="min-w-0 flex-1 text-xs text-destructive">
           {isError
-            ? "Couldn't load the public callback URL, so there is nothing safe to copy yet."
-            : 'No public callback URL is available.'}
+            ? t('settingsShared.publicCallback.loadError')
+            : t('settingsShared.publicCallback.unavailable')}
         </p>
         <Button
           type="button"
@@ -69,7 +72,7 @@ export function PublicCallbackUrl({
           <RefreshCw
             className={cn('mr-2 h-3 w-3', isRefetching && 'animate-spin')}
           />
-          Retry
+          {t('settingsShared.publicCallback.retry')}
         </Button>
       </div>
     )
@@ -84,14 +87,20 @@ export function PublicCallbackUrl({
           'min-w-0 flex-1 rounded bg-muted px-2 py-1 text-xs',
           codeClassName
         )}
-        regionLabel={`${prefix ? `${prefix} ` : ''}callback URL, scrollable`}
+        regionLabel={
+          prefix
+            ? t('settingsShared.publicCallback.regionLabelWithPrefix', {
+                prefix,
+              })
+            : t('settingsShared.publicCallback.regionLabel')
+        }
       >
         <code className="block w-max whitespace-nowrap">
           {prefix ? `${prefix} ` : ''}
           {url}
         </code>
       </ScrollRegion>
-      <CopyButton value={url} label={label} />
+      <CopyButton value={url} label={copyLabel} />
     </div>
   )
 }

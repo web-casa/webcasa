@@ -4,7 +4,7 @@
 import { useState, type KeyboardEvent, type MouseEvent } from 'react'
 import { ExternalLink, FlaskConical, TestTubeDiagonal } from 'lucide-react'
 import { useFeatureMaturity } from '@/hooks/useFeatureMaturity'
-import { BETA_TOOLTIP, EXPERIMENTAL_TOOLTIP } from '@/lib/feature-maturity'
+import { useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
 import {
   Popover,
@@ -33,14 +33,19 @@ export function FeatureMaturityBadge({
   compact?: boolean
   className?: string
 }) {
+  const { t } = useI18n()
   const { feature } = useFeatureMaturity(featureKey)
   const [open, setOpen] = useState(false)
 
   if (!feature || feature.maturity === 'stable') return null
 
   const experimental = feature.maturity === 'experimental'
-  const label = experimental ? 'Experimental' : 'Beta'
-  const promise = experimental ? EXPERIMENTAL_TOOLTIP : BETA_TOOLTIP
+  const label = experimental
+    ? t('sharedWidgets.featureMaturity.experimental')
+    : t('sharedWidgets.featureMaturity.beta')
+  const promise = experimental
+    ? t('sharedWidgets.featureMaturity.experimentalTooltip')
+    : t('sharedWidgets.featureMaturity.betaTooltip')
   const Icon = experimental ? FlaskConical : TestTubeDiagonal
   const tone = experimental
     ? 'text-[color:var(--status-warn-fg)]'
@@ -58,7 +63,7 @@ export function FeatureMaturityBadge({
         <span
           role="button"
           tabIndex={0}
-          aria-label={`${label} feature. Show details`}
+          aria-label={t('sharedWidgets.featureMaturity.triggerAria', { label })}
           onClick={toggle}
           onKeyDown={(event) => {
             if (event.key === 'Enter' || event.key === ' ') toggle(event)
@@ -101,7 +106,7 @@ export function FeatureMaturityBadge({
           rel="noreferrer"
           className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
         >
-          Learn what this means
+          {t('sharedWidgets.featureMaturity.learnMore')}
           <ExternalLink className="size-3" aria-hidden="true" />
         </a>
       </PopoverContent>

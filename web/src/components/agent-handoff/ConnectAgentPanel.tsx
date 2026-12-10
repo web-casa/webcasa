@@ -9,6 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { AuthContext } from '@/contexts/AuthContext-shared'
 import { useIsInstanceAdmin } from '@/hooks/useIsInstanceAdmin'
 import { useSettings, useUpdateSettings } from '@/hooks/useSettings'
+import { useI18n, type TranslateFn } from '@/i18n'
 import {
   buildMcpConnectPrompt,
   connectsDirectly,
@@ -18,30 +19,20 @@ import {
 import { canCreateApiKeys, canGrantProjectWrites } from '@/lib/instance-admin'
 import { TEMPS_CLI_VERSION } from '@/lib/ai-onboarding'
 import { Info, Loader2 } from 'lucide-react'
-import { useContext, useId, useState, type ReactNode } from 'react'
+import { useContext, useId, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { resolveHandoffOrigin } from './handoff-origin'
 
-const ACCESS = [
-  { value: 'read', label: 'Read only' },
-  { value: 'write', label: 'Read and write' },
-] as const
-
-const ROUTES = [
-  { value: 'temps', label: 'Through Temps' },
-  { value: 'plugin', label: 'Plugin endpoint' },
-] as const
-
 /** What the choices above lead to, in one line. */
-function routeLine(route: McpRoute, access: McpAccess): string {
+function routeLine(route: McpRoute, access: McpAccess, t: TranslateFn): string {
   if (route === 'plugin')
     return access === 'write'
-      ? "The plugin's tools appear by name and change things at once. Only plugins that serve MCP themselves have this, and Codex cannot use it."
-      : "The plugin's tools appear by name. Only plugins that serve MCP themselves have this, and Codex cannot use it."
+      ? t('sharedWidgets.connectAgent.routeLine.pluginWrite')
+      : t('sharedWidgets.connectAgent.routeLine.pluginRead')
   return access === 'write'
-    ? 'Every change is proposed first and runs after you confirm it.'
-    : 'The agent can look, and change nothing.'
+    ? t('sharedWidgets.connectAgent.routeLine.tempsWrite')
+    : t('sharedWidgets.connectAgent.routeLine.tempsRead')
 }
 
 /**
@@ -60,6 +51,7 @@ export function ConnectAgentPanel({
   /** Shown when that could not be read: not known is not allowed. */
   aiAccessUnread?: ReactNode
 }) {
+  const { t } = useI18n()
   const promptId = useId()
   const isAdmin = useIsInstanceAdmin()
   const role = useContext(AuthContext)?.user?.role
@@ -68,6 +60,34 @@ export function ConnectAgentPanel({
   const updateSettings = useUpdateSettings()
   const [access, setAccess] = useState<McpAccess>('read')
   const [chosenRoute, setRoute] = useState<McpRoute>('temps')
+  const accessOptions = useMemo(
+    () =>
+      [
+        {
+          value: 'read' as const,
+          label: t('sharedWidgets.connectAgent.access.readOnly'),
+        },
+        {
+          value: 'write' as const,
+          label: t('sharedWidgets.connectAgent.access.readWrite'),
+        },
+      ] as const,
+    [t]
+  )
+  const routeOptions = useMemo(
+    () =>
+      [
+        {
+          value: 'temps' as const,
+          label: t('sharedWidgets.connectAgent.route.temps'),
+        },
+        {
+          value: 'plugin' as const,
+          label: t('sharedWidgets.connectAgent.route.plugin'),
+        },
+      ] as const,
+    [t]
+  )
   const direct = plugin !== undefined && connectsDirectly(plugin)
   const route = direct ? chosenRoute : 'temps'
   const allowed =
@@ -99,53 +119,55 @@ export function ConnectAgentPanel({
         <div className="flex flex-wrap gap-2">
           {direct && (
             <SegmentedControl
-              label="Connection"
+              label={t('sharedWidgets.connectAgent.connectionLabel')}
               value={route}
               onValueChange={setRoute}
-              options={ROUTES}
+              options={routeOptions}
             />
           )}
           <SegmentedControl
-            label="Access"
+            label={t('sharedWidgets.connectAgent.accessLabel')}
             value={access}
             onValueChange={setAccess}
-            options={ACCESS}
+            options={accessOptions}
           />
         </div>
         <p className="text-sm text-muted-foreground">
-          {routeLine(route, access)}
+          {routeLine(route, access, t)}
           {plugin !== undefined &&
             !direct &&
-            ` A plugin named ${plugin} has no connection of its own: apps use that name for Temps.`}
+            ` ${t('sharedWidgets.connectAgent.noDirectPluginNote', { plugin })}`}
         </p>
       </div>
 
       {canCreate && !allowed && (
         <Alert>
           <Info className="size-4" />
-          <AlertTitle>Your role cannot change projects</AlertTitle>
+          <AlertTitle>
+            {t('sharedWidgets.connectAgent.cannotWriteTitle')}
+          </AlertTitle>
           <AlertDescription>
-            A key you create cannot either. Choose Read only, or ask an
-            administrator for the User role.
+            {t('sharedWidgets.connectAgent.cannotWriteDescription')}
           </AlertDescription>
         </Alert>
       )}
       {!canCreate && (
         <Alert>
           <Info className="size-4" />
-          <AlertTitle>Your role cannot create API keys</AlertTitle>
+          <AlertTitle>
+            {t('sharedWidgets.connectAgent.cannotCreateKeysTitle')}
+          </AlertTitle>
           <AlertDescription>
-            Connecting an agent creates one for it, read only or not. Ask an
-            administrator for the User role.
+            {t('sharedWidgets.connectAgent.cannotCreateKeysDescription')}
           </AlertDescription>
         </Alert>
       )}
       {mcpOff && (
         <Alert>
           <Info className="size-4" />
-          <AlertTitle>The MCP server is off</AlertTitle>
+          <AlertTitle>{t('sharedWidgets.connectAgent.mcpOffTitle')}</AlertTitle>
           <AlertDescription>
-            <p>Agents cannot connect to this instance until it is on.</p>
+            <p>{t('sharedWidgets.connectAgent.mcpOffDescription')}</p>
             <Button
               variant="outline"
               size="sm"
@@ -154,14 +176,19 @@ export function ConnectAgentPanel({
               onClick={() =>
                 updateSettings.mutate(
                   { mcp_server: { enabled: true } },
-                  { onSuccess: () => toast.success('MCP server enabled') }
+                  {
+                    onSuccess: () =>
+                      toast.success(
+                        t('sharedWidgets.connectAgent.mcpEnabledToast')
+                      ),
+                  }
                 )
               }
             >
               {updateSettings.isPending && (
                 <Loader2 className="mr-2 size-4 animate-spin" />
               )}
-              Turn on
+              {t('sharedWidgets.connectAgent.turnOn')}
             </Button>
           </AlertDescription>
         </Alert>
@@ -170,7 +197,9 @@ export function ConnectAgentPanel({
       {route === 'temps' && aiAccessOff && (
         <Alert>
           <Info className="size-4" />
-          <AlertTitle>AI access is off for this plugin</AlertTitle>
+          <AlertTitle>
+            {t('sharedWidgets.connectAgent.aiAccessOffTitle')}
+          </AlertTitle>
           <AlertDescription>{aiAccessOff}</AlertDescription>
         </Alert>
       )}
@@ -178,15 +207,15 @@ export function ConnectAgentPanel({
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p id={promptId} className="text-sm font-medium">
-            Paste this prompt into your agent
+            {t('sharedWidgets.connectAgent.pastePromptHeading')}
           </p>
           <CopyButton
             value={prompt ?? ''}
             disabled={!prompt || !allowed}
-            label="Copy prompt"
+            label={t('sharedWidgets.connectAgent.copyPrompt')}
             className="h-9 rounded-md bg-primary px-4 text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground"
           >
-            Copy prompt
+            {t('sharedWidgets.connectAgent.copyPrompt')}
           </CopyButton>
         </div>
         {prompt ? (
@@ -205,13 +234,11 @@ export function ConnectAgentPanel({
       </div>
 
       <p className="text-xs text-muted-foreground">
-        The agent signs in with the Temps CLI after you approve it in the
-        browser. That login has your whole role for 90 days; revoke it, or the
-        key it creates, under{' '}
+        {t('sharedWidgets.connectAgent.cliLoginFootnoteBefore')}{' '}
         <Link to="/settings/keys" className="underline">
-          API keys
+          {t('sharedWidgets.connectAgent.apiKeysLink')}
         </Link>
-        .
+        {t('sharedWidgets.connectAgent.cliLoginFootnoteAfter')}
       </p>
     </div>
   )

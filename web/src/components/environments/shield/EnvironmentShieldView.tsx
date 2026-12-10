@@ -4,6 +4,7 @@
 import type { EnvironmentResponse, ProjectResponse } from '@/api/client'
 import { Button } from '@/components/ui/button'
 import { useIsInstanceAdmin } from '@/hooks/useIsInstanceAdmin'
+import { useI18n } from '@/i18n'
 import { SHIELD_EVENTS_PARAMS } from '@/lib/environment-navigation'
 import type { ShieldWindowValue } from '@/lib/shield'
 import { useUrlState } from '@temps-sdk/ds'
@@ -39,6 +40,7 @@ export function EnvironmentShieldView({
   environment: EnvironmentResponse
   onOpenSettings?: () => void
 }) {
+  const { t } = useI18n()
   const path = { project_id: project.id, environment_id: environment.id }
   const url = useUrlState<(typeof SHIELD_EVENTS_PARAMS)[number]>()
   const [timeWindow, setTimeWindow] = useState<ShieldWindowValue>('24h')
@@ -63,8 +65,8 @@ export function EnvironmentShieldView({
       />
       <ShieldGroup
         id="shield-activity"
-        title="Activity"
-        description="What Shield decided for this environment's requests."
+        title={t('envShield.group.activity.title')}
+        description={t('envShield.group.activity.description')}
         actions={
           <ShieldWindowSelect value={timeWindow} onChange={setTimeWindow} />
         }
@@ -78,8 +80,8 @@ export function EnvironmentShieldView({
       </ShieldGroup>
       <ShieldGroup
         id="shield-tools"
-        title="Tools"
-        description="Check what Shield would decide, let trusted clients through, and manage entries."
+        title={t('envShield.group.tools.title')}
+        description={t('envShield.group.tools.description')}
       >
         <ShieldLookupPanel path={path} />
         <ShieldTokensPanel path={path} environmentName={environment.name} />
@@ -90,26 +92,27 @@ export function EnvironmentShieldView({
 }
 
 function ShieldEntriesLinks({ projectSlug }: { projectSlug: string }) {
+  const { t } = useI18n()
   const isAdmin = useIsInstanceAdmin()
   return (
     <ShieldSection
       id="shield-entries"
-      title="Entries"
-      description="Addresses Shield challenges or logs, and TLS fingerprints it allows, blocks or challenges. Entries apply to every environment of the service, so they are kept in its Security settings, next to IP access."
+      title={t('envShield.entries.title')}
+      description={t('envShield.entries.description')}
     >
       <div className="flex flex-wrap gap-2 p-4">
         <Button asChild size="sm" variant="outline">
           <Link
             to={`/projects/${projectSlug}/settings/security#shield-entries`}
           >
-            Service entries
+            {t('envShield.entries.serviceLink')}
             <ArrowRight className="ml-2 h-4 w-4" />
           </Link>
         </Button>
         {isAdmin && (
           <Button asChild size="sm" variant="outline">
             <Link to="/settings/security#shield">
-              Platform entries
+              {t('envShield.entries.platformLink')}
               <ArrowRight className="ml-2 h-4 w-4" />
             </Link>
           </Button>

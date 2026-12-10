@@ -9,19 +9,51 @@ import {
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { ConfirmDeleteDialog } from '@/components/ui/confirm-delete-dialog'
 import { ResponsivePagination } from '@/components/ui/responsive-pagination'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { cn } from '@/lib/utils'
-import { fmtDateTime } from '@temps-sdk/ds'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { toast } from 'sonner'
-import { ConfirmDeleteDialog } from '@/components/ui/confirm-delete-dialog'
 import { Link } from 'react-router'
+import { toast } from 'sonner'
 import { deliveryError, requireDeliveryData } from './delivery-errors'
 import { deliveryPageCount } from './delivery-queries'
 
 const BINDINGS_PAGE_SIZE = 20
+
+function formatProfileSource(source: string, t: TranslateFn): string {
+  switch (source) {
+    case 'binding':
+      return t('domainDelivery.profileSource.binding')
+    case 'environment':
+      return t('domainDelivery.profileSource.environment')
+    case 'project':
+      return t('domainDelivery.profileSource.project')
+    default:
+      return source.replace(/_/g, ' ')
+  }
+}
+
+function formatBindingStatus(status: string, t: TranslateFn): string {
+  switch (status) {
+    case 'active':
+      return t('domainDelivery.bindingStatus.active')
+    case 'dns_configured':
+      return t('domainDelivery.bindingStatus.dnsConfigured')
+    case 'applying':
+      return t('domainDelivery.bindingStatus.applying')
+    case 'failed':
+      return t('domainDelivery.bindingStatus.failed')
+    case 'cleanup_failed':
+      return t('domainDelivery.bindingStatus.cleanupFailed')
+    case 'pending':
+      return t('domainDelivery.bindingStatus.pending')
+    default:
+      return status.replace(/_/g, ' ')
+  }
+}
 
 export function DomainDeliveryBindings({
   projectId,
@@ -34,6 +66,7 @@ export function DomainDeliveryBindings({
     binding?: DomainDeliveryBindingResponse
   ) => void
 }) {
+  const { t, formatDate } = useI18n()
   const client = useQueryClient()
   const [removing, setRemoving] =
     useState<DomainDeliveryBindingResponse | null>(null)
@@ -42,14 +75,18 @@ export function DomainDeliveryBindings({
       const response = await deleteDomainDeliveryBinding({
         path: { project_id: projectId, binding_id: bindingId },
       })
-      if (response.error) throw new Error(deliveryError(response.error))
+      if (response.error) throw new Error(deliveryError(response.error, t))
     },
     onSuccess: () => {
       setRemoving(null)
-      toast.success('Managed DNS removed. The domain route is preserved.')
+      toast.success(t('domainDelivery.bindings.toastRemoved'))
     },
     onError: (error) => {
-      toast.error(`Could not remove managed DNS: ${deliveryError(error)}`)
+      toast.error(
+        t('domainDelivery.bindings.toastRemoveError', {
+          error: deliveryError(error, t),
+        })
+      )
     },
     onSettled: () =>
       client.invalidateQueries({ queryKey: ['delivery-bindings', projectId] }),
@@ -70,7 +107,8 @@ export function DomainDeliveryBindings({
         await listDomainDeliveryBindings({
           path: { project_id: projectId },
           query: listQuery,
-        })
+        }),
+        t
       ),
     // Keep this project's rows on screen while another page loads, but never
     // show one project's bindings under another.
@@ -88,14 +126,14 @@ export function DomainDeliveryBindings({
   return (
     <section aria-labelledby="delivery-bindings-title" className="space-y-3">
       <h3 id="delivery-bindings-title" className="font-semibold">
-        Managed delivery
+        {t('domainDelivery.bindings.title')}
       </h3>
       {bindings.isError && (
         <Alert variant="destructive">
           <AlertDescription>
-            {deliveryError(bindings.error)}{' '}
+            {deliveryError(bindings.error, t)}{' '}
             <Button variant="link" onClick={() => bindings.refetch()}>
-              Retry
+              {t('common.retry')}
             </Button>
           </AlertDescription>
         </Alert>
@@ -119,21 +157,21 @@ export function DomainDeliveryBindings({
                     {binding.delivery_profile_name} · {binding.origin_target}
                   </p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    Applied from {binding.profile_source.replace(/_/g, ' ')}.
-                    Defaults do not change this binding automatically.
+                    {t('domainDelivery.bindings.appliedFrom', {
+                      source: formatProfileSource(binding.profile_source, t),
+                    })}
                   </p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    Last changed{' '}
+                    {t('domainDelivery.bindings.lastChanged')}{' '}
                     <time dateTime={binding.updated_at}>
-                      {fmtDateTime(binding.updated_at)}
+                      {formatDate(binding.updated_at, 'dateTime')}
                     </time>
                   </p>
                   {binding.status === 'dns_configured' && (
                     <p className="mt-2 text-xs text-muted-foreground">
-                      DNS is configured. Verify public HTTPS before sending
-                      traffic.{' '}
+                      {t('domainDelivery.bindings.dnsConfiguredNote')}{' '}
                       <Link className="underline" to="/certificates">
-                        Manage origin certificates
+                        {t('domainDelivery.bindings.manageOriginCerts')}
                       </Link>
                     </p>
                   )}
@@ -142,7 +180,7 @@ export function DomainDeliveryBindings({
                   <Badge
                     variant={binding.last_error ? 'destructive' : 'secondary'}
                   >
-                    {binding.status.replace(/_/g, ' ')}
+                    {formatBindingStatus(binding.status, t)}
                   </Badge>
                   <Button
                     size="sm"
@@ -155,7 +193,9 @@ export function DomainDeliveryBindings({
                       )
                     }
                   >
-                    {binding.last_error ? 'Review and retry' : 'Change setup'}
+                    {binding.last_error
+                      ? t('domainDelivery.bindings.reviewAndRetry')
+                      : t('domainDelivery.bindings.changeSetup')}
                   </Button>
                   <Button
                     size="sm"
@@ -166,7 +206,7 @@ export function DomainDeliveryBindings({
                       setRemoving(binding)
                     }}
                   >
-                    Remove managed DNS
+                    {t('domainDelivery.bindings.removeManagedDns')}
                   </Button>
                   {binding.status === 'dns_configured' && (
                     <Button size="sm" variant="ghost" asChild>
@@ -175,7 +215,7 @@ export function DomainDeliveryBindings({
                         target="_blank"
                         rel="noreferrer"
                       >
-                        Open HTTPS
+                        {t('domainDelivery.bindings.openHttps')}
                       </a>
                     </Button>
                   )}
@@ -191,8 +231,7 @@ export function DomainDeliveryBindings({
         </ul>
       ) : bindings.data ? (
         <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
-          No managed delivery bindings yet. Configure a hostname to inspect its
-          DNS records and choose how traffic reaches this project.
+          {t('domainDelivery.bindings.empty')}
         </p>
       ) : null}
       {bindings.data && totalPages > 1 && (
@@ -202,7 +241,7 @@ export function DomainDeliveryBindings({
           total={total}
           totalPages={totalPages}
           onPageChange={setPage}
-          ariaLabel="Managed delivery pagination"
+          ariaLabel={t('domainDelivery.bindings.paginationAria')}
         />
       )}
       <ConfirmDeleteDialog
@@ -210,11 +249,11 @@ export function DomainDeliveryBindings({
         onOpenChange={(open) => {
           if (!open) setRemoving(null)
         }}
-        resourceType="managed DNS for"
+        resourceType={t('domainDelivery.bindings.removeDialog.resourceType')}
         resourceName={removing?.hostname ?? ''}
-        verb="Remove"
-        confirmLabel="Remove managed DNS"
-        consequences={removeConsequences(removing)}
+        verb={t('domainDelivery.bindings.removeDialog.verb')}
+        confirmLabel={t('domainDelivery.bindings.removeDialog.confirmLabel')}
+        consequences={removeConsequences(removing, t)}
         irreversible={false}
         isPending={remove.isPending}
         onConfirm={() => {
@@ -226,13 +265,19 @@ export function DomainDeliveryBindings({
 }
 
 function removeConsequences(
-  binding: DomainDeliveryBindingResponse | null
+  binding: DomainDeliveryBindingResponse | null,
+  t: TranslateFn
 ): string {
-  const base =
-    'This removes the owned DNS record and can interrupt traffic. The domain route and certificate stay in Temps. You can delete the domain route afterward.'
+  const base = t('domainDelivery.bindings.removeConsequences.base')
   if (binding?.provider_kind !== 'bunny') return base
   if (binding.bunny_hostname_owned) {
-    return `${base} Temps added ${binding.hostname} to your Bunny Pull Zone, so it is also detached from the Pull Zone, together with its edge certificate.`
+    return t('domainDelivery.bindings.removeConsequences.bunnyOwned', {
+      base,
+      hostname: binding.hostname,
+    })
   }
-  return `${base} ${binding.hostname} was on your Bunny Pull Zone before Temps set up delivery, so it stays there with its edge certificate. Remove it in Bunny if you no longer need it.`
+  return t('domainDelivery.bindings.removeConsequences.bunnyExisting', {
+    base,
+    hostname: binding.hostname,
+  })
 }

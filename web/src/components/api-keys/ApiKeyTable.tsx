@@ -22,13 +22,13 @@ import {
   ChevronDown,
   ChevronUp,
 } from 'lucide-react'
-import { format } from 'date-fns'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { getApiKeyPermissionsOptions } from '@/api/client/@tanstack/react-query.gen'
 import type { ApiKeyResponse } from '@/api/client'
 import { DataTable, type DataTableColumn } from '@temps-sdk/ds'
 import { ReadFailure } from '@/components/ui/read-failure'
+import { useI18n, type TranslateFn } from '@/i18n'
 
 interface ApiKeyTableProps {
   apiKeys: ApiKeyResponse[] | undefined
@@ -47,6 +47,7 @@ interface ApiKeyTableProps {
 
 // Component for showing permissions with expandable list
 function PermissionsDisplay({ apiKey }: { apiKey: ApiKeyResponse }) {
+  const { t } = useI18n()
   const [expanded, setExpanded] = useState(false)
 
   const { data: permissionsData } = useQuery({
@@ -81,8 +82,10 @@ function PermissionsDisplay({ apiKey }: { apiKey: ApiKeyResponse }) {
         <div className="flex items-center gap-1">
           <Shield className="h-3 w-3" />
           <Badge variant="outline" className="cursor-help">
-            {apiKey.role_type === 'custom' ? 'Custom' : apiKey.role_type} (
-            {allPermissions.length})
+            {apiKey.role_type === 'custom'
+              ? t('apiKeysModal.table.customRole')
+              : apiKey.role_type}{' '}
+            ({allPermissions.length})
           </Badge>
         </div>
       </TooltipTrigger>
@@ -91,8 +94,10 @@ function PermissionsDisplay({ apiKey }: { apiKey: ApiKeyResponse }) {
           <div className="flex items-center justify-between">
             <p className="font-semibold text-xs">
               {apiKey.role_type === 'custom'
-                ? 'Custom Permissions:'
-                : `${apiKey.role_type} Role Permissions:`}
+                ? t('apiKeysModal.table.customPermissionsHeading')
+                : t('apiKeysModal.table.rolePermissionsHeading', {
+                    role: apiKey.role_type,
+                  })}
             </p>
             {hasMore && (
               <Button
@@ -100,7 +105,9 @@ function PermissionsDisplay({ apiKey }: { apiKey: ApiKeyResponse }) {
                 size="sm"
                 className="h-4 px-1"
                 aria-label={
-                  expanded ? 'Show fewer permissions' : 'Show all permissions'
+                  expanded
+                    ? t('apiKeysModal.table.showFewerPermissions')
+                    : t('apiKeysModal.table.showAllPermissions')
                 }
                 aria-expanded={expanded}
                 onClick={() => setExpanded(!expanded)}
@@ -124,7 +131,9 @@ function PermissionsDisplay({ apiKey }: { apiKey: ApiKeyResponse }) {
                 className="text-muted-foreground text-xs h-auto p-0 mt-1"
                 onClick={() => setExpanded(true)}
               >
-                ...and {allPermissions.length - 10} more
+                {t('apiKeysModal.table.morePermissions', {
+                  count: allPermissions.length - 10,
+                })}
               </Button>
             )}
           </div>
@@ -134,10 +143,19 @@ function PermissionsDisplay({ apiKey }: { apiKey: ApiKeyResponse }) {
   )
 }
 
-function scopeLabel(key: ApiKeyResponse) {
-  return key.project_id
-    ? `Project #${key.project_id} · ${key.environment_id ? `Environment #${key.environment_id}` : 'All environments'}`
-    : 'Account-wide'
+function scopeLabel(key: ApiKeyResponse, t: TranslateFn) {
+  if (!key.project_id) {
+    return t('apiKeysModal.scope.accountWide')
+  }
+  if (key.environment_id) {
+    return t('apiKeysModal.scope.projectEnv', {
+      projectId: key.project_id,
+      environmentId: key.environment_id,
+    })
+  }
+  return t('apiKeysModal.scope.projectAllEnvs', {
+    projectId: key.project_id,
+  })
 }
 
 export function ApiKeyTable({
@@ -153,6 +171,7 @@ export function ApiKeyTable({
   onDeactivate,
   onCreateClick,
 }: ApiKeyTableProps) {
+  const { t, formatDate } = useI18n()
   const hasKeys = !!apiKeys && apiKeys.length > 0
   const readFailed = error != null
 
@@ -161,7 +180,7 @@ export function ApiKeyTable({
   if (readFailed && !hasKeys) {
     return (
       <ReadFailure
-        resource="API keys"
+        resource={t('apiKeysModal.table.resource')}
         error={error}
         onRetry={onRetry}
         retrying={retrying}
@@ -176,13 +195,16 @@ export function ApiKeyTable({
           <Key className="h-8 w-8 text-muted-foreground" />
         </div>
         <div className="text-center space-y-2">
-          <h3 className="text-lg font-semibold">No API keys yet</h3>
+          <h3 className="text-lg font-semibold">
+            {t('apiKeysModal.table.emptyTitle')}
+          </h3>
           <p className="text-sm text-muted-foreground max-w-sm">
-            Create your first API key to enable programmatic access to your
-            resources
+            {t('apiKeysModal.table.emptyDescription')}
           </p>
         </div>
-        <Button onClick={onCreateClick}>Create your first API key</Button>
+        <Button onClick={onCreateClick}>
+          {t('apiKeysModal.table.emptyCta')}
+        </Button>
       </div>
     )
   }
@@ -190,7 +212,7 @@ export function ApiKeyTable({
   const columns: DataTableColumn<ApiKeyResponse>[] = [
     {
       key: 'name',
-      header: 'Name',
+      header: t('apiKeysModal.table.col.name'),
       className: 'whitespace-normal [overflow-wrap:anywhere]',
       render: (key) => (
         <button
@@ -199,14 +221,14 @@ export function ApiKeyTable({
         >
           {key.name}
           <span className="block @3xl:hidden text-xs font-normal text-muted-foreground">
-            {scopeLabel(key)}
+            {scopeLabel(key, t)}
           </span>
         </button>
       ),
     },
     {
       key: 'key_prefix',
-      header: 'Key Prefix',
+      header: t('apiKeysModal.table.col.keyPrefix'),
       className: 'hidden @5xl:table-cell',
       render: (key) => (
         <code className="text-xs bg-muted px-1 py-0.5 rounded">
@@ -216,53 +238,50 @@ export function ApiKeyTable({
     },
     {
       key: 'permissions',
-      header: 'Access Level',
+      header: t('apiKeysModal.table.col.accessLevel'),
       className: 'hidden @xl:table-cell',
       render: (key) => <PermissionsDisplay apiKey={key} />,
     },
     {
       key: 'project_id',
-      header: 'Scope',
+      header: t('apiKeysModal.table.col.scope'),
       className: 'hidden @3xl:table-cell',
       render: (key) =>
         key.project_id ? (
-          <span className="text-xs">
-            Project #{key.project_id}
-            {key.environment_id
-              ? ` · Environment #${key.environment_id}`
-              : ' · All environments'}
-          </span>
+          <span className="text-xs">{scopeLabel(key, t)}</span>
         ) : (
-          'Account-wide'
+          scopeLabel(key, t)
         ),
     },
     {
       key: 'status',
-      header: 'Status',
+      header: t('apiKeysModal.table.col.status'),
       render: (key) => (
         <Badge variant={key.is_active ? 'default' : 'secondary'}>
-          {key.is_active ? 'Active' : 'Inactive'}
+          {key.is_active
+            ? t('apiKeysModal.table.statusActive')
+            : t('apiKeysModal.table.statusInactive')}
         </Badge>
       ),
     },
     {
       key: 'created_at',
-      header: 'Created',
+      header: t('apiKeysModal.table.col.created'),
       className: 'hidden @7xl:table-cell',
-      render: (key) => format(new Date(key.created_at), 'MMM d, yyyy'),
+      render: (key) => formatDate(key.created_at, 'date') || '—',
     },
     {
       key: 'last_used_at',
-      header: 'Last Used',
+      header: t('apiKeysModal.table.col.lastUsed'),
       className: 'hidden @7xl:table-cell',
       render: (key) =>
         key.last_used_at
-          ? format(new Date(key.last_used_at), 'MMM d, yyyy HH:mm')
-          : 'Never',
+          ? formatDate(key.last_used_at, 'dateTime') || '—'
+          : t('apiKeysModal.table.neverUsed'),
     },
     {
       key: 'expires_at',
-      header: 'Expires',
+      header: t('apiKeysModal.table.col.expires'),
       className: 'hidden @5xl:table-cell',
       render: (key) =>
         key.expires_at ? (
@@ -271,44 +290,48 @@ export function ApiKeyTable({
               new Date(key.expires_at) < new Date() ? 'text-destructive' : ''
             }
           >
-            {format(new Date(key.expires_at), 'MMM d, yyyy')}
+            {formatDate(key.expires_at, 'date') || '—'}
           </span>
         ) : (
-          'Never'
+          t('apiKeysModal.table.neverExpires')
         ),
     },
     {
       key: 'actions',
-      header: 'Actions',
+      header: t('apiKeysModal.table.col.actions'),
       className: 'text-right',
       render: (key) => (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button aria-label="Open menu" variant="ghost" size="sm">
+            <Button
+              aria-label={t('apiKeysModal.table.openMenuAria')}
+              variant="ghost"
+              size="sm"
+            >
               <MoreHorizontal className="h-4 w-4" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem onClick={() => onView(key)}>
-              View Details
+              {t('apiKeysModal.table.actionViewDetails')}
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => onEdit(key)}>
-              Edit
+              {t('common.edit')}
             </DropdownMenuItem>
             {key.is_active ? (
               <DropdownMenuItem onClick={() => onDeactivate(key.id)}>
-                Deactivate
+                {t('apiKeysModal.table.actionDeactivate')}
               </DropdownMenuItem>
             ) : (
               <DropdownMenuItem onClick={() => onActivate(key.id)}>
-                Activate
+                {t('apiKeysModal.table.actionActivate')}
               </DropdownMenuItem>
             )}
             <DropdownMenuItem
               className="text-destructive"
               onClick={() => onDelete(key)}
             >
-              Delete
+              {t('common.delete')}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -321,7 +344,7 @@ export function ApiKeyTable({
       {readFailed && (
         <div className="mb-4">
           <ReadFailure
-            resource="API keys"
+            resource={t('apiKeysModal.table.resource')}
             error={error}
             cached
             onRetry={onRetry}

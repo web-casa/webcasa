@@ -4,7 +4,7 @@
 import { ProjectSelect } from '@/components/project/ProjectSelect'
 import { useQuery } from '@tanstack/react-query'
 import { getEnvironmentsOptions } from '@/api/client/@tanstack/react-query.gen'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -17,6 +17,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import {
   Select,
   SelectContent,
@@ -39,28 +40,31 @@ import {
   FormMessage,
 } from '@/components/ui/form'
 import type { CreateApiKeyRequest } from '@/api/client'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { useApiKeyPermissions } from './useApiKeyPermissions'
 
-const formSchema = z.object({
-  project_id: z.number().int().positive().nullable(),
-  environment_id: z.number().int().positive().nullable(),
-  name: z.string().min(1, 'Name is required'),
-  expires_at: z
-    .string()
-    .optional()
-    .refine(
-      (val) => {
-        if (!val) return true
-        const expirationDate = new Date(val)
-        const today = new Date()
-        today.setHours(0, 0, 0, 0)
-        return expirationDate > today
-      },
-      { message: 'Expiration date must be greater than today' }
-    ),
-})
+function createFormSchema(t: TranslateFn) {
+  return z.object({
+    project_id: z.number().int().positive().nullable(),
+    environment_id: z.number().int().positive().nullable(),
+    name: z.string().min(1, t('apiKeysModal.create.validation.nameRequired')),
+    expires_at: z
+      .string()
+      .optional()
+      .refine(
+        (val) => {
+          if (!val) return true
+          const expirationDate = new Date(val)
+          const today = new Date()
+          today.setHours(0, 0, 0, 0)
+          return expirationDate > today
+        },
+        { message: t('apiKeysModal.create.validation.expiresAfterToday') }
+      ),
+  })
+}
 
-type FormValues = z.infer<typeof formSchema>
+type FormValues = z.infer<ReturnType<typeof createFormSchema>>
 
 interface ApiKeyCreateModalProps {
   open: boolean
@@ -79,6 +83,7 @@ export function ApiKeyCreateModal({
   newKeySecret,
   onKeySecretDismiss,
 }: ApiKeyCreateModalProps) {
+  const { t, tPlural, locale } = useI18n()
   const [copiedKey, setCopiedKey] = useState(false)
   const [selectedRole, setSelectedRole] = useState<string>('')
   const [selectedPermissions, setSelectedPermissions] = useState<Set<string>>(
@@ -89,8 +94,10 @@ export function ApiKeyCreateModal({
   const { data: permissionsData, isLoading: isLoadingPermissions } =
     useApiKeyPermissions()
 
+  const resolver = useMemo(() => zodResolver(createFormSchema(t)), [t])
+
   const form = useForm<FormValues>({
-    resolver: zodResolver(formSchema),
+    resolver,
     defaultValues: {
       project_id: null,
       environment_id: null,
@@ -151,6 +158,27 @@ export function ApiKeyCreateModal({
     }
   }, [open, newKeySecret, form])
 
+  // Re-translate active client-side validation errors on live locale switch
+  // without resetting form drafts, role/permission state, or server/manual errors.
+  const prevLocaleRef = useRef(locale)
+  useEffect(() => {
+    if (prevLocaleRef.current === locale) return
+    prevLocaleRef.current = locale
+    if (!open || newKeySecret) return
+    const clientErrorFields = (
+      Object.entries(form.formState.errors) as Array<
+        [keyof FormValues, { type?: string } | undefined]
+      >
+    )
+      .filter(
+        ([, err]) => err && err.type !== 'server' && err.type !== 'manual'
+      )
+      .map(([key]) => key)
+    if (clientErrorFields.length > 0) {
+      void form.trigger(clientErrorFields)
+    }
+  }, [locale, open, newKeySecret, form])
+
   const handleRoleChange = (role: string) => {
     setSelectedRole(role)
     setUseCustomPermissions(false)
@@ -189,24 +217,26 @@ export function ApiKeyCreateModal({
         {newKeySecret ? (
           <>
             <DialogHeader>
-              <DialogTitle>API key created</DialogTitle>
+              <DialogTitle>{t('apiKeysModal.create.createdTitle')}</DialogTitle>
               <DialogDescription>
-                Copy your API key now. You won&apos;t be able to see it again!
+                {t('apiKeysModal.create.createdDescription')}
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4 py-4">
               <Alert>
                 <AlertCircle className="h-4 w-4" />
                 <AlertDescription>
-                  Make sure to copy your API key now. For security reasons, we
-                  won&apos;t show it again.
+                  {t('apiKeysModal.create.createdWarning')}
                 </AlertDescription>
               </Alert>
               <div className="space-y-2">
-                <FormLabel>Your API key</FormLabel>
+                <Label htmlFor="created-api-key">
+                  {t('apiKeysModal.create.yourApiKey')}
+                </Label>
                 <div className="flex gap-2">
                   <Input
-                    aria-label="Your API key"
+                    id="created-api-key"
+                    aria-label={t('apiKeysModal.create.yourApiKey')}
                     value={newKeySecret}
                     readOnly
                     className="font-mono text-sm"
@@ -214,7 +244,7 @@ export function ApiKeyCreateModal({
                   <Button
                     size="sm"
                     variant="outline"
-                    aria-label="Copy API key"
+                    aria-label={t('apiKeysModal.create.copyAria')}
                     onClick={handleCopyKey}
                   >
                     {copiedKey ? (
@@ -227,15 +257,15 @@ export function ApiKeyCreateModal({
               </div>
             </div>
             <DialogFooter>
-              <Button onClick={handleClose}>Done</Button>
+              <Button onClick={handleClose}>{t('common.done')}</Button>
             </DialogFooter>
           </>
         ) : (
           <>
             <DialogHeader>
-              <DialogTitle>Create API key</DialogTitle>
+              <DialogTitle>{t('apiKeysModal.create.title')}</DialogTitle>
               <DialogDescription>
-                Create a new API key with specific roles and permissions.
+                {t('apiKeysModal.create.description')}
               </DialogDescription>
             </DialogHeader>
             <Form {...form}>
@@ -246,9 +276,16 @@ export function ApiKeyCreateModal({
                     name="name"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Name</FormLabel>
+                        <FormLabel>
+                          {t('apiKeysModal.fields.nameLabel')}
+                        </FormLabel>
                         <FormControl>
-                          <Input placeholder="Production API key" {...field} />
+                          <Input
+                            placeholder={t(
+                              'apiKeysModal.create.namePlaceholder'
+                            )}
+                            {...field}
+                          />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -260,21 +297,20 @@ export function ApiKeyCreateModal({
                     name="project_id"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Deployment scope</FormLabel>
+                        <FormLabel>
+                          {t('apiKeysModal.create.deploymentScopeLabel')}
+                        </FormLabel>
                         <ProjectSelect
-                          ariaLabel="API key project scope"
+                          ariaLabel={t('apiKeysModal.create.projectScopeAria')}
                           value={field.value}
-                          allLabel="Account-wide access"
+                          allLabel={t('apiKeysModal.create.accountWideAccess')}
                           onValueChange={(id) => {
                             field.onChange(id)
                             form.setValue('environment_id', null)
                           }}
                         />
                         <p className="text-xs text-muted-foreground">
-                          Choose a project to confine this key to its deployment
-                          and environment APIs. Instance settings and credential
-                          management are refused. Scope cannot be changed after
-                          creation.
+                          {t('apiKeysModal.create.deploymentScopeHelp')}
                         </p>
                         <FormMessage />
                       </FormItem>
@@ -286,7 +322,9 @@ export function ApiKeyCreateModal({
                       name="environment_id"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Environment scope</FormLabel>
+                          <FormLabel>
+                            {t('apiKeysModal.create.environmentScopeLabel')}
+                          </FormLabel>
                           <Select
                             value={
                               field.value === null ? 'all' : String(field.value)
@@ -299,12 +337,18 @@ export function ApiKeyCreateModal({
                           >
                             <FormControl>
                               <SelectTrigger>
-                                <SelectValue placeholder="All environments" />
+                                <SelectValue
+                                  placeholder={t(
+                                    'apiKeysModal.create.allEnvironmentsPlaceholder'
+                                  )}
+                                />
                               </SelectTrigger>
                             </FormControl>
                             <SelectContent>
                               <SelectItem value="all">
-                                All environments in this project
+                                {t(
+                                  'apiKeysModal.create.allEnvironmentsInProject'
+                                )}
                               </SelectItem>
                               {environments.data?.map((env) => (
                                 <SelectItem key={env.id} value={String(env.id)}>
@@ -318,7 +362,7 @@ export function ApiKeyCreateModal({
                               role="alert"
                               className="text-xs text-destructive"
                             >
-                              Could not load environments.
+                              {t('apiKeysModal.create.environmentsLoadError')}
                               <Button
                                 type="button"
                                 variant="link"
@@ -329,15 +373,12 @@ export function ApiKeyCreateModal({
                                     void environments.refetch()
                                 }}
                               >
-                                Retry
+                                {t('common.retry')}
                               </Button>
                             </p>
                           )}
                           <p className="text-xs text-muted-foreground">
-                            An environment key can trigger this environment and
-                            use its explicit environment endpoints. It cannot
-                            list sibling environments or call deployment-by-ID
-                            endpoints.
+                            {t('apiKeysModal.create.environmentScopeHelp')}
                           </p>
                           <FormMessage />
                         </FormItem>
@@ -353,19 +394,21 @@ export function ApiKeyCreateModal({
                   >
                     <TabsList className="grid w-full grid-cols-2">
                       <TabsTrigger value="role" icon={Shield}>
-                        Predefined role
+                        {t('apiKeysModal.create.tabPredefinedRole')}
                       </TabsTrigger>
                       <TabsTrigger value="custom" icon={Key}>
-                        Custom permissions
+                        {t('apiKeysModal.create.tabCustomPermissions')}
                       </TabsTrigger>
                     </TabsList>
 
                     <TabsContent value="role" className="space-y-4">
                       <div className="space-y-2">
-                        <FormLabel>Select Role</FormLabel>
+                        <FormLabel>
+                          {t('apiKeysModal.create.selectRoleLabel')}
+                        </FormLabel>
                         {isLoadingPermissions ? (
                           <div className="text-sm text-muted-foreground">
-                            Loading roles...
+                            {t('apiKeysModal.create.loadingRoles')}
                           </div>
                         ) : (
                           <Select
@@ -373,7 +416,11 @@ export function ApiKeyCreateModal({
                             onValueChange={handleRoleChange}
                           >
                             <SelectTrigger>
-                              <SelectValue placeholder="Select a role" />
+                              <SelectValue
+                                placeholder={t(
+                                  'apiKeysModal.create.selectRolePlaceholder'
+                                )}
+                              />
                             </SelectTrigger>
                             <SelectContent>
                               {permissionsData?.roles.map((role) => (
@@ -394,7 +441,7 @@ export function ApiKeyCreateModal({
                         {selectedRole && permissionsData && (
                           <div className="mt-2 p-3 bg-muted rounded-md">
                             <p className="text-sm font-medium mb-2">
-                              Permissions included:
+                              {t('apiKeysModal.create.permissionsIncluded')}
                             </p>
                             <div className="text-xs text-muted-foreground space-y-1">
                               {permissionsData.roles
@@ -410,10 +457,12 @@ export function ApiKeyCreateModal({
 
                     <TabsContent value="custom" className="space-y-4">
                       <div className="space-y-2">
-                        <FormLabel>Select Permissions</FormLabel>
+                        <FormLabel>
+                          {t('apiKeysModal.create.selectPermissionsLabel')}
+                        </FormLabel>
                         {isLoadingPermissions ? (
                           <div className="text-sm text-muted-foreground">
-                            Loading permissions...
+                            {t('apiKeysModal.create.loadingPermissions')}
                           </div>
                         ) : (
                           <ScrollArea className="h-[300px] border rounded-md p-3">
@@ -460,8 +509,11 @@ export function ApiKeyCreateModal({
                         )}
                         {selectedPermissions.size > 0 && (
                           <div className="text-xs text-muted-foreground">
-                            {selectedPermissions.size} permission
-                            {selectedPermissions.size !== 1 ? 's' : ''} selected
+                            {tPlural(
+                              selectedPermissions.size,
+                              'apiKeysModal.create.permissionsSelected.one',
+                              'apiKeysModal.create.permissionsSelected.other'
+                            )}
                           </div>
                         )}
                       </div>
@@ -473,7 +525,9 @@ export function ApiKeyCreateModal({
                     name="expires_at"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Expiration Date (optional)</FormLabel>
+                        <FormLabel>
+                          {t('apiKeysModal.fields.expirationLabel')}
+                        </FormLabel>
                         <FormControl>
                           <Input
                             type="date"
@@ -492,7 +546,7 @@ export function ApiKeyCreateModal({
                     variant="outline"
                     onClick={() => onOpenChange(false)}
                   >
-                    Cancel
+                    {t('common.cancel')}
                   </Button>
                   <Button
                     type="submit"
@@ -502,7 +556,9 @@ export function ApiKeyCreateModal({
                       (useCustomPermissions && selectedPermissions.size === 0)
                     }
                   >
-                    {isPending ? 'Creating...' : 'Create'}
+                    {isPending
+                      ? t('apiKeysModal.create.creating')
+                      : t('common.create')}
                   </Button>
                 </DialogFooter>
               </form>

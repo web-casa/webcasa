@@ -7,8 +7,8 @@ import {
   listDnsProviders,
   listManagedDomains,
   previewDomainDeliveryBinding,
-  type DomainDeliveryPreviewResponse,
   type DomainDeliveryBindingResponse,
+  type DomainDeliveryPreviewResponse,
 } from '@/api/client'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -31,6 +31,7 @@ import {
   FormMessage,
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
+import { ScrollRegion } from '@/components/ui/scroll-region'
 import {
   Select,
   SelectContent,
@@ -39,10 +40,11 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
@@ -57,17 +59,75 @@ import {
   DeliveryProfileLimitNote,
   DeliveryProfileSelect,
 } from './DeliveryProfileSelect'
-import { ScrollRegion } from '@/components/ui/scroll-region'
 
-const schema = z.object({
-  hostname: z.string().trim().min(1, 'Enter a hostname'),
-  environment: z.string().min(1, 'Choose an environment'),
-  dnsProvider: z.string().min(1, 'Choose a DNS provider'),
-  zone: z.string().min(1, 'Choose a managed zone'),
-  origin: z.string().trim().min(1, 'Enter the public origin address'),
-  profile: z.string(),
-})
-type SetupForm = z.infer<typeof schema>
+function createSetupSchema(t: TranslateFn) {
+  return z.object({
+    hostname: z
+      .string()
+      .trim()
+      .min(1, t('domainDelivery.setup.validation.hostnameRequired')),
+    environment: z
+      .string()
+      .min(1, t('domainDelivery.setup.validation.environmentRequired')),
+    dnsProvider: z
+      .string()
+      .min(1, t('domainDelivery.setup.validation.dnsProviderRequired')),
+    zone: z.string().min(1, t('domainDelivery.setup.validation.zoneRequired')),
+    origin: z
+      .string()
+      .trim()
+      .min(1, t('domainDelivery.setup.validation.originRequired')),
+    profile: z.string(),
+  })
+}
+
+type SetupForm = z.infer<ReturnType<typeof createSetupSchema>>
+
+function collectClientErrorPaths(
+  errors: Record<string, unknown>,
+  prefix = ''
+): string[] {
+  const paths: string[] = []
+  for (const [key, value] of Object.entries(errors)) {
+    if (!value || typeof value !== 'object') continue
+    const path = prefix ? `${prefix}.${key}` : key
+    if (
+      'type' in value &&
+      typeof (value as { type?: unknown }).type === 'string'
+    ) {
+      const errType = (value as { type: string }).type
+      if (errType !== 'server' && errType !== 'manual') {
+        paths.push(path)
+      }
+    } else {
+      paths.push(
+        ...collectClientErrorPaths(value as Record<string, unknown>, path)
+      )
+    }
+  }
+  return paths
+}
+
+function formatOwnershipStatus(status: string, t: TranslateFn): string {
+  switch (status) {
+    case 'not_found':
+      return t('domainDelivery.ownership.notFound')
+    case 'unmanaged':
+      return t('domainDelivery.ownership.unmanaged')
+    case 'owned':
+      return t('domainDelivery.ownership.owned')
+    case 'owned_by_other':
+      return t('domainDelivery.ownership.ownedByOther')
+    case 'orphaned':
+      return t('domainDelivery.ownership.orphaned')
+    case 'blocked_by_other':
+      return t('domainDelivery.ownership.blockedByOther')
+    case 'registry_conflict':
+      return t('domainDelivery.ownership.registryConflict')
+    default:
+      return status.replace(/_/g, ' ')
+  }
+}
 
 export function DomainDeliverySetup({
   projectId,
@@ -84,13 +144,15 @@ export function DomainDeliverySetup({
   initialEnvironmentId?: number
   initialBinding?: DomainDeliveryBindingResponse
 }) {
+  const { t, locale, formatDate } = useI18n()
   const client = useQueryClient()
   const [preview, setPreview] = useState<DomainDeliveryPreviewResponse | null>(
     null
   )
   const [adopt, setAdopt] = useState(false)
+  const resolver = useMemo(() => zodResolver(createSetupSchema(t)), [t])
   const form = useForm<SetupForm>({
-    resolver: zodResolver(schema),
+    resolver,
     defaultValues: {
       hostname: initialHostname,
       environment: initialEnvironmentId ? String(initialEnvironmentId) : '',
@@ -100,6 +162,17 @@ export function DomainDeliverySetup({
       profile: initialBinding ? String(initialBinding.delivery_profile_id) : '',
     },
   })
+  const previousLocaleRef = useRef(locale)
+  useEffect(() => {
+    if (previousLocaleRef.current === locale) return
+    previousLocaleRef.current = locale
+    const clientErrorFields = collectClientErrorPaths(
+      form.formState.errors as Record<string, unknown>
+    )
+    if (clientErrorFields.length > 0) {
+      void form.trigger(clientErrorFields as Array<keyof SetupForm>)
+    }
+  }, [locale, form])
   const providerId = useWatch({ control: form.control, name: 'dnsProvider' })
   const profiles = useQuery({
     queryKey: deliveryProfilePickerQueryKey,
@@ -120,20 +193,22 @@ export function DomainDeliverySetup({
     queryKey: ['delivery-environments', projectId],
     queryFn: async () =>
       requireDeliveryData(
-        await getEnvironments({ path: { project_id: projectId } })
+        await getEnvironments({ path: { project_id: projectId } }),
+        t
       ),
     enabled: open,
   })
   const providers = useQuery({
     queryKey: ['delivery-dns-providers'],
-    queryFn: async () => requireDeliveryData(await listDnsProviders()),
+    queryFn: async () => requireDeliveryData(await listDnsProviders(), t),
     enabled: open,
   })
   const zones = useQuery({
     queryKey: ['delivery-zones', providerId],
     queryFn: async () =>
       requireDeliveryData(
-        await listManagedDomains({ path: { id: Number(providerId) } })
+        await listManagedDomains({ path: { id: Number(providerId) } }),
+        t
       ),
     enabled: open && !!providerId,
   })
@@ -150,7 +225,8 @@ export function DomainDeliverySetup({
             origin_target: values.origin,
             delivery_profile_id: values.profile ? Number(values.profile) : null,
           },
-        })
+        }),
+        t
       ),
     onSuccess: (result) => {
       setPreview(result)
@@ -159,7 +235,8 @@ export function DomainDeliverySetup({
   })
   const apply = useMutation({
     mutationFn: async () => {
-      if (!preview) throw new Error('Preview the setup before applying it.')
+      if (!preview)
+        throw new Error(t('domainDelivery.setup.error.previewRequired'))
       return requireDeliveryData(
         await applyDomainDeliveryBinding({
           path: { project_id: projectId },
@@ -174,7 +251,8 @@ export function DomainDeliverySetup({
                 ]
               : [],
           },
-        })
+        }),
+        t
       )
     },
     onError: () => {
@@ -191,8 +269,8 @@ export function DomainDeliverySetup({
             'listCustomDomainsForProject'
           ),
       })
-      toast.success('Domain DNS configuration applied', {
-        description: 'Verify public HTTPS before sending production traffic.',
+      toast.success(t('domainDelivery.setup.toastAppliedTitle'), {
+        description: t('domainDelivery.setup.toastAppliedDesc'),
       })
       onOpenChange(false)
     },
@@ -201,6 +279,13 @@ export function DomainDeliverySetup({
   const loading =
     profiles.isPending || environments.isPending || providers.isPending
   const queryError = profiles.error ?? environments.error ?? providers.error
+  const providerFallbackLabel =
+    preview?.provider_kind === 'direct'
+      ? t('domainDelivery.providerKind.direct')
+      : preview?.provider_kind === 'bunny'
+        ? 'Bunny'
+        : 'Cloudflare'
+
   return (
     <Dialog
       open={open}
@@ -211,27 +296,29 @@ export function DomainDeliverySetup({
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>
-            {preview ? 'Review domain setup' : 'Configure domain delivery'}
+            {preview
+              ? t('domainDelivery.setup.titleReview')
+              : t('domainDelivery.setup.titleConfigure')}
           </DialogTitle>
           <DialogDescription>
             {preview
-              ? 'Review the DNS record and routing change before applying. Ownership is checked again when you confirm.'
-              : 'Connect a hostname to this project using a shared delivery profile. Preview the changes before updating DNS.'}
+              ? t('domainDelivery.setup.descReview')
+              : t('domainDelivery.setup.descConfigure')}
           </DialogDescription>
         </DialogHeader>
         <ol
-          aria-label="Setup progress"
+          aria-label={t('domainDelivery.setup.progressAria')}
           className="mb-2 flex items-center gap-3 text-xs text-muted-foreground"
         >
           <li className={!preview ? 'font-medium text-foreground' : ''}>
-            1. Configure
+            {t('domainDelivery.setup.step1')}
           </li>
           <ArrowRight className="size-3" />
           <li className={preview ? 'font-medium text-foreground' : ''}>
-            2. Inspect & confirm
+            {t('domainDelivery.setup.step2')}
           </li>
           <ArrowRight className="size-3" />
-          <li>3. Apply & verify</li>
+          <li>{t('domainDelivery.setup.step3')}</li>
         </ol>
         {preview ? (
           <div className="space-y-5">
@@ -243,11 +330,13 @@ export function DomainDeliverySetup({
                 <Badge variant="secondary">
                   {profileOptions.find(
                     (profile) => profile.id === preview.profile_id
-                  )?.name ?? preview.provider_kind}
+                  )?.name ?? providerFallbackLabel}
                 </Badge>
               </div>
               <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-5 gap-y-2 text-sm">
-                <dt className="text-muted-foreground">Environment</dt>
+                <dt className="text-muted-foreground">
+                  {t('domainDelivery.setup.field.environment')}
+                </dt>
                 <dd>
                   {
                     environments.data?.find(
@@ -256,31 +345,49 @@ export function DomainDeliverySetup({
                     )?.name
                   }
                 </dd>
-                <dt className="text-muted-foreground">Routing</dt>
+                <dt className="text-muted-foreground">
+                  {t('domainDelivery.setup.review.routing')}
+                </dt>
                 <dd>
                   {preview.routing.will_create_custom_domain
-                    ? 'Create a project domain route'
-                    : 'Use the existing project domain route'}
+                    ? t('domainDelivery.setup.review.routingCreate')
+                    : t('domainDelivery.setup.review.routingExisting')}
                 </dd>
-                <dt className="text-muted-foreground">Origin TLS</dt>
-                <dd>Preserve existing certificates and renewal</dd>
-                <dt className="text-muted-foreground">Preview expires</dt>
-                <dd>{new Date(preview.expires_at).toLocaleString()}</dd>
+                <dt className="text-muted-foreground">
+                  {t('domainDelivery.setup.review.originTls')}
+                </dt>
+                <dd>{t('domainDelivery.setup.review.originTlsValue')}</dd>
+                <dt className="text-muted-foreground">
+                  {t('domainDelivery.setup.review.previewExpires')}
+                </dt>
+                <dd>{formatDate(preview.expires_at, 'dateTime')}</dd>
               </dl>
             </div>
             <ScrollRegion
               className="rounded-lg border"
-              regionLabel="Proposed DNS record, scrollable"
+              regionLabel={t('domainDelivery.setup.table.regionLabel')}
             >
               <table className="w-full text-left text-sm">
-                <caption className="sr-only">Proposed DNS record</caption>
+                <caption className="sr-only">
+                  {t('domainDelivery.setup.table.caption')}
+                </caption>
                 <thead className="bg-muted/40 text-xs text-muted-foreground">
                   <tr>
-                    <th className="p-3">Name</th>
-                    <th className="p-3">Type</th>
-                    <th className="p-3">Destination</th>
-                    <th className="p-3">Proxy</th>
-                    <th className="p-3">Ownership</th>
+                    <th className="p-3">
+                      {t('domainDelivery.setup.table.colName')}
+                    </th>
+                    <th className="p-3">
+                      {t('domainDelivery.setup.table.colType')}
+                    </th>
+                    <th className="p-3">
+                      {t('domainDelivery.setup.table.colDestination')}
+                    </th>
+                    <th className="p-3">
+                      {t('domainDelivery.setup.table.colProxy')}
+                    </th>
+                    <th className="p-3">
+                      {t('domainDelivery.setup.table.colOwnership')}
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -289,10 +396,15 @@ export function DomainDeliverySetup({
                     <td className="p-3">{preview.record.record_type}</td>
                     <td className="p-3 font-mono">{preview.record.value}</td>
                     <td className="p-3">
-                      {preview.record.proxied ? 'Enabled' : 'Disabled'}
+                      {preview.record.proxied
+                        ? t('domainDelivery.setup.table.proxyEnabled')
+                        : t('domainDelivery.setup.table.proxyDisabled')}
                     </td>
                     <td className="p-3">
-                      {preview.record.ownership_status.replace(/_/g, ' ')}
+                      {formatOwnershipStatus(
+                        preview.record.ownership_status,
+                        t
+                      )}
                     </td>
                   </tr>
                 </tbody>
@@ -301,12 +413,10 @@ export function DomainDeliverySetup({
             {preview.record.requires_adoption && (
               <div className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-4">
                 <p className="text-sm font-medium">
-                  This record is not managed by Temps
+                  {t('domainDelivery.setup.adopt.title')}
                 </p>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  Adopting it permits Temps to update its destination and manage
-                  future changes. You can skip this setup to leave the record
-                  untouched.
+                  {t('domainDelivery.setup.adopt.description')}
                 </p>
                 <label className="mt-4 flex cursor-pointer items-start gap-3 text-sm">
                   <Checkbox
@@ -315,9 +425,13 @@ export function DomainDeliverySetup({
                     disabled={pending}
                   />
                   <span>
-                    Adopt {preview.record.record_type} record{' '}
-                    <strong>{preview.record.name}</strong> in{' '}
-                    {form.getValues('zone')}
+                    {t('domainDelivery.setup.adopt.checkboxPrefix', {
+                      recordType: preview.record.record_type,
+                    })}{' '}
+                    <strong>{preview.record.name}</strong>{' '}
+                    {t('domainDelivery.setup.adopt.checkboxInZone', {
+                      zone: form.getValues('zone'),
+                    })}
                   </span>
                 </label>
               </div>
@@ -329,11 +443,12 @@ export function DomainDeliverySetup({
             ))}
             {apply.isError && (
               <Alert variant="destructive">
-                <AlertTitle>Setup could not finish</AlertTitle>
+                <AlertTitle>
+                  {t('domainDelivery.setup.applyError.title')}
+                </AlertTitle>
                 <AlertDescription>
-                  {deliveryError(apply.error)} Check the domain’s recorded
-                  status before retrying. If this preview is stale, go back and
-                  create a new preview.
+                  {deliveryError(apply.error, t)}{' '}
+                  {t('domainDelivery.setup.applyError.hint')}
                 </AlertDescription>
               </Alert>
             )}
@@ -347,14 +462,14 @@ export function DomainDeliverySetup({
                 }}
               >
                 <ArrowLeft className="mr-2 size-4" />
-                Back
+                {t('common.back')}
               </Button>
               <Button
                 variant="outline"
                 disabled={pending}
                 onClick={() => onOpenChange(false)}
               >
-                Skip setup
+                {t('domainDelivery.setup.actions.skip')}
               </Button>
               <Button
                 disabled={
@@ -363,8 +478,8 @@ export function DomainDeliverySetup({
                 onClick={() => apply.mutate()}
               >
                 {apply.isPending
-                  ? 'Applying and verifying…'
-                  : 'Confirm and apply'}
+                  ? t('domainDelivery.setup.actions.applying')
+                  : t('domainDelivery.setup.actions.confirmApply')}
               </Button>
             </DialogFooter>
           </div>
@@ -377,7 +492,7 @@ export function DomainDeliverySetup({
         ) : queryError ? (
           <Alert variant="destructive">
             <AlertDescription>
-              {deliveryError(queryError)}{' '}
+              {deliveryError(queryError, t)}{' '}
               <Button
                 variant="link"
                 onClick={() => {
@@ -386,7 +501,7 @@ export function DomainDeliverySetup({
                   providers.refetch()
                 }}
               >
-                Retry
+                {t('common.retry')}
               </Button>
             </AlertDescription>
           </Alert>
@@ -398,17 +513,21 @@ export function DomainDeliverySetup({
             >
               {(profileOptions.length === 0 || !providers.data?.length) && (
                 <Alert>
-                  <AlertTitle>Finish the shared setup</AlertTitle>
+                  <AlertTitle>
+                    {t('domainDelivery.setup.missingPrereq.title')}
+                  </AlertTitle>
                   <AlertDescription>
-                    Connect a{' '}
+                    {t('domainDelivery.setup.missingPrereq.prefix')}{' '}
                     <Link className="underline" to="/dns-providers">
-                      DNS provider
+                      {t('domainDelivery.setup.missingPrereq.dnsProviderLink')}
                     </Link>{' '}
-                    and create a{' '}
+                    {t('domainDelivery.setup.missingPrereq.middle')}{' '}
                     <Link className="underline" to="/delivery-profiles">
-                      delivery profile
+                      {t(
+                        'domainDelivery.setup.missingPrereq.deliveryProfileLink'
+                      )}
                     </Link>{' '}
-                    before configuring this domain.
+                    {t('domainDelivery.setup.missingPrereq.suffix')}
                   </AlertDescription>
                 </Alert>
               )}
@@ -418,7 +537,9 @@ export function DomainDeliverySetup({
                   name="hostname"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Hostname</FormLabel>
+                      <FormLabel>
+                        {t('domainDelivery.setup.field.hostname')}
+                      </FormLabel>
                       <FormControl>
                         <Input
                           placeholder="shop.example.com"
@@ -435,14 +556,20 @@ export function DomainDeliverySetup({
                   name="environment"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Environment</FormLabel>
+                      <FormLabel>
+                        {t('domainDelivery.setup.field.environment')}
+                      </FormLabel>
                       <Select
                         value={field.value}
                         onValueChange={field.onChange}
                       >
                         <FormControl>
                           <SelectTrigger>
-                            <SelectValue placeholder="Choose environment" />
+                            <SelectValue
+                              placeholder={t(
+                                'domainDelivery.setup.field.environmentPlaceholder'
+                              )}
+                            />
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
@@ -466,17 +593,20 @@ export function DomainDeliverySetup({
                 name="origin"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Public origin address</FormLabel>
+                    <FormLabel>
+                      {t('domainDelivery.setup.field.origin')}
+                    </FormLabel>
                     <FormControl>
                       <Input
-                        placeholder="Your server’s public IPv4 or IPv6 address"
+                        placeholder={t(
+                          'domainDelivery.setup.field.originPlaceholder'
+                        )}
                         autoComplete="off"
                         {...field}
                       />
                     </FormControl>
                     <p className="text-xs text-muted-foreground">
-                      Confirm the address of the Temps server serving this
-                      project.
+                      {t('domainDelivery.setup.field.originHelp')}
                     </p>
                     <FormMessage />
                   </FormItem>
@@ -488,7 +618,9 @@ export function DomainDeliverySetup({
                   name="dnsProvider"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>DNS provider</FormLabel>
+                      <FormLabel>
+                        {t('domainDelivery.setup.field.dnsProvider')}
+                      </FormLabel>
                       <Select
                         value={field.value}
                         onValueChange={(value) => {
@@ -498,7 +630,11 @@ export function DomainDeliverySetup({
                       >
                         <FormControl>
                           <SelectTrigger>
-                            <SelectValue placeholder="Choose provider" />
+                            <SelectValue
+                              placeholder={t(
+                                'domainDelivery.setup.field.dnsProviderPlaceholder'
+                              )}
+                            />
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
@@ -523,7 +659,9 @@ export function DomainDeliverySetup({
                   name="zone"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Managed zone</FormLabel>
+                      <FormLabel>
+                        {t('domainDelivery.setup.field.zone')}
+                      </FormLabel>
                       <Select
                         value={field.value}
                         onValueChange={field.onChange}
@@ -534,8 +672,10 @@ export function DomainDeliverySetup({
                             <SelectValue
                               placeholder={
                                 providerId && zones.isPending
-                                  ? 'Loading zones…'
-                                  : 'Choose zone'
+                                  ? t('domainDelivery.setup.field.loadingZones')
+                                  : t(
+                                      'domainDelivery.setup.field.zonePlaceholder'
+                                    )
                               }
                             />
                           </SelectTrigger>
@@ -556,27 +696,27 @@ export function DomainDeliverySetup({
               {zones.isError && (
                 <Alert variant="destructive">
                   <AlertDescription>
-                    {deliveryError(zones.error)}{' '}
+                    {deliveryError(zones.error, t)}{' '}
                     <Button
                       type="button"
                       variant="link"
                       onClick={() => zones.refetch()}
                     >
-                      Retry
+                      {t('common.retry')}
                     </Button>
                   </AlertDescription>
                 </Alert>
               )}
               {!!providerId && zones.isSuccess && !zones.data.length && (
                 <p className="text-sm text-muted-foreground">
-                  This provider has no managed zones.{' '}
+                  {t('domainDelivery.setup.noZones.prefix')}{' '}
                   <Link
                     className="underline"
                     to={`/dns-providers/${providerId}`}
                   >
-                    Add a managed zone
+                    {t('domainDelivery.setup.noZones.link')}
                   </Link>{' '}
-                  to continue.
+                  {t('domainDelivery.setup.noZones.suffix')}
                 </p>
               )}
               <FormField
@@ -584,18 +724,21 @@ export function DomainDeliverySetup({
                 name="profile"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Delivery profile</FormLabel>
+                    <FormLabel>
+                      {t('domainDelivery.setup.field.profile')}
+                    </FormLabel>
                     <FormControl>
                       <DeliveryProfileSelect
                         profiles={profileOptions}
                         value={field.value}
                         onChange={field.onChange}
-                        inheritLabel="Inherit environment / project default"
+                        inheritLabel={t(
+                          'domainDelivery.setup.field.profileInherit'
+                        )}
                       />
                     </FormControl>
                     <p className="text-xs text-muted-foreground">
-                      The preview shows which profile will be applied to this
-                      hostname.
+                      {t('domainDelivery.setup.field.profileHelp')}
                     </p>
                     <DeliveryProfileLimitNote listing={profiles.data} />
                     <FormMessage />
@@ -604,9 +747,11 @@ export function DomainDeliverySetup({
               />
               {inspect.isError && (
                 <Alert variant="destructive">
-                  <AlertTitle>Preview unavailable</AlertTitle>
+                  <AlertTitle>
+                    {t('domainDelivery.setup.previewErrorTitle')}
+                  </AlertTitle>
                   <AlertDescription>
-                    {deliveryError(inspect.error)}
+                    {deliveryError(inspect.error, t)}
                   </AlertDescription>
                 </Alert>
               )}
@@ -617,7 +762,7 @@ export function DomainDeliverySetup({
                   disabled={pending}
                   onClick={() => onOpenChange(false)}
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </Button>
                 <Button
                   type="submit"
@@ -628,7 +773,9 @@ export function DomainDeliverySetup({
                     !environments.data?.length
                   }
                 >
-                  {inspect.isPending ? 'Inspecting DNS…' : 'Preview setup'}
+                  {inspect.isPending
+                    ? t('domainDelivery.setup.actions.inspecting')
+                    : t('domainDelivery.setup.actions.preview')}
                   <ArrowRight className="ml-2 size-4" />
                 </Button>
               </DialogFooter>

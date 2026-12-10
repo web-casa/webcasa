@@ -22,6 +22,7 @@ import {
   FormMessage,
 } from '@/components/ui/form'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { zodResolver } from '@hookform/resolvers/zod'
 import {
   useMutation,
@@ -29,9 +30,9 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query'
-import { useEffect } from 'react'
-import { useForm } from 'react-hook-form'
 import { ChevronDown } from 'lucide-react'
+import { useEffect, useMemo, useRef } from 'react'
+import { type FieldPath, useForm } from 'react-hook-form'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { z } from 'zod'
@@ -54,13 +55,45 @@ import {
 import { DeliveryProviderChoice } from './DeliveryProviderChoice'
 import type { DeliveryProviderChoiceValue } from './DeliveryProviderChoice'
 
-const defaultsSchema = z.object({
-  project: z.string(),
-  environments: z.record(z.string(), z.string()),
-})
-type DefaultsForm = z.infer<typeof defaultsSchema>
+function createDefaultsSchema(t: TranslateFn) {
+  const invalidSelection = t(
+    'domainDelivery.projectSettings.validation.invalidSelection'
+  )
+  return z.object({
+    project: z.string({ error: invalidSelection }),
+    environments: z.record(z.string(), z.string({ error: invalidSelection })),
+  })
+}
+
+type DefaultsForm = z.infer<ReturnType<typeof createDefaultsSchema>>
+
+function collectClientErrorPaths(
+  errors: Record<string, unknown>,
+  prefix = ''
+): string[] {
+  const paths: string[] = []
+  for (const [key, value] of Object.entries(errors)) {
+    if (!value || typeof value !== 'object') continue
+    const path = prefix ? `${prefix}.${key}` : key
+    if (
+      'type' in value &&
+      typeof (value as { type?: unknown }).type === 'string'
+    ) {
+      const errType = (value as { type: string }).type
+      if (errType !== 'server' && errType !== 'manual') {
+        paths.push(path)
+      }
+    } else {
+      paths.push(
+        ...collectClientErrorPaths(value as Record<string, unknown>, path)
+      )
+    }
+  }
+  return paths
+}
 
 export function ProjectDeliverySettings({ projectId }: { projectId: number }) {
+  const { t, locale, formatNumber } = useI18n()
   const client = useQueryClient()
   const profiles = useQuery({
     queryKey: deliveryProfilePickerQueryKey,
@@ -70,20 +103,34 @@ export function ProjectDeliverySettings({ projectId }: { projectId: number }) {
     queryKey: ['delivery-environments', projectId],
     queryFn: async () =>
       requireDeliveryData(
-        await getEnvironments({ path: { project_id: projectId } })
+        await getEnvironments({ path: { project_id: projectId } }),
+        t
       ),
   })
   const settings = useQuery({
     queryKey: ['delivery-settings', projectId],
     queryFn: async () =>
       requireDeliveryData(
-        await getProjectDeliverySettings({ path: { project_id: projectId } })
+        await getProjectDeliverySettings({ path: { project_id: projectId } }),
+        t
       ),
   })
+  const resolver = useMemo(() => zodResolver(createDefaultsSchema(t)), [t])
   const form = useForm<DefaultsForm>({
-    resolver: zodResolver(defaultsSchema),
+    resolver,
     defaultValues: { project: '', environments: {} },
   })
+  const previousLocaleRef = useRef(locale)
+  useEffect(() => {
+    if (previousLocaleRef.current === locale) return
+    previousLocaleRef.current = locale
+    const clientErrorFields = collectClientErrorPaths(
+      form.formState.errors as Record<string, unknown>
+    )
+    if (clientErrorFields.length > 0) {
+      void form.trigger(clientErrorFields as Array<FieldPath<DefaultsForm>>)
+    }
+  }, [locale, form])
   const hasMultipleEnvironments = (environments.data?.length ?? 0) > 1
   const overrideCount =
     environments.data?.filter((environment) =>
@@ -131,11 +178,12 @@ export function ProjectDeliverySettings({ projectId }: { projectId: number }) {
               })
             ),
           },
-        })
+        }),
+        t
       ),
     onSuccess: () => {
       client.invalidateQueries({ queryKey: ['delivery-settings', projectId] })
-      toast.success('Delivery defaults saved')
+      toast.success(t('domainDelivery.projectSettings.toastSaved'))
     },
   })
   // Overrides can use profiles outside the first page by name. Load those by
@@ -180,8 +228,12 @@ export function ProjectDeliverySettings({ projectId }: { projectId: number }) {
           : selected === 'bunny'
             ? bunnyProfile
             : undefined
-      if (selected !== 'none' && !chosenProfile)
-        throw new Error(`Create a ${selected} delivery profile first`)
+      if (selected !== 'none' && !chosenProfile) {
+        const provider = selected === 'cloudflare' ? 'Cloudflare' : 'Bunny'
+        throw new Error(
+          t('domainDelivery.projectSettings.errorMissingProfile', { provider })
+        )
+      }
       const environmentOverrides = overridesForProviderChoice(
         settings.data?.environment_overrides ?? [],
         selected,
@@ -193,7 +245,9 @@ export function ProjectDeliverySettings({ projectId }: { projectId: number }) {
       // Never clear an override without knowing whether it pins a CDN.
       if ('unknownProfileId' in environmentOverrides)
         throw new Error(
-          `Delivery profile #${environmentOverrides.unknownProfileId}, used by an environment override, could not be loaded. Reload the page and try again.`
+          t('domainDelivery.projectSettings.errorUnknownOverrideProfile', {
+            id: environmentOverrides.unknownProfileId,
+          })
         )
       return requireDeliveryData(
         await updateProjectDeliverySettings({
@@ -202,14 +256,15 @@ export function ProjectDeliverySettings({ projectId }: { projectId: number }) {
             default_profile_id: chosenProfile?.id ?? null,
             environment_overrides: environmentOverrides.overrides,
           },
-        })
+        }),
+        t
       )
     },
     onSuccess: () => {
       client.invalidateQueries({ queryKey: ['delivery-settings', projectId] })
-      toast.success('Delivery provider updated for this project')
+      toast.success(t('domainDelivery.projectSettings.toastProviderUpdated'))
     },
-    onError: (error: Error) => toast.error(deliveryError(error)),
+    onError: (error: Error) => toast.error(deliveryError(error, t)),
   })
   const chooseProvider = (selected: DeliveryProviderChoiceValue) => {
     if (selected === selectedProvider) return
@@ -221,11 +276,16 @@ export function ProjectDeliverySettings({ projectId }: { projectId: number }) {
       // Never guess between profiles of the same provider: the user picks
       // the exact one in the Project default field below. A partial list
       // may hide more of them, so it is never taken as the only one.
-      const label = selected === 'cloudflare' ? 'Cloudflare' : 'Bunny'
+      const provider = selected === 'cloudflare' ? 'Cloudflare' : 'Bunny'
       toast.info(
         profilesTruncated
-          ? `Not every profile is listed here, so there may be several ${label} profiles. Choose one in Project default, then save.`
-          : `You have ${candidates.length} ${label} profiles. Choose one in Project default, then save.`
+          ? t('domainDelivery.projectSettings.toastMultipleTruncated', {
+              provider,
+            })
+          : t('domainDelivery.projectSettings.toastMultipleCandidates', {
+              count: formatNumber(candidates.length),
+              provider,
+            })
       )
       form.setFocus('project')
       return
@@ -243,37 +303,38 @@ export function ProjectDeliverySettings({ projectId }: { projectId: number }) {
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
         <div>
           <h3 id="delivery-defaults-title" className="font-semibold">
-            Delivery defaults
+            {t('domainDelivery.projectSettings.title')}
           </h3>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-            Choose how new domain setups reach this project. Existing bindings
-            keep their applied configuration until you preview and apply a
-            change.
+            {t('domainDelivery.projectSettings.description')}
           </p>
         </div>
         <Button asChild variant="outline" size="sm">
-          <Link to="/delivery-profiles">Manage profiles</Link>
+          <Link to="/delivery-profiles">
+            {t('domainDelivery.projectSettings.manageProfiles')}
+          </Link>
         </Button>
       </div>
       <div className="space-y-3">
         <div>
-          <p className="font-medium">Delivery provider</p>
+          <p className="font-medium">
+            {t('domainDelivery.projectSettings.providerTitle')}
+          </p>
           <p className="text-sm text-muted-foreground">
-            Sets the project default for new domain setups. Existing bindings
-            stay as configured.
+            {t('domainDelivery.projectSettings.providerDescription')}
           </p>
           <div className="flex flex-wrap gap-x-4 gap-y-1">
             <Link className="text-sm underline" to="/dns-providers">
-              Manage DNS providers
+              {t('domainDelivery.projectSettings.manageDnsProviders')}
             </Link>
             {!cloudflareProfile && (
               <Link className="text-sm underline" to="/delivery-profiles">
-                Create a Cloudflare profile
+                {t('domainDelivery.projectSettings.createCloudflareProfile')}
               </Link>
             )}
             {!bunnyProfile && (
               <Link className="text-sm underline" to="/delivery-profiles">
-                Create a Bunny profile
+                {t('domainDelivery.projectSettings.createBunnyProfile')}
               </Link>
             )}
           </div>
@@ -292,7 +353,7 @@ export function ProjectDeliverySettings({ projectId }: { projectId: number }) {
       ) : error ? (
         <Alert variant="destructive">
           <AlertDescription>
-            {deliveryError(error)}{' '}
+            {deliveryError(error, t)}{' '}
             <Button
               variant="link"
               onClick={() => {
@@ -301,19 +362,18 @@ export function ProjectDeliverySettings({ projectId }: { projectId: number }) {
                 settings.refetch()
               }}
             >
-              Retry
+              {t('common.retry')}
             </Button>
           </AlertDescription>
         </Alert>
       ) : profileOptions.length === 0 ? (
         <div className="bg-muted/40 p-4 text-sm">
-          Create a delivery profile to configure managed traffic for this
-          project.{' '}
+          {t('domainDelivery.projectSettings.emptyProfiles')}{' '}
           <Link
             className="font-medium underline underline-offset-4"
             to="/delivery-profiles"
           >
-            Set up a profile
+            {t('domainDelivery.projectSettings.setupProfileLink')}
           </Link>
         </div>
       ) : (
@@ -327,13 +387,17 @@ export function ProjectDeliverySettings({ projectId }: { projectId: number }) {
               name="project"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Project default</FormLabel>
+                  <FormLabel>
+                    {t('domainDelivery.projectSettings.projectDefaultLabel')}
+                  </FormLabel>
                   <FormControl>
                     <DeliveryProfileSelect
                       profiles={profileOptions}
                       value={field.value}
                       onChange={field.onChange}
-                      inheritLabel="No managed delivery default"
+                      inheritLabel={t(
+                        'domainDelivery.projectSettings.noManagedDefault'
+                      )}
                       disabled={save.isPending}
                       triggerRef={field.ref}
                     />
@@ -351,11 +415,17 @@ export function ProjectDeliverySettings({ projectId }: { projectId: number }) {
                   >
                     <span className="space-y-1">
                       <span className="block font-medium">
-                        Environment overrides
+                        {t('domainDelivery.projectSettings.envOverridesTitle')}
                       </span>
                       <span className="block text-sm text-muted-foreground">
-                        Override the project default for a specific environment.
-                        {overrideCount > 0 && ` ${overrideCount} configured.`}
+                        {t(
+                          'domainDelivery.projectSettings.envOverridesDescription'
+                        )}
+                        {overrideCount > 0 &&
+                          ` ${t(
+                            'domainDelivery.projectSettings.envOverridesConfigured',
+                            { count: formatNumber(overrideCount) }
+                          )}`}
                       </span>
                     </span>
                     <ChevronDown className="mt-1 size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
@@ -376,7 +446,9 @@ export function ProjectDeliverySettings({ projectId }: { projectId: number }) {
                                 profiles={profileOptions}
                                 value={field.value ?? ''}
                                 onChange={field.onChange}
-                                inheritLabel="Inherit project default"
+                                inheritLabel={t(
+                                  'domainDelivery.projectSettings.inheritProjectDefault'
+                                )}
                                 disabled={save.isPending}
                               />
                             </FormControl>
@@ -391,7 +463,9 @@ export function ProjectDeliverySettings({ projectId }: { projectId: number }) {
             )}
             {save.isError && (
               <Alert variant="destructive">
-                <AlertDescription>{deliveryError(save.error)}</AlertDescription>
+                <AlertDescription>
+                  {deliveryError(save.error, t)}
+                </AlertDescription>
               </Alert>
             )}
             <Button
@@ -399,7 +473,9 @@ export function ProjectDeliverySettings({ projectId }: { projectId: number }) {
               variant="outline"
               disabled={save.isPending || !form.formState.isDirty}
             >
-              {save.isPending ? 'Saving…' : 'Save defaults'}
+              {save.isPending
+                ? t('domainDelivery.projectSettings.saving')
+                : t('domainDelivery.projectSettings.saveDefaults')}
             </Button>
           </form>
         </Form>

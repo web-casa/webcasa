@@ -20,20 +20,20 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { useI18n } from '@/i18n'
 import {
   formatSolveMs,
-  SHIELD_WINDOWS,
+  getShieldWindows,
   shieldModeDescription,
   shieldModeEnforces,
   shieldModeLabel,
+  shieldWindowLabel,
   type ShieldWindowValue,
 } from '@/lib/shield'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import type { ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import type { ShieldEnvironmentPath } from './EnvironmentShieldView'
 import { ShieldSection } from './ShieldSection'
-
-const numberFormat = new Intl.NumberFormat()
 
 /**
  * The summary for one window; every part of the tab shares one request.
@@ -50,13 +50,6 @@ function useShieldSummary(
   })
 }
 
-function windowLabel(timeWindow: string) {
-  return (
-    SHIELD_WINDOWS.find((option) => option.value === timeWindow)?.label ??
-    timeWindow
-  )
-}
-
 /** Picks the window the Activity group counts over. */
 export function ShieldWindowSelect({
   value,
@@ -65,16 +58,21 @@ export function ShieldWindowSelect({
   value: ShieldWindowValue
   onChange: (value: ShieldWindowValue) => void
 }) {
+  const { t } = useI18n()
+  const windows = useMemo(() => getShieldWindows(t), [t])
   return (
     <Select
       value={value}
       onValueChange={(next) => onChange(next as ShieldWindowValue)}
     >
-      <SelectTrigger className="w-full sm:w-[170px]" aria-label="Time window">
+      <SelectTrigger
+        className="w-full sm:w-[170px]"
+        aria-label={t('envShield.summary.timeWindowAria')}
+      >
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
-        {SHIELD_WINDOWS.map((option) => (
+        {windows.map((option) => (
           <SelectItem key={option.value} value={option.value}>
             {option.label}
           </SelectItem>
@@ -98,8 +96,15 @@ export function ShieldModeStatus({
   timeWindow: ShieldWindowValue
   onOpenSettings?: () => void
 }) {
+  const { t, tPlural, locale, formatNumber } = useI18n()
   const query = useShieldSummary(path, timeWindow)
   const summary = query.data
+  const summaryWindow = summary
+    ? (() => {
+        const label = shieldWindowLabel(summary.window, t)
+        return locale === 'en' ? label.toLowerCase() : label
+      })()
+    : ''
   return (
     <section
       aria-labelledby="shield-mode-heading"
@@ -108,57 +113,64 @@ export function ShieldModeStatus({
       {!summary && query.isError ? (
         <div className="min-w-0 space-y-1">
           <h2 id="shield-mode-heading" className="text-lg font-semibold">
-            Mode unknown
+            {t('envShield.summary.modeUnknown')}
           </h2>
           <p className="text-sm text-muted-foreground">
-            Shield&apos;s summary for this environment did not load, so its mode
-            is not known.{' '}
+            {t('envShield.summary.modeLoadError')}{' '}
             <button
               type="button"
               className="underline underline-offset-4"
               disabled={query.isFetching}
               onClick={() => void query.refetch()}
             >
-              {query.isFetching ? 'Retrying…' : 'Retry'}
+              {query.isFetching
+                ? t('envShield.summary.retrying')
+                : t('common.retry')}
             </button>
           </p>
         </div>
       ) : summary ? (
         <div className="min-w-0 space-y-1">
           <h2 id="shield-mode-heading" className="text-lg font-semibold">
-            Mode: {shieldModeLabel(summary.mode)}{' '}
+            {t('envShield.summary.modeHeading', {
+              mode: shieldModeLabel(summary.mode, t),
+            })}{' '}
             <span className="text-sm font-normal text-muted-foreground">
               {summary.mode_source === 'environment'
-                ? 'set on this environment'
-                : 'inherited from the service'}
+                ? t('envShield.summary.modeSourceEnvironment')
+                : t('envShield.summary.modeSourceProject')}
             </span>
           </h2>
           <p className="text-sm text-muted-foreground">
-            {shieldModeDescription(summary.mode)}
+            {shieldModeDescription(summary.mode, t)}
           </p>
           {!shieldModeEnforces(summary.mode) && (
             <p className="text-sm text-muted-foreground">
-              Selective mode would have blocked{' '}
+              {t('envShield.summary.wouldHavePrefix')}{' '}
               <span className="font-medium text-foreground tabular-nums">
-                {numberFormat.format(summary.would_have.blocked)}
+                {formatNumber(summary.would_have.blocked)}
               </span>{' '}
-              and challenged{' '}
+              {t('envShield.summary.wouldHaveMiddle')}{' '}
               <span className="font-medium text-foreground tabular-nums">
-                {numberFormat.format(summary.would_have.challenged)}
+                {formatNumber(summary.would_have.challenged)}
               </span>{' '}
-              {summary.would_have.challenged === 1 ? 'request' : 'requests'} in
-              the {windowLabel(summary.window).toLowerCase()}.
+              {tPlural(
+                summary.would_have.challenged,
+                'envShield.summary.wouldHaveSuffix.one',
+                'envShield.summary.wouldHaveSuffix.other',
+                { window: summaryWindow }
+              )}
             </p>
           )}
         </div>
       ) : (
         <div
           role="status"
-          aria-label="Loading Shield mode"
+          aria-label={t('envShield.summary.loadingModeAria')}
           className="space-y-2"
         >
           <h2 id="shield-mode-heading" className="sr-only">
-            Mode
+            {t('envShield.summary.modeSrHeading')}
           </h2>
           <Skeleton className="h-6 w-56" />
           <Skeleton className="h-4 w-80 max-w-full" />
@@ -172,7 +184,7 @@ export function ShieldModeStatus({
           className="shrink-0"
           onClick={onOpenSettings}
         >
-          Change mode
+          {t('envShield.summary.changeMode')}
         </Button>
       )}
     </section>
@@ -187,12 +199,13 @@ export function ShieldVerdictStats({
   path: ShieldEnvironmentPath
   timeWindow: ShieldWindowValue
 }) {
+  const { t } = useI18n()
   const summary = useShieldSummary(path, timeWindow)
   // The previous window's counts would read as this window's.
   if (!summary.data || summary.isPlaceholderData)
     return summary.error ? (
       <ReadFailure
-        resource="Shield summary"
+        resource={t('envShield.summary.resource')}
         error={summary.error}
         onRetry={() => summary.refetch()}
         retrying={summary.isFetching}
@@ -206,7 +219,7 @@ export function ShieldVerdictStats({
     <div className="space-y-4">
       {summary.error != null && (
         <ReadFailure
-          resource="Shield summary"
+          resource={t('envShield.summary.resource')}
           error={summary.error}
           cached
           onRetry={() => summary.refetch()}
@@ -214,34 +227,46 @@ export function ShieldVerdictStats({
         />
       )}
       <div className="grid gap-6 md:grid-cols-2">
-        <StatGroup title="Verdicts">
-          <Stat label="Block" value={verdicts.block} />
-          <Stat label="Challenge" value={verdicts.challenge} />
-          <Stat label="Log" value={verdicts.log} />
+        <StatGroup title={t('envShield.summary.verdictsTitle')}>
+          <Stat label={t('envShield.verdict.block')} value={verdicts.block} />
+          <Stat
+            label={t('envShield.verdict.challenge')}
+            value={verdicts.challenge}
+          />
+          <Stat label={t('envShield.verdict.log')} value={verdicts.log} />
         </StatGroup>
         <StatGroup
-          title="Challenges"
+          title={t('envShield.summary.challengesTitle')}
           note={
             solveTimes.samples === 0 ? (
-              'No challenge was solved in this window.'
+              t('envShield.summary.noChallengeSolved')
             ) : (
               <>
-                Solved in{' '}
+                {t('envShield.summary.solveTimesPrefix')}{' '}
                 <span className="font-medium text-foreground tabular-nums">
                   {formatSolveMs(solveTimes.median_ms)}
-                </span>{' '}
-                (median),{' '}
+                </span>
+                {t('envShield.summary.solveTimesMedian')}
                 <span className="font-medium text-foreground tabular-nums">
                   {formatSolveMs(solveTimes.p90_ms)}
-                </span>{' '}
-                (90th percentile).
+                </span>
+                {t('envShield.summary.solveTimesP90')}
               </>
             )
           }
         >
-          <Stat label="Issued" value={challenges.issued} />
-          <Stat label="Solved" value={challenges.solved} />
-          <Stat label="Failed" value={challenges.failed} />
+          <Stat
+            label={t('envShield.summary.challengeIssued')}
+            value={challenges.issued}
+          />
+          <Stat
+            label={t('envShield.summary.challengeSolved')}
+            value={challenges.solved}
+          />
+          <Stat
+            label={t('envShield.summary.challengeFailed')}
+            value={challenges.failed}
+          />
         </StatGroup>
       </div>
     </div>
@@ -256,29 +281,36 @@ export function ShieldSources({
   path: ShieldEnvironmentPath
   timeWindow: ShieldWindowValue
 }) {
+  const { t, formatNumber } = useI18n()
   // A failed read is reported once, by the counts above.
   const summary = useShieldSummary(path, timeWindow)
   const sources = summary.isPlaceholderData ? undefined : summary.data?.sources
   return (
     <ShieldSection
       id="shield-sources"
-      title="Requests by source"
-      description="Requests that matched a Shield source list in this window."
+      title={t('envShield.summary.sourcesTitle')}
+      description={t('envShield.summary.sourcesDescription')}
     >
       {sources === undefined ? (
-        <div role="status" aria-label="Loading sources" className="p-4">
+        <div
+          role="status"
+          aria-label={t('envShield.summary.loadingSourcesAria')}
+          className="p-4"
+        >
           <Skeleton className="h-8 w-full" />
         </div>
       ) : sources.length === 0 ? (
         <p className="p-4 text-sm text-muted-foreground">
-          No request matched a Shield source in this window.
+          {t('envShield.summary.noSources')}
         </p>
       ) : (
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Source</TableHead>
-              <TableHead className="text-right">Requests</TableHead>
+              <TableHead>{t('envShield.summary.colSource')}</TableHead>
+              <TableHead className="text-right">
+                {t('envShield.summary.colRequests')}
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -288,7 +320,7 @@ export function ShieldSources({
                   {source.source}
                 </TableCell>
                 <TableCell className="text-right tabular-nums">
-                  {numberFormat.format(source.requests)}
+                  {formatNumber(source.requests)}
                 </TableCell>
               </TableRow>
             ))}
@@ -318,21 +350,23 @@ function StatGroup({
 }
 
 function Stat({ label, value }: { label: string; value: number }) {
+  const { formatNumber } = useI18n()
   return (
     <div className="min-w-0">
       <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd className="mt-1 text-2xl font-semibold tabular-nums">
-        {numberFormat.format(value)}
+        {formatNumber(value)}
       </dd>
     </div>
   )
 }
 
 function StatsSkeleton() {
+  const { t } = useI18n()
   return (
     <div
       role="status"
-      aria-label="Loading Shield summary"
+      aria-label={t('envShield.summary.loadingAria')}
       className="grid gap-6 md:grid-cols-2"
     >
       {[0, 1].map((group) => (

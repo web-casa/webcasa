@@ -4,11 +4,7 @@
 import { Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { TimeAgo } from '@/components/utils/TimeAgo'
-import {
-  deleteBlockedReason,
-  keysLabel,
-  protectsLabel,
-} from '@/lib/cloudflare-access'
+import { useI18n } from '@/i18n'
 
 export interface AccessProviderResponse {
   id: number
@@ -31,18 +27,43 @@ export function SavedAccessToken({
   canManage: boolean
   onDelete: (provider: AccessProviderResponse) => void
 }) {
-  const blocked = deleteBlockedReason(provider.addresses)
+  const { t, tPlural, formatNumber } = useI18n()
+  const protectsText =
+    provider.addresses === 0
+      ? t('cfTokens.protects.none')
+      : tPlural(
+          provider.addresses,
+          'cfTokens.protects.one',
+          'cfTokens.protects.other',
+          { count: formatNumber(provider.addresses) }
+        )
+  const blocked =
+    provider.addresses === 0
+      ? null
+      : tPlural(
+          provider.addresses,
+          'cfTokens.deleteBlocked.one',
+          'cfTokens.deleteBlocked.other',
+          { protects: protectsText }
+        )
+  const keysText = !provider.keys_fetched_at
+    ? t('cfTokens.keys.notFetched')
+    : tPlural(provider.key_count, 'cfTokens.keys.one', 'cfTokens.keys.other', {
+        count: formatNumber(provider.key_count),
+      })
+
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3">
       <div className="min-w-0 space-y-0.5">
         <p className="font-medium">{provider.name}</p>
         <p className="text-xs text-muted-foreground">
-          {provider.team_domain ?? provider.account_id} ·{' '}
-          {protectsLabel(provider.addresses)} · {keysLabel(provider.key_count)}
+          {provider.team_domain ?? provider.account_id} · {protectsText} ·{' '}
+          {keysText}
           {provider.keys_fetched_at ? (
             <>
               {' '}
-              · updated <TimeAgo date={provider.keys_fetched_at} />
+              · {t('cfTokens.updated')}{' '}
+              <TimeAgo date={provider.keys_fetched_at} />
             </>
           ) : null}
         </p>
@@ -52,11 +73,11 @@ export function SavedAccessToken({
           variant="ghost"
           size="sm"
           disabled={Boolean(blocked)}
-          title={blocked ?? 'Remove token'}
+          title={blocked ?? t('cfTokens.removeToken')}
           onClick={() => onDelete(provider)}
         >
           <Trash2 className="h-4 w-4" />
-          <span className="sr-only">Delete</span>
+          <span className="sr-only">{t('common.delete')}</span>
         </Button>
       ) : null}
     </div>

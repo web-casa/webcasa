@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 // import { Area, AreaChart, ResponsiveContainer, XAxis, YAxis, Tooltip } from 'recharts'
+import { useI18n, type Locale } from '@/i18n'
 import { cn } from '@/lib/utils'
 import { useMemo } from 'react'
 
@@ -13,12 +14,13 @@ import {
 } from '@/components/ui/chart'
 import { Line, LineChart, YAxis } from 'recharts'
 
-const chartConfig = {
-  hour: {
-    label: 'Hour',
-    color: 'var(--chart-1)',
-  },
-} satisfies ChartConfig
+/** Format a sparkline bucket timestamp at hour-only granularity in `locale`. */
+// eslint-disable-next-line react-refresh/only-export-components -- pure hour-only formatter co-located with VisitorSparkline
+export function formatSparklineHour(hour: string, locale: Locale): string {
+  const dateTime = new Date(hour)
+  if (Number.isNaN(dateTime.getTime())) return ''
+  return new Intl.DateTimeFormat(locale, { hour: 'numeric' }).format(dateTime)
+}
 
 interface VisitorSparklineProps {
   data: Array<{
@@ -35,6 +37,16 @@ export function VisitorSparkline({
   className,
   height = 60,
 }: VisitorSparklineProps) {
+  const { t, locale } = useI18n()
+  const chartConfig = useMemo<ChartConfig>(
+    () => ({
+      hour: {
+        label: t('dashboardWidgets.sparkline.hourLabel'),
+        color: 'var(--chart-1)',
+      },
+    }),
+    [t]
+  )
   const chartData = useMemo(() => {
     if (!data || data.length === 0) {
       // Return empty line data
@@ -100,11 +112,7 @@ export function VisitorSparkline({
               <ChartTooltipContent
                 labelFormatter={(_value, payload) => {
                   if (payload && payload[0]?.payload?.hour) {
-                    const dateTime = new Date(payload[0].payload.hour)
-                    return dateTime.toLocaleTimeString('en-US', {
-                      hour: 'numeric',
-                      hour12: true,
-                    })
+                    return formatSparklineHour(payload[0].payload.hour, locale)
                   }
                   return ''
                 }}

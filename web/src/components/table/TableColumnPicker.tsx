@@ -3,6 +3,7 @@
 
 import { Columns3 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { useI18n } from '@/i18n'
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -25,16 +26,20 @@ export function TableColumnPicker<Key extends string>({
   onChange: (keys: Key[]) => void
   onReset: () => void
 }) {
+  const { t } = useI18n()
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="outline" size="sm">
           <Columns3 className="mr-2 size-4" aria-hidden="true" />
-          Columns
+          {t('sharedWidgets.tableColumnPicker.columns')}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuLabel>Visible columns</DropdownMenuLabel>
+        <DropdownMenuLabel>
+          {t('sharedWidgets.tableColumnPicker.visibleColumns')}
+        </DropdownMenuLabel>
         {options.map((column) => (
           <DropdownMenuCheckboxItem
             key={column.key}
@@ -52,14 +57,14 @@ export function TableColumnPicker<Key extends string>({
             {column.label}
             {column.required && (
               <span className="ml-2 text-xs text-muted-foreground">
-                Required
+                {t('sharedWidgets.tableColumnPicker.required')}
               </span>
             )}
           </DropdownMenuCheckboxItem>
         ))}
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={onReset}>
-          Reset to defaults
+          {t('sharedWidgets.tableColumnPicker.resetToDefaults')}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

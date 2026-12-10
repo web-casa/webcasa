@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import { useI18n } from '@/i18n'
 import { Link } from 'react-router'
 
 /**
@@ -13,32 +14,23 @@ export function TeamFieldHint({
 }: {
   status: 'pending' | 'error' | 'empty' | 'available'
 }) {
+  const { t } = useI18n()
+
   switch (status) {
     case 'error':
-      return (
-        <>
-          Teams could not be loaded. You can still create the user and add them
-          from the Teams page later.
-        </>
-      )
+      return <>{t('teamUsers.teamHint.error')}</>
     case 'empty':
       return (
         <>
-          No teams exist yet, so the user will not belong to one. Optional: you
-          can{' '}
+          {t('teamUsers.teamHint.emptyBeforeLink')}
           <Link className="underline underline-offset-4" to="/settings/teams">
-            create a team
-          </Link>{' '}
-          and add this user to it afterwards.
+            {t('teamUsers.teamHint.createTeamLink')}
+          </Link>
+          {t('teamUsers.teamHint.emptyAfterLink')}
         </>
       )
     case 'pending':
     case 'available':
-      return (
-        <>
-          Optional. Adds the user to the selected team after creating their
-          account.
-        </>
-      )
+      return <>{t('teamUsers.teamHint.available')}</>
   }
 }

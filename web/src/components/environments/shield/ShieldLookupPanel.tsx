@@ -9,41 +9,84 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { ReadFailure } from '@/components/ui/read-failure'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { ipDetailPath } from '@/lib/ip-detail'
-import { shieldModeLabel, shieldVerdictBadge } from '@/lib/shield'
+import {
+  shieldModeLabel,
+  shieldVerdictBadge,
+  shieldVerdictBadgeLabel,
+} from '@/lib/shield'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Link } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { Loader2, Search } from 'lucide-react'
-import { useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useForm, type FieldValues, type Path } from 'react-hook-form'
+import { Link } from 'react-router'
 import { z } from 'zod'
 import type { ShieldEnvironmentPath } from './EnvironmentShieldView'
 import { ShieldSection } from './ShieldSection'
 
-const lookupSchema = z
-  .object({
-    ip: z.string().trim(),
-    ja4: z.string().trim(),
-  })
-  .refine((value) => value.ip !== '' || value.ja4 !== '', {
-    message: 'Enter an address, a JA4 fingerprint, or both.',
-    path: ['ip'],
-  })
+function createLookupSchema(t: TranslateFn) {
+  return z
+    .object({
+      ip: z.string().trim(),
+      ja4: z.string().trim(),
+    })
+    .refine((value) => value.ip !== '' || value.ja4 !== '', {
+      message: t('envShield.lookup.validation.required'),
+      path: ['ip'],
+    })
+}
 
-type LookupForm = z.infer<typeof lookupSchema>
+type LookupForm = z.infer<ReturnType<typeof createLookupSchema>>
+
+/** Collect dot-paths of active client-side errors (skipping server/manual). */
+function collectClientErrorPaths<T extends FieldValues>(
+  errorObj: unknown,
+  prefix = ''
+): Path<T>[] {
+  if (!errorObj || typeof errorObj !== 'object') return []
+  const record = errorObj as Record<string, unknown>
+  if (typeof record.type === 'string') {
+    if (prefix && record.type !== 'server' && record.type !== 'manual') {
+      return [prefix as Path<T>]
+    }
+    return []
+  }
+  const paths: Path<T>[] = []
+  for (const [key, value] of Object.entries(record)) {
+    if (!value || key === 'ref') continue
+    const next = prefix ? `${prefix}.${key}` : key
+    paths.push(...collectClientErrorPaths<T>(value, next))
+  }
+  return paths
+}
 
 export function ShieldLookupPanel({ path }: { path: ShieldEnvironmentPath }) {
+  const { t, locale } = useI18n()
   // What was last submitted; the query runs only for a submitted lookup.
   const [submitted, setSubmitted] = useState<LookupForm | null>(null)
+  const lookupSchema = useMemo(() => createLookupSchema(t), [t])
+  const resolver = useMemo(() => zodResolver(lookupSchema), [lookupSchema])
+  const form = useForm<LookupForm>({
+    resolver,
+    defaultValues: { ip: '', ja4: '' },
+  })
   const {
     register,
     handleSubmit,
     formState: { errors },
-  } = useForm<LookupForm>({
-    resolver: zodResolver(lookupSchema),
-    defaultValues: { ip: '', ja4: '' },
-  })
+  } = form
+
+  const prevLocaleRef = useRef(locale)
+  useEffect(() => {
+    if (prevLocaleRef.current === locale) return
+    prevLocaleRef.current = locale
+    const paths = collectClientErrorPaths<LookupForm>(form.formState.errors)
+    if (paths.length > 0) {
+      void form.trigger(paths)
+    }
+  }, [locale, form])
 
   const lookup = useQuery({
     ...lookupShieldClientOptions({
@@ -61,8 +104,8 @@ export function ShieldLookupPanel({ path }: { path: ShieldEnvironmentPath }) {
   return (
     <ShieldSection
       id="shield-lookup"
-      title="Address lookup"
-      description="Check what Shield would decide for a client address or TLS fingerprint in this environment, and why."
+      title={t('envShield.lookup.title')}
+      description={t('envShield.lookup.description')}
     >
       <form
         onSubmit={handleSubmit((values) => {
@@ -82,7 +125,9 @@ export function ShieldLookupPanel({ path }: { path: ShieldEnvironmentPath }) {
         noValidate
       >
         <div className="min-w-0 space-y-2">
-          <Label htmlFor="shield-lookup-ip">Address</Label>
+          <Label htmlFor="shield-lookup-ip">
+            {t('envShield.lookup.addressLabel')}
+          </Label>
           <Input
             id="shield-lookup-ip"
             placeholder="203.0.113.7"
@@ -94,7 +139,9 @@ export function ShieldLookupPanel({ path }: { path: ShieldEnvironmentPath }) {
           />
         </div>
         <div className="min-w-0 space-y-2">
-          <Label htmlFor="shield-lookup-ja4">JA4 fingerprint (optional)</Label>
+          <Label htmlFor="shield-lookup-ja4">
+            {t('envShield.lookup.ja4Label')}
+          </Label>
           <Input
             id="shield-lookup-ja4"
             placeholder="t13d1516h2_8daaf6152771_02713d6af862"
@@ -110,7 +157,7 @@ export function ShieldLookupPanel({ path }: { path: ShieldEnvironmentPath }) {
           ) : (
             <Search className="mr-2 h-4 w-4" />
           )}
-          Look up
+          {t('envShield.lookup.submit')}
         </Button>
         {errors.ip && (
           <p
@@ -126,7 +173,7 @@ export function ShieldLookupPanel({ path }: { path: ShieldEnvironmentPath }) {
         <div className="border-t p-4">
           {lookup.error ? (
             <ReadFailure
-              resource="Shield lookup"
+              resource={t('envShield.lookup.resource')}
               error={lookup.error}
               onRetry={() => lookup.refetch()}
               retrying={lookup.isFetching}
@@ -135,7 +182,11 @@ export function ShieldLookupPanel({ path }: { path: ShieldEnvironmentPath }) {
           ) : lookup.data ? (
             <LookupResult result={lookup.data} />
           ) : (
-            <div role="status" aria-label="Looking up" className="space-y-2">
+            <div
+              role="status"
+              aria-label={t('envShield.lookup.loadingAria')}
+              className="space-y-2"
+            >
               <Skeleton className="h-5 w-40" />
               <Skeleton className="h-4 w-72 max-w-full" />
             </div>
@@ -147,6 +198,11 @@ export function ShieldLookupPanel({ path }: { path: ShieldEnvironmentPath }) {
 }
 
 function LookupResult({ result }: { result: ShieldLookupResponse }) {
+  const { t, locale } = useI18n()
+  const modeDisplay =
+    locale === 'en'
+      ? shieldModeLabel(result.mode, t).toLowerCase()
+      : shieldModeLabel(result.mode, t)
   return (
     <div className="space-y-3" aria-live="polite">
       <div className="flex flex-wrap items-center gap-2">
@@ -159,27 +215,36 @@ function LookupResult({ result }: { result: ShieldLookupResponse }) {
               {result.ip}
             </Link>
           ) : null}
-          {result.ip && result.ja4 ? ' with ' : null}
+          {result.ip && result.ja4
+            ? ` ${t('envShield.lookup.withConnector')} `
+            : null}
           {result.ja4}
         </span>
         <Badge
           variant={shieldVerdictBadge(result.allowed ? 'allow' : result.action)}
         >
-          {result.allowed ? 'allowed' : result.action}
+          {shieldVerdictBadgeLabel(
+            result.allowed ? 'allowed' : result.action,
+            t
+          )}
         </Badge>
       </div>
       <p className="text-sm text-muted-foreground">
         {result.allowed
-          ? 'An operator allow entry matches, so this client passes whatever else it matches.'
+          ? t('envShield.lookup.explanationAllowed')
           : result.action === 'pass'
-            ? 'No list names this client.'
+            ? t('envShield.lookup.explanationPass')
             : result.enforced
-              ? `This environment is in ${shieldModeLabel(result.mode).toLowerCase()} mode, so the verdict is acted on.`
-              : `This environment is in ${shieldModeLabel(result.mode).toLowerCase()} mode, so the verdict is only recorded.`}
+              ? t('envShield.lookup.explanationEnforced', { mode: modeDisplay })
+              : t('envShield.lookup.explanationRecorded', {
+                  mode: modeDisplay,
+                })}
       </p>
       {result.reasons.length > 0 && (
         <div>
-          <h3 className="text-sm font-medium">Why</h3>
+          <h3 className="text-sm font-medium">
+            {t('envShield.lookup.whyHeading')}
+          </h3>
           <ul className="mt-1 space-y-1">
             {result.reasons.map((reason) => (
               <li key={reason} className="font-mono text-xs break-all">
@@ -191,8 +256,10 @@ function LookupResult({ result }: { result: ShieldLookupResponse }) {
       )}
       <p className="text-xs text-muted-foreground">
         {result.snapshot_revision == null
-          ? 'No snapshot is compiled yet; only the built-in lists were checked.'
-          : `Snapshot revision ${result.snapshot_revision}.`}
+          ? t('envShield.lookup.noSnapshot')
+          : t('envShield.lookup.snapshotRevision', {
+              revision: result.snapshot_revision,
+            })}
       </p>
     </div>
   )

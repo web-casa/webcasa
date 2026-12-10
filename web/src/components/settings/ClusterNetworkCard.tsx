@@ -7,9 +7,11 @@ import {
 } from '@/api/client/@tanstack/react-query.gen'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useMemo, useRef } from 'react'
 import { AlertTriangle, LockKeyhole, Network } from 'lucide-react'
 import { useForm, useWatch } from 'react-hook-form'
 import { toast } from 'sonner'
+import { useI18n } from '@/i18n'
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -30,7 +32,7 @@ import { useSensitiveActionVerification } from '@/hooks/useSensitiveActionVerifi
 import { problemDetail } from '@/lib/api-problem'
 import { buildMultiNodeSetupCommand } from '@/lib/cluster-network-command'
 import {
-  clusterNetworkFormSchema,
+  createClusterNetworkFormSchema,
   type ClusterNetworkFormValues,
   type ClusterNetworkStatus,
 } from '@/lib/cluster-network'
@@ -43,6 +45,7 @@ import { ClusterNetworkIdSection } from '@/components/nodes/NetworkIdAction'
  * uses it, and the control plane's own overlay failure when there is one.
  */
 export function ClusterNetworkCard() {
+  const { t } = useI18n()
   const { data, isLoading, error, refetch, isFetching } = useClusterNetwork()
 
   return (
@@ -50,11 +53,10 @@ export function ClusterNetworkCard() {
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Network className="h-5 w-5" />
-          Cluster network
+          {t('settingsShared.clusterNetwork.title')}
         </CardTitle>
         <CardDescription>
-          Containers reach each other across nodes on this private address pool.
-          Each node gets one subnet of it.
+          {t('settingsShared.clusterNetwork.description')}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -62,7 +64,7 @@ export function ClusterNetworkCard() {
           <Skeleton className="h-24 w-full" />
         ) : error || !data ? (
           <ReadFailure
-            resource="Cluster network"
+            resource={t('settingsShared.clusterNetwork.title')}
             error={error}
             onRetry={isForbiddenRead(error) ? undefined : () => void refetch()}
             retrying={isFetching}
@@ -86,9 +88,12 @@ export function ClusterNetworkForm({
   /** Called after the pool is saved. */
   onSaved?: () => void
 }) {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
+  const schema = useMemo(() => createClusterNetworkFormSchema(t), [t])
+  const resolver = useMemo(() => zodResolver(schema), [schema])
   const form = useForm<ClusterNetworkFormValues>({
-    resolver: zodResolver(clusterNetworkFormSchema),
+    resolver,
     mode: 'onChange',
     defaultValues: {
       poolCidr: status.compute_pool_cidr,
@@ -112,11 +117,18 @@ export function ClusterNetworkForm({
       const moved = answer.reassigned
         .map((node) => `${node.node_name} ${node.from} → ${node.to}`)
         .join(', ')
-      toast.success(`Cluster pool is now ${answer.status.compute_pool_cidr}`, {
-        description: moved
-          ? `Moved ${moved}; the nodes apply their new subnets on their next network poll.`
-          : undefined,
-      })
+      toast.success(
+        t('settingsShared.clusterNetwork.toastUpdatedTitle', {
+          cidr: answer.status.compute_pool_cidr,
+        }),
+        {
+          description: moved
+            ? t('settingsShared.clusterNetwork.toastMovedDescription', {
+                moved,
+              })
+            : undefined,
+        }
+      )
       onSaved?.()
     },
     onError: (failure, variables) => {
@@ -129,6 +141,19 @@ export function ClusterNetworkForm({
     poolCidr.trim() === status.compute_pool_cidr &&
     nodePrefix.trim() === String(status.subnet_prefix_len)
   const { errors } = form.formState
+  const hasClientErrors = Boolean(errors.poolCidr || errors.nodePrefix)
+  const hasClientErrorsRef = useRef(false)
+  useEffect(() => {
+    hasClientErrorsRef.current = hasClientErrors
+  }, [hasClientErrors])
+
+  const { trigger } = form
+  useEffect(() => {
+    if (hasClientErrorsRef.current) {
+      void trigger()
+    }
+  }, [schema, trigger])
+
   const inputError = unchanged
     ? null
     : (errors.poolCidr?.message ?? errors.nodePrefix?.message ?? null)
@@ -141,7 +166,7 @@ export function ClusterNetworkForm({
         <Alert variant="destructive">
           <AlertTriangle className="h-4 w-4" />
           <AlertTitle>
-            Cross-node network unavailable on the control plane
+            {t('settingsShared.clusterNetwork.controlPlaneUnavailable')}
           </AlertTitle>
           <AlertDescription className="break-words">
             {setupFailure}
@@ -163,7 +188,9 @@ export function ClusterNetworkForm({
       >
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
-            <Label htmlFor="cluster-compute-pool">Pool CIDR</Label>
+            <Label htmlFor="cluster-compute-pool">
+              {t('settingsShared.clusterNetwork.poolCidrLabel')}
+            </Label>
             <Input
               id="cluster-compute-pool"
               {...form.register('poolCidr', { deps: ['nodePrefix'] })}
@@ -175,7 +202,9 @@ export function ClusterNetworkForm({
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="cluster-node-prefix">Per-node prefix</Label>
+            <Label htmlFor="cluster-node-prefix">
+              {t('settingsShared.clusterNetwork.nodePrefixLabel')}
+            </Label>
             <Input
               id="cluster-node-prefix"
               {...form.register('nodePrefix')}
@@ -197,15 +226,23 @@ export function ClusterNetworkForm({
           }
         >
           {inputError ??
-            `Must be private address space, outside the WireGuard mesh pool (${status.mesh_pool_cidr}) and anything your nodes already use. New clusters start with ${status.default_compute_pool_cidr}.`}
+            t('settingsShared.clusterNetwork.poolHelp', {
+              meshPool: status.mesh_pool_cidr,
+              defaultPool: status.default_compute_pool_cidr,
+            })}
         </p>
 
         {update.error && !update.isPending && (
           <Alert variant="destructive">
             <AlertTriangle className="h-4 w-4" />
-            <AlertTitle>Pool not changed</AlertTitle>
+            <AlertTitle>
+              {t('settingsShared.clusterNetwork.poolNotChangedTitle')}
+            </AlertTitle>
             <AlertDescription className="break-words">
-              {problemDetail(update.error, 'The server refused the change.')}
+              {problemDetail(
+                update.error,
+                t('settingsShared.clusterNetwork.serverRefusedFallback')
+              )}
             </AlertDescription>
           </Alert>
         )}
@@ -214,11 +251,7 @@ export function ClusterNetworkForm({
           <div className="flex gap-2 rounded-md bg-muted/50 p-3 text-xs text-muted-foreground">
             <LockKeyhole className="h-4 w-4 shrink-0" />
             <div className="space-y-1">
-              <p>
-                The pool is in use, so it cannot change in place: moving a
-                running cross-node network would re-address every container on
-                it. In use by:
-              </p>
+              <p>{t('settingsShared.clusterNetwork.lockedDescription')}</p>
               <ul className="list-disc pl-4">
                 {status.change_blocked_by.map((reason) => (
                   <li key={reason} className="break-words">
@@ -231,16 +264,16 @@ export function ClusterNetworkForm({
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-xs text-muted-foreground max-w-prose">
-              No node uses the pool yet. Subnets handed out but never applied
-              move to the new pool, and their nodes pick them up on their next
-              network poll.
+              {t('settingsShared.clusterNetwork.unlockedDescription')}
             </p>
             <Button
               type="submit"
               size="sm"
               disabled={unchanged || inputError !== null || update.isPending}
             >
-              {update.isPending ? 'Saving…' : 'Change pool'}
+              {update.isPending
+                ? t('settingsShared.clusterNetwork.saving')
+                : t('settingsShared.clusterNetwork.changePool')}
             </Button>
           </div>
         )}
@@ -248,7 +281,7 @@ export function ClusterNetworkForm({
 
       {!locked && !unchanged && form.formState.isValid && (
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <span>Or on the control-plane host:</span>
+          <span>{t('settingsShared.clusterNetwork.orOnHost')}</span>
           <code className="min-w-0 truncate">
             {buildMultiNodeSetupCommand(poolCidr.trim(), nodePrefix.trim())}
           </code>
@@ -258,7 +291,7 @@ export function ClusterNetworkForm({
               poolCidr.trim(),
               nodePrefix.trim()
             )}
-            label="Copy network setup command"
+            label={t('settingsShared.clusterNetwork.copySetupCommand')}
           />
         </div>
       )}

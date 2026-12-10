@@ -13,8 +13,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { useI18n } from '@/i18n'
 import { SHIELD_EVENTS_PARAMS } from '@/lib/environment-navigation'
-import { shieldEventKindLabel } from '@/lib/shield'
+import { shieldEventKindLabel, shieldVerdictLabel } from '@/lib/shield'
 import { useUrlSearchText, useUrlState } from '@temps-sdk/ds'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import {
@@ -42,11 +43,7 @@ const KINDS = [
   'challenge_failed',
 ] as const
 
-const VERDICTS = [
-  { value: 'block', label: 'Block' },
-  { value: 'challenge', label: 'Challenge' },
-  { value: 'log', label: 'Log' },
-] as const
+const VERDICTS = ['block', 'challenge', 'log'] as const
 
 /**
  * Every Shield event of one environment, newest first, filtered by kind,
@@ -59,14 +56,13 @@ export function ShieldEventsList({
   path: ShieldEnvironmentPath
   onBack: () => void
 }) {
+  const { t } = useI18n()
   const url = useUrlState<UrlKey>()
   const [ipText, setIpText, ipCommitted] = useUrlSearchText('ip', {
     urlState: url,
   })
   const kind = KINDS.find((value) => value === url.state.kind)
-  const verdict = VERDICTS.find(
-    (option) => option.value === url.state.verdict
-  )?.value
+  const verdict = VERDICTS.find((value) => value === url.state.verdict)
   const ip = ipCommitted.trim()
 
   // A stack of `before` cursors: the last one is the page shown, an empty
@@ -101,13 +97,13 @@ export function ShieldEventsList({
     <div className="space-y-4">
       <Button type="button" variant="ghost" size="sm" onClick={onBack}>
         <ArrowLeft className="mr-2 h-4 w-4" />
-        Shield overview
+        {t('envShield.events.backOverview')}
       </Button>
       <ShieldSection
         id="shield-events"
-        title="All events"
+        title={t('envShield.events.allTitle')}
         level={2}
-        description="Requests with a verdict, and the challenges served, newest first."
+        description={t('envShield.events.allDescription')}
         actions={
           <>
             <Button
@@ -118,7 +114,7 @@ export function ShieldEventsList({
               onClick={() => setCursors((stack) => stack.slice(0, -1))}
             >
               <ChevronLeft className="mr-1 h-4 w-4" />
-              Newer
+              {t('envShield.events.newer')}
             </Button>
             <Button
               type="button"
@@ -129,7 +125,7 @@ export function ShieldEventsList({
                 if (nextBefore) setCursors((stack) => [...stack, nextBefore])
               }}
             >
-              Older
+              {t('envShield.events.older')}
               <ChevronRight className="ml-1 h-4 w-4" />
             </Button>
           </>
@@ -145,8 +141,8 @@ export function ShieldEventsList({
               type="search"
               value={ipText}
               onChange={(event) => setIpText(event.target.value)}
-              placeholder="Client address"
-              aria-label="Client address"
+              placeholder={t('envShield.events.clientAddress')}
+              aria-label={t('envShield.events.clientAddress')}
               className="pl-8 font-mono"
               maxLength={45}
             />
@@ -157,14 +153,19 @@ export function ShieldEventsList({
               url.patch({ kind: value === ANY ? undefined : value })
             }
           >
-            <SelectTrigger className="w-full sm:w-44" aria-label="Event kind">
+            <SelectTrigger
+              className="w-full sm:w-44"
+              aria-label={t('envShield.events.eventKindAria')}
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={ANY}>Any event</SelectItem>
+              <SelectItem value={ANY}>
+                {t('envShield.events.anyEvent')}
+              </SelectItem>
               {KINDS.map((value) => (
                 <SelectItem key={value} value={value}>
-                  {shieldEventKindLabel(value)}
+                  {shieldEventKindLabel(value, t)}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -175,14 +176,19 @@ export function ShieldEventsList({
               url.patch({ verdict: value === ANY ? undefined : value })
             }
           >
-            <SelectTrigger className="w-full sm:w-40" aria-label="Verdict">
+            <SelectTrigger
+              className="w-full sm:w-40"
+              aria-label={t('envShield.events.verdictAria')}
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={ANY}>Any verdict</SelectItem>
-              {VERDICTS.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
+              <SelectItem value={ANY}>
+                {t('envShield.events.anyVerdict')}
+              </SelectItem>
+              {VERDICTS.map((value) => (
+                <SelectItem key={value} value={value}>
+                  {shieldVerdictLabel(value, t)}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -201,14 +207,14 @@ export function ShieldEventsList({
                 })
               }}
             >
-              Clear filters
+              {t('envShield.events.clearFilters')}
             </Button>
           )}
         </div>
         {events.error && (
           <div className="p-4">
             <ReadFailure
-              resource="Shield events"
+              resource={t('envShield.events.resource')}
               error={events.error}
               cached={events.data !== undefined}
               onRetry={() => events.refetch()}
@@ -225,13 +231,17 @@ export function ShieldEventsList({
           <EmptyState
             size="compact"
             icon={ShieldCheck}
-            title={isFiltered ? 'No events match' : 'No Shield events yet'}
+            title={
+              isFiltered
+                ? t('envShield.events.emptyFilteredTitle')
+                : t('envShield.events.emptyTitle')
+            }
             description={
               cursors.length > 0
-                ? 'There are no older events.'
+                ? t('envShield.events.emptyOlderDescription')
                 : isFiltered
-                  ? 'No event matches these filters.'
-                  : 'Requests Shield has a verdict for, and challenges it serves, appear here.'
+                  ? t('envShield.events.emptyFilteredDescription')
+                  : t('envShield.events.emptyDescription')
             }
           />
         ) : (

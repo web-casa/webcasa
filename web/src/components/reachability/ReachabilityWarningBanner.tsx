@@ -16,21 +16,23 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { useSensitiveActionVerification } from '@/hooks/useSensitiveActionVerification'
+import { useI18n } from '@/i18n'
 import { problemDetail } from '@/lib/api-problem'
-import {
-  reachabilityPath,
-  runPollInterval,
-  RUN_STATE_LABELS,
-} from '@/lib/reachability-page'
+import { reachabilityPath, runPollInterval } from '@/lib/reachability-page'
 import {
   addressUrl,
   isActiveRun,
   type PlanOption,
   type RunView,
 } from '@/lib/reachability'
-import { deliveryStatus, type PublishOutcome } from './publish-domain'
+import {
+  deliveryStatus,
+  runStateLabel,
+  type PublishOutcome,
+} from './publish-domain'
 
 /** Preserve the server's preference order; never enable environment hosts globally. */
+// eslint-disable-next-line react-refresh/only-export-components -- pure helper co-located with ReachabilityWarningBanner
 export function tunnelSuggestions(warning: ReachabilityWarning) {
   return warning.fixes.filter(
     (f, index, all) =>
@@ -67,6 +69,7 @@ function Suggestion({
   projectId?: number
   className?: string
 }) {
+  const { t } = useI18n()
   const key = `temps:reachability-dismissed:${projectSlug}:${warning.environment_id}`
   const [dismissed, setDismissed] = useState(() => {
     try {
@@ -102,11 +105,15 @@ function Suggestion({
       className={`rounded-md border bg-muted/30 px-3 py-2 text-sm ${className ?? ''}`}
     >
       <div className="flex flex-wrap items-center gap-2">
-        <span>Make {warning.environment} reachable:</span>
+        <span>
+          {t('reachability.banner.makeEnvReachable', {
+            environment: warning.environment,
+          })}
+        </span>
         {selected && (
           <>
             <Input
-              aria-label="Subdomain"
+              aria-label={t('reachability.banner.subdomainAria')}
               className="h-8 w-48"
               value={label}
               maxLength={63}
@@ -119,7 +126,10 @@ function Suggestion({
                 value={selected}
                 onValueChange={setSelected}
               >
-                <SelectTrigger aria-label="Tunnel zone" className="h-8 w-auto">
+                <SelectTrigger
+                  aria-label={t('reachability.banner.tunnelZoneAria')}
+                  className="h-8 w-auto"
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -150,7 +160,9 @@ function Suggestion({
         ) : (
           <Button size="sm" asChild>
             <Link to={directDomain?.href ?? href}>
-              {selected || directDomain ? 'Add domain' : 'Make it reachable'}
+              {selected || directDomain
+                ? t('reachability.banner.addDomain')
+                : t('reachability.list.makeReachable')}
             </Link>
           </Button>
         )}
@@ -166,18 +178,20 @@ function Suggestion({
             setDismissed(true)
           }}
         >
-          Not now
+          {t('reachability.banner.notNow')}
         </Button>
       </div>
       <details className="mt-1 text-xs text-muted-foreground">
-        <summary className="cursor-pointer">Other ways · Why?</summary>
+        <summary className="cursor-pointer">
+          {t('reachability.banner.otherWaysSummary')}
+        </summary>
         <p className="my-1">{warning.reason}</p>
         <span className="flex flex-wrap gap-3">
           <Link className="underline" to={href}>
-            Make it reachable
+            {t('reachability.list.makeReachable')}
           </Link>
           <Link className="underline" to={domainSettings}>
-            Domain settings
+            {t('reachability.banner.domainSettings')}
           </Link>
         </span>
       </details>
@@ -204,6 +218,7 @@ function PublishDomain({
   settingsHref: string
   onLock: (locked: boolean) => void
 }) {
+  const { t } = useI18n()
   const path = { project_id: projectId, environment_id: environmentId }
   const { handleSensitiveActionError, verificationDialog } =
     useSensitiveActionVerification()
@@ -212,7 +227,7 @@ function PublishDomain({
       _confirmed?: Extract<PublishOutcome, { kind: 'confirm' }>
     ): Promise<PublishOutcome> => ({
       kind: 'blocked',
-      reason: `Automatic reachability setup is not enabled in this build. Configure ${address} in Domain settings.`,
+      reason: t('reachability.banner.autoSetupDisabled', { address }),
     }),
     onError: (error, confirmed) => {
       handleSensitiveActionError(error, () => publish.mutate(confirmed))
@@ -229,7 +244,7 @@ function PublishDomain({
   const outcome = publish.data
   const settings = (
     <Link className="text-xs underline" to={settingsHref}>
-      Domain settings
+      {t('reachability.banner.domainSettings')}
     </Link>
   )
   let body
@@ -250,10 +265,10 @@ function PublishDomain({
       <span role="status" className="flex flex-wrap items-center gap-2">
         <span>{outcome.message}</span>
         <Button size="sm" onClick={() => start(outcome)}>
-          Add anyway
+          {t('reachability.banner.addAnyway')}
         </Button>
         <Button size="sm" variant="ghost" onClick={retry}>
-          Cancel
+          {t('common.cancel')}
         </Button>
       </span>
     )
@@ -263,13 +278,19 @@ function PublishDomain({
         <span className="text-destructive">
           {outcome?.kind === 'blocked'
             ? outcome.reason
-            : `Could not add ${address}: ${problemDetail(publish.error, 'the server did not say why.')}`}
+            : t('reachability.banner.couldNotAdd', {
+                address,
+                detail: problemDetail(
+                  publish.error,
+                  t('reachability.banner.serverNoReason')
+                ),
+              })}
         </span>
         <Button size="sm" variant="outline" onClick={retry}>
-          Try again
+          {t('reachability.banner.tryAgain')}
         </Button>
         <Link className="text-xs underline" to={setupHref}>
-          Other ways to make it reachable
+          {t('reachability.banner.otherWaysLink')}
         </Link>
       </span>
     )
@@ -283,7 +304,9 @@ function PublishDomain({
         }}
       >
         {publish.isPending && <Loader2 className="size-4 animate-spin" />}
-        {publish.isPending ? 'Adding domain…' : 'Add domain'}
+        {publish.isPending
+          ? t('reachability.banner.addingDomain')
+          : t('reachability.banner.addDomain')}
       </Button>
     )
   }
@@ -314,9 +337,15 @@ function PublishProgress({
   settings: ReactNode
   onRetry: () => void
 }) {
+  const { t, locale } = useI18n()
   const client = useQueryClient()
   const run = useQuery<RunView>({
-    queryKey: ['reachability-run', path.project_id, path.environment_id, started.id],
+    queryKey: [
+      'reachability-run',
+      path.project_id,
+      path.environment_id,
+      started.id,
+    ],
     queryFn: async () => started,
     enabled: false,
     initialData: started,
@@ -348,7 +377,7 @@ function PublishProgress({
       className="text-xs underline"
       to={reachabilityPath(projectSlug, path.environment_id, { run: view.id })}
     >
-      Details
+      {t('reachability.banner.details')}
     </Link>
   )
   if (view.state === 'succeeded') {
@@ -357,7 +386,7 @@ function PublishProgress({
       <span role="status" className="flex flex-wrap items-center gap-2">
         <CheckCircle2 className="size-4 text-emerald-600" aria-hidden />
         <span>
-          Live at{' '}
+          {t('reachability.banner.liveAtPrefix')}{' '}
           <a
             className="font-medium underline [overflow-wrap:anywhere]"
             href={url}
@@ -368,7 +397,7 @@ function PublishProgress({
           </a>
         </span>
         <span className="text-xs text-muted-foreground">
-          {deliveryStatus(view, option)}
+          {deliveryStatus(view, option, t)}
         </span>
         {settings}
       </span>
@@ -378,12 +407,9 @@ function PublishProgress({
     return (
       <span role="status" className="flex flex-wrap items-center gap-2">
         <Loader2 className="size-4 animate-spin" aria-hidden />
-        <span>
-          {address} is set up; waiting for it to answer. DNS can take a few
-          minutes.
-        </span>
+        <span>{t('reachability.banner.waitingForAnswer', { address })}</span>
         <span className="text-xs text-muted-foreground">
-          {view.error ?? deliveryStatus(view, option)}
+          {view.error ?? deliveryStatus(view, option, t)}
         </span>
         {settings}
       </span>
@@ -395,27 +421,36 @@ function PublishProgress({
     return (
       <span role="status" className="flex flex-wrap items-center gap-2">
         <Loader2 className="size-4 animate-spin" aria-hidden />
-        <span>Adding {address}…</span>
+        <span>{t('reachability.banner.addingAddress', { address })}</span>
         {current && (
           <span className="text-xs text-muted-foreground">{current.label}</span>
         )}
         {run.isError && (
           <span className="text-xs text-destructive">
-            Could not check progress: {problemDetail(run.error, 'no answer.')}
+            {t('reachability.banner.progressError', {
+              detail: problemDetail(
+                run.error,
+                t('reachability.banner.noAnswer')
+              ),
+            })}
           </span>
         )}
       </span>
     )
   }
+  const stoppedState = runStateLabel(view.state, t)
   return (
     <span role="alert" className="flex flex-wrap items-center gap-2">
       <span className="text-destructive">
         {view.error ??
-          `Adding ${address} stopped: ${RUN_STATE_LABELS[view.state].toLowerCase()}.`}
+          t('reachability.banner.addingStopped', {
+            address,
+            state: locale === 'en' ? stoppedState.toLowerCase() : stoppedState,
+          })}
       </span>
       {view.state === 'failed' && (
         <Button size="sm" variant="outline" onClick={onRetry}>
-          Try again
+          {t('reachability.banner.tryAgain')}
         </Button>
       )}
       {details}

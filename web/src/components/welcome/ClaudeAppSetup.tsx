@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import { useI18n } from '@/i18n'
 import {
   CLAUDE_EXTENSION_FILENAME,
   buildClaudeExtension,
@@ -9,9 +10,8 @@ import {
 import { Button, Callout } from '@temps-sdk/ds'
 import { useMutation } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { mcpSetupBlocker } from './agents'
 import { McpAccessFooter, McpKeyStep, McpServerStep } from './McpAccessSteps'
-import { useMcpAccess } from './useMcpAccess'
+import { formatMcpSetupBlocker, useMcpAccess } from './useMcpAccess'
 
 /** Build the extension for this console and hand it to the browser as a download. */
 async function downloadExtension(origin: string): Promise<void> {
@@ -48,22 +48,31 @@ export function ClaudeAppSetup({
 }: {
   onUseCodingAgent?: () => void
 }) {
+  const { t } = useI18n()
   const origin = window.location.origin
   const mcp = useMcpAccess('claude-app')
 
   const download = useMutation({
     mutationFn: () => downloadExtension(origin),
-    onSuccess: () => toast.success(`Downloaded ${CLAUDE_EXTENSION_FILENAME}`),
+    onSuccess: () =>
+      toast.success(
+        t('welcomeSetup.claude.downloadedToast', {
+          filename: CLAUDE_EXTENSION_FILENAME,
+        })
+      ),
     onError: (error) =>
       toast.error(
-        error instanceof Error ? error.message : 'Could not build the extension'
+        error instanceof Error && error.message
+          ? error.message
+          : t('welcomeSetup.claude.buildExtensionFailed')
       ),
   })
 
-  const downloadBlocker = mcpSetupBlocker(
+  const downloadBlocker = formatMcpSetupBlocker(
     mcp.mcpState,
     mcp.apiKey !== null,
-    'download the extension'
+    t('welcomeSetup.claude.nextDownloadExtension'),
+    t
   )
   const canConnect = extensionCanConnect(origin)
 
@@ -72,34 +81,31 @@ export function ClaudeAppSetup({
       {!canConnect && (
         <Callout
           tone="warning"
-          title="The extension won't connect to this address"
+          title={t('welcomeSetup.claude.cannotConnectTitle')}
         >
-          It sends your key only over HTTPS, or plain HTTP to this computer or a
-          Tailscale address. Open this console over HTTPS or through Tailscale
-          first.
+          {t('welcomeSetup.claude.cannotConnectBody')}
         </Callout>
       )}
 
       <ol className="space-y-4 text-sm">
         <McpServerStep mcp={mcp} />
-        <McpKeyStep
-          mcp={mcp}
-          pasteHint="Paste it when Claude asks for the API key."
-        />
+        <McpKeyStep mcp={mcp} pasteHint={t('welcomeSetup.claude.pasteHint')} />
 
         <li className="space-y-2">
-          <p className="font-medium">3. Install the extension in Claude</p>
+          <p className="font-medium">{t('welcomeSetup.claude.step3Heading')}</p>
           <Button
             variant="outline"
             busy={download.isPending}
-            busyLabel="Building…"
+            busyLabel={t('welcomeSetup.claude.building')}
             aria-disabled={downloadBlocker !== null || undefined}
             aria-describedby={
               downloadBlocker ? 'claude-app-download-blocker' : undefined
             }
             onClick={() => !downloadBlocker && download.mutate()}
           >
-            Download {CLAUDE_EXTENSION_FILENAME}
+            {t('welcomeSetup.claude.downloadButton', {
+              filename: CLAUDE_EXTENSION_FILENAME,
+            })}
           </Button>
           {downloadBlocker && (
             <p
@@ -112,50 +118,39 @@ export function ClaudeAppSetup({
           )}
           <ul
             className="list-disc space-y-1 pl-5 text-muted-foreground"
-            aria-label="Install the extension"
+            aria-label={t('welcomeSetup.claude.installListAria')}
           >
             <li>
-              Open{' '}
-              <code className="font-mono">{CLAUDE_EXTENSION_FILENAME}</code>. If
-              no install page appears, drag it onto Claude’s Settings, then
-              Extensions.
+              {t('welcomeSetup.claude.installStep1Before')}{' '}
+              <code className="font-mono">{CLAUDE_EXTENSION_FILENAME}</code>
+              {t('welcomeSetup.claude.installStep1After')}
             </li>
+            <li>{t('welcomeSetup.claude.installStep2')}</li>
             <li>
-              Click Install. The “not signed” warning is expected: this console
-              built the file for this address.
-            </li>
-            <li>
-              Keep the server address,{' '}
+              {t('welcomeSetup.claude.installStep3Before')}{' '}
               <code className="font-mono [overflow-wrap:anywhere]">
                 {origin}
               </code>
-              , and paste the key from step 2 as the API key.
+              {t('welcomeSetup.claude.installStep3After')}
             </li>
-            <li>
-              To deploy from this computer, add your projects’ folder under
-              “Folders Claude may deploy”. It never uploads .env files, keys or
-              what .gitignore lists.
-            </li>
+            <li>{t('welcomeSetup.claude.installStep4')}</li>
           </ul>
         </li>
 
         <li className="space-y-2">
-          <p className="font-medium">4. Try it</p>
+          <p className="font-medium">{t('welcomeSetup.claude.step4Heading')}</p>
           <p className="text-muted-foreground">
-            In a new chat, ask “What’s running on my Temps server?” or “Deploy
-            ~/code/my-app to Temps”. Changes wait for your approval.
+            {t('welcomeSetup.claude.tryItBody')}
           </p>
           <p className="text-muted-foreground">
-            Cowork and Code sessions don’t run extensions. There, the
-            coding-agent prompt signs in with the Temps CLI and deploys with
-            temps drop, if the session can reach Temps over public HTTPS.{' '}
+            {t('welcomeSetup.claude.coworkNote')}{' '}
             {onUseCodingAgent && (
               <Button
                 variant="link"
                 className="h-auto p-0"
                 onClick={onUseCodingAgent}
               >
-                Show the coding-agent prompt
+                {t('welcomeSetup.claude.showCodingAgentPrompt')}
               </Button>
             )}
           </p>

@@ -6,6 +6,7 @@
  * out: nothing can be granted to, or asked as, one of them.
  */
 import { useQuery } from '@tanstack/react-query'
+import { translate, useI18n, type TranslateFn } from '@/i18n'
 import type { SandboxInner } from './helpers'
 import {
   Select,
@@ -16,25 +17,67 @@ import {
 } from '@/components/ui/select'
 import { namedSandbox } from '@/components/project/settings/internal-access'
 
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
+
 /** The `Select` value for "no sandbox". */
 const NONE = 'none'
 
+function translateSandboxStatus(status: string, t: TranslateFn): string {
+  switch (status) {
+    case 'stopped':
+      return t('sharedWidgets.sandboxSelect.status.stopped')
+    case 'suspended':
+      return t('sharedWidgets.sandboxSelect.status.suspended')
+    case 'creating':
+      return t('sharedWidgets.sandboxSelect.status.creating')
+    case 'starting':
+      return t('sharedWidgets.sandboxSelect.status.starting')
+    case 'stopping':
+      return t('sharedWidgets.sandboxSelect.status.stopping')
+    case 'pending':
+      return t('sharedWidgets.sandboxSelect.status.pending')
+    case 'failed':
+      return t('sharedWidgets.sandboxSelect.status.failed')
+    case 'error':
+      return t('sharedWidgets.sandboxSelect.status.error')
+    case 'paused':
+      return t('sharedWidgets.sandboxSelect.status.paused')
+    case 'expired':
+      return t('sharedWidgets.sandboxSelect.status.expired')
+    default:
+      return status
+  }
+}
+
 /** The sandboxes a picker offers, live ones only, newest first as listed. */
+// eslint-disable-next-line react-refresh/only-export-components -- pure helper co-located with SandboxSelect
 export function pickableSandboxes(sandboxes: SandboxInner[]): SandboxInner[] {
   return sandboxes.filter((sandbox) => sandbox.status !== 'destroyed')
 }
 
 /** "agent scratchpad · sbx_…", with " · stopped" when it is not running. */
-export function sandboxOptionLabel(sandbox: SandboxInner): string {
+// eslint-disable-next-line react-refresh/only-export-components -- pure helper co-located with SandboxSelect
+export function formatSandboxOptionLabel(
+  sandbox: SandboxInner,
+  t: TranslateFn = defaultT
+): string {
   const named = namedSandbox(sandbox.name, sandbox.id)
-  return sandbox.status === 'running' ? named : `${named} · ${sandbox.status}`
+  return sandbox.status === 'running'
+    ? named
+    : `${named} · ${translateSandboxStatus(sandbox.status, t)}`
+}
+
+/** Single-argument English helper safe to pass directly to `Array.map`. */
+// eslint-disable-next-line react-refresh/only-export-components -- pure helper co-located with SandboxSelect
+export function sandboxOptionLabel(sandbox: SandboxInner): string {
+  return formatSandboxOptionLabel(sandbox, defaultT)
 }
 
 export function SandboxSelect({
   value,
   onValueChange,
   ariaLabel,
-  placeholder = 'Select sandbox…',
+  placeholder,
   noneLabel,
   disabled,
   className,
@@ -49,6 +92,9 @@ export function SandboxSelect({
   disabled?: boolean
   className?: string
 }) {
+  const { t } = useI18n()
+  const resolvedPlaceholder =
+    placeholder ?? t('sharedWidgets.sandboxSelect.placeholder')
   const sandboxes = useQuery<{ sandboxes: SandboxInner[] }>({
     queryKey: ['sandboxes', { page: 1, page_size: 100 }],
     queryFn: async () => ({ sandboxes: [] }),
@@ -66,12 +112,12 @@ export function SandboxSelect({
         <SelectValue
           placeholder={
             sandboxes.isPending
-              ? 'Loading sandboxes…'
+              ? t('sharedWidgets.sandboxSelect.loading')
               : sandboxes.isError
-                ? 'Could not load your sandboxes'
+                ? t('sharedWidgets.sandboxSelect.loadError')
                 : empty
-                  ? 'You have no sandboxes'
-                  : placeholder
+                  ? t('sharedWidgets.sandboxSelect.empty')
+                  : resolvedPlaceholder
           }
         />
       </SelectTrigger>
@@ -79,7 +125,7 @@ export function SandboxSelect({
         {noneLabel ? <SelectItem value={NONE}>{noneLabel}</SelectItem> : null}
         {options.map((sandbox) => (
           <SelectItem key={sandbox.id} value={sandbox.id}>
-            {sandboxOptionLabel(sandbox)}
+            {formatSandboxOptionLabel(sandbox, t)}
           </SelectItem>
         ))}
       </SelectContent>

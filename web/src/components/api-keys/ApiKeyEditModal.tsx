@@ -16,6 +16,7 @@ import { Switch } from '@/components/ui/switch'
 import { Badge } from '@/components/ui/badge'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import type { ApiKeyResponse, UpdateApiKeyRequest } from '@/api/client'
+import { useI18n, type TranslateFn } from '@/i18n'
 
 interface ApiKeyEditModalProps {
   open: boolean
@@ -25,6 +26,24 @@ interface ApiKeyEditModalProps {
   isPending: boolean
 }
 
+function formatScopeText(
+  apiKey: ApiKeyResponse | null,
+  t: TranslateFn
+): string {
+  if (!apiKey?.project_id) {
+    return t('apiKeysModal.scope.accountWide')
+  }
+  if (apiKey.environment_id) {
+    return t('apiKeysModal.scope.projectEnv', {
+      projectId: apiKey.project_id,
+      environmentId: apiKey.environment_id,
+    })
+  }
+  return t('apiKeysModal.scope.projectAllEnvs', {
+    projectId: apiKey.project_id,
+  })
+}
+
 export function ApiKeyEditModal({
   open,
   onOpenChange,
@@ -32,6 +51,8 @@ export function ApiKeyEditModal({
   onSubmit,
   isPending,
 }: ApiKeyEditModalProps) {
+  const { t, tPlural, formatDate } = useI18n()
+
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (!apiKey) return
@@ -51,16 +72,17 @@ export function ApiKeyEditModal({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[550px]">
         <DialogHeader>
-          <DialogTitle>Edit API key</DialogTitle>
+          <DialogTitle>{t('apiKeysModal.edit.title')}</DialogTitle>
           <DialogDescription>
-            Update the details of your API key. Note that permissions cannot be
-            changed after creation.
+            {t('apiKeysModal.edit.description')}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit}>
           <div className="space-y-4 py-4">
             <div className="space-y-2">
-              <Label htmlFor="edit-name">Name</Label>
+              <Label htmlFor="edit-name">
+                {t('apiKeysModal.fields.nameLabel')}
+              </Label>
               <Input
                 id="edit-name"
                 name="name"
@@ -75,19 +97,19 @@ export function ApiKeyEditModal({
                 name="is_active"
                 defaultChecked={apiKey?.is_active}
               />
-              <Label htmlFor="edit-is_active">Active</Label>
+              <Label htmlFor="edit-is_active">
+                {t('apiKeysModal.edit.activeLabel')}
+              </Label>
             </div>
 
             <p className="text-sm text-muted-foreground">
-              Scope:{' '}
-              {apiKey?.project_id
-                ? `Project #${apiKey.project_id}${apiKey.environment_id ? ` · Environment #${apiKey.environment_id}` : ' · All environments'}`
-                : 'Account-wide'}
-              . To change scope, revoke this key and create another.
+              {t('apiKeysModal.edit.scopeNote', {
+                scope: formatScopeText(apiKey, t),
+              })}
             </p>
             <div className="space-y-2">
               <Label htmlFor="edit-expires_at">
-                Expiration Date (optional)
+                {t('apiKeysModal.fields.expirationLabel')}
               </Label>
               <Input
                 id="edit-expires_at"
@@ -105,25 +127,26 @@ export function ApiKeyEditModal({
             {apiKey && (
               <>
                 <div className="space-y-2">
-                  <Label>Key Information</Label>
+                  <Label>{t('apiKeysModal.edit.keyInfoLabel')}</Label>
                   <div className="text-sm text-muted-foreground space-y-1">
                     <p>
-                      Prefix:{' '}
+                      {t('apiKeysModal.edit.prefixLabel')}{' '}
                       <code className="bg-muted px-1 py-0.5 rounded">
                         {apiKey.key_prefix}...
                       </code>
                     </p>
+                    <div>
+                      {t('apiKeysModal.edit.roleLabel')}{' '}
+                      <Badge variant="outline">{apiKey.role_type}</Badge>
+                    </div>
                     <p>
-                      Role: <Badge variant="outline">{apiKey.role_type}</Badge>
-                    </p>
-                    <p>
-                      Created:{' '}
-                      {new Date(apiKey.created_at).toLocaleDateString()}
+                      {t('apiKeysModal.edit.createdLabel')}{' '}
+                      {formatDate(apiKey.created_at, 'date') || '—'}
                     </p>
                     {apiKey.last_used_at && (
                       <p>
-                        Last used:{' '}
-                        {new Date(apiKey.last_used_at).toLocaleDateString()}
+                        {t('apiKeysModal.edit.lastUsedLabel')}{' '}
+                        {formatDate(apiKey.last_used_at, 'date') || '—'}
                       </p>
                     )}
                   </div>
@@ -131,7 +154,7 @@ export function ApiKeyEditModal({
 
                 {apiKey.permissions && apiKey.permissions.length > 0 && (
                   <div className="space-y-2">
-                    <Label>Permissions</Label>
+                    <Label>{t('apiKeysModal.edit.permissionsLabel')}</Label>
                     <ScrollArea className="h-[150px] border rounded-md p-3">
                       <div className="flex flex-wrap gap-1">
                         {apiKey.permissions.map((permission) => (
@@ -146,8 +169,11 @@ export function ApiKeyEditModal({
                       </div>
                     </ScrollArea>
                     <p className="text-xs text-muted-foreground">
-                      {apiKey.permissions.length} permission
-                      {apiKey.permissions.length !== 1 ? 's' : ''} assigned
+                      {tPlural(
+                        apiKey.permissions.length,
+                        'apiKeysModal.edit.permissionsAssigned.one',
+                        'apiKeysModal.edit.permissionsAssigned.other'
+                      )}
                     </p>
                   </div>
                 )}
@@ -160,10 +186,10 @@ export function ApiKeyEditModal({
               variant="outline"
               onClick={() => onOpenChange(false)}
             >
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button type="submit" disabled={isPending}>
-              {isPending ? 'Saving...' : 'Save'}
+              {isPending ? t('apiKeysModal.edit.saving') : t('common.save')}
             </Button>
           </DialogFooter>
         </form>

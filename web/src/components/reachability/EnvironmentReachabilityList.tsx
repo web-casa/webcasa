@@ -9,13 +9,9 @@
 
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
-import type {
-  CustomDomainResponse,
-  EnvironmentResponse,
-} from '@/api/client'
+import type { CustomDomainResponse, EnvironmentResponse } from '@/api/client'
 import { getEnvironmentsOptions } from '@/api/client/@tanstack/react-query.gen'
 import {
-  addressAccessLabel,
   type AddressReachability,
   type EnvironmentReachability,
   type ReachAction,
@@ -33,19 +29,20 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { CopyButton } from '@/components/ui/copy-button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useI18n, type TranslationKey } from '@/i18n'
 import { problemDetail } from '@/lib/api-problem'
 import {
   isEnvironmentSettled,
   isUnfinishedRun,
   PAGE_AUDIENCES,
   reachabilityPath,
-  RUN_STATE_LABELS,
 } from '@/lib/reachability-page'
+import { formatAddressAccessLabel, runStateLabel } from './publish-domain'
 
 const STATE_BADGES: Record<
   ReachState,
   {
-    label: string
+    labelKey: TranslationKey
     variant:
       | 'success-subtle'
       | 'destructive-subtle'
@@ -53,10 +50,22 @@ const STATE_BADGES: Record<
       | 'neutral-subtle'
   }
 > = {
-  reachable: { label: 'Reachable', variant: 'success-subtle' },
-  not_reachable: { label: 'Not reachable', variant: 'destructive-subtle' },
-  checking: { label: 'Checking', variant: 'warning-subtle' },
-  unknown: { label: 'Unknown', variant: 'neutral-subtle' },
+  reachable: {
+    labelKey: 'reachability.state.reachable',
+    variant: 'success-subtle',
+  },
+  not_reachable: {
+    labelKey: 'reachability.state.notReachable',
+    variant: 'destructive-subtle',
+  },
+  checking: {
+    labelKey: 'reachability.state.checking',
+    variant: 'warning-subtle',
+  },
+  unknown: {
+    labelKey: 'reachability.state.unknown',
+    variant: 'neutral-subtle',
+  },
 }
 
 const LIST = 'divide-y rounded-lg border'
@@ -80,6 +89,7 @@ export function EnvironmentReachabilityList({
   domainsPending?: boolean
   domainMenu?: DomainMenu
 }) {
+  const { t } = useI18n()
   const environments = useQuery({
     ...getEnvironmentsOptions({ path: { project_id: projectId } }),
   })
@@ -89,9 +99,12 @@ export function EnvironmentReachabilityList({
   const loadError = environments.isError && (
     <Alert variant="destructive">
       <AlertDescription>
-        {problemDetail(environments.error, 'Could not load the environments.')}{' '}
+        {problemDetail(
+          environments.error,
+          t('reachability.list.loadEnvironmentsError')
+        )}{' '}
         <Button variant="link" onClick={() => environments.refetch()}>
-          Retry
+          {t('common.retry')}
         </Button>
       </AlertDescription>
     </Alert>
@@ -102,6 +115,9 @@ export function EnvironmentReachabilityList({
   const elsewhere = domains.filter(
     (domain) => !domain.environment || !known.has(domain.environment.id)
   )
+  const elsewhereHeading = environments.data
+    ? t('reachability.list.otherDomains')
+    : t('reachability.list.domains')
   return (
     <div className="space-y-6">
       {loadError}
@@ -122,13 +138,8 @@ export function EnvironmentReachabilityList({
       {elsewhere.length > 0 && (
         // Without the environments every domain is listed here, so its
         // actions stay at hand while they cannot be grouped.
-        <section
-          className="space-y-2"
-          aria-label={environments.data ? 'Other domains' : 'Domains'}
-        >
-          <h3 className="text-sm font-medium">
-            {environments.data ? 'Other domains' : 'Domains'}
-          </h3>
+        <section className="space-y-2" aria-label={elsewhereHeading}>
+          <h3 className="text-sm font-medium">{elsewhereHeading}</h3>
           <ul className={LIST}>
             {elsewhere.map((domain) => (
               <CustomDomainRow
@@ -162,6 +173,7 @@ function EnvironmentAddresses({
   domainsPending: boolean
   domainMenu?: DomainMenu
 }) {
+  const { t } = useI18n()
   const href = reachabilityPath(projectSlug, environment.id)
   const runs = useQuery<RunView[]>({
     queryKey: ['reachability-runs', projectId, environment.id],
@@ -213,7 +225,9 @@ function EnvironmentAddresses({
           asChild
         >
           <Link to={href}>
-            {reachable ? 'Make another address reachable' : 'Make it reachable'}
+            {reachable
+              ? t('reachability.list.makeAnotherReachable')
+              : t('reachability.list.makeReachable')}
           </Link>
         </Button>
       </div>
@@ -222,10 +236,10 @@ function EnvironmentAddresses({
           <AlertDescription>
             {problemDetail(
               reachability.error,
-              'Could not tell whether it is reachable.'
+              t('reachability.list.checkError')
             )}{' '}
             <Button variant="link" onClick={() => reachability.refetch()}>
-              Retry
+              {t('common.retry')}
             </Button>
           </AlertDescription>
         </Alert>
@@ -272,22 +286,29 @@ function EnvironmentAddresses({
         domainsKnown &&
         !reachability.isError && (
           <p className="text-sm text-muted-foreground">
-            No address yet. Make it reachable gives it one.
+            {t('reachability.list.noAddressYet')}
           </p>
         )
       )}
       {runNeedsAttention && (
         <p className="text-sm text-muted-foreground">
-          {isUnfinishedRun(newestRun.state) ? 'Setup in progress' : 'Setup'} for{' '}
-          {newestRun.address ?? 'an address'}:{' '}
-          {RUN_STATE_LABELS[newestRun.state]} ·{' '}
+          {t(
+            isUnfinishedRun(newestRun.state)
+              ? 'reachability.list.setupInProgress'
+              : 'reachability.list.setupStatus',
+            {
+              address: newestRun.address ?? t('reachability.list.anAddress'),
+              state: runStateLabel(newestRun.state, t),
+            }
+          )}{' '}
+          ·{' '}
           <Link
             className="text-foreground underline underline-offset-4"
             to={reachabilityPath(projectSlug, environment.id, {
               run: newestRun.id,
             })}
           >
-            Open it
+            {t('reachability.list.openRun')}
           </Link>
         </p>
       )}
@@ -334,15 +355,16 @@ function AddressRow({
   domainMenu?: DomainMenu
   makeReachableHref: string
 }) {
+  const { t } = useI18n()
   const badge = STATE_BADGES[address.state]
   return (
     <li className="flex items-start gap-3 px-3 py-2.5 text-sm">
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <AddressLink address={address.address} />
-          <Badge variant={badge.variant}>{badge.label}</Badge>
+          <Badge variant={badge.variant}>{t(badge.labelKey)}</Badge>
           <span className="text-xs text-muted-foreground">
-            {addressAccessLabel(address)}
+            {formatAddressAccessLabel(address, t)}
           </span>
         </div>
         {address.state !== 'reachable' && (

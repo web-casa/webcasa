@@ -13,6 +13,7 @@ import {
 import { CopyButton } from '@/components/ui/copy-button'
 import { usePlatformCapabilities } from '@/hooks/usePlatformCapabilities'
 import { useSettings } from '@/hooks/useSettings'
+import { useI18n } from '@/i18n'
 import {
   AlertCircle,
   CheckCircle2,
@@ -31,6 +32,7 @@ import {
  * and the disclosure around it would otherwise open onto nothing.
  */
 export function DNSConfigurationHelper() {
+  const { t } = useI18n()
   const {
     accessMode,
     getDNSTargetIP,
@@ -48,10 +50,8 @@ export function DNSConfigurationHelper() {
     return (
       <Card>
         <CardHeader>
-          <CardTitle>DNS configuration</CardTitle>
-          <CardDescription>
-            Loading platform access information...
-          </CardDescription>
+          <CardTitle>{t('dnsHelper.title')}</CardTitle>
+          <CardDescription>{t('dnsHelper.loadingDescription')}</CardDescription>
         </CardHeader>
       </Card>
     )
@@ -63,18 +63,12 @@ export function DNSConfigurationHelper() {
     return (
       <Alert>
         <Cloud className="h-4 w-4" />
-        <AlertTitle>
-          Point domains served with a Temps certificate at this server
-        </AlertTitle>
+        <AlertTitle>{t('dnsHelper.cloudflare.title')}</AlertTitle>
         <AlertDescription className="space-y-3 mt-2">
-          <p>
-            This console is open through Cloudflare, so it can&apos;t tell how
-            the internet reaches this server directly. Names a tunnel carries
-            need no record here.
-          </p>
+          <p>{t('dnsHelper.cloudflare.description')}</p>
           {publicIP && (
             <div className="flex flex-wrap items-center gap-2">
-              <span>Detected public IP</span>
+              <span>{t('dnsHelper.detectedPublicIp')}</span>
               <code className="rounded border bg-background px-2 py-0.5 font-mono">
                 {publicIP}
               </code>
@@ -84,11 +78,7 @@ export function DNSConfigurationHelper() {
               />
             </div>
           )}
-          <p className="text-sm">
-            HTTP-01 needs public port 80 to reach this server; without it, issue
-            the certificate with DNS-01. Serving HTTPS directly needs port 443
-            either way.
-          </p>
+          <p className="text-sm">{t('dnsHelper.cloudflare.portsNote')}</p>
         </AlertDescription>
       </Alert>
     )
@@ -99,10 +89,9 @@ export function DNSConfigurationHelper() {
     return (
       <Alert variant="destructive">
         <AlertCircle className="h-4 w-4" />
-        <AlertTitle>DNS Configuration Unavailable</AlertTitle>
+        <AlertTitle>{t('dnsHelper.unavailable.title')}</AlertTitle>
         <AlertDescription>
-          Unable to determine public IP address. Please check your external
-          connectivity setup.
+          {t('dnsHelper.unavailable.description')}
         </AlertDescription>
       </Alert>
     )
@@ -114,19 +103,16 @@ export function DNSConfigurationHelper() {
     return (
       <Alert>
         <Info className="h-4 w-4" />
-        <AlertTitle>
-          Point DNS at the same address as your public URL
-        </AlertTitle>
+        <AlertTitle>{t('dnsHelper.localWithExternalUrl.title')}</AlertTitle>
         <AlertDescription className="space-y-3 mt-2">
           <p>
-            This console is open through a local address, so it can&apos;t tell
-            how the internet reaches this server. Point your domain at the same
-            address as{' '}
-            <code className="font-mono">{settings.external_url}</code>.
+            {t('dnsHelper.localWithExternalUrl.descriptionPrefix')}{' '}
+            <code className="font-mono">{settings.external_url}</code>
+            {t('dnsHelper.localWithExternalUrl.descriptionSuffix')}
           </p>
           {publicIP && (
             <div className="flex flex-wrap items-center gap-2">
-              <span>Detected public IP</span>
+              <span>{t('dnsHelper.detectedPublicIp')}</span>
               <code className="rounded border bg-background px-2 py-0.5 font-mono">
                 {publicIP}
               </code>
@@ -146,17 +132,14 @@ export function DNSConfigurationHelper() {
     return (
       <Alert className="border-yellow-200 dark:border-yellow-900 bg-yellow-50/50 dark:bg-yellow-950/10">
         <Server className="h-4 w-4 text-yellow-600" />
-        <AlertTitle>Local Development Mode</AlertTitle>
+        <AlertTitle>{t('dnsHelper.localMode.title')}</AlertTitle>
         <AlertDescription className="space-y-2 mt-2">
-          <p>Your platform is running in local mode without external access.</p>
-          <p className="text-sm">
-            To enable domain and certificate management, configure external
-            access through:
-          </p>
+          <p>{t('dnsHelper.localMode.description')}</p>
+          <p className="text-sm">{t('dnsHelper.localMode.enablePrompt')}</p>
           <ul className="text-sm list-disc list-inside mt-2">
-            <li>Port forwarding from your router</li>
-            <li>Cloudflare Tunnel for secure access</li>
-            <li>VPS deployment with public IP</li>
+            <li>{t('dnsHelper.localMode.optionPortForwarding')}</li>
+            <li>{t('dnsHelper.localMode.optionCloudflareTunnel')}</li>
+            <li>{t('dnsHelper.localMode.optionVps')}</li>
           </ul>
         </AlertDescription>
       </Alert>
@@ -194,14 +177,16 @@ export function DNSConfigurationHelper() {
             <div className="space-y-1">
               <CardTitle className="flex items-center gap-2">
                 {getAccessModeIcon()}
-                DNS configuration
+                {t('dnsHelper.title')}
               </CardTitle>
               <CardDescription>
-                Configure your DNS records to point to this server
+                {t('dnsHelper.directCard.description')}
               </CardDescription>
             </div>
             <Badge variant="outline" className={getAccessModeBadgeColor()}>
-              {accessMode === 'direct' ? 'Direct Access' : 'NAT Mode'}
+              {accessMode === 'direct'
+                ? t('dnsHelper.badge.direct')
+                : t('dnsHelper.badge.nat')}
             </Badge>
           </div>
         </CardHeader>
@@ -209,7 +194,9 @@ export function DNSConfigurationHelper() {
           {/* Public IP Display */}
           <div className="p-4 bg-muted/50 rounded-lg space-y-3">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <span className="text-sm font-medium">DNS Target IP Address</span>
+              <span className="text-sm font-medium">
+                {t('dnsHelper.targetIpLabel')}
+              </span>
               <div className="flex items-center gap-2">
                 <code className="px-3 py-1 bg-background border rounded text-lg font-mono font-semibold">
                   {targetIP}
@@ -225,9 +212,8 @@ export function DNSConfigurationHelper() {
               <Alert className="border-orange-200 dark:border-orange-900 bg-orange-50/50 dark:bg-orange-950/10">
                 <Router className="h-4 w-4 text-orange-600" />
                 <AlertDescription>
-                  <strong>Port Forwarding Required:</strong> Ensure ports 80
-                  (HTTP) and 443 (HTTPS) are forwarded from your router to this
-                  server&apos;s internal IP.
+                  <strong>{t('dnsHelper.portForwarding.title')}</strong>{' '}
+                  {t('dnsHelper.portForwarding.description')}
                 </AlertDescription>
               </Alert>
             )}
@@ -235,13 +221,15 @@ export function DNSConfigurationHelper() {
 
           {/* DNS Record Examples */}
           <div className="space-y-3">
-            <h4 className="text-sm font-medium">Example DNS records</h4>
+            <h4 className="text-sm font-medium">
+              {t('dnsHelper.examples.title')}
+            </h4>
             <div className="space-y-2">
               <div className="p-3 bg-muted/30 rounded-md border">
                 <div className="flex items-center justify-between">
                   <div>
                     <div className="text-xs text-muted-foreground mb-1">
-                      Wildcard subdomain (for all services)
+                      {t('dnsHelper.examples.wildcardLabel')}
                     </div>
                     <code className="text-sm font-mono">
                       A *.yourdomain.com {targetIP}
@@ -258,7 +246,7 @@ export function DNSConfigurationHelper() {
                 <div className="flex items-center justify-between">
                   <div>
                     <div className="text-xs text-muted-foreground mb-1">
-                      Root domain (optional)
+                      {t('dnsHelper.examples.rootLabel')}
                     </div>
                     <code className="text-sm font-mono">
                       A yourdomain.com {targetIP}
@@ -279,23 +267,15 @@ export function DNSConfigurationHelper() {
               <Info className="h-4 w-4 text-blue-600 mt-0.5" />
               <div className="space-y-1 text-sm">
                 <p className="font-medium text-blue-900 dark:text-blue-100">
-                  DNS Configuration Tips:
+                  {t('dnsHelper.tips.title')}
                 </p>
                 <ul className="text-blue-800 dark:text-blue-200 list-disc list-inside space-y-0.5">
-                  <li>
-                    Set TTL to 300 seconds (5 minutes) for faster propagation
-                    during setup
-                  </li>
-                  <li>
-                    Once stable, increase TTL to 3600 seconds (1 hour) or higher
-                  </li>
-                  <li>
-                    DNS changes can take up to 48 hours to propagate globally
-                  </li>
+                  <li>{t('dnsHelper.tips.ttlSetup')}</li>
+                  <li>{t('dnsHelper.tips.ttlStable')}</li>
+                  <li>{t('dnsHelper.tips.propagation')}</li>
                   {needsPortForwarding() && (
                     <li className="text-orange-700 dark:text-orange-300 font-medium">
-                      Remember to configure port forwarding before testing
-                      domains
+                      {t('dnsHelper.tips.portForwardingReminder')}
                     </li>
                   )}
                 </ul>
@@ -308,8 +288,7 @@ export function DNSConfigurationHelper() {
             <CheckCircle2 className="h-4 w-4 text-green-600 mt-0.5" />
             <div className="text-sm">
               <p className="text-green-900 dark:text-green-100">
-                SSL certificates will be automatically provisioned via
-                Let&apos;s Encrypt once DNS is configured.
+                {t('dnsHelper.sslNote')}
               </p>
             </div>
           </div>

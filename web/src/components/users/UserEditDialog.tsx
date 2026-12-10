@@ -21,19 +21,23 @@ import {
   FormMessage,
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import { z } from 'zod'
 
-const formSchema = z.object({
-  name: z.string().min(2, 'Name must be at least 2 characters'),
-  email: z.string().email('Invalid email address'),
-})
+function createFormSchema(t: TranslateFn) {
+  return z.object({
+    name: z.string().min(2, t('teamUsers.editDialog.validation.nameMin')),
+    email: z.string().email(t('teamUsers.editDialog.validation.invalidEmail')),
+  })
+}
 
-type FormValues = z.infer<typeof formSchema>
+type FormValues = z.infer<ReturnType<typeof createFormSchema>>
 
 interface UserEditDialogProps {
   user: {
@@ -52,21 +56,45 @@ export function UserEditDialog({
   onOpenChange,
   onEdit,
 }: UserEditDialogProps) {
+  const { t, locale } = useI18n()
+  const resolver = useMemo(() => zodResolver(createFormSchema(t)), [t])
+
   const form = useForm<FormValues>({
-    resolver: zodResolver(formSchema),
+    resolver,
     defaultValues: {
       name: user.name,
       email: user.email,
     },
   })
 
+  // Re-translate active client-side validation errors on live locale switch
+  // without resetting user edits or touching server/manual errors.
+  const prevLocaleRef = useRef(locale)
+  useEffect(() => {
+    if (prevLocaleRef.current === locale) return
+    prevLocaleRef.current = locale
+    if (!open) return
+    const clientErrorFields = (
+      Object.entries(form.formState.errors) as Array<
+        [keyof FormValues, { type?: string } | undefined]
+      >
+    )
+      .filter(
+        ([, err]) => err && err.type !== 'server' && err.type !== 'manual'
+      )
+      .map(([key]) => key)
+    if (clientErrorFields.length > 0) {
+      void form.trigger(clientErrorFields)
+    }
+  }, [locale, open, form])
+
   const { mutate: updateUser, isPending } = useMutation({
     ...updateUserMutation(),
     meta: {
-      errorTitle: 'Failed to update user',
+      errorTitle: t('teamUsers.editDialog.toast.updateFailed'),
     },
     onSuccess: (data) => {
-      toast.success('User updated successfully')
+      toast.success(t('teamUsers.editDialog.toast.updated'))
       onEdit(data)
       onOpenChange(false)
     },
@@ -86,10 +114,9 @@ export function UserEditDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Edit user</DialogTitle>
+          <DialogTitle>{t('teamUsers.editDialog.title')}</DialogTitle>
           <DialogDescription>
-            Update user information. The user will receive an email if their
-            email address is changed.
+            {t('teamUsers.editDialog.description')}
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>
@@ -99,7 +126,7 @@ export function UserEditDialog({
               name="name"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Name</FormLabel>
+                  <FormLabel>{t('teamUsers.editDialog.nameLabel')}</FormLabel>
                   <FormControl>
                     <Input {...field} />
                   </FormControl>
@@ -112,7 +139,7 @@ export function UserEditDialog({
               name="email"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Email</FormLabel>
+                  <FormLabel>{t('teamUsers.editDialog.emailLabel')}</FormLabel>
                   <FormControl>
                     <Input {...field} type="email" />
                   </FormControl>
@@ -126,11 +153,11 @@ export function UserEditDialog({
                 type="button"
                 onClick={() => onOpenChange(false)}
               >
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button type="submit" disabled={isPending}>
                 {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                Save
+                {t('common.save')}
               </Button>
             </DialogFooter>
           </form>

@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { AuditLogIpInfo, AuditLogUserInfo } from '@/api/client'
+import type { TranslateFn, TranslationKey } from '@/i18n'
 import { vaultAuditLabel } from '@/lib/vault-audit'
 import { TERMS } from '@/lib/terminology'
+import type { DeploymentTokenAuditActor } from '@/lib/visitor-enrich-audit'
 import {
   Bell,
   Box,
@@ -274,6 +276,110 @@ export const CATEGORY_META: Record<
     icon: Box,
     tone: 'bg-muted text-muted-foreground',
   },
+}
+
+const CATEGORY_LABEL_KEYS: Record<Category, TranslationKey> = {
+  plugin: 'auditItem.category.plugin',
+  auth: 'auditItem.category.auth',
+  user: 'auditItem.category.user',
+  mfa: 'auditItem.category.mfa',
+  group: 'auditItem.category.group',
+  project: 'auditItem.category.project',
+  service: 'auditItem.category.service',
+  backup: 'auditItem.category.backup',
+  pipeline: 'auditItem.category.pipeline',
+  skill: 'auditItem.category.skill',
+  mcp: 'auditItem.category.mcp',
+  vault: 'auditItem.category.vault',
+  secret: 'auditItem.category.secret',
+  deployment: 'auditItem.category.deployment',
+  container: 'auditItem.category.container',
+  workspace: 'auditItem.category.workspace',
+  agent: 'auditItem.category.agent',
+  domain: 'auditItem.category.domain',
+  email: 'auditItem.category.email',
+  webhook: 'auditItem.category.webhook',
+  notification: 'auditItem.category.notification',
+  storage: 'auditItem.category.storage',
+  analytics: 'auditItem.category.analytics',
+  platform: 'auditItem.category.platform',
+  other: 'auditItem.category.other',
+}
+
+const VAULT_OPERATION_KEYS: Record<string, TranslationKey> = {
+  SANDBOX_SERVICE_ACCESS_REQUESTED:
+    'auditItem.vault.SANDBOX_SERVICE_ACCESS_REQUESTED',
+  SANDBOX_SERVICE_ACCESS_APPROVED:
+    'auditItem.vault.SANDBOX_SERVICE_ACCESS_APPROVED',
+  SANDBOX_SERVICE_ACCESS_REVOKED:
+    'auditItem.vault.SANDBOX_SERVICE_ACCESS_REVOKED',
+  CREATE_ACCESS_VAULT: 'auditItem.vault.CREATE_ACCESS_VAULT',
+  UPDATE_ACCESS_VAULT: 'auditItem.vault.UPDATE_ACCESS_VAULT',
+  CREATE_ACCESS_BUNDLE: 'auditItem.vault.CREATE_ACCESS_BUNDLE',
+  UPDATE_ACCESS_BUNDLE: 'auditItem.vault.UPDATE_ACCESS_BUNDLE',
+  CREATE_ACCESS_SESSION: 'auditItem.vault.CREATE_ACCESS_SESSION',
+  REVOKE_ACCESS_SESSION: 'auditItem.vault.REVOKE_ACCESS_SESSION',
+  SANDBOX_ACCESS_SERVICE_CREATED:
+    'auditItem.vault.SANDBOX_ACCESS_SERVICE_CREATED',
+  SANDBOX_ACCESS_SERVICE_UPDATED:
+    'auditItem.vault.SANDBOX_ACCESS_SERVICE_UPDATED',
+  SANDBOX_SERVICE_GRANT_REQUESTED:
+    'auditItem.vault.SANDBOX_SERVICE_GRANT_REQUESTED',
+  SANDBOX_SERVICE_GRANT_APPROVED:
+    'auditItem.vault.SANDBOX_SERVICE_GRANT_APPROVED',
+  SANDBOX_SERVICE_GRANT_REVOKED:
+    'auditItem.vault.SANDBOX_SERVICE_GRANT_REVOKED',
+  CREATE_SANDBOX_ACCESS_AUTHORITY:
+    'auditItem.vault.CREATE_SANDBOX_ACCESS_AUTHORITY',
+  CLOSE_SANDBOX_ACCESS_AUTHORITY:
+    'auditItem.vault.CLOSE_SANDBOX_ACCESS_AUTHORITY',
+  RETIRE_SANDBOX_ACCESS_AUTHORIZATION:
+    'auditItem.vault.RETIRE_SANDBOX_ACCESS_AUTHORIZATION',
+}
+
+/**
+ * Localized category display label. Without `t`, returns the canonical English
+ * label from `CATEGORY_META`.
+ */
+export function getCategoryLabel(category: Category, t?: TranslateFn): string {
+  if (!t) return CATEGORY_META[category].label
+  return t(CATEGORY_LABEL_KEYS[category])
+}
+
+/**
+ * Localized Vault audit operation label. Without `t`, returns the canonical
+ * English label from `vaultAuditLabel`.
+ */
+export function getVaultAuditLabel(
+  operation: string,
+  t?: TranslateFn
+): string | undefined {
+  const canonical = vaultAuditLabel(operation)
+  if (!canonical) return undefined
+  if (!t) return canonical
+  const key = Object.prototype.hasOwnProperty.call(
+    VAULT_OPERATION_KEYS,
+    operation
+  )
+    ? VAULT_OPERATION_KEYS[operation]
+    : undefined
+  return key ? t(key) : canonical
+}
+
+/**
+ * How a deployment token is named in the Actor column and on mobile.
+ * Without `t`, returns the canonical English format (`Deployment token · <name>`).
+ */
+export function formatDeploymentTokenLabel(
+  actor: DeploymentTokenAuditActor,
+  t?: TranslateFn
+): string {
+  if (!t) {
+    return actor.name ? `Deployment token · ${actor.name}` : 'Deployment token'
+  }
+  return actor.name
+    ? t('auditItem.actor.deploymentTokenNamed', { name: actor.name })
+    : t('auditItem.actor.deploymentToken')
 }
 
 // For the icon-only placeholder used by the Skill icon import above

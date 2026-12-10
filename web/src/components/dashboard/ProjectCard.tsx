@@ -1,10 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import type {
-  ProjectHealthSummary,
-  ProjectResponse,
-} from '@/api/client'
+import type { ProjectHealthSummary, ProjectResponse } from '@/api/client'
 import { PresetIcon } from '@/components/presets/PresetIcon'
 import { useI18n } from '@/i18n'
 import { Badge } from '@/components/ui/badge'
@@ -152,32 +149,35 @@ function MetadataCell({
 
 /** The app runs outside Temps; Temps only receives its telemetry. */
 export function ExternalBadge() {
+  const { t } = useI18n()
   return (
     <Badge
       variant="outline"
       className="h-4 shrink-0 px-1.5 text-[10px] font-medium text-muted-foreground"
-      title="Runs outside Temps. Temps receives its analytics, errors and traces but never deploys it."
+      title={t('dashboardWidgets.projectCard.externalBadgeTitle')}
     >
-      External
+      {t('dashboardWidgets.projectCard.externalBadge')}
     </Badge>
   )
 }
 
 /** The service runs a plugin: Temps manages it from the plugin settings. */
 export function PluginBadge() {
+  const { t } = useI18n()
   return (
     <Badge
       variant="outline"
       className="h-4 shrink-0 gap-1 px-1.5 text-[10px] font-medium text-muted-foreground"
-      title="Runs a plugin. Temps reaches it inside its container; add, update and remove it under Settings, Plugins."
+      title={t('dashboardWidgets.projectCard.pluginBadgeTitle')}
     >
       <Puzzle className="size-2.5" aria-hidden />
-      Plugin
+      {t('dashboardWidgets.projectCard.pluginBadge')}
     </Badge>
   )
 }
 
 function ProjectIdentitySubtitle({ project }: { project: ProjectResponse }) {
+  const { t } = useI18n()
   const isServiceTemplate = project.project_type === 'service'
   const isExternal = project.hosting === 'external'
   const isPlugin = project.is_plugin
@@ -198,11 +198,17 @@ function ProjectIdentitySubtitle({ project }: { project: ProjectResponse }) {
           className="h-4 shrink-0 px-1.5 text-[10px] font-medium text-muted-foreground"
           title={
             project.service_template_version
-              ? `Service template ${project.template_slug ?? project.name} ${project.service_template_version}`
-              : 'Service template'
+              ? t(
+                  'dashboardWidgets.projectCard.serviceTemplateTitleVersioned',
+                  {
+                    name: project.template_slug ?? project.name,
+                    version: project.service_template_version,
+                  }
+                )
+              : t('dashboardWidgets.projectCard.serviceTemplateBadge')
           }
         >
-          Service template
+          {t('dashboardWidgets.projectCard.serviceTemplateBadge')}
         </Badge>
       )}
     </div>
@@ -228,12 +234,14 @@ export function ProjectCard({
   const buildSource = projectBuildSource(project)
   // A monitored service runs elsewhere: no build, preset or deployment. In
   // the dense list it stays one row like its siblings, saying so.
-  const { t } = useI18n()
+  const { t, locale, formatNumber } = useI18n()
   const monitored =
     project.source_type === 'external' || project.hosting === 'external'
   // Temps never deploys an app that runs elsewhere, so "Not deployed" would
   // read as something to fix.
-  const notDeployed = monitored ? t('projects.external') : t('projects.notDeployed')
+  const notDeployed = monitored
+    ? t('projects.external')
+    : t('projects.notDeployed')
   const totalVisitors = analytics?.unique_visitors ?? 0
   const apiRequests = health?.total_requests ?? 0
   const healthIndicator = projectHealthIndicator({
@@ -241,6 +249,8 @@ export function ProjectCard({
     monitor: monitorHealth,
     loading: healthLoading,
     error: healthError,
+    t,
+    locale,
   })
   const traffic = projectCardTraffic(
     analytics?.hourly_visits,
@@ -249,14 +259,14 @@ export function ProjectCard({
   )
   const trafficSparklineLabel =
     traffic.kind === 'visitors'
-      ? 'Visitor traffic over the last 24 hours'
-      : 'API request traffic over the last 24 hours'
+      ? t('dashboardWidgets.projectCard.visitorTraffic24h')
+      : t('dashboardWidgets.projectCard.apiTraffic24h')
 
   const deploymentBadge = latestDeploymentMediaLoading ? (
     <Skeleton className="h-5 w-20" />
   ) : latestDeploymentMediaError ? (
     <Badge variant="outline" className="h-5 shrink-0 px-1.5">
-      Unavailable
+      {t('dashboardWidgets.projectCard.unavailable')}
     </Badge>
   ) : (
     <Badge variant="secondary" className="h-5 shrink-0 px-1.5">
@@ -269,7 +279,8 @@ export function ProjectCard({
       <Skeleton className="h-5 w-28" />
     ) : analyticsError && healthError ? (
       <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
-        <AlertCircle className="size-3.5" /> Unavailable
+        <AlertCircle className="size-3.5" />{' '}
+        {t('dashboardWidgets.projectCard.unavailable')}
       </span>
     ) : (
       <div className="flex min-w-0 items-center gap-3">
@@ -278,7 +289,7 @@ export function ProjectCard({
             <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
               <Network className="size-3.5 text-muted-foreground" />
               <strong className="font-semibold tabular-nums">
-                {healthLoading ? '…' : apiRequests.toLocaleString()}
+                {healthLoading ? '…' : formatNumber(apiRequests)}
               </strong>
               <span className="text-muted-foreground">
                 {t('projects.apiRequests')}
@@ -289,7 +300,7 @@ export function ProjectCard({
             <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
               <Users className="size-3.5 text-muted-foreground" />
               <strong className="font-semibold tabular-nums">
-                {analyticsLoading ? '…' : totalVisitors.toLocaleString()}
+                {analyticsLoading ? '…' : formatNumber(totalVisitors)}
               </strong>
               <span className="text-muted-foreground">
                 {t('projects.visitors')}
@@ -320,27 +331,31 @@ export function ProjectCard({
       >
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
           <span className="truncate font-semibold">{project.name}</span>
-          <Badge variant="secondary">External</Badge>
+          <Badge variant="secondary">
+            {t('dashboardWidgets.projectCard.externalBadge')}
+          </Badge>
         </div>
         <div
           role="group"
           className="rounded-lg bg-muted/30 p-3"
-          aria-label="Visitors in the last 24 hours"
+          aria-label={t('dashboardWidgets.projectCard.visitors24h')}
         >
           {analyticsLoading ? (
             <Skeleton className="h-5 w-28" />
           ) : analyticsError ? (
             <span className="text-sm text-muted-foreground">
-              Analytics unavailable
+              {t('dashboardWidgets.projectCard.analyticsUnavailable')}
             </span>
           ) : (
             <div className="flex items-center gap-3">
               <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs">
                 <Users className="size-3.5 text-muted-foreground" />
                 <strong className="tabular-nums">
-                  {totalVisitors.toLocaleString()}
+                  {formatNumber(totalVisitors)}
                 </strong>
-                <span className="text-muted-foreground">visitors</span>
+                <span className="text-muted-foreground">
+                  {t('projects.visitors')}
+                </span>
               </span>
               <div className="min-w-0 flex-1">
                 <VisitorSparkline
@@ -384,11 +399,17 @@ export function ProjectCard({
           <div className="flex shrink-0 items-center gap-2">
             <span
               className="flex size-6 items-center justify-center rounded-md border bg-background"
-              title={`Source: ${repository?.label ?? buildSource.label}`}
+              title={t('dashboardWidgets.projectCard.sourceTitle', {
+                source: repository?.label ?? buildSource.label,
+              })}
             >
               <BuildSourceIcon kind={buildSource.kind} />
             </span>
-            <span title={`Preset: ${projectPresetLabel(project.preset)}`}>
+            <span
+              title={t('dashboardWidgets.projectCard.presetTitle', {
+                preset: projectPresetLabel(project.preset),
+              })}
+            >
               {project.preset ? (
                 <PresetIcon
                   preset={project.preset}
@@ -416,7 +437,7 @@ export function ProjectCard({
         <div className="mt-auto flex items-end justify-between gap-3 border-t pt-3 max-sm:mt-3">
           <div className="min-w-0">
             <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-              Latest deployment
+              {t('projects.latestDeployment')}
             </p>
             {project.last_deployment ? (
               <p className="mt-1 truncate text-xs text-muted-foreground">
@@ -470,7 +491,9 @@ export function ProjectCard({
         {monitored ? (
           <div className="flex min-w-0 items-center gap-2 text-sm">
             <Radar className="size-4 shrink-0 text-muted-foreground" />
-            <span className="truncate">Monitored</span>
+            <span className="truncate">
+              {t('dashboardWidgets.projectCard.monitored')}
+            </span>
           </div>
         ) : (
           <div className="flex min-w-0 items-center gap-2 text-sm">
@@ -575,7 +598,9 @@ export function ProjectCard({
           </div>
         </MetadataCell>
 
-        <MetadataCell label="Activity · 24h">{activityContent}</MetadataCell>
+        <MetadataCell label={t('dashboardWidgets.projectCard.activity24h')}>
+          {activityContent}
+        </MetadataCell>
       </div>
 
       <MetadataCell label={t('projects.latestDeployment')}>

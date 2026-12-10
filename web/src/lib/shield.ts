@@ -212,6 +212,13 @@ export function getShieldWindows(t?: TranslateFn): ReadonlyArray<{
   }))
 }
 
+export function shieldWindowLabel(timeWindow: string, t?: TranslateFn): string {
+  return (
+    getShieldWindows(t).find((option) => option.value === timeWindow)?.label ??
+    timeWindow
+  )
+}
+
 export function formatSolveMs(ms: number | null | undefined): string {
   if (ms === null || ms === undefined) return '—'
   if (ms < 1000) return `${Math.round(ms)} ms`
@@ -233,6 +240,53 @@ export function shieldVerdictBadge(verdict: string): ShieldBadgeVariant {
     default:
       return 'neutral-subtle'
   }
+}
+
+const VERDICT_LABELS: Record<string, string> = {
+  block: 'Block',
+  challenge: 'Challenge',
+  log: 'Log',
+  allow: 'Allow',
+}
+
+const VERDICT_KEYS: Record<string, TranslationKey> = {
+  block: 'envShield.verdict.block',
+  challenge: 'envShield.verdict.challenge',
+  log: 'envShield.verdict.log',
+  allow: 'envShield.verdict.allow',
+}
+
+/** Human-readable title-case verdict label (e.g. filters and stats). */
+export function shieldVerdictLabel(verdict: string, t?: TranslateFn): string {
+  if (t && VERDICT_KEYS[verdict]) return t(VERDICT_KEYS[verdict])
+  return VERDICT_LABELS[verdict] ?? verdict
+}
+
+const VERDICT_BADGE_LABELS: Record<string, string> = {
+  block: 'block',
+  challenge: 'challenge',
+  log: 'log',
+  allow: 'allow',
+  allowed: 'allowed',
+  pass: 'pass',
+}
+
+const VERDICT_BADGE_KEYS: Record<string, TranslationKey> = {
+  block: 'envShield.verdictBadge.block',
+  challenge: 'envShield.verdictBadge.challenge',
+  log: 'envShield.verdictBadge.log',
+  allow: 'envShield.verdictBadge.allow',
+  allowed: 'envShield.verdictBadge.allowed',
+  pass: 'envShield.verdictBadge.pass',
+}
+
+/** Localized badge label for a verdict/action while keeping protocol values untouched. */
+export function shieldVerdictBadgeLabel(
+  verdict: string,
+  t?: TranslateFn
+): string {
+  if (t && VERDICT_BADGE_KEYS[verdict]) return t(VERDICT_BADGE_KEYS[verdict])
+  return VERDICT_BADGE_LABELS[verdict] ?? verdict
 }
 
 const EVENT_KIND_LABELS: Record<string, string> = {

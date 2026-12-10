@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import { useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
 import { Puzzle } from 'lucide-react'
 import { useState } from 'react'
@@ -65,6 +66,7 @@ function ProjectCardMediaContent({
   decorative = false,
   plugin,
 }: ProjectCardMediaProps) {
+  const { t } = useI18n()
   const sources = projectCardMediaSources(
     deploymentUrl,
     screenshotLocation,
@@ -77,7 +79,12 @@ function ProjectCardMediaContent({
     <span
       {...(decorative
         ? { 'aria-hidden': true }
-        : { role: 'img', 'aria-label': `${name} service image` })}
+        : {
+            role: 'img',
+            'aria-label': t('dashboardWidgets.projectMedia.serviceImageAria', {
+              name,
+            }),
+          })}
       className={cn(
         'relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-muted/55',
         className

@@ -5,6 +5,7 @@ import ReactDOM from 'react-dom/client'
 import { lazy, Suspense } from 'react'
 import { ThemeProvider } from '@/components/providers/ThemeProvider'
 import { InitialLoadScreen } from '@/components/layout/InitialLoadScreen'
+import { I18nProvider } from '@/i18n'
 import './globals.css'
 
 // The entry point mounts the root; it is not a reusable component module.
@@ -19,9 +20,11 @@ if (rootEl) {
   root.render(
     <Suspense
       fallback={
-        <ThemeProvider defaultTheme="system" enableSystem attribute="class">
-          <InitialLoadScreen />
-        </ThemeProvider>
+        <I18nProvider>
+          <ThemeProvider defaultTheme="system" enableSystem attribute="class">
+            <InitialLoadScreen />
+          </ThemeProvider>
+        </I18nProvider>
       }
     >
       <Screen />

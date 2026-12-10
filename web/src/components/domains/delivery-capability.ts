@@ -5,16 +5,19 @@ import {
   getCloudflareProjectCapability,
   type CloudflareProjectCapability,
 } from '@/api/client'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { useQuery } from '@tanstack/react-query'
 import type { DeliveryProviderChoiceValue } from './DeliveryProviderChoice'
 
-export function useDeliveryProjectCapability() {
+export function useDeliveryProjectCapability(t?: TranslateFn) {
+  const { t: contextT } = useI18n()
+  const translate = t ?? contextT
   return useQuery({
     queryKey: ['cloudflare-project-capability'],
     queryFn: async () => {
       const response = await getCloudflareProjectCapability()
       if (response.error || !response.data)
-        throw new Error('Could not load Cloudflare availability')
+        throw new Error(translate('domainDelivery.capability.loadError'))
       return response.data
     },
   })

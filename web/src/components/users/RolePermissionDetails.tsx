@@ -6,6 +6,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useI18n } from '@/i18n'
 import {
   categoryLabel,
   effectivePlatformRole,
@@ -15,20 +16,19 @@ import {
 import { useQuery } from '@tanstack/react-query'
 import { Globe2, ShieldAlert } from 'lucide-react'
 
-const ROLE_SCOPE = {
+const ROLE_SCOPE_KEYS = {
   user: {
-    title: 'All-service access',
-    description:
-      'Can access every existing service and every service created later. Service access is not limited to selected services.',
+    title: 'teamUsers.roleDetails.scope.user.title',
+    description: 'teamUsers.roleDetails.scope.user.description',
   },
   admin: {
-    title: 'Full platform control',
-    description:
-      'Can manage all services, users, roles, settings, and system resources, including destructive operations.',
+    title: 'teamUsers.roleDetails.scope.admin.title',
+    description: 'teamUsers.roleDetails.scope.admin.description',
   },
 } as const
 
 export function RolePermissionDetails({ roleNames }: { roleNames: string[] }) {
+  const { t, tPlural, tLabel } = useI18n()
   const { data, isLoading, isError } = useQuery({
     ...getApiKeyPermissionsOptions({}),
   })
@@ -42,21 +42,23 @@ export function RolePermissionDetails({ roleNames }: { roleNames: string[] }) {
     0
   )
   const effectiveRoleName = effectivePlatformRole(uniqueRoleNames)
-  const scope = effectiveRoleName ? ROLE_SCOPE[effectiveRoleName] : undefined
+  const scopeKeys = effectiveRoleName
+    ? ROLE_SCOPE_KEYS[effectiveRoleName]
+    : undefined
 
   return (
     <div className="space-y-4">
-      {scope && (
+      {scopeKeys && (
         <Alert variant={effectiveRoleName === 'admin' ? 'warning' : 'default'}>
           {effectiveRoleName === 'admin' ? (
             <ShieldAlert className="size-4 shrink-0" />
           ) : (
             <Globe2 className="size-4 shrink-0" />
           )}
-          <AlertTitle>{scope.title}</AlertTitle>
+          <AlertTitle>{t(scopeKeys.title)}</AlertTitle>
           <AlertDescription>
             <p className="text-pretty text-base sm:text-sm">
-              {scope.description}
+              {t(scopeKeys.description)}
             </p>
           </AlertDescription>
         </Alert>
@@ -64,16 +66,27 @@ export function RolePermissionDetails({ roleNames }: { roleNames: string[] }) {
 
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
-          <h3 className="font-medium">Exact permissions</h3>
+          <h3 className="font-medium">
+            {t('teamUsers.roleDetails.exactPermissions')}
+          </h3>
           <p className="text-pretty text-base text-muted-foreground sm:text-sm">
             {uniqueRoleNames.length > 0
-              ? `Effective union of the ${uniqueRoleNames.join(', ')} role${uniqueRoleNames.length === 1 ? '' : 's'}.`
-              : 'No platform role is currently assigned.'}
+              ? tPlural(
+                  uniqueRoleNames.length,
+                  'teamUsers.roleDetails.effectiveUnion.one',
+                  'teamUsers.roleDetails.effectiveUnion.other',
+                  { roles: uniqueRoleNames.join(', ') }
+                )
+              : t('teamUsers.roleDetails.noPlatformRole')}
           </p>
         </div>
         {roles.length > 0 && (
           <Badge variant="secondary" className="tabular-nums">
-            {permissionCount} permissions
+            {tPlural(
+              permissionCount,
+              'teamUsers.roleDetails.permissionCount.one',
+              'teamUsers.roleDetails.permissionCount.other'
+            )}
           </Badge>
         )}
       </div>
@@ -86,11 +99,10 @@ export function RolePermissionDetails({ roleNames }: { roleNames: string[] }) {
         </div>
       ) : isError || roles.length !== uniqueRoleNames.length ? (
         <Alert variant="destructive">
-          <AlertTitle>Permissions unavailable</AlertTitle>
+          <AlertTitle>{t('teamUsers.roleDetails.unavailableTitle')}</AlertTitle>
           <AlertDescription>
             <p className="text-base sm:text-sm">
-              The exact permission list could not be loaded. No user has been
-              created yet.
+              {t('teamUsers.roleDetails.unavailableDescription')}
             </p>
           </AlertDescription>
         </Alert>
@@ -104,7 +116,7 @@ export function RolePermissionDetails({ roleNames }: { roleNames: string[] }) {
               >
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <h4 className="font-medium">
-                    {categoryLabel(group.category)}
+                    {tLabel(categoryLabel(group.category))}
                   </h4>
                   <div className="tabular-nums text-base text-muted-foreground sm:text-sm">
                     {group.permissions.length}

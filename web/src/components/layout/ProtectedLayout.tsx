@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { useAuth } from '@/contexts/AuthContext'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { captureReturnTo } from '@/lib/return-to'
 import { Login } from '@/pages/Login'
 import { useConsoleExtensions } from '@temps-sdk/console-kit'
@@ -44,7 +45,7 @@ interface CategorizedError {
   troubleshooting: string[]
 }
 
-function categorizeError(error: unknown): CategorizedError {
+function categorizeError(error: unknown, t: TranslateFn): CategorizedError {
   const errorObj = error as {
     title?: string
     detail?: string
@@ -68,15 +69,14 @@ function categorizeError(error: unknown): CategorizedError {
     return {
       category: 'network',
       icon: WifiOff,
-      title: 'Cannot reach the server',
-      summary:
-        'Your browser could not connect to the Web.Casa API. The server may be offline or unreachable from your network.',
-      statusLabel: 'Network error',
+      title: t('layoutShell.protected.network.title'),
+      summary: t('layoutShell.protected.network.summary'),
+      statusLabel: t('layoutShell.protected.network.statusLabel'),
       troubleshooting: [
-        'Check your internet connection and VPN, if any.',
-        'Verify the Web.Casa service is running: `systemctl status temps` or `docker ps`.',
-        'If self-hosting, confirm `TEMPS_ADDRESS` is bound to the correct interface.',
-        'Inspect browser devtools → Network tab for the failing request details.',
+        t('layoutShell.protected.network.step1'),
+        t('layoutShell.protected.network.step2'),
+        t('layoutShell.protected.network.step3'),
+        t('layoutShell.protected.network.step4'),
       ],
     }
   }
@@ -85,16 +85,15 @@ function categorizeError(error: unknown): CategorizedError {
     return {
       category: 'timeout',
       icon: Clock,
-      title: 'The server took too long to respond',
-      summary:
-        'Requests to the API are timing out. The server may be overloaded or a downstream service (database, proxy) is unresponsive.',
+      title: t('layoutShell.protected.timeout.title'),
+      summary: t('layoutShell.protected.timeout.summary'),
       status: 504,
-      statusLabel: '504 Gateway Timeout',
+      statusLabel: t('layoutShell.protected.timeout.statusLabel'),
       troubleshooting: [
-        'Wait a few seconds and retry — this is often transient.',
-        'Check server load and memory: high CPU or swap usage will slow requests.',
-        'Verify the database is reachable and not under heavy load.',
-        'Inspect server logs for slow queries or blocked tasks.',
+        t('layoutShell.protected.timeout.step1'),
+        t('layoutShell.protected.timeout.step2'),
+        t('layoutShell.protected.timeout.step3'),
+        t('layoutShell.protected.timeout.step4'),
       ],
     }
   }
@@ -103,14 +102,13 @@ function categorizeError(error: unknown): CategorizedError {
     return {
       category: 'forbidden',
       icon: ShieldAlert,
-      title: 'You do not have access to this resource',
-      summary:
-        'Your account is authenticated, but lacks permission for this page. An administrator must grant access.',
+      title: t('layoutShell.protected.forbidden.title'),
+      summary: t('layoutShell.protected.forbidden.summary'),
       status: 403,
-      statusLabel: '403 Forbidden',
+      statusLabel: t('layoutShell.protected.forbidden.statusLabel'),
       troubleshooting: [
-        'Contact your workspace administrator to request the required role.',
-        'Sign out and sign back in if your permissions were recently changed.',
+        t('layoutShell.protected.forbidden.step1'),
+        t('layoutShell.protected.forbidden.step2'),
       ],
     }
   }
@@ -120,21 +118,28 @@ function categorizeError(error: unknown): CategorizedError {
   return {
     category: 'server',
     icon: ServerCrash,
-    title: 'The server encountered an error',
-    summary:
-      'The API returned an unexpected error. This is usually temporary, but persistent failures often indicate a misconfiguration or outage.',
+    title: t('layoutShell.protected.server.title'),
+    summary: t('layoutShell.protected.server.summary'),
     status: status5xx,
-    statusLabel: `${status5xx} ${status5xx === 503 ? 'Service Unavailable' : 'Internal Server Error'}`,
+    statusLabel:
+      status5xx === 503
+        ? t('layoutShell.protected.server.statusServiceUnavailable', {
+            status: status5xx,
+          })
+        : t('layoutShell.protected.server.statusInternalError', {
+            status: status5xx,
+          }),
     troubleshooting: [
-      'Retry in a few seconds — many 5xx errors resolve on their own.',
-      'Check server logs: `journalctl -u temps -f` or the Web.Casa log output.',
-      'Confirm the embedded Turso database file under your data directory is writable.',
-      'Inspect server logs if the issue persists.',
+      t('layoutShell.protected.server.step1'),
+      t('layoutShell.protected.server.step2'),
+      t('layoutShell.protected.server.step3'),
+      t('layoutShell.protected.server.step4'),
     ],
   }
 }
 
 function ErrorDetails({ error, message }: { error: unknown; message: string }) {
+  const { t } = useI18n()
   const [copied, setCopied] = useState(false)
   const payload = (() => {
     try {
@@ -159,19 +164,19 @@ function ErrorDetails({ error, message }: { error: unknown; message: string }) {
       <summary className="flex cursor-pointer items-center justify-between gap-2 px-4 py-2.5 text-sm font-medium hover:bg-muted/50">
         <span className="flex items-center gap-2">
           <Terminal className="h-4 w-4 text-muted-foreground" />
-          Technical details
+          {t('layoutShell.protected.technicalDetails')}
         </span>
         <span className="text-xs text-muted-foreground group-open:hidden">
-          Expand
+          {t('layoutShell.protected.expand')}
         </span>
         <span className="hidden text-xs text-muted-foreground group-open:inline">
-          Collapse
+          {t('layoutShell.protected.collapse')}
         </span>
       </summary>
       <div className="space-y-2 border-t p-3">
         <div className="flex items-center justify-between">
           <p className="text-xs font-medium text-muted-foreground">
-            Error payload
+            {t('layoutShell.protected.errorPayload')}
           </p>
           <Button
             size="sm"
@@ -181,11 +186,12 @@ function ErrorDetails({ error, message }: { error: unknown; message: string }) {
           >
             {copied ? (
               <>
-                <Check className="h-3 w-3" /> Copied
+                <Check className="h-3 w-3" />{' '}
+                {t('layoutShell.protected.copied')}
               </>
             ) : (
               <>
-                <Copy className="h-3 w-3" /> Copy
+                <Copy className="h-3 w-3" /> {t('layoutShell.protected.copy')}
               </>
             )}
           </Button>
@@ -206,6 +212,7 @@ export const ProtectedLayout = ({
 }: {
   children: React.ReactNode
 }) => {
+  const { t } = useI18n()
   const { user, isLoading, error, refetch } = useAuth()
   // Allow an EE-style extension to replace the OSS login screen wholesale
   // (e.g. swap the email/password form for an SSO-only view when the EE
@@ -223,7 +230,9 @@ export const ProtectedLayout = ({
     const errorTitle = errorObj?.title
     const errorDetail = errorObj?.detail
     const errorMessage =
-      error?.message || errorDetail || 'An unexpected error occurred'
+      error?.message ||
+      errorDetail ||
+      t('layoutShell.protected.unexpectedError')
 
     if (
       errorTitle === 'Authentication Required' ||
@@ -233,10 +242,12 @@ export const ProtectedLayout = ({
       return loginElement
     }
 
-    const categorized = categorizeError(error)
+    const categorized = categorizeError(error, t)
     const Icon = categorized.icon
     const retryLabel =
-      categorized.category === 'network' ? 'Retry connection' : 'Try again'
+      categorized.category === 'network'
+        ? t('layoutShell.protected.retryConnection')
+        : t('layoutShell.protected.tryAgain')
 
     return (
       <div className="flex min-h-dvh items-center justify-center bg-muted/20 p-4">
@@ -267,7 +278,8 @@ export const ProtectedLayout = ({
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
                 <div className="min-w-0 flex-1 space-y-0.5">
                   <p className="text-xs font-medium text-destructive">
-                    {errorTitle || 'Error message'}
+                    {errorTitle ||
+                      t('layoutShell.protected.errorMessageHeading')}
                   </p>
                   <p className="break-words font-mono text-xs text-destructive/90">
                     {errorMessage}
@@ -279,7 +291,9 @@ export const ProtectedLayout = ({
             <div className="space-y-2.5">
               <div className="flex items-center gap-2">
                 <HelpCircle className="h-4 w-4 text-muted-foreground" />
-                <h4 className="text-sm font-medium">Troubleshooting steps</h4>
+                <h4 className="text-sm font-medium">
+                  {t('layoutShell.protected.troubleshootingSteps')}
+                </h4>
               </div>
               <ol className="ml-1 space-y-1.5 text-sm text-muted-foreground">
                 {categorized.troubleshooting.map((step, i) => (
@@ -309,27 +323,27 @@ export const ProtectedLayout = ({
                 variant="outline"
                 className="flex-1"
               >
-                Reload page
+                {t('layoutShell.protected.reloadPage')}
               </Button>
             </div>
 
             <p className="border-t pt-4 text-sm text-muted-foreground">
-              Need help with Temps? <DiscordHelpLink />
+              {t('layoutShell.protected.needHelp')} <DiscordHelpLink />
             </p>
 
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
               <span>
-                Still not working? Check the{' '}
+                {t('layoutShell.protected.stillNotWorkingPrefix')}{' '}
                 <a
                   href="https://temps.sh/docs"
                   target="_blank"
                   rel="noreferrer"
                   className="inline-flex items-center gap-1 font-medium text-foreground underline-offset-4 hover:underline"
                 >
-                  documentation
+                  {t('layoutShell.protected.documentation')}
                   <ExternalLink className="h-3 w-3" />
                 </a>
-                .
+                {t('layoutShell.protected.stillNotWorkingSuffix')}
               </span>
               <a
                 href="https://github.com/gotempsh/temps/issues"
@@ -337,7 +351,7 @@ export const ProtectedLayout = ({
                 rel="noreferrer"
                 className="inline-flex items-center gap-1 font-medium text-foreground underline-offset-4 hover:underline"
               >
-                Report an issue
+                {t('layoutShell.protected.reportIssue')}
                 <ExternalLink className="h-3 w-3" />
               </a>
             </div>

@@ -7,8 +7,8 @@ import {
   type BackupAlertResponse,
 } from '@/lib/backup-alerts'
 import { useIsInstanceAdmin } from '@/hooks/useIsInstanceAdmin'
+import { useI18n } from '@/i18n'
 import { useQuery } from '@tanstack/react-query'
-import { formatDistanceToNowStrict } from 'date-fns'
 import { Bell, CalendarClock, ChevronRight, Loader2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
@@ -37,6 +37,7 @@ import { Separator } from '../ui/separator'
  * and a non-admin could not act on a global backup alert anyway.
  */
 export function BackupAlertsButton() {
+  const { t } = useI18n()
   const isAdmin = useIsInstanceAdmin()
   const { data, isLoading } = useQuery(backupAlertsQueryOptions(isAdmin))
   const alerts = data?.alerts ?? []
@@ -60,8 +61,8 @@ export function BackupAlertsButton() {
           }
           aria-label={
             count === 0
-              ? 'Backup alerts (no alerts)'
-              : `Backup alerts (${count} open)`
+              ? t('dashboardWidgets.backupAlerts.ariaEmpty')
+              : t('dashboardWidgets.backupAlerts.ariaOpen', { count })
           }
         >
           <Bell className="size-4" />
@@ -77,10 +78,12 @@ export function BackupAlertsButton() {
       </PopoverTrigger>
       <PopoverContent align="end" sideOffset={6} className="w-[360px] p-0">
         <div className="flex items-center justify-between px-3 py-2.5">
-          <p className="text-sm font-medium">Backup alerts</p>
+          <p className="text-sm font-medium">
+            {t('dashboardWidgets.backupAlerts.title')}
+          </p>
           {count > 0 && (
             <p className="text-xs text-muted-foreground tabular-nums">
-              {count} open
+              {t('dashboardWidgets.backupAlerts.openCount', { count })}
             </p>
           )}
         </div>
@@ -132,9 +135,12 @@ function alertHref(alert: BackupAlertResponse): string | null {
 }
 
 function EmptyState() {
+  const { t } = useI18n()
   return (
     <div className="px-3 py-8 text-center">
-      <p className="text-sm text-muted-foreground">All backups are healthy.</p>
+      <p className="text-sm text-muted-foreground">
+        {t('dashboardWidgets.backupAlerts.allHealthy')}
+      </p>
     </div>
   )
 }
@@ -146,21 +152,24 @@ function AlertRow({
   alert: BackupAlertResponse
   onNavigate: () => void
 }) {
+  const { t, formatRelativeTime } = useI18n()
   const kindLabel =
-    alert.kind === 'overdue_schedule' ? 'Schedule overdue' : 'Job stalled'
-  const openedAgo = formatDistanceToNowStrict(new Date(alert.opened_at), {
-    addSuffix: true,
-  })
+    alert.kind === 'overdue_schedule'
+      ? t('dashboardWidgets.backupAlerts.kindOverdue')
+      : t('dashboardWidgets.backupAlerts.kindStalled')
+  const openedAgo = formatRelativeTime(alert.opened_at)
 
   const targetLabel =
     alert.kind === 'overdue_schedule'
       ? (alert.schedule_name ??
         (alert.schedule_id !== null
-          ? `Schedule #${alert.schedule_id}`
-          : 'Unknown schedule'))
+          ? t('dashboardWidgets.backupAlerts.scheduleFallback', {
+              id: alert.schedule_id,
+            })
+          : t('dashboardWidgets.backupAlerts.unknownSchedule')))
       : alert.job_id !== null
-        ? `Job #${alert.job_id}`
-        : 'Unknown job'
+        ? t('dashboardWidgets.backupAlerts.jobFallback', { id: alert.job_id })
+        : t('dashboardWidgets.backupAlerts.unknownJob')
 
   const href = alertHref(alert)
 

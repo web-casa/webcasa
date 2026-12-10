@@ -10,11 +10,13 @@ import { ConfirmDeleteDialog } from '@/components/ui/confirm-delete-dialog'
 import { ReadFailure } from '@/components/ui/read-failure'
 import { TimeAgo } from '@/components/utils/TimeAgo'
 import { installBrowserWindow } from '@/test/dom'
+import { enApiKeysAuditUsers } from './locales/en/apiKeysAuditUsers'
 import { enBackups } from './locales/en/backups'
 import { enBase } from './locales/en/base'
 import { enChartsDeployNav } from './locales/en/chartsDeployNav'
 import { enContainersDetail } from './locales/en/containersDetail'
 import { enDeployments } from './locales/en/deployments'
+import { enDomainsDelivery } from './locales/en/domainsDelivery'
 import { enDomainsDnsDetail } from './locales/en/domainsDnsDetail'
 import { enGitDeliveryDetail } from './locales/en/gitDeliveryDetail'
 import { enImportWizard } from './locales/en/importWizard'
@@ -45,13 +47,17 @@ import { enServicesUpgradeResources } from './locales/en/servicesUpgradeResource
 import { enSettings } from './locales/en/settings'
 import { enSettingsInfra } from './locales/en/settingsInfra'
 import { enSettingsSecurity } from './locales/en/settingsSecurity'
+import { enSharedShellWidgets } from './locales/en/sharedShellWidgets'
+import { enShieldReachability } from './locales/en/shieldReachability'
 import { enTemplatesCatalog } from './locales/en/templatesCatalog'
 import { enTemplatesMultiAndGlobal } from './locales/en/templatesMultiAndGlobal'
+import { zhCNApiKeysAuditUsers } from './locales/zh-CN/apiKeysAuditUsers'
 import { zhCNBackups } from './locales/zh-CN/backups'
 import { zhCNBase } from './locales/zh-CN/base'
 import { zhCNChartsDeployNav } from './locales/zh-CN/chartsDeployNav'
 import { zhCNContainersDetail } from './locales/zh-CN/containersDetail'
 import { zhCNDeployments } from './locales/zh-CN/deployments'
+import { zhCNDomainsDelivery } from './locales/zh-CN/domainsDelivery'
 import { zhCNDomainsDnsDetail } from './locales/zh-CN/domainsDnsDetail'
 import { zhCNGitDeliveryDetail } from './locales/zh-CN/gitDeliveryDetail'
 import { zhCNImportWizard } from './locales/zh-CN/importWizard'
@@ -82,6 +88,8 @@ import { zhCNServicesUpgradeResources } from './locales/zh-CN/servicesUpgradeRes
 import { zhCNSettings } from './locales/zh-CN/settings'
 import { zhCNSettingsInfra } from './locales/zh-CN/settingsInfra'
 import { zhCNSettingsSecurity } from './locales/zh-CN/settingsSecurity'
+import { zhCNSharedShellWidgets } from './locales/zh-CN/sharedShellWidgets'
+import { zhCNShieldReachability } from './locales/zh-CN/shieldReachability'
 import { zhCNTemplatesCatalog } from './locales/zh-CN/templatesCatalog'
 import { zhCNTemplatesMultiAndGlobal } from './locales/zh-CN/templatesMultiAndGlobal'
 import {
@@ -152,6 +160,10 @@ const EN_LOCALE_MODULES = {
   templatesMultiAndGlobal: enTemplatesMultiAndGlobal,
   monitoringAlerts: enMonitoringAlerts,
   chartsDeployNav: enChartsDeployNav,
+  domainsDelivery: enDomainsDelivery,
+  shieldReachability: enShieldReachability,
+  apiKeysAuditUsers: enApiKeysAuditUsers,
+  sharedShellWidgets: enSharedShellWidgets,
 } as const
 
 const ZH_CN_LOCALE_MODULES = {
@@ -192,6 +204,10 @@ const ZH_CN_LOCALE_MODULES = {
   templatesMultiAndGlobal: zhCNTemplatesMultiAndGlobal,
   monitoringAlerts: zhCNMonitoringAlerts,
   chartsDeployNav: zhCNChartsDeployNav,
+  domainsDelivery: zhCNDomainsDelivery,
+  shieldReachability: zhCNShieldReachability,
+  apiKeysAuditUsers: zhCNApiKeysAuditUsers,
+  sharedShellWidgets: zhCNSharedShellWidgets,
 } as const
 
 describe('i18n dictionaries', () => {

@@ -1,23 +1,20 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { vaultAuditLabel } from '@/lib/vault-audit'
 import { HighlightedCode } from '@/components/ui/code-block'
 import { AuditLogUserInfo } from '@/api/client'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { TableCell, TableRow } from '@/components/ui/table'
-import { describePermissionDenial } from '@/lib/permission-denial-display'
+import { useI18n, type I18nContextValue, type TranslationKey } from '@/i18n'
 import { pluginAuditActor } from '@/lib/plugin-audit-actor'
 import {
   VISITOR_ENRICHED_OPERATION,
   deploymentTokenAuditActor,
-  describeVisitorEnrichment,
   type DeploymentTokenAuditActor,
 } from '@/lib/visitor-enrich-audit'
 import { groupHref } from '@/lib/terminology'
 import { cn } from '@/lib/utils'
-import { format } from 'date-fns'
 import { ChevronDown, ChevronRight, KeyRound, Plug } from 'lucide-react'
 import { ReactNode, useState } from 'react'
 import { Link } from 'react-router'
@@ -26,8 +23,17 @@ import {
   humanize,
   categorize,
   CATEGORY_META,
+  getCategoryLabel,
+  getVaultAuditLabel,
+  formatDeploymentTokenLabel,
 } from './AuditLogItem-shared'
 import { IpLink } from '@/components/data-display/IpLink'
+
+type AuditI18n = Pick<I18nContextValue, 't' | 'tPlural'>
+
+const LINK_SENTINEL = '\uE000LINK\uE001'
+const MAX_LISTED_VISITOR_KEYS = 3
+const MAX_VISITOR_KEY_LENGTH = 40
 
 function truncateDisplay(value: string, maxLength = 80): string {
   return value.length > maxLength ? `${value.slice(0, maxLength - 1)}…` : value
@@ -40,6 +46,18 @@ function get<T>(
   return data?.[key] as T | undefined
 }
 
+function injectNode(text: string, node: ReactNode): ReactNode {
+  const index = text.indexOf(LINK_SENTINEL)
+  if (index === -1) return text
+  return (
+    <>
+      {text.slice(0, index)}
+      {node}
+      {text.slice(index + LINK_SENTINEL.length)}
+    </>
+  )
+}
+
 function projectLink(slug: string): ReactNode {
   return (
     <Link to={`/projects/${slug}`} className="text-primary hover:underline">
@@ -49,12 +67,16 @@ function projectLink(slug: string): ReactNode {
 }
 
 /** A project (group) by slug; linked unless it no longer exists. */
-function groupRef(slug: string | undefined, linked = true): ReactNode {
-  if (!slug) return 'a project'
-  if (!linked) return `project ${slug}`
+function groupRef(
+  slug: string | undefined,
+  linked: boolean,
+  t: AuditI18n['t']
+): ReactNode {
+  if (!slug) return t('auditItem.group.aProject')
+  if (!linked) return t('auditItem.group.projectNamed', { slug })
   return (
     <>
-      project{' '}
+      {t('auditItem.group.projectPrefix')}
       <Link to={groupHref(slug)} className="text-primary hover:underline">
         {slug}
       </Link>
@@ -68,7 +90,8 @@ function groupRef(slug: string | undefined, linked = true): ReactNode {
  */
 function describeGroupEvent(
   op: string,
-  data?: Record<string, unknown>
+  data: Record<string, unknown> | undefined,
+  { t, tPlural }: AuditI18n
 ): ReactNode | undefined {
   const group = get<string>(data, 'group_slug')
   const serviceId = get<number>(data, 'project_id')
@@ -76,143 +99,384 @@ function describeGroupEvent(
   const variable = get<string>(data, 'variable_key')
   const repository = get<string>(data, 'repository')
   const route = get<string>(data, 'path_route')
-  const service = serviceId != null ? `service (ID: ${serviceId})` : 'a service'
-  const services = (n: number) => `${n} ${n === 1 ? 'service' : 'services'}`
+  const service =
+    serviceId != null
+      ? t('auditItem.group.serviceWithId', { id: serviceId })
+      : t('auditItem.group.aService')
+  const services = (n: number) =>
+    tPlural(
+      n,
+      'auditItem.group.serviceCount.one',
+      'auditItem.group.serviceCount.other'
+    )
   const template = get<string>(data, 'template')
   const run = get<number>(data, 'instantiation_id')
-  const runLabel = `${template ? `template ${template}` : 'a template'}${run != null ? ` (run #${run})` : ''}`
+  const templateLabel = template
+    ? t('auditItem.group.templateNamed', { name: template })
+    : t('auditItem.group.aTemplate')
+  const runLabel =
+    run != null
+      ? t('auditItem.group.templateRun', { template: templateLabel, run })
+      : templateLabel
 
   switch (op) {
     case 'TEMPLATE_INSTANTIATION_STARTED':
-      return group ? (
-        <>
-          Started creating {runLabel} in {groupRef(group)}
-        </>
-      ) : (
-        `Started creating ${runLabel}`
-      )
+      return group
+        ? injectNode(
+            t('auditItem.group.templateStartedIn', {
+              run: runLabel,
+              group: LINK_SENTINEL,
+            }),
+            groupRef(group, true, t)
+          )
+        : t('auditItem.group.templateStarted', { run: runLabel })
     case 'TEMPLATE_INSTANTIATION_RETRIED':
-      return group ? (
-        <>
-          Retried {runLabel} in {groupRef(group)}
-        </>
-      ) : (
-        `Retried ${runLabel}`
-      )
+      return group
+        ? injectNode(
+            t('auditItem.group.templateRetriedIn', {
+              run: runLabel,
+              group: LINK_SENTINEL,
+            }),
+            groupRef(group, true, t)
+          )
+        : t('auditItem.group.templateRetried', { run: runLabel })
     case 'PROJECT_GROUP_CREATED':
-      return (
-        <>
-          Created {groupRef(group)}
-          {serviceIds.length > 0 ? ` with ${services(serviceIds.length)}` : ''}
-        </>
-      )
+      return serviceIds.length > 0
+        ? injectNode(
+            t('auditItem.group.createdWithServices', {
+              group: LINK_SENTINEL,
+              services: services(serviceIds.length),
+            }),
+            groupRef(group, true, t)
+          )
+        : injectNode(
+            t('auditItem.group.created', { group: LINK_SENTINEL }),
+            groupRef(group, true, t)
+          )
     case 'PROJECT_GROUP_UPDATED':
-      return <>Updated {groupRef(group)}</>
-    case 'PROJECT_GROUP_DELETED':
-      return `Deleted ${groupRef(group, false)}${serviceIds.length > 0 ? `; its ${services(serviceIds.length)} are now ungrouped` : ''}`
+      return injectNode(
+        t('auditItem.group.updated', { group: LINK_SENTINEL }),
+        groupRef(group, true, t)
+      )
+    case 'PROJECT_GROUP_DELETED': {
+      const deletedGroup = groupRef(group, false, t) as string
+      return serviceIds.length > 0
+        ? t('auditItem.group.deletedUngrouped', {
+            group: deletedGroup,
+            services: services(serviceIds.length),
+          })
+        : t('auditItem.group.deleted', { group: deletedGroup })
+    }
     case 'PROJECT_GROUP_PROJECT_ADDED': {
       const previous = get<number>(data, 'previous_group_id')
-      return (
-        <>
-          Added {service} to {groupRef(group)}
-          {previous != null ? ` (moved from project ID ${previous})` : ''}
-        </>
-      )
+      return previous != null
+        ? injectNode(
+            t('auditItem.group.serviceAddedMoved', {
+              service,
+              group: LINK_SENTINEL,
+              previous,
+            }),
+            groupRef(group, true, t)
+          )
+        : injectNode(
+            t('auditItem.group.serviceAdded', {
+              service,
+              group: LINK_SENTINEL,
+            }),
+            groupRef(group, true, t)
+          )
     }
     case 'PROJECT_GROUP_PROJECT_REMOVED':
-      return (
-        <>
-          Removed {service} from {groupRef(group)}
-        </>
+      return injectNode(
+        t('auditItem.group.serviceRemoved', {
+          service,
+          group: LINK_SENTINEL,
+        }),
+        groupRef(group, true, t)
       )
     case 'PROJECT_GROUP_ENV_VAR_CREATED':
-      return (
-        <>
-          Created shared variable{variable ? ` ${variable}` : ''} in{' '}
-          {groupRef(group)}
-        </>
-      )
+      return variable
+        ? injectNode(
+            t('auditItem.group.envVarCreatedNamed', {
+              variable,
+              group: LINK_SENTINEL,
+            }),
+            groupRef(group, true, t)
+          )
+        : injectNode(
+            t('auditItem.group.envVarCreated', { group: LINK_SENTINEL }),
+            groupRef(group, true, t)
+          )
     case 'PROJECT_GROUP_ENV_VAR_UPDATED':
-      return (
-        <>
-          Updated shared variable{variable ? ` ${variable}` : ''} in{' '}
-          {groupRef(group)}
-        </>
-      )
+      return variable
+        ? injectNode(
+            t('auditItem.group.envVarUpdatedNamed', {
+              variable,
+              group: LINK_SENTINEL,
+            }),
+            groupRef(group, true, t)
+          )
+        : injectNode(
+            t('auditItem.group.envVarUpdated', { group: LINK_SENTINEL }),
+            groupRef(group, true, t)
+          )
     case 'PROJECT_GROUP_ENV_VAR_DELETED':
-      return (
-        <>
-          Deleted shared variable{variable ? ` ${variable}` : ''} from{' '}
-          {groupRef(group)}
-        </>
-      )
+      return variable
+        ? injectNode(
+            t('auditItem.group.envVarDeletedNamed', {
+              variable,
+              group: LINK_SENTINEL,
+            }),
+            groupRef(group, true, t)
+          )
+        : injectNode(
+            t('auditItem.group.envVarDeleted', { group: LINK_SENTINEL }),
+            groupRef(group, true, t)
+          )
     case 'PROJECT_GROUP_REPOSITORY_SET':
-      return (
-        <>
-          Set the repository of {groupRef(group)}
-          {repository ? ` to ${repository}` : ''}
-          {serviceIds.length > 0
-            ? ` and pointed ${services(serviceIds.length)} at it`
-            : ''}
-        </>
+      if (repository && serviceIds.length > 0) {
+        return injectNode(
+          t('auditItem.group.repoSetWithRepoAndServices', {
+            group: LINK_SENTINEL,
+            repository,
+            services: services(serviceIds.length),
+          }),
+          groupRef(group, true, t)
+        )
+      }
+      if (repository) {
+        return injectNode(
+          t('auditItem.group.repoSetWithRepo', {
+            group: LINK_SENTINEL,
+            repository,
+          }),
+          groupRef(group, true, t)
+        )
+      }
+      if (serviceIds.length > 0) {
+        return injectNode(
+          t('auditItem.group.repoSetWithServices', {
+            group: LINK_SENTINEL,
+            services: services(serviceIds.length),
+          }),
+          groupRef(group, true, t)
+        )
+      }
+      return injectNode(
+        t('auditItem.group.repoSet', { group: LINK_SENTINEL }),
+        groupRef(group, true, t)
       )
     case 'PROJECT_GROUP_REPOSITORY_CLEARED':
-      return <>Disconnected the repository of {groupRef(group)}</>
+      return injectNode(
+        t('auditItem.group.repoCleared', { group: LINK_SENTINEL }),
+        groupRef(group, true, t)
+      )
     case 'PROJECT_GROUP_PROJECT_FOLLOWS_REPOSITORY':
-      return (
-        <>
-          Made {service} follow the repository of {groupRef(group)}
-        </>
+      return injectNode(
+        t('auditItem.group.followsRepo', {
+          service,
+          group: LINK_SENTINEL,
+        }),
+        groupRef(group, true, t)
       )
     case 'PROJECT_GROUP_PROJECT_UNFOLLOWS_REPOSITORY':
-      return (
-        <>
-          Stopped {service} following the repository of {groupRef(group)}
-        </>
+      return injectNode(
+        t('auditItem.group.unfollowsRepo', {
+          service,
+          group: LINK_SENTINEL,
+        }),
+        groupRef(group, true, t)
       )
     case 'PROJECT_GROUP_ROUTE_ADDED':
-      return (
-        <>
-          Added route{route ? ` ${route}` : ''} to {groupRef(group)}
-        </>
-      )
+      return route
+        ? injectNode(
+            t('auditItem.group.routeAddedNamed', {
+              route,
+              group: LINK_SENTINEL,
+            }),
+            groupRef(group, true, t)
+          )
+        : injectNode(
+            t('auditItem.group.routeAdded', { group: LINK_SENTINEL }),
+            groupRef(group, true, t)
+          )
     case 'PROJECT_GROUP_ROUTE_REMOVED':
-      return (
-        <>
-          Removed route{route ? ` ${route}` : ''} from {groupRef(group)}
-        </>
-      )
+      return route
+        ? injectNode(
+            t('auditItem.group.routeRemovedNamed', {
+              route,
+              group: LINK_SENTINEL,
+            }),
+            groupRef(group, true, t)
+          )
+        : injectNode(
+            t('auditItem.group.routeRemoved', { group: LINK_SENTINEL }),
+            groupRef(group, true, t)
+          )
     default:
       return undefined
   }
 }
 
-const PREVIEW_RETIRED_BECAUSE: Record<string, string> = {
-  branch_deleted: 'its branch was deleted',
-  pull_request_closed: 'its pull request was closed',
-  pull_request_merged: 'its pull request was merged',
+const PREVIEW_RETIRED_REASON_KEYS: Record<string, TranslationKey> = {
+  branch_deleted: 'auditItem.preview.reason.branch_deleted',
+  pull_request_closed: 'auditItem.preview.reason.pull_request_closed',
+  pull_request_merged: 'auditItem.preview.reason.pull_request_merged',
 }
 
-function describePreviewRetired(data?: Record<string, unknown>): string {
+function describePreviewRetired(
+  data: Record<string, unknown> | undefined,
+  t: AuditI18n['t']
+): string {
   const branch = get<string>(data, 'branch')
   const kind = get<{ kind?: string }>(data, 'reason')?.kind
-  const subject = branch ? `the preview of branch "${branch}"` : 'a preview'
-  const because = kind ? PREVIEW_RETIRED_BECAUSE[kind] : undefined
-  return because
-    ? `Retired ${subject} because ${because}`
-    : `Retired ${subject}`
+  const subject = branch
+    ? t('auditItem.preview.branchSubject', { branch })
+    : t('auditItem.preview.genericSubject')
+  const reasonKey =
+    kind &&
+    Object.prototype.hasOwnProperty.call(PREVIEW_RETIRED_REASON_KEYS, kind)
+      ? PREVIEW_RETIRED_REASON_KEYS[kind]
+      : undefined
+  return reasonKey
+    ? t('auditItem.preview.retiredWithReason', {
+        subject,
+        reason: t(reasonKey),
+      })
+    : t('auditItem.preview.retired', { subject })
+}
+
+function describePermissionDenialLocalized(
+  data: Record<string, unknown> | undefined,
+  t: AuditI18n['t']
+): string {
+  const method = get<string>(data, 'method')
+  const route = get<string>(data, 'route')
+  const authSource = get<string>(data, 'auth_source')
+  const attemptCount = get<number>(data, 'attempt_count')
+  const target =
+    [method, route].filter(Boolean).join(' ') ||
+    t('auditItem.permissionDenied.aRequest')
+  const source = authSource ? authSource.toLowerCase().replace(/_/g, ' ') : ''
+  const hasMultipleAttempts = Boolean(attemptCount && attemptCount > 1)
+
+  if (source && hasMultipleAttempts) {
+    return t('auditItem.permissionDenied.withSourceAndAttempts', {
+      target,
+      source,
+      count: attemptCount as number,
+    })
+  }
+  if (source) {
+    return t('auditItem.permissionDenied.withSource', { target, source })
+  }
+  if (hasMultipleAttempts) {
+    return t('auditItem.permissionDenied.withAttempts', {
+      target,
+      count: attemptCount as number,
+    })
+  }
+  return t('auditItem.permissionDenied.base', { target })
+}
+
+function asPlainRecord(data: unknown): Record<string, unknown> | null {
+  if (typeof data === 'string') {
+    try {
+      return asPlainRecord(JSON.parse(data))
+    } catch {
+      return null
+    }
+  }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return null
+  return data as Record<string, unknown>
+}
+
+function readFiniteNumber(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null
+}
+
+function formatVisitorKeyList(
+  names: unknown,
+  reportedTotal: unknown,
+  { t, tPlural }: AuditI18n
+): string | null {
+  const keys = Array.isArray(names)
+    ? names.filter(
+        (entry): entry is string =>
+          typeof entry === 'string' && entry.length > 0
+      )
+    : []
+  const reported = readFiniteNumber(reportedTotal)
+  const total =
+    reported != null && reported > keys.length ? reported : keys.length
+  if (total === 0) return null
+
+  const listed = keys
+    .slice(0, MAX_LISTED_VISITOR_KEYS)
+    .map((k) => truncateDisplay(k, MAX_VISITOR_KEY_LENGTH))
+  if (listed.length === 0) {
+    return tPlural(
+      total,
+      'auditItem.visitor.keyCount.one',
+      'auditItem.visitor.keyCount.other'
+    )
+  }
+
+  const remaining = total - listed.length
+  return (
+    remaining > 0
+      ? [...listed, t('auditItem.visitor.moreKeys', { count: remaining })]
+      : listed
+  ).join(', ')
+}
+
+function describeVisitorEnrichmentLocalized(
+  data: unknown,
+  i18n: AuditI18n
+): string {
+  const { t } = i18n
+  const record = asPlainRecord(data)
+  const visitorRowId = readFiniteNumber(record?.visitor_row_id)
+  const subject =
+    visitorRowId != null
+      ? t('auditItem.visitor.subjectWithId', { id: visitorRowId })
+      : t('auditItem.visitor.subjectGeneric')
+
+  const set = formatVisitorKeyList(
+    record?.custom_data_keys,
+    record?.custom_data_key_count,
+    i18n
+  )
+  const removed = formatVisitorKeyList(
+    record?.removed_keys,
+    record?.removed_key_count,
+    i18n
+  )
+
+  if (set && removed) {
+    return t('auditItem.visitor.enrichedSetAndRemoved', {
+      subject,
+      set,
+      removed,
+    })
+  }
+  if (set) return t('auditItem.visitor.enrichedSet', { subject, set })
+  if (removed) return t('auditItem.visitor.removedData', { subject, removed })
+  return t('auditItem.visitor.enriched', { subject })
 }
 
 function describe(
   op: string,
-  data?: Record<string, unknown>,
-  user?: AuditLogUserInfo
+  data: Record<string, unknown> | undefined,
+  user: AuditLogUserInfo | undefined,
+  i18n: AuditI18n
 ): ReactNode {
+  const { t } = i18n
   if (
     op.startsWith('PROJECT_GROUP_') ||
     op.startsWith('TEMPLATE_INSTANTIATION_')
   ) {
-    const described = describeGroupEvent(op, data)
+    const described = describeGroupEvent(op, data, i18n)
     if (described !== undefined) return described
   }
   const slug = get<string>(data, 'slug')
@@ -220,7 +484,12 @@ function describe(
   const projectSlug = get<string>(data, 'project_slug')
   const scope = get<string>(data, 'scope') // "global" | "project"
   // The API's "project" scope is a single service in console wording.
-  const scopeLabel = !scope || scope === 'project' ? 'service' : scope
+  const scopeLabel =
+    !scope || scope === 'project'
+      ? t('auditItem.op.scopeService')
+      : scope === 'global'
+        ? t('auditItem.op.scopeGlobal')
+        : scope
   const serviceName = get<string>(data, 'service_name')
   const sourceName = get<string>(data, 'source_name')
   const username = get<string>(data, 'username')
@@ -242,7 +511,7 @@ function describe(
     : undefined
   const failureReason = get<string>(data, 'reason')
 
-  const vaultLabel = vaultAuditLabel(op)
+  const vaultLabel = getVaultAuditLabel(op, t)
   if (vaultLabel) return vaultLabel
   switch (op) {
     case 'EXTERNAL_PLUGIN_HOST_OPERATION_ALLOWED':
@@ -251,339 +520,521 @@ function describe(
     case 'EXTERNAL_PLUGIN_HOST_OPERATION_FAILED': {
       const operation =
         typeof data?.operation === 'string'
-          ? humanize(data.operation.replace(/([a-z0-9])([A-Z])/g, '$1_$2'))
-          : 'host operation'
-      const result = op.endsWith('_DENIED')
-        ? 'Denied'
-        : op.endsWith('_SUCCEEDED')
-          ? 'Completed'
-          : op.endsWith('_FAILED')
-            ? 'Failed'
-            : 'Allowed'
-      return `${result} plugin ${operation.toLowerCase()}`
+          ? humanize(
+              data.operation.replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+            ).toLowerCase()
+          : t('auditItem.op.pluginHostOperationFallback')
+      if (op.endsWith('_DENIED')) {
+        return t('auditItem.op.pluginHostDenied', { operation })
+      }
+      if (op.endsWith('_SUCCEEDED')) {
+        return t('auditItem.op.pluginHostCompleted', { operation })
+      }
+      if (op.endsWith('_FAILED')) {
+        return t('auditItem.op.pluginHostFailed', { operation })
+      }
+      return t('auditItem.op.pluginHostAllowed', { operation })
     }
     case 'EXTERNAL_PLUGIN_GRANTS_CHANGED':
-      return 'Changed plugin permissions'
+      return t('auditItem.op.pluginGrantsChanged')
     case 'EXTERNAL_PLUGIN_GRANTS_CHANGE_REQUESTED':
-      return 'Requested a plugin permission change'
+      return t('auditItem.op.pluginGrantsChangeRequested')
     case 'EXTERNAL_PLUGIN_INSTALL_GRANTS_APPROVED':
-      return 'Approved plugin installation permissions'
+      return t('auditItem.op.pluginInstallGrantsApproved')
     // Auth
     case 'LOGIN_SUCCESS':
-      return 'Logged in successfully'
-    case 'LOGIN_FAILURE':
-      return `Failed login attempt${displayedAttemptedEmail ? ` for ${displayedAttemptedEmail}` : ''}${failureReason ? ` (${humanize(failureReason).toLowerCase()})` : ''}`
+      return t('auditItem.op.loginSuccess')
+    case 'LOGIN_FAILURE': {
+      const prettyReason = failureReason
+        ? humanize(failureReason).toLowerCase()
+        : ''
+      if (displayedAttemptedEmail && prettyReason) {
+        return t('auditItem.op.loginFailureForReason', {
+          email: displayedAttemptedEmail,
+          reason: prettyReason,
+        })
+      }
+      if (displayedAttemptedEmail) {
+        return t('auditItem.op.loginFailureFor', {
+          email: displayedAttemptedEmail,
+        })
+      }
+      if (prettyReason) {
+        return t('auditItem.op.loginFailureReason', { reason: prettyReason })
+      }
+      return t('auditItem.op.loginFailure')
+    }
     case 'PERMISSION_DENIED':
-      return describePermissionDenial(data)
+      return describePermissionDenialLocalized(data, t)
     case 'USER_LOGOUT':
-      return 'Logged out'
+      return t('auditItem.op.userLogout')
     case 'AUTH_INITIATED':
-      return 'Started an authentication flow'
+      return t('auditItem.op.authInitiated')
     case 'AUTH_CALLBACK_SUCCESS':
-      return 'Completed authentication callback'
+      return t('auditItem.op.authCallbackSuccess')
     case 'AUTH_CALLBACK_FAILURE':
-      return 'Authentication callback failed'
+      return t('auditItem.op.authCallbackFailure')
 
     // Users
     case 'USER_CREATED':
-      return `Created user account${username ? ` for ${username}` : ''}`
+      return username
+        ? t('auditItem.op.userCreatedNamed', { username })
+        : t('auditItem.op.userCreated')
     case 'USER_UPDATED':
-      return `Updated user account${username ? ` for ${username}` : ''}`
+      return username
+        ? t('auditItem.op.userUpdatedNamed', { username })
+        : t('auditItem.op.userUpdated')
     case 'USER_DELETED':
-      return `Deleted user account${username ? ` for ${username}` : ''}`
+      return username
+        ? t('auditItem.op.userDeletedNamed', { username })
+        : t('auditItem.op.userDeleted')
     case 'USER_RESTORED':
-      return `Restored user account${username ? ` for ${username}` : ''}`
+      return username
+        ? t('auditItem.op.userRestoredNamed', { username })
+        : t('auditItem.op.userRestored')
     case 'ROLE_ASSIGNED':
-      return `Assigned role ${role ?? 'unknown'}${username ? ` to ${username}` : ''}`
+      return username
+        ? t('auditItem.op.roleAssignedNamed', {
+            role: role ?? t('auditItem.op.unknownValue'),
+            username,
+          })
+        : t('auditItem.op.roleAssigned', {
+            role: role ?? t('auditItem.op.unknownValue'),
+          })
     case 'ROLE_REMOVED':
-      return `Removed role ${role ?? 'unknown'}${username ? ` from ${username}` : ''}`
+      return username
+        ? t('auditItem.op.roleRemovedNamed', {
+            role: role ?? t('auditItem.op.unknownValue'),
+            username,
+          })
+        : t('auditItem.op.roleRemoved', {
+            role: role ?? t('auditItem.op.unknownValue'),
+          })
     case 'ADMIN_PASSWORD_RESET':
-      return `Reset the password of ${username ?? 'a user'}`
+      return t('auditItem.op.adminPasswordReset', {
+        username: username ?? t('auditItem.op.aUser'),
+      })
 
     // MFA
     case 'MFA_SETUP_STARTED':
-      return `${user?.name ?? 'User'} started multi-factor authentication setup`
+      return t('auditItem.op.mfaSetupStarted', {
+        name: user?.name ?? t('auditItem.op.defaultUser'),
+      })
     case 'MFA_ENABLED':
-      return `${user?.name ?? 'User'} enabled multi-factor authentication`
+      return t('auditItem.op.mfaEnabled', {
+        name: user?.name ?? t('auditItem.op.defaultUser'),
+      })
     case 'MFA_DISABLED':
-      return `${user?.name ?? 'User'} disabled multi-factor authentication`
+      return t('auditItem.op.mfaDisabled', {
+        name: user?.name ?? t('auditItem.op.defaultUser'),
+      })
     case 'MFA_VERIFIED':
-      return `${user?.name ?? 'User'} verified multi-factor authentication`
+      return t('auditItem.op.mfaVerified', {
+        name: user?.name ?? t('auditItem.op.defaultUser'),
+      })
     case 'MFA_VERIFICATION_FAILED':
-      return 'Rejected an MFA verification attempt'
+      return t('auditItem.op.mfaVerificationFailed')
 
     // External services
     case 'EXTERNAL_SERVICE_CREATED':
-      return `Created external service${serviceName ? ` "${serviceName}"` : ''}`
+      return serviceName
+        ? t('auditItem.op.extServiceCreatedNamed', { name: serviceName })
+        : t('auditItem.op.extServiceCreated')
     case 'EXTERNAL_SERVICE_UPDATED':
-      return `Updated external service${serviceName ? ` "${serviceName}"` : ''}`
+      return serviceName
+        ? t('auditItem.op.extServiceUpdatedNamed', { name: serviceName })
+        : t('auditItem.op.extServiceUpdated')
     case 'EXTERNAL_SERVICE_DELETED':
-      return `Deleted external service${serviceName ? ` "${serviceName}"` : ''}`
+      return serviceName
+        ? t('auditItem.op.extServiceDeletedNamed', { name: serviceName })
+        : t('auditItem.op.extServiceDeleted')
     case 'EXTERNAL_SERVICE_STATUS_CHANGED':
-      return `Changed status of external service${serviceName ? ` "${serviceName}"` : ''} to ${status ?? 'unknown'}`
+      return serviceName
+        ? t('auditItem.op.extServiceStatusChangedNamed', {
+            name: serviceName,
+            status: status ?? t('auditItem.op.unknownValue'),
+          })
+        : t('auditItem.op.extServiceStatusChanged', {
+            status: status ?? t('auditItem.op.unknownValue'),
+          })
     case 'EXTERNAL_SERVICE_PROJECT_LINKED':
-      return projectSlug ? (
-        <>Linked external service to {projectLink(projectSlug)}</>
-      ) : (
-        'Linked external service to a service'
-      )
+      return projectSlug
+        ? injectNode(
+            t('auditItem.op.extServiceLinked', { project: LINK_SENTINEL }),
+            projectLink(projectSlug)
+          )
+        : t('auditItem.op.extServiceLinkedGeneric')
     case 'EXTERNAL_SERVICE_PROJECT_UNLINKED':
-      return projectSlug ? (
-        <>Unlinked external service from {projectLink(projectSlug)}</>
-      ) : (
-        'Unlinked external service from a service'
-      )
+      return projectSlug
+        ? injectNode(
+            t('auditItem.op.extServiceUnlinked', { project: LINK_SENTINEL }),
+            projectLink(projectSlug)
+          )
+        : t('auditItem.op.extServiceUnlinkedGeneric')
 
     // Projects
     case 'PROJECT_CREATED':
-      return projectSlug ? (
-        <>Created service {projectLink(projectSlug)}</>
-      ) : (
-        'Created a new service'
-      )
+      return projectSlug
+        ? injectNode(
+            t('auditItem.op.projectCreated', { project: LINK_SENTINEL }),
+            projectLink(projectSlug)
+          )
+        : t('auditItem.op.projectCreatedGeneric')
     case 'PROJECT_UPDATED':
-      return projectSlug ? (
-        <>Updated service {projectLink(projectSlug)}</>
-      ) : (
-        'Updated a service'
-      )
+      return projectSlug
+        ? injectNode(
+            t('auditItem.op.projectUpdated', { project: LINK_SENTINEL }),
+            projectLink(projectSlug)
+          )
+        : t('auditItem.op.projectUpdatedGeneric')
     case 'PROJECT_DELETED':
-      return `Deleted service ${projectSlug ?? 'unknown'}`
+      return t('auditItem.op.projectDeleted', {
+        slug: projectSlug ?? t('auditItem.op.unknownValue'),
+      })
     case 'PROJECT_GITHUB_UPDATED':
-      return projectSlug ? (
-        <>Updated GitHub settings for {projectLink(projectSlug)}</>
-      ) : (
-        'Updated service GitHub settings'
-      )
+      return projectSlug
+        ? injectNode(
+            t('auditItem.op.projectGithubUpdated', { project: LINK_SENTINEL }),
+            projectLink(projectSlug)
+          )
+        : t('auditItem.op.projectGithubUpdatedGeneric')
     case 'PROJECT_SETTINGS_UPDATED':
-      return projectSlug ? (
-        <>Updated settings for {projectLink(projectSlug)}</>
-      ) : (
-        'Updated service settings'
-      )
+      return projectSlug
+        ? injectNode(
+            t('auditItem.op.projectSettingsUpdated', {
+              project: LINK_SENTINEL,
+            }),
+            projectLink(projectSlug)
+          )
+        : t('auditItem.op.projectSettingsUpdatedGeneric')
     case 'ENVIRONMENT_SETTINGS_UPDATED':
-      return projectSlug ? (
-        <>Updated environment settings for {projectLink(projectSlug)}</>
-      ) : (
-        'Updated environment settings'
-      )
+      return projectSlug
+        ? injectNode(
+            t('auditItem.op.envSettingsUpdated', { project: LINK_SENTINEL }),
+            projectLink(projectSlug)
+          )
+        : t('auditItem.op.envSettingsUpdatedGeneric')
 
     // Backups
     case 'S3_SOURCE_CREATED':
-      return `Created S3 source${sourceName ? ` "${sourceName}"` : ''}`
+      return sourceName
+        ? t('auditItem.op.s3SourceCreatedNamed', { name: sourceName })
+        : t('auditItem.op.s3SourceCreated')
     case 'S3_SOURCE_UPDATED':
-      return `Updated S3 source${sourceName ? ` "${sourceName}"` : ''}`
+      return sourceName
+        ? t('auditItem.op.s3SourceUpdatedNamed', { name: sourceName })
+        : t('auditItem.op.s3SourceUpdated')
     case 'S3_SOURCE_DELETED':
-      return `Deleted S3 source${sourceName ? ` "${sourceName}"` : ''}`
+      return sourceName
+        ? t('auditItem.op.s3SourceDeletedNamed', { name: sourceName })
+        : t('auditItem.op.s3SourceDeleted')
     case 'BACKUP_SCHEDULE_STATUS_CHANGED':
-      return `Changed backup schedule status to ${status ?? 'unknown'}`
+      return t('auditItem.op.backupScheduleStatusChanged', {
+        status: status ?? t('auditItem.op.unknownValue'),
+      })
     case 'BACKUP_RUN':
-      return `Ran backup${backupId != null ? ` (ID: ${backupId})` : ''}`
+      return backupId != null
+        ? t('auditItem.op.backupRunWithId', { id: backupId })
+        : t('auditItem.op.backupRun')
 
     // Pipeline
     case 'PIPELINE_TRIGGERED':
-      return projectSlug ? (
-        <>Triggered pipeline for {projectLink(projectSlug)}</>
-      ) : (
-        'Triggered a pipeline'
-      )
+      return projectSlug
+        ? injectNode(
+            t('auditItem.op.pipelineTriggered', { project: LINK_SENTINEL }),
+            projectLink(projectSlug)
+          )
+        : t('auditItem.op.pipelineTriggeredGeneric')
 
     // Skills (new)
     case 'SKILL_CREATED':
-      return `Created ${scopeLabel} skill${slug ? ` "${slug}"` : ''}`
+      return slug
+        ? t('auditItem.op.skillCreatedNamed', { scope: scopeLabel, slug })
+        : t('auditItem.op.skillCreated', { scope: scopeLabel })
     case 'SKILL_UPDATED':
-      return `Updated ${scopeLabel} skill${slug ? ` "${slug}"` : ''}`
+      return slug
+        ? t('auditItem.op.skillUpdatedNamed', { scope: scopeLabel, slug })
+        : t('auditItem.op.skillUpdated', { scope: scopeLabel })
     case 'SKILL_DELETED':
-      return `Deleted ${scopeLabel} skill${slug ? ` "${slug}"` : ''}`
+      return slug
+        ? t('auditItem.op.skillDeletedNamed', { scope: scopeLabel, slug })
+        : t('auditItem.op.skillDeleted', { scope: scopeLabel })
     case 'SKILL_UPLOADED':
-      return `Uploaded archive for ${scopeLabel} skill${slug ? ` "${slug}"` : ''}`
+      return slug
+        ? t('auditItem.op.skillUploadedNamed', { scope: scopeLabel, slug })
+        : t('auditItem.op.skillUploaded', { scope: scopeLabel })
 
     // MCP servers (new)
     case 'MCP_CREATED':
-      return `Created ${scopeLabel} MCP server${slug ? ` "${slug}"` : ''}`
+      return slug
+        ? t('auditItem.op.mcpCreatedNamed', { scope: scopeLabel, slug })
+        : t('auditItem.op.mcpCreated', { scope: scopeLabel })
     case 'MCP_UPDATED':
-      return `Updated ${scopeLabel} MCP server${slug ? ` "${slug}"` : ''}`
+      return slug
+        ? t('auditItem.op.mcpUpdatedNamed', { scope: scopeLabel, slug })
+        : t('auditItem.op.mcpUpdated', { scope: scopeLabel })
     case 'MCP_DELETED':
-      return `Deleted ${scopeLabel} MCP server${slug ? ` "${slug}"` : ''}`
+      return slug
+        ? t('auditItem.op.mcpDeletedNamed', { scope: scopeLabel, slug })
+        : t('auditItem.op.mcpDeleted', { scope: scopeLabel })
 
     // Secrets
     case 'SECRET_UPSERTED':
-      return `Saved agent secret${secretName ? ` "${secretName}"` : ''}`
+      return secretName
+        ? t('auditItem.op.secretUpsertedNamed', { name: secretName })
+        : t('auditItem.op.secretUpserted')
     case 'SECRET_DELETED':
-      return `Deleted agent secret${secretName ? ` "${secretName}"` : ''}`
+      return secretName
+        ? t('auditItem.op.secretDeletedNamed', { name: secretName })
+        : t('auditItem.op.secretDeleted')
 
     // Auth extras
     case 'PASSWORD_RESET':
-      return 'Reset password'
+      return t('auditItem.op.passwordReset')
     case 'EMAIL_VERIFIED':
-      return 'Verified email address'
+      return t('auditItem.op.emailVerified')
 
     // Projects / environments extras
     case 'DEPLOYMENT_CONFIG_UPDATED':
-      return projectSlug ? (
-        <>Updated deployment config for {projectLink(projectSlug)}</>
-      ) : (
-        'Updated deployment config'
-      )
+      return projectSlug
+        ? injectNode(
+            t('auditItem.op.deploymentConfigUpdated', {
+              project: LINK_SENTINEL,
+            }),
+            projectLink(projectSlug)
+          )
+        : t('auditItem.op.deploymentConfigUpdatedGeneric')
     case 'ENVIRONMENT_DELETED':
-      return 'Deleted an environment'
+      return t('auditItem.op.environmentDeleted')
     case 'PREVIEW_ENVIRONMENT_RETIRED':
-      return describePreviewRetired(data)
+      return describePreviewRetired(data, t)
     case 'ENVIRONMENT_SLEEP_STATE_CHANGED':
-      return `Changed environment sleep state${status ? ` to ${status}` : ''}`
+      return status
+        ? t('auditItem.op.environmentSleepStateChangedWithStatus', { status })
+        : t('auditItem.op.environmentSleepStateChanged')
 
     // Deployments
     case 'DEPLOYMENT_ROLLBACK':
-      return 'Rolled back deployment'
+      return t('auditItem.op.deploymentRollback')
     case 'DEPLOYMENT_PAUSED':
-      return 'Paused deployment'
+      return t('auditItem.op.deploymentPaused')
     case 'DEPLOYMENT_RESUMED':
-      return 'Resumed deployment'
+      return t('auditItem.op.deploymentResumed')
     case 'DEPLOYMENT_CANCELLED':
-      return 'Cancelled deployment'
+      return t('auditItem.op.deploymentCancelled')
     case 'DEPLOYMENT_TEARDOWN':
-      return 'Tore down deployment'
+      return t('auditItem.op.deploymentTeardown')
     case 'DEPLOYMENT_PROMOTED':
-      return 'Promoted deployment to environment'
+      return t('auditItem.op.deploymentPromoted')
     case 'ENVIRONMENT_TEARDOWN':
-      return 'Tore down environment'
+      return t('auditItem.op.environmentTeardown')
     case 'DEPLOYMENT_OPERATION_EXECUTED':
-      return `Executed deployment operation${action ? ` (${action})` : ''}`
+      return action
+        ? t('auditItem.op.deploymentOperationWithAction', { action })
+        : t('auditItem.op.deploymentOperation')
     case 'DEPLOY_FROM_IMAGE':
-      return `Deployed from image${imageRef ? ` "${imageRef}"` : ''}`
+      return imageRef
+        ? t('auditItem.op.deployFromImageNamed', { image: imageRef })
+        : t('auditItem.op.deployFromImage')
     case 'DEPLOY_FROM_STATIC':
-      return 'Deployed from static bundle'
+      return t('auditItem.op.deployFromStatic')
     case 'DEPLOY_FROM_IMAGE_UPLOAD':
-      return 'Deployed from uploaded image'
+      return t('auditItem.op.deployFromImageUpload')
     case 'STATIC_BUNDLE_UPLOADED':
-      return 'Uploaded static bundle'
+      return t('auditItem.op.staticBundleUploaded')
     case 'STATIC_BUNDLE_DELETED':
-      return 'Deleted static bundle'
+      return t('auditItem.op.staticBundleDeleted')
     case 'EXTERNAL_IMAGE_REGISTERED':
-      return `Registered external image${imageRef ? ` "${imageRef}"` : ''}`
+      return imageRef
+        ? t('auditItem.op.externalImageRegisteredNamed', { image: imageRef })
+        : t('auditItem.op.externalImageRegistered')
     case 'EXTERNAL_IMAGE_PUSHED':
-      return `Pushed external image${imageRef ? ` "${imageRef}"` : ''}`
+      return imageRef
+        ? t('auditItem.op.externalImagePushedNamed', { image: imageRef })
+        : t('auditItem.op.externalImagePushed')
     case 'EXTERNAL_IMAGE_DELETED':
-      return 'Deleted external image'
+      return t('auditItem.op.externalImageDeleted')
 
     // Containers
     case 'CONTAINER_ACTION': {
-      const verb = action ?? 'action'
-      const tail = containerId
-        ? ` on container ${containerId.slice(0, 12)}`
-        : ''
-      return `Performed ${verb}${tail}`
+      const verb = action ?? t('auditItem.op.containerActionFallback')
+      return containerId
+        ? t('auditItem.op.containerActionOnContainer', {
+            verb,
+            container: containerId.slice(0, 12),
+          })
+        : t('auditItem.op.containerAction', { verb })
     }
 
     // Workspaces
     case 'WORKSPACE_TERMINAL_ATTACHED':
-      return `Attached to workspace terminal${sessionId != null ? ` (session ${sessionId})` : ''}`
+      return sessionId != null
+        ? t('auditItem.op.workspaceAttachedWithSession', { session: sessionId })
+        : t('auditItem.op.workspaceAttached')
     case 'WORKSPACE_TERMINAL_DETACHED':
-      return `Detached from workspace terminal${sessionId != null ? ` (session ${sessionId})` : ''}`
+      return sessionId != null
+        ? t('auditItem.op.workspaceDetachedWithSession', { session: sessionId })
+        : t('auditItem.op.workspaceDetached')
 
     // Agents & Autofixer
-    case 'AGENT_CREATED':
-      return `Created agent${agentSlug ? ` "${agentSlug}"` : name ? ` "${name}"` : ''}`
-    case 'AGENT_UPDATED':
-      return `Updated agent${agentSlug ? ` "${agentSlug}"` : name ? ` "${name}"` : ''}`
-    case 'AGENT_DELETED':
-      return `Deleted agent${agentSlug ? ` "${agentSlug}"` : name ? ` "${name}"` : ''}`
+    case 'AGENT_CREATED': {
+      const agentName = agentSlug || name
+      return agentName
+        ? t('auditItem.op.agentCreatedNamed', { name: agentName })
+        : t('auditItem.op.agentCreated')
+    }
+    case 'AGENT_UPDATED': {
+      const agentName = agentSlug || name
+      return agentName
+        ? t('auditItem.op.agentUpdatedNamed', { name: agentName })
+        : t('auditItem.op.agentUpdated')
+    }
+    case 'AGENT_DELETED': {
+      const agentName = agentSlug || name
+      return agentName
+        ? t('auditItem.op.agentDeletedNamed', { name: agentName })
+        : t('auditItem.op.agentDeleted')
+    }
     case 'AGENT_RUN_TRIGGERED':
-      return `Triggered agent run${agentSlug ? ` for "${agentSlug}"` : ''}`
+      return agentSlug
+        ? t('auditItem.op.agentRunTriggeredNamed', { name: agentSlug })
+        : t('auditItem.op.agentRunTriggered')
     case 'AUTOFIXER_ANALYSIS_STARTED':
-      return 'Started autofixer analysis'
+      return t('auditItem.op.autofixerAnalysisStarted')
     case 'AUTOFIXER_FIX_STARTED':
-      return 'Started autofixer fix'
+      return t('auditItem.op.autofixerFixStarted')
     case 'AUTOFIXER_PR_CREATED':
-      return 'Autofixer opened a pull request'
+      return t('auditItem.op.autofixerPrCreated')
 
     // Domains
     case 'DOMAIN_CREATED':
-      return `Created domain${domain ? ` "${domain}"` : ''}`
+      return domain
+        ? t('auditItem.op.domainCreatedNamed', { domain })
+        : t('auditItem.op.domainCreated')
     case 'DOMAIN_DELETED':
-      return `Deleted domain${domain ? ` "${domain}"` : ''}`
+      return domain
+        ? t('auditItem.op.domainDeletedNamed', { domain })
+        : t('auditItem.op.domainDeleted')
     case 'DOMAIN_PROVISIONED':
-      return `Provisioned domain${domain ? ` "${domain}"` : ''}`
+      return domain
+        ? t('auditItem.op.domainProvisionedNamed', { domain })
+        : t('auditItem.op.domainProvisioned')
     case 'DOMAIN_RENEWED':
-      return `Renewed domain${domain ? ` "${domain}"` : ''}`
+      return domain
+        ? t('auditItem.op.domainRenewedNamed', { domain })
+        : t('auditItem.op.domainRenewed')
     case 'DOMAIN_ORDER_CREATED':
-      return `Created domain order${domain ? ` for "${domain}"` : ''}`
+      return domain
+        ? t('auditItem.op.domainOrderCreatedNamed', { domain })
+        : t('auditItem.op.domainOrderCreated')
     case 'DOMAIN_ORDER_FINALIZED':
-      return `Finalized domain order${domain ? ` for "${domain}"` : ''}`
+      return domain
+        ? t('auditItem.op.domainOrderFinalizedNamed', { domain })
+        : t('auditItem.op.domainOrderFinalized')
     case 'DOMAIN_ORDER_CANCELLED':
-      return `Cancelled domain order${domain ? ` for "${domain}"` : ''}`
+      return domain
+        ? t('auditItem.op.domainOrderCancelledNamed', { domain })
+        : t('auditItem.op.domainOrderCancelled')
     case 'DNS_CHALLENGE_SETUP':
-      return `Set up DNS challenge${domain ? ` for "${domain}"` : ''}`
+      return domain
+        ? t('auditItem.op.dnsChallengeSetupNamed', { domain })
+        : t('auditItem.op.dnsChallengeSetup')
 
     // Email
     case 'EMAIL_DOMAIN_CREATED':
-      return `Added email domain${domain ? ` "${domain}"` : ''}`
+      return domain
+        ? t('auditItem.op.emailDomainCreatedNamed', { domain })
+        : t('auditItem.op.emailDomainCreated')
     case 'EMAIL_DOMAIN_VERIFIED':
-      return `Verified email domain${domain ? ` "${domain}"` : ''}`
+      return domain
+        ? t('auditItem.op.emailDomainVerifiedNamed', { domain })
+        : t('auditItem.op.emailDomainVerified')
     case 'EMAIL_DOMAIN_DELETED':
-      return `Removed email domain${domain ? ` "${domain}"` : ''}`
+      return domain
+        ? t('auditItem.op.emailDomainDeletedNamed', { domain })
+        : t('auditItem.op.emailDomainDeleted')
     case 'EMAIL_PROVIDER_CREATED':
-      return `Added email provider${providerName ? ` "${providerName}"` : ''}`
+      return providerName
+        ? t('auditItem.op.emailProviderCreatedNamed', { name: providerName })
+        : t('auditItem.op.emailProviderCreated')
     case 'EMAIL_PROVIDER_TESTED':
-      return `Tested email provider${providerName ? ` "${providerName}"` : ''}`
+      return providerName
+        ? t('auditItem.op.emailProviderTestedNamed', { name: providerName })
+        : t('auditItem.op.emailProviderTested')
     case 'EMAIL_PROVIDER_DELETED':
-      return `Removed email provider${providerName ? ` "${providerName}"` : ''}`
+      return providerName
+        ? t('auditItem.op.emailProviderDeletedNamed', { name: providerName })
+        : t('auditItem.op.emailProviderDeleted')
     case 'EMAIL_SENT':
-      return 'Sent an email'
+      return t('auditItem.op.emailSent')
 
     // Webhooks
     case 'WEBHOOK_CREATED':
-      return `Created webhook${webhookName ? ` "${webhookName}"` : ''}`
+      return webhookName
+        ? t('auditItem.op.webhookCreatedNamed', { name: webhookName })
+        : t('auditItem.op.webhookCreated')
     case 'WEBHOOK_UPDATED':
-      return `Updated webhook${webhookName ? ` "${webhookName}"` : ''}`
+      return webhookName
+        ? t('auditItem.op.webhookUpdatedNamed', { name: webhookName })
+        : t('auditItem.op.webhookUpdated')
     case 'WEBHOOK_DELETED':
-      return `Deleted webhook${webhookName ? ` "${webhookName}"` : ''}`
+      return webhookName
+        ? t('auditItem.op.webhookDeletedNamed', { name: webhookName })
+        : t('auditItem.op.webhookDeleted')
     case 'WEBHOOK_DELIVERY_RETRIED':
-      return 'Retried webhook delivery'
+      return t('auditItem.op.webhookDeliveryRetried')
 
     // Notifications
     case 'NOTIFICATION_PROVIDER_CREATED':
-      return `Added notification provider${providerName ? ` "${providerName}"` : ''}`
+      return providerName
+        ? t('auditItem.op.notifProviderCreatedNamed', { name: providerName })
+        : t('auditItem.op.notifProviderCreated')
     case 'NOTIFICATION_PROVIDER_UPDATED':
-      return `Updated notification provider${providerName ? ` "${providerName}"` : ''}`
+      return providerName
+        ? t('auditItem.op.notifProviderUpdatedNamed', { name: providerName })
+        : t('auditItem.op.notifProviderUpdated')
     case 'NOTIFICATION_PROVIDER_TESTED':
-      return `Tested notification provider${providerName ? ` "${providerName}"` : ''}`
+      return providerName
+        ? t('auditItem.op.notifProviderTestedNamed', { name: providerName })
+        : t('auditItem.op.notifProviderTested')
     case 'NOTIFICATION_PROVIDER_DELETED':
-      return `Removed notification provider${providerName ? ` "${providerName}"` : ''}`
+      return providerName
+        ? t('auditItem.op.notifProviderDeletedNamed', { name: providerName })
+        : t('auditItem.op.notifProviderDeleted')
     case 'NOTIFICATION_PREFERENCES_UPDATED':
-      return 'Updated notification preferences'
+      return t('auditItem.op.notifPrefsUpdated')
     case 'NOTIFICATION_PREFERENCES_DELETED':
-      return 'Deleted notification preferences'
+      return t('auditItem.op.notifPrefsDeleted')
     case 'WEEKLY_DIGEST_TRIGGERED':
-      return 'Triggered weekly digest'
+      return t('auditItem.op.weeklyDigestTriggered')
 
     // Storage
     case 'BLOB_SERVICE_ENABLED':
-      return 'Enabled blob storage'
+      return t('auditItem.op.blobEnabled')
     case 'BLOB_SERVICE_UPDATED':
-      return 'Updated blob storage settings'
+      return t('auditItem.op.blobUpdated')
     case 'BLOB_SERVICE_DISABLED':
-      return 'Disabled blob storage'
+      return t('auditItem.op.blobDisabled')
     case 'KV_SERVICE_ENABLED':
-      return 'Enabled KV storage'
+      return t('auditItem.op.kvEnabled')
     case 'KV_SERVICE_UPDATED':
-      return 'Updated KV storage settings'
+      return t('auditItem.op.kvUpdated')
     case 'KV_SERVICE_DISABLED':
-      return 'Disabled KV storage'
+      return t('auditItem.op.kvDisabled')
 
     // Analytics
     case VISITOR_ENRICHED_OPERATION:
-      return describeVisitorEnrichment(data)
+      return describeVisitorEnrichmentLocalized(data, i18n)
 
     // Platform
     case 'SETTINGS_UPDATED':
-      return 'Updated platform settings'
+      return t('auditItem.op.settingsUpdated')
     case 'JOIN_TOKEN_GENERATED':
-      return 'Generated join token'
+      return t('auditItem.op.joinTokenGenerated')
     case 'JOIN_TOKEN_REVOKED':
-      return 'Revoked join token'
+      return t('auditItem.op.joinTokenRevoked')
     case 'LOGS_PURGED':
-      return 'Purged logs'
+      return t('auditItem.op.logsPurged')
 
     default: {
       // Graceful fallback: turn UNKNOWN_OP into "Unknown Op"
@@ -591,14 +1042,9 @@ function describe(
       const target = name || slug || serviceName || sourceName
       return target
         ? `${pretty}: ${target}`
-        : pretty || 'Performed an operation'
+        : pretty || t('auditItem.op.fallbackOperation')
     }
   }
-}
-
-/** How a deployment token is named in the Actor column and on mobile. */
-function deploymentTokenLabel(actor: DeploymentTokenAuditActor): string {
-  return actor.name ? `Deployment token · ${actor.name}` : 'Deployment token'
 }
 
 /**
@@ -609,17 +1055,20 @@ function deploymentTokenLabel(actor: DeploymentTokenAuditActor): string {
 function actorCell(
   user: AuditLogUserInfo | undefined,
   pluginActor: { id: string; name: string } | null,
-  tokenActor: DeploymentTokenAuditActor | null
+  tokenActor: DeploymentTokenAuditActor | null,
+  t: AuditI18n['t']
 ): ReactNode {
   if (pluginActor) {
     return (
-      <div title={`Plugin actor ${pluginActor.id}`}>
+      <div title={t('auditItem.actor.pluginTitle', { id: pluginActor.id })}>
         <span className="inline-flex items-center gap-1.5">
           <Plug className="size-3.5" aria-hidden="true" />
           {pluginActor.name}
         </span>
         <span className="block text-xs text-muted-foreground">
-          {user ? `Plugin acting for ${user.name}` : 'Plugin'}
+          {user
+            ? t('auditItem.actor.pluginActingFor', { name: user.name })
+            : t('auditItem.actor.plugin')}
         </span>
       </div>
     )
@@ -629,24 +1078,30 @@ function actorCell(
       <div
         title={
           tokenActor.id != null
-            ? `Deployment token #${tokenActor.id}`
-            : 'Deployment token'
+            ? t('auditItem.actor.deploymentTokenIdTitle', {
+                id: tokenActor.id,
+              })
+            : t('auditItem.actor.deploymentToken')
         }
       >
         <span className="inline-flex items-center gap-1.5">
           <KeyRound className="size-3.5" aria-hidden="true" />
-          {deploymentTokenLabel(tokenActor)}
+          {formatDeploymentTokenLabel(tokenActor, t)}
         </span>
         <span className="block text-xs text-muted-foreground">
           {tokenActor.id != null
-            ? `Token #${tokenActor.id}`
-            : 'No user account'}
+            ? t('auditItem.actor.tokenId', { id: tokenActor.id })
+            : t('auditItem.actor.noUserAccount')}
         </span>
       </div>
     )
   }
   return (
-    user?.name ?? <span className="text-muted-foreground italic">system</span>
+    user?.name ?? (
+      <span className="text-muted-foreground italic">
+        {t('auditItem.actor.system')}
+      </span>
+    )
   )
 }
 
@@ -657,6 +1112,7 @@ export function AuditLogItemRow({
   ip_address,
   data,
 }: AuditLogItemProps) {
+  const { t, tPlural, formatDate } = useI18n()
   const [expanded, setExpanded] = useState(false)
   const category = categorize(operation_type)
   const meta = CATEGORY_META[category]
@@ -693,29 +1149,29 @@ export function AuditLogItemRow({
             className={cn('gap-1 font-medium', meta.tone)}
           >
             <Icon className="h-3 w-3" />
-            {meta.label}
+            {getCategoryLabel(category, t)}
           </Badge>
         </TableCell>
         <TableCell className="min-w-0">
           <div className="font-medium text-sm">
-            {describe(operation_type, data, user)}
+            {describe(operation_type, data, user, { t, tPlural })}
           </div>
           <div className="text-xs text-muted-foreground font-mono mt-0.5">
             {operation_type}
           </div>
           {pluginActor && (
             <div className="mt-1 text-xs text-muted-foreground md:hidden">
-              Plugin: {pluginActor.name}
+              {t('auditItem.actor.pluginMobile', { name: pluginActor.name })}
             </div>
           )}
           {tokenActor && (
             <div className="mt-1 text-xs text-muted-foreground md:hidden">
-              {deploymentTokenLabel(tokenActor)}
+              {formatDeploymentTokenLabel(tokenActor, t)}
             </div>
           )}
         </TableCell>
         <TableCell className="hidden md:table-cell text-sm">
-          {actorCell(user, pluginActor, tokenActor)}
+          {actorCell(user, pluginActor, tokenActor, t)}
         </TableCell>
         <TableCell className="hidden lg:table-cell text-sm text-muted-foreground">
           {ip_address ? (
@@ -728,7 +1184,7 @@ export function AuditLogItemRow({
           )}
         </TableCell>
         <TableCell className="text-right text-sm text-muted-foreground whitespace-nowrap">
-          {format(new Date(audit_date), 'PP p')}
+          {formatDate(audit_date, 'dateTime') || '—'}
         </TableCell>
         <TableCell className="w-8 pl-0">
           {hasData && (
@@ -746,7 +1202,7 @@ export function AuditLogItemRow({
               ) : (
                 <ChevronRight className="h-4 w-4" />
               )}
-              <span className="sr-only">Toggle details</span>
+              <span className="sr-only">{t('auditItem.toggleDetails')}</span>
             </Button>
           )}
         </TableCell>

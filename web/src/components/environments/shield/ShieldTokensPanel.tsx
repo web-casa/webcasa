@@ -35,26 +35,56 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { TimeAgo } from '@/components/utils/TimeAgo'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { KeyRound, Loader2, Plus, Trash2 } from 'lucide-react'
-import { useState } from 'react'
-import { Controller, useForm } from 'react-hook-form'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  Controller,
+  useForm,
+  type FieldValues,
+  type Path,
+} from 'react-hook-form'
 import { toast } from 'sonner'
 import { z } from 'zod'
 import type { ShieldEnvironmentPath } from './EnvironmentShieldView'
 import { ShieldSection } from './ShieldSection'
 
-const tokenSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(1, 'Name the token after what will send it.')
-    .max(128, 'At most 128 characters.'),
-  project_wide: z.boolean(),
-})
+function createTokenSchema(t: TranslateFn) {
+  return z.object({
+    name: z
+      .string()
+      .trim()
+      .min(1, t('envShield.tokens.validation.nameRequired'))
+      .max(128, t('envShield.tokens.validation.nameMax')),
+    project_wide: z.boolean(),
+  })
+}
 
-type TokenForm = z.infer<typeof tokenSchema>
+type TokenForm = z.infer<ReturnType<typeof createTokenSchema>>
+
+/** Collect dot-paths of active client-side errors (skipping server/manual). */
+function collectClientErrorPaths<T extends FieldValues>(
+  errorObj: unknown,
+  prefix = ''
+): Path<T>[] {
+  if (!errorObj || typeof errorObj !== 'object') return []
+  const record = errorObj as Record<string, unknown>
+  if (typeof record.type === 'string') {
+    if (prefix && record.type !== 'server' && record.type !== 'manual') {
+      return [prefix as Path<T>]
+    }
+    return []
+  }
+  const paths: Path<T>[] = []
+  for (const [key, value] of Object.entries(record)) {
+    if (!value || key === 'ref') continue
+    const next = prefix ? `${prefix}.${key}` : key
+    paths.push(...collectClientErrorPaths<T>(value, next))
+  }
+  return paths
+}
 
 export function ShieldTokensPanel({
   path,
@@ -63,6 +93,7 @@ export function ShieldTokensPanel({
   path: ShieldEnvironmentPath
   environmentName: string
 }) {
+  const { t, locale } = useI18n()
   const queryClient = useQueryClient()
   const [createOpen, setCreateOpen] = useState(false)
   // The minted token, shown once in the dialog and dropped when it closes.
@@ -78,28 +109,40 @@ export function ShieldTokensPanel({
       queryKey: listShieldTokensQueryKey({ path }),
     })
 
+  const tokenSchema = useMemo(() => createTokenSchema(t), [t])
+  const resolver = useMemo(() => zodResolver(tokenSchema), [tokenSchema])
   const form = useForm<TokenForm>({
-    resolver: zodResolver(tokenSchema),
+    resolver,
     defaultValues: { name: '', project_wide: false },
   })
 
+  const prevLocaleRef = useRef(locale)
+  useEffect(() => {
+    if (prevLocaleRef.current === locale) return
+    prevLocaleRef.current = locale
+    const paths = collectClientErrorPaths<TokenForm>(form.formState.errors)
+    if (paths.length > 0) {
+      void form.trigger(paths)
+    }
+  }, [locale, form])
+
   const create = useMutation({
     ...createShieldTokenMutation(),
-    meta: { errorTitle: 'Failed to create bypass token' },
+    meta: { errorTitle: t('envShield.tokens.createErrorTitle') },
     onSuccess: (created) => {
       setSecret(created.secret)
       setProjectWide(created.scope === 'project')
       form.reset({ name: '', project_wide: false })
-      toast.success('Bypass token created. Copy it now; it is not shown again.')
+      toast.success(t('envShield.tokens.createSuccessToast'))
       void invalidate()
     },
   })
 
   const revoke = useMutation({
     ...revokeShieldTokenMutation(),
-    meta: { errorTitle: 'Failed to revoke bypass token' },
+    meta: { errorTitle: t('envShield.tokens.revokeErrorTitle') },
     onSuccess: () => {
-      toast.success('Bypass token revoked')
+      toast.success(t('envShield.tokens.revokeSuccessToast'))
       setRevokeTarget(null)
       void invalidate()
     },
@@ -121,21 +164,21 @@ export function ShieldTokensPanel({
   const createButton = (
     <Button type="button" size="sm" onClick={openCreate}>
       <Plus className="mr-2 h-4 w-4" />
-      Create token
+      {t('envShield.tokens.createButton')}
     </Button>
   )
 
   return (
     <ShieldSection
       id="shield-tokens"
-      title="Bypass tokens"
-      description="Monitors, CI and API clients that send a token in the X-Temps-Shield-Token header are never challenged."
+      title={t('envShield.tokens.title')}
+      description={t('envShield.tokens.description')}
       actions={rows.length > 0 ? createButton : undefined}
     >
       {tokens.error && (
         <div className="p-4">
           <ReadFailure
-            resource="Bypass tokens"
+            resource={t('envShield.tokens.resource')}
             error={tokens.error}
             cached={tokens.data !== undefined}
             onRetry={() => tokens.refetch()}
@@ -148,7 +191,7 @@ export function ShieldTokensPanel({
         tokens.error ? null : (
           <div
             role="status"
-            aria-label="Loading bypass tokens"
+            aria-label={t('envShield.tokens.loadingAria')}
             className="space-y-2 p-4"
           >
             <Skeleton className="h-10 w-full" />
@@ -159,19 +202,25 @@ export function ShieldTokensPanel({
         <EmptyState
           size="compact"
           icon={KeyRound}
-          title="No bypass tokens yet"
-          description="Create one for each monitor or client that must reach this environment without a challenge."
+          title={t('envShield.tokens.emptyTitle')}
+          description={t('envShield.tokens.emptyDescription')}
           action={createButton}
         />
       ) : (
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Name</TableHead>
-              <TableHead>Scope</TableHead>
-              <TableHead className="hidden md:table-cell">Created</TableHead>
-              <TableHead className="hidden md:table-cell">Last used</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
+              <TableHead>{t('envShield.tokens.colName')}</TableHead>
+              <TableHead>{t('envShield.tokens.colScope')}</TableHead>
+              <TableHead className="hidden md:table-cell">
+                {t('envShield.tokens.colCreated')}
+              </TableHead>
+              <TableHead className="hidden md:table-cell">
+                {t('envShield.tokens.colLastUsed')}
+              </TableHead>
+              <TableHead className="text-right">
+                {t('envShield.tokens.colActions')}
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -181,8 +230,8 @@ export function ShieldTokensPanel({
                 <TableCell>
                   <Badge variant="neutral-subtle">
                     {token.scope === 'project'
-                      ? 'All environments'
-                      : 'This environment'}
+                      ? t('envShield.tokens.scopeAll')
+                      : t('envShield.tokens.scopeEnvironment')}
                   </Badge>
                 </TableCell>
                 <TableCell className="hidden text-sm text-muted-foreground md:table-cell">
@@ -192,7 +241,7 @@ export function ShieldTokensPanel({
                   {token.last_used_at ? (
                     <TimeAgo date={token.last_used_at} />
                   ) : (
-                    'Never'
+                    t('envShield.tokens.neverUsed')
                   )}
                 </TableCell>
                 <TableCell className="text-right">
@@ -200,11 +249,15 @@ export function ShieldTokensPanel({
                     type="button"
                     size="sm"
                     variant="outline"
-                    aria-label={`Revoke ${token.name}`}
+                    aria-label={t('envShield.tokens.revokeAria', {
+                      name: token.name,
+                    })}
                     onClick={() => setRevokeTarget(token)}
                   >
                     <Trash2 className="h-4 w-4" />
-                    <span className="ml-1 max-sm:sr-only">Revoke</span>
+                    <span className="ml-1 max-sm:sr-only">
+                      {t('envShield.tokens.revokeButton')}
+                    </span>
                   </Button>
                 </TableCell>
               </TableRow>
@@ -217,12 +270,16 @@ export function ShieldTokensPanel({
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>
-              {secret ? 'Copy your bypass token' : 'Create bypass token'}
+              {secret
+                ? t('envShield.tokens.dialog.revealTitle')
+                : t('envShield.tokens.dialog.createTitle')}
             </DialogTitle>
             <DialogDescription>
               {secret
-                ? 'This is the only time the token is shown. Store it where the client that sends it can read it.'
-                : `Requests that carry this token are never challenged in ${environmentName}, or in every environment of the service if you choose so.`}
+                ? t('envShield.tokens.dialog.revealDescription')
+                : t('envShield.tokens.dialog.createDescription', {
+                    environment: environmentName,
+                  })}
             </DialogDescription>
           </DialogHeader>
           {secret ? (
@@ -231,14 +288,19 @@ export function ShieldTokensPanel({
                 <code className="min-w-0 flex-1 break-all font-mono text-xs">
                   {secret}
                 </code>
-                <CopyButton value={secret} label="Copy bypass token" />
+                <CopyButton
+                  value={secret}
+                  label={t('envShield.tokens.dialog.copyTokenLabel')}
+                />
               </div>
               <div className="space-y-2 text-sm">
-                <p className="font-medium">How to use it</p>
+                <p className="font-medium">
+                  {t('envShield.tokens.dialog.howToUseTitle')}
+                </p>
                 <p className="text-muted-foreground">
-                  Send it in the <code>X-Temps-Shield-Token</code> header on
-                  every request, for example from an uptime monitor&apos;s
-                  custom headers or a CI secret:
+                  {t('envShield.tokens.dialog.howToUsePrefix')}{' '}
+                  <code>X-Temps-Shield-Token</code>{' '}
+                  {t('envShield.tokens.dialog.howToUseSuffix')}
                 </p>
                 <div className="flex items-start gap-2 rounded-md border bg-muted/40 p-3">
                   <code className="min-w-0 flex-1 whitespace-pre-wrap break-all font-mono text-xs">
@@ -246,26 +308,23 @@ export function ShieldTokensPanel({
                   </code>
                   <CopyButton
                     value={curlExample(secret)}
-                    label="Copy example request"
+                    label={t('envShield.tokens.dialog.copyExampleLabel')}
                   />
                 </div>
                 <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
                   <li>
-                    Shield never challenges or blocks a request that carries it,
                     {projectWide
-                      ? ' in every environment of the service'
-                      : ` in ${environmentName}`}
-                    , even in attack mode. IP access rules still apply.
+                      ? t('envShield.tokens.dialog.bulletScopeAll')
+                      : t('envShield.tokens.dialog.bulletScopeEnv', {
+                          environment: environmentName,
+                        })}
                   </li>
-                  <li>
-                    Anyone who has it skips Shield, so keep it out of browsers
-                    and public code. Revoke it here if it leaks.
-                  </li>
+                  <li>{t('envShield.tokens.dialog.bulletKeepSecret')}</li>
                 </ul>
               </div>
               <DialogFooter>
                 <Button type="button" onClick={() => closeCreate(false)}>
-                  I have saved the token
+                  {t('envShield.tokens.dialog.savedButton')}
                 </Button>
               </DialogFooter>
             </div>
@@ -278,10 +337,12 @@ export function ShieldTokensPanel({
               )}
             >
               <div className="space-y-2">
-                <Label htmlFor="shield-token-name">Name</Label>
+                <Label htmlFor="shield-token-name">
+                  {t('envShield.tokens.colName')}
+                </Label>
                 <Input
                   id="shield-token-name"
-                  placeholder="Uptime monitor"
+                  placeholder={t('envShield.tokens.dialog.namePlaceholder')}
                   autoComplete="off"
                   aria-invalid={form.formState.errors.name ? 'true' : undefined}
                   aria-describedby={
@@ -314,10 +375,12 @@ export function ShieldTokensPanel({
                     />
                     <div className="space-y-0.5">
                       <Label htmlFor="shield-token-project-wide">
-                        Valid in every environment
+                        {t('envShield.tokens.dialog.projectWideLabel')}
                       </Label>
                       <p className="text-xs text-muted-foreground">
-                        Otherwise the token only works in {environmentName}.
+                        {t('envShield.tokens.dialog.projectWideHint', {
+                          environment: environmentName,
+                        })}
                       </p>
                     </div>
                   </div>
@@ -330,13 +393,13 @@ export function ShieldTokensPanel({
                   onClick={() => closeCreate(false)}
                   disabled={create.isPending}
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </Button>
                 <Button type="submit" disabled={create.isPending}>
                   {create.isPending && (
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                   )}
-                  Create token
+                  {t('envShield.tokens.createButton')}
                 </Button>
               </DialogFooter>
             </form>
@@ -349,10 +412,10 @@ export function ShieldTokensPanel({
         onOpenChange={(open) => {
           if (!open) setRevokeTarget(null)
         }}
-        resourceType="bypass token"
+        resourceType={t('envShield.tokens.confirm.resourceType')}
         resourceName={revokeTarget?.name ?? ''}
-        verb="Revoke"
-        consequences="Clients sending this token are treated like any other visitor again, within seconds."
+        verb={t('envShield.tokens.revokeButton')}
+        consequences={t('envShield.tokens.confirm.consequences')}
         isPending={revoke.isPending}
         onConfirm={() => {
           if (!revokeTarget) return

@@ -17,6 +17,7 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover'
 import { useDebounce } from '@/hooks/useDebounce'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { cn } from '@/lib/utils'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Check, ChevronsUpDown } from 'lucide-react'
@@ -26,13 +27,28 @@ import { deliveryError, requireDeliveryData } from './delivery-errors'
 import {
   DELIVERY_PROFILE_PICKER_QUERY,
   DELIVERY_PROFILES_QUERY_ROOT,
-  deliveryProfileOptionLabel,
   isDeliveryProfileListTruncated,
   type DeliveryProfileListing,
   type DeliveryProfileOption,
 } from './delivery-queries'
 
 const INHERIT_PROFILE = 'inherit-profile'
+
+function formatProfileOptionLabel(
+  profile: DeliveryProfileOption,
+  t: TranslateFn
+): string {
+  const provider =
+    profile.provider_kind === 'direct'
+      ? t('domainDelivery.providerKind.direct')
+      : profile.provider_kind === 'bunny'
+        ? 'Bunny'
+        : 'Cloudflare'
+  return t('domainDelivery.profileSelect.optionLabel', {
+    name: profile.name,
+    provider,
+  })
+}
 
 /**
  * Pick a delivery profile, or `inheritLabel` for none (the empty value).
@@ -62,6 +78,7 @@ export function DeliveryProfileSelect({
   'aria-invalid'?: boolean
   triggerRef?: Ref<HTMLButtonElement>
 }) {
+  const { t, formatNumber } = useI18n()
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
   // A profile chosen from search results keeps its name on the trigger after
@@ -73,7 +90,7 @@ export function DeliveryProfileSelect({
   const results = useQuery({
     queryKey: [DELIVERY_PROFILES_QUERY_ROOT, 'list', query],
     queryFn: async () =>
-      requireDeliveryData(await listDeliveryProfiles({ query })),
+      requireDeliveryData(await listDeliveryProfiles({ query }), t),
     enabled: open && searching,
     placeholderData: keepPreviousData,
   })
@@ -85,8 +102,8 @@ export function DeliveryProfileSelect({
           (profile) => String(profile.id) === value
         )
   const selectedLabel = selected
-    ? deliveryProfileOptionLabel(selected)
-    : `Profile #${value}`
+    ? formatProfileOptionLabel(selected, t)
+    : t('domainDelivery.profileSelect.profileFallback', { id: value })
   // A saved choice outside the listed page still needs a row showing it.
   const unlistedSelection =
     !searching &&
@@ -139,15 +156,15 @@ export function DeliveryProfileSelect({
           <CommandInput
             value={search}
             onValueChange={setSearch}
-            placeholder="Search delivery profiles..."
+            placeholder={t('domainDelivery.profileSelect.searchPlaceholder')}
           />
           <CommandList>
             <CommandEmpty>
               {results.isError
-                ? deliveryError(results.error)
+                ? deliveryError(results.error, t)
                 : results.isFetching
-                  ? 'Searching...'
-                  : 'No delivery profile matches.'}
+                  ? t('domainDelivery.profileSelect.searching')
+                  : t('domainDelivery.profileSelect.noMatches')}
             </CommandEmpty>
             <CommandGroup>
               {!searching && (
@@ -166,7 +183,7 @@ export function DeliveryProfileSelect({
                   onSelect={() => choose(profile)}
                 >
                   <SelectedMark selected={String(profile.id) === value} />
-                  {deliveryProfileOptionLabel(profile)}
+                  {formatProfileOptionLabel(profile, t)}
                 </CommandItem>
               ))}
               {unlistedSelection && (
@@ -179,9 +196,10 @@ export function DeliveryProfileSelect({
           </CommandList>
           {unshownMatches > 0 && (
             <p className="border-t px-3 py-2 text-xs text-muted-foreground">
-              {results.data?.total} profiles match; the first{' '}
-              {results.data?.items.length} are shown. Keep typing to narrow the
-              list.
+              {t('domainDelivery.profileSelect.unshownMatches', {
+                total: formatNumber(results.data?.total ?? 0),
+                shown: formatNumber(results.data?.items.length ?? 0),
+              })}
             </p>
           )}
         </Command>
@@ -207,13 +225,16 @@ export function DeliveryProfileLimitNote({
 }: {
   listing: DeliveryProfileListing | undefined
 }) {
+  const { t, formatNumber } = useI18n()
   if (!listing || !isDeliveryProfileListTruncated(listing)) return null
   return (
     <p className="text-xs text-muted-foreground">
-      The picker lists the first {listing.items.length} of {listing.total}{' '}
-      delivery profiles by name; search in it to find the others.{' '}
+      {t('domainDelivery.profileSelect.limitNote', {
+        shown: formatNumber(listing.items.length),
+        total: formatNumber(listing.total),
+      })}{' '}
       <Link className="underline" to="/delivery-profiles">
-        View all profiles
+        {t('domainDelivery.profileSelect.viewAllProfiles')}
       </Link>
     </p>
   )
