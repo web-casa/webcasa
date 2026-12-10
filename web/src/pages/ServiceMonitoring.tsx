@@ -18,8 +18,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import {
   TOOLTIP_CONTENT_STYLE,
   TOOLTIP_LABEL_STYLE,
-  formatChartTick,
-  formatChartTooltipLabel,
+  createChartTickFormatter,
+  createChartTooltipLabelFormatter,
 } from '@/lib/chart-tooltip'
 import { yAxisTickProps } from '@/lib/chart-axis-ticks'
 import { Badge } from '@/components/ui/badge'
@@ -61,11 +61,12 @@ import {
 } from '@/api/client/@tanstack/react-query.gen'
 import type { ServiceAlertRuleResponse } from '@/api/client/types.gen'
 import { Activity, Loader2, Plus, RefreshCw, Trash2 } from 'lucide-react'
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { PageHeader } from '@/components/layout/PageContainer'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useI18n, type TranslateFn, type TranslationKey } from '@/i18n'
 import { toast } from 'sonner'
 import { getErrorMessage } from '@/utils/errorHandling'
 import {
@@ -79,20 +80,20 @@ import {
 } from 'recharts'
 import { formatBytes } from '@/lib/utils'
 import {
-  SERVICE_ALERT_COMPARATOR_OPTIONS,
+  getServiceAlertComparatorOptions,
   type ServiceAlertComparator,
 } from '@/lib/service-alert-comparator'
 import { telemetryFreshnessSummary } from '@/lib/telemetry-freshness'
 import {
   CONTAINER_CPU_METRIC,
-  CONTAINER_CPU_METRIC_LABELS,
-  CONTAINER_CPU_TILE_HINT,
-  CONTAINER_CPU_TILE_LABEL,
   CONTAINER_CPU_UTILIZATION_METRIC,
   alertableMetrics,
   containerCpuAxisWidth,
   containerCpuChartMetric,
   containerCpuHistoryMetric,
+  containerCpuMetricLabel,
+  containerCpuTileHint,
+  containerCpuTileLabel,
   containerCpuTileText,
   formatContainerCpuMetric,
   withCpuHistory,
@@ -112,10 +113,13 @@ import {
 } from '@/lib/service-metrics-engine'
 import {
   MARIADB_FLAG_METRICS,
-  formatFlagValue,
   MARIADB_METRIC_GROUPS,
-  MARIADB_METRIC_LABELS,
   MARIADB_PER_DATABASE_GROUPS,
+  formatFlagValue,
+  getMariadbMetricGroups,
+  getMariadbMetricLabel,
+  getMariadbPerDatabaseGroups,
+  type MetricGroup,
 } from '@/lib/mariadb-metrics'
 
 // ---------------------------------------------------------------------------
@@ -161,24 +165,26 @@ function isMonitoringUnavailable(err: unknown): boolean {
 
 type EngineKind = ServiceMetricsEngine
 
-type MetricGroup = {
-  title: string
+type MetricGroupDef = {
+  id: string
+  titleKey: TranslationKey
   metrics: string[]
 }
 
 // NOTE (Postgres scope): metrics split into two buckets.
-//   * GLOBAL (here, in ENGINE_GROUPS): instance-wide stats that have no
+//   * GLOBAL (here, in ENGINE_GROUP_DEFS): instance-wide stats that have no
 //     per-database breakdown — connection/lock state (`pg_stat_activity` is
 //     cluster-wide), table-level tuple/scan stats (aggregated across all user
 //     tables), and WAL/replication (single cluster-wide stream).
-//   * PER-DATABASE (PG_PER_DATABASE_GROUPS): emitted once per `datname` plus an
-//     instance aggregate. Shown in the dedicated "Databases" section with a
-//     database selector, NOT in these top tiles, so a per-db sum never sits
-//     unlabelled next to a true global metric.
-const ENGINE_GROUPS: Record<EngineKind, MetricGroup[]> = {
+//   * PER-DATABASE (PG_PER_DATABASE_GROUP_DEFS): emitted once per `datname`
+//     plus an instance aggregate. Shown in the dedicated "Databases" section
+//     with a database selector, NOT in these top tiles, so a per-db sum never
+//     sits unlabelled next to a true global metric.
+const ENGINE_GROUP_DEFS: Partial<Record<EngineKind, MetricGroupDef[]>> = {
   postgres: [
     {
-      title: 'Connections',
+      id: 'postgres.connections',
+      titleKey: 'serviceMonitoring.group.connections',
       metrics: [
         'pg.connections',
         'pg.connections_active',
@@ -191,7 +197,8 @@ const ENGINE_GROUPS: Record<EngineKind, MetricGroup[]> = {
       ],
     },
     {
-      title: 'Tables',
+      id: 'postgres.tables',
+      titleKey: 'serviceMonitoring.group.tables',
       metrics: [
         'pg.tuples_live',
         'pg.tuples_dead',
@@ -201,7 +208,8 @@ const ENGINE_GROUPS: Record<EngineKind, MetricGroup[]> = {
       ],
     },
     {
-      title: 'WAL',
+      id: 'postgres.wal',
+      titleKey: 'serviceMonitoring.group.wal',
       metrics: [
         'pg.wal_bytes_total',
         'pg.wal_records_total',
@@ -213,7 +221,8 @@ const ENGINE_GROUPS: Record<EngineKind, MetricGroup[]> = {
       ],
     },
     {
-      title: 'Replication',
+      id: 'postgres.replication',
+      titleKey: 'serviceMonitoring.group.replication',
       metrics: [
         'pg.replication_write_lag_seconds',
         'pg.replication_replay_lag_seconds',
@@ -222,11 +231,13 @@ const ENGINE_GROUPS: Record<EngineKind, MetricGroup[]> = {
   ],
   redis: [
     {
-      title: 'Clients',
+      id: 'redis.clients',
+      titleKey: 'serviceMonitoring.group.clients',
       metrics: ['redis.connected_clients', 'redis.blocked_clients'],
     },
     {
-      title: 'Memory',
+      id: 'redis.memory',
+      titleKey: 'serviceMonitoring.group.memory',
       metrics: [
         'redis.memory_used_bytes',
         'redis.memory_peak_bytes',
@@ -234,7 +245,8 @@ const ENGINE_GROUPS: Record<EngineKind, MetricGroup[]> = {
       ],
     },
     {
-      title: 'Cache',
+      id: 'redis.cache',
+      titleKey: 'serviceMonitoring.group.cache',
       metrics: [
         'redis.keyspace_hit_ratio',
         'redis.keyspace_hits_total',
@@ -244,7 +256,8 @@ const ENGINE_GROUPS: Record<EngineKind, MetricGroup[]> = {
       ],
     },
     {
-      title: 'Operations',
+      id: 'redis.operations',
+      titleKey: 'serviceMonitoring.group.operations',
       metrics: [
         'redis.ops_per_second',
         'redis.commands_processed_total',
@@ -252,25 +265,30 @@ const ENGINE_GROUPS: Record<EngineKind, MetricGroup[]> = {
       ],
     },
     {
-      title: 'Network',
+      id: 'redis.network',
+      titleKey: 'serviceMonitoring.group.network',
       metrics: ['redis.net_input_bytes_total', 'redis.net_output_bytes_total'],
     },
     {
-      title: 'Persistence',
+      id: 'redis.persistence',
+      titleKey: 'serviceMonitoring.group.persistence',
       metrics: ['redis.rdb_last_save_duration_ms'],
     },
     {
-      title: 'Replication',
+      id: 'redis.replication',
+      titleKey: 'serviceMonitoring.group.replication',
       metrics: ['redis.replication_offset_lag'],
     },
   ],
   mongodb: [
     {
-      title: 'Connections',
+      id: 'mongodb.connections',
+      titleKey: 'serviceMonitoring.group.connections',
       metrics: ['mongo.connections_current', 'mongo.connections_available'],
     },
     {
-      title: 'Operations',
+      id: 'mongodb.operations',
+      titleKey: 'serviceMonitoring.group.operations',
       metrics: [
         'mongo.op_insert_total',
         'mongo.op_query_total',
@@ -281,7 +299,8 @@ const ENGINE_GROUPS: Record<EngineKind, MetricGroup[]> = {
       ],
     },
     {
-      title: 'Network',
+      id: 'mongodb.network',
+      titleKey: 'serviceMonitoring.group.network',
       metrics: [
         'mongo.network_bytes_in_total',
         'mongo.network_bytes_out_total',
@@ -289,7 +308,8 @@ const ENGINE_GROUPS: Record<EngineKind, MetricGroup[]> = {
       ],
     },
     {
-      title: 'Lock queue',
+      id: 'mongodb.lockQueue',
+      titleKey: 'serviceMonitoring.group.lockQueue',
       metrics: [
         'mongo.active_reads',
         'mongo.active_writes',
@@ -298,7 +318,8 @@ const ENGINE_GROUPS: Record<EngineKind, MetricGroup[]> = {
       ],
     },
     {
-      title: 'Documents',
+      id: 'mongodb.documents',
+      titleKey: 'serviceMonitoring.group.documents',
       metrics: [
         'mongo.document_inserted_total',
         'mongo.document_returned_total',
@@ -309,7 +330,8 @@ const ENGINE_GROUPS: Record<EngineKind, MetricGroup[]> = {
       ],
     },
     {
-      title: 'Cache',
+      id: 'mongodb.cache',
+      titleKey: 'serviceMonitoring.group.cache',
       metrics: [
         'mongo.wiredtiger_cache_ratio',
         'mongo.wiredtiger_cache_dirty_ratio',
@@ -319,14 +341,15 @@ const ENGINE_GROUPS: Record<EngineKind, MetricGroup[]> = {
       ],
     },
     {
-      title: 'Replication',
+      id: 'mongodb.replication',
+      titleKey: 'serviceMonitoring.group.replication',
       metrics: ['mongo.replication_buffer_ratio'],
     },
   ],
-  mariadb: MARIADB_METRIC_GROUPS,
   s3: [
     {
-      title: 'Storage',
+      id: 's3.storage',
+      titleKey: 'serviceMonitoring.group.storage',
       metrics: [
         's3.bucket_count',
         's3.object_count',
@@ -336,13 +359,15 @@ const ENGINE_GROUPS: Record<EngineKind, MetricGroup[]> = {
       ],
     },
     {
-      title: 'Cluster',
+      id: 's3.cluster',
+      titleKey: 'serviceMonitoring.group.cluster',
       metrics: ['s3.nodes_online', 's3.nodes_offline'],
     },
   ],
   rustfs: [
     {
-      title: 'Storage',
+      id: 'rustfs.storage',
+      titleKey: 'serviceMonitoring.group.storage',
       metrics: [
         'rustfs_cluster_buckets_total',
         'rustfs_cluster_objects_total',
@@ -357,7 +382,8 @@ const ENGINE_GROUPS: Record<EngineKind, MetricGroup[]> = {
       ],
     },
     {
-      title: 'Operations',
+      id: 'rustfs.operations',
+      titleKey: 'serviceMonitoring.group.operations',
       metrics: [
         'rustfs_s3_operations_total',
         'rustfs.api.requests.total',
@@ -365,7 +391,8 @@ const ENGINE_GROUPS: Record<EngineKind, MetricGroup[]> = {
       ],
     },
     {
-      title: 'Process',
+      id: 'rustfs.process',
+      titleKey: 'serviceMonitoring.group.process',
       metrics: [
         'rustfs_process_cpu_percent',
         'rustfs_process_memory_bytes',
@@ -382,8 +409,9 @@ const ENGINE_GROUPS: Record<EngineKind, MetricGroup[]> = {
 // Container resource metrics — CPU/memory of the docker container(s) backing
 // the service, sampled every ~30s by the health monitor. Engine-agnostic, so
 // this group is shown for every engine (prepended in MonitoringDashboard).
-const RESOURCES_GROUP: MetricGroup = {
-  title: 'Resources',
+const RESOURCES_GROUP_DEF: MetricGroupDef = {
+  id: 'container.resources',
+  titleKey: 'serviceMonitoring.group.resources',
   metrics: [
     CONTAINER_CPU_METRIC,
     CONTAINER_CPU_UTILIZATION_METRIC,
@@ -396,13 +424,15 @@ const RESOURCES_GROUP: MetricGroup = {
 // section with a database selector. Each metric is emitted once per `datname`
 // plus an instance-wide aggregate (selector value "All databases"). Order /
 // titles mirror the old Performance + Throughput tile groups.
-const PG_PER_DATABASE_GROUPS: MetricGroup[] = [
+const PG_PER_DATABASE_GROUP_DEFS: MetricGroupDef[] = [
   {
-    title: 'Storage',
+    id: 'postgres.perDb.storage',
+    titleKey: 'serviceMonitoring.group.storage',
     metrics: ['pg.database_size_bytes'],
   },
   {
-    title: 'Performance',
+    id: 'postgres.perDb.performance',
+    titleKey: 'serviceMonitoring.group.performance',
     metrics: [
       'pg.cache_hit_ratio',
       'pg.tuple_fetch_ratio',
@@ -414,7 +444,8 @@ const PG_PER_DATABASE_GROUPS: MetricGroup[] = [
     ],
   },
   {
-    title: 'Write activity',
+    id: 'postgres.perDb.writeActivity',
+    titleKey: 'serviceMonitoring.group.writeActivity',
     metrics: [
       'pg.tuples_inserted_total',
       'pg.tuples_updated_total',
@@ -423,27 +454,63 @@ const PG_PER_DATABASE_GROUPS: MetricGroup[] = [
   },
 ]
 
-// Engines whose collector reports per-database series, shown in the
-// "Databases" section. Must match `per_database_layout` in
-// crates/temps-providers/src/handlers/metrics_handlers.rs.
-const PER_DATABASE_GROUPS: Partial<Record<EngineKind, MetricGroup[]>> = {
-  postgres: PG_PER_DATABASE_GROUPS,
-  mariadb: MARIADB_PER_DATABASE_GROUPS,
+function materializeGroups(
+  defs: MetricGroupDef[],
+  t: TranslateFn
+): MetricGroup[] {
+  return defs.map((def) => ({
+    id: def.id,
+    title: t(def.titleKey),
+    metrics: def.metrics,
+  }))
+}
+
+function getResourcesGroup(t: TranslateFn): MetricGroup {
+  return {
+    id: RESOURCES_GROUP_DEF.id,
+    title: t(RESOURCES_GROUP_DEF.titleKey),
+    metrics: RESOURCES_GROUP_DEF.metrics,
+  }
+}
+
+function getEngineGroups(engine: EngineKind, t: TranslateFn): MetricGroup[] {
+  if (engine === 'mariadb') return getMariadbMetricGroups(t)
+  return materializeGroups(ENGINE_GROUP_DEFS[engine] ?? [], t)
+}
+
+function getPerDatabaseGroups(
+  engine: EngineKind,
+  t: TranslateFn
+): MetricGroup[] | undefined {
+  if (engine === 'postgres')
+    return materializeGroups(PG_PER_DATABASE_GROUP_DEFS, t)
+  if (engine === 'mariadb') return getMariadbPerDatabaseGroups(t)
+  return undefined
 }
 
 // All known metrics for alert rule creation: the global metrics
-// (ENGINE_GROUPS) and, where the engine has them, the per-database metrics so
+// and, where the engine has them, the per-database metrics so
 // alert rules can target either scope.
+const ENGINE_METRICS: Record<EngineKind, string[]> = {
+  postgres: [
+    ...(ENGINE_GROUP_DEFS.postgres ?? []).flatMap((g) => g.metrics),
+    ...PG_PER_DATABASE_GROUP_DEFS.flatMap((g) => g.metrics),
+  ],
+  redis: (ENGINE_GROUP_DEFS.redis ?? []).flatMap((g) => g.metrics),
+  mongodb: (ENGINE_GROUP_DEFS.mongodb ?? []).flatMap((g) => g.metrics),
+  mariadb: [
+    ...MARIADB_METRIC_GROUPS.flatMap((g) => g.metrics),
+    ...MARIADB_PER_DATABASE_GROUPS.flatMap((g) => g.metrics),
+  ],
+  s3: (ENGINE_GROUP_DEFS.s3 ?? []).flatMap((g) => g.metrics),
+  rustfs: (ENGINE_GROUP_DEFS.rustfs ?? []).flatMap((g) => g.metrics),
+  unsupported: [],
+}
+
 const ALL_METRICS: Record<EngineKind, string[]> = Object.fromEntries(
-  Object.entries(ENGINE_GROUPS).map(([engine, groups]) => [
+  Object.entries(ENGINE_METRICS).map(([engine, metrics]) => [
     engine,
-    [
-      ...RESOURCES_GROUP.metrics,
-      ...groups.flatMap((g) => g.metrics),
-      ...(PER_DATABASE_GROUPS[engine as EngineKind] ?? []).flatMap(
-        (g) => g.metrics
-      ),
-    ],
+    [...RESOURCES_GROUP_DEF.metrics, ...metrics],
   ])
 ) as Record<EngineKind, string[]>
 
@@ -497,27 +564,16 @@ const HERO_METRICS: Record<EngineKind, string[]> = {
 // Formatting helpers
 // ---------------------------------------------------------------------------
 
-/** Compact relative time, e.g. "just now", "12s ago", "3m ago", "2h ago". */
-function formatRelativeTime(iso: string): string {
-  const then = new Date(iso).getTime()
-  if (Number.isNaN(then)) return ''
-  const secs = Math.max(0, Math.floor((Date.now() - then) / 1000))
-  if (secs < 5) return 'just now'
-  if (secs < 60) return `${secs}s ago`
-  const mins = Math.floor(secs / 60)
-  if (mins < 60) return `${mins}m ago`
-  const hours = Math.floor(mins / 60)
-  if (hours < 24) return `${hours}h ago`
-  const days = Math.floor(hours / 24)
-  return `${days}d ago`
-}
-
-function formatMetricValue(name: string, value: number): string {
+function formatMetricValue(
+  name: string,
+  value: number,
+  t: TranslateFn
+): string {
   if (name === PG_CACHE_HIT_RATIO_METRIC) return formatPgCacheHitRatio(value)
-  const cpu = formatContainerCpuMetric(name, value)
+  const cpu = formatContainerCpuMetric(name, value, t)
   if (cpu !== null) return cpu
   if (MARIADB_FLAG_METRICS.has(name)) {
-    const flag = formatFlagValue(value)
+    const flag = formatFlagValue(value, t)
     if (flag !== null) return flag
   }
   if (name.endsWith('_bytes') || name.endsWith('_bytes_total'))
@@ -540,55 +596,199 @@ function formatMetricValue(name: string, value: number): string {
   return value.toFixed(2)
 }
 
-const METRIC_LABELS: Record<string, string> = {
-  // Container resources (all engines) — sampled from docker stats. CPU reads
-  // in cores (stored as Docker's 100% == one core) and as % of the limit.
-  ...CONTAINER_CPU_METRIC_LABELS,
-  'container.memory_used_bytes': 'Memory',
-  'container.memory_percent': 'Memory %',
-  // Postgres connections — "Total" is the headline (client backends only;
-  // engine background processes are excluded by the collector).
-  'pg.connections': 'Connections',
-  'pg.connections_active': 'Active',
-  'pg.connections_idle': 'Idle',
-  'pg.connections_idle_in_transaction': 'Idle in Transaction',
-  'pg.connections_other': 'Other',
-  [PG_CACHE_HIT_RATIO_METRIC]: pgCacheHitRatioLabel(),
-  rustfs_cluster_buckets_total: 'Buckets',
-  rustfs_cluster_objects_total: 'Objects',
-  rustfs_cluster_capacity_usable_total_bytes: 'Usable Capacity',
-  rustfs_cluster_capacity_used_bytes: 'Used Capacity',
-  rustfs_cluster_capacity_free_bytes: 'Free Capacity',
-  rustfs_cluster_capacity_raw_total_bytes: 'Raw Capacity',
-  rustfs_node_disk_total_bytes: 'Disk Total',
-  rustfs_node_disk_used_bytes: 'Disk Used',
-  rustfs_node_disk_free_bytes: 'Disk Free',
-  rustfs_process_cpu_percent: 'CPU %',
-  rustfs_process_memory_bytes: 'Memory',
-  rustfs_process_uptime_seconds: 'Uptime',
-  rustfs_s3_operations_total: 'S3 Operations',
-  'rustfs.api.requests.total': 'API Requests',
-  'rustfs.request.body.bytes_total': 'Request Bytes',
-  rustfs_system_process_cpu_usage: 'CPU Usage',
-  rustfs_system_process_resident_memory_bytes: 'Resident Memory',
-  ...MARIADB_METRIC_LABELS,
+const METRIC_LABEL_KEYS: Record<string, TranslationKey> = {
+  // Container memory
+  'container.memory_used_bytes':
+    'serviceMonitoring.metric.container.memoryUsedBytes',
+  'container.memory_percent':
+    'serviceMonitoring.metric.container.memoryPercent',
+  // Postgres
+  'pg.connections': 'serviceMonitoring.metric.pg.connections',
+  'pg.connections_active': 'serviceMonitoring.metric.pg.connectionsActive',
+  'pg.connections_idle': 'serviceMonitoring.metric.pg.connectionsIdle',
+  'pg.connections_idle_in_transaction':
+    'serviceMonitoring.metric.pg.connectionsIdleInTransaction',
+  'pg.connections_other': 'serviceMonitoring.metric.pg.connectionsOther',
+  'pg.queries_long_running': 'serviceMonitoring.metric.pg.queriesLongRunning',
+  'pg.queries_blocked': 'serviceMonitoring.metric.pg.queriesBlocked',
+  'pg.locks_waiting': 'serviceMonitoring.metric.pg.locksWaiting',
+  'pg.tuples_live': 'serviceMonitoring.metric.pg.tuplesLive',
+  'pg.tuples_dead': 'serviceMonitoring.metric.pg.tuplesDead',
+  'pg.dead_tuple_ratio': 'serviceMonitoring.metric.pg.deadTupleRatio',
+  'pg.seq_scans_total': 'serviceMonitoring.metric.pg.seqScansTotal',
+  'pg.idx_scans_total': 'serviceMonitoring.metric.pg.idxScansTotal',
+  'pg.wal_bytes_total': 'serviceMonitoring.metric.pg.walBytesTotal',
+  'pg.wal_records_total': 'serviceMonitoring.metric.pg.walRecordsTotal',
+  'pg.wal_fpi_total': 'serviceMonitoring.metric.pg.walFpiTotal',
+  'pg.wal_buffers_full_total':
+    'serviceMonitoring.metric.pg.walBuffersFullTotal',
+  'pg.checkpoints_timed_total':
+    'serviceMonitoring.metric.pg.checkpointsTimedTotal',
+  'pg.checkpoints_req_total': 'serviceMonitoring.metric.pg.checkpointsReqTotal',
+  'pg.checkpoint_rate': 'serviceMonitoring.metric.pg.checkpointRate',
+  'pg.replication_write_lag_seconds':
+    'serviceMonitoring.metric.pg.replicationWriteLagSeconds',
+  'pg.replication_replay_lag_seconds':
+    'serviceMonitoring.metric.pg.replicationReplayLagSeconds',
+  'pg.database_size_bytes': 'serviceMonitoring.metric.pg.databaseSizeBytes',
+  'pg.tuple_fetch_ratio': 'serviceMonitoring.metric.pg.tupleFetchRatio',
+  'pg.commits_total': 'serviceMonitoring.metric.pg.commitsTotal',
+  'pg.rollbacks_total': 'serviceMonitoring.metric.pg.rollbacksTotal',
+  'pg.deadlocks_total': 'serviceMonitoring.metric.pg.deadlocksTotal',
+  'pg.temp_files_total': 'serviceMonitoring.metric.pg.tempFilesTotal',
+  'pg.temp_bytes_total': 'serviceMonitoring.metric.pg.tempBytesTotal',
+  'pg.tuples_inserted_total': 'serviceMonitoring.metric.pg.tuplesInsertedTotal',
+  'pg.tuples_updated_total': 'serviceMonitoring.metric.pg.tuplesUpdatedTotal',
+  'pg.tuples_deleted_total': 'serviceMonitoring.metric.pg.tuplesDeletedTotal',
+  // Redis
+  'redis.connected_clients': 'serviceMonitoring.metric.redis.connectedClients',
+  'redis.blocked_clients': 'serviceMonitoring.metric.redis.blockedClients',
+  'redis.memory_used_bytes': 'serviceMonitoring.metric.redis.memoryUsedBytes',
+  'redis.memory_peak_bytes': 'serviceMonitoring.metric.redis.memoryPeakBytes',
+  'redis.memory_fragmentation_ratio':
+    'serviceMonitoring.metric.redis.memoryFragmentationRatio',
+  'redis.keyspace_hit_ratio': 'serviceMonitoring.metric.redis.keyspaceHitRatio',
+  'redis.keyspace_hits_total':
+    'serviceMonitoring.metric.redis.keyspaceHitsTotal',
+  'redis.keyspace_misses_total':
+    'serviceMonitoring.metric.redis.keyspaceMissesTotal',
+  'redis.evicted_keys_total': 'serviceMonitoring.metric.redis.evictedKeysTotal',
+  'redis.expired_keys_total': 'serviceMonitoring.metric.redis.expiredKeysTotal',
+  'redis.ops_per_second': 'serviceMonitoring.metric.redis.opsPerSecond',
+  'redis.commands_processed_total':
+    'serviceMonitoring.metric.redis.commandsProcessedTotal',
+  'redis.connections_received_total':
+    'serviceMonitoring.metric.redis.connectionsReceivedTotal',
+  'redis.net_input_bytes_total':
+    'serviceMonitoring.metric.redis.netInputBytesTotal',
+  'redis.net_output_bytes_total':
+    'serviceMonitoring.metric.redis.netOutputBytesTotal',
+  'redis.rdb_last_save_duration_ms':
+    'serviceMonitoring.metric.redis.rdbLastSaveDurationMs',
+  'redis.replication_offset_lag':
+    'serviceMonitoring.metric.redis.replicationOffsetLag',
+  // MongoDB
+  'mongo.connections_current':
+    'serviceMonitoring.metric.mongo.connectionsCurrent',
+  'mongo.connections_available':
+    'serviceMonitoring.metric.mongo.connectionsAvailable',
+  'mongo.connections_total_created':
+    'serviceMonitoring.metric.mongo.connectionsTotalCreated',
+  'mongo.op_insert_total': 'serviceMonitoring.metric.mongo.opInsertTotal',
+  'mongo.op_query_total': 'serviceMonitoring.metric.mongo.opQueryTotal',
+  'mongo.op_update_total': 'serviceMonitoring.metric.mongo.opUpdateTotal',
+  'mongo.op_delete_total': 'serviceMonitoring.metric.mongo.opDeleteTotal',
+  'mongo.op_getmore_total': 'serviceMonitoring.metric.mongo.opGetmoreTotal',
+  'mongo.op_command_total': 'serviceMonitoring.metric.mongo.opCommandTotal',
+  'mongo.network_bytes_in_total':
+    'serviceMonitoring.metric.mongo.networkBytesInTotal',
+  'mongo.network_bytes_out_total':
+    'serviceMonitoring.metric.mongo.networkBytesOutTotal',
+  'mongo.network_requests_total':
+    'serviceMonitoring.metric.mongo.networkRequestsTotal',
+  'mongo.active_reads': 'serviceMonitoring.metric.mongo.activeReads',
+  'mongo.active_writes': 'serviceMonitoring.metric.mongo.activeWrites',
+  'mongo.queued_reads': 'serviceMonitoring.metric.mongo.queuedReads',
+  'mongo.queued_writes': 'serviceMonitoring.metric.mongo.queuedWrites',
+  'mongo.document_inserted_total':
+    'serviceMonitoring.metric.mongo.documentInsertedTotal',
+  'mongo.document_returned_total':
+    'serviceMonitoring.metric.mongo.documentReturnedTotal',
+  'mongo.document_updated_total':
+    'serviceMonitoring.metric.mongo.documentUpdatedTotal',
+  'mongo.document_deleted_total':
+    'serviceMonitoring.metric.mongo.documentDeletedTotal',
+  'mongo.cursor_open_total': 'serviceMonitoring.metric.mongo.cursorOpenTotal',
+  'mongo.cursor_timed_out_total':
+    'serviceMonitoring.metric.mongo.cursorTimedOutTotal',
+  'mongo.wiredtiger_cache_ratio':
+    'serviceMonitoring.metric.mongo.wiredtigerCacheRatio',
+  'mongo.wiredtiger_cache_dirty_ratio':
+    'serviceMonitoring.metric.mongo.wiredtigerCacheDirtyRatio',
+  'mongo.wiredtiger_cache_bytes_used':
+    'serviceMonitoring.metric.mongo.wiredtigerCacheBytesUsed',
+  'mongo.wiredtiger_cache_bytes_max':
+    'serviceMonitoring.metric.mongo.wiredtigerCacheBytesMax',
+  'mongo.wiredtiger_evicted_pages_total':
+    'serviceMonitoring.metric.mongo.wiredtigerEvictedPagesTotal',
+  'mongo.replication_buffer_ratio':
+    'serviceMonitoring.metric.mongo.replicationBufferRatio',
+  // S3
+  's3.bucket_count': 'serviceMonitoring.metric.s3.bucketCount',
+  's3.object_count': 'serviceMonitoring.metric.s3.objectCount',
+  's3.total_size_bytes': 'serviceMonitoring.metric.s3.totalSizeBytes',
+  's3.capacity_usable_total_bytes':
+    'serviceMonitoring.metric.s3.capacityUsableTotalBytes',
+  's3.capacity_usable_free_bytes':
+    'serviceMonitoring.metric.s3.capacityUsableFreeBytes',
+  's3.nodes_online': 'serviceMonitoring.metric.s3.nodesOnline',
+  's3.nodes_offline': 'serviceMonitoring.metric.s3.nodesOffline',
+  // RustFS
+  rustfs_cluster_buckets_total:
+    'serviceMonitoring.metric.rustfs.clusterBucketsTotal',
+  rustfs_cluster_objects_total:
+    'serviceMonitoring.metric.rustfs.clusterObjectsTotal',
+  rustfs_cluster_capacity_usable_total_bytes:
+    'serviceMonitoring.metric.rustfs.clusterCapacityUsableTotalBytes',
+  rustfs_cluster_capacity_used_bytes:
+    'serviceMonitoring.metric.rustfs.clusterCapacityUsedBytes',
+  rustfs_cluster_capacity_free_bytes:
+    'serviceMonitoring.metric.rustfs.clusterCapacityFreeBytes',
+  rustfs_cluster_capacity_raw_total_bytes:
+    'serviceMonitoring.metric.rustfs.clusterCapacityRawTotalBytes',
+  rustfs_node_disk_total_bytes:
+    'serviceMonitoring.metric.rustfs.nodeDiskTotalBytes',
+  rustfs_node_disk_used_bytes:
+    'serviceMonitoring.metric.rustfs.nodeDiskUsedBytes',
+  rustfs_node_disk_free_bytes:
+    'serviceMonitoring.metric.rustfs.nodeDiskFreeBytes',
+  rustfs_process_cpu_percent:
+    'serviceMonitoring.metric.rustfs.processCpuPercent',
+  rustfs_process_memory_bytes:
+    'serviceMonitoring.metric.rustfs.processMemoryBytes',
+  rustfs_process_uptime_seconds:
+    'serviceMonitoring.metric.rustfs.processUptimeSeconds',
+  rustfs_s3_operations_total:
+    'serviceMonitoring.metric.rustfs.s3OperationsTotal',
+  'rustfs.api.requests.total':
+    'serviceMonitoring.metric.rustfs.apiRequestsTotal',
+  'rustfs.request.body.bytes_total':
+    'serviceMonitoring.metric.rustfs.requestBodyBytesTotal',
+  rustfs_system_process_cpu_usage:
+    'serviceMonitoring.metric.rustfs.systemProcessCpuUsage',
+  rustfs_system_process_resident_memory_bytes:
+    'serviceMonitoring.metric.rustfs.systemProcessResidentMemoryBytes',
 }
 
-function labelForMetric(name: string): string {
-  if (METRIC_LABELS[name]) return METRIC_LABELS[name]
+function labelForMetric(name: string, t: TranslateFn): string {
+  const cpuLabel = containerCpuMetricLabel(name, t)
+  if (cpuLabel) return cpuLabel
+  if (name === PG_CACHE_HIT_RATIO_METRIC) return pgCacheHitRatioLabel(t)
+  const mariadbLabel = getMariadbMetricLabel(name, t)
+  if (mariadbLabel) return mariadbLabel
+  const key = METRIC_LABEL_KEYS[name]
+  if (key) return t(key)
   const bare = name.replace(/^[a-z0-9]+[._]/, '')
   return bare.replace(/[._]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+}
+
+function severityLabel(severity: string, t: TranslateFn): string {
+  if (severity === 'critical')
+    return t('serviceMonitoring.alerts.severity.critical')
+  if (severity === 'warning')
+    return t('serviceMonitoring.alerts.severity.warning')
+  return severity
 }
 
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
 
-const RANGE_OPTIONS = [
-  { label: '1h', value: '1h' },
-  { label: '6h', value: '6h' },
-  { label: '24h', value: '24h' },
-  { label: '7d', value: '7d' },
+const RANGE_OPTIONS: { labelKey: TranslationKey; value: string }[] = [
+  { labelKey: 'serviceMonitoring.range.1h', value: '1h' },
+  { labelKey: 'serviceMonitoring.range.6h', value: '6h' },
+  { labelKey: 'serviceMonitoring.range.24h', value: '24h' },
+  { labelKey: 'serviceMonitoring.range.7d', value: '7d' },
 ]
 
 const CHART_LINE_COLOR = '#2563eb'
@@ -598,12 +798,12 @@ const CHART_LINE_COLOR = '#2563eb'
 // `null` means auto-refresh is off (manual Refresh only).
 // ---------------------------------------------------------------------------
 
-const REFRESH_OPTIONS: { label: string; value: number | null }[] = [
-  { label: 'Off', value: null },
-  { label: '5s', value: 5_000 },
-  { label: '10s', value: 10_000 },
-  { label: '30s', value: 30_000 },
-  { label: '1m', value: 60_000 },
+const REFRESH_OPTIONS: { labelKey: TranslationKey; value: number | null }[] = [
+  { labelKey: 'serviceMonitoring.refresh.off', value: null },
+  { labelKey: 'serviceMonitoring.refresh.5s', value: 5_000 },
+  { labelKey: 'serviceMonitoring.refresh.10s', value: 10_000 },
+  { labelKey: 'serviceMonitoring.refresh.30s', value: 30_000 },
+  { labelKey: 'serviceMonitoring.refresh.1m', value: 60_000 },
 ]
 
 const REFRESH_STORAGE_KEY = 'temps:monitoring:refresh-interval'
@@ -663,28 +863,30 @@ type MetricTileProps = {
 /** The label and tooltip of a tile, naming its scope where it matters. */
 function metricTileText(
   name: string,
+  t: TranslateFn,
   scope?: PgCacheHitScope
 ): { label: string; hint?: string } {
   if (name === PG_CACHE_HIT_RATIO_METRIC && scope) {
     return {
-      label: pgCacheHitRatioScopedLabel(scope),
-      hint: pgCacheHitRatioDescription(scope),
+      label: pgCacheHitRatioScopedLabel(scope, t),
+      hint: pgCacheHitRatioDescription(scope, t),
     }
   }
   if (name === CONTAINER_CPU_METRIC) {
-    return { label: CONTAINER_CPU_TILE_LABEL, hint: CONTAINER_CPU_TILE_HINT }
+    return { label: containerCpuTileLabel(t), hint: containerCpuTileHint(t) }
   }
-  return { label: labelForMetric(name) }
+  return { label: labelForMetric(name, t) }
 }
 
 /** A tile's text when it reads more than its own metric. */
 function metricTileDisplay(
   name: string,
   lookup: (metric: string) => number | undefined,
-  cluster: boolean
+  cluster: boolean,
+  t: TranslateFn
 ): string | undefined {
   if (name === CONTAINER_CPU_METRIC)
-    return containerCpuTileText(lookup, cluster)
+    return containerCpuTileText(lookup, cluster, t)
   return undefined
 }
 
@@ -699,8 +901,9 @@ export function MetricTile({
   scope,
   display,
 }: MetricTileProps) {
+  const { t } = useI18n()
   const isHero = size === 'hero'
-  const { label, hint } = metricTileText(name, scope)
+  const { label, hint } = metricTileText(name, t, scope)
   const className = [
     'flex flex-col text-left transition-colors',
     isHero ? 'gap-1 px-4 py-4' : 'gap-0.5 px-4 py-3',
@@ -735,7 +938,7 @@ export function MetricTile({
           isHero ? 'text-2xl' : 'text-lg',
         ].join(' ')}
       >
-        {display ?? (value != null ? formatMetricValue(name, value) : '—')}
+        {display ?? (value != null ? formatMetricValue(name, value, t) : '—')}
       </dd>
     </>
   )
@@ -765,6 +968,15 @@ function MetricChart({
   historyMetric,
   range,
 }: MetricChartProps) {
+  const { t, locale } = useI18n()
+  const tickFormatter = useMemo(
+    () => createChartTickFormatter(locale),
+    [locale]
+  )
+  const tooltipLabelFormatter = useMemo(
+    () => createChartTooltipLabelFormatter(locale),
+    [locale]
+  )
   const refetchInterval = useRefreshInterval()
   const { data, isLoading } = useQuery({
     ...externalServiceMetricsGetRangeOptions({
@@ -796,7 +1008,7 @@ function MetricChart({
     return (
       <div className="flex h-full items-center justify-center gap-2 text-sm text-muted-foreground">
         <Loader2 className="size-4 animate-spin text-muted-foreground" />
-        Loading…
+        {t('common.loading')}
       </div>
     )
   }
@@ -806,7 +1018,7 @@ function MetricChart({
   if (!chartData.some((p) => p.value != null)) {
     return (
       <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-        No data for this range
+        {t('serviceMonitoring.chart.noData')}
       </div>
     )
   }
@@ -832,7 +1044,7 @@ function MetricChart({
           tick={{ fontSize: 10, fill: 'rgba(156,163,175,0.9)' }}
           tickLine={false}
           axisLine={false}
-          tickFormatter={formatChartTick}
+          tickFormatter={tickFormatter}
         />
         <YAxis
           tick={{ fontSize: 10, fill: 'rgba(156,163,175,0.9)' }}
@@ -849,7 +1061,7 @@ function MetricChart({
           }
           {...yAxisTickProps(
             chartData.map((p) => p.value),
-            { format: (v) => formatMetricValue(metricName, v) }
+            { format: (v) => formatMetricValue(metricName, v, t) }
           )}
         />
         <Tooltip
@@ -859,10 +1071,10 @@ function MetricChart({
           labelStyle={TOOLTIP_LABEL_STYLE}
           itemStyle={{ color: CHART_LINE_COLOR }}
           cursor={{ stroke: 'rgba(128,128,128,0.3)', strokeWidth: 1 }}
-          labelFormatter={(label) => formatChartTooltipLabel(Number(label))}
+          labelFormatter={(label) => tooltipLabelFormatter(Number(label))}
           formatter={(v) => [
-            formatMetricValue(metricName, Number(v)),
-            labelForMetric(metricName),
+            formatMetricValue(metricName, Number(v), t),
+            labelForMetric(metricName, t),
           ]}
         />
         <Line
@@ -897,6 +1109,7 @@ function AddAlertRuleDialog({
   engine,
   onSuccess,
 }: AddAlertRuleDialogProps) {
+  const { t } = useI18n()
   const [name, setName] = useState('')
   // CPU alerts threshold the share of the limit, never cores × 100.
   const alertMetrics = alertableMetrics(ALL_METRICS[engine])
@@ -904,18 +1117,19 @@ function AddAlertRuleDialog({
   const [threshold, setThreshold] = useState('0')
   const [comparator, setComparator] = useState<ServiceAlertComparator>('>')
   const [severity, setSeverity] = useState<Severity>('warning')
+  const comparatorOptions = getServiceAlertComparatorOptions(t)
 
   const create = useMutation({
     ...externalServiceMetricsCreateAlertRuleMutation(),
     onSuccess: () => {
-      toast.success('Alert rule created')
+      toast.success(t('serviceMonitoring.alerts.toast.created'))
       onSuccess()
       onOpenChange(false)
       setName('')
       setThreshold('0')
     },
     onError: (err: Error) =>
-      toast.error('Failed to create alert rule', {
+      toast.error(t('serviceMonitoring.alerts.toast.createFailed'), {
         description: metricsErrorText(err),
       }),
   })
@@ -924,9 +1138,11 @@ function AddAlertRuleDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Add alert rule</DialogTitle>
+          <DialogTitle>
+            {t('serviceMonitoring.alerts.dialog.title')}
+          </DialogTitle>
           <DialogDescription>
-            Fire an alarm when the chosen metric crosses the threshold.
+            {t('serviceMonitoring.alerts.dialog.description')}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4 py-2">
@@ -935,13 +1151,13 @@ function AddAlertRuleDialog({
               htmlFor="alert-rule-name"
               className="text-sm font-medium text-foreground"
             >
-              Rule name
+              {t('serviceMonitoring.alerts.field.name')}
             </label>
             <Input
               id="alert-rule-name"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. High connection count"
+              placeholder={t('serviceMonitoring.alerts.field.namePlaceholder')}
             />
           </div>
           <div className="space-y-1.5">
@@ -949,16 +1165,19 @@ function AddAlertRuleDialog({
               htmlFor="alert-rule-metric"
               className="text-sm font-medium text-foreground"
             >
-              Metric
+              {t('serviceMonitoring.alerts.field.metric')}
             </label>
             <Select value={metricName} onValueChange={setMetricName}>
-              <SelectTrigger id="alert-rule-metric" aria-label="Metric">
+              <SelectTrigger
+                id="alert-rule-metric"
+                aria-label={t('serviceMonitoring.alerts.field.metric')}
+              >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 {alertMetrics.map((m) => (
                   <SelectItem key={m} value={m}>
-                    {labelForMetric(m)}
+                    {labelForMetric(m, t)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -970,7 +1189,7 @@ function AddAlertRuleDialog({
                 htmlFor="alert-rule-comparator"
                 className="text-sm font-medium text-foreground"
               >
-                Comparator
+                {t('serviceMonitoring.alerts.field.comparator')}
               </label>
               <Select
                 value={comparator}
@@ -980,12 +1199,12 @@ function AddAlertRuleDialog({
               >
                 <SelectTrigger
                   id="alert-rule-comparator"
-                  aria-label="Comparator"
+                  aria-label={t('serviceMonitoring.alerts.field.comparator')}
                 >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {SERVICE_ALERT_COMPARATOR_OPTIONS.map((opt) => (
+                  {comparatorOptions.map((opt) => (
                     <SelectItem key={opt.value} value={opt.value}>
                       {opt.label}
                     </SelectItem>
@@ -998,7 +1217,7 @@ function AddAlertRuleDialog({
                 htmlFor="alert-rule-threshold"
                 className="text-sm font-medium text-foreground"
               >
-                Threshold
+                {t('serviceMonitoring.alerts.field.threshold')}
               </label>
               <Input
                 id="alert-rule-threshold"
@@ -1013,25 +1232,32 @@ function AddAlertRuleDialog({
               htmlFor="alert-rule-severity"
               className="text-sm font-medium text-foreground"
             >
-              Severity
+              {t('serviceMonitoring.alerts.field.severity')}
             </label>
             <Select
               value={severity}
               onValueChange={(v) => setSeverity(v as Severity)}
             >
-              <SelectTrigger id="alert-rule-severity" aria-label="Severity">
+              <SelectTrigger
+                id="alert-rule-severity"
+                aria-label={t('serviceMonitoring.alerts.field.severity')}
+              >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="warning">Warning</SelectItem>
-                <SelectItem value="critical">Critical</SelectItem>
+                <SelectItem value="warning">
+                  {t('serviceMonitoring.alerts.severity.warning')}
+                </SelectItem>
+                <SelectItem value="critical">
+                  {t('serviceMonitoring.alerts.severity.critical')}
+                </SelectItem>
               </SelectContent>
             </Select>
           </div>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button
             onClick={() =>
@@ -1051,7 +1277,7 @@ function AddAlertRuleDialog({
             {create.isPending && (
               <Loader2 className="mr-2 size-4 animate-spin" />
             )}
-            Add rule
+            {t('serviceMonitoring.alerts.addRule')}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -1090,6 +1316,7 @@ function DatabasesSection({
   groups,
   aggregateByName,
 }: DatabasesSectionProps) {
+  const { t } = useI18n()
   const refetchInterval = useRefreshInterval()
   const [selected, setSelected] = useState<string>(ALL_DATABASES)
 
@@ -1110,9 +1337,12 @@ function DatabasesSection({
     <div className="space-y-2 rounded-lg border border-border p-4">
       <p className="text-sm text-muted-foreground">
         {data
-          ? 'Could not refresh per-database metrics'
-          : 'Could not load per-database metrics'}
-        : {metricsErrorText(error)}
+          ? t('serviceMonitoring.databases.refreshFailed', {
+              error: metricsErrorText(error),
+            })
+          : t('serviceMonitoring.databases.loadFailed', {
+              error: metricsErrorText(error),
+            })}
       </p>
       <Button
         variant="outline"
@@ -1121,7 +1351,7 @@ function DatabasesSection({
         disabled={isFetching}
       >
         <RefreshCw className="mr-2 size-4" />
-        Retry
+        {t('common.retry')}
       </Button>
     </div>
   ) : null
@@ -1129,7 +1359,7 @@ function DatabasesSection({
     return (
       <div className="space-y-2">
         <h2 className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
-          Databases
+          {t('serviceMonitoring.databases.title')}
         </h2>
         {failure}
       </div>
@@ -1155,14 +1385,16 @@ function DatabasesSection({
     <div className="space-y-4">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <h2 className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
-          Databases
+          {t('serviceMonitoring.databases.title')}
         </h2>
         <Select value={selected} onValueChange={setSelected}>
           <SelectTrigger className="w-full sm:w-[260px]">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={ALL_DATABASES}>All databases</SelectItem>
+            <SelectItem value={ALL_DATABASES}>
+              {t('serviceMonitoring.databases.all')}
+            </SelectItem>
             {databases.map((db) => (
               <SelectItem key={db.database} value={db.database}>
                 {db.database}
@@ -1175,7 +1407,7 @@ function DatabasesSection({
       {failure}
 
       {groups.map((group) => (
-        <div key={group.title}>
+        <div key={group.id ?? group.title}>
           <div className="mb-2">
             <h3 className="text-[10px] font-medium uppercase tracking-widest text-muted-foreground">
               {group.title}
@@ -1210,6 +1442,7 @@ type AlertRulesSectionProps = {
 }
 
 function AlertRulesSection({ serviceId, engine }: AlertRulesSectionProps) {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const refetchInterval = useRefreshInterval()
   const [addDialogOpen, setAddDialogOpen] = useState(false)
@@ -1232,12 +1465,12 @@ function AlertRulesSection({ serviceId, engine }: AlertRulesSectionProps) {
   const removeRule = useMutation({
     ...externalServiceMetricsDeleteAlertRuleMutation(),
     onSuccess: () => {
-      toast.success('Alert rule deleted')
+      toast.success(t('serviceMonitoring.alerts.toast.deleted'))
       setRuleToDelete(null)
       invalidate()
     },
     onError: (err) =>
-      toast.error('Failed to delete rule', {
+      toast.error(t('serviceMonitoring.alerts.toast.deleteFailed'), {
         description: getErrorMessage(err),
       }),
   })
@@ -1252,11 +1485,13 @@ function AlertRulesSection({ serviceId, engine }: AlertRulesSectionProps) {
         <div className="mb-3 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <h2 className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
-              Alert rules
+              {t('serviceMonitoring.alerts.title')}
             </h2>
             {firingCount > 0 && (
               <Badge variant="destructive" className="text-xs">
-                {firingCount} firing
+                {t('serviceMonitoring.alerts.firingBadge', {
+                  count: firingCount,
+                })}
               </Badge>
             )}
           </div>
@@ -1267,21 +1502,20 @@ function AlertRulesSection({ serviceId, engine }: AlertRulesSectionProps) {
             onClick={() => setAddDialogOpen(true)}
           >
             <Plus className="size-3.5" />
-            Add rule
+            {t('serviceMonitoring.alerts.addRule')}
           </Button>
         </div>
 
         {isLoading ? (
           <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
             <Loader2 className="size-4 animate-spin text-muted-foreground" />
-            Loading rules…
+            {t('serviceMonitoring.alerts.loading')}
           </div>
         ) : !rules || rules.length === 0 ? (
           <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-border py-10 text-center">
             <Activity className="size-6 text-muted-foreground" />
             <p className="max-w-xs text-sm text-muted-foreground">
-              No alert rules yet. Add one to get notified when metrics cross a
-              threshold.
+              {t('serviceMonitoring.alerts.empty')}
             </p>
           </div>
         ) : (
@@ -1289,13 +1523,21 @@ function AlertRulesSection({ serviceId, engine }: AlertRulesSectionProps) {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead className="hidden sm:table-cell">Metric</TableHead>
-                  <TableHead>Condition</TableHead>
-                  <TableHead className="hidden sm:table-cell">
-                    Severity
+                  <TableHead>
+                    {t('serviceMonitoring.alerts.col.name')}
                   </TableHead>
-                  <TableHead>Status</TableHead>
+                  <TableHead className="hidden sm:table-cell">
+                    {t('serviceMonitoring.alerts.col.metric')}
+                  </TableHead>
+                  <TableHead>
+                    {t('serviceMonitoring.alerts.col.condition')}
+                  </TableHead>
+                  <TableHead className="hidden sm:table-cell">
+                    {t('serviceMonitoring.alerts.col.severity')}
+                  </TableHead>
+                  <TableHead>
+                    {t('serviceMonitoring.alerts.col.status')}
+                  </TableHead>
                   <TableHead className="w-8" />
                 </TableRow>
               </TableHeader>
@@ -1310,7 +1552,7 @@ function AlertRulesSection({ serviceId, engine }: AlertRulesSectionProps) {
                     </TableCell>
                     <TableCell className="text-sm tabular-nums text-foreground">
                       {rule.comparator}{' '}
-                      {formatMetricValue(rule.metric_name, rule.threshold)}
+                      {formatMetricValue(rule.metric_name, rule.threshold, t)}
                     </TableCell>
                     <TableCell className="hidden sm:table-cell">
                       <Badge
@@ -1321,19 +1563,19 @@ function AlertRulesSection({ serviceId, engine }: AlertRulesSectionProps) {
                               ? 'outline'
                               : 'secondary'
                         }
-                        className="text-xs capitalize"
+                        className="text-xs"
                       >
-                        {rule.severity}
+                        {severityLabel(rule.severity, t)}
                       </Badge>
                     </TableCell>
                     <TableCell>
                       <Badge variant="outline" className="text-xs">
-                        OK
+                        {t('serviceMonitoring.alerts.status.ok')}
                       </Badge>
                     </TableCell>
                     <TableCell>
                       <Button
-                        aria-label="Delete alert rule"
+                        aria-label={t('serviceMonitoring.alerts.deleteAria')}
                         variant="ghost"
                         size="icon"
                         className="size-7 text-muted-foreground hover:text-destructive"
@@ -1366,18 +1608,20 @@ function AlertRulesSection({ serviceId, engine }: AlertRulesSectionProps) {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Delete alert rule</DialogTitle>
+            <DialogTitle>
+              {t('serviceMonitoring.alerts.deleteDialog.title')}
+            </DialogTitle>
             <DialogDescription>
-              Delete{' '}
+              {t('serviceMonitoring.alerts.deleteDialog.prefix')}
               <span className="font-medium text-foreground">
                 {ruleToDelete?.name}
               </span>
-              ? This cannot be undone.
+              {t('serviceMonitoring.alerts.deleteDialog.suffix')}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setRuleToDelete(null)}>
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               variant="destructive"
@@ -1392,7 +1636,7 @@ function AlertRulesSection({ serviceId, engine }: AlertRulesSectionProps) {
               {removeRule.isPending && (
                 <Loader2 className="mr-2 size-4 animate-spin" />
               )}
-              Delete
+              {t('common.delete')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1422,12 +1666,13 @@ function MonitoringDashboard({
   latestMetrics,
   cluster,
 }: MonitoringDashboardProps) {
+  const { t, tPlural } = useI18n()
   const refetchInterval = useRefreshInterval()
   // Container CPU/memory first — resource saturation is the first thing an
   // operator checks — then the engine-specific groups.
-  const groups = [RESOURCES_GROUP, ...ENGINE_GROUPS[engine]]
+  const groups = [getResourcesGroup(t), ...getEngineGroups(engine, t)]
   const heroMetrics = HERO_METRICS[engine]
-  const perDatabaseGroups = PER_DATABASE_GROUPS[engine]
+  const perDatabaseGroups = getPerDatabaseGroups(engine, t)
 
   const [selectedMetric, setSelectedMetric] = useState(
     heroMetrics[0] ?? groups[0]?.metrics[0] ?? ''
@@ -1462,13 +1707,17 @@ function MonitoringDashboard({
         <div className="flex items-center gap-2 rounded-md bg-destructive/10 px-3 py-2.5 text-sm text-destructive ring-1 ring-inset ring-destructive/20">
           <span className="inline-block size-1.5 shrink-0 rounded-full bg-destructive" />
           <span className="font-medium">
-            {firingCount} alert{firingCount > 1 ? 's' : ''} firing
+            {tPlural(
+              firingCount,
+              'serviceMonitoring.banner.firingOne',
+              'serviceMonitoring.banner.firingOther'
+            )}
           </span>
           <Link
             to="/monitoring/alarms"
             className="ml-auto text-xs underline underline-offset-2 hover:no-underline"
           >
-            View all
+            {t('serviceMonitoring.banner.viewAll')}
           </Link>
         </div>
       )}
@@ -1476,11 +1725,9 @@ function MonitoringDashboard({
       {engine === 'unsupported' && (
         <div className="rounded-lg border border-dashed border-border bg-card px-4 py-3 text-sm text-muted-foreground">
           <span className="font-medium text-foreground">
-            {serviceType} metrics are not collected yet.
+            {t('serviceMonitoring.unsupported.title', { serviceType })}
           </span>{' '}
-          Connections, queries and storage are only reported for PostgreSQL,
-          MariaDB, Redis, MongoDB and S3/RustFS services. Container CPU and
-          memory are still sampled for this service.
+          {t('serviceMonitoring.unsupported.body')}
         </div>
       )}
 
@@ -1488,7 +1735,7 @@ function MonitoringDashboard({
       <div>
         <div className="mb-2">
           <h2 className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
-            Overview
+            {t('serviceMonitoring.section.overview')}
           </h2>
         </div>
         <dl className="grid grid-cols-2 divide-x divide-y divide-border rounded-lg border border-border sm:grid-cols-4 sm:divide-y-0">
@@ -1500,7 +1747,8 @@ function MonitoringDashboard({
               display={metricTileDisplay(
                 name,
                 (m) => latestByName.get(m),
-                cluster
+                cluster,
+                t
               )}
               selected={selectedMetric === name}
               onClick={() => setSelectedMetric(name)}
@@ -1517,7 +1765,7 @@ function MonitoringDashboard({
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
           <div className="min-w-0">
             <p className="truncate text-sm font-medium text-foreground">
-              {labelForMetric(chartMetric)}
+              {labelForMetric(chartMetric, t)}
             </p>
             <p className="mt-0.5 truncate font-mono text-xs text-muted-foreground">
               {chartMetric}
@@ -1532,7 +1780,7 @@ function MonitoringDashboard({
                 className="h-7 px-2.5 text-xs"
                 onClick={() => setRange(opt.value)}
               >
-                {opt.label}
+                {t(opt.labelKey)}
               </Button>
             ))}
           </div>
@@ -1549,7 +1797,7 @@ function MonitoringDashboard({
 
       {/* Grouped metric sections */}
       {groups.map((group) => (
-        <div key={group.title}>
+        <div key={group.id ?? group.title}>
           <div className="mb-2">
             <h2 className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
               {group.title}
@@ -1564,7 +1812,8 @@ function MonitoringDashboard({
                 display={metricTileDisplay(
                   name,
                   (m) => latestByName.get(m),
-                  cluster
+                  cluster,
+                  t
                 )}
                 selected={selectedMetric === name}
                 onClick={() => setSelectedMetric(name)}
@@ -1597,6 +1846,7 @@ function MonitoringDashboard({
 // ---------------------------------------------------------------------------
 
 export function ServiceMonitoring() {
+  const { t, formatRelativeTime, formatDate } = useI18n()
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -1622,8 +1872,10 @@ export function ServiceMonitoring() {
 
   usePageTitle(
     serviceData?.service?.name
-      ? `${serviceData.service.name} · Monitoring`
-      : 'Monitoring'
+      ? t('serviceMonitoring.pageTitleWithService', {
+          name: serviceData.service.name,
+        })
+      : t('serviceMonitoring.pageTitle')
   )
 
   const {
@@ -1657,15 +1909,16 @@ export function ServiceMonitoring() {
   const isDisabled =
     metricsError != null && isMonitoringUnavailable(metricsError)
 
-  const serviceName = serviceData?.service?.name ?? 'Service'
+  const serviceName =
+    serviceData?.service?.name ?? t('serviceMonitoring.fallbackServiceName')
   const { setBreadcrumbs } = useBreadcrumbs()
   useEffect(() => {
     setBreadcrumbs([
-      { label: 'Databases', href: '/storage' },
+      { label: t('serviceMonitoring.breadcrumbs.databases'), href: '/storage' },
       { label: serviceName, href: `/storage/${id}` },
-      { label: 'Monitoring' },
+      { label: t('serviceMonitoring.breadcrumbs.monitoring') },
     ])
-  }, [setBreadcrumbs, serviceName, id])
+  }, [setBreadcrumbs, serviceName, id, t])
 
   // Freshness status — cheap O(1) lookup of when metrics were last received.
   const { data: statusData } = useQuery({
@@ -1674,10 +1927,17 @@ export function ServiceMonitoring() {
     refetchInterval,
   })
   const lastReceivedAt = statusData?.last_received_at ?? null
+  const lastReceivedRelative = lastReceivedAt
+    ? formatRelativeTime(lastReceivedAt) || null
+    : null
+  const lastReceivedExact = lastReceivedAt
+    ? formatDate(lastReceivedAt, 'dateTimeSeconds') || undefined
+    : undefined
   const freshnessSummary = telemetryFreshnessSummary(
     engine,
     latestMetrics?.map((metric) => metric.name) ?? [],
-    lastReceivedAt ? formatRelativeTime(lastReceivedAt) : null
+    lastReceivedRelative,
+    t
   )
 
   const handleRefresh = () => {
@@ -1698,8 +1958,10 @@ export function ServiceMonitoring() {
             title={<span className="break-all">{serviceName}</span>}
             description={
               <>
-                Real-time metrics and performance monitoring
-                {freshnessSummary && <span> · {freshnessSummary}</span>}
+                {t('serviceMonitoring.description')}
+                {freshnessSummary && (
+                  <span title={lastReceivedExact}> · {freshnessSummary}</span>
+                )}
               </>
             }
             actions={
@@ -1713,17 +1975,20 @@ export function ServiceMonitoring() {
                     storeRefreshInterval(next)
                   }}
                 >
-                  <SelectTrigger className="h-8 w-[88px] gap-1.5 text-xs">
+                  <SelectTrigger
+                    aria-label={t('serviceMonitoring.refresh.ariaLabel')}
+                    className="h-8 min-w-[88px] w-auto gap-1.5 text-xs"
+                  >
                     <RefreshCw className="size-3.5 shrink-0 text-muted-foreground" />
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
                     {REFRESH_OPTIONS.map((opt) => (
                       <SelectItem
-                        key={opt.label}
+                        key={opt.value === null ? 'off' : String(opt.value)}
                         value={opt.value === null ? 'off' : String(opt.value)}
                       >
-                        {opt.label}
+                        {t(opt.labelKey)}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -1738,7 +2003,7 @@ export function ServiceMonitoring() {
                   <RefreshCw
                     className={`size-3.5 ${isFetching ? 'animate-spin' : ''}`}
                   />
-                  <span>Refresh</span>
+                  <span>{t('common.refresh')}</span>
                 </Button>
               </>
             }
@@ -1748,25 +2013,26 @@ export function ServiceMonitoring() {
           {serviceLoading || metricsLoading ? (
             <div className="flex flex-col items-center justify-center gap-2 py-16 text-center">
               <Loader2 className="size-5 animate-spin text-muted-foreground" />
-              <p className="text-sm text-muted-foreground">Loading metrics…</p>
+              <p className="text-sm text-muted-foreground">
+                {t('serviceMonitoring.loading')}
+              </p>
             </div>
           ) : isDisabled ? (
             <div className="flex flex-col items-center gap-4 rounded-lg border border-dashed border-border bg-card p-12 text-center">
               <Activity className="size-8 text-muted-foreground" />
               <div>
                 <p className="text-sm font-medium text-foreground">
-                  Monitoring not enabled
+                  {t('serviceMonitoring.disabled.title')}
                 </p>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  Enable monitoring on the service page to start collecting
-                  metrics.
+                  {t('serviceMonitoring.disabled.description')}
                 </p>
               </div>
               <Button
                 variant="outline"
                 onClick={() => navigate(`/storage/${id}`)}
               >
-                Go to service
+                {t('serviceMonitoring.disabled.goToService')}
               </Button>
             </div>
           ) : !latestMetrics || latestMetrics.length === 0 ? (
@@ -1777,10 +2043,10 @@ export function ServiceMonitoring() {
               </span>
               <div>
                 <p className="text-sm font-medium text-foreground">
-                  Collecting first metrics…
+                  {t('serviceMonitoring.collecting.title')}
                 </p>
                 <p className="text-sm text-muted-foreground">
-                  First metrics appear within 30 seconds.
+                  {t('serviceMonitoring.collecting.description')}
                 </p>
               </div>
             </div>

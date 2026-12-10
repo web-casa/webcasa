@@ -19,10 +19,13 @@
  * returns all to page 1 so browsed history is released rather than kept
  * (and polled) behind a closed popover.
  */
+import { translate, type TranslateFn } from '@/i18n'
 import { invalidateOperations } from '@/lib/operations'
 import type { QueryClient } from '@tanstack/react-query'
 import { useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
 
 export interface LocalOperation {
   id: string
@@ -126,6 +129,13 @@ export const VIEW_IN_OPERATIONS_ACTION = {
   onClick: () => openOperationsTray(),
 }
 
+export function getViewInOperationsAction(t: TranslateFn = defaultT) {
+  return {
+    label: t('operationsTray.viewInOperations'),
+    onClick: () => openOperationsTray(),
+  }
+}
+
 /**
  * Refresh the operations feed and confirm with a toast that links to the
  * tray. Pass `queryClient: null` for client-only work with no feed entry.
@@ -133,12 +143,14 @@ export const VIEW_IN_OPERATIONS_ACTION = {
 export function announceOperation(
   queryClient: QueryClient | null,
   message: string,
-  options: { description?: string; id?: string | number } = {}
+  options: { description?: string; id?: string | number; t?: TranslateFn } = {}
 ) {
   if (queryClient) void invalidateOperations(queryClient)
   toast.success(message, {
     id: options.id,
     description: options.description,
-    action: VIEW_IN_OPERATIONS_ACTION,
+    action: options.t
+      ? getViewInOperationsAction(options.t)
+      : VIEW_IN_OPERATIONS_ACTION,
   })
 }

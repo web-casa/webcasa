@@ -6,6 +6,7 @@
 // Kept free of React so it is unit-tested on its own.
 
 import { z } from 'zod'
+import type { TranslateFn, TranslationKey } from '@/i18n'
 
 /** The run fields the page reads (a subset of `DataImportRunResponse`). */
 export interface ImportRunLike {
@@ -37,20 +38,28 @@ export type AvailabilityView =
  * import still gets the page, with the reason — never a missing feature.
  */
 export function availabilityView(
-  availability: AvailabilityLike | undefined
+  availability: AvailabilityLike | undefined,
+  t?: TranslateFn
 ): AvailabilityView {
   if (!availability) return { kind: 'loading' }
   if (!availability.supported) {
     return {
       kind: 'unsupported',
       reason:
-        availability.reason ?? 'This service cannot receive imported data.',
+        availability.reason ??
+        (t
+          ? t('serviceDataImport.availability.unsupportedFallback')
+          : 'This service cannot receive imported data.'),
     }
   }
   if (!availability.available) {
     return {
       kind: 'unavailable',
-      reason: availability.reason ?? 'The service is not ready.',
+      reason:
+        availability.reason ??
+        (t
+          ? t('serviceDataImport.availability.unavailableFallback')
+          : 'The service is not ready.'),
     }
   }
   return { kind: 'ready' }
@@ -81,7 +90,17 @@ const STATUS_LABELS: Record<string, string> = {
   interrupted: 'Interrupted',
 }
 
-export function statusLabel(status: string): string {
+const STATUS_KEYS: Record<string, TranslationKey> = {
+  running: 'serviceDataImport.status.running',
+  succeeded: 'serviceDataImport.status.succeeded',
+  failed: 'serviceDataImport.status.failed',
+  cancelled: 'serviceDataImport.status.cancelled',
+  interrupted: 'serviceDataImport.status.interrupted',
+}
+
+export function statusLabel(status: string, t?: TranslateFn): string {
+  const key = STATUS_KEYS[status]
+  if (t && key) return t(key)
   return STATUS_LABELS[status] ?? status
 }
 
@@ -110,14 +129,26 @@ const PHASE_LABELS: Record<string, string> = {
   finished: 'Finished',
 }
 
-export function phaseLabel(phase: string): string {
+const PHASE_KEYS: Record<string, TranslationKey> = {
+  preparing_target: 'serviceDataImport.phase.preparingTarget',
+  transferring: 'serviceDataImport.phase.transferring',
+  verifying: 'serviceDataImport.phase.verifying',
+  finished: 'serviceDataImport.phase.finished',
+}
+
+export function phaseLabel(phase: string, t?: TranslateFn): string {
+  const key = PHASE_KEYS[phase]
+  if (t && key) return t(key)
   return PHASE_LABELS[phase] ?? phase.replace(/_/g, ' ')
 }
 
 /** What a running run is doing right now, in words. */
-export function runningLabel(run: ImportRunLike): string {
-  if (run.cancel_requested) return 'Cancelling…'
-  return `${phaseLabel(run.phase)}…`
+export function runningLabel(run: ImportRunLike, t?: TranslateFn): string {
+  if (run.cancel_requested) {
+    return t ? t('serviceDataImport.phase.cancelling') : 'Cancelling…'
+  }
+  const phase = phaseLabel(run.phase, t)
+  return t ? t('serviceDataImport.phase.inProgress', { phase }) : `${phase}…`
 }
 
 export function formatBytes(bytes: number | null | undefined): string | null {
@@ -139,16 +170,63 @@ export function pluralize(noun: string, count: number): string {
   return count === 1 ? noun : `${noun}s`
 }
 
+const OBJECT_NOUN_COUNT_KEYS: Record<
+  string,
+  { one: TranslationKey; other: TranslationKey }
+> = {
+  table: {
+    one: 'serviceDataImport.objectNoun.table.one',
+    other: 'serviceDataImport.objectNoun.table.other',
+  },
+  collection: {
+    one: 'serviceDataImport.objectNoun.collection.one',
+    other: 'serviceDataImport.objectNoun.collection.other',
+  },
+  key: {
+    one: 'serviceDataImport.objectNoun.key.one',
+    other: 'serviceDataImport.objectNoun.key.other',
+  },
+}
+
+const OBJECT_NOUN_PLURAL_KEYS: Record<string, TranslationKey> = {
+  table: 'serviceDataImport.objectNounPlural.table',
+  collection: 'serviceDataImport.objectNounPlural.collection',
+  key: 'serviceDataImport.objectNounPlural.key',
+}
+
+export function objectNounPluralLabel(
+  objectNoun: string,
+  t?: TranslateFn
+): string {
+  const key = OBJECT_NOUN_PLURAL_KEYS[objectNoun.toLowerCase()]
+  if (t && key) return t(key)
+  return `${objectNoun}s`
+}
+
 /** "12 tables · 4.2 MB" for a successful run, null when nothing was measured. */
 export function resultSummary(
   run: ImportRunLike,
-  objectNoun: string
+  objectNoun: string,
+  t?: TranslateFn
 ): string | null {
   const parts: string[] = []
   if (typeof run.target_object_count === 'number') {
-    parts.push(
-      `${run.target_object_count} ${pluralize(objectNoun, run.target_object_count)}`
-    )
+    const count = run.target_object_count
+    if (t) {
+      const nounKeys = OBJECT_NOUN_COUNT_KEYS[objectNoun.toLowerCase()]
+      if (nounKeys) {
+        parts.push(t(count === 1 ? nounKeys.one : nounKeys.other, { count }))
+      } else {
+        parts.push(
+          t('serviceDataImport.objectNoun.generic', {
+            count,
+            noun: pluralize(objectNoun, count),
+          })
+        )
+      }
+    } else {
+      parts.push(`${count} ${pluralize(objectNoun, count)}`)
+    }
   }
   const size = formatBytes(run.target_size_bytes)
   if (size) parts.push(size)
@@ -208,12 +286,22 @@ export function suggestedTargetDatabases(
  */
 export function schemeProblem(
   sourceUrl: string,
-  schemes: ReadonlyArray<string>
+  schemes: ReadonlyArray<string>,
+  t?: TranslateFn
 ): string | null {
   const match = /^([a-z][a-z0-9+.-]*):\/\//i.exec(sourceUrl.trim())
   if (!match || schemes.length === 0) return null
   const scheme = match[1].toLowerCase()
   if (schemes.includes(scheme)) return null
+  if (t) {
+    const accepted = schemes
+      .map((s) => `${s}://`)
+      .join(t('serviceDataImport.scheme.orSeparator'))
+    return t('serviceDataImport.scheme.mismatch', {
+      accepted,
+      actual: `${scheme}://`,
+    })
+  }
   return `This service accepts ${schemes
     .map((s) => `${s}://`)
     .join(' or ')} connection strings, not ${scheme}://.`
@@ -229,36 +317,73 @@ export interface ImportFormValues {
 
 export function importFormSchema(
   maxTimeoutMinutes: number,
-  maxTargetLength: number = 63
+  maxTargetLength: number = 63,
+  t?: TranslateFn
 ) {
   return z
     .object({
       sourceUrl: z
         .string()
         .trim()
-        .min(1, 'Paste the connection string of the database to copy.'),
+        .min(
+          1,
+          t
+            ? t('serviceDataImport.validation.sourceUrlRequired')
+            : 'Paste the connection string of the database to copy.'
+        ),
       targetDatabase: z
         .string()
         .trim()
-        .min(1, 'Name the database that receives the data.')
+        .min(
+          1,
+          t
+            ? t('serviceDataImport.validation.targetRequired')
+            : 'Name the database that receives the data.'
+        )
         .max(
           maxTargetLength,
-          `Names are at most ${maxTargetLength} characters for this service.`
+          t
+            ? t('serviceDataImport.validation.targetMaxLength', {
+                max: maxTargetLength,
+              })
+            : `Names are at most ${maxTargetLength} characters for this service.`
         ),
       replace: z.boolean(),
       confirmTargetDatabase: z.string(),
       timeoutMinutes: z
-        .number({ message: 'Enter a number of minutes.' })
-        .int('Use whole minutes.')
-        .min(1, 'At least 1 minute.')
-        .max(maxTimeoutMinutes, `At most ${maxTimeoutMinutes} minutes.`),
+        .number({
+          message: t
+            ? t('serviceDataImport.validation.timeoutNumber')
+            : 'Enter a number of minutes.',
+        })
+        .int(
+          t
+            ? t('serviceDataImport.validation.timeoutInteger')
+            : 'Use whole minutes.'
+        )
+        .min(
+          1,
+          t
+            ? t('serviceDataImport.validation.timeoutMin')
+            : 'At least 1 minute.'
+        )
+        .max(
+          maxTimeoutMinutes,
+          t
+            ? t('serviceDataImport.validation.timeoutMax', {
+                max: maxTimeoutMinutes,
+              })
+            : `At most ${maxTimeoutMinutes} minutes.`
+        ),
     })
     .refine(
       (values) =>
         !values.replace ||
         values.confirmTargetDatabase.trim() === values.targetDatabase.trim(),
       {
-        message: 'Type the database name exactly to confirm replacing it.',
+        message: t
+          ? t('serviceDataImport.validation.confirmTargetMismatch')
+          : 'Type the database name exactly to confirm replacing it.',
         path: ['confirmTargetDatabase'],
       }
     )
@@ -320,7 +445,7 @@ export function activeImportConflict(
     : null
 }
 
-export function problemDetail(error: unknown): string {
+export function problemDetail(error: unknown, t?: TranslateFn): string {
   if (error && typeof error === 'object') {
     const problem = error as ProblemLike
     if (typeof problem.detail === 'string' && problem.detail) {
@@ -330,23 +455,34 @@ export function problemDetail(error: unknown): string {
       return problem.message
     }
   }
-  return 'Unknown error'
+  return t ? t('serviceDataImport.error.unknown') : 'Unknown error'
 }
 
 /** Engine-specific explanation of the target field. */
-export function targetDatabaseHint(serviceType: string): string {
+export function targetDatabaseHint(
+  serviceType: string,
+  t?: TranslateFn
+): string {
   if (serviceType.toLowerCase() === 'redis') {
-    return 'The name a project environment uses for this Redis (usually project_environment). Temps gives each name its own logical database, allocating one if the name has none, exactly as when the environment is linked.'
+    return t
+      ? t('serviceDataImport.hint.targetRedis')
+      : 'The name a project environment uses for this Redis (usually project_environment). Temps gives each name its own logical database, allocating one if the name has none, exactly as when the environment is linked.'
   }
-  return 'Created if it does not exist. To give a project environment its data, use the database that environment is linked to (usually project_environment).'
+  return t
+    ? t('serviceDataImport.hint.targetDefault')
+    : 'Created if it does not exist. To give a project environment its data, use the database that environment is linked to (usually project_environment).'
 }
 
 /** Engine-specific explanation of the source URL path. */
-export function sourcePathHint(serviceType: string): string {
+export function sourcePathHint(serviceType: string, t?: TranslateFn): string {
   if (serviceType.toLowerCase() === 'redis') {
-    return 'The path picks the logical database to copy (/0 when omitted).'
+    return t
+      ? t('serviceDataImport.hint.sourcePathRedis')
+      : 'The path picks the logical database to copy (/0 when omitted).'
   }
-  return 'The path names the database to copy.'
+  return t
+    ? t('serviceDataImport.hint.sourcePathDefault')
+    : 'The path names the database to copy.'
 }
 
 /** Console path of one import run. */
@@ -367,10 +503,26 @@ export interface PhaseStep {
   state: StepState
 }
 
-const STEPS: ReadonlyArray<{ phase: string; label: string }> = [
-  { phase: 'preparing_target', label: 'Prepare the target database' },
-  { phase: 'transferring', label: 'Copy the data' },
-  { phase: 'verifying', label: 'Measure the result' },
+const STEPS: ReadonlyArray<{
+  phase: string
+  label: string
+  key: TranslationKey
+}> = [
+  {
+    phase: 'preparing_target',
+    label: 'Prepare the target database',
+    key: 'serviceDataImport.step.preparingTarget',
+  },
+  {
+    phase: 'transferring',
+    label: 'Copy the data',
+    key: 'serviceDataImport.step.transferring',
+  },
+  {
+    phase: 'verifying',
+    label: 'Measure the result',
+    key: 'serviceDataImport.step.verifying',
+  },
 ]
 
 /**
@@ -378,10 +530,17 @@ const STEPS: ReadonlyArray<{ phase: string; label: string }> = [
  * it stopped in, which is shown as the failed step.
  */
 export function phaseSteps(
-  run: Pick<ImportRunLike, 'status' | 'phase'>
+  run: Pick<ImportRunLike, 'status' | 'phase'>,
+  t?: TranslateFn
 ): PhaseStep[] {
+  const resolveLabel = (step: (typeof STEPS)[number]) =>
+    t ? t(step.key) : step.label
   if (run.status === 'succeeded') {
-    return STEPS.map((step) => ({ ...step, state: 'done' }))
+    return STEPS.map((step) => ({
+      phase: step.phase,
+      label: resolveLabel(step),
+      state: 'done',
+    }))
   }
   const reached = STEPS.findIndex((step) => step.phase === run.phase)
   const at = reached === -1 ? 0 : reached
@@ -391,7 +550,7 @@ export function phaseSteps(
     if (index < at) state = 'done'
     else if (index === at) state = active ? 'current' : 'failed'
     else state = active ? 'pending' : 'skipped'
-    return { ...step, state }
+    return { phase: step.phase, label: resolveLabel(step), state }
   })
 }
 
@@ -399,7 +558,8 @@ export function phaseSteps(
 export function formatDuration(
   startedAt: string,
   finishedAt: string | null | undefined,
-  now: number = Date.now()
+  now: number = Date.now(),
+  t?: TranslateFn
 ): string {
   const start = Date.parse(startedAt)
   const end = finishedAt ? Date.parse(finishedAt) : now
@@ -408,27 +568,58 @@ export function formatDuration(
   const hours = Math.floor(total / 3600)
   const minutes = Math.floor((total % 3600) / 60)
   const seconds = total % 60
-  if (hours > 0) return `${hours}h ${String(minutes).padStart(2, '0')}m`
-  if (minutes > 0) return `${minutes}m ${String(seconds).padStart(2, '0')}s`
-  return `${seconds}s`
+  if (hours > 0) {
+    const paddedMinutes = String(minutes).padStart(2, '0')
+    return t
+      ? t('serviceDataImport.duration.hoursMinutes', {
+          hours,
+          minutes: paddedMinutes,
+        })
+      : `${hours}h ${paddedMinutes}m`
+  }
+  if (minutes > 0) {
+    const paddedSeconds = String(seconds).padStart(2, '0')
+    return t
+      ? t('serviceDataImport.duration.minutesSeconds', {
+          minutes,
+          seconds: paddedSeconds,
+        })
+      : `${minutes}m ${paddedSeconds}s`
+  }
+  return t
+    ? t('serviceDataImport.duration.seconds', { seconds })
+    : `${seconds}s`
 }
 
 /** Headline for a run, by outcome. */
-export function runHeadline(run: ImportRunLike, objectNoun: string): string {
+export function runHeadline(
+  run: ImportRunLike,
+  objectNoun: string,
+  t?: TranslateFn
+): string {
   switch (run.status) {
     case 'running':
-      return runningLabel(run)
+      return runningLabel(run, t)
     case 'succeeded': {
-      const summary = resultSummary(run, objectNoun)
-      return summary ? `Imported ${summary}` : 'Imported'
+      const summary = resultSummary(run, objectNoun, t)
+      if (summary) {
+        return t
+          ? t('serviceDataImport.headline.importedSummary', { summary })
+          : `Imported ${summary}`
+      }
+      return t ? t('serviceDataImport.headline.imported') : 'Imported'
     }
     case 'failed':
-      return 'The import failed'
+      return t ? t('serviceDataImport.headline.failed') : 'The import failed'
     case 'cancelled':
-      return 'The import was cancelled'
+      return t
+        ? t('serviceDataImport.headline.cancelled')
+        : 'The import was cancelled'
     case 'interrupted':
-      return 'The import was interrupted by a server restart'
+      return t
+        ? t('serviceDataImport.headline.interrupted')
+        : 'The import was interrupted by a server restart'
     default:
-      return statusLabel(run.status)
+      return statusLabel(run.status, t)
   }
 }

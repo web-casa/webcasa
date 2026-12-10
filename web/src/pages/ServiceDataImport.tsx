@@ -14,6 +14,7 @@ import { ReadFailure } from '@/components/ui/read-failure'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useI18n, type Locale } from '@/i18n'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, DatabaseZap, Info } from 'lucide-react'
 import { useEffect } from 'react'
@@ -39,6 +40,7 @@ export function ServiceDataImport() {
   const serviceId = Number(id)
   const validServiceId = Number.isSafeInteger(serviceId) && serviceId > 0
   const { setBreadcrumbs } = useBreadcrumbs()
+  const { locale, t } = useI18n()
 
   const serviceQuery = useQuery({
     ...getServiceOptions({ path: { id: serviceId } }),
@@ -50,41 +52,53 @@ export function ServiceDataImport() {
   })
 
   const service = serviceQuery.data?.service
-  usePageTitle(service ? `Import data · ${service.name}` : 'Import data')
+  usePageTitle(
+    service
+      ? t('serviceDataImport.pageTitleWithService', { name: service.name })
+      : t('serviceDataImport.pageTitle')
+  )
   useEffect(() => {
     if (!validServiceId) return
     setBreadcrumbs([
-      { label: 'Databases', href: '/storage' },
+      { label: t('nav.databases'), href: '/storage' },
       {
-        label: service?.name ?? `Database ${serviceId}`,
+        label:
+          service?.name ??
+          t('serviceDataImport.fallbackDatabaseName', { id: serviceId }),
         href: `/storage/${serviceId}`,
       },
-      { label: 'Import data' },
+      { label: t('serviceDataImport.breadcrumb') },
     ])
-  }, [setBreadcrumbs, service?.name, serviceId, validServiceId])
+  }, [setBreadcrumbs, service?.name, serviceId, validServiceId, t])
 
   const availability = availabilityQuery.data
-  const view = availabilityView(availability)
+  const view = availabilityView(availability, t)
 
   return (
     <PageContainer>
       <PageHeader
-        title="Import data"
+        title={t('serviceDataImport.title')}
         description={
           service ? (
             <>
-              Copy a database from another server into{' '}
-              <strong>{service.name}</strong> ({service.service_type}).
+              {t('serviceDataImport.descriptionWithServicePrefix')}{' '}
+              <strong>{service.name}</strong> ({service.service_type})
+              {t('serviceDataImport.descriptionWithServiceSuffix')}
             </>
           ) : (
-            'Copy a database from another server into this service.'
+            t('serviceDataImport.descriptionFallback')
           )
         }
         actions={
           <Button variant="outline" size="sm" asChild>
-            <Link to={`/storage/${serviceId}`} aria-label="Back to the service">
+            <Link
+              to={`/storage/${serviceId}`}
+              aria-label={t('serviceDataImport.backToServiceAria')}
+            >
               <ArrowLeft className="h-4 w-4 sm:mr-2" />
-              <span className="max-sm:sr-only">Back to service</span>
+              <span className="max-sm:sr-only">
+                {t('serviceDataImport.backToService')}
+              </span>
             </Link>
           </Button>
         }
@@ -95,7 +109,7 @@ export function ServiceDataImport() {
           alone. */}
       {availabilityQuery.isError && availability && (
         <ReadFailure
-          resource="import availability"
+          resource={t('serviceDataImport.readFailure.availability')}
           error={availabilityQuery.error}
           cached
           onRetry={() => void availabilityQuery.refetch()}
@@ -104,7 +118,7 @@ export function ServiceDataImport() {
       )}
       {availabilityQuery.isError && !availability ? (
         <ReadFailure
-          resource="import availability"
+          resource={t('serviceDataImport.readFailure.availability')}
           error={availabilityQuery.error}
           onRetry={() => void availabilityQuery.refetch()}
           retrying={availabilityQuery.isFetching}
@@ -124,17 +138,16 @@ export function ServiceDataImport() {
       ) : view.kind === 'unsupported' ? (
         <EmptyState
           icon={DatabaseZap}
-          title="This service cannot receive imported data"
+          title={t('serviceDataImport.unsupported.title')}
           size="compact"
           description={
             <>
-              {capitalize(view.reason)}. Imports work for standalone PostgreSQL,
-              MariaDB, MongoDB and Redis services on this server — create one
-              under{' '}
+              {formatSentenceReason(view.reason, locale)}
+              {t('serviceDataImport.unsupported.descriptionPrefix')}{' '}
               <Link to="/storage" className="underline">
-                Databases
+                {t('nav.databases')}
               </Link>{' '}
-              and import into it.
+              {t('serviceDataImport.unsupported.descriptionSuffix')}
             </>
           }
         />
@@ -143,11 +156,14 @@ export function ServiceDataImport() {
           {view.kind === 'unavailable' && (
             <Alert variant="warning">
               <Info className="h-4 w-4" />
-              <AlertTitle>Imports cannot start right now</AlertTitle>
+              <AlertTitle>
+                {t('serviceDataImport.unavailable.title')}
+              </AlertTitle>
               <AlertDescription>
-                {capitalize(view.reason)}.{' '}
+                {formatSentenceReason(view.reason, locale)}
+                {t('serviceDataImport.sentencePunctuation')}{' '}
                 <Link to={`/storage/${serviceId}`} className="underline">
-                  Open the service
+                  {t('serviceDataImport.unavailable.openService')}
                 </Link>
               </AlertDescription>
             </Alert>
@@ -174,7 +190,8 @@ export function ServiceDataImport() {
   )
 }
 
-function capitalize(text: string): string {
-  const trimmed = text.replace(/\.$/, '')
+function formatSentenceReason(text: string, locale: Locale): string {
+  const trimmed = text.replace(/[.。]$/, '')
+  if (locale === 'zh-CN') return trimmed
   return trimmed.charAt(0).toUpperCase() + trimmed.slice(1)
 }

@@ -1,7 +1,12 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { translate, type TranslateFn } from '@/i18n'
+import {
+  formatLocalizedDate,
+  translate,
+  type Locale,
+  type TranslateFn,
+} from '@/i18n'
 import { readFailureServerDetail } from '@/lib/read-failure'
 import type { RestoreRunView } from '@/api/client/types.gen'
 import { withHttpStatus } from '@/components/nodes/node-eviction'
@@ -136,27 +141,30 @@ export function sourcesState(
 }
 
 /** Copy for a failed read of the target database itself. */
-export function serviceLoadErrorCopy(kind: QueryErrorKind): {
+export function serviceLoadErrorCopy(
+  kind: QueryErrorKind,
+  t: TranslateFn = defaultT
+): {
   title: string
   description: string
 } {
   switch (kind) {
     case 'forbidden':
       return {
-        title: 'You do not have access to this database',
-        description:
-          'Ask an administrator or the project owner for access to this database. If your session expired, sign in again and retry.',
+        title: t('serviceRestore.loadError.service.forbiddenTitle'),
+        description: t('serviceRestore.loadError.service.forbiddenDescription'),
       }
     case 'not_found':
       return {
-        title: 'Database not found',
-        description: 'This database no longer exists or the link is wrong.',
+        title: t('serviceRestore.loadError.service.notFoundTitle'),
+        description: t('serviceRestore.loadError.service.notFoundDescription'),
       }
     case 'unavailable':
       return {
-        title: 'Could not load this database',
-        description:
-          'Could not load this database. Check your connection and retry.',
+        title: t('serviceRestore.loadError.service.unavailableTitle'),
+        description: t(
+          'serviceRestore.loadError.service.unavailableDescription'
+        ),
       }
   }
 }
@@ -164,15 +172,16 @@ export function serviceLoadErrorCopy(kind: QueryErrorKind): {
 /** Copy for a failed read of a supporting resource (`subject`, lower case). */
 export function sectionLoadErrorCopy(
   subject: string,
-  kind: QueryErrorKind
+  kind: QueryErrorKind,
+  t: TranslateFn = defaultT
 ): string {
   switch (kind) {
     case 'forbidden':
-      return `You do not have permission to read ${subject}. Ask an administrator or the project owner for access to this database.`
+      return t('serviceRestore.loadError.section.forbidden', { subject })
     case 'not_found':
-      return `Could not find ${subject}. This database may no longer exist or the link is wrong.`
+      return t('serviceRestore.loadError.section.notFound', { subject })
     case 'unavailable':
-      return `Could not load ${subject}. Check your connection and retry.`
+      return t('serviceRestore.loadError.section.unavailable', { subject })
   }
 }
 
@@ -192,32 +201,40 @@ export interface RestoreGate {
  */
 export function restoreGate(
   capabilities: SectionState,
-  activeRuns: SectionState
+  activeRuns: SectionState,
+  t: TranslateFn = defaultT
 ): RestoreGate {
   if (capabilities.kind === 'error')
     return {
       enabled: false,
       reason: sectionLoadErrorCopy(
-        'the restore options for this database',
-        capabilities.errorKind
+        t('serviceRestore.loadError.subject.restoreOptions'),
+        capabilities.errorKind,
+        t
       ),
       retry: 'capabilities',
     }
   if (activeRuns.kind === 'error')
     return {
       enabled: false,
-      reason: `Could not check whether a restore is already running on this database. ${sectionLoadErrorCopy('its restore history', activeRuns.errorKind)}`,
+      reason: t('serviceRestore.gate.activeRunsError', {
+        detail: sectionLoadErrorCopy(
+          t('serviceRestore.loadError.subject.restoreHistory'),
+          activeRuns.errorKind,
+          t
+        ),
+      }),
       retry: 'active_runs',
     }
   if (capabilities.kind === 'loading')
     return {
       enabled: false,
-      reason: 'Checking which restore modes this database supports…',
+      reason: t('serviceRestore.gate.checkingCapabilities'),
     }
   if (activeRuns.kind === 'loading')
     return {
       enabled: false,
-      reason: 'Checking whether a restore is already running on this database…',
+      reason: t('serviceRestore.gate.checkingActiveRuns'),
     }
   return { enabled: true }
 }
@@ -243,8 +260,39 @@ export const PHASES: ReadonlyArray<{ id: string; label: string }> = [
   { id: 'completed', label: 'Completed' },
 ]
 
-export function phaseLabel(phase: string): string {
-  return PHASES.find((p) => p.id === phase)?.label ?? phase
+const PHASE_LABEL_KEYS = {
+  prepare: 'restoreTracking.phase.prepare',
+  download: 'restoreTracking.phase.download',
+  provision: 'restoreTracking.phase.provision',
+  waiting_for_node: 'restoreTracking.phase.waiting_for_node',
+  restore: 'restoreTracking.phase.restore',
+  recover: 'restoreTracking.phase.recover',
+  outcome_unknown: 'restoreTracking.phase.outcome_unknown',
+  verify: 'restoreTracking.phase.verify',
+  completed: 'restoreTracking.phase.completed',
+} as const
+
+export function getRestorePhaseLabel(
+  phase: string,
+  t: TranslateFn = defaultT
+): string {
+  const key = Object.prototype.hasOwnProperty.call(PHASE_LABEL_KEYS, phase)
+    ? PHASE_LABEL_KEYS[phase as keyof typeof PHASE_LABEL_KEYS]
+    : undefined
+  return key ? t(key) : phase
+}
+
+export function getRestorePhases(
+  t: TranslateFn = defaultT
+): ReadonlyArray<{ id: string; label: string }> {
+  return PHASES.map((phase) => ({
+    id: phase.id,
+    label: getRestorePhaseLabel(phase.id, t),
+  }))
+}
+
+export function phaseLabel(phase: string, t: TranslateFn = defaultT): string {
+  return getRestorePhaseLabel(phase, t)
 }
 
 export type TerminalOutcome =
@@ -411,42 +459,61 @@ export function runPollInterval(
 
 export type TimeFormatter = (epochMs: number) => string
 
-export const formatConfirmedTime: TimeFormatter = (epochMs) =>
-  new Date(epochMs).toLocaleTimeString()
+export function createConfirmedTimeFormatter(locale: Locale): TimeFormatter {
+  return (epochMs) => formatLocalizedDate(locale, epochMs, 'dateTimeSeconds')
+}
 
-/** "Last confirmed phase: Restore data, 14:03:12." or an honest "nothing yet". */
+export const formatConfirmedTime: TimeFormatter =
+  createConfirmedTimeFormatter('en')
+
+/** "Last confirmed phase: Restore data, Oct 12, 2026, 2:03:12 PM." or an honest "nothing yet". */
 export function lastConfirmedSentence(
   lastRun: RestoreRunView | undefined,
   confirmedAt: number | undefined,
-  formatTime: TimeFormatter = formatConfirmedTime
+  formatTime?: TimeFormatter,
+  t: TranslateFn = defaultT,
+  locale: Locale = 'en'
 ): string {
   if (!lastRun || confirmedAt === undefined)
-    return 'No status has been confirmed yet.'
-  return `Last confirmed phase: ${phaseLabel(lastRun.phase)}, ${formatTime(confirmedAt)}.`
+    return t('restoreTracking.problem.noStatusConfirmed')
+  const formatter = formatTime ?? createConfirmedTimeFormatter(locale)
+  return t('restoreTracking.problem.lastConfirmed', {
+    phase: getRestorePhaseLabel(lastRun.phase, t),
+    time: formatter(confirmedAt),
+  })
 }
 
 /** Headline and body for a run whose status cannot currently be read. */
 export function runTrackingProblemCopy(
   view: Extract<RunTrackingView, { kind: 'stale' | 'forbidden' | 'not_found' }>,
-  formatTime: TimeFormatter = formatConfirmedTime
+  formatTime?: TimeFormatter,
+  t: TranslateFn = defaultT,
+  locale: Locale = 'en'
 ): { title: string; description: string } {
-  const last = lastConfirmedSentence(view.lastRun, view.confirmedAt, formatTime)
+  const last = lastConfirmedSentence(
+    view.lastRun,
+    view.confirmedAt,
+    formatTime,
+    t,
+    locale
+  )
   switch (view.kind) {
     case 'stale':
       return {
-        title: 'Restore status could not be refreshed',
-        description: `Restore status could not be refreshed; the restore may still be running. ${last}`,
+        title: t('restoreTracking.problem.staleTitle'),
+        description: t('restoreTracking.problem.staleDescription', { last }),
       }
     case 'forbidden':
       return {
-        title: 'Not allowed to read this restore',
-        description: `You may need to sign in again, or your account may lack access to this database's restores. The restore may still be running. Signing in again resumes tracking, because the run id is in this page's address. ${last}`,
+        title: t('restoreTracking.problem.forbiddenTitle'),
+        description: t('restoreTracking.problem.forbiddenDescription', {
+          last,
+        }),
       }
     case 'not_found':
       return {
-        title: 'Restore run not found',
-        description:
-          'This restore run no longer exists or the run id in the link is wrong.',
+        title: t('restoreTracking.problem.notFoundTitle'),
+        description: t('restoreTracking.problem.notFoundDescription'),
       }
   }
 }
@@ -508,11 +575,13 @@ export type PhaseState =
  */
 export function phaseStates(
   run: Pick<RestoreRunView, 'phase' | 'status'>,
-  live: boolean
+  live: boolean,
+  t: TranslateFn = defaultT
 ): Array<{ id: string; label: string; state: PhaseState }> {
-  const currentIdx = PHASES.findIndex((p) => p.id === run.phase)
+  const phases = getRestorePhases(t)
+  const currentIdx = phases.findIndex((p) => p.id === run.phase)
   const outcome = terminalOutcome(run.status)
-  return PHASES.map((p, idx) => {
+  return phases.map((p, idx) => {
     let state: PhaseState
     if (outcome === 'completed') state = 'done'
     else if (idx < currentIdx) state = 'done'
@@ -526,8 +595,13 @@ export function phaseStates(
   })
 }
 
-export function interruptedFallbackMessage(phase: string): string {
-  return `This restore was interrupted when Temps restarted during ${phase}. The database may be partially restored. Check its health and data before retrying.`
+export function interruptedFallbackMessage(
+  phase: string,
+  t: TranslateFn = defaultT
+): string {
+  return t('restoreTracking.interrupted.fallbackMessage', {
+    phase: getRestorePhaseLabel(phase, t),
+  })
 }
 
 export interface CompletionToast {
@@ -547,38 +621,50 @@ export function completionToast(
     | 'target_service_id'
     | 'target_service_name'
   >,
-  serviceName: string | undefined
+  serviceName: string | undefined,
+  t: TranslateFn = defaultT
 ): CompletionToast {
   switch (outcome) {
     case 'completed':
       return {
         level: 'success',
-        title: 'Restore completed',
+        title: t('serviceRestore.toast.completedTitle'),
         description:
           run.target_service_id != null
-            ? `Restored into ${run.target_service_name ?? `service ${run.target_service_id}`}.`
-            : `Restored onto ${serviceName ?? 'the database'}.`,
+            ? t('serviceRestore.toast.completedIntoTarget', {
+                target:
+                  run.target_service_name ??
+                  t('serviceRestore.toast.serviceFallback', {
+                    id: run.target_service_id,
+                  }),
+              })
+            : t('serviceRestore.toast.completedOntoService', {
+                target:
+                  serviceName ?? t('serviceRestore.toast.databaseFallback'),
+              }),
       }
     case 'failed':
       return {
         level: 'error',
-        title: 'Restore failed',
+        title: t('serviceRestore.toast.failedTitle'),
         description:
           run.error_message ??
-          `Restore run ${run.id} failed without an error message.`,
+          t('restoreTracking.outcome.failedFallback', { runId: run.id }),
       }
     case 'cancelled':
       return {
         level: 'info',
-        title: 'Restore cancelled',
+        title: t('serviceRestore.toast.cancelledTitle'),
         description:
-          run.error_message ?? `Restore run ${run.id} was cancelled.`,
+          run.error_message ??
+          t('restoreTracking.outcome.cancelledFallback', { runId: run.id }),
       }
     case 'interrupted':
       return {
         level: 'warning',
-        title: 'Restore interrupted',
-        description: run.error_message ?? interruptedFallbackMessage(run.phase),
+        title: t('serviceRestore.toast.interruptedTitle'),
+        description:
+          run.error_message ?? interruptedFallbackMessage(run.phase, t),
       }
   }
 }

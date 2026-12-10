@@ -8,6 +8,7 @@
  * only reaching the console log.
  */
 
+import type { TranslateFn } from '@/i18n'
 import { getErrorMessage } from '@/utils/errorHandling'
 
 export interface ServiceObjectDownload {
@@ -18,15 +19,21 @@ export interface ServiceObjectDownload {
   /** Reports a failure to the user (a toast in the console). */
   reportFailure: (title: string, description: string) => void
   fileName: string
+  /** Optional translator; omitted callers receive the default English copy. */
+  t?: TranslateFn
 }
 
-export function objectBodyAsBlob(data: unknown): Blob {
+export function objectBodyAsBlob(data: unknown, t?: TranslateFn): Blob {
   if (data instanceof Blob) return data
   if (typeof data === 'string' || data instanceof ArrayBuffer) {
     return new Blob([data], { type: 'application/octet-stream' })
   }
   if (data === undefined || data === null) {
-    throw new Error('The server returned an empty response for this object.')
+    throw new Error(
+      t
+        ? t('dataBrowser.download.emptyResponse')
+        : 'The server returned an empty response for this object.'
+    )
   }
   return new Blob([JSON.stringify(data)], { type: 'application/json' })
 }
@@ -37,14 +44,22 @@ export async function downloadServiceObject({
   save,
   reportFailure,
   fileName,
+  t,
 }: ServiceObjectDownload): Promise<boolean> {
   try {
-    save(objectBodyAsBlob(await fetchObject()), fileName)
+    save(objectBodyAsBlob(await fetchObject(), t), fileName)
     return true
   } catch (error) {
     reportFailure(
-      `Failed to download ${fileName}`,
-      getErrorMessage(error, 'The server did not return the object.')
+      t
+        ? t('dataBrowser.download.failedTitle', { fileName })
+        : `Failed to download ${fileName}`,
+      getErrorMessage(
+        error,
+        t
+          ? t('dataBrowser.download.failedFallback')
+          : 'The server did not return the object.'
+      )
     )
     return false
   }

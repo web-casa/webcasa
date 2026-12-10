@@ -11,6 +11,7 @@ import { CopyButton } from '@/components/ui/copy-button'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { TimeAgo } from '@/components/utils/TimeAgo'
+import { useI18n, type TranslateFn } from '@/i18n'
 import {
   AlertCircle,
   AlertTriangle,
@@ -31,6 +32,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import {
   PHASES,
+  createConfirmedTimeFormatter,
   interruptedFallbackMessage,
   phaseStates,
   runTrackingProblemCopy,
@@ -38,7 +40,6 @@ import {
   type PhaseState,
   type RunTrackingView,
   type TimeFormatter,
-  formatConfirmedTime,
 } from './restore-state'
 import {
   cancelAvailability,
@@ -75,12 +76,14 @@ export function RunTrackingPanel({
   onOpenRestored,
   onCancel,
   cancelling,
-  formatTime = formatConfirmedTime,
+  formatTime,
 }: RunTrackingPanelProps) {
+  const { t, locale } = useI18n()
   const [checkedAfterInterrupt, setCheckedAfterInterrupt] = useState(false)
   const run = runFromView(view)
   const terminal = view.kind === 'terminal'
   const cancel = cancelAvailability(view)
+  const resolvedFormatTime = formatTime ?? createConfirmedTimeFormatter(locale)
 
   return (
     <div className="space-y-4">
@@ -89,8 +92,8 @@ export function RunTrackingPanel({
           <Info className="h-4 w-4" />
           <AlertDescription>
             {attachReason === 'already_active'
-              ? `A restore was already running on this database, so a new one was not started. Following run #${runId} instead.`
-              : `Following restore run #${runId}, which was already in progress for this database.`}
+              ? t('restoreTracking.attach.alreadyActive', { runId })
+              : t('restoreTracking.attach.reattached', { runId })}
           </AlertDescription>
         </Alert>
       ) : null}
@@ -101,15 +104,15 @@ export function RunTrackingPanel({
             <RunStatusBadge view={view} />
             {run ? (
               <span className="text-sm text-muted-foreground">
-                mode <code>{run.mode}</code>
+                {t('restoreTracking.header.mode')} <code>{run.mode}</code>
               </span>
             ) : null}
             {typeof runId === 'number' ? (
               <span className="inline-flex items-center gap-1 text-sm text-muted-foreground">
-                run #{runId}
+                {t('restoreTracking.header.runNumber', { runId })}
                 <CopyButton
                   value={String(runId)}
-                  label="Copy run ID"
+                  label={t('restoreTracking.header.copyRunId')}
                   className="h-7 w-7 rounded-md"
                 />
               </span>
@@ -122,16 +125,18 @@ export function RunTrackingPanel({
             view={view}
             onRetryStatus={onRetryStatus}
             retrying={retrying}
-            formatTime={formatTime}
+            formatTime={resolvedFormatTime}
           />
           <PhaseList view={view} />
           {cancel === 'release' && run ? (
             <Alert variant="warning">
               <AlertTriangle className="h-4 w-4" />
-              <AlertTitle>The restore&apos;s outcome is unknown</AlertTitle>
+              <AlertTitle>
+                {t('restoreTracking.outcomeUnknown.title')}
+              </AlertTitle>
               <AlertDescription className="break-words">
                 {run.error_message ??
-                  'Temps cannot reach the worker node running this restore, so it keeps the database held until the node answers.'}
+                  t('restoreTracking.outcomeUnknown.description')}
               </AlertDescription>
             </Alert>
           ) : null}
@@ -141,17 +146,22 @@ export function RunTrackingPanel({
 
       {view.kind === 'terminal' && view.outcome === 'interrupted' ? (
         <div className="space-y-3 rounded-lg border p-4">
-          <p className="text-sm font-medium">Before you restore again</p>
+          <p className="text-sm font-medium">
+            {t('restoreTracking.interrupted.beforeTitle')}
+          </p>
           <p className="text-sm text-muted-foreground">
-            Check that the database is healthy and holds the data you expect. A
-            partial restore may have left it inconsistent.
+            {t('restoreTracking.interrupted.beforeDescription')}
           </p>
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" size="sm" asChild>
-              <Link to={`/storage/${serviceId}`}>Check database health</Link>
+              <Link to={`/storage/${serviceId}`}>
+                {t('restoreTracking.interrupted.checkHealth')}
+              </Link>
             </Button>
             <Button variant="outline" size="sm" asChild>
-              <Link to={`/storage/${serviceId}/logs`}>View database logs</Link>
+              <Link to={`/storage/${serviceId}/logs`}>
+                {t('restoreTracking.interrupted.viewLogs')}
+              </Link>
             </Button>
           </div>
           <div className="flex items-center gap-2">
@@ -163,7 +173,7 @@ export function RunTrackingPanel({
               }
             />
             <Label htmlFor="interrupted-checked" className="cursor-pointer">
-              I checked the database&apos;s health and data
+              {t('restoreTracking.interrupted.confirmedCheck')}
             </Label>
           </div>
         </div>
@@ -173,14 +183,14 @@ export function RunTrackingPanel({
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={onBack}>
             <ArrowLeft className="h-4 w-4 mr-2" />
-            Back to service
+            {t('restoreTracking.actions.backToService')}
           </Button>
           {view.kind === 'terminal' &&
           view.outcome === 'completed' &&
           view.run.target_service_id != null ? (
             <Button onClick={() => onOpenRestored(view.run.target_service_id!)}>
               <Database className="h-4 w-4 mr-2" />
-              Open restored service
+              {t('restoreTracking.actions.openRestored')}
             </Button>
           ) : null}
           {terminal ? (
@@ -194,13 +204,13 @@ export function RunTrackingPanel({
               }
             >
               <RotateCcw className="h-4 w-4 mr-2" />
-              Start a new restore
+              {t('restoreTracking.actions.startNew')}
             </Button>
           ) : null}
           {view.kind === 'not_found' ? (
             <Button variant="outline" onClick={onStartNew}>
               <RotateCcw className="h-4 w-4 mr-2" />
-              Back to restore setup
+              {t('restoreTracking.actions.backToSetup')}
             </Button>
           ) : null}
           {cancel === 'available' ? (
@@ -210,7 +220,9 @@ export function RunTrackingPanel({
               ) : (
                 <Ban className="h-4 w-4 mr-2" />
               )}
-              {cancelling ? 'Cancelling…' : 'Cancel restore'}
+              {cancelling
+                ? t('restoreTracking.actions.cancelling')
+                : t('restoreTracking.actions.cancelRestore')}
             </Button>
           ) : null}
           {cancel === 'release' ? (
@@ -224,31 +236,28 @@ export function RunTrackingPanel({
               ) : (
                 <Ban className="h-4 w-4 mr-2" />
               )}
-              {cancelling ? 'Releasing…' : 'Release the database'}
+              {cancelling
+                ? t('restoreTracking.actions.releasing')
+                : t('restoreTracking.actions.releaseDatabase')}
             </Button>
           ) : null}
         </div>
         {cancel === 'available' ? (
           <p className="text-sm text-muted-foreground">
-            The restore has not changed any existing data yet, so it can be
-            cancelled safely. A new database it was creating is removed.
+            {t('restoreTracking.cancel.availableHint')}
           </p>
         ) : cancel === 'release' ? (
           <p className="text-sm text-muted-foreground">
-            Releasing ends this restore without its outcome and lets new
-            restores of this database start. The database may be partially
-            restored, and if the node is only unreachable it may still be
-            restoring. Check the database on the node first.
+            {t('restoreTracking.cancel.releaseHint')}
           </p>
         ) : cancel === 'past_safe_point' && view.kind === 'tracking' ? (
           <p className="text-sm text-muted-foreground">
-            {notCancellableReason(view.run)}
+            {notCancellableReason(view.run, t)}
           </p>
         ) : null}
         {!terminal && view.kind !== 'not_found' ? (
           <p className="text-sm text-muted-foreground">
-            Leaving this page does not stop the restore: it keeps running on the
-            server. Come back to this page&apos;s address to keep following it.
+            {t('restoreTracking.leavePageHint')}
           </p>
         ) : null}
       </div>
@@ -257,11 +266,12 @@ export function RunTrackingPanel({
 }
 
 function SourceBackupLine({ run }: { run: RestoreRunView }) {
-  const backup = sourceBackupSummary(run)
+  const { t } = useI18n()
+  const backup = sourceBackupSummary(run, t)
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
       <FileArchive className="h-4 w-4 shrink-0" />
-      <span>Restoring from</span>
+      <span>{t('restoreTracking.sourceBackup.restoringFrom')}</span>
       {backup.href ? (
         <Link
           to={backup.href}
@@ -276,12 +286,29 @@ function SourceBackupLine({ run }: { run: RestoreRunView }) {
       )}
       {backup.takenAt ? (
         <span>
-          taken <TimeAgo date={backup.takenAt} />
+          {t('restoreTracking.sourceBackup.takenPrefix')}{' '}
+          <TimeAgo date={backup.takenAt} />
         </span>
       ) : null}
       {backup.note ? <span className="w-full">{backup.note}</span> : null}
     </div>
   )
+}
+
+const RUN_STATUS_KEYS = {
+  pending: 'restoreTracking.status.pending',
+  running: 'restoreTracking.status.running',
+  completed: 'restoreTracking.status.completed',
+  failed: 'restoreTracking.status.failed',
+  cancelled: 'restoreTracking.status.cancelled',
+  interrupted: 'restoreTracking.status.interrupted',
+} as const
+
+function runStatusLabel(status: string, t: TranslateFn): string {
+  const key = Object.prototype.hasOwnProperty.call(RUN_STATUS_KEYS, status)
+    ? RUN_STATUS_KEYS[status as keyof typeof RUN_STATUS_KEYS]
+    : undefined
+  return key ? t(key) : status
 }
 
 function runFromView(view: RunTrackingView): RestoreRunView | undefined {
@@ -299,11 +326,16 @@ function runFromView(view: RunTrackingView): RestoreRunView | undefined {
 }
 
 function RunStatusBadge({ view }: { view: RunTrackingView }) {
+  const { t } = useI18n()
   switch (view.kind) {
     case 'attaching':
-      return <Badge variant="secondary">loading status</Badge>
+      return (
+        <Badge variant="secondary">{t('restoreTracking.status.loading')}</Badge>
+      )
     case 'tracking':
-      return <Badge variant="secondary">{view.run.status}</Badge>
+      return (
+        <Badge variant="secondary">{runStatusLabel(view.run.status, t)}</Badge>
+      )
     case 'terminal':
       return (
         <Badge
@@ -317,14 +349,18 @@ function RunStatusBadge({ view }: { view: RunTrackingView }) {
                   : 'secondary'
           }
         >
-          {view.outcome}
+          {runStatusLabel(view.outcome, t)}
         </Badge>
       )
     case 'stale':
     case 'forbidden':
-      return <Badge variant="outline">status unknown</Badge>
+      return (
+        <Badge variant="outline">{t('restoreTracking.status.unknown')}</Badge>
+      )
     case 'not_found':
-      return <Badge variant="outline">not found</Badge>
+      return (
+        <Badge variant="outline">{t('restoreTracking.status.notFound')}</Badge>
+      )
   }
 }
 
@@ -339,13 +375,14 @@ function RunStatusProblem({
   retrying: boolean
   formatTime: TimeFormatter
 }) {
+  const { t, locale } = useI18n()
   if (
     view.kind !== 'stale' &&
     view.kind !== 'forbidden' &&
     view.kind !== 'not_found'
   )
     return null
-  const copy = runTrackingProblemCopy(view, formatTime)
+  const copy = runTrackingProblemCopy(view, formatTime, t, locale)
   return (
     <Alert variant={view.kind === 'not_found' ? 'default' : 'warning'}>
       <AlertTriangle className="h-4 w-4" />
@@ -364,7 +401,7 @@ function RunStatusProblem({
             ) : (
               <RefreshCw className="h-4 w-4 mr-2" />
             )}
-            Retry
+            {t('restoreTracking.actions.retry')}
           </Button>
         ) : null}
       </AlertDescription>
@@ -373,9 +410,13 @@ function RunStatusProblem({
 }
 
 function PhaseList({ view }: { view: RunTrackingView }) {
+  const { t } = useI18n()
   if (view.kind === 'attaching') {
     return (
-      <ol className="space-y-3" aria-label="Loading restore status">
+      <ol
+        className="space-y-3"
+        aria-label={t('restoreTracking.phases.loadingAria')}
+      >
         {PHASES.map((p) => (
           <li key={p.id} className="flex items-center gap-3">
             <Skeleton className="h-5 w-5 rounded-full" />
@@ -390,14 +431,14 @@ function PhaseList({ view }: { view: RunTrackingView }) {
   const live = view.kind === 'tracking' || view.kind === 'terminal'
   return (
     <ol className="space-y-3">
-      {phaseStates(run, live).map((p) => (
+      {phaseStates(run, live, t).map((p) => (
         <li key={p.id} className="flex items-center gap-3 text-sm">
           <PhaseIcon state={p.state} />
           <span className={phaseLabelClass(p.state)}>
             {p.label}
             {p.state === 'last_known' ? (
               <span className="ml-2 text-xs text-muted-foreground">
-                (last confirmed)
+                {t('restoreTracking.phases.lastConfirmedTag')}
               </span>
             ) : null}
           </span>
@@ -441,6 +482,7 @@ function phaseLabelClass(state: PhaseState): string {
 }
 
 function RunOutcome({ view }: { view: RunTrackingView }) {
+  const { t } = useI18n()
   if (view.kind !== 'terminal') return null
   const { run } = view
   switch (view.outcome) {
@@ -450,10 +492,10 @@ function RunOutcome({ view }: { view: RunTrackingView }) {
       return (
         <Alert variant="destructive">
           <AlertCircle className="h-4 w-4" />
-          <AlertTitle>Restore failed</AlertTitle>
+          <AlertTitle>{t('restoreTracking.outcome.failedTitle')}</AlertTitle>
           <AlertDescription className="break-words">
             {run.error_message ??
-              `Restore run ${run.id} failed without an error message.`}
+              t('restoreTracking.outcome.failedFallback', { runId: run.id })}
           </AlertDescription>
         </Alert>
       )
@@ -461,9 +503,10 @@ function RunOutcome({ view }: { view: RunTrackingView }) {
       return (
         <Alert>
           <Info className="h-4 w-4" />
-          <AlertTitle>Restore cancelled</AlertTitle>
+          <AlertTitle>{t('restoreTracking.outcome.cancelledTitle')}</AlertTitle>
           <AlertDescription className="break-words">
-            {run.error_message ?? `Restore run ${run.id} was cancelled.`}
+            {run.error_message ??
+              t('restoreTracking.outcome.cancelledFallback', { runId: run.id })}
           </AlertDescription>
         </Alert>
       )
@@ -471,9 +514,11 @@ function RunOutcome({ view }: { view: RunTrackingView }) {
       return (
         <Alert variant="warning">
           <AlertTriangle className="h-4 w-4" />
-          <AlertTitle>Restore interrupted</AlertTitle>
+          <AlertTitle>
+            {t('restoreTracking.outcome.interruptedTitle')}
+          </AlertTitle>
           <AlertDescription className="break-words">
-            {run.error_message ?? interruptedFallbackMessage(run.phase)}
+            {run.error_message ?? interruptedFallbackMessage(run.phase, t)}
           </AlertDescription>
         </Alert>
       )

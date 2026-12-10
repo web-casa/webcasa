@@ -47,6 +47,7 @@ import {
 } from '@/components/ui/table'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { isPitrCapableFormat } from '@/lib/utils'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
@@ -83,8 +84,8 @@ import {
 } from 'react-router'
 import { toast } from 'sonner'
 import {
-  VIEW_IN_OPERATIONS_ACTION,
   announceOperation,
+  getViewInOperationsAction,
 } from '@/components/operations/operations-tray-store'
 import { invalidateOperations } from '@/lib/operations'
 import { RunTrackingPanel } from './service-restore/RunTrackingPanel'
@@ -112,10 +113,10 @@ import {
   classifyQueryError,
   completionToast,
   deriveRunTracking,
+  getRestorePhaseLabel,
   markRunWatching,
   observeRun,
   parseRunParam,
-  phaseLabel,
   pickActiveRun,
   restoreGate,
   restoreRequestFailure,
@@ -152,7 +153,8 @@ export function ServiceRestore() {
   const [searchParams, setSearchParams] = useSearchParams()
   const location = useLocation()
   const runParam = parseRunParam(searchParams.get('run'))
-  usePageTitle('Restore service')
+  const { t, tPlural, formatDate } = useI18n()
+  usePageTitle(t('serviceRestore.pageTitle'))
   const { setBreadcrumbs } = useBreadcrumbs()
 
   // ----- Queries ------------------------------------------------------------
@@ -265,9 +267,9 @@ export function ServiceRestore() {
     if (!notify) return
     // The operations tray lists this run too: refresh it with the outcome.
     void invalidateOperations(queryClient)
-    const message = completionToast(notify, runRow, service?.name)
+    const message = completionToast(notify, runRow, service?.name, t)
     toast[message.level](message.title, { description: message.description })
-  }, [runRow, service?.name, queryClient])
+  }, [runRow, service?.name, queryClient, t])
 
   const runView =
     effectiveRunId === null
@@ -309,7 +311,8 @@ export function ServiceRestore() {
   const [confirmText, setConfirmText] = useState('')
   const [startFailure, setStartFailure] = useState<{
     key: string
-    message: string
+    error: unknown
+    orphan: boolean
   }>()
   const [previewAttempt, setPreviewAttempt] = useState(0)
   const [search, setSearch] = useState('')
@@ -327,15 +330,17 @@ export function ServiceRestore() {
   useEffect(() => {
     if (!validServiceId) return
     setBreadcrumbs([
-      { label: 'Databases', href: '/storage' },
+      { label: t('serviceRestore.breadcrumbs.databases'), href: '/storage' },
       {
-        label: serviceName ?? `Database ${serviceId}`,
+        label:
+          serviceName ??
+          t('serviceRestore.breadcrumbs.databaseFallback', { id: serviceId }),
         href: `/storage/${serviceId}`,
       },
-      { label: 'Restore' },
+      { label: t('serviceRestore.breadcrumbs.restore') },
     ])
     return () => setBreadcrumbs([])
-  }, [serviceName, serviceId, validServiceId, setBreadcrumbs])
+  }, [serviceName, serviceId, validServiceId, setBreadcrumbs, t])
 
   // ----- Backups list ------------------------------------------------------
   const sourceBackupsQuery = useQuery({
@@ -523,15 +528,19 @@ export function ServiceRestore() {
       setStartFailure(undefined)
       return { key: planRequestKey }
     },
-    meta: { errorTitle: 'Failed to start restore' },
+    meta: { errorTitle: t('serviceRestore.mutation.startErrorTitle') },
     onSuccess: (run) => {
       const r = run as RestoreRunView
       // The 202 body is the server's first confirmed status for this run.
       queryClient.setQueryData(restoreRunQuery(r.id).queryKey, r)
       setShowDestructiveConfirm(false)
       followRun(r.id)
-      announceOperation(queryClient, 'Restore started', {
-        description: `Run ${r.id} (phase: ${phaseLabel(r.phase)}).`,
+      announceOperation(queryClient, t('serviceRestore.toast.startedTitle'), {
+        description: t('serviceRestore.toast.startedDescription', {
+          runId: r.id,
+          phase: getRestorePhaseLabel(r.phase, t),
+        }),
+        t,
       })
     },
     onError: (error, variables, context) => {
@@ -551,22 +560,23 @@ export function ServiceRestore() {
         } else {
           void activeRunsQuery.refetch()
         }
-        toast.info('A restore is already running on this database', {
+        toast.info(t('serviceRestore.toast.alreadyActiveTitle'), {
           description:
             activeRunId !== null
-              ? `Following run #${activeRunId} instead of starting a new one.`
-              : 'Looking up the running restore instead of starting a new one.',
+              ? t('serviceRestore.toast.alreadyActiveFollowing', {
+                  runId: activeRunId,
+                })
+              : t('serviceRestore.toast.alreadyActiveLookup'),
         })
         return
       }
-      const message = restoreRequestFailure(
-        error,
-        'start',
-        !!variables.body?.backup_location
-      )
+      const orphan = !!variables.body?.backup_location
+      const message = restoreRequestFailure(error, 'start', orphan, t)
       setShowDestructiveConfirm(false)
-      if (context) setStartFailure({ key: context.key, message })
-      toast.error('Could not start restore', { description: message })
+      if (context) setStartFailure({ key: context.key, error, orphan })
+      toast.error(t('serviceRestore.startError.title'), {
+        description: message,
+      })
       void activeRunsQuery.refetch()
     },
   })
@@ -582,13 +592,15 @@ export function ServiceRestore() {
         queryKey: serviceRestoreRunsQuery(serviceId).queryKey,
       })
       void invalidateOperations(queryClient)
-      toast.info('Cancelling restore', {
-        description: `Run ${run.id} stops at its next check and removes anything it staged.`,
-        action: VIEW_IN_OPERATIONS_ACTION,
+      toast.info(t('serviceRestore.toast.cancellingTitle'), {
+        description: t('serviceRestore.toast.cancellingDescription', {
+          runId: run.id,
+        }),
+        action: getViewInOperationsAction(t),
       })
     },
     onError: (error) => {
-      const copy = cancelRefusal(error)
+      const copy = cancelRefusal(error, t)
       toast[copy.level](copy.title, { description: copy.description })
       void runQuery.refetch()
     },
@@ -596,7 +608,7 @@ export function ServiceRestore() {
 
   const planMutation = useMutation({
     ...planRestoreMutation(),
-    meta: { errorTitle: 'Failed to plan restore' },
+    meta: { errorTitle: t('serviceRestore.mutation.planErrorTitle') },
   })
 
   const isOrphan = selectedBackup?.source === 's3_scan'
@@ -701,7 +713,7 @@ export function ServiceRestore() {
 
   // Capabilities and the active-run check must both be known before a
   // restore can be started.
-  const gate = restoreGate(capsSection, activeRunsSection)
+  const gate = restoreGate(capsSection, activeRunsSection, t)
 
   const canSubmit = (() => {
     if (!gate.enabled) return false
@@ -804,7 +816,9 @@ export function ServiceRestore() {
       <PageContainer>
         <Alert variant="destructive">
           <AlertCircle className="h-4 w-4" />
-          <AlertDescription>Invalid service id.</AlertDescription>
+          <AlertDescription>
+            {t('serviceRestore.invalidServiceId')}
+          </AlertDescription>
         </Alert>
       </PageContainer>
     )
@@ -875,11 +889,10 @@ export function ServiceRestore() {
             <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-primary text-primary-foreground text-xs font-semibold">
               1
             </span>
-            Storage source
+            {t('serviceRestore.step1.title')}
           </CardTitle>
           <CardDescription>
-            Pick the S3-compatible source that holds the backup. Backups from
-            previous Temps instances appear here too.
+            {t('serviceRestore.step1.description')}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -887,19 +900,19 @@ export function ServiceRestore() {
             <Skeleton
               role="status"
               className="h-10 w-full max-w-md"
-              aria-label="Loading storage sources"
+              aria-label={t('serviceRestore.step1.loadingAria')}
             />
           ) : sourcesRefused ? (
             <p className="text-sm text-muted-foreground">
-              Your role cannot choose a storage source. The backups of this
-              database are listed below.
+              {t('serviceRestore.step1.sourcesRefused')}
             </p>
           ) : sourcesView.kind === 'error' ? (
             <InlineLoadError
-              title="Could not load storage sources"
+              title={t('serviceRestore.step1.loadErrorTitle')}
               description={sectionLoadErrorCopy(
-                'the storage sources',
-                sourcesView.errorKind
+                t('serviceRestore.loadError.subject.storageSources'),
+                sourcesView.errorKind,
+                t
               )}
               retrying={sourcesQuery.isFetching}
               onRetry={() => void sourcesQuery.refetch()}
@@ -908,11 +921,13 @@ export function ServiceRestore() {
             <EmptyState
               size="compact"
               icon={HardDrive}
-              title="No storage sources yet"
-              description="Backups are read from an S3-compatible storage source. Add one to list the backups you can restore from."
+              title={t('serviceRestore.step1.emptyTitle')}
+              description={t('serviceRestore.step1.emptyDescription')}
               action={
                 <Button variant="outline" asChild>
-                  <Link to="/backups/s3-sources/new">Add storage source</Link>
+                  <Link to="/backups/s3-sources/new">
+                    {t('serviceRestore.step1.addSource')}
+                  </Link>
                 </Button>
               }
             />
@@ -925,7 +940,9 @@ export function ServiceRestore() {
               }}
             >
               <SelectTrigger className="max-w-md">
-                <SelectValue placeholder="Select an S3 source" />
+                <SelectValue
+                  placeholder={t('serviceRestore.step1.selectPlaceholder')}
+                />
               </SelectTrigger>
               <SelectContent>
                 {s3Sources?.map((source) => {
@@ -957,12 +974,16 @@ export function ServiceRestore() {
             <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-primary text-primary-foreground text-xs font-semibold">
               2
             </span>
-            Pick a backup
+            {t('serviceRestore.step2.title')}
           </CardTitle>
           <CardDescription>
             {sourcesRefused
-              ? `The ${service.service_type} backups of this database.`
-              : `All ${service.service_type} backups on this source. Backups produced by a different service can be selected — useful for disaster-recovery restores.`}
+              ? t('serviceRestore.step2.descriptionOwn', {
+                  serviceType: service.service_type,
+                })
+              : t('serviceRestore.step2.descriptionSource', {
+                  serviceType: service.service_type,
+                })}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -978,19 +999,21 @@ export function ServiceRestore() {
                 }}
               />
               <Label htmlFor="include-s3-scan">
-                Also search the S3 bucket for backups made by other servers
+                {t('serviceRestore.step2.scanCheckbox')}
               </Label>
             </div>
           )}
           {includeScan && sourceBackupsQuery.isFetching && (
             <p role="status" className="text-sm text-muted-foreground">
-              Searching the S3 bucket…
+              {t('serviceRestore.step2.scanningStatus')}
             </p>
           )}
           {includeScan &&
             sourceBackupsQuery.data?.scan_errors?.map((message) => (
               <Alert key={message} variant="destructive">
-                <AlertTitle>S3 scan failed</AlertTitle>
+                <AlertTitle>
+                  {t('serviceRestore.step2.scanFailedTitle')}
+                </AlertTitle>
                 <AlertDescription>{message}</AlertDescription>
               </Alert>
             ))}
@@ -999,7 +1022,7 @@ export function ServiceRestore() {
               <Search className="h-3.5 w-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <Input
                 className="pl-8"
-                placeholder="Filter by origin service, UUID, or path…"
+                placeholder={t('serviceRestore.step2.filterPlaceholder')}
                 value={search}
                 onChange={(e) => {
                   setSearch(e.target.value)
@@ -1013,20 +1036,29 @@ export function ServiceRestore() {
               onClick={() => refetchBackups()}
               disabled={!canListBackups || backupsQuery.isFetching}
             >
-              Refresh
+              {t('serviceRestore.step2.refresh')}
             </Button>
             {incompatCount > 0 ? (
               <span className="text-xs text-muted-foreground">
-                {incompatCount} backup{incompatCount === 1 ? '' : 's'} hidden
-                (wrong engine)
+                {tPlural(
+                  incompatCount,
+                  'serviceRestore.step2.incompatHidden.one',
+                  'serviceRestore.step2.incompatHidden.other'
+                )}
               </span>
             ) : null}
           </div>
 
           {backupsQuery.isError && backupIndex !== undefined ? (
             <InlineLoadError
-              title="Could not refresh backups"
-              description={`Showing the backups loaded earlier. ${sectionLoadErrorCopy('the backups on this source', classifyQueryError(backupsQuery.error))}`}
+              title={t('serviceRestore.step2.refreshErrorTitle')}
+              description={t('serviceRestore.step2.refreshErrorDescription', {
+                detail: sectionLoadErrorCopy(
+                  t('serviceRestore.loadError.subject.sourceBackups'),
+                  classifyQueryError(backupsQuery.error),
+                  t
+                ),
+              })}
               retrying={backupsQuery.isFetching}
               onRetry={() => void refetchBackups()}
             />
@@ -1034,33 +1066,34 @@ export function ServiceRestore() {
 
           {hasLegacySnapshots && (
             <Alert>
-              <AlertTitle>Some WAL-G backups need a new scan</AlertTitle>
+              <AlertTitle>
+                {t('serviceRestore.step2.legacySnapshotsTitle')}
+              </AlertTitle>
               <AlertDescription>
-                These entries identify only a shared repository. Update the
-                destination Temps server and refresh this list to select an
-                individual snapshot.
+                {t('serviceRestore.step2.legacySnapshotsDescription')}
               </AlertDescription>
             </Alert>
           )}
           {!canListBackups ? (
             <div className="text-sm text-muted-foreground py-8 text-center border rounded-md">
               {sourcesView.kind === 'ready'
-                ? 'Select a storage source to list its backups.'
+                ? t('serviceRestore.step2.selectSourceHint')
                 : sourcesView.kind === 'empty'
-                  ? 'Add a storage source to list its backups.'
-                  : 'Backups are listed once a storage source is available.'}
+                  ? t('serviceRestore.step2.addSourceHint')
+                  : t('serviceRestore.step2.waitSourceHint')}
             </div>
           ) : backupsSection.kind === 'loading' ? (
             <BackupsSkeleton />
           ) : backupsSection.kind === 'error' ? (
             <InlineLoadError
-              title="Could not load backups from this source"
+              title={t('serviceRestore.step2.loadErrorTitle')}
               description={
                 backupsSection.errorKind === 'unavailable'
-                  ? 'Could not load the backups on this source. Check your connection, and that the S3 endpoint and bucket path are correct, then retry.'
+                  ? t('serviceRestore.step2.loadErrorUnavailable')
                   : sectionLoadErrorCopy(
-                      'the backups on this source',
-                      backupsSection.errorKind
+                      t('serviceRestore.loadError.subject.sourceBackups'),
+                      backupsSection.errorKind,
+                      t
                     )
               }
               retrying={backupsQuery.isFetching}
@@ -1068,11 +1101,14 @@ export function ServiceRestore() {
             />
           ) : filteredBackups.length === 0 ? (
             <div className="text-sm text-muted-foreground py-8 text-center border rounded-md">
-              {noBackupsMessage({
-                fromOwnList: sourcesRefused,
-                total: allBackups.length,
-                filter: search,
-              })}
+              {noBackupsMessage(
+                {
+                  fromOwnList: sourcesRefused,
+                  total: allBackups.length,
+                  filter: search,
+                },
+                t
+              )}
               {search.trim() !== '' && allBackups.length > 0 ? (
                 <div className="mt-2">
                   <Button
@@ -1083,14 +1119,14 @@ export function ServiceRestore() {
                       setBackupsPage(1)
                     }}
                   >
-                    Clear filter
+                    {t('serviceRestore.step2.clearFilter')}
                   </Button>
                 </div>
               ) : null}
             </div>
           ) : (
             <RadioGroup
-              aria-label="Backup to restore"
+              aria-label={t('serviceRestore.backupTable.groupAria')}
               className="@container min-w-0 grid-cols-1 rounded-md border"
               value={selectedBackup ? backupRadioValue(selectedBackup) : ''}
               onValueChange={(value) => {
@@ -1105,22 +1141,28 @@ export function ServiceRestore() {
                 <TableHeader>
                   <TableRow>
                     <TableHead className="w-8 px-2">
-                      <span className="sr-only">Select</span>
+                      <span className="sr-only">
+                        {t('serviceRestore.backupTable.colSelect')}
+                      </span>
                     </TableHead>
-                    <TableHead className="px-2">Origin service</TableHead>
+                    <TableHead className="px-2">
+                      {t('serviceRestore.backupTable.colOriginService')}
+                    </TableHead>
                     <TableHead className="hidden @xl:table-cell">
-                      Created
+                      {t('serviceRestore.backupTable.colCreated')}
                     </TableHead>
                     <TableHead className="hidden @3xl:table-cell">
-                      Format
+                      {t('serviceRestore.backupTable.colFormat')}
                     </TableHead>
                     <TableHead className="hidden @3xl:table-cell">
-                      Size
+                      {t('serviceRestore.backupTable.colSize')}
                     </TableHead>
                     <TableHead className="hidden @3xl:table-cell">
-                      Source
+                      {t('serviceRestore.backupTable.colSource')}
                     </TableHead>
-                    <TableHead className="w-24 px-2">State</TableHead>
+                    <TableHead className="w-24 px-2">
+                      {t('serviceRestore.backupTable.colState')}
+                    </TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -1128,10 +1170,11 @@ export function ServiceRestore() {
                     const isSel = selectedBackup === b
                     const unavailable = needsSnapshotKey(b)
                     const value = backupRadioValue(b)
+                    const createdText = b.created_at
+                      ? formatDate(b.created_at, 'dateTimeSeconds')
+                      : ''
                     const created = b.created_at ? (
-                      <time dateTime={b.created_at}>
-                        {new Date(b.created_at).toLocaleString()}
-                      </time>
+                      <time dateTime={b.created_at}>{createdText}</time>
                     ) : (
                       '—'
                     )
@@ -1140,7 +1183,7 @@ export function ServiceRestore() {
                     const source =
                       b.source === 'db' ? (
                         <Badge variant="outline" className="text-xs">
-                          Tracked
+                          {t('serviceRestore.backupTable.sourceTracked')}
                         </Badge>
                       ) : (
                         <FoundInS3Badge />
@@ -1162,7 +1205,15 @@ export function ServiceRestore() {
                             value={value}
                             disabled={unavailable}
                             onClick={(event) => event.stopPropagation()}
-                            aria-label={`Restore backup from ${b.created_at ? new Date(b.created_at).toLocaleString() : 'unknown time'}`}
+                            aria-label={
+                              createdText
+                                ? t('serviceRestore.backupTable.selectAria', {
+                                    time: createdText,
+                                  })
+                                : t(
+                                    'serviceRestore.backupTable.selectAriaUnknown'
+                                  )
+                            }
                           />
                         </TableCell>
                         <TableCell className="px-2 [overflow-wrap:anywhere]">
@@ -1174,7 +1225,9 @@ export function ServiceRestore() {
                           </span>
                           {discovery?.staleLocations.has(b.location) && (
                             <Badge variant="outline">
-                              Previously discovered
+                              {t(
+                                'serviceRestore.backupTable.previouslyDiscovered'
+                              )}
                             </Badge>
                           )}
                           <div className="mt-1 font-mono text-xs text-muted-foreground @xl:hidden">
@@ -1205,7 +1258,7 @@ export function ServiceRestore() {
                             }
                             className="text-xs"
                           >
-                            {b.state || '—'}
+                            {backupStateLabel(b.state, t)}
                           </Badge>
                         </TableCell>
                       </TableRow>
@@ -1222,12 +1275,14 @@ export function ServiceRestore() {
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <div className="text-sm text-muted-foreground">
                   <span className="hidden sm:inline tabular-nums">
-                    Showing {(backupsPage - 1) * BACKUPS_PAGE_SIZE + 1} to{' '}
-                    {Math.min(
-                      backupsPage * BACKUPS_PAGE_SIZE,
-                      filteredBackups.length
-                    )}{' '}
-                    of {filteredBackups.length} backups
+                    {t('serviceRestore.pagination.showing', {
+                      start: (backupsPage - 1) * BACKUPS_PAGE_SIZE + 1,
+                      end: Math.min(
+                        backupsPage * BACKUPS_PAGE_SIZE,
+                        filteredBackups.length
+                      ),
+                      total: filteredBackups.length,
+                    })}
                   </span>
                   <span className="sm:hidden tabular-nums">
                     {backupsPage} / {backupsTotalPages}
@@ -1241,7 +1296,9 @@ export function ServiceRestore() {
                     disabled={backupsPage === 1}
                   >
                     <ChevronLeft className="h-4 w-4" />
-                    <span className="max-sm:sr-only">Previous</span>
+                    <span className="max-sm:sr-only">
+                      {t('serviceRestore.pagination.previous')}
+                    </span>
                   </Button>
                   <div className="hidden sm:flex items-center gap-1">
                     {backupsPageWindow.map((pageNum) => (
@@ -1266,7 +1323,9 @@ export function ServiceRestore() {
                     }
                     disabled={backupsPage === backupsTotalPages}
                   >
-                    <span className="max-sm:sr-only">Next</span>
+                    <span className="max-sm:sr-only">
+                      {t('serviceRestore.pagination.next')}
+                    </span>
                     <ChevronRight className="h-4 w-4" />
                   </Button>
                 </div>
@@ -1276,18 +1335,24 @@ export function ServiceRestore() {
           {selectionMissing ? (
             <Alert variant="warning">
               <AlertTriangle className="h-4 w-4" />
-              <AlertTitle>The linked backup is not on this source</AlertTitle>
+              <AlertTitle>
+                {t('serviceRestore.step2.selectionMissingTitle')}
+              </AlertTitle>
               <AlertDescription>
-                This page was opened for a backup that this storage source does
-                not list for a {service.service_type} database. It may have been
-                deleted, or it is stored on another source. Pick a backup below.
+                {t('serviceRestore.step2.selectionMissingDescription', {
+                  serviceType: service.service_type,
+                })}
               </AlertDescription>
             </Alert>
           ) : null}
 
           {selectedBackup ? (
             <div className="text-xs text-muted-foreground font-mono break-all pt-2">
-              Selected: {selectedBackup.location || '(no location)'}
+              {t('serviceRestore.step2.selectedLocation', {
+                location:
+                  selectedBackup.location ||
+                  t('serviceRestore.step2.noLocation'),
+              })}
             </div>
           ) : null}
 
@@ -1295,10 +1360,11 @@ export function ServiceRestore() {
             <Alert>
               <AlertTriangle className="h-4 w-4" />
               <AlertDescription>
-                This backup was produced by{' '}
-                <strong>{selectedBackup?.origin_service_name}</strong>, not{' '}
-                <strong>{service.name}</strong>. Make sure you intend to restore
-                foreign data onto this service.
+                {t('serviceRestore.step2.crossServicePrefix')}{' '}
+                <strong>{selectedBackup?.origin_service_name}</strong>
+                {t('serviceRestore.step2.crossServiceMiddle')}{' '}
+                <strong>{service.name}</strong>
+                {t('serviceRestore.step2.crossServiceSuffix')}
               </AlertDescription>
             </Alert>
           ) : null}
@@ -1312,21 +1378,27 @@ export function ServiceRestore() {
             <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-primary text-primary-foreground text-xs font-semibold">
               3
             </span>
-            Restore mode
+            {t('serviceRestore.step3.title')}
           </CardTitle>
           <CardDescription>
-            Where should the restored data land?
+            {t('serviceRestore.step3.description')}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           {capsSection.kind === 'loading' ? (
             <p className="text-sm text-muted-foreground">
-              Checking which restore modes this database supports…
+              {t('serviceRestore.gate.checkingCapabilities')}
             </p>
           ) : capsSection.kind === 'error' ? (
             <InlineLoadError
-              title="Could not load the restore options"
-              description={`${sectionLoadErrorCopy('the restore options for this database', capsSection.errorKind)} Restore modes stay disabled until they load.`}
+              title={t('serviceRestore.step3.capsErrorTitle')}
+              description={t('serviceRestore.step3.capsErrorDescription', {
+                detail: sectionLoadErrorCopy(
+                  t('serviceRestore.loadError.subject.restoreOptions'),
+                  capsSection.errorKind,
+                  t
+                ),
+              })}
               retrying={capsQuery.isFetching}
               onRetry={() => void capsQuery.refetch()}
             />
@@ -1350,13 +1422,15 @@ export function ServiceRestore() {
               />
               <div className="flex-1">
                 <div className="font-medium flex items-center gap-2">
-                  In-place restore
+                  {t('serviceRestore.mode.inPlace.title')}
                   <Badge variant="destructive" className="text-xs">
-                    Destructive
+                    {t('serviceRestore.mode.inPlace.badge')}
                   </Badge>
                 </div>
                 <div className="text-xs text-muted-foreground mt-0.5">
-                  Overwrites current data on <strong>{service.name}</strong>.
+                  {t('serviceRestore.mode.inPlace.descPrefix')}{' '}
+                  <strong>{service.name}</strong>
+                  {t('serviceRestore.mode.inPlace.descSuffix')}
                 </div>
               </div>
             </label>
@@ -1374,10 +1448,13 @@ export function ServiceRestore() {
                 className="mt-0.5"
               />
               <div className="flex-1">
-                <div className="font-medium">Clone into a new service</div>
+                <div className="font-medium">
+                  {t('serviceRestore.mode.newService.title')}
+                </div>
                 <div className="text-xs text-muted-foreground mt-0.5">
-                  Provisions a sibling of <strong>{service.name}</strong> with
-                  the restored data. Original is untouched.
+                  {t('serviceRestore.mode.newService.descPrefix')}{' '}
+                  <strong>{service.name}</strong>{' '}
+                  {t('serviceRestore.mode.newService.descSuffix')}
                 </div>
               </div>
             </label>
@@ -1395,15 +1472,19 @@ export function ServiceRestore() {
                 className="mt-0.5"
               />
               <div className="flex-1">
-                <div className="font-medium">Point-in-time recovery</div>
+                <div className="font-medium">
+                  {t('serviceRestore.mode.pitr.title')}
+                </div>
                 <div className="text-xs text-muted-foreground mt-0.5">
                   {service?.service_type === 'mariadb'
-                    ? 'Recover to a specific timestamp by replaying archived binlogs. Requires a physical (mariadb-backup) base backup.'
-                    : 'Recover to a specific timestamp via WAL replay. Requires a WAL-G backup.'}
+                    ? t('serviceRestore.mode.pitr.descMariadb')
+                    : t('serviceRestore.mode.pitr.descPostgres')}
                   {selectedBackup && !selectedSupportsPitr
-                    ? selectedBackup.format === 'mariadb_dump'
-                      ? ' Selected backup is a logical dump; PITR not available.'
-                      : ' Selected backup is pg_dump; PITR not available.'
+                    ? ` ${
+                        selectedBackup.format === 'mariadb_dump'
+                          ? t('serviceRestore.mode.pitr.unavailableMariadbDump')
+                          : t('serviceRestore.mode.pitr.unavailablePgDump')
+                      }`
                     : ''}
                 </div>
               </div>
@@ -1412,7 +1493,9 @@ export function ServiceRestore() {
 
           {mode === 'new_service' ? (
             <div className="space-y-2 pt-2">
-              <Label htmlFor="new-service-name">New service name</Label>
+              <Label htmlFor="new-service-name">
+                {t('serviceRestore.newService.nameLabel')}
+              </Label>
               <Input
                 id="new-service-name"
                 value={effectiveNewServiceName}
@@ -1424,16 +1507,17 @@ export function ServiceRestore() {
                 selectedBackup?.engine === 'postgres' &&
                 selectedBackup.format === 'walg' ? (
                   <>
-                    The new service inherits its connection settings from{' '}
-                    <strong>{service.name}</strong>. For this physical backup,
-                    those settings must match the database name, username and
-                    password from the source server.
+                    {t('serviceRestore.newService.orphanHintPrefix')}{' '}
+                    <strong>{service.name}</strong>
+                    {t('serviceRestore.newService.orphanHintSuffix')}
                   </>
                 ) : (
                   <>
-                    Suggested: {capabilities?.suggested_new_service_name}. The
-                    new service uses the same image and credentials as{' '}
-                    <strong>{service.name}</strong>.
+                    {t('serviceRestore.newService.suggestedPrefix', {
+                      suggested: capabilities?.suggested_new_service_name ?? '',
+                    })}{' '}
+                    <strong>{service.name}</strong>
+                    {t('serviceRestore.newService.suggestedSuffix')}
                   </>
                 )}
               </p>
@@ -1443,18 +1527,21 @@ export function ServiceRestore() {
           {mode === 'pitr' ? (
             <div className="space-y-3 pt-2">
               <div className="space-y-2">
-                <Label htmlFor="pitr-time">Target time (UTC)</Label>
+                <Label htmlFor="pitr-time">
+                  {t('serviceRestore.pitr.targetTimeLabel')}
+                </Label>
                 <Input
                   id="pitr-time"
                   type="datetime-local"
+                  step={1}
                   value={pitrTargetTime}
                   onChange={(e) => setPitrTargetTime(e.target.value)}
                   className="max-w-md"
                 />
                 <p className="text-xs text-muted-foreground">
                   {service?.service_type === 'mariadb'
-                    ? 'MariaDB will replay archived binlogs from the base backup through this time.'
-                    : 'PostgreSQL will replay archived WAL from the base backup through this time.'}
+                    ? t('serviceRestore.pitr.replayMariadb')
+                    : t('serviceRestore.pitr.replayPostgres')}
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -1466,12 +1553,16 @@ export function ServiceRestore() {
                   }
                 />
                 <Label htmlFor="pitr-new" className="cursor-pointer">
-                  Restore into a new service (leaves {service.name} untouched)
+                  {t('serviceRestore.pitr.toNewServiceLabel', {
+                    name: service.name,
+                  })}
                 </Label>
               </div>
               {pitrToNewService ? (
                 <div className="space-y-2">
-                  <Label htmlFor="pitr-new-name">New service name</Label>
+                  <Label htmlFor="pitr-new-name">
+                    {t('serviceRestore.newService.nameLabel')}
+                  </Label>
                   <Input
                     id="pitr-new-name"
                     value={effectiveNewServiceName}
@@ -1487,16 +1578,20 @@ export function ServiceRestore() {
             <Alert variant="destructive">
               <AlertTriangle className="h-4 w-4" />
               <AlertDescription>
-                This will <strong>OVERWRITE</strong> data on{' '}
-                <strong>{service.name}</strong>. The service will be briefly
-                unavailable. Type the service name to confirm.
+                {t('serviceRestore.confirm.warningPrefix')}{' '}
+                <strong>{t('serviceRestore.confirm.warningEmphasis')}</strong>{' '}
+                {t('serviceRestore.confirm.warningMiddle')}{' '}
+                <strong>{service.name}</strong>
+                {t('serviceRestore.confirm.warningSuffix')}
               </AlertDescription>
             </Alert>
           ) : null}
           {needsTypedConfirm ? (
             <div className="space-y-2">
               <Label htmlFor="confirm-name">
-                Type <ConfirmNameBadge value={service.name} /> to confirm
+                {t('serviceRestore.confirm.typePrefix')}{' '}
+                <ConfirmNameBadge value={service.name} />{' '}
+                {t('serviceRestore.confirm.typeSuffix')}
               </Label>
               <Input
                 id="confirm-name"
@@ -1518,25 +1613,24 @@ export function ServiceRestore() {
               <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-primary text-primary-foreground text-xs font-semibold">
                 4
               </span>
-              Preview what will happen
+              {t('serviceRestore.step4.title')}
             </CardTitle>
             <CardDescription>
-              Exact sequence of actions the restore orchestrator will run.
-              Review before confirming.
+              {t('serviceRestore.step4.description')}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
             {planMutation.isPending && !plan ? (
               <div className="flex items-center text-sm text-muted-foreground py-4">
                 <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                Computing plan…
+                {t('serviceRestore.step4.computing')}
               </div>
             ) : planError ? (
               <Alert variant="destructive">
                 <AlertCircle className="h-4 w-4" />
-                <AlertTitle>Could not preview restore</AlertTitle>
+                <AlertTitle>{t('serviceRestore.step4.errorTitle')}</AlertTitle>
                 <AlertDescription>
-                  {restoreRequestFailure(planError, 'plan', isOrphan)}
+                  {restoreRequestFailure(planError, 'plan', isOrphan, t)}
                 </AlertDescription>
                 <Button
                   type="button"
@@ -1544,7 +1638,7 @@ export function ServiceRestore() {
                   variant="outline"
                   onClick={() => setPreviewAttempt((n) => n + 1)}
                 >
-                  Retry preview
+                  {t('serviceRestore.step4.retryPreview')}
                 </Button>
               </Alert>
             ) : plan ? (
@@ -1554,12 +1648,17 @@ export function ServiceRestore() {
                     {plan.strategy}
                   </Badge>
                   {plan.destructive ? (
-                    <Badge variant="destructive">destructive</Badge>
+                    <Badge variant="destructive">
+                      {t('serviceRestore.step4.badgeDestructive')}
+                    </Badge>
                   ) : (
-                    <Badge variant="secondary">non-destructive</Badge>
+                    <Badge variant="secondary">
+                      {t('serviceRestore.step4.badgeNonDestructive')}
+                    </Badge>
                   )}
                   <span className="text-muted-foreground">
-                    target: <code>{plan.target_service.container}</code>
+                    {t('serviceRestore.step4.targetLabel')}{' '}
+                    <code>{plan.target_service.container}</code>
                   </span>
                 </div>
 
@@ -1567,7 +1666,7 @@ export function ServiceRestore() {
                   <Alert variant="destructive">
                     <AlertCircle className="h-4 w-4" />
                     <AlertDescription>
-                      <strong>Cannot proceed:</strong>
+                      <strong>{t('serviceRestore.step4.cannotProceed')}</strong>
                       <ul className="list-disc pl-5 mt-1 space-y-0.5">
                         {plan.errors.map((e) => (
                           <li key={e}>{e}</li>
@@ -1592,7 +1691,7 @@ export function ServiceRestore() {
 
                 {plan.source_backup.location_was_resolved ? (
                   <p className="text-xs text-muted-foreground">
-                    Will use resolved location:{' '}
+                    {t('serviceRestore.step4.resolvedLocation')}{' '}
                     <code className="break-all">
                       {plan.source_backup.location}
                     </code>
@@ -1600,7 +1699,9 @@ export function ServiceRestore() {
                 ) : null}
 
                 <div>
-                  <div className="text-sm font-medium mb-2">Steps</div>
+                  <div className="text-sm font-medium mb-2">
+                    {t('serviceRestore.step4.stepsHeading')}
+                  </div>
                   <ol className="space-y-1.5 list-decimal pl-5 text-sm">
                     {plan.steps.map((s, i) => (
                       <li key={i} className="text-foreground/90">
@@ -1618,15 +1719,22 @@ export function ServiceRestore() {
       {startFailure?.key === planRequestKey && (
         <Alert variant="destructive">
           <AlertCircle className="h-4 w-4" />
-          <AlertTitle>Could not start restore</AlertTitle>
-          <AlertDescription>{startFailure.message}</AlertDescription>
+          <AlertTitle>{t('serviceRestore.startError.title')}</AlertTitle>
+          <AlertDescription>
+            {restoreRequestFailure(
+              startFailure.error,
+              'start',
+              startFailure.orphan,
+              t
+            )}
+          </AlertDescription>
         </Alert>
       )}
       {/* Action bar */}
       {!gate.enabled && gate.reason ? (
         gate.retry === 'active_runs' ? (
           <InlineLoadError
-            title="Could not check for a running restore"
+            title={t('serviceRestore.gate.activeRunsErrorTitle')}
             description={gate.reason}
             retrying={activeRunsQuery.isFetching}
             onRetry={() => void activeRunsQuery.refetch()}
@@ -1641,7 +1749,7 @@ export function ServiceRestore() {
           onClick={() => navigate(`/storage/${serviceId}`)}
         >
           <ArrowLeft className="h-4 w-4 mr-2" />
-          Cancel
+          {t('serviceRestore.actions.cancel')}
         </Button>
         <Button
           onClick={handleStart}
@@ -1653,7 +1761,7 @@ export function ServiceRestore() {
           ) : (
             <RotateCcw className="h-4 w-4 mr-2" />
           )}
-          Start restore
+          {t('serviceRestore.actions.startRestore')}
         </Button>
       </div>
 
@@ -1666,29 +1774,31 @@ export function ServiceRestore() {
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Overwrite live database?</AlertDialogTitle>
+            <AlertDialogTitle>
+              {t('serviceRestore.dialog.title')}
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              This restore will stop{' '}
-              <strong>{service?.name ?? 'the service'}</strong> and replace its
-              entire dataset with the selected backup. All data written since
-              the backup was taken will be permanently lost. This action cannot
-              be undone.
+              {t('serviceRestore.dialog.descPrefix')}{' '}
+              <strong>
+                {service?.name ?? t('serviceRestore.dialog.serviceFallback')}
+              </strong>{' '}
+              {t('serviceRestore.dialog.descSuffix')}
               {crossServiceRestore ? (
                 <>
                   {' '}
-                  The backup was produced by{' '}
+                  {t('serviceRestore.dialog.crossServicePrefix')}{' '}
                   <strong>
-                    {selectedBackup?.origin_service_name ?? 'another service'}
+                    {selectedBackup?.origin_service_name ??
+                      t('serviceRestore.dialog.anotherServiceFallback')}
                   </strong>
-                  , not this service: confirming records an explicit
-                  cross-service restore in the audit log.
+                  {t('serviceRestore.dialog.crossServiceSuffix')}
                 </>
               ) : null}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={startMutation.isPending}>
-              Go back
+              {t('serviceRestore.dialog.goBack')}
             </AlertDialogCancel>
             <AlertDialogAction
               onClick={(e: { preventDefault: () => void }) => {
@@ -1699,8 +1809,8 @@ export function ServiceRestore() {
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
               {startMutation.isPending
-                ? 'Starting restore…'
-                : 'Yes, overwrite database'}
+                ? t('serviceRestore.dialog.starting')
+                : t('serviceRestore.dialog.confirmOverwrite')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -1713,18 +1823,39 @@ export function ServiceRestore() {
 
 // ----- Smaller pieces ------------------------------------------------------
 
+const BACKUP_STATE_KEYS = {
+  completed: 'serviceRestore.backupState.completed',
+  failed: 'serviceRestore.backupState.failed',
+  running: 'serviceRestore.backupState.running',
+  pending: 'serviceRestore.backupState.pending',
+  cancelled: 'serviceRestore.backupState.cancelled',
+} as const
+
+function backupStateLabel(
+  state: string | null | undefined,
+  t: TranslateFn
+): string {
+  if (!state) return '—'
+  const key = Object.prototype.hasOwnProperty.call(BACKUP_STATE_KEYS, state)
+    ? BACKUP_STATE_KEYS[state as keyof typeof BACKUP_STATE_KEYS]
+    : undefined
+  return key ? t(key) : state
+}
+
 function RestorePageHeader({
   service,
 }: {
   service?: Pick<ExternalServiceInfo, 'name' | 'service_type'>
 }) {
+  const { t } = useI18n()
   return (
     <PageHeader
-      title="Restore service"
+      title={t('serviceRestore.pageTitle')}
       description={
         service ? (
           <>
-            Target: <strong>{service.name}</strong> ({service.service_type})
+            {t('serviceRestore.header.targetPrefix')}{' '}
+            <strong>{service.name}</strong> ({service.service_type})
           </>
         ) : undefined
       }
@@ -1744,6 +1875,7 @@ function InlineLoadError({
   retrying: boolean
   onRetry: () => void
 }) {
+  const { t } = useI18n()
   return (
     <Alert variant="destructive">
       <AlertCircle className="h-4 w-4" />
@@ -1761,7 +1893,7 @@ function InlineLoadError({
           ) : (
             <RefreshCw className="h-4 w-4 mr-2" />
           )}
-          Retry
+          {t('serviceRestore.actions.retry')}
         </Button>
       </AlertDescription>
     </Alert>
@@ -1779,7 +1911,8 @@ function ServiceLoadError({
   onRetry: () => void
   onBack: () => void
 }) {
-  const copy = serviceLoadErrorCopy(kind)
+  const { t } = useI18n()
+  const copy = serviceLoadErrorCopy(kind, t)
   return (
     <div className="space-y-4">
       <Alert variant="destructive">
@@ -1794,11 +1927,11 @@ function ServiceLoadError({
           ) : (
             <RefreshCw className="h-4 w-4 mr-2" />
           )}
-          Retry
+          {t('serviceRestore.actions.retry')}
         </Button>
         <Button variant="outline" onClick={onBack}>
           <ArrowLeft className="h-4 w-4 mr-2" />
-          Back to databases
+          {t('serviceRestore.actions.backToDatabases')}
         </Button>
       </div>
     </div>
@@ -1807,11 +1940,12 @@ function ServiceLoadError({
 
 /** Placeholder shaped like the restore steps while the database loads. */
 function RestorePageSkeleton() {
+  const { t } = useI18n()
   return (
     <div
       role="status"
       className="space-y-6"
-      aria-label="Loading restore options"
+      aria-label={t('serviceRestore.skeleton.pageAria')}
     >
       {[0, 1, 2].map((step) => (
         <div key={step} className="space-y-3 rounded-lg border p-6">
@@ -1828,11 +1962,12 @@ function RestorePageSkeleton() {
 }
 
 function BackupsSkeleton() {
+  const { t } = useI18n()
   return (
     <div
       role="status"
       className="space-y-2 rounded-md border p-3"
-      aria-label="Loading backups"
+      aria-label={t('serviceRestore.skeleton.backupsAria')}
     >
       {[0, 1, 2, 3, 4].map((row) => (
         <Skeleton key={row} className="h-8 w-full" />
@@ -1842,10 +1977,11 @@ function BackupsSkeleton() {
 }
 
 function FormatBadge({ format }: { format?: string | null }) {
+  const { t } = useI18n()
   if (!format)
     return (
       <Badge variant="secondary" className="text-xs">
-        unknown
+        {t('serviceRestore.format.unknown')}
       </Badge>
     )
   if (format === 'walg')

@@ -5,7 +5,10 @@ import type {
   RestoreRunSourceBackup,
   RestoreRunView,
 } from '@/api/client/types.gen'
+import { translate, type TranslateFn } from '@/i18n'
 import { isActiveRunStatus, type RunTrackingView } from './restore-state'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
 
 // What the running-restore panel says about a run beyond its phase list:
 // which backup it reads, and whether it can still be cancelled.
@@ -41,14 +44,15 @@ export function cancelAvailability(view: RunTrackingView): CancelAvailability {
   return view.run.phase === OUTCOME_UNKNOWN_PHASE ? 'release' : 'available'
 }
 
-const DEFAULT_NOT_CANCELLABLE =
-  'This restore is writing data, so it can no longer be cancelled: stopping it now would leave the database partially restored.'
-
 /** Why an active run cannot be cancelled, in the server's words when it gave them. */
 export function notCancellableReason(
-  run: Pick<RestoreRunView, 'not_cancellable_reason'>
+  run: Pick<RestoreRunView, 'not_cancellable_reason'>,
+  t: TranslateFn = defaultT
 ): string {
-  return run.not_cancellable_reason?.trim() || DEFAULT_NOT_CANCELLABLE
+  return (
+    run.not_cancellable_reason?.trim() ||
+    t('restoreTracking.cancel.defaultNotCancellable')
+  )
 }
 
 export interface CancelRefusalCopy {
@@ -58,7 +62,10 @@ export interface CancelRefusalCopy {
 }
 
 /** What to tell the operator when the server refuses a cancellation. */
-export function cancelRefusal(error: unknown): CancelRefusalCopy {
+export function cancelRefusal(
+  error: unknown,
+  t: TranslateFn = defaultT
+): CancelRefusalCopy {
   const problem = (error && typeof error === 'object' ? error : {}) as {
     type?: unknown
     detail?: unknown
@@ -73,23 +80,24 @@ export function cancelRefusal(error: unknown): CancelRefusalCopy {
   if (problem.type === RESTORE_NOT_CANCELLABLE_TYPE) {
     return {
       level: 'info',
-      title: 'This restore can no longer be cancelled',
+      title: t('restoreTracking.cancel.refusalNotCancellableTitle'),
       description:
-        detail ??
-        'It has started writing data. Stopping it now would leave the database partially restored, so it will run to completion.',
+        detail ?? t('restoreTracking.cancel.refusalNotCancellableDescription'),
     }
   }
   if (problem.type === RESTORE_NOT_ACTIVE_TYPE) {
     return {
       level: 'info',
-      title: 'This restore already finished',
-      description: detail ?? 'There was nothing left to cancel.',
+      title: t('restoreTracking.cancel.refusalNotActiveTitle'),
+      description:
+        detail ?? t('restoreTracking.cancel.refusalNotActiveDescription'),
     }
   }
   return {
     level: 'error',
-    title: 'Could not cancel the restore',
-    description: detail ?? 'The server did not accept the cancellation.',
+    title: t('restoreTracking.cancel.refusalFallbackTitle'),
+    description:
+      detail ?? t('restoreTracking.cancel.refusalFallbackDescription'),
   }
 }
 
@@ -106,13 +114,16 @@ export interface SourceBackupSummary {
 
 /** How to show and link the backup a run restores from. */
 export function sourceBackupSummary(
-  run: Pick<RestoreRunView, 'source_backup'>
+  run: Pick<RestoreRunView, 'source_backup'>,
+  t: TranslateFn = defaultT
 ): SourceBackupSummary {
   const backup: RestoreRunSourceBackup | undefined = run.source_backup
   const takenAt = backup?.taken_at ?? null
   if (backup?.backup_id && backup.s3_source_id != null) {
     return {
-      label: `Backup #${backup.backup_id.slice(0, 8)}`,
+      label: t('restoreTracking.sourceBackup.shortLabel', {
+        id: backup.backup_id.slice(0, 8),
+      }),
       href: `/backups/s3-sources/${backup.s3_source_id}/backups/${encodeURIComponent(backup.backup_id)}`,
       note: null,
       takenAt,
@@ -120,9 +131,9 @@ export function sourceBackupSummary(
   }
   if (backup?.id != null) {
     return {
-      label: `Backup ${backup.id}`,
+      label: t('restoreTracking.sourceBackup.numericLabel', { id: backup.id }),
       href: null,
-      note: 'This backup has since been deleted.',
+      note: t('restoreTracking.sourceBackup.deletedNote'),
       takenAt,
     }
   }
@@ -130,11 +141,16 @@ export function sourceBackupSummary(
     return {
       label: backup.location,
       href: null,
-      note: 'A backup found in the storage source that this instance did not record.',
+      note: t('restoreTracking.sourceBackup.untrackedNote'),
       takenAt,
     }
   }
-  return { label: 'Unknown backup', href: null, note: null, takenAt }
+  return {
+    label: t('restoreTracking.sourceBackup.unknownLabel'),
+    href: null,
+    note: null,
+    takenAt,
+  }
 }
 
 export interface ActiveRestoreCopy {
@@ -147,19 +163,22 @@ export interface ActiveRestoreCopy {
 /** What a database's page says while a restore involving it is running. */
 export function activeRestoreCopy(
   run: Pick<RestoreRunView, 'mode' | 'phase' | 'target_service_name'>,
-  phaseLabel: string
+  phaseLabel: string,
+  t: TranslateFn = defaultT
 ): ActiveRestoreCopy {
   const newService = run.target_service_name?.trim()
   if (newService) {
     return {
       tone: 'info',
-      title: `Restoring a backup into a new database, ${newService}`,
-      description: `This database is the template and its data is not changed. Current step: ${phaseLabel}.`,
+      title: t('restoreBanner.newServiceTitle', { name: newService }),
+      description: t('restoreBanner.newServiceDescription', {
+        phase: phaseLabel,
+      }),
     }
   }
   return {
     tone: 'warning',
-    title: 'A restore is replacing this database’s data',
-    description: `Expect the database to be unavailable or to show partial data until it finishes. Current step: ${phaseLabel}.`,
+    title: t('restoreBanner.inPlaceTitle'),
+    description: t('restoreBanner.inPlaceDescription', { phase: phaseLabel }),
   }
 }

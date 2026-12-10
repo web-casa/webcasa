@@ -33,8 +33,12 @@ import { enProjectSecurity } from './locales/en/projectSecurity'
 import { enProxyOpsDetail } from './locales/en/proxyOpsDetail'
 import { enRuntimeLogs } from './locales/en/runtimeLogs'
 import { enServicesCreate } from './locales/en/servicesCreate'
+import { enServicesDataBrowser } from './locales/en/servicesDataBrowser'
 import { enServicesDetail } from './locales/en/servicesDetail'
 import { enServicesHealthCluster } from './locales/en/servicesHealthCluster'
+import { enServicesLogsImport } from './locales/en/servicesLogsImport'
+import { enServicesMonitoring } from './locales/en/servicesMonitoring'
+import { enServicesRestore } from './locales/en/servicesRestore'
 import { enServicesUpgradeResources } from './locales/en/servicesUpgradeResources'
 import { enSettings } from './locales/en/settings'
 import { enSettingsInfra } from './locales/en/settingsInfra'
@@ -62,8 +66,12 @@ import { zhCNProjectSecurity } from './locales/zh-CN/projectSecurity'
 import { zhCNProxyOpsDetail } from './locales/zh-CN/proxyOpsDetail'
 import { zhCNRuntimeLogs } from './locales/zh-CN/runtimeLogs'
 import { zhCNServicesCreate } from './locales/zh-CN/servicesCreate'
+import { zhCNServicesDataBrowser } from './locales/zh-CN/servicesDataBrowser'
 import { zhCNServicesDetail } from './locales/zh-CN/servicesDetail'
 import { zhCNServicesHealthCluster } from './locales/zh-CN/servicesHealthCluster'
+import { zhCNServicesLogsImport } from './locales/zh-CN/servicesLogsImport'
+import { zhCNServicesMonitoring } from './locales/zh-CN/servicesMonitoring'
+import { zhCNServicesRestore } from './locales/zh-CN/servicesRestore'
 import { zhCNServicesUpgradeResources } from './locales/zh-CN/servicesUpgradeResources'
 import { zhCNSettings } from './locales/zh-CN/settings'
 import { zhCNSettingsInfra } from './locales/zh-CN/settingsInfra'
@@ -128,6 +136,10 @@ const EN_LOCALE_MODULES = {
   servicesDetail: enServicesDetail,
   servicesUpgradeResources: enServicesUpgradeResources,
   servicesHealthCluster: enServicesHealthCluster,
+  servicesMonitoring: enServicesMonitoring,
+  servicesLogsImport: enServicesLogsImport,
+  servicesRestore: enServicesRestore,
+  servicesDataBrowser: enServicesDataBrowser,
 } as const
 
 const ZH_CN_LOCALE_MODULES = {
@@ -160,6 +172,10 @@ const ZH_CN_LOCALE_MODULES = {
   servicesDetail: zhCNServicesDetail,
   servicesUpgradeResources: zhCNServicesUpgradeResources,
   servicesHealthCluster: zhCNServicesHealthCluster,
+  servicesMonitoring: zhCNServicesMonitoring,
+  servicesLogsImport: zhCNServicesLogsImport,
+  servicesRestore: zhCNServicesRestore,
+  servicesDataBrowser: zhCNServicesDataBrowser,
 } as const
 
 describe('i18n dictionaries', () => {

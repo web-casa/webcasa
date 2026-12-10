@@ -9,7 +9,10 @@
 // so it exceeds 100 on a multi-core container). Printed as a bare "68.1%" it
 // reads as a share of something; it is 0.68 cores.
 
+import { translate, type TranslateFn } from '@/i18n'
 import { formatCpuUsage } from '@/lib/cpu-format'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
 
 /** Cores used × 100, averaged since the previous health check. */
 export const CONTAINER_CPU_METRIC = 'container.cpu_percent'
@@ -25,21 +28,55 @@ export const CONTAINER_CPU_LIMIT_METRIC = 'container.cpu_limit_cores'
  *  `cpu_limit_cores` / `cpu_utilization_percent`). Clusters only. */
 export const CONTAINER_CLUSTER_CPU_METRIC = 'container.cluster_cpu_percent'
 
-export const CONTAINER_CPU_TILE_LABEL = 'CPU (cores, last scrape)'
+export const CONTAINER_CPU_TILE_LABEL = translate(
+  'en',
+  'containerCpu.tileLabel'
+)
 
-export const CONTAINER_CPU_TILE_HINT =
-  'Cores used, averaged since the previous health check (about every 30 seconds), ' +
-  "against the container's CPU limit (for a cluster, its busiest member's). " +
-  'The resources card samples one second ' +
-  'every few seconds, so its reading moves more.'
+export const CONTAINER_CPU_TILE_HINT = translate('en', 'containerCpu.tileHint')
+
+/** Localized label for the container CPU stat tile. */
+export function containerCpuTileLabel(t: TranslateFn = defaultT): string {
+  return t('containerCpu.tileLabel')
+}
+
+/** Localized tooltip hint for the container CPU stat tile. */
+export function containerCpuTileHint(t: TranslateFn = defaultT): string {
+  return t('containerCpu.tileHint')
+}
 
 /** Chart and alert-picker labels for the container CPU metrics. */
 export const CONTAINER_CPU_METRIC_LABELS: Record<string, string> = {
-  [CONTAINER_CPU_METRIC]: 'CPU (cores)',
+  [CONTAINER_CPU_METRIC]: translate('en', 'containerCpu.label.cores'),
   // Uncapped containers are measured against the host's cores, not a limit.
-  [CONTAINER_CPU_UTILIZATION_METRIC]: 'CPU (% of limit or host)',
-  [CONTAINER_CPU_LIMIT_METRIC]: 'CPU limit',
-  [CONTAINER_CLUSTER_CPU_METRIC]: 'CPU (cores, busiest member)',
+  [CONTAINER_CPU_UTILIZATION_METRIC]: translate(
+    'en',
+    'containerCpu.label.utilization'
+  ),
+  [CONTAINER_CPU_LIMIT_METRIC]: translate('en', 'containerCpu.label.limit'),
+  [CONTAINER_CLUSTER_CPU_METRIC]: translate(
+    'en',
+    'containerCpu.label.busiestMember'
+  ),
+}
+
+/** Localized chart and alert-picker label for a container CPU metric. */
+export function containerCpuMetricLabel(
+  name: string,
+  t: TranslateFn = defaultT
+): string | undefined {
+  switch (name) {
+    case CONTAINER_CPU_METRIC:
+      return t('containerCpu.label.cores')
+    case CONTAINER_CPU_UTILIZATION_METRIC:
+      return t('containerCpu.label.utilization')
+    case CONTAINER_CPU_LIMIT_METRIC:
+      return t('containerCpu.label.limit')
+    case CONTAINER_CLUSTER_CPU_METRIC:
+      return t('containerCpu.label.busiestMember')
+    default:
+      return undefined
+  }
 }
 
 /**
@@ -132,12 +169,13 @@ export function containerCpuAxisWidth(name: string): number | undefined {
  */
 export function containerCpuTileText(
   lookup: (metric: string) => number | undefined,
-  cluster: boolean
+  cluster: boolean,
+  t: TranslateFn = defaultT
 ): string {
   const cpuPercent =
     (cluster ? lookup(CONTAINER_CLUSTER_CPU_METRIC) : undefined) ??
     lookup(CONTAINER_CPU_METRIC)
-  return formatCpuUsage(cpuPercent, lookup(CONTAINER_CPU_LIMIT_METRIC))
+  return formatCpuUsage(cpuPercent, lookup(CONTAINER_CPU_LIMIT_METRIC), t)
 }
 
 /**
@@ -146,14 +184,18 @@ export function containerCpuTileText(
  */
 export function formatContainerCpuMetric(
   name: string,
-  value: number
+  value: number,
+  t: TranslateFn = defaultT
 ): string | null {
   if (name === CONTAINER_CPU_METRIC || name === CONTAINER_CLUSTER_CPU_METRIC)
-    return formatCpuUsage(value, null)
+    return formatCpuUsage(value, null, t)
   if (name === CONTAINER_CPU_LIMIT_METRIC) {
-    if (value <= 0) return 'unlimited'
+    if (value <= 0) return t('containerCpu.unlimited')
     const cores = parseFloat(value.toFixed(3))
-    return `${cores} ${cores === 1 ? 'core' : 'cores'}`
+    return t('containerCpu.limitCores', {
+      value: cores,
+      unit: cores === 1 ? t('cpuFormat.core') : t('cpuFormat.cores'),
+    })
   }
   return null
 }

@@ -25,9 +25,9 @@ import { CopyButton } from '@/components/ui/copy-button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ReadFailure } from '@/components/ui/read-failure'
 import { Skeleton } from '@/components/ui/skeleton'
-import { TimeAgo } from '@/components/utils/TimeAgo'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -44,12 +44,12 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
 import {
-  formatBytes,
   formatDuration,
   importAgainPath,
   isRunActive,
   phaseSteps,
   problemDetail,
+  resultSummary,
   runHeadline,
   statusLabel,
   statusVariant,
@@ -73,6 +73,7 @@ export function ServiceDataImportRun() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { setBreadcrumbs } = useBreadcrumbs()
+  const { t } = useI18n()
 
   const serviceQuery = useQuery({
     ...getServiceOptions({ path: { id: serviceId } }),
@@ -95,19 +96,24 @@ export function ServiceDataImportRun() {
   const service = serviceQuery.data?.service
   const objectNoun = availabilityQuery.data?.spec?.object_noun ?? 'table'
 
-  usePageTitle(`Import #${importId}`)
+  usePageTitle(t('serviceDataImport.run.pageTitle', { id: importId }))
   useEffect(() => {
     if (!valid) return
     setBreadcrumbs([
-      { label: 'Databases', href: '/storage' },
+      { label: t('nav.databases'), href: '/storage' },
       {
-        label: service?.name ?? `Database ${serviceId}`,
+        label:
+          service?.name ??
+          t('serviceDataImport.fallbackDatabaseName', { id: serviceId }),
         href: `/storage/${serviceId}`,
       },
-      { label: 'Import data', href: `/storage/${serviceId}/import-data` },
-      { label: `Import #${importId}` },
+      {
+        label: t('serviceDataImport.breadcrumb'),
+        href: `/storage/${serviceId}/import-data`,
+      },
+      { label: t('serviceDataImport.run.pageTitle', { id: importId }) },
     ])
-  }, [setBreadcrumbs, service?.name, serviceId, importId, valid])
+  }, [setBreadcrumbs, service?.name, serviceId, importId, valid, t])
 
   const cancel = useMutation({
     ...cancelDataImportMutation(),
@@ -116,8 +122,8 @@ export function ServiceDataImportRun() {
       queryClient.invalidateQueries({
         queryKey: listDataImportsQueryKey({ path: { id: serviceId } }),
       })
-      toast.info('Cancelling the import', {
-        description: 'The copy is being stopped.',
+      toast.info(t('serviceDataImport.toast.cancellingTitle'), {
+        description: t('serviceDataImport.toast.cancellingDesc'),
       })
     },
     onError: (error) => {
@@ -126,8 +132,8 @@ export function ServiceDataImportRun() {
           path: { id: serviceId, run_id: importId },
         }),
       })
-      toast.error('Could not cancel the import', {
-        description: problemDetail(error),
+      toast.error(t('serviceDataImport.toast.cancelFailedTitle'), {
+        description: problemDetail(error, t),
       })
     },
   })
@@ -137,10 +143,12 @@ export function ServiceDataImportRun() {
       <Button variant="outline" size="sm" asChild>
         <Link
           to={`/storage/${serviceId}/import-data`}
-          aria-label="All imports into this service"
+          aria-label={t('serviceDataImport.run.allImportsAria')}
         >
           <ArrowLeft className="h-4 w-4 sm:mr-2" />
-          <span className="max-sm:sr-only">All imports</span>
+          <span className="max-sm:sr-only">
+            {t('serviceDataImport.run.allImports')}
+          </span>
         </Link>
       </Button>
       {run && isRunActive(run) && (
@@ -148,7 +156,10 @@ export function ServiceDataImportRun() {
           variant="outline"
           size="sm"
           disabled={run.cancel_requested || cancel.isPending}
-          aria-label={`Cancel import ${importId} into ${run.target_database}`}
+          aria-label={t('serviceDataImport.run.cancelAria', {
+            id: importId,
+            target: run.target_database,
+          })}
           onClick={() =>
             cancel.mutate({ path: { id: serviceId, run_id: importId } })
           }
@@ -158,19 +169,25 @@ export function ServiceDataImportRun() {
           ) : (
             <XCircle className="h-4 w-4 sm:mr-2" />
           )}
-          <span className="max-sm:sr-only">Cancel import</span>
+          <span className="max-sm:sr-only">
+            {t('serviceDataImport.run.cancelImport')}
+          </span>
         </Button>
       )}
       {run && !isRunActive(run) && (
         <Button
           size="sm"
-          aria-label={`Import again into ${run.target_database}`}
+          aria-label={t('serviceDataImport.run.importAgainAria', {
+            target: run.target_database,
+          })}
           onClick={() =>
             navigate(importAgainPath(serviceId, run.target_database))
           }
         >
           <RotateCcw className="h-4 w-4 sm:mr-2" />
-          <span className="max-sm:sr-only">Import again</span>
+          <span className="max-sm:sr-only">
+            {t('serviceDataImport.run.importAgain')}
+          </span>
         </Button>
       )}
     </div>
@@ -179,15 +196,17 @@ export function ServiceDataImportRun() {
   return (
     <PageContainer>
       <PageHeader
-        title={`Import #${importId}`}
+        title={t('serviceDataImport.run.pageTitle', { id: importId })}
         description={
           run ? (
             <>
-              Into <code className="text-xs">{run.target_database}</code>
+              {t('serviceDataImport.run.intoPrefix')}{' '}
+              <code className="text-xs">{run.target_database}</code>
               {service ? (
                 <>
                   {' '}
-                  of <strong>{service.name}</strong> ({service.service_type})
+                  {t('serviceDataImport.run.ofServicePrefix')}{' '}
+                  <strong>{service.name}</strong> ({service.service_type})
                 </>
               ) : null}
             </>
@@ -230,13 +249,15 @@ function RunBody({
   run,
   objectNoun,
 }: RunBodyProps) {
+  const { t } = useI18n()
+
   if (!valid) {
     return (
       <EmptyState
         icon={ScrollText}
-        title="Import not found"
+        title={t('serviceDataImport.run.notFoundTitle')}
         size="compact"
-        description="This link does not point at an import."
+        description={t('serviceDataImport.run.notFoundDescription')}
       />
     )
   }
@@ -245,7 +266,7 @@ function RunBody({
   if (isError && !run) {
     return (
       <ReadFailure
-        resource="import"
+        resource={t('serviceDataImport.readFailure.import')}
         error={error}
         onRetry={onRetry}
         retrying={retrying}
@@ -265,7 +286,7 @@ function RunBody({
     <div className="space-y-6">
       {isError && (
         <ReadFailure
-          resource="import"
+          resource={t('serviceDataImport.readFailure.import')}
           error={error}
           cached
           onRetry={onRetry}
@@ -276,15 +297,19 @@ function RunBody({
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <Card className="shadow-none lg:col-span-1">
           <CardHeader>
-            <CardTitle className="text-lg">Progress</CardTitle>
+            <CardTitle className="text-lg">
+              {t('serviceDataImport.run.progressTitle')}
+            </CardTitle>
           </CardHeader>
           <CardContent>
-            <PhaseTimeline steps={phaseSteps(run)} />
+            <PhaseTimeline steps={phaseSteps(run, t)} />
           </CardContent>
         </Card>
         <Card className="shadow-none lg:col-span-2">
           <CardHeader>
-            <CardTitle className="text-lg">Details</CardTitle>
+            <CardTitle className="text-lg">
+              {t('serviceDataImport.run.detailsTitle')}
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <RunDetails run={run} objectNoun={objectNoun} />
@@ -293,10 +318,11 @@ function RunBody({
       </div>
       <Card className="shadow-none">
         <CardHeader>
-          <CardTitle className="text-lg">Transfer output</CardTitle>
+          <CardTitle className="text-lg">
+            {t('serviceDataImport.run.outputTitle')}
+          </CardTitle>
           <CardDescription>
-            The last lines printed by the dump and restore tools. Passwords and
-            connection strings are removed before anything is stored.
+            {t('serviceDataImport.run.outputDescription')}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -310,8 +336,8 @@ function RunBody({
           ) : (
             <p className="text-sm text-muted-foreground">
               {isRunActive(run)
-                ? 'The output is recorded when the copy finishes.'
-                : 'The tools printed nothing for this import.'}
+                ? t('serviceDataImport.run.outputPending')
+                : t('serviceDataImport.run.outputEmpty')}
             </p>
           )}
         </CardContent>
@@ -327,7 +353,8 @@ function OutcomeCard({
   run: DataImportRunResponse
   objectNoun: string
 }) {
-  const headline = runHeadline(run, objectNoun)
+  const { t } = useI18n()
+  const headline = runHeadline(run, objectNoun, t)
   if (run.status === 'failed' || run.status === 'interrupted') {
     return (
       <Alert variant={run.status === 'failed' ? 'destructive' : 'warning'}>
@@ -360,7 +387,7 @@ function OutcomeCard({
           </div>
         </div>
         <Badge variant={statusVariant(run.status)}>
-          {statusLabel(run.status)}
+          {statusLabel(run.status, t)}
         </Badge>
       </CardContent>
     </Card>
@@ -409,6 +436,7 @@ function RunDetails({
   run: DataImportRunResponse
   objectNoun: string
 }) {
+  const { t, tPlural, formatDate, formatNumber, formatRelativeTime } = useI18n()
   const [now, setNow] = useState(() => Date.now())
   const active = isRunActive(run)
   useEffect(() => {
@@ -419,54 +447,64 @@ function RunDetails({
 
   const result =
     run.status === 'succeeded'
-      ? [
-          typeof run.target_object_count === 'number'
-            ? `${run.target_object_count} ${run.target_object_count === 1 ? objectNoun : `${objectNoun}s`}`
-            : null,
-          formatBytes(run.target_size_bytes),
-        ]
-          .filter(Boolean)
-          .join(' · ') || 'Imported'
+      ? (resultSummary(run, objectNoun, t) ??
+        t('serviceDataImport.headline.imported'))
       : '—'
+  const timeoutMinutes = Math.round(run.timeout_seconds / 60)
+  const duration = formatDuration(run.started_at, run.finished_at, now, t)
 
   return (
     <dl className="grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-2">
-      <Detail label="Source">
+      <Detail label={t('serviceDataImport.details.source')}>
         <span className="flex items-center gap-2">
           <code className="break-all text-xs">{run.source}</code>
           <CopyButton value={run.source} minimal />
         </span>
       </Detail>
-      <Detail label="Source database">
+      <Detail label={t('serviceDataImport.details.sourceDatabase')}>
         <code className="text-xs">{run.source_database}</code>
       </Detail>
-      <Detail label="Target database">
+      <Detail label={t('serviceDataImport.details.targetDatabase')}>
         <code className="text-xs">{run.target_database}</code>
       </Detail>
-      <Detail label="Existing data">
+      <Detail label={t('serviceDataImport.details.existingData')}>
         {run.replace_existing
-          ? 'Replaced (dropped and created again first)'
-          : 'Kept — the target had to be empty'}
+          ? t('serviceDataImport.details.existingReplaced')
+          : t('serviceDataImport.details.existingKept')}
       </Detail>
-      <Detail label="Transfer">
+      <Detail label={t('serviceDataImport.details.transfer')}>
         {run.atomic
-          ? 'All or nothing (single transaction)'
-          : 'Not atomic — a failure can leave part of the data'}
+          ? t('serviceDataImport.details.transferAtomic')
+          : t('serviceDataImport.details.transferNonAtomic')}
       </Detail>
-      <Detail label="Time limit">
-        {Math.round(run.timeout_seconds / 60)} minutes
+      <Detail label={t('serviceDataImport.details.timeLimit')}>
+        {tPlural(
+          timeoutMinutes,
+          'serviceDataImport.details.minutes.one',
+          'serviceDataImport.details.minutes.other',
+          { count: formatNumber(timeoutMinutes) }
+        )}
       </Detail>
-      <Detail label="Started">
-        <TimeAgo date={run.started_at} />
+      <Detail label={t('serviceDataImport.details.started')}>
+        <span title={formatRelativeTime(run.started_at) || run.started_at}>
+          {formatDate(run.started_at, 'dateTimeSeconds') || '—'}
+        </span>
       </Detail>
-      <Detail label="Finished">
-        {run.finished_at ? <TimeAgo date={run.finished_at} /> : 'Not yet'}
+      <Detail label={t('serviceDataImport.details.finished')}>
+        {run.finished_at ? (
+          <span title={formatRelativeTime(run.finished_at) || run.finished_at}>
+            {formatDate(run.finished_at, 'dateTimeSeconds') || '—'}
+          </span>
+        ) : (
+          t('serviceDataImport.details.notYet')
+        )}
       </Detail>
-      <Detail label="Duration">
-        {formatDuration(run.started_at, run.finished_at, now)}
-        {active ? ' so far' : ''}
+      <Detail label={t('serviceDataImport.details.duration')}>
+        {active
+          ? t('serviceDataImport.details.durationSoFar', { duration })
+          : duration}
       </Detail>
-      <Detail label="Started by">
+      <Detail label={t('serviceDataImport.details.startedBy')}>
         {run.started_by ? (
           <>
             {run.started_by.name}{' '}
@@ -478,7 +516,7 @@ function RunDetails({
           '—'
         )}
       </Detail>
-      <Detail label="Result">{result}</Detail>
+      <Detail label={t('serviceDataImport.details.result')}>{result}</Detail>
     </dl>
   )
 }

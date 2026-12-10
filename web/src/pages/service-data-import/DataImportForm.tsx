@@ -32,16 +32,18 @@ import {
 import { Input } from '@/components/ui/input'
 import { Checkbox } from '@/components/ui/checkbox'
 import { useSensitiveActionVerification } from '@/hooks/useSensitiveActionVerification'
+import { useI18n } from '@/i18n'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Eye, EyeOff, Loader2, Upload } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { toast } from 'sonner'
 import {
   activeImportConflict,
   buildStartRequest,
   importFormSchema,
+  objectNounPluralLabel,
   problemCode,
   problemDetail,
   schemeProblem,
@@ -75,17 +77,19 @@ export function DataImportForm({
   onStarted,
   initialTarget,
 }: DataImportFormProps) {
+  const { locale, t } = useI18n()
   const queryClient = useQueryClient()
   const [showSource, setShowSource] = useState(false)
   const { handleSensitiveActionError, verificationDialog } =
     useSensitiveActionVerification()
 
   const schema = useMemo(
-    () => importFormSchema(maxTimeoutMinutes, spec.max_target_length),
-    [maxTimeoutMinutes, spec.max_target_length]
+    () => importFormSchema(maxTimeoutMinutes, spec.max_target_length, t),
+    [maxTimeoutMinutes, spec.max_target_length, t]
   )
+  const resolver = useMemo(() => zodResolver(schema), [schema])
   const form = useForm<ImportFormValues>({
-    resolver: zodResolver(schema),
+    resolver,
     defaultValues: {
       sourceUrl: '',
       targetDatabase: initialTarget ?? '',
@@ -94,6 +98,35 @@ export function DataImportForm({
       timeoutMinutes: defaultTimeoutMinutes,
     },
   })
+
+  // Re-validate only already-errored client fields on live locale switches so
+  // validation messages update in place without clearing inputs or wiping
+  // server errors (e.g. target-not-empty on `replace`).
+  const errorsRef = useRef(form.formState.errors)
+  useEffect(() => {
+    errorsRef.current = form.formState.errors
+  })
+  const prevLocaleRef = useRef(locale)
+  const triggerValidation = form.trigger
+  useEffect(() => {
+    if (prevLocaleRef.current === locale) return
+    prevLocaleRef.current = locale
+    const currentErrors = errorsRef.current
+    const clientFields: Array<keyof ImportFormValues> = [
+      'sourceUrl',
+      'targetDatabase',
+      'replace',
+      'confirmTargetDatabase',
+      'timeoutMinutes',
+    ]
+    const fieldsToRevalidate = clientFields.filter((field) => {
+      const err = currentErrors[field]
+      return Boolean(err && err.type !== 'server' && err.type !== 'manual')
+    })
+    if (fieldsToRevalidate.length > 0) {
+      void triggerValidation(fieldsToRevalidate)
+    }
+  }, [locale, triggerValidation])
 
   // Existing databases, offered as targets. Best effort: the explorer may not
   // support this engine, and typing a name always works.
@@ -113,7 +146,7 @@ export function DataImportForm({
     name: 'targetDatabase',
   })
   const replace = useWatch({ control: form.control, name: 'replace' })
-  const sourceSchemeProblem = schemeProblem(sourceUrl, spec.source_schemes)
+  const sourceSchemeProblem = schemeProblem(sourceUrl, spec.source_schemes, t)
 
   const start = useMutation({
     ...startDataImportMutation(),
@@ -129,8 +162,10 @@ export function DataImportForm({
         confirmTargetDatabase: '',
       })
       setShowSource(false)
-      toast.success('Import started', {
-        description: `Copying into '${run.target_database}'.`,
+      toast.success(t('serviceDataImport.toast.startedTitle'), {
+        description: t('serviceDataImport.toast.startedDesc', {
+          target: run.target_database,
+        }),
       })
       onStarted(run)
     },
@@ -142,19 +177,19 @@ export function DataImportForm({
         queryClient.invalidateQueries({
           queryKey: listDataImportsQueryKey({ path: { id: serviceId } }),
         })
-        toast.info('An import into this database is already running', {
-          description: 'Its progress is shown below.',
+        toast.info(t('serviceDataImport.toast.alreadyRunningTitle'), {
+          description: t('serviceDataImport.toast.alreadyRunningDesc'),
         })
         return
       }
       if (problemCode(error) === 'target-not-empty') {
         form.setError('replace', {
-          message:
-            'This database already holds data. Turn on replace to drop it and import into a fresh one.',
+          type: 'server',
+          message: 'target-not-empty',
         })
       }
-      toast.error('Could not start the import', {
-        description: problemDetail(error),
+      toast.error(t('serviceDataImport.toast.startFailedTitle'), {
+        description: problemDetail(error, t),
       })
     },
   })
@@ -170,12 +205,10 @@ export function DataImportForm({
     <Card className="shadow-none">
       <CardHeader>
         <CardTitle className="text-lg">
-          Copy a database into this service
+          {t('serviceDataImport.form.cardTitle')}
         </CardTitle>
         <CardDescription>
-          Temps connects to the source with the connection string below, dumps
-          the database and loads it into a database of this service. The
-          connection string is used for this import only and is never stored.
+          {t('serviceDataImport.form.cardDescription')}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -186,7 +219,9 @@ export function DataImportForm({
               name="sourceUrl"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Source connection string</FormLabel>
+                  <FormLabel>
+                    {t('serviceDataImport.form.sourceUrlLabel')}
+                  </FormLabel>
                   <div className="flex gap-2">
                     <FormControl>
                       <Input
@@ -204,8 +239,8 @@ export function DataImportForm({
                       size="icon"
                       aria-label={
                         showSource
-                          ? 'Hide connection string'
-                          : 'Show connection string'
+                          ? t('serviceDataImport.form.hideSourceAria')
+                          : t('serviceDataImport.form.showSourceAria')
                       }
                       onClick={() => setShowSource((shown) => !shown)}
                     >
@@ -217,17 +252,21 @@ export function DataImportForm({
                     </Button>
                   </div>
                   <FormDescription>
-                    A {spec.engine_label} server reachable from the internet,
-                    for example{' '}
+                    {t('serviceDataImport.form.sourceDescriptionPrefix', {
+                      engine: spec.engine_label,
+                    })}{' '}
                     <code className="break-all text-xs">
                       {spec.source_url_example}
                     </code>
-                    . {sourcePathHint(serviceType)}
+                    {t('serviceDataImport.form.sourceDescriptionSuffix', {
+                      pathHint: sourcePathHint(serviceType, t),
+                    })}
                     {spec.allowed_source_options.length > 0 && (
                       <>
                         {' '}
-                        Accepted options:{' '}
-                        {spec.allowed_source_options.join(', ')}.
+                        {t('serviceDataImport.form.acceptedOptions', {
+                          options: spec.allowed_source_options.join(', '),
+                        })}
                       </>
                     )}
                   </FormDescription>
@@ -246,7 +285,9 @@ export function DataImportForm({
               name="targetDatabase"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Target database</FormLabel>
+                  <FormLabel>
+                    {t('serviceDataImport.form.targetDatabaseLabel')}
+                  </FormLabel>
                   <FormControl>
                     <Input
                       autoComplete="off"
@@ -257,12 +298,12 @@ export function DataImportForm({
                     />
                   </FormControl>
                   <FormDescription>
-                    {targetDatabaseHint(serviceType)}
+                    {targetDatabaseHint(serviceType, t)}
                   </FormDescription>
                   {suggestions.length > 0 && (
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-xs text-muted-foreground">
-                        Existing:
+                        {t('serviceDataImport.form.existingLabel')}
                       </span>
                       {suggestions.map((name) => (
                         <Button
@@ -274,7 +315,10 @@ export function DataImportForm({
                           }
                           className="rounded-full px-2.5 font-mono text-xs"
                           aria-pressed={name === targetDatabase}
-                          aria-label={`Import into existing database ${name}`}
+                          aria-label={t(
+                            'serviceDataImport.form.selectExistingAria',
+                            { name }
+                          )}
                           onClick={() =>
                             form.setValue('targetDatabase', name, {
                               shouldValidate: true,
@@ -294,7 +338,7 @@ export function DataImportForm({
             <FormField
               control={form.control}
               name="replace"
-              render={({ field }) => (
+              render={({ field, fieldState }) => (
                 <FormItem className="flex flex-row items-start gap-3 rounded-md border p-4">
                   <FormControl>
                     <Checkbox
@@ -306,14 +350,22 @@ export function DataImportForm({
                     />
                   </FormControl>
                   <div className="space-y-1 leading-none">
-                    <FormLabel>Replace the database if it holds data</FormLabel>
+                    <FormLabel>
+                      {t('serviceDataImport.form.replaceLabel')}
+                    </FormLabel>
                     <FormDescription>
-                      Without this, an import into a database that already has{' '}
-                      {spec.object_noun}s is refused. With it, the database is
-                      dropped and created again first — its current contents are
-                      lost.
+                      {t('serviceDataImport.form.replaceDescription', {
+                        objects: objectNounPluralLabel(spec.object_noun, t),
+                      })}
                     </FormDescription>
-                    <FormMessage />
+                    {fieldState.error?.type === 'server' &&
+                    fieldState.error.message === 'target-not-empty' ? (
+                      <p className="text-sm font-medium text-destructive">
+                        {t('serviceDataImport.form.targetNotEmptyError')}
+                      </p>
+                    ) : (
+                      <FormMessage />
+                    )}
                   </div>
                 </FormItem>
               )}
@@ -326,13 +378,15 @@ export function DataImportForm({
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>
-                      Type{' '}
                       {targetDatabase.trim() ? (
-                        <ConfirmNameBadge value={targetDatabase.trim()} />
+                        <>
+                          {t('serviceDataImport.form.confirmLabelPrefix')}{' '}
+                          <ConfirmNameBadge value={targetDatabase.trim()} />{' '}
+                          {t('serviceDataImport.form.confirmLabelSuffix')}
+                        </>
                       ) : (
-                        'the database name'
-                      )}{' '}
-                      to confirm
+                        t('serviceDataImport.form.confirmLabelEmpty')
+                      )}
                     </FormLabel>
                     <FormControl>
                       <Input
@@ -353,7 +407,9 @@ export function DataImportForm({
               name="timeoutMinutes"
               render={({ field }) => (
                 <FormItem className="max-w-xs">
-                  <FormLabel>Time limit (minutes)</FormLabel>
+                  <FormLabel>
+                    {t('serviceDataImport.form.timeoutLabel')}
+                  </FormLabel>
                   <FormControl>
                     <Input
                       type="number"
@@ -366,7 +422,7 @@ export function DataImportForm({
                     />
                   </FormControl>
                   <FormDescription>
-                    The copy is stopped after this long.
+                    {t('serviceDataImport.form.timeoutDescription')}
                   </FormDescription>
                   <FormMessage />
                 </FormItem>
@@ -377,13 +433,17 @@ export function DataImportForm({
               <AlertTriangle className="h-4 w-4" />
               <AlertTitle>
                 {spec.atomic
-                  ? 'All or nothing'
-                  : 'A failed import can leave part of the data'}
+                  ? t('serviceDataImport.form.atomicTitle')
+                  : t('serviceDataImport.form.nonAtomicTitle')}
               </AlertTitle>
               <AlertDescription>
                 {spec.atomic
-                  ? `${spec.engine_label} imports run in a single transaction: if anything fails, nothing is kept.`
-                  : `${spec.engine_label} cannot import in a single transaction. If an import fails part-way, run it again with replace turned on.`}
+                  ? t('serviceDataImport.form.atomicDescription', {
+                      engine: spec.engine_label,
+                    })
+                  : t('serviceDataImport.form.nonAtomicDescription', {
+                      engine: spec.engine_label,
+                    })}
               </AlertDescription>
             </Alert>
 
@@ -394,7 +454,7 @@ export function DataImportForm({
                 ) : (
                   <Upload className="mr-2 h-4 w-4" />
                 )}
-                Start import
+                {t('serviceDataImport.form.submitButton')}
               </Button>
             </div>
           </form>

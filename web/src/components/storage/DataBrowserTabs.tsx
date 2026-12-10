@@ -3,6 +3,7 @@
 
 import { Database, Plus, Table as TableIcon, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
 
 export interface BrowserTab {
@@ -23,13 +24,13 @@ interface DataBrowserTabsProps {
   onNewTab: () => void
 }
 
-function tabLabel(tab: BrowserTab): string {
+function tabLabel(tab: BrowserTab, newLabel: string): string {
   if (tab.entity) return tab.entity
   if (tab.path) {
     const segs = tab.path.split('/')
     return segs[segs.length - 1] || tab.path
   }
-  return 'New'
+  return newLabel
 }
 
 function tabSubtitle(tab: BrowserTab): string {
@@ -44,13 +45,19 @@ export function DataBrowserTabs({
   onClose,
   onNewTab,
 }: DataBrowserTabsProps) {
+  const { t } = useI18n()
+
   if (tabs.length === 0) return null
+
+  const newTabFallbackLabel = t('dataBrowserTabs.new')
 
   return (
     <div className="flex items-stretch gap-0.5 border-b bg-muted/20 overflow-x-auto overflow-y-hidden scrollbar-thin">
       {tabs.map((tab) => {
         const isActive = tab.id === activeTabId
         const Icon = tab.entity ? TableIcon : Database
+        const label = tabLabel(tab, newTabFallbackLabel)
+        const subtitle = tabSubtitle(tab)
         return (
           <div
             key={tab.id}
@@ -77,14 +84,14 @@ export function DataBrowserTabs({
                 ? 'bg-background border-b-transparent -mb-px text-foreground'
                 : 'text-muted-foreground hover:text-foreground hover:bg-background/60'
             )}
-            title={tabSubtitle(tab) || tabLabel(tab)}
+            title={subtitle || label}
           >
             <Icon className="h-3.5 w-3.5 flex-shrink-0" />
             <div className="flex-1 min-w-0 flex flex-col">
-              <span className="truncate font-medium">{tabLabel(tab)}</span>
-              {tabSubtitle(tab) && (
+              <span className="truncate font-medium">{label}</span>
+              {subtitle && (
                 <span className="truncate text-[10px] text-muted-foreground">
-                  {tabSubtitle(tab)}
+                  {subtitle}
                 </span>
               )}
             </div>
@@ -101,7 +108,7 @@ export function DataBrowserTabs({
                     ? 'opacity-60 hover:opacity-100 hover:bg-muted'
                     : 'opacity-0 group-hover:opacity-60 hover:opacity-100 hover:bg-muted'
                 )}
-                aria-label="Close tab"
+                aria-label={t('dataBrowserTabs.closeTab')}
               >
                 <X className="h-3 w-3" />
               </button>
@@ -115,7 +122,7 @@ export function DataBrowserTabs({
         size="sm"
         onClick={onNewTab}
         className="h-auto px-2 text-muted-foreground hover:text-foreground rounded-none"
-        aria-label="New tab"
+        aria-label={t('dataBrowserTabs.newTab')}
       >
         <Plus className="h-3.5 w-3.5" />
       </Button>

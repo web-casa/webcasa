@@ -2,22 +2,28 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import type { ServiceBackupListResponse, SourceBackupEntry } from '@/api/client'
+import { translate, type TranslateFn } from '@/i18n'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
 
 /**
  * What to say when no backup is shown: no backups at all, a filter that
  * matches none of them, or nothing compatible on the chosen source.
  */
-export function noBackupsMessage(state: {
-  fromOwnList: boolean
-  total: number
-  filter: string
-}): string {
+export function noBackupsMessage(
+  state: {
+    fromOwnList: boolean
+    total: number
+    filter: string
+  },
+  t: TranslateFn = defaultT
+): string {
   if (state.total > 0 && state.filter.trim() !== '') {
-    return 'No backups match this filter.'
+    return t('serviceRestore.backupList.noMatch')
   }
   return state.fromOwnList
-    ? 'This database has no backups yet.'
-    : 'No compatible backups on this source.'
+    ? t('serviceRestore.backupList.emptyOwn')
+    : t('serviceRestore.backupList.emptySource')
 }
 
 /**

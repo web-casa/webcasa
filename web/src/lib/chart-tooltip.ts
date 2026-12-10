@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import type React from 'react'
+import type { Locale } from '@/i18n'
 
 // Shared Recharts <Tooltip> styles.
 //
@@ -34,18 +35,44 @@ export const TOOLTIP_LABEL_STYLE: React.CSSProperties = {
 
 /** Format an epoch-ms timestamp for chart axis ticks. */
 export function formatChartTick(ts: number): string {
-  return new Date(ts).toLocaleTimeString([], {
+  return new Date(ts).toLocaleTimeString('en', {
     hour: '2-digit',
     minute: '2-digit',
   })
 }
 
+/** Format an epoch-ms timestamp for chart axis ticks in the given locale. */
+export function createChartTickFormatter(
+  locale: Locale
+): (ts: number) => string {
+  return (ts: number) =>
+    new Date(ts).toLocaleTimeString(locale, {
+      hour: '2-digit',
+      minute: '2-digit',
+    })
+}
+
 /** Format an epoch-ms timestamp for a chart tooltip's label row. */
 export function formatChartTooltipLabel(ts: number): string {
-  return new Date(ts).toLocaleString([], {
+  return new Date(ts).toLocaleString('en', {
     month: 'short',
     day: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
+    second: '2-digit',
   })
+}
+
+/** Format an epoch-ms timestamp for a chart tooltip's label row in the given locale. */
+export function createChartTooltipLabelFormatter(
+  locale: Locale
+): (ts: number) => string {
+  return (ts: number) =>
+    new Date(ts).toLocaleString(locale, {
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    })
 }

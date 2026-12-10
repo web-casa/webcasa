@@ -1,6 +1,10 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import { translate, type TranslateFn } from '@/i18n'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
+
 /**
  * The Postgres cache hit ratio, as the metrics scraper computes it: block
  * hits divided by block accesses over a trailing window, never the lifetime
@@ -44,27 +48,37 @@ export function metricTileValue(
 export type PgCacheHitScope = { database: string } | 'all'
 
 /** Short label for a chart or a tile whose scope is shown elsewhere. */
-export function pgCacheHitRatioLabel(): string {
-  return `Cache hit ratio (last ${PG_CACHE_HIT_WINDOW_MINUTES} min)`
+export function pgCacheHitRatioLabel(t: TranslateFn = defaultT): string {
+  return t('pgCacheHit.label', { minutes: PG_CACHE_HIT_WINDOW_MINUTES })
 }
 
 /** Label for a tile, naming the databases the value covers. */
-export function pgCacheHitRatioScopedLabel(scope: PgCacheHitScope): string {
-  const where = scope === 'all' ? 'all databases' : scope.database
-  return `Cache hit ratio (last ${PG_CACHE_HIT_WINDOW_MINUTES} min, ${where})`
+export function pgCacheHitRatioScopedLabel(
+  scope: PgCacheHitScope,
+  t: TranslateFn = defaultT
+): string {
+  const where =
+    scope === 'all' ? t('pgCacheHit.scope.allDatabases') : scope.database
+  return t('pgCacheHit.scopedLabel', {
+    minutes: PG_CACHE_HIT_WINDOW_MINUTES,
+    scope: where,
+  })
 }
 
 /** What the number means, for a tooltip. */
-export function pgCacheHitRatioDescription(scope: PgCacheHitScope): string {
-  const where =
-    scope === 'all'
-      ? 'across all databases on this server, weighted by traffic'
-      : `in database ${scope.database}`
-  return (
-    `Share of block reads served from shared buffers over the last ` +
-    `${PG_CACHE_HIT_WINDOW_MINUTES} minutes, ${where}. Empty when nothing ` +
-    `was read in that window.`
-  )
+export function pgCacheHitRatioDescription(
+  scope: PgCacheHitScope,
+  t: TranslateFn = defaultT
+): string {
+  if (scope === 'all') {
+    return t('pgCacheHit.description.all', {
+      minutes: PG_CACHE_HIT_WINDOW_MINUTES,
+    })
+  }
+  return t('pgCacheHit.description.database', {
+    minutes: PG_CACHE_HIT_WINDOW_MINUTES,
+    database: scope.database,
+  })
 }
 
 /**

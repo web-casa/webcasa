@@ -28,7 +28,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { TimeAgo } from '@/components/utils/TimeAgo'
+import { useI18n } from '@/i18n'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { RecordLink, RecordRow } from '@temps-sdk/ds'
 import { DatabaseZap, Loader2, XCircle } from 'lucide-react'
@@ -58,6 +58,7 @@ export function DataImportRunsCard({
   serviceId,
   objectNoun,
 }: DataImportRunsCardProps) {
+  const { locale, t } = useI18n()
   const queryClient = useQueryClient()
   const [page, setPage] = useState(1)
   const options = listDataImportsOptions({
@@ -75,18 +76,27 @@ export function DataImportRunsCard({
   useEffect(() => {
     for (const run of newlySettledRuns(previousRuns.current, runs)) {
       if (run.status === 'succeeded') {
-        toast.success(`Import into '${run.target_database}' finished`, {
-          description: resultSummary(run, objectNoun) ?? undefined,
-        })
+        toast.success(
+          t('serviceDataImport.toast.finishedTitle', {
+            target: run.target_database,
+          }),
+          {
+            description: resultSummary(run, objectNoun, t) ?? undefined,
+          }
+        )
       } else {
+        const label = statusLabel(run.status, t)
         toast.error(
-          `Import into '${run.target_database}' ${statusLabel(run.status).toLowerCase()}`,
+          t('serviceDataImport.toast.settledOtherTitle', {
+            target: run.target_database,
+            status: locale === 'en' ? label.toLowerCase() : label,
+          }),
           { description: run.error_message?.split('\n')[0] ?? undefined }
         )
       }
     }
     previousRuns.current = runs
-  }, [runs, objectNoun])
+  }, [runs, objectNoun, locale, t])
 
   const cancel = useMutation({
     ...cancelDataImportMutation(),
@@ -94,13 +104,13 @@ export function DataImportRunsCard({
       queryClient.invalidateQueries({
         queryKey: listDataImportsQueryKey({ path: { id: serviceId } }),
       })
-      toast.info('Cancelling the import', {
-        description: 'The copy is being stopped.',
+      toast.info(t('serviceDataImport.toast.cancellingTitle'), {
+        description: t('serviceDataImport.toast.cancellingDesc'),
       })
     },
     onError: (error) => {
-      toast.error('Could not cancel the import', {
-        description: problemDetail(error),
+      toast.error(t('serviceDataImport.toast.cancelFailedTitle'), {
+        description: problemDetail(error, t),
       })
     },
   })
@@ -111,10 +121,11 @@ export function DataImportRunsCard({
   return (
     <Card className="shadow-none">
       <CardHeader>
-        <CardTitle className="text-lg">Import history</CardTitle>
+        <CardTitle className="text-lg">
+          {t('serviceDataImport.history.title')}
+        </CardTitle>
         <CardDescription>
-          Imports into this service, newest first. Source credentials are never
-          shown.
+          {t('serviceDataImport.history.description')}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -142,7 +153,7 @@ export function DataImportRunsCard({
             total={total}
             totalPages={totalPages}
             onPageChange={setPage}
-            ariaLabel="Import history pages"
+            ariaLabel={t('serviceDataImport.history.paginationAria')}
           />
         )}
       </CardContent>
@@ -175,6 +186,8 @@ function RunsBody({
   cancellingId,
   onCancel,
 }: RunsBodyProps) {
+  const { t, formatDate, formatRelativeTime } = useI18n()
+
   if (isPending) {
     return (
       <div className="space-y-2">
@@ -186,7 +199,7 @@ function RunsBody({
   }
   const failure = isError ? (
     <ReadFailure
-      resource="import history"
+      resource={t('serviceDataImport.readFailure.history')}
       error={error}
       cached={Boolean(runs && runs.length > 0)}
       onRetry={onRetry}
@@ -203,8 +216,8 @@ function RunsBody({
     return (
       <EmptyState
         icon={DatabaseZap}
-        title="No imports yet"
-        description="Imports you start above are tracked here, with their result or the reason they failed."
+        title={t('serviceDataImport.history.emptyTitle')}
+        description={t('serviceDataImport.history.emptyDescription')}
         size="compact"
       />
     )
@@ -216,11 +229,13 @@ function RunsBody({
         <Table className="min-w-[640px]">
           <TableHeader>
             <TableRow>
-              <TableHead>Target</TableHead>
-              <TableHead>Started</TableHead>
-              <TableHead className="hidden md:table-cell">Source</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Result</TableHead>
+              <TableHead>{t('serviceDataImport.history.colTarget')}</TableHead>
+              <TableHead>{t('serviceDataImport.history.colStarted')}</TableHead>
+              <TableHead className="hidden md:table-cell">
+                {t('serviceDataImport.history.colSource')}
+              </TableHead>
+              <TableHead>{t('serviceDataImport.history.colStatus')}</TableHead>
+              <TableHead>{t('serviceDataImport.history.colResult')}</TableHead>
               <TableHead className="w-0" />
             </TableRow>
           </TableHeader>
@@ -231,25 +246,38 @@ function RunsBody({
                   <TableCell className="font-mono text-sm">
                     <RecordLink
                       to={importRunPath(serviceId, run.id)}
-                      aria-label={`View import ${run.id} into ${run.target_database}`}
+                      aria-label={t(
+                        'serviceDataImport.history.viewImportAria',
+                        {
+                          id: run.id,
+                          target: run.target_database,
+                        }
+                      )}
                     >
                       {run.target_database}
                     </RecordLink>
                     {run.replace_existing && (
                       <Badge variant="outline" className="ml-2">
-                        replaced
+                        {t('serviceDataImport.history.replacedBadge')}
                       </Badge>
                     )}
                   </TableCell>
                   <TableCell className="whitespace-nowrap">
-                    <TimeAgo date={run.started_at} />
+                    <span
+                      title={
+                        formatDate(run.started_at, 'dateTimeSeconds') ||
+                        run.started_at
+                      }
+                    >
+                      {formatRelativeTime(run.started_at) || '—'}
+                    </span>
                   </TableCell>
                   <TableCell className="hidden max-w-[280px] truncate font-mono text-xs text-muted-foreground md:table-cell">
                     {run.source}
                   </TableCell>
                   <TableCell>
                     <Badge variant={statusVariant(run.status)}>
-                      {statusLabel(run.status)}
+                      {statusLabel(run.status, t)}
                     </Badge>
                   </TableCell>
                   <TableCell className="text-sm text-muted-foreground">
@@ -263,11 +291,16 @@ function RunsBody({
                         disabled={
                           run.cancel_requested || cancellingId === run.id
                         }
-                        aria-label={`Cancel import ${run.id} into ${run.target_database}`}
+                        aria-label={t('serviceDataImport.run.cancelAria', {
+                          id: run.id,
+                          target: run.target_database,
+                        })}
                         onClick={() => onCancel(run.id)}
                       >
                         <XCircle className="h-4 w-4 sm:mr-2" />
-                        <span className="max-sm:sr-only">Cancel</span>
+                        <span className="max-sm:sr-only">
+                          {t('common.cancel')}
+                        </span>
                       </Button>
                     )}
                   </TableCell>
@@ -300,16 +333,23 @@ function RunResult({
   run: DataImportRunResponse
   objectNoun: string
 }) {
+  const { t } = useI18n()
+
   if (isRunActive(run)) {
     return (
       <span className="inline-flex items-center gap-2">
         <Loader2 className="h-3 w-3 animate-spin" />
-        {runningLabel(run)}
+        {runningLabel(run, t)}
       </span>
     )
   }
   if (run.status === 'succeeded') {
-    return <>{resultSummary(run, objectNoun) ?? 'Imported'}</>
+    return (
+      <>
+        {resultSummary(run, objectNoun, t) ??
+          t('serviceDataImport.headline.imported')}
+      </>
+    )
   }
   return <>—</>
 }

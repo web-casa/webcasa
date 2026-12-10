@@ -1,13 +1,22 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import { translate, type TranslateFn } from '@/i18n'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
+
 export function telemetryFreshnessSummary(
   engine: string,
   metricNames: Iterable<string>,
-  lastReceivedRelative: string | null
+  lastReceivedRelative: string | null,
+  t: TranslateFn = defaultT
 ): string | null {
   if (engine !== 'rustfs') {
-    return lastReceivedRelative ? `last received ${lastReceivedRelative}` : null
+    return lastReceivedRelative
+      ? t('serviceMonitoring.freshness.lastReceived', {
+          relative: lastReceivedRelative,
+        })
+      : null
   }
 
   const names = Array.from(metricNames)
@@ -15,15 +24,19 @@ export function telemetryFreshnessSummary(
 
   if (hasApplicationMetrics) {
     return lastReceivedRelative
-      ? `RustFS application metrics present · telemetry received ${lastReceivedRelative}`
-      : 'RustFS application metrics present'
+      ? t('serviceMonitoring.freshness.rustfsPresentWithTime', {
+          relative: lastReceivedRelative,
+        })
+      : t('serviceMonitoring.freshness.rustfsPresent')
   }
 
   if (names.length > 0) {
-    return 'Container telemetry active · RustFS application metrics not received'
+    return t('serviceMonitoring.freshness.rustfsContainerOnly')
   }
 
   return lastReceivedRelative
-    ? `Telemetry received ${lastReceivedRelative} · RustFS application metrics not received`
-    : 'RustFS application metrics not received'
+    ? t('serviceMonitoring.freshness.rustfsMissingWithTime', {
+        relative: lastReceivedRelative,
+      })
+    : t('serviceMonitoring.freshness.rustfsMissing')
 }

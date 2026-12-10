@@ -24,7 +24,8 @@ import {
   Terminal,
 } from 'lucide-react'
 import { useFrecency } from '@/hooks/useFrecency'
-import type { SavedView } from '@/lib/data-browser-views'
+import { useI18n } from '@/i18n'
+import { formatExplorerKind, type SavedView } from '@/lib/data-browser-views'
 import { cn } from '@/lib/utils'
 
 export interface CommandTarget {
@@ -73,6 +74,7 @@ export function DataBrowserCommandBar({
   currentEntity,
   supportsSql,
 }: DataBrowserCommandBarProps) {
+  const { t, tPlural, formatNumber } = useI18n()
   const [input, setInput] = useState('')
   const [previousOpen, setPreviousOpen] = useState(open)
   if (previousOpen !== open) {
@@ -151,17 +153,19 @@ export function DataBrowserCommandBar({
       <CommandInput
         placeholder={
           currentEntity
-            ? `Search tables, views, recents — or type a filter for ${currentEntity}`
-            : 'Search tables, collections, recents…'
+            ? t('dataBrowserCmd.placeholderWithEntity', {
+                entity: currentEntity,
+              })
+            : t('dataBrowserCmd.placeholder')
         }
         value={input}
         onValueChange={setInput}
       />
       <CommandList>
-        <CommandEmpty>No matches.</CommandEmpty>
+        <CommandEmpty>{t('dataBrowserCmd.noMatches')}</CommandEmpty>
 
         {lookedLikeQuery && onRunRawQuery && (
-          <CommandGroup heading="Run on current entity">
+          <CommandGroup heading={t('dataBrowserCmd.groupRunOnCurrent')}>
             <CommandItem
               value={`run-raw-${rawQuery}`}
               onSelect={() => {
@@ -180,7 +184,7 @@ export function DataBrowserCommandBar({
 
         {viewMatches.length > 0 && (
           <>
-            <CommandGroup heading="Saved views">
+            <CommandGroup heading={t('dataBrowserCmd.groupSavedViews')}>
               {viewMatches.map((v) => (
                 <CommandItem
                   key={v.id}
@@ -210,50 +214,59 @@ export function DataBrowserCommandBar({
         )}
 
         {results.length > 0 && (
-          <CommandGroup heading={input.trim() ? 'Matches' : 'Recent'}>
+          <CommandGroup
+            heading={
+              input.trim()
+                ? t('dataBrowserCmd.groupMatches')
+                : t('dataBrowserCmd.groupRecent')
+            }
+          >
             {!input.trim() && results.length > 0 && (
               <div className="px-2 py-1 text-[10px] uppercase tracking-wider text-muted-foreground flex items-center gap-1">
                 <Clock className="h-3 w-3" />
-                ranked by frequency + recency
+                {t('dataBrowserCmd.rankedByFrecency')}
               </div>
             )}
-            {results.map((t) => {
-              const freq = store[frecencyKey(t)]
+            {results.map((target) => {
+              const freq = store[frecencyKey(target)]
+              const displayLabel = formatExplorerKind(target.label, t)
               return (
                 <CommandItem
-                  key={t.id}
-                  value={`target-${t.id}-${t.name}-${t.path}`}
+                  key={target.id}
+                  value={`target-${target.id}-${target.name}-${target.path}`}
                   onSelect={() => {
-                    record(frecencyKey(t))
-                    onJump(t)
+                    record(frecencyKey(target))
+                    onJump(target)
                     onOpenChange(false)
                   }}
                 >
-                  {iconFor(t)}
+                  {iconFor(target)}
                   <div className="flex-1 min-w-0">
                     <div className="truncate flex items-center gap-2">
-                      <span className="font-medium">{t.name}</span>
-                      {t.label && (
+                      <span className="font-medium">{target.name}</span>
+                      {displayLabel && (
                         <Badge
                           variant="outline"
                           className="text-[10px] h-4 px-1"
                         >
-                          {t.label}
+                          {displayLabel}
                         </Badge>
                       )}
                     </div>
                     <div className="text-xs text-muted-foreground truncate">
-                      {t.path}
-                      {t.entity && ` / ${t.entity}`}
+                      {target.path}
+                      {target.entity && ` / ${target.entity}`}
                     </div>
                   </div>
                   {freq && freq.count > 1 && (
                     <span
                       className="text-[10px] text-muted-foreground flex items-center gap-0.5"
-                      title={`Used ${freq.count}×`}
+                      title={t('dataBrowserCmd.usedCount', {
+                        count: formatNumber(freq.count),
+                      })}
                     >
                       <History className="h-3 w-3" />
-                      {freq.count}
+                      {formatNumber(freq.count)}
                     </span>
                   )}
                   <ExternalLink className="h-3 w-3 text-muted-foreground/60" />
@@ -268,14 +281,26 @@ export function DataBrowserCommandBar({
           <kbd className="px-1 py-0.5 rounded bg-background border font-mono">
             ↵
           </kbd>{' '}
-          open ·{' '}
+          {t('dataBrowserCmd.shortcutOpen')} ·{' '}
           <kbd className="px-1 py-0.5 rounded bg-background border font-mono">
             esc
           </kbd>{' '}
-          close
+          {t('dataBrowserCmd.shortcutClose')}
         </span>
         <span>
-          {targets.length} targets · {views.length} views
+          {tPlural(
+            targets.length,
+            'dataBrowserCmd.targetCountOne',
+            'dataBrowserCmd.targetCountOther',
+            { count: formatNumber(targets.length) }
+          )}{' '}
+          ·{' '}
+          {tPlural(
+            views.length,
+            'dataBrowserCmd.viewCountOne',
+            'dataBrowserCmd.viewCountOther',
+            { count: formatNumber(views.length) }
+          )}
         </span>
       </div>
     </CommandDialog>

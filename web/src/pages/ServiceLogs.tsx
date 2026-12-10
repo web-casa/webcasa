@@ -32,6 +32,7 @@ import { StalledSearchState } from '@/components/runtime-logs/stalled-search-sta
 import { serviceLogAvailability } from '@/lib/service-log-availability'
 import { formatSearchedBackTo, logPagingState } from '@/lib/log-search-paging'
 import { isVerifiedNotFound } from '@/lib/read-failure'
+import { useI18n, type TranslateFn, type TranslationKey } from '@/i18n'
 import { PageState } from '@temps-sdk/ds'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -71,13 +72,23 @@ const LOAD_OLDER_THRESHOLD = 48
 
 type TimePreset = '15m' | '6h' | '1h' | '24h' | '7d' | 'custom'
 
-const PRESETS: { value: TimePreset; label: string }[] = [
-  { value: '15m', label: 'Last 15 minutes' },
-  { value: '1h', label: 'Last hour' },
-  { value: '24h', label: 'Last 24 hours' },
-  { value: '7d', label: 'Last 7 days' },
-  { value: 'custom', label: 'Custom range…' },
-]
+const PRESET_KEYS: Record<TimePreset, TranslationKey> = {
+  '15m': 'serviceLogs.range.15m',
+  '1h': 'serviceLogs.range.1h',
+  '6h': 'serviceLogs.range.6h',
+  '24h': 'serviceLogs.range.24h',
+  '7d': 'serviceLogs.range.7d',
+  custom: 'serviceLogs.range.custom',
+}
+
+const SERVICE_STATUS_KEYS: Record<string, TranslationKey> = {
+  running: 'serviceDetail.status.running',
+  stopped: 'serviceDetail.status.stopped',
+  pending: 'serviceDetail.status.pending',
+  creating: 'serviceDetail.status.creating',
+  starting: 'serviceDetail.status.starting',
+  failed: 'serviceDetail.status.failed',
+}
 
 const PRESET_MS: Record<Exclude<TimePreset, 'custom'>, number> = {
   '6h': 6 * 60 * 60 * 1000,
@@ -87,8 +98,13 @@ const PRESET_MS: Record<Exclude<TimePreset, 'custom'>, number> = {
   '7d': 7 * 24 * 60 * 60 * 1000,
 }
 
-function presetLabel(preset: TimePreset): string {
-  return PRESETS.find((p) => p.value === preset)?.label ?? preset
+function presetLabel(preset: TimePreset, t: TranslateFn): string {
+  return t(PRESET_KEYS[preset])
+}
+
+function serviceStatusLabel(status: string, t: TranslateFn): string {
+  const key = SERVICE_STATUS_KEYS[status.toLowerCase()]
+  return key ? t(key) : status
 }
 
 function formatTs(ts: string): string {
@@ -111,6 +127,7 @@ function formatTs(ts: string): string {
 export function ServiceLogs() {
   const { id } = useParams<{ id: string }>()
   const serviceId = id ? parseInt(id, 10) : NaN
+  const { locale, t, tPlural, formatDate, formatNumber } = useI18n()
 
   const {
     data: service,
@@ -323,23 +340,32 @@ export function ServiceLogs() {
   // Human-readable summary of the active time window.
   const rangeLabel =
     preset !== 'custom'
-      ? presetLabel(preset)
+      ? presetLabel(preset, t)
       : customRange?.from && customRange?.to
-        ? `${customRange.from.toLocaleDateString()} – ${customRange.to.toLocaleDateString()}`
+        ? t('serviceLogs.range.customBounds', {
+            from: formatDate(customRange.from, 'dateTime'),
+            to: formatDate(customRange.to, 'dateTime'),
+          })
         : customRange?.from
-          ? `From ${customRange.from.toLocaleDateString()}`
-          : 'Custom range'
+          ? t('serviceLogs.range.customFrom', {
+              from: formatDate(customRange.from, 'dateTime'),
+            })
+          : t('serviceLogs.range.custom')
+  const rangeLabelForSentence =
+    preset !== 'custom' && locale === 'en'
+      ? rangeLabel.toLowerCase()
+      : rangeLabel
 
   if (serviceMissing) {
     return (
       <PageState
         variant="empty"
         icon={ScrollText}
-        title="Service not found"
-        description={`No storage service has ID ${id ?? ''}, so there are no logs to show. It may have been deleted.`}
+        title={t('serviceLogs.notFound.title')}
+        description={t('serviceLogs.notFound.description', { id: id ?? '' })}
         action={
           <Button asChild>
-            <Link to="/storage">All storage services</Link>
+            <Link to="/storage">{t('serviceLogs.notFound.action')}</Link>
           </Button>
         }
       />
@@ -352,7 +378,10 @@ export function ServiceLogs() {
         {/* Header — mirrors ServiceDetail so the Logs view reads as one app. */}
         <div className="flex items-start gap-3">
           <Button asChild variant="ghost" size="icon">
-            <Link to={`/storage/${id}`} aria-label="Back to service">
+            <Link
+              to={`/storage/${id}`}
+              aria-label={t('serviceLogs.header.backToService')}
+            >
               <ArrowLeft className="h-4 w-4" />
             </Link>
           </Button>
@@ -378,7 +407,7 @@ export function ServiceLogs() {
                       }
                       className="capitalize"
                     >
-                      {svc.status}
+                      {serviceStatusLabel(svc.status, t)}
                     </Badge>
                     {svc.status === 'running' ? (
                       <ServiceHealthBadge serviceId={serviceId} />
@@ -394,14 +423,15 @@ export function ServiceLogs() {
                 ) : null}
                 <Badge variant="outline" className="gap-1.5">
                   <ScrollText className="h-3 w-3" />
-                  Logs
+                  {t('serviceLogs.header.logsBadge')}
                 </Badge>
               </>
             }
             description={
               svc ? (
                 <>
-                  Created <TimeAgo date={svc.created_at} />
+                  {t('serviceLogs.header.createdPrefix')}{' '}
+                  <TimeAgo date={svc.created_at} />
                 </>
               ) : undefined
             }
@@ -413,14 +443,18 @@ export function ServiceLogs() {
                   <Link to={`/storage/${id}/monitoring`}>
                     <Button variant="outline" size="sm" className="gap-2">
                       <Server className="h-4 w-4" />
-                      <span className="max-sm:sr-only">Monitoring</span>
+                      <span className="max-sm:sr-only">
+                        {t('serviceLogs.header.monitoring')}
+                      </span>
                     </Button>
                   </Link>
                 ) : null}
                 <Link to={`/storage/${id}/browse`}>
                   <Button variant="outline" size="sm" className="gap-2">
                     <Database className="h-4 w-4" />
-                    <span className="max-sm:sr-only">Browse data</span>
+                    <span className="max-sm:sr-only">
+                      {t('serviceLogs.header.browseData')}
+                    </span>
                   </Button>
                 </Link>
                 <Button
@@ -432,7 +466,9 @@ export function ServiceLogs() {
                   onClick={() => setSettingsOpen(!settingsOpen)}
                 >
                   <Settings2 className="h-4 w-4" />
-                  <span className="max-sm:sr-only">Log settings</span>
+                  <span className="max-sm:sr-only">
+                    {t('serviceLogs.header.logSettings')}
+                  </span>
                 </Button>
                 <Button
                   variant="outline"
@@ -447,7 +483,7 @@ export function ServiceLogs() {
                   <RefreshCw
                     className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`}
                   />
-                  <span className="max-sm:sr-only">Refresh</span>
+                  <span className="max-sm:sr-only">{t('common.refresh')}</span>
                 </Button>
               </>
             }
@@ -465,7 +501,7 @@ export function ServiceLogs() {
         {/* Filter bar */}
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:flex-wrap">
           <Input
-            placeholder="Filter logs (text search)…"
+            placeholder={t('serviceLogs.filter.placeholder')}
             value={text}
             onChange={(e) => setText(e.target.value)}
             className="w-full sm:w-[320px]"
@@ -508,16 +544,28 @@ export function ServiceLogs() {
             ))}
           </div>
           <span className="text-xs text-muted-foreground sm:ml-auto">
-            {rangeLabel} · {lines.length} line{lines.length === 1 ? '' : 's'}
-            {hasNextPage ? '+' : ''}
+            {tPlural(
+              lines.length,
+              hasNextPage
+                ? 'serviceLogs.summary.linesMore.one'
+                : 'serviceLogs.summary.lines.one',
+              hasNextPage
+                ? 'serviceLogs.summary.linesMore.other'
+                : 'serviceLogs.summary.lines.other',
+              {
+                range: rangeLabel,
+                count: formatNumber(lines.length),
+              }
+            )}
             {paging.partial && (
-              <span title="The server stops each search after a time limit. The count is a lower bound; loading older logs continues from here.">
+              <span title={t('serviceLogs.summary.partialTooltip')}>
                 {' '}
-                · searched back to{' '}
-                {paging.searchedBackTo
-                  ? formatSearchedBackTo(paging.searchedBackTo)
-                  : 'part of the range'}{' '}
-                so far
+                ·{' '}
+                {t('serviceLogs.summary.searchedBackTo', {
+                  target: paging.searchedBackTo
+                    ? formatSearchedBackTo(paging.searchedBackTo, locale)
+                    : t('serviceLogs.summary.partOfRange'),
+                })}
               </span>
             )}
           </span>
@@ -529,17 +577,15 @@ export function ServiceLogs() {
           <div className="rounded-md border border-dashed p-8 text-center">
             <Link2 className="mx-auto h-6 w-6 text-muted-foreground" />
             <p className="mt-3 text-sm font-medium">
-              Link this database to a service to view logs
+              {t('serviceLogs.needsProject.title')}
             </p>
             <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">
-              These logs inherit the access controls of the services linked to
-              this database. Link at least one service before searching or
-              retaining its logs.
+              {t('serviceLogs.needsProject.description')}
             </p>
             <Button asChild variant="outline" size="sm" className="mt-4">
               <Link to={`/storage/${id}`} state={{ openLinkedProjects: true }}>
                 <Link2 className="mr-2 h-4 w-4" />
-                Link a service
+                {t('serviceLogs.needsProject.action')}
               </Link>
             </Button>
           </div>
@@ -551,11 +597,13 @@ export function ServiceLogs() {
           </div>
         ) : preset === 'custom' && !customRange?.from ? (
           <div className="rounded-md border border-dashed p-8 text-center text-sm text-muted-foreground">
-            Select a start date above to load logs for a custom time range.
+            {t('serviceLogs.empty.selectStartDate')}
           </div>
         ) : error && !isFetchNextPageError ? (
           <div className="rounded-md border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">
-            Failed to load logs: {(error as Error).message}
+            {t('serviceLogs.error.loadFailed', {
+              message: (error as Error).message,
+            })}
           </div>
         ) : isLoading || serviceLoading ? (
           <div className="space-y-2">
@@ -574,8 +622,7 @@ export function ServiceLogs() {
           </div>
         ) : lines.length === 0 ? (
           <div className="rounded-md border border-dashed p-8 text-center text-sm text-muted-foreground">
-            No logs found for {rangeLabel.toLowerCase()}. Logs appear here once
-            the service container emits output.
+            {t('serviceLogs.empty.noLogs', { range: rangeLabelForSentence })}
           </div>
         ) : (
           <div className="rounded-md border bg-muted/30">
@@ -595,27 +642,31 @@ export function ServiceLogs() {
                     className="h-7 text-xs"
                     onClick={loadOlder}
                   >
-                    Retry
+                    {t('common.retry')}
                   </Button>
                 </div>
               ) : isFetchingNextPage ? (
                 <div className="flex items-center justify-center gap-2 py-2 text-xs text-muted-foreground">
                   <Loader2 className="h-3 w-3 animate-spin" />
-                  Loading older logs…
+                  {t('serviceLogs.paging.loadingOlder')}
                 </div>
               ) : hasNextPage && paging.stalled ? (
                 <div className="flex flex-wrap items-center justify-center gap-x-2 py-1 text-xs text-muted-foreground">
-                  No older matches yet
                   {paging.searchedBackTo
-                    ? ` (searched back to ${formatSearchedBackTo(paging.searchedBackTo)})`
-                    : ''}
+                    ? t('serviceLogs.paging.noOlderMatchesWithTime', {
+                        time: formatSearchedBackTo(
+                          paging.searchedBackTo,
+                          locale
+                        ),
+                      })
+                    : t('serviceLogs.paging.noOlderMatches')}
                   <Button
                     variant="ghost"
                     size="sm"
                     className="h-7 text-xs"
                     onClick={loadOlder}
                   >
-                    Keep searching
+                    {t('serviceLogs.paging.keepSearching')}
                   </Button>
                 </div>
               ) : hasNextPage ? (
@@ -626,12 +677,14 @@ export function ServiceLogs() {
                     className="h-7 text-xs text-muted-foreground"
                     onClick={loadOlder}
                   >
-                    Load older
+                    {t('serviceLogs.paging.loadOlder')}
                   </Button>
                 </div>
               ) : (
                 <div className="py-1.5 text-center text-xs text-muted-foreground">
-                  Beginning of {rangeLabel.toLowerCase()}
+                  {t('serviceLogs.paging.beginning', {
+                    range: rangeLabelForSentence,
+                  })}
                 </div>
               )}
               <pre className="min-w-full px-3 pb-3 font-mono text-xs leading-relaxed">

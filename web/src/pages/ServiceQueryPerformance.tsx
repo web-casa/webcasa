@@ -58,6 +58,7 @@ import {
 } from '@/components/ui/table'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useI18n, type TranslationKey } from '@/i18n'
 import { cn } from '@/lib/utils'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -85,15 +86,13 @@ type SectionId = 'slow-queries'
 
 interface Section {
   id: SectionId
-  label: string
-  description: string
+  labelKey: TranslationKey
 }
 
 const SECTIONS: Section[] = [
   {
     id: 'slow-queries',
-    label: 'Slow queries',
-    description: 'Top queries by mean execution time from pg_stat_statements',
+    labelKey: 'serviceQueryPerf.sections.slowQueries',
   },
 ]
 
@@ -131,6 +130,7 @@ function ExtensionNotAvailable({
   onEnable: () => void
   isEnabling: boolean
 }) {
+  const { t } = useI18n()
   const isExtensionError = isExtensionNotAvailableError(error)
   const isStandalone = serviceTopology === 'standalone'
 
@@ -141,13 +141,15 @@ function ExtensionNotAvailable({
       {isExtensionError ? (
         <>
           <div className="max-w-sm space-y-1">
-            <p className="text-sm font-medium">pg_stat_statements not loaded</p>
+            <p className="text-sm font-medium">
+              {t('serviceQueryPerf.extension.notLoadedTitle')}
+            </p>
             <p className="text-xs text-muted-foreground">
-              The extension requires{' '}
+              {t('serviceQueryPerf.extension.requiresPreloadPrefix')}{' '}
               <code className="font-mono">
                 shared_preload_libraries=pg_stat_statements
               </code>{' '}
-              to be set before Postgres starts.
+              {t('serviceQueryPerf.extension.requiresPreloadSuffix')}
             </p>
           </div>
 
@@ -157,29 +159,27 @@ function ExtensionNotAvailable({
                 {isEnabling ? (
                   <>
                     <Loader2 className="mr-2 size-3.5 animate-spin" />
-                    Restarting…
+                    {t('serviceQueryPerf.extension.restarting')}
                   </>
                 ) : (
-                  'Enable & restart'
+                  t('serviceQueryPerf.extension.enableAndRestart')
                 )}
               </Button>
               <p className="text-xs text-muted-foreground">
-                Or restart the container manually after adding the flag.
+                {t('serviceQueryPerf.extension.orRestartManually')}
               </p>
             </div>
           ) : (
             <div className="max-w-sm space-y-1 text-left rounded-md border bg-muted/40 p-3 text-xs text-muted-foreground">
               <p className="font-medium text-foreground">
-                Manual rolling restart required
+                {t('serviceQueryPerf.extension.manualRollingRestartTitle')}
               </p>
               <p>
-                This is a clustered (HA) service. To avoid data loss, restart
-                each node one at a time using your cluster management tooling.
-                Ensure{' '}
+                {t('serviceQueryPerf.extension.manualRollingRestartPrefix')}{' '}
                 <code className="font-mono">
                   shared_preload_libraries=pg_stat_statements
                 </code>{' '}
-                is set on every node before restarting.
+                {t('serviceQueryPerf.extension.manualRollingRestartSuffix')}
               </p>
             </div>
           )}
@@ -216,6 +216,7 @@ function SlowQueriesContent({
   serviceName: string
   serviceTopology: string
 }) {
+  const { t, formatNumber } = useI18n()
   const queryClient = useQueryClient()
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
@@ -289,21 +290,24 @@ function SlowQueriesContent({
       )
       if (!response.ok) {
         const body = await response.json().catch(() => ({}))
-        throw new Error(body.detail ?? 'Failed to enable pg_stat_statements')
+        throw new Error(
+          body.detail ?? t('serviceQueryPerf.toast.enableFailedFallback')
+        )
       }
       return response.json() as Promise<{ message: string }>
     },
     onSuccess: (data) => {
-      toast.success('Container restarted', {
+      toast.success(t('serviceQueryPerf.toast.restartedTitle'), {
         description:
-          data.message ??
-          'pg_stat_statements is now active. Query data will appear shortly.',
+          data.message ?? t('serviceQueryPerf.toast.restartedDescFallback'),
       })
       // Give the container a moment, then refetch.
       setTimeout(() => handleRefresh(), 3000)
     },
     onError: (err: Error) => {
-      toast.error('Enable failed', { description: err.message })
+      toast.error(t('serviceQueryPerf.toast.enableFailedTitle'), {
+        description: err.message,
+      })
     },
   })
 
@@ -314,14 +318,15 @@ function SlowQueriesContent({
       queryClient.invalidateQueries({
         queryKey: [{ _id: 'getSlowQueries' }],
       })
-      toast.success('Query statistics reset', {
+      toast.success(t('serviceQueryPerf.toast.resetSuccessTitle'), {
         description:
-          data.message ??
-          'All accumulated pg_stat_statements statistics were cleared.',
+          data.message ?? t('serviceQueryPerf.toast.resetSuccessDescFallback'),
       })
     },
     onError: (err) => {
-      toast.error('Reset failed', { description: metricsErrorText(err) })
+      toast.error(t('serviceQueryPerf.toast.resetFailedTitle'), {
+        description: metricsErrorText(err),
+      })
     },
   })
 
@@ -338,17 +343,17 @@ function SlowQueriesContent({
     label: string
     className?: string
   }> = [
-    { key: 'calls', label: 'Calls' },
-    { key: 'total_exec_time_ms', label: 'Total (ms)' },
-    { key: 'mean_exec_time_ms', label: 'Mean (ms)' },
+    { key: 'calls', label: t('serviceQueryPerf.columns.calls') },
+    { key: 'total_exec_time_ms', label: t('serviceQueryPerf.columns.totalMs') },
+    { key: 'mean_exec_time_ms', label: t('serviceQueryPerf.columns.meanMs') },
     {
       key: 'rows',
-      label: 'Rows',
+      label: t('serviceQueryPerf.columns.rows'),
       className: 'hidden md:table-cell',
     },
     {
       key: 'cache_hit_ratio',
-      label: 'Cache hit',
+      label: t('serviceQueryPerf.columns.cacheHit'),
       className: 'hidden md:table-cell',
     },
   ]
@@ -358,10 +363,11 @@ function SlowQueriesContent({
       {/* Header row */}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-base font-semibold">Slow queries</h2>
+          <h2 className="text-base font-semibold">
+            {t('serviceQueryPerf.slowQueries.title')}
+          </h2>
           <p className="text-sm text-muted-foreground">
-            Aggregate stats per normalized query, ordered by mean execution
-            time. Click a row to see the full query text and all stats.
+            {t('serviceQueryPerf.slowQueries.description')}
           </p>
         </div>
         <div className="flex shrink-0 gap-2">
@@ -377,7 +383,9 @@ function SlowQueriesContent({
             ) : (
               <Trash2 className="size-3.5" />
             )}
-            <span className="max-sm:sr-only">Reset statistics</span>
+            <span className="max-sm:sr-only">
+              {t('serviceQueryPerf.actions.resetStatistics')}
+            </span>
           </Button>
           <Button
             variant="outline"
@@ -389,7 +397,7 @@ function SlowQueriesContent({
             <RefreshCw
               className={cn('size-3.5', isFetching && 'animate-spin')}
             />
-            <span className="max-sm:sr-only">Refresh</span>
+            <span className="max-sm:sr-only">{t('common.refresh')}</span>
           </Button>
         </div>
       </div>
@@ -417,9 +425,9 @@ function SlowQueriesContent({
         <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed py-10 text-center">
           <Zap className="size-6 text-muted-foreground" />
           <p className="max-w-xs text-sm text-muted-foreground">
-            No slow queries recorded yet. Queries appear here once{' '}
-            <code className="font-mono text-xs">pg_stat_statements</code> has
-            collected data.
+            {t('serviceQueryPerf.empty.prefix')}{' '}
+            <code className="font-mono text-xs">pg_stat_statements</code>{' '}
+            {t('serviceQueryPerf.empty.suffix')}
           </p>
         </div>
       ) : (
@@ -428,9 +436,11 @@ function SlowQueriesContent({
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="min-w-[220px]">Query</TableHead>
+                  <TableHead className="min-w-[220px]">
+                    {t('serviceQueryPerf.columns.query')}
+                  </TableHead>
                   <TableHead className="hidden md:table-cell">
-                    Database
+                    {t('serviceQueryPerf.columns.database')}
                   </TableHead>
                   {SORT_COLUMNS.map(({ key, label, className }) => (
                     <TableHead
@@ -472,7 +482,7 @@ function SlowQueriesContent({
                       {row.database}
                     </TableCell>
                     <TableCell className="tabular-nums text-sm">
-                      {row.calls.toLocaleString()}
+                      {formatNumber(row.calls)}
                     </TableCell>
                     <TableCell className="tabular-nums text-sm">
                       {row.total_exec_time_ms.toFixed(2)}
@@ -481,7 +491,7 @@ function SlowQueriesContent({
                       {row.mean_exec_time_ms.toFixed(2)}
                     </TableCell>
                     <TableCell className="hidden tabular-nums text-sm md:table-cell">
-                      {row.rows.toLocaleString()}
+                      {formatNumber(row.rows)}
                     </TableCell>
                     <TableCell className="hidden tabular-nums text-sm md:table-cell">
                       {row.cache_hit_ratio != null
@@ -498,15 +508,20 @@ function SlowQueriesContent({
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
               <span className="hidden sm:inline">
-                Showing {startRow}–{endRow} of {totalCount.toLocaleString()}{' '}
-                queries
+                {t('serviceQueryPerf.pagination.showing', {
+                  start: formatNumber(startRow),
+                  end: formatNumber(endRow),
+                  total: formatNumber(totalCount),
+                })}
               </span>
               <span className="sm:hidden">
                 {page} / {totalPages}
               </span>
               <span className="hidden sm:inline text-muted-foreground">·</span>
               <div className="flex items-center gap-1.5">
-                <span className="text-xs">Per page:</span>
+                <span className="text-xs">
+                  {t('serviceQueryPerf.pagination.perPage')}
+                </span>
                 <Select
                   value={String(pageSize)}
                   onValueChange={handlePageSizeChange}
@@ -526,7 +541,7 @@ function SlowQueriesContent({
             </div>
             <div className="flex items-center gap-1">
               <Button
-                aria-label="Previous page"
+                aria-label={t('serviceQueryPerf.pagination.previousPage')}
                 variant="outline"
                 size="icon"
                 className="size-8"
@@ -539,7 +554,7 @@ function SlowQueriesContent({
                 {page} / {totalPages}
               </span>
               <Button
-                aria-label="Next page"
+                aria-label={t('serviceQueryPerf.pagination.nextPage')}
                 variant="outline"
                 size="icon"
                 className="size-8"
@@ -564,16 +579,19 @@ function SlowQueriesContent({
       <AlertDialog open={enableConfirmOpen} onOpenChange={setEnableConfirmOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Enable pg_stat_statements?</AlertDialogTitle>
+            <AlertDialogTitle>
+              {t('serviceQueryPerf.enableDialog.title')}
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              This will restart the <strong>{serviceName}</strong> database
-              container to load <code>pg_stat_statements</code>. Active
-              connections will be briefly dropped and in-flight transactions
-              rolled back. The database will come back online in a few seconds.
+              {t('serviceQueryPerf.enableDialog.descriptionPart1')}{' '}
+              <strong>{serviceName}</strong>{' '}
+              {t('serviceQueryPerf.enableDialog.descriptionPart2')}{' '}
+              <code>pg_stat_statements</code>
+              {t('serviceQueryPerf.enableDialog.descriptionPart3')}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => {
                 setEnableConfirmOpen(false)
@@ -583,10 +601,10 @@ function SlowQueriesContent({
               {enableMutation.isPending ? (
                 <>
                   <Loader2 className="mr-2 size-4 animate-spin" />
-                  Restarting…
+                  {t('serviceQueryPerf.extension.restarting')}
                 </>
               ) : (
-                'Enable & restart'
+                t('serviceQueryPerf.extension.enableAndRestart')
               )}
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -597,17 +615,20 @@ function SlowQueriesContent({
       <AlertDialog open={resetConfirmOpen} onOpenChange={setResetConfirmOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Reset all query statistics?</AlertDialogTitle>
+            <AlertDialogTitle>
+              {t('serviceQueryPerf.resetDialog.title')}
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              This clears every statistic accumulated by{' '}
-              <code>pg_stat_statements</code> on <strong>{serviceName}</strong>,
-              across all users, databases, and queries. This cannot be undone;
-              new statistics will accumulate as queries run.
+              {t('serviceQueryPerf.resetDialog.descriptionPart1')}{' '}
+              <code>pg_stat_statements</code>{' '}
+              {t('serviceQueryPerf.resetDialog.descriptionPart2')}{' '}
+              <strong>{serviceName}</strong>
+              {t('serviceQueryPerf.resetDialog.descriptionPart3')}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={resetMutation.isPending}>
-              Cancel
+              {t('common.cancel')}
             </AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
@@ -623,10 +644,10 @@ function SlowQueriesContent({
               {resetMutation.isPending ? (
                 <>
                   <Loader2 className="mr-2 size-4 animate-spin" />
-                  Resetting…
+                  {t('serviceQueryPerf.resetDialog.resetting')}
                 </>
               ) : (
-                'Reset all statistics'
+                t('serviceQueryPerf.resetDialog.confirm')
               )}
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -649,14 +670,15 @@ function QueryDetailSheet({
   open: boolean
   onClose: () => void
 }) {
+  const { t, formatNumber } = useI18n()
+
   return (
     <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
       <SheetContent className="w-full overflow-y-auto sm:max-w-2xl">
         <SheetHeader className="mb-4">
-          <SheetTitle>Query detail</SheetTitle>
+          <SheetTitle>{t('serviceQueryPerf.detail.title')}</SheetTitle>
           <SheetDescription>
-            Aggregate statistics from pg_stat_statements for this normalized
-            query fingerprint.
+            {t('serviceQueryPerf.detail.description')}
           </SheetDescription>
         </SheetHeader>
 
@@ -665,7 +687,7 @@ function QueryDetailSheet({
             {/* Full query text */}
             <div>
               <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-                Query
+                {t('serviceQueryPerf.detail.queryHeading')}
               </p>
               <pre
                 tabIndex={0}
@@ -678,27 +700,33 @@ function QueryDetailSheet({
             {/* Stats grid */}
             <div>
               <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-                Statistics
+                {t('serviceQueryPerf.detail.statisticsHeading')}
               </p>
               <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                <StatCell label="Calls" value={row.calls.toLocaleString()} />
                 <StatCell
-                  label="Total time"
+                  label={t('serviceQueryPerf.columns.calls')}
+                  value={formatNumber(row.calls)}
+                />
+                <StatCell
+                  label={t('serviceQueryPerf.detail.totalTime')}
                   value={`${row.total_exec_time_ms.toFixed(3)} ms`}
                 />
                 <StatCell
-                  label="Mean time"
+                  label={t('serviceQueryPerf.detail.meanTime')}
                   value={`${row.mean_exec_time_ms.toFixed(3)} ms`}
                 />
-                <StatCell label="Rows" value={row.rows.toLocaleString()} />
                 <StatCell
-                  label="Rows / Call"
+                  label={t('serviceQueryPerf.columns.rows')}
+                  value={formatNumber(row.rows)}
+                />
+                <StatCell
+                  label={t('serviceQueryPerf.detail.rowsPerCall')}
                   value={
                     row.calls > 0 ? (row.rows / row.calls).toFixed(1) : '—'
                   }
                 />
                 <StatCell
-                  label="Cache hit ratio"
+                  label={t('serviceQueryPerf.detail.cacheHitRatio')}
                   value={
                     row.cache_hit_ratio != null
                       ? `${(row.cache_hit_ratio * 100).toFixed(2)}%`
@@ -732,6 +760,8 @@ function StatCell({
   value: string
   badge?: 'good' | 'warn' | 'bad'
 }) {
+  const { t } = useI18n()
+
   return (
     <div className="rounded-lg border bg-card p-3">
       <dt className="text-[10px] font-medium uppercase tracking-widest text-muted-foreground">
@@ -744,7 +774,7 @@ function StatCell({
             variant="outline"
             className="text-[10px] text-green-700 dark:text-green-400 border-green-200 dark:border-green-900 bg-green-50 dark:bg-green-950/30"
           >
-            good
+            {t('serviceQueryPerf.detail.cacheGood')}
           </Badge>
         )}
         {badge === 'warn' && (
@@ -752,7 +782,7 @@ function StatCell({
             variant="outline"
             className="text-[10px] text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/30"
           >
-            low
+            {t('serviceQueryPerf.detail.cacheLow')}
           </Badge>
         )}
         {badge === 'bad' && (
@@ -760,7 +790,7 @@ function StatCell({
             variant="outline"
             className="text-[10px] text-red-700 dark:text-red-400 border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/30"
           >
-            poor
+            {t('serviceQueryPerf.detail.cachePoor')}
           </Badge>
         )}
       </dd>
@@ -776,6 +806,7 @@ export function ServiceQueryPerformance() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const { setBreadcrumbs } = useBreadcrumbs()
+  const { t } = useI18n()
 
   const serviceId = id ? parseInt(id, 10) : 0
 
@@ -790,20 +821,23 @@ export function ServiceQueryPerformance() {
     enabled: !!serviceId,
   })
 
-  const serviceName = serviceData?.service?.name ?? 'Service'
+  const serviceName =
+    serviceData?.service?.name ?? t('serviceQueryPerf.fallbackServiceName')
 
   useEffect(() => {
     setBreadcrumbs([
-      { label: 'Databases', href: '/storage' },
+      { label: t('nav.databases'), href: '/storage' },
       { label: serviceName, href: `/storage/${serviceId}` },
-      { label: 'Query performance' },
+      { label: t('serviceQueryPerf.breadcrumb') },
     ])
-  }, [setBreadcrumbs, serviceName, serviceId])
+  }, [setBreadcrumbs, serviceName, serviceId, t])
 
   usePageTitle(
     serviceData?.service?.name
-      ? `${serviceData.service.name} · Query Performance`
-      : 'Query Performance'
+      ? t('serviceQueryPerf.pageTitleWithService', {
+          name: serviceData.service.name,
+        })
+      : t('serviceQueryPerf.pageTitle')
   )
 
   return (
@@ -812,7 +846,7 @@ export function ServiceQueryPerformance() {
       <div className="flex flex-1 flex-col lg:flex-row">
         {/* Mini sidebar */}
         <nav
-          aria-label="Query performance sections"
+          aria-label={t('serviceQueryPerf.navAria')}
           className="shrink-0 border-b lg:w-52 lg:border-b-0 lg:border-r"
         >
           <ul className="flex flex-row gap-1 overflow-x-auto p-2 lg:flex-col lg:overflow-visible">
@@ -828,7 +862,7 @@ export function ServiceQueryPerformance() {
                       : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'
                   )}
                 >
-                  {section.label}
+                  {t(section.labelKey)}
                 </button>
               </li>
             ))}
@@ -847,11 +881,13 @@ export function ServiceQueryPerformance() {
             <PageState
               variant="empty"
               icon={Database}
-              title="Service not found"
-              description={`No storage service has ID ${id ?? ''}, so there is no query performance to show. It may have been deleted.`}
+              title={t('serviceQueryPerf.notFound.title')}
+              description={t('serviceQueryPerf.notFound.description', {
+                id: id ?? '',
+              })}
               action={
                 <Button onClick={() => navigate('/storage')}>
-                  All storage services
+                  {t('serviceQueryPerf.notFound.action')}
                 </Button>
               }
             />

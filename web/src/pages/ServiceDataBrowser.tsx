@@ -77,9 +77,10 @@ import {
   DataBrowserTabs,
   type BrowserTab,
 } from '@/components/storage/DataBrowserTabs'
+import { useI18n, type TranslationKey } from '@/i18n'
 import { decodeTabs, encodeTabs, makeTabId } from '@/lib/data-browser-tabs'
 import { useSavedViews } from '@/hooks/useSavedViews'
-import type { SavedView } from '@/lib/data-browser-views'
+import { formatExplorerKind, type SavedView } from '@/lib/data-browser-views'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useMutation, useQuery } from '@tanstack/react-query'
@@ -177,6 +178,11 @@ function containerSizeBytes(
   return typeof size === 'number' && Number.isFinite(size) ? size : undefined
 }
 
+type TreeLoadError = {
+  kind: 'loadChildren'
+  detail?: string
+}
+
 /** The page's title, matching the database page it belongs to. */
 function DataBrowserHeader({
   name,
@@ -185,10 +191,11 @@ function DataBrowserHeader({
   name: string
   actions?: ReactNode
 }) {
+  const { t } = useI18n()
   return (
     <PageHeader
       title={<span className="break-all">{name}</span>}
-      description="Explore containers and browse data"
+      description={t('dataBrowser.header.description')}
       actions={actions}
     />
   )
@@ -199,6 +206,7 @@ export function ServiceDataBrowser() {
   const [searchParams, setSearchParams] = useSearchParams()
   const navigate = useNavigate()
   const { setBreadcrumbs } = useBreadcrumbs()
+  const { t, formatDate: formatLocalizedTimestamp } = useI18n()
 
   // Parse path and entity from URL - these are the source of truth
   const pathParam = searchParams.get('path') || ''
@@ -209,7 +217,7 @@ export function ServiceDataBrowser() {
   const [treeSeedServiceId, setTreeSeedServiceId] = useState<string | null>(
     null
   )
-  const [treeError, setTreeError] = useState<string | null>(null)
+  const [treeError, setTreeError] = useState<TreeLoadError | null>(null)
 
   // Sync state with URL params (for component logic that expects state)
   const selectedPath = pathParam
@@ -594,8 +602,8 @@ export function ServiceDataBrowser() {
   const handlePinCurrentView = () => {
     if (!id) return
     const name = window.prompt(
-      'Name this view',
-      selectedEntity || selectedPath || 'Untitled'
+      t('dataBrowser.views.promptName'),
+      selectedEntity || selectedPath || t('dataBrowser.views.untitled')
     )
     if (!name) return
     const created = saveView({
@@ -789,15 +797,11 @@ export function ServiceDataBrowser() {
     return Math.round((bytes / Math.pow(k, i)) * 100) / 100 + ' ' + sizes[i]
   }
 
-  // Helper function to format date
+  // Helper function to format date with explicit app locale and seconds precision
   const formatDate = (dateString: string | undefined): string => {
-    if (!dateString) return 'N/A'
-    try {
-      const date = new Date(dateString)
-      return date.toLocaleString()
-    } catch {
-      return dateString
-    }
+    if (!dateString) return t('dataBrowser.common.na')
+    const formatted = formatLocalizedTimestamp(dateString, 'dateTimeSeconds')
+    return formatted || dateString
   }
 
   // Get root containers
@@ -1098,12 +1102,15 @@ export function ServiceDataBrowser() {
   // Update breadcrumbs
   useEffect(() => {
     const crumbs = [
-      { label: 'Databases', href: '/storage' },
+      { label: t('dataBrowser.breadcrumbs.databases'), href: '/storage' },
       {
-        label: service?.service?.name || 'Service',
+        label: service?.service?.name || t('dataBrowser.common.service'),
         href: `/storage/${id}`,
       },
-      { label: 'Browse data', href: `/storage/${id}/browse` },
+      {
+        label: t('dataBrowser.breadcrumbs.browseData'),
+        href: `/storage/${id}/browse`,
+      },
     ]
 
     // Break down path into clickable segments
@@ -1129,10 +1136,10 @@ export function ServiceDataBrowser() {
     }
 
     setBreadcrumbs(crumbs)
-  }, [setBreadcrumbs, id, service, selectedPath, selectedEntity])
+  }, [setBreadcrumbs, id, service, selectedPath, selectedEntity, t])
 
   usePageTitle(
-    `${service?.service?.name || 'Service'} - ${selectedEntity || selectedPath || 'Browse data'}`
+    `${service?.service?.name || t('dataBrowser.common.service')} - ${selectedEntity || selectedPath || t('dataBrowser.breadcrumbs.browseData')}`
   )
 
   // Toggle tree node expansion
@@ -1337,9 +1344,17 @@ export function ServiceDataBrowser() {
       }
 
       setTreeNodes((prevNodes) => updateNodes(prevNodes))
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Failed to load node children:', error)
-      setTreeError(error?.detail || 'Failed to load containers and entities')
+      const detail =
+        typeof error === 'object' &&
+        error !== null &&
+        'detail' in error &&
+        typeof (error as { detail?: unknown }).detail === 'string' &&
+        (error as { detail: string }).detail.trim()
+          ? (error as { detail: string }).detail
+          : undefined
+      setTreeError({ kind: 'loadChildren', detail })
     }
   }
 
@@ -1750,12 +1765,14 @@ export function ServiceDataBrowser() {
             <AlertCircle className="h-4 w-4" />
             <AlertDescription>
               {serviceError && isVerifiedNotFound(serviceError)
-                ? `Storage service ${id ?? ''} does not exist or has been deleted.`
-                : 'Failed to load service details. Please try again.'}
+                ? t('dataBrowser.error.serviceNotFound', { id: id ?? '' })
+                : t('dataBrowser.error.serviceLoadFailed')}
             </AlertDescription>
           </Alert>
           <Button asChild variant="outline" className="mt-4">
-            <Link to="/storage">All storage services</Link>
+            <Link to="/storage">
+              {t('dataBrowser.error.allStorageServices')}
+            </Link>
           </Button>
         </div>
       </PageContainer>
@@ -1765,10 +1782,8 @@ export function ServiceDataBrowser() {
   // Error state - Root containers error
   if (rootContainersError) {
     const error = rootContainersError as any
-    const errorTitle = error?.title || 'Connection error'
-    const errorDetail =
-      error?.detail ||
-      'Failed to connect to the service. Please check the service status and try again.'
+    const errorTitle = error?.title || t('dataBrowser.error.connectionTitle')
+    const errorDetail = error?.detail || t('dataBrowser.error.connectionDetail')
 
     return (
       <PageContainer
@@ -1799,7 +1814,7 @@ export function ServiceDataBrowser() {
                   className="gap-2"
                 >
                   <RefreshCcw className="h-4 w-4" />
-                  Retry
+                  {t('dataBrowser.actions.retry')}
                 </Button>
                 <Button
                   onClick={() => navigate(`/storage/${id}`)}
@@ -1807,7 +1822,7 @@ export function ServiceDataBrowser() {
                   className="gap-2"
                 >
                   <ArrowLeft className="h-4 w-4" />
-                  Back to service
+                  {t('dataBrowser.actions.backToService')}
                 </Button>
               </div>
             </CardContent>
@@ -1834,14 +1849,12 @@ export function ServiceDataBrowser() {
                 <Database className="h-8 w-8 text-muted-foreground" />
               </div>
               <CardTitle className="text-xl">
-                Data explorer not available
+                {t('dataBrowser.unsupported.title')}
               </CardTitle>
               <CardDescription className="text-base mt-2">
-                The data explorer is not supported for{' '}
-                <span className="font-semibold">
-                  {explorerSupport.service_type}
-                </span>{' '}
-                services.
+                {t('dataBrowser.unsupported.description', {
+                  serviceType: explorerSupport.service_type,
+                })}
               </CardDescription>
             </CardHeader>
             {explorerSupport.reason && (
@@ -1859,7 +1872,7 @@ export function ServiceDataBrowser() {
                 className="gap-2"
               >
                 <ArrowLeft className="h-4 w-4" />
-                Back to service
+                {t('dataBrowser.actions.backToService')}
               </Button>
             </CardContent>
           </Card>
@@ -1882,7 +1895,7 @@ export function ServiceDataBrowser() {
               variant="ghost"
               size="icon"
               className="md:hidden"
-              aria-label="Toggle containers sidebar"
+              aria-label={t('dataBrowser.actions.toggleSidebar')}
               aria-expanded={isSidebarOpen}
               onClick={() => setIsSidebarOpen(!isSidebarOpen)}
             >
@@ -1893,10 +1906,12 @@ export function ServiceDataBrowser() {
               size="sm"
               onClick={() => setCommandOpen(true)}
               className="gap-2"
-              title="Quick jump (⌘.)"
+              title={t('dataBrowser.actions.quickJumpTitle')}
             >
               <CommandIcon className="h-3.5 w-3.5" />
-              <span className="hidden md:inline text-xs">Jump</span>
+              <span className="hidden md:inline text-xs">
+                {t('dataBrowser.actions.jump')}
+              </span>
               <kbd className="hidden md:inline-flex items-center gap-0.5 px-1 h-4 text-[10px] bg-muted border rounded font-mono">
                 ⌘.
               </kbd>
@@ -1907,10 +1922,12 @@ export function ServiceDataBrowser() {
                 size="sm"
                 onClick={handlePinCurrentView}
                 className="gap-2"
-                title="Pin this view"
+                title={t('dataBrowser.actions.pinViewTitle')}
               >
                 <Bookmark className="h-3.5 w-3.5" />
-                <span className="hidden md:inline text-xs">Pin</span>
+                <span className="hidden md:inline text-xs">
+                  {t('dataBrowser.actions.pin')}
+                </span>
               </Button>
             )}
             <Button
@@ -1918,7 +1935,7 @@ export function ServiceDataBrowser() {
               size="sm"
               onClick={handleCopyLink}
               className="gap-2"
-              title="Copy shareable link"
+              title={t('dataBrowser.actions.copyLinkTitle')}
             >
               {copyLinkFeedback ? (
                 <Check className="h-3.5 w-3.5 text-green-500" />
@@ -1926,7 +1943,9 @@ export function ServiceDataBrowser() {
                 <LinkIcon className="h-3.5 w-3.5" />
               )}
               <span className="hidden md:inline text-xs">
-                {copyLinkFeedback ? 'Copied' : 'Link'}
+                {copyLinkFeedback
+                  ? t('dataBrowser.actions.copied')
+                  : t('dataBrowser.actions.link')}
               </span>
             </Button>
           </>
@@ -1962,8 +1981,8 @@ export function ServiceDataBrowser() {
                 <input
                   type="text"
                   name="container-filter"
-                  aria-label="Filter containers and entities"
-                  placeholder="Filter…"
+                  aria-label={t('dataBrowser.sidebar.filterAria')}
+                  placeholder={t('dataBrowser.sidebar.filterPlaceholder')}
                   value={filterText}
                   onChange={(e) => setFilterText(e.target.value)}
                   className="w-full rounded-md border bg-background py-1.5 pl-8 pr-8 text-base/6 focus:outline-none focus:ring-2 focus:ring-ring sm:text-sm/6"
@@ -1971,7 +1990,7 @@ export function ServiceDataBrowser() {
                 {filterText && (
                   <button
                     type="button"
-                    aria-label="Clear filter"
+                    aria-label={t('dataBrowser.sidebar.clearFilterAria')}
                     onClick={() => setFilterText('')}
                     className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                   >
@@ -1988,7 +2007,8 @@ export function ServiceDataBrowser() {
                   <Alert variant="destructive">
                     <AlertCircle className="h-4 w-4" />
                     <AlertDescription className="text-xs">
-                      {treeError}
+                      {treeError.detail ||
+                        t('dataBrowser.tree.loadErrorFallback')}
                     </AlertDescription>
                   </Alert>
                   <Button
@@ -2001,7 +2021,7 @@ export function ServiceDataBrowser() {
                     className="w-full mt-2 gap-2"
                   >
                     <RefreshCcw className="h-3 w-3" />
-                    Retry
+                    {t('dataBrowser.actions.retry')}
                   </Button>
                 </div>
               )}
@@ -2032,7 +2052,9 @@ export function ServiceDataBrowser() {
                   />
                 ) : (
                   <div className="py-8 text-center text-base/7 text-muted-foreground sm:text-sm/6">
-                    {filterText ? 'No matches found' : 'No containers'}
+                    {filterText
+                      ? t('dataBrowser.sidebar.noMatches')
+                      : t('dataBrowser.sidebar.noContainers')}
                   </div>
                 )}
               </div>
@@ -2168,15 +2190,14 @@ export function ServiceDataBrowser() {
               // Show welcome message
               <Card>
                 <CardHeader>
-                  <CardTitle>Welcome to the data browser</CardTitle>
+                  <CardTitle>{t('dataBrowser.welcome.title')}</CardTitle>
                   <CardDescription>
-                    Select a container from the sidebar to get started
+                    {t('dataBrowser.welcome.description')}
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
                   <p className="text-sm text-muted-foreground">
-                    Use the tree navigation on the left to browse through
-                    containers, schemas, and tables.
+                    {t('dataBrowser.welcome.body')}
                   </p>
                 </CardContent>
               </Card>
@@ -2401,6 +2422,8 @@ function DynamicFilterBuilder({
   onFormDataChange: (data: Record<string, any>) => void
   onApplyFilter?: () => void
 }) {
+  const { t } = useI18n()
+
   if (!schema || !schema.properties) {
     return null
   }
@@ -2436,7 +2459,12 @@ function DynamicFilterBuilder({
           >
             <SelectTrigger>
               <SelectValue
-                placeholder={uiPlaceholder || `Select ${title.toLowerCase()}`}
+                placeholder={
+                  uiPlaceholder ||
+                  t('dataBrowser.filterBuilder.selectPlaceholder', {
+                    field: title.toLowerCase(),
+                  })
+                }
               />
             </SelectTrigger>
             <SelectContent>
@@ -2462,7 +2490,7 @@ function DynamicFilterBuilder({
           {examples.length > 0 && (
             <details className="text-xs text-muted-foreground">
               <summary className="cursor-pointer hover:text-foreground">
-                Show examples
+                {t('dataBrowser.filterBuilder.showExamples')}
               </summary>
               <ul className="mt-1 ml-4 list-disc space-y-1">
                 {examples.map((ex: string, i: number) => (
@@ -2486,7 +2514,12 @@ function DynamicFilterBuilder({
                 }
               }
             }}
-            placeholder={uiPlaceholder || `Enter ${title.toLowerCase()}`}
+            placeholder={
+              uiPlaceholder ||
+              t('dataBrowser.filterBuilder.enterPlaceholder', {
+                field: title.toLowerCase(),
+              })
+            }
             rows={uiRows}
             className="font-mono text-sm"
           />
@@ -2514,7 +2547,12 @@ function DynamicFilterBuilder({
                   : parseFloat(e.target.value) || 0
               )
             }
-            placeholder={uiPlaceholder || `Enter ${title.toLowerCase()}`}
+            placeholder={
+              uiPlaceholder ||
+              t('dataBrowser.filterBuilder.enterPlaceholder', {
+                field: title.toLowerCase(),
+              })
+            }
             min={fieldSchema.minimum}
             max={fieldSchema.maximum}
           />
@@ -2557,7 +2595,12 @@ function DynamicFilterBuilder({
           type="text"
           value={value}
           onChange={(e) => handleFieldChange(fieldName, e.target.value)}
-          placeholder={uiPlaceholder || `Enter ${title.toLowerCase()}`}
+          placeholder={
+            uiPlaceholder ||
+            t('dataBrowser.filterBuilder.enterPlaceholder', {
+              field: title.toLowerCase(),
+            })
+          }
           maxLength={fieldSchema.maxLength}
         />
       </div>
@@ -2604,11 +2647,12 @@ function ContainerOverview({
   getEntityIcon: (entityType: string | undefined) => React.ReactElement
   formatFileSize: (bytes: number) => string
 }) {
+  const { t, tPlural, formatNumber } = useI18n()
   const name = containerPath.split('/').pop() ?? containerPath
 
   // Render only keys we can present meaningfully; anything else would be raw
   // JSON masquerading as a fact.
-  const facts: Array<{ label: string; value: string }> = []
+  const facts: Array<{ key: string; label: string; value: string }> = []
   const num = (k: string) => {
     const v = metadata?.[k]
     return typeof v === 'number' ? v : undefined
@@ -2619,23 +2663,46 @@ function ContainerOverview({
   }
   const size = num('size_bytes')
   if (size !== undefined)
-    facts.push({ label: 'Size', value: formatFileSize(size) })
+    facts.push({
+      key: 'size',
+      label: t('dataBrowser.overview.size'),
+      value: formatFileSize(size),
+    })
   const entityCount = num('entity_count')
   if (entityCount !== undefined)
-    facts.push({ label: 'Tables', value: entityCount.toLocaleString() })
+    facts.push({
+      key: 'tables',
+      label: t('dataBrowser.overview.tables'),
+      value: formatNumber(entityCount),
+    })
   const keyCount = num('key_count')
   if (keyCount !== undefined)
-    facts.push({ label: 'Keys', value: keyCount.toLocaleString() })
+    facts.push({
+      key: 'keys',
+      label: t('dataBrowser.overview.keys'),
+      value: formatNumber(keyCount),
+    })
   const owner = text('owner')
-  if (owner) facts.push({ label: 'Owner', value: owner })
+  if (owner)
+    facts.push({
+      key: 'owner',
+      label: t('dataBrowser.overview.owner'),
+      value: owner,
+    })
   const encoding = text('encoding')
-  if (encoding) facts.push({ label: 'Encoding', value: encoding })
+  if (encoding)
+    facts.push({
+      key: 'encoding',
+      label: t('dataBrowser.overview.encoding'),
+      value: encoding,
+    })
 
   return (
     <div className="flex flex-col gap-6">
       <div>
         <p className="text-sm/6 text-muted-foreground">
-          {containerType ?? 'container'}
+          {formatExplorerKind(containerType, t) ??
+            t('dataBrowser.kind.container')}
         </p>
         <h2 className="truncate text-lg/7 font-semibold sm:text-base/6">
           {name}
@@ -2645,7 +2712,7 @@ function ContainerOverview({
       {facts.length > 0 && (
         <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
           {facts.map((fact) => (
-            <div key={fact.label}>
+            <div key={fact.key}>
               <dt className="text-sm/6 text-muted-foreground">{fact.label}</dt>
               <dd className="font-mono text-sm/6 tabular-nums">{fact.value}</dd>
             </div>
@@ -2656,25 +2723,30 @@ function ContainerOverview({
       <div>
         <h3 className="mb-2 text-base/6 font-medium sm:text-sm/6">
           {childNodes.length > 0
-            ? `${childNodes.length} ${childNodes.length === 1 ? 'item' : 'items'}`
-            : 'Contents'}
+            ? tPlural(
+                childNodes.length,
+                'dataBrowser.overview.itemCountOne',
+                'dataBrowser.overview.itemCountOther',
+                { count: formatNumber(childNodes.length) }
+              )
+            : t('dataBrowser.overview.contents')}
         </h3>
         {childNodes.length === 0 ? (
           <p className="py-6 text-center text-base/7 text-muted-foreground sm:text-sm/6">
-            Nothing here yet.
+            {t('dataBrowser.overview.empty')}
           </p>
         ) : (
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b">
                 <th className="whitespace-nowrap p-3 text-left font-medium">
-                  Name
+                  {t('dataBrowser.table.name')}
                 </th>
                 <th className="whitespace-nowrap p-3 text-left font-medium">
-                  Type
+                  {t('dataBrowser.table.type')}
                 </th>
                 <th className="whitespace-nowrap p-3 text-right font-medium">
-                  Contents
+                  {t('dataBrowser.overview.contents')}
                 </th>
               </tr>
             </thead>
@@ -2704,12 +2776,20 @@ function ContainerOverview({
                       </button>
                     </td>
                     <td className="p-3 text-xs text-muted-foreground">
-                      {child.containerType ?? child.entityType ?? '—'}
+                      {formatExplorerKind(
+                        child.containerType ?? child.entityType,
+                        t
+                      ) ?? '—'}
                     </td>
                     <td className="p-3 text-right text-xs tabular-nums">
                       {childEntities !== undefined ? (
                         // "entities", not "tables": the count includes views.
-                        `${childEntities.toLocaleString()} ${childEntities === 1 ? 'entity' : 'entities'}`
+                        tPlural(
+                          childEntities,
+                          'dataBrowser.overview.entityCountOne',
+                          'dataBrowser.overview.entityCountOther',
+                          { count: formatNumber(childEntities) }
+                        )
                       ) : child.sizeBytes !== undefined ? (
                         formatFileSize(child.sizeBytes)
                       ) : (
@@ -2727,6 +2807,18 @@ function ContainerOverview({
   )
 }
 
+type EntityNounKind =
+  'objects' | 'tables' | 'views' | 'collections' | 'keys' | 'entities'
+
+const ENTITY_NOUN_KEYS: Record<EntityNounKind, TranslationKey> = {
+  objects: 'dataBrowser.entityNoun.objects',
+  tables: 'dataBrowser.entityNoun.tables',
+  views: 'dataBrowser.entityNoun.views',
+  collections: 'dataBrowser.entityNoun.collections',
+  keys: 'dataBrowser.entityNoun.keys',
+  entities: 'dataBrowser.entityNoun.entities',
+}
+
 /**
  * Plural noun for a container's entities, taken from what the source calls
  * them: PostgreSQL/MySQL "table", MongoDB "collection", Redis "key", S3
@@ -2736,7 +2828,7 @@ function ContainerOverview({
 function pluralEntityNoun(
   entities: EntityResponse[],
   objectStore: boolean
-): string {
+): EntityNounKind {
   if (objectStore) return 'objects'
   if (entities.length === 0) return 'entities'
 
@@ -2785,6 +2877,7 @@ function ContainerEntitiesView({
   /** Open an entity's rows in the main pane. */
   onOpenEntity?: (entityName: string) => void
 }) {
+  const { t, formatNumber } = useI18n()
   const [nextToken, setNextToken] = useState<string | null>(null)
   const [entityFilter, setEntityFilter] = useState('')
   const [selectedEntityForInfo, setSelectedEntityForInfo] = useState<
@@ -2900,8 +2993,9 @@ function ContainerEntitiesView({
       err?.detail ||
       err?.message ||
       err?.error?.detail ||
-      'Failed to load entities'
-    const errorTitle = err?.title || err?.error?.title || 'Error'
+      t('dataBrowser.entities.loadErrorFallback')
+    const errorTitle =
+      err?.title || err?.error?.title || t('dataBrowser.common.error')
 
     console.error('ContainerEntitiesView error:', {
       containerPath,
@@ -2918,7 +3012,7 @@ function ContainerEntitiesView({
             {containerName}
           </CardTitle>
           <CardDescription className="text-xs text-muted-foreground mt-1">
-            Path: {containerPath}
+            {t('dataBrowser.entities.path', { path: containerPath })}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -2929,7 +3023,9 @@ function ContainerEntitiesView({
                 <div className="font-medium">{errorTitle}</div>
                 <div className="text-sm">{errorDetail}</div>
                 {err?.status && (
-                  <div className="text-xs opacity-70">Status: {err.status}</div>
+                  <div className="text-xs opacity-70">
+                    {t('dataBrowser.entities.status', { status: err.status })}
+                  </div>
                 )}
               </div>
             </AlertDescription>
@@ -2959,7 +3055,9 @@ function ContainerEntitiesView({
   // tables` is a binary that only covers two of the five engines, so Redis
   // keys and Mongo collections were both being announced as "tables". The
   // entity_type the source itself reports is the honest label.
-  const entityNoun = pluralEntityNoun(visibleEntities, isObjectStore())
+  const entityNounKind = pluralEntityNoun(visibleEntities, isObjectStore())
+  const entityNoun = t(ENTITY_NOUN_KEYS[entityNounKind])
+  const displayContainerType = formatExplorerKind(containerType, t)
 
   // Only render a column that actually says something. Across the five
   // backends most containers are homogeneous — every Redis entity is a `key`,
@@ -3004,20 +3102,28 @@ function ContainerEntitiesView({
                   {/* Label the leaf with its container type. A Redis database
                       is named "0", which on its own reads as a stray digit
                       rather than a location. */}
-                  {index === pathSegments.length - 1 && containerType
-                    ? `${containerType} ${segment}`
+                  {index === pathSegments.length - 1 && displayContainerType
+                    ? `${displayContainerType} ${segment}`
                     : segment}
                 </span>
               </span>
             ))}
           </nav>
           <h2 className="mt-1 truncate text-lg/7 font-semibold sm:text-base/6">
-            {count} {entityNoun}
             {total !== null && total !== undefined && total !== count
-              ? ` of ${total}`
-              : ''}
+              ? t('dataBrowser.entities.countHeadingOfTotal', {
+                  count: formatNumber(count),
+                  noun: entityNoun,
+                  total: formatNumber(total),
+                })
+              : t('dataBrowser.entities.countHeading', {
+                  count: formatNumber(count),
+                  noun: entityNoun,
+                })}
             {entityFilter.trim() && visibleEntities.length !== count
-              ? ` · ${visibleEntities.length} matching`
+              ? ` · ${t('dataBrowser.entities.matchingSuffix', {
+                  count: formatNumber(visibleEntities.length),
+                })}`
               : ''}
           </h2>
         </div>
@@ -3028,8 +3134,12 @@ function ContainerEntitiesView({
             <input
               type="text"
               name="entity-filter"
-              aria-label={`Filter ${entityNoun}`}
-              placeholder={`Filter ${entityNoun}…`}
+              aria-label={t('dataBrowser.entities.filterAria', {
+                noun: entityNoun,
+              })}
+              placeholder={t('dataBrowser.entities.filterPlaceholder', {
+                noun: entityNoun,
+              })}
               value={entityFilter}
               onChange={(e) => setEntityFilter(e.target.value)}
               className="w-full rounded-md border bg-background py-1.5 pl-8 pr-2 text-base/6 focus:outline-none focus:ring-2 focus:ring-ring sm:w-56 sm:text-sm/6"
@@ -3042,10 +3152,10 @@ function ContainerEntitiesView({
               setNextToken(null)
               refetch()
             }}
-            title="Refresh"
+            title={t('dataBrowser.actions.refresh')}
           >
             <RefreshCcw className="size-4" />
-            <span className="sr-only">Refresh</span>
+            <span className="sr-only">{t('dataBrowser.actions.refresh')}</span>
           </Button>
         </div>
       </div>
@@ -3059,38 +3169,40 @@ function ContainerEntitiesView({
                   <thead>
                     <tr className="border-b">
                       <th className="whitespace-nowrap p-3 text-left font-medium">
-                        Name
+                        {t('dataBrowser.table.name')}
                       </th>
                       {isObjectStore() ? (
                         <>
                           <th className="whitespace-nowrap p-3 text-left font-medium">
-                            Content type
+                            {t('dataBrowser.table.contentType')}
                           </th>
                           <th className="whitespace-nowrap p-3 text-left font-medium">
-                            Size
+                            {t('dataBrowser.overview.size')}
                           </th>
                           <th className="whitespace-nowrap p-3 text-left font-medium">
-                            Last modified
+                            {t('dataBrowser.table.lastModified')}
                           </th>
                           <th className="whitespace-nowrap p-3 text-right font-medium">
-                            <span className="sr-only">Actions</span>
+                            <span className="sr-only">
+                              {t('dataBrowser.table.actions')}
+                            </span>
                           </th>
                         </>
                       ) : (
                         <>
                           {showTypeColumn && (
                             <th className="whitespace-nowrap p-3 text-left font-medium">
-                              Type
+                              {t('dataBrowser.table.type')}
                             </th>
                           )}
                           {showRowsColumn && (
                             <th className="whitespace-nowrap p-3 text-right font-medium">
-                              Rows
+                              {t('dataBrowser.table.rows')}
                             </th>
                           )}
                           {showSizeColumn && (
                             <th className="whitespace-nowrap p-3 text-right font-medium">
-                              Size
+                              {t('dataBrowser.overview.size')}
                             </th>
                           )}
                         </>
@@ -3162,9 +3274,10 @@ function ContainerEntitiesView({
                                         reportFailure: (title, description) =>
                                           toast.error(title, { description }),
                                         fileName: entity.name,
+                                        t,
                                       })
                                     }
-                                    title="Download"
+                                    title={t('dataBrowser.actions.download')}
                                   >
                                     <Download className="h-4 w-4" />
                                   </Button>
@@ -3175,7 +3288,7 @@ function ContainerEntitiesView({
                                     onClick={() => {
                                       setSelectedEntityForInfo(entity.name)
                                     }}
-                                    title="View info"
+                                    title={t('dataBrowser.actions.viewInfo')}
                                   >
                                     <Eye className="h-4 w-4" />
                                   </Button>
@@ -3186,9 +3299,8 @@ function ContainerEntitiesView({
                             <>
                               {showTypeColumn && (
                                 <td className="p-3 text-xs text-muted-foreground">
-                                  {entity.entity_type === 'BASE TABLE'
-                                    ? 'table'
-                                    : (entity.entity_type ?? '—').toLowerCase()}
+                                  {formatExplorerKind(entity.entity_type, t) ??
+                                    '—'}
                                 </td>
                               )}
                               {showRowsColumn && (
@@ -3199,7 +3311,7 @@ function ContainerEntitiesView({
                                       —
                                     </span>
                                   ) : (
-                                    entity.row_count.toLocaleString()
+                                    formatNumber(entity.row_count)
                                   )}
                                 </td>
                               )}
@@ -3231,10 +3343,16 @@ function ContainerEntitiesView({
             {(hasMore || nextToken) && (
               <div className="mt-4 flex items-center justify-between">
                 <div className="text-sm/6 text-muted-foreground">
-                  {count} {entityNoun} shown
-                  {total !== null &&
-                    total !== undefined &&
-                    ` of ${total} total`}
+                  {total !== null && total !== undefined
+                    ? t('dataBrowser.entities.shownOfTotal', {
+                        count: formatNumber(count),
+                        noun: entityNoun,
+                        total: formatNumber(total),
+                      })
+                    : t('dataBrowser.entities.shown', {
+                        count: formatNumber(count),
+                        noun: entityNoun,
+                      })}
                 </div>
                 <div className="flex items-center gap-2">
                   <Button
@@ -3243,7 +3361,7 @@ function ContainerEntitiesView({
                     disabled={!nextToken}
                     onClick={() => setNextToken(null)}
                   >
-                    First page
+                    {t('dataBrowser.pagination.firstPage')}
                   </Button>
                   <Button
                     variant="outline"
@@ -3253,7 +3371,7 @@ function ContainerEntitiesView({
                       setNextToken(entitiesResponse?.next_token || null)
                     }
                   >
-                    Next page
+                    {t('dataBrowser.pagination.nextPage')}
                   </Button>
                 </div>
               </div>
@@ -3270,7 +3388,9 @@ function ContainerEntitiesView({
                 <DialogHeader>
                   <DialogTitle className="flex items-center gap-2">
                     <FileText className="h-5 w-5" />
-                    Entity Info: {selectedEntityForInfo}
+                    {t('dataBrowser.entityInfoModal.title', {
+                      entity: selectedEntityForInfo ?? '',
+                    })}
                   </DialogTitle>
                 </DialogHeader>
 
@@ -3284,7 +3404,7 @@ function ContainerEntitiesView({
                   <Alert variant="destructive">
                     <AlertCircle className="h-4 w-4" />
                     <AlertDescription>
-                      Failed to load entity info
+                      {t('dataBrowser.entityInfoModal.loadError')}
                     </AlertDescription>
                   </Alert>
                 )}
@@ -3296,7 +3416,9 @@ function ContainerEntitiesView({
                     typeof entityInfo.metadata === 'object' &&
                     entityInfo.metadata !== null ? (
                       <div>
-                        <h4 className="font-semibold mb-3">Metadata</h4>
+                        <h4 className="font-semibold mb-3">
+                          {t('dataBrowser.entityInfoModal.metadata')}
+                        </h4>
                         <div className="rounded-md border">
                           <table className="w-full text-sm">
                             <tbody>
@@ -3328,19 +3450,21 @@ function ContainerEntitiesView({
                     {/* Fields Section */}
                     {entityInfo.fields && entityInfo.fields.length > 0 && (
                       <div>
-                        <h4 className="font-semibold mb-3">Fields</h4>
+                        <h4 className="font-semibold mb-3">
+                          {t('dataBrowser.entityInfoModal.fields')}
+                        </h4>
                         <div className="rounded-md border">
                           <table className="w-full text-sm">
                             <thead>
                               <tr className="border-b bg-muted/50">
                                 <th className="text-left p-3 font-medium">
-                                  Name
+                                  {t('dataBrowser.table.name')}
                                 </th>
                                 <th className="text-left p-3 font-medium">
-                                  Type
+                                  {t('dataBrowser.table.type')}
                                 </th>
                                 <th className="text-left p-3 font-medium">
-                                  Nullable
+                                  {t('dataBrowser.table.nullable')}
                                 </th>
                               </tr>
                             </thead>
@@ -3357,7 +3481,9 @@ function ContainerEntitiesView({
                                     {field.field_type}
                                   </td>
                                   <td className="p-3 text-xs">
-                                    {field.nullable ? 'Yes' : 'No'}
+                                    {field.nullable
+                                      ? t('dataBrowser.common.yes')
+                                      : t('dataBrowser.common.no')}
                                   </td>
                                 </tr>
                               ))}
@@ -3377,7 +3503,7 @@ function ContainerEntitiesView({
                           entityInfo.size_bytes !== undefined && (
                             <div>
                               <div className="text-sm font-medium text-muted-foreground">
-                                Size
+                                {t('dataBrowser.overview.size')}
                               </div>
                               <div className="text-lg font-semibold">
                                 {formatFileSize(entityInfo.size_bytes)}
@@ -3388,10 +3514,10 @@ function ContainerEntitiesView({
                           entityInfo.row_count !== undefined && (
                             <div>
                               <div className="text-sm font-medium text-muted-foreground">
-                                Row count
+                                {t('dataBrowser.entityInfoModal.rowCount')}
                               </div>
                               <div className="text-lg font-semibold">
-                                {entityInfo.row_count.toLocaleString()}
+                                {formatNumber(entityInfo.row_count)}
                               </div>
                             </div>
                           )}
@@ -3416,7 +3542,9 @@ function ContainerEntitiesView({
                 <DialogHeader>
                   <DialogTitle className="flex items-center gap-2">
                     <Hash className="h-5 w-5" />
-                    Key Value: {selectedKeyForValue}
+                    {t('dataBrowser.keyValueModal.title', {
+                      key: selectedKeyForValue ?? '',
+                    })}
                   </DialogTitle>
                 </DialogHeader>
 
@@ -3430,8 +3558,11 @@ function ContainerEntitiesView({
                   <Alert variant="destructive">
                     <AlertCircle className="h-4 w-4" />
                     <AlertDescription>
-                      Failed to load key value:{' '}
-                      {(queryKeyValue.error as any)?.detail || 'Unknown error'}
+                      {t('dataBrowser.keyValueModal.loadError', {
+                        reason:
+                          (queryKeyValue.error as { detail?: string } | null)
+                            ?.detail || t('dataBrowser.common.unknownError'),
+                      })}
                     </AlertDescription>
                   </Alert>
                 )}
@@ -3475,7 +3606,7 @@ function ContainerEntitiesView({
                     {(!queryKeyValue.data.rows ||
                       queryKeyValue.data.rows.length === 0) && (
                       <div className="text-center py-4 text-muted-foreground">
-                        No data found for this key
+                        {t('dataBrowser.keyValueModal.empty')}
                       </div>
                     )}
                   </div>
@@ -3486,7 +3617,10 @@ function ContainerEntitiesView({
         ) : entityFilter.trim() ? (
           <div className="py-10 text-center">
             <p className="text-base/7 text-muted-foreground sm:text-sm/6">
-              No {entityNoun} match &ldquo;{entityFilter.trim()}&rdquo;.
+              {t('dataBrowser.entities.noFilterMatches', {
+                noun: entityNoun,
+                query: entityFilter.trim(),
+              })}
             </p>
             <Button
               variant="ghost"
@@ -3494,13 +3628,13 @@ function ContainerEntitiesView({
               className="mt-2"
               onClick={() => setEntityFilter('')}
             >
-              Clear filter
+              {t('dataBrowser.actions.clearFilter')}
             </Button>
           </div>
         ) : (
           <div className="py-10 text-center">
             <p className="text-base/7 text-muted-foreground sm:text-sm/6">
-              This container has no {entityNoun}.
+              {t('dataBrowser.entities.empty', { noun: entityNoun })}
             </p>
           </div>
         )}
@@ -3574,6 +3708,7 @@ function EntityDataView({
   /** Navigate up to a container path — powers the breadcrumb. */
   onNavigateToContainer?: (path: string) => void
 }) {
+  const { t, tPlural, formatNumber } = useI18n()
   const [showSchema, setShowSchema] = useState(false)
 
   // Column visibility. Wide tables (30+ columns) forced horizontal scrolling
@@ -3647,6 +3782,7 @@ function EntityDataView({
         reportFailure: (title, description) =>
           toast.error(title, { description }),
         fileName: entityName,
+        t,
       })
     } finally {
       setIsDownloading(false)
@@ -3770,28 +3906,36 @@ function EntityDataView({
               {/* Everything that was spread across two card descriptions
                     and a standalone badge, on one muted line. */}
               <p className="mt-0.5 text-base/6 text-muted-foreground sm:text-sm/6">
-                {entityInfo.entity_type === 'BASE TABLE'
-                  ? 'table'
-                  : entityInfo.entity_type}
+                {formatExplorerKind(entityInfo.entity_type, t)}
                 {!isObjectStore() && entityInfo.fields && (
-                  <> · {entityInfo.fields.length} fields</>
+                  <>
+                    {' · '}
+                    {tPlural(
+                      entityInfo.fields.length,
+                      'dataBrowser.entityView.fieldCountOne',
+                      'dataBrowser.entityView.fieldCountOther',
+                      { count: formatNumber(entityInfo.fields.length) }
+                    )}
+                  </>
                 )}
                 {queryResult?.total_count !== undefined && (
                   <>
-                    {' '}
-                    ·{' '}
+                    {' · '}
                     <span className="tabular-nums">
-                      {queryResult.total_count.toLocaleString()}
-                    </span>{' '}
-                    rows
+                      {tPlural(
+                        queryResult.total_count,
+                        'dataBrowser.entityView.rowCountOne',
+                        'dataBrowser.entityView.rowCountOther',
+                        { count: formatNumber(queryResult.total_count) }
+                      )}
+                    </span>
                   </>
                 )}
                 {queryResult?.execution_time_ms !== undefined && (
                   <>
-                    {' '}
-                    ·{' '}
+                    {' · '}
                     <span className="tabular-nums">
-                      {queryResult.execution_time_ms}ms
+                      {formatNumber(queryResult.execution_time_ms)}ms
                     </span>
                   </>
                 )}
@@ -3810,12 +3954,12 @@ function EntityDataView({
                   {isDownloading ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" />
-                      Downloading...
+                      {t('dataBrowser.actions.downloading')}
                     </>
                   ) : (
                     <>
                       <Download className="h-4 w-4" />
-                      Download
+                      {t('dataBrowser.actions.download')}
                     </>
                   )}
                 </Button>
@@ -3826,14 +3970,18 @@ function EntityDataView({
                   size="sm"
                   onClick={() => setShowSchema(!showSchema)}
                 >
-                  {showSchema ? 'Hide' : 'Show'} schema
+                  {showSchema
+                    ? t('dataBrowser.entityView.hideSchema')
+                    : t('dataBrowser.entityView.showSchema')}
                 </Button>
               )}
               {/* Only show Refresh button for non-S3-objects */}
               {!(isObjectStore() && entityInfo.entity_type === 'object') && (
                 <Button variant="ghost" size="sm" onClick={onRefresh}>
                   <RefreshCcw className="size-4" />
-                  <span className="sr-only">Refresh</span>
+                  <span className="sr-only">
+                    {t('dataBrowser.actions.refresh')}
+                  </span>
                 </Button>
               )}
             </div>
@@ -3853,7 +4001,7 @@ function EntityDataView({
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-medium text-muted-foreground">
-                          Size
+                          {t('dataBrowser.overview.size')}
                         </p>
                         <p className="text-base font-mono break-all">
                           {formatFileSize((entityInfo as any).size_bytes)}
@@ -3870,7 +4018,7 @@ function EntityDataView({
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-medium text-muted-foreground">
-                          Content type
+                          {t('dataBrowser.table.contentType')}
                         </p>
                         <p className="text-base font-mono break-all">
                           {(entityInfo as any).metadata.content_type}
@@ -3887,7 +4035,7 @@ function EntityDataView({
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-medium text-muted-foreground">
-                          Last modified
+                          {t('dataBrowser.table.lastModified')}
                         </p>
                         <p className="text-base font-mono break-all">
                           {formatDate(
@@ -3923,7 +4071,7 @@ function EntityDataView({
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-medium text-muted-foreground">
-                          Storage class
+                          {t('dataBrowser.entityView.storageClass')}
                         </p>
                         <p className="text-base font-mono break-all">
                           {(entityInfo as any).metadata.storage_class}
@@ -3938,14 +4086,22 @@ function EntityDataView({
           {!isObjectStore() && showSchema && entityInfo.fields && (
             <div className="pt-2">
               <div className="space-y-2">
-                <h3 className="font-medium text-sm mb-3">Schema</h3>
+                <h3 className="font-medium text-sm mb-3">
+                  {t('dataBrowser.entityView.schemaTitle')}
+                </h3>
                 <div className="rounded-md border">
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="border-b bg-muted/50">
-                        <th className="text-left p-3 font-medium">Field</th>
-                        <th className="text-left p-3 font-medium">Type</th>
-                        <th className="text-left p-3 font-medium">Nullable</th>
+                        <th className="text-left p-3 font-medium">
+                          {t('dataBrowser.table.field')}
+                        </th>
+                        <th className="text-left p-3 font-medium">
+                          {t('dataBrowser.table.type')}
+                        </th>
+                        <th className="text-left p-3 font-medium">
+                          {t('dataBrowser.table.nullable')}
+                        </th>
                       </tr>
                     </thead>
                     <tbody>
@@ -3959,7 +4115,9 @@ function EntityDataView({
                             <Badge
                               variant={field.nullable ? 'secondary' : 'default'}
                             >
-                              {field.nullable ? 'Yes' : 'No'}
+                              {field.nullable
+                                ? t('dataBrowser.common.yes')
+                                : t('dataBrowser.common.no')}
                             </Badge>
                           </td>
                         </tr>
@@ -3993,12 +4151,14 @@ function EntityDataView({
                     ) : (
                       <ChevronRight className="size-4" />
                     )}
-                    {isFilterExpanded ? 'Hide filter' : 'Filter'}
+                    {isFilterExpanded
+                      ? t('dataBrowser.entityView.hideFilter')
+                      : t('dataBrowser.entityView.filter')}
                   </Button>
                 )}
                 {appliedFilter !== undefined && (
                   <span className="text-sm/6 text-muted-foreground">
-                    filtered
+                    {t('dataBrowser.entityView.filtered')}
                   </span>
                 )}
                 {allFields.length > 1 && (
@@ -4006,7 +4166,7 @@ function EntityDataView({
                     <DropdownMenuTrigger asChild>
                       <Button variant="outline" size="sm">
                         <Columns3 className="size-4" />
-                        Columns
+                        {t('dataBrowser.entityView.columns')}
                         {hiddenColumns.size > 0 && (
                           <span className="tabular-nums text-muted-foreground">
                             {visibleFields.length}/{allFields.length}
@@ -4018,7 +4178,9 @@ function EntityDataView({
                       align="start"
                       className="max-h-80 w-56 overflow-y-auto"
                     >
-                      <DropdownMenuLabel>Visible columns</DropdownMenuLabel>
+                      <DropdownMenuLabel>
+                        {t('dataBrowser.entityView.visibleColumns')}
+                      </DropdownMenuLabel>
                       <DropdownMenuSeparator />
                       {allFields.map((field) => (
                         <DropdownMenuCheckboxItem
@@ -4043,7 +4205,7 @@ function EntityDataView({
                               }))
                             }
                           >
-                            Show all
+                            {t('dataBrowser.entityView.showAllColumns')}
                           </DropdownMenuItem>
                         </>
                       )}
@@ -4054,7 +4216,7 @@ function EntityDataView({
               {queryLoading && (
                 <div className="flex items-center gap-2 text-sm/6 text-muted-foreground">
                   <Loader2 className="size-4 animate-spin" />
-                  <span>Loading…</span>
+                  <span>{t('dataBrowser.common.loading')}</span>
                 </div>
               )}
             </div>
@@ -4090,8 +4252,8 @@ function EntityDataView({
                       type="text"
                       placeholder={
                         hasSqlCapability
-                          ? 'Filter data (SQL WHERE clause)...'
-                          : 'Filter data (server-side search)...'
+                          ? t('dataBrowser.entityView.sqlFilterPlaceholder')
+                          : t('dataBrowser.entityView.searchFilterPlaceholder')
                       }
                       value={dataFilterInput}
                       onChange={(e) => onDataFilterInputChange(e.target.value)}
@@ -4118,7 +4280,7 @@ function EntityDataView({
                     size="default"
                     className="px-6"
                   >
-                    Apply filter
+                    {t('dataBrowser.entityView.applyFilter')}
                   </Button>
                   {appliedFilter !== undefined && (
                     <Button
@@ -4128,7 +4290,7 @@ function EntityDataView({
                       className="gap-2"
                     >
                       <X className="h-4 w-4" />
-                      Clear
+                      {t('dataBrowser.actions.clear')}
                     </Button>
                   )}
                 </div>
@@ -4144,7 +4306,7 @@ function EntityDataView({
               <>
                 <ScrollRegion
                   className="rounded-md border"
-                  regionLabel="Query results, scrollable"
+                  regionLabel={t('dataBrowser.entityView.resultsRegionLabel')}
                 >
                   <table className="w-full text-sm">
                     <thead>
@@ -4220,15 +4382,16 @@ function EntityDataView({
                 >
                   <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
                     <SheetHeader>
-                      <SheetTitle>Row detail</SheetTitle>
+                      <SheetTitle>
+                        {t('dataBrowser.rowDetail.title')}
+                      </SheetTitle>
                       <SheetDescription>
-                        {entityInfo?.entity}
-                        {detailRowIndex !== null && (
-                          <>
-                            {' · row '}
-                            {rowOffset + detailRowIndex + 1}
-                          </>
-                        )}
+                        {detailRowIndex !== null
+                          ? t('dataBrowser.rowDetail.subtitleWithRow', {
+                              entity: entityInfo?.entity ?? '',
+                              row: formatNumber(rowOffset + detailRowIndex + 1),
+                            })
+                          : entityInfo?.entity}
                       </SheetDescription>
                     </SheetHeader>
 
@@ -4250,7 +4413,8 @@ function EntityDataView({
                               </span>
                               <span className="shrink-0 text-xs text-muted-foreground">
                                 {field.field_type}
-                                {hiddenColumns.has(field.name) && ' · hidden'}
+                                {hiddenColumns.has(field.name) &&
+                                  ` · ${t('dataBrowser.rowDetail.hiddenColumn')}`}
                               </span>
                             </dt>
                             <dd className="mt-1">
@@ -4290,7 +4454,7 @@ function EntityDataView({
                         }
                       >
                         <Copy className="size-4" />
-                        Copy row as JSON
+                        {t('dataBrowser.rowDetail.copyAsJson')}
                       </Button>
                     </div>
                   </SheetContent>
@@ -4300,12 +4464,17 @@ function EntityDataView({
                 <div className="flex items-center justify-between mt-4">
                   <div className="text-sm text-muted-foreground flex items-center gap-2">
                     <span>
-                      Page {page} • Rows {rowOffset + 1} -{' '}
-                      {rowOffset + queryResult.returned_count}
+                      {t('dataBrowser.pagination.pageRows', {
+                        page: formatNumber(page),
+                        start: formatNumber(rowOffset + 1),
+                        end: formatNumber(
+                          rowOffset + queryResult.returned_count
+                        ),
+                      })}
                     </span>
                     {appliedFilter !== undefined && (
                       <Badge variant="secondary" className="text-xs">
-                        Filtered
+                        {t('dataBrowser.entityView.filteredBadge')}
                       </Badge>
                     )}
                     {/* The server drops rows to stay inside a response size
@@ -4316,10 +4485,10 @@ function EntityDataView({
                       <Badge
                         variant="outline"
                         className="text-xs gap-1 border-amber-500/50 text-amber-700 dark:text-amber-400"
-                        title="This page was shortened to stay within the response size limit. There are more rows at this offset — deselect large columns to fit more per page."
+                        title={t('dataBrowser.pagination.truncatedTitle')}
                       >
                         <AlertTriangle className="size-3" />
-                        Shortened to fit
+                        {t('dataBrowser.pagination.truncatedBadge')}
                       </Badge>
                     )}
                   </div>
@@ -4330,7 +4499,7 @@ function EntityDataView({
                       disabled={page === 1}
                       onClick={() => onPageChange(page - 1)}
                     >
-                      Previous
+                      {t('dataBrowser.pagination.previous')}
                     </Button>
                     <Button
                       variant="outline"
@@ -4346,7 +4515,7 @@ function EntityDataView({
                       }
                       onClick={() => onPageChange(page + 1)}
                     >
-                      Next
+                      {t('dataBrowser.pagination.next')}
                     </Button>
                   </div>
                 </div>
@@ -4354,8 +4523,8 @@ function EntityDataView({
             ) : (
               <div className="text-center py-8 text-sm text-muted-foreground">
                 {appliedFilter !== undefined
-                  ? 'No results match your filter'
-                  : 'No data found'}
+                  ? t('dataBrowser.entityView.noFilterMatches')
+                  : t('dataBrowser.entityView.noData')}
               </div>
             )}
           </div>

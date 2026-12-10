@@ -9,6 +9,8 @@
  * localStorage keyed by service id; no network, no PII.
  */
 
+import type { TranslateFn, TranslationKey } from '@/i18n'
+
 const STORAGE_KEY = 'temps:data-browser:views:v1'
 const MAX_PER_SERVICE = 50
 
@@ -108,4 +110,37 @@ export function viewToUrlParams(view: SavedView): URLSearchParams {
 
 export function makeViewId(): string {
   return `v_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`
+}
+
+const EXPLORER_KIND_KEYS: Record<string, TranslationKey> = {
+  database: 'dataBrowser.kind.database',
+  schema: 'dataBrowser.kind.schema',
+  bucket: 'dataBrowser.kind.bucket',
+  prefix: 'dataBrowser.kind.prefix',
+  folder: 'dataBrowser.kind.folder',
+  namespace: 'dataBrowser.kind.namespace',
+  container: 'dataBrowser.kind.container',
+  'base table': 'dataBrowser.kind.table',
+  table: 'dataBrowser.kind.table',
+  view: 'dataBrowser.kind.view',
+  collection: 'dataBrowser.kind.collection',
+  key: 'dataBrowser.kind.key',
+  object: 'dataBrowser.kind.object',
+}
+
+/**
+ * Translate generic explorer container/entity kind descriptors while leaving
+ * engine-specific or protocol types (e.g. Redis `string`/`hash`/`zset`) intact.
+ * Preserves English defaults when `t` is omitted.
+ */
+export function formatExplorerKind(
+  kind: string | undefined,
+  t?: TranslateFn
+): string | undefined {
+  if (!kind) return undefined
+  const normalized = kind.toLowerCase()
+  const key = EXPLORER_KIND_KEYS[normalized]
+  if (!key) return kind
+  if (t) return t(key)
+  return normalized === 'base table' ? 'table' : normalized
 }
