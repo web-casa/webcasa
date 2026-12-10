@@ -3,6 +3,7 @@
 
 import { Info } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
+import { useI18n } from '@/i18n'
 
 /**
  * A small, always-truthful notice for a page whose feature is disabled by
@@ -21,6 +22,8 @@ export function PlatformFeatureNotice({
   available: boolean
   label: string
 }) {
+  const { t, tLabel } = useI18n()
+
   if (available) return null
 
   return (
@@ -28,13 +31,11 @@ export function PlatformFeatureNotice({
       <CardContent className="flex items-start gap-3 px-4 py-3 text-sm text-muted-foreground">
         <Info className="mt-0.5 size-4 shrink-0" />
         <p>
-          {label} is not available in this control-plane profile. This server
-          runs no local workloads of its own — applications and their
-          resources run on worker nodes joined with{' '}
+          {t('platformNotice.unavailableBefore', { label: tLabel(label) })}{' '}
           <code className="rounded bg-muted px-1 py-0.5 text-xs">
             temps join
           </code>
-          .
+          {t('platformNotice.unavailableAfter')}
         </p>
       </CardContent>
     </Card>

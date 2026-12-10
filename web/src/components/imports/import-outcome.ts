@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import type { TranslateFn, TranslationKey } from '@/i18n'
+
 export type ImportSource = string
 
 export interface ImportSourceInfo {
@@ -105,6 +107,19 @@ export const OUTCOME_TITLES: Record<ImportOutcome, string> = {
   failed: 'Import failed',
 }
 
+export const OUTCOME_TITLE_KEYS: Record<ImportOutcome, TranslationKey> = {
+  running: 'importResult.outcome.running',
+  'not-started': 'importResult.outcome.notStarted',
+  failed: 'importResult.outcome.failed',
+}
+
+export function getOutcomeTitle(
+  outcome: ImportOutcome,
+  t?: TranslateFn
+): string {
+  return t ? t(OUTCOME_TITLE_KEYS[outcome]) : OUTCOME_TITLES[outcome]
+}
+
 export type StepOutcome = 'succeeded' | 'skipped' | 'failed'
 
 /** A step that failed is failed even when it also says it was skipped. */
@@ -119,4 +134,14 @@ export const STEP_LABELS: Record<StepOutcome, string> = {
   succeeded: 'Succeeded',
   skipped: 'Skipped',
   failed: 'Failed',
+}
+
+export const STEP_LABEL_KEYS: Record<StepOutcome, TranslationKey> = {
+  succeeded: 'importResult.step.succeeded',
+  skipped: 'importResult.step.skipped',
+  failed: 'importResult.step.failed',
+}
+
+export function getStepLabel(outcome: StepOutcome, t?: TranslateFn): string {
+  return t ? t(STEP_LABEL_KEYS[outcome]) : STEP_LABELS[outcome]
 }

@@ -6,11 +6,13 @@ import { Button } from '@/components/ui/button'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { usePageSubject } from '@/components/agent-handoff/page-subject'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useI18n } from '@/i18n'
 import { ArrowLeft } from 'lucide-react'
 import { useEffect } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 
 export default function ProxyLogDetailPage() {
+  const { t } = useI18n()
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
@@ -29,12 +31,12 @@ export default function ProxyLogDetailPage() {
 
   useEffect(() => {
     setBreadcrumbs([
-      { label: 'Proxy logs', href: '/proxy-logs' },
-      { label: `Log ${logId}` },
+      { label: t('proxyLogDetail.breadcrumbRoot'), href: '/proxy-logs' },
+      { label: t('proxyLogDetail.breadcrumbItem', { id: logId }) },
     ])
-  }, [setBreadcrumbs, logId])
+  }, [setBreadcrumbs, logId, t])
 
-  usePageTitle(`Proxy Log ${logId}`)
+  usePageTitle(t('proxyLogDetail.pageTitle', { id: logId }))
 
   // Declare what is on the page once, for "Hand off to agent" and the
   // built-in assistant alike.
@@ -44,13 +46,15 @@ export default function ProxyLogDetailPage() {
     return (
       <div className="w-full py-8">
         <div className="text-center">
-          <h2 className="text-2xl font-bold">Invalid log ID</h2>
+          <h2 className="text-2xl font-bold">
+            {t('proxyLogDetail.invalidIdTitle')}
+          </h2>
           <p className="text-muted-foreground mt-2">
-            Please provide a valid log ID
+            {t('proxyLogDetail.invalidIdDescription')}
           </p>
           <Button onClick={() => navigate('/proxy-logs')} className="mt-4">
             <ArrowLeft className="mr-2 h-4 w-4" />
-            Back to proxy logs
+            {t('proxyLogDetail.backToLogs')}
           </Button>
         </div>
       </div>
@@ -69,14 +73,14 @@ export default function ProxyLogDetailPage() {
               onClick={() => navigate('/proxy-logs')}
             >
               <ArrowLeft className="h-4 w-4 mr-2" />
-              Back
+              {t('common.back')}
             </Button>
             <div>
               <h2 className="text-2xl font-bold tracking-tight">
-                Proxy log details
+                {t('proxyLogDetail.title')}
               </h2>
               <p className="text-muted-foreground">
-                Detailed information about proxy request {logId}
+                {t('proxyLogDetail.subtitle', { id: logId })}
               </p>
             </div>
           </div>

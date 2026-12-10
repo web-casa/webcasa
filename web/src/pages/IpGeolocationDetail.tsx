@@ -8,22 +8,26 @@ import { Button, PageState } from '@temps-sdk/ds'
 import { ArrowLeft, Globe } from 'lucide-react'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useI18n } from '@/i18n'
 
 export default function IpGeolocationDetail() {
+  const { t } = useI18n()
   const { ip } = useParams<{ ip: string }>()
   const goBack = useGoBack('/proxy-logs')
   const { setBreadcrumbs } = useBreadcrumbs()
 
-  usePageTitle(`IP Geolocation - ${ip}`)
+  usePageTitle(
+    ip ? t('ipGeoDetail.pageTitleWithIp', { ip }) : t('ipGeoDetail.pageTitle')
+  )
 
   useEffect(() => {
-    setBreadcrumbs([{ label: 'IP geolocation' }])
-  }, [setBreadcrumbs])
+    setBreadcrumbs([{ label: t('ipGeoDetail.breadcrumb') }])
+  }, [setBreadcrumbs, t])
 
   const backAction = (
     <Button onClick={() => goBack()} variant="ghost" size="sm">
       <ArrowLeft className="mr-2 h-4 w-4" />
-      Back
+      {t('common.back')}
     </Button>
   )
 
@@ -31,8 +35,12 @@ export default function IpGeolocationDetail() {
     <PageState
       variant="empty"
       icon={Globe}
-      title="IP geolocation unavailable"
-      description={`Geolocation lookup is not enabled in this build${ip ? ` (${ip})` : ''}.`}
+      title={t('ipGeoDetail.unavailableTitle')}
+      description={
+        ip
+          ? t('ipGeoDetail.unavailableDescriptionWithIp', { ip })
+          : t('ipGeoDetail.unavailableDescription')
+      }
       action={backAction}
     />
   )

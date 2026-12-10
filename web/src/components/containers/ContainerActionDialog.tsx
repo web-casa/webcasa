@@ -22,19 +22,32 @@ import {
   VIEW_IN_OPERATIONS_ACTION,
 } from '@/components/operations/operations-tray-store'
 import { getErrorMessage } from '@/utils/errorHandling'
+import { translate, useI18n, type TranslateFn } from '@/i18n'
 
 type ContainerAction = 'start' | 'stop' | 'restart'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
 
 /**
  * The toast for a failed container action. The API answers with a Problem
  * whose `detail` says why (a microVM cannot be started by hand, for one), so
  * read that rather than an `Error`'s `message`, which a Problem does not have.
  */
+// eslint-disable-next-line react-refresh/only-export-components -- pure helper co-located for ContainerActionDialog.test.ts
 export function containerActionErrorMessage(
   action: ContainerAction,
-  error: unknown
+  error: unknown,
+  t: TranslateFn = defaultT
 ): string {
-  return `Failed to ${action} container: ${getErrorMessage(error, 'Unknown error')}`
+  const detail = getErrorMessage(error, t('containerAction.error.unknown'))
+  switch (action) {
+    case 'start':
+      return t('containerAction.error.start', { detail })
+    case 'stop':
+      return t('containerAction.error.stop', { detail })
+    case 'restart':
+      return t('containerAction.error.restart', { detail })
+  }
 }
 
 interface ContainerActionDialogProps {
@@ -54,6 +67,7 @@ export function ContainerActionDialog({
   onClose,
   onSuccess,
 }: ContainerActionDialogProps) {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
 
   const mutation = useMutation({
@@ -100,10 +114,10 @@ export function ContainerActionDialog({
       if (action !== 'restart') return undefined
       return {
         untrack: trackLocalOperation({
-          title: 'Restarting container',
+          title: t('containerAction.restartingTitle'),
           context: containerId.slice(0, 12),
         }),
-        toastId: toast.loading('Restarting container...', {
+        toastId: toast.loading(t('containerAction.restartingToast'), {
           action: VIEW_IN_OPERATIONS_ACTION,
         }),
       }
@@ -133,29 +147,33 @@ export function ContainerActionDialog({
         }).queryKey,
       })
 
-      const actionLabel = action.charAt(0).toUpperCase() + action.slice(1)
-      toast.success(`Container ${actionLabel.toLowerCase()}ed successfully`, {
+      const successMessage =
+        action === 'start'
+          ? t('containerAction.success.start')
+          : action === 'stop'
+            ? t('containerAction.success.stop')
+            : t('containerAction.success.restart')
+      toast.success(successMessage, {
         id: context?.toastId,
       })
       onSuccess?.()
     },
     onError: (error, { action }, context) => {
       if (context) toast.dismiss(context.toastId)
-      toast.error(containerActionErrorMessage(action, error))
+      toast.error(containerActionErrorMessage(action, error, t))
     },
   })
 
-  const actionLabels = {
-    start: 'Start',
-    stop: 'Stop',
-    restart: 'Restart',
+  const actionTitles = {
+    start: t('containerAction.title.start'),
+    stop: t('containerAction.title.stop'),
+    restart: t('containerAction.title.restart'),
   }
 
   const actionDescriptions = {
-    start: 'This will start the container.',
-    stop: 'This will stop the container. Any unsaved data may be lost.',
-    restart:
-      'This will restart the container. There may be a brief interruption in service.',
+    start: t('containerAction.description.start'),
+    stop: t('containerAction.description.stop'),
+    restart: t('containerAction.description.restart'),
   }
 
   const handleConfirm = () => {
@@ -169,7 +187,7 @@ export function ContainerActionDialog({
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>
-            {action ? actionLabels[action] : ''} Container?
+            {action ? actionTitles[action] : ''}
           </AlertDialogTitle>
           <AlertDialogDescription>
             {action ? actionDescriptions[action] : ''}
@@ -177,7 +195,7 @@ export function ContainerActionDialog({
         </AlertDialogHeader>
         <div className="flex justify-end gap-3">
           <AlertDialogCancel disabled={mutation.isPending}>
-            Cancel
+            {t('common.cancel')}
           </AlertDialogCancel>
           <AlertDialogAction
             onClick={(event) => {
@@ -193,7 +211,9 @@ export function ContainerActionDialog({
                 : ''
             }
           >
-            {mutation.isPending ? 'Processing...' : 'Confirm'}
+            {mutation.isPending
+              ? t('containerAction.processing')
+              : t('containerAction.confirm')}
           </AlertDialogAction>
         </div>
       </AlertDialogContent>

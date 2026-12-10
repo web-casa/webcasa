@@ -4,9 +4,11 @@
 import type { TranslationDictionary } from './en'
 import { zhCNBackups } from './zh-CN/backups'
 import { zhCNBase } from './zh-CN/base'
+import { zhCNContainersDetail } from './zh-CN/containersDetail'
 import { zhCNDeployments } from './zh-CN/deployments'
 import { zhCNDomainsDnsDetail } from './zh-CN/domainsDnsDetail'
 import { zhCNGitDeliveryDetail } from './zh-CN/gitDeliveryDetail'
+import { zhCNImportWizard } from './zh-CN/importWizard'
 import { zhCNOnboarding } from './zh-CN/onboarding'
 import { zhCNOps } from './zh-CN/ops'
 import { zhCNProject } from './zh-CN/project'
@@ -20,6 +22,8 @@ import { zhCNProjectGroupsCore } from './zh-CN/projectGroupsCore'
 import { zhCNProjectGroupsRepo } from './zh-CN/projectGroupsRepo'
 import { zhCNProjectIntegrations } from './zh-CN/projectIntegrations'
 import { zhCNProjectSecurity } from './zh-CN/projectSecurity'
+import { zhCNProxyOpsDetail } from './zh-CN/proxyOpsDetail'
+import { zhCNRuntimeLogs } from './zh-CN/runtimeLogs'
 import { zhCNSettings } from './zh-CN/settings'
 import { zhCNSettingsInfra } from './zh-CN/settingsInfra'
 import { zhCNSettingsSecurity } from './zh-CN/settingsSecurity'
@@ -46,4 +50,8 @@ export const zhCN = {
   ...zhCNProjectGroupsRepo,
   ...zhCNDomainsDnsDetail,
   ...zhCNGitDeliveryDetail,
+  ...zhCNContainersDetail,
+  ...zhCNProxyOpsDetail,
+  ...zhCNImportWizard,
+  ...zhCNRuntimeLogs,
 } as const satisfies TranslationDictionary

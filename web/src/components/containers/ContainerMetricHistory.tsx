@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { MetricSparkline } from '@/components/charts/metric-sparkline'
+import { useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
 import {
   buildMetricHistorySeries,
@@ -38,6 +39,7 @@ export function ContainerMetricHistory({
   enabled = true,
   className,
 }: ContainerMetricHistoryProps) {
+  const { t } = useI18n()
   const { data } = useContainerMetricHistory({
     projectId,
     environmentId,
@@ -60,11 +62,12 @@ export function ContainerMetricHistory({
       )}
       role="img"
       title={detail}
-      aria-label={`${label} usage over the last hour`}
+      aria-label={t('containers.metricHistory.aria', { label })}
     >
       <MetricSparkline data={values} height={16} />
       <span className="text-right text-[10px] tabular-nums text-neutral-600 dark:text-neutral-400">
-        {label} {latest == null ? 'No data' : format(latest)}
+        {label}{' '}
+        {latest == null ? t('containers.metricHistory.noData') : format(latest)}
       </span>
     </div>
   )

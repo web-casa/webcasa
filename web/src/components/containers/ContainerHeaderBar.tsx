@@ -1,11 +1,15 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { containerWorkload } from './container-workload'
+import {
+  containerHealthStateLabel,
+  containerWorkload,
+} from './container-workload'
 import { ContainerRuntimeBadge } from './ContainerRuntime'
 import { Status } from '@temps-sdk/ds'
 import { ContainerInfoResponse } from '@/api/client'
 import { Button } from '@/components/ui/button'
+import { useI18n } from '@/i18n'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -32,7 +36,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useContainerMetricsStream } from './useContainerMetricsStream'
 import { ContainerMetricHistory } from './ContainerMetricHistory'
 import { containerPublicUrls } from './container-public-urls'
-import { uptimeStart } from './container-uptime'
+import { formatUptimeCompact, uptimeStart } from './container-uptime'
 import { displayUrl } from '@/lib/deployment-url'
 
 type ContainerStatus = string
@@ -63,6 +67,7 @@ export function ContainerHeaderBar({
   actionInFlight,
   actionsEnabled = true,
 }: ContainerHeaderBarProps) {
+  const { t } = useI18n()
   const [statusFilter, setStatusFilter] = useState<
     'all' | 'running' | 'stopped'
   >('all')
@@ -97,8 +102,12 @@ export function ContainerHeaderBar({
     title: string
     icon: typeof FileText
   }[] = [
-    { id: 'logs', title: 'Logs', icon: FileText },
-    { id: 'configuration', title: 'Configuration', icon: Settings2 },
+    { id: 'logs', title: t('containerHeader.tab.logs'), icon: FileText },
+    {
+      id: 'configuration',
+      title: t('containerHeader.tab.configuration'),
+      icon: Settings2,
+    },
   ]
 
   return (
@@ -142,10 +151,10 @@ export function ContainerHeaderBar({
                     className="inline-flex items-center gap-2"
                     title={
                       selectedContainer.health_detail ??
-                      'Deploy-time health; runtime probing is not enabled'
+                      t('containers.worker.healthTooltip')
                     }
                   >
-                    <span>Background worker</span>
+                    <span>{t('containers.worker.label')}</span>
                     <Status
                       tone={
                         selectedContainer.health_state === 'healthy'
@@ -154,9 +163,12 @@ export function ContainerHeaderBar({
                             ? 'error'
                             : 'idle'
                       }
-                      label={selectedContainer.health_state || 'unknown'}
+                      label={containerHealthStateLabel(
+                        selectedContainer.health_state,
+                        t
+                      )}
                     />
-                    <span>at deploy</span>
+                    <span>{t('containers.worker.atDeploy')}</span>
                   </div>
                 )}
               {selectedContainer?.container_port != null &&
@@ -169,7 +181,7 @@ export function ContainerHeaderBar({
                 environmentId={parseInt(environmentId)}
                 containerId={selectedContainer?.container_id ?? ''}
                 metric="container.cpu_percent"
-                label="CPU"
+                label={t('containers.metric.cpu')}
                 currentValue={metrics?.cpu_percent}
                 format={(value) => `${value.toFixed(1)}%`}
                 enabled={Boolean(isRunning && selectedContainer)}
@@ -179,7 +191,7 @@ export function ContainerHeaderBar({
                 environmentId={parseInt(environmentId)}
                 containerId={selectedContainer?.container_id ?? ''}
                 metric="container.memory_used_bytes"
-                label="Mem"
+                label={t('containers.metric.mem')}
                 currentValue={metrics?.memory_bytes}
                 format={formatBytes}
                 enabled={Boolean(isRunning && selectedContainer)}
@@ -200,7 +212,11 @@ export function ContainerHeaderBar({
                   href={url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  title={port ? `Port ${port}: ${url}` : url}
+                  title={
+                    port
+                      ? t('containerHeader.portUrlTitle', { port, url })
+                      : url
+                  }
                   className="inline-flex items-center gap-1.5 text-neutral-900 hover:underline dark:text-white"
                 >
                   <span className="truncate max-w-[18rem]">
@@ -228,7 +244,7 @@ export function ContainerHeaderBar({
                     ) : (
                       <RotateCw className="mr-1.5 size-4" aria-hidden="true" />
                     )}
-                    Restart
+                    {t('containers.action.restart')}
                   </Button>
                   <Button
                     type="button"
@@ -242,7 +258,7 @@ export function ContainerHeaderBar({
                     ) : (
                       <Square className="mr-1.5 size-4" aria-hidden="true" />
                     )}
-                    Stop
+                    {t('containers.action.stop')}
                   </Button>
                 </>
               ) : (
@@ -258,7 +274,7 @@ export function ContainerHeaderBar({
                     ) : (
                       <Play className="mr-1.5 size-4" aria-hidden="true" />
                     )}
-                    Start
+                    {t('containers.action.start')}
                   </Button>
                 )
               )}
@@ -268,7 +284,7 @@ export function ContainerHeaderBar({
 
         <nav
           className="-mb-px flex gap-6 overflow-x-auto"
-          aria-label="Container sections"
+          aria-label={t('containerHeader.navAria')}
         >
           {navItems.map((item) => {
             const Icon = item.icon
@@ -317,9 +333,12 @@ function ContainerSwitcher({
   selected,
   onSelect,
 }: ContainerSwitcherProps) {
+  const { t } = useI18n()
   const canSwitch = allCount > 1
   const label =
-    selected?.service_name || selected?.container_name || 'Select container'
+    selected?.service_name ||
+    selected?.container_name ||
+    t('containerHeader.selectContainer')
 
   if (!canSwitch) {
     return (
@@ -347,9 +366,21 @@ function ContainerSwitcher({
         <div className="flex items-center gap-1 p-1">
           {(
             [
-              { id: 'all', label: 'All', count: allCount },
-              { id: 'running', label: 'Running', count: runningCount },
-              { id: 'stopped', label: 'Stopped', count: stoppedCount },
+              {
+                id: 'all',
+                label: t('containerHeader.filter.all'),
+                count: allCount,
+              },
+              {
+                id: 'running',
+                label: t('containerHeader.filter.running'),
+                count: runningCount,
+              },
+              {
+                id: 'stopped',
+                label: t('containerHeader.filter.stopped'),
+                count: stoppedCount,
+              },
             ] as const
           ).map((f) => (
             <button
@@ -371,12 +402,12 @@ function ContainerSwitcher({
         </div>
         <DropdownMenuSeparator />
         <DropdownMenuLabel className="text-xs uppercase tracking-wide text-neutral-600 dark:text-neutral-400">
-          Containers
+          {t('containerHeader.containersLabel')}
         </DropdownMenuLabel>
         <div className="max-h-80 overflow-y-auto">
           {containers.length === 0 ? (
             <div className="px-2 py-4 text-center text-sm text-neutral-600 dark:text-neutral-400">
-              No containers match this filter
+              {t('containerHeader.noMatchingContainers')}
             </div>
           ) : (
             containers.map((c) => {
@@ -421,6 +452,7 @@ function ContainerSwitcher({
 }
 
 function StatusPill({ status }: { status?: ContainerStatus }) {
+  const { t } = useI18n()
   const running = status === 'running'
   const stopped = status && status !== 'running' && status !== 'error'
   const errored = status === 'error'
@@ -445,13 +477,14 @@ function StatusPill({ status }: { status?: ContainerStatus }) {
         className={`size-1.5 rounded-full ${dotTone} ${running ? 'animate-pulse' : ''}`}
         aria-hidden="true"
       />
-      {status ?? 'unknown'}
+      {status ?? t('common.unknown')}
       {stopped && ''}
     </span>
   )
 }
 
 function UptimeInline({ startedAt }: { startedAt: string | null }) {
+  const { t } = useI18n()
   // The label is a pure derivation of `startedAt` + wall clock. We only need
   // an interval to *recompute* — no need to write derived state in an effect.
   const [tick, setTick] = useState(0)
@@ -461,33 +494,21 @@ function UptimeInline({ startedAt }: { startedAt: string | null }) {
   }, [])
   // `tick` is intentional — it forces the label to recompute against the
   // current wall clock every 30s without persisting derived state.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const label = useMemo(() => formatUptime(startedAt), [startedAt, tick])
+  const label = useMemo(
+    () => formatUptimeCompact(startedAt, t),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [startedAt, t, tick]
+  )
   if (!label) return null
   return (
     <div className="inline-flex items-center gap-1.5 tabular-nums">
-      <span>{label} uptime</span>
+      <span>{t('containers.uptimeInline', { duration: label })}</span>
     </div>
   )
 }
 
-function formatUptime(startedAt: string | null): string {
-  if (!startedAt) return ''
-  const t = new Date(startedAt).getTime()
-  if (!Number.isFinite(t)) return ''
-  const elapsedMs = Date.now() - t
-  if (elapsedMs < 0) return ''
-  const s = Math.max(0, Math.floor(elapsedMs / 1000))
-  if (s < 60) return `${s}s`
-  const m = Math.floor(s / 60)
-  if (m < 60) return `${m}m`
-  const h = Math.floor(m / 60)
-  if (h < 24) return `${h}h ${m % 60}m`
-  const d = Math.floor(h / 24)
-  return `${d}d ${h % 24}h`
-}
-
 function RestartCountChip({ count }: { count: number }) {
+  const { t, tPlural } = useI18n()
   // 1 restart is noteworthy, > 3 is alarming. Tone the chip accordingly so
   // a crash loop is visible from a distance without making a single planned
   // restart look like an emergency.
@@ -497,11 +518,15 @@ function RestartCountChip({ count }: { count: number }) {
       : 'bg-amber-50 text-amber-700 ring-amber-600/20 dark:bg-amber-500/10 dark:text-amber-400 dark:ring-amber-500/30'
   return (
     <span
-      title={`Container has restarted ${count} time${count === 1 ? '' : 's'} since creation`}
+      title={tPlural(
+        count,
+        'containerHeader.restartedTooltip.one',
+        'containerHeader.restartedTooltip.other'
+      )}
       className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset tabular-nums ${tone}`}
     >
       <RotateCw className="size-3" aria-hidden="true" />
-      Restarted {count}×
+      {t('containerHeader.restartedChip', { count })}
     </span>
   )
 }

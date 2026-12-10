@@ -10,6 +10,7 @@ import { ContainerActionDialog } from '@/components/containers/ContainerActionDi
 import { ContainerDetail } from '@/components/containers/ContainerDetail'
 import { ContainerHeaderBar } from '@/components/containers/ContainerHeaderBar'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useI18n } from '@/i18n'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft } from 'lucide-react'
 import { useState } from 'react'
@@ -20,6 +21,7 @@ interface ContainerDetailPageProps {
 }
 
 export function ContainerDetailPage({ project }: ContainerDetailPageProps) {
+  const { t } = useI18n()
   const { containerId } = useParams<{ containerId: string }>()
   const [searchParams, setSearchParams] = useSearchParams()
   const navigate = useNavigate()
@@ -73,7 +75,7 @@ export function ContainerDetailPage({ project }: ContainerDetailPageProps) {
           container_name: container.container_name,
           created_at: container.deployed_at,
           finished_at: container.finished_at,
-          image_name: 'Compose candidate',
+          image_name: t('containers.composeCandidate'),
           service_name: container.service_name,
           status: container.finished_at ? 'exited' : 'retained',
         })) ?? [])
@@ -98,7 +100,8 @@ export function ContainerDetailPage({ project }: ContainerDetailPageProps) {
     return (
       <div className="p-6">
         <p className="text-sm text-muted-foreground">
-          Missing environment. <Link to={backHref}>Go back</Link>.
+          {t('containers.detail.missingEnvironment')}{' '}
+          <Link to={backHref}>{t('containers.detail.goBack')}</Link>
         </p>
       </div>
     )
@@ -123,14 +126,14 @@ export function ContainerDetailPage({ project }: ContainerDetailPageProps) {
           className="inline-flex items-center gap-1.5 text-sm text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white"
         >
           <ArrowLeft className="size-4" aria-hidden="true" />
-          Containers
+          {t('containers.backToContainers')}
         </Link>
         <div className="mt-6 flex flex-col items-center justify-center h-72 rounded-lg border border-neutral-950/10 bg-neutral-50 p-6 dark:border-white/10 dark:bg-white/5">
           <p className="text-sm font-semibold text-neutral-900 dark:text-white">
-            Container not found
+            {t('containers.notFoundTitle')}
           </p>
           <p className="mt-1 text-sm text-neutral-600 dark:text-neutral-400">
-            It may have been removed or it belongs to a different environment.
+            {t('containers.notFoundDescription')}
           </p>
         </div>
       </div>
@@ -145,7 +148,7 @@ export function ContainerDetailPage({ project }: ContainerDetailPageProps) {
           className="inline-flex items-center gap-1.5 text-sm text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white"
         >
           <ArrowLeft className="size-4" aria-hidden="true" />
-          Containers
+          {t('containers.backToContainers')}
         </Link>
       </div>
 

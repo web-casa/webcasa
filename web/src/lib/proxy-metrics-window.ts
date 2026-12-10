@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import type { Locale } from '@/i18n'
+
 export type ProxyRangePreset = '1h' | '6h' | '24h' | '7d'
 export type ProxyRangeValue = ProxyRangePreset | 'custom'
 
@@ -48,12 +50,16 @@ export function pickProxyBucketInterval(durationSeconds: number): string {
   return '1 hour'
 }
 
-export function formatProxyTimeLabel(iso: string, showDate: boolean): string {
+export function formatProxyTimeLabel(
+  iso: string,
+  showDate: boolean,
+  locale: Locale = 'en'
+): string {
   const d = new Date(iso)
   if (showDate) {
-    return d.toLocaleDateString([], { month: 'short', day: 'numeric' })
+    return d.toLocaleDateString(locale, { month: 'short', day: 'numeric' })
   }
-  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  return d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
 }
 
 /**

@@ -3,6 +3,7 @@
 
 import { getContainerDetailOptions } from '@/api/client/@tanstack/react-query.gen'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useI18n } from '@/i18n'
 import { useQuery } from '@tanstack/react-query'
 import { ContainerLogs } from './ContainerLogs'
 import { ContainerConfiguration } from './ContainerConfiguration'
@@ -20,6 +21,7 @@ export function ContainerDetail({
   containerId,
   tab,
 }: ContainerDetailProps) {
+  const { t } = useI18n()
   const { data: container, isLoading } = useQuery({
     ...getContainerDetailOptions({
       path: {
@@ -42,7 +44,7 @@ export function ContainerDetail({
   if (!container) {
     return (
       <div className="flex items-center justify-center text-muted-foreground py-24">
-        Container not found
+        {t('containers.notFoundTitle')}
       </div>
     )
   }

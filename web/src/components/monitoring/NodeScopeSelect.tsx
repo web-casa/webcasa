@@ -15,8 +15,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { useI18n } from '@/i18n'
 import {
   ALL_NODES,
+  CONTROL_PLANE_NODE_ID,
   reportingNotice,
   scopeValue,
   type NodeOption,
@@ -33,17 +35,23 @@ export function NodeScopeSelect({
   scope: NodeScope
   onChange: (value: string) => void
 }) {
+  const { t } = useI18n()
   if (options.length <= 1) return null
   return (
     <Select value={scopeValue(scope)} onValueChange={onChange}>
-      <SelectTrigger className="w-full sm:w-[180px]" aria-label="Node">
-        <SelectValue placeholder="All nodes" />
+      <SelectTrigger
+        className="w-full sm:w-[180px]"
+        aria-label={t('nodeScope.selectAria')}
+      >
+        <SelectValue placeholder={t('nodeScope.allNodes')} />
       </SelectTrigger>
       <SelectContent>
-        <SelectItem value={ALL_NODES}>All nodes</SelectItem>
+        <SelectItem value={ALL_NODES}>{t('nodeScope.allNodes')}</SelectItem>
         {options.map((o) => (
           <SelectItem key={o.id} value={String(o.id)}>
-            {o.name}
+            {o.id === CONTROL_PLANE_NODE_ID
+              ? t('nodeScope.controlPlane')
+              : o.name}
           </SelectItem>
         ))}
       </SelectContent>
@@ -61,7 +69,8 @@ export function NodeReportingNotice({
   options: NodeOption[]
   statuses: Parameters<typeof reportingNotice>[2]
 }) {
-  const notice = reportingNotice(scope, options, statuses)
+  const { t } = useI18n()
+  const notice = reportingNotice(scope, options, statuses, t)
   if (!notice) return null
   return (
     <Alert>

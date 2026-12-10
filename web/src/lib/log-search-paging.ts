@@ -59,10 +59,11 @@ export function logPagingState(
 }
 
 /** "Nov 30, 14:02:11" for a `scanned_back_to` instant, in local time. */
-export function formatSearchedBackTo(iso: string): string {
+export function formatSearchedBackTo(iso: string, locale?: string): string {
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return iso
-  return date.toLocaleString(undefined, {
+  const resolvedLocale = locale === 'en' ? 'en-US' : locale
+  return date.toLocaleString(resolvedLocale, {
     month: 'short',
     day: 'numeric',
     hour: '2-digit',

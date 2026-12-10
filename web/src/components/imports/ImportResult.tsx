@@ -5,9 +5,10 @@ import { AlertCircle, CheckCircle2, CirclePause } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useI18n } from '@/i18n'
 import {
-  OUTCOME_TITLES,
-  STEP_LABELS,
+  getOutcomeTitle,
+  getStepLabel,
   importOutcome,
   stepOutcome,
   type ExecuteImportResponse,
@@ -21,6 +22,7 @@ interface ImportResultProps {
 
 /** How an executed import ended, and what to do next. */
 export function ImportResult({ result, onOpenProject }: ImportResultProps) {
+  const { t } = useI18n()
   if (!result) {
     return <ImportResultSkeleton />
   }
@@ -45,7 +47,7 @@ export function ImportResult({ result, onOpenProject }: ImportResultProps) {
             aria-hidden="true"
           />
         )}
-        <p className="text-lg font-medium">{OUTCOME_TITLES[outcome]}</p>
+        <p className="text-lg font-medium">{getOutcomeTitle(outcome, t)}</p>
       </div>
 
       {steps.length > 0 && (
@@ -53,8 +55,8 @@ export function ImportResult({ result, onOpenProject }: ImportResultProps) {
           <CardHeader>
             <CardTitle>
               {outcome === 'not-started'
-                ? 'What happened and what is next'
-                : 'What happened'}
+                ? t('importResult.stepsTitleNotStarted')
+                : t('importResult.stepsTitle')}
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -73,7 +75,9 @@ export function ImportResult({ result, onOpenProject }: ImportResultProps) {
                           : 'text-muted-foreground'
                       }
                     >
-                      ({STEP_LABELS[stepOutcome(step)]})
+                      {t('importResult.stepStatus', {
+                        status: getStepLabel(stepOutcome(step), t),
+                      })}
                     </span>
                   </p>
                   <p className="break-words text-sm text-muted-foreground">
@@ -87,7 +91,9 @@ export function ImportResult({ result, onOpenProject }: ImportResultProps) {
       )}
 
       {projectId != null && (
-        <Button onClick={() => onOpenProject(projectId)}>Open project</Button>
+        <Button onClick={() => onOpenProject(projectId)}>
+          {t('importResult.openProject')}
+        </Button>
       )}
     </div>
   )
@@ -95,9 +101,10 @@ export function ImportResult({ result, onOpenProject }: ImportResultProps) {
 
 /** The layout of a result, for when there is none to show yet. */
 function ImportResultSkeleton() {
+  const { t } = useI18n()
   return (
     <div className="space-y-4" role="status">
-      <span className="sr-only">Opening your new service...</span>
+      <span className="sr-only">{t('importResult.openingService')}</span>
       <div className="flex items-center gap-3" aria-hidden="true">
         <Skeleton className="h-6 w-6 rounded-full" />
         <Skeleton className="h-6 w-48 max-w-full" />

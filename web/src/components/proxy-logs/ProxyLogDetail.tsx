@@ -17,6 +17,7 @@ import {
 import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ReadFailure } from '@/components/ui/read-failure'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { isVerifiedNotFound } from '@/lib/read-failure'
 import { useQuery } from '@tanstack/react-query'
 import { format } from 'date-fns'
@@ -83,6 +84,7 @@ interface HeaderListProps {
  * needs to be able to find out.
  */
 function HeaderList({ title, headers }: HeaderListProps) {
+  const { t } = useI18n()
   const entries = headers ? Object.entries(headers) : []
 
   return (
@@ -97,7 +99,7 @@ function HeaderList({ title, headers }: HeaderListProps) {
 
       {entries.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          Not captured for this request.
+          {t('proxyLogDetail.headers.notCaptured')}
         </p>
       ) : (
         <div className="bg-muted rounded-md divide-y divide-border overflow-hidden">
@@ -133,11 +135,28 @@ function getDeviceIcon(deviceType: string | null | undefined) {
   }
 }
 
+function formatDeviceType(
+  deviceType: string | null | undefined,
+  t: TranslateFn
+): string {
+  switch (deviceType?.toLowerCase()) {
+    case 'mobile':
+      return t('proxyLogDetail.device.mobile')
+    case 'tablet':
+      return t('proxyLogDetail.device.tablet')
+    case 'desktop':
+      return t('proxyLogDetail.device.desktop')
+    default:
+      return deviceType || '-'
+  }
+}
+
 export function ProxyLogDetail({
   logId,
   timestamp,
   projectId,
 }: ProxyLogDetailProps) {
+  const { locale, t, formatDate } = useI18n()
   const isLegacyNumericId = /^\d+$/.test(logId)
 
   const byId = useQuery({
@@ -174,10 +193,11 @@ export function ProxyLogDetail({
       <Card>
         <CardContent className="flex flex-col items-center justify-center py-12">
           <AlertCircle className="h-12 w-12 text-destructive mb-4" />
-          <h3 className="text-lg font-semibold">Proxy log not found</h3>
+          <h3 className="text-lg font-semibold">
+            {t('proxyLogDetail.notFoundTitle')}
+          </h3>
           <p className="text-sm text-muted-foreground">
-            The proxy log you&apos;re looking for doesn&apos;t exist or has been
-            deleted.
+            {t('proxyLogDetail.notFoundDescription')}
           </p>
         </CardContent>
       </Card>
@@ -187,7 +207,7 @@ export function ProxyLogDetail({
   if (!log) {
     return (
       <ReadFailure
-        resource="Proxy log"
+        resource={t('proxyLogDetail.resourceName')}
         error={error}
         onRetry={() => activeQuery.refetch()}
         retrying={activeQuery.isFetching}
@@ -206,11 +226,23 @@ export function ProxyLogDetail({
   const getRoutingStatusBadge = (status: string) => {
     switch (status) {
       case 'routed':
-        return <Badge variant="default">Routed</Badge>
+        return (
+          <Badge variant="default">
+            {t('proxyLogDetail.routingStatus.routed')}
+          </Badge>
+        )
       case 'failed':
-        return <Badge variant="destructive">Failed</Badge>
+        return (
+          <Badge variant="destructive">
+            {t('proxyLogDetail.routingStatus.failed')}
+          </Badge>
+        )
       case 'not_found':
-        return <Badge variant="secondary">Not Found</Badge>
+        return (
+          <Badge variant="secondary">
+            {t('proxyLogDetail.routingStatus.notFound')}
+          </Badge>
+        )
       default:
         return <Badge variant="outline">{status}</Badge>
     }
@@ -220,7 +252,7 @@ export function ProxyLogDetail({
     <div className="space-y-6">
       {error && (
         <ReadFailure
-          resource="Proxy log"
+          resource={t('proxyLogDetail.resourceName')}
           error={error}
           cached
           onRetry={() => activeQuery.refetch()}
@@ -234,10 +266,10 @@ export function ProxyLogDetail({
             <div>
               <CardTitle className="flex items-center gap-2">
                 <Network className="h-5 w-5" />
-                Request overview
+                {t('proxyLogDetail.overview.title')}
               </CardTitle>
               <CardDescription className="mt-2 font-mono text-xs">
-                Request ID: {log.request_id}
+                {t('proxyLogDetail.overview.requestId', { id: log.request_id })}
               </CardDescription>
             </div>
             <div className="flex gap-2">
@@ -253,16 +285,22 @@ export function ProxyLogDetail({
             <div className="flex items-center gap-3">
               <Clock className="h-4 w-4 text-muted-foreground" />
               <div>
-                <p className="text-sm font-medium">Timestamp</p>
+                <p className="text-sm font-medium">
+                  {t('proxyLogDetail.overview.timestamp')}
+                </p>
                 <p className="text-sm text-muted-foreground">
-                  {format(new Date(log.timestamp), 'PPpp')}
+                  {locale === 'en'
+                    ? format(new Date(log.timestamp), 'PPpp')
+                    : formatDate(log.timestamp, 'dateTimeSeconds')}
                 </p>
               </div>
             </div>
             <div className="flex items-center gap-3">
               <Zap className="h-4 w-4 text-muted-foreground" />
               <div>
-                <p className="text-sm font-medium">Response Time</p>
+                <p className="text-sm font-medium">
+                  {t('proxyLogDetail.overview.responseTime')}
+                </p>
                 <p className="text-sm text-muted-foreground">
                   {log.response_time_ms ? `${log.response_time_ms}ms` : '-'}
                 </p>
@@ -271,14 +309,18 @@ export function ProxyLogDetail({
             <div className="flex items-center gap-3">
               <Code className="h-4 w-4 text-muted-foreground" />
               <div>
-                <p className="text-sm font-medium">Method</p>
+                <p className="text-sm font-medium">
+                  {t('proxyLogDetail.overview.method')}
+                </p>
                 <p className="text-sm text-muted-foreground">{log.method}</p>
               </div>
             </div>
             <div className="flex items-center gap-3">
               <Activity className="h-4 w-4 text-muted-foreground" />
               <div>
-                <p className="text-sm font-medium">Request Source</p>
+                <p className="text-sm font-medium">
+                  {t('proxyLogDetail.overview.requestSource')}
+                </p>
                 <Badge variant="secondary" className="capitalize">
                   {log.request_source}
                 </Badge>
@@ -291,7 +333,9 @@ export function ProxyLogDetail({
           <div>
             <div className="flex items-center gap-2 mb-2">
               <Globe className="h-4 w-4 text-muted-foreground" />
-              <p className="text-sm font-medium">URL</p>
+              <p className="text-sm font-medium">
+                {t('proxyLogDetail.overview.url')}
+              </p>
             </div>
             <div className="bg-muted rounded-md p-3 font-mono text-xs break-all">
               {log.host}
@@ -308,7 +352,9 @@ export function ProxyLogDetail({
             <div>
               <div className="flex items-center gap-2 mb-2">
                 <Link className="h-4 w-4 text-muted-foreground" />
-                <p className="text-sm font-medium">Referrer</p>
+                <p className="text-sm font-medium">
+                  {t('proxyLogDetail.overview.referrer')}
+                </p>
               </div>
               <div className="bg-muted rounded-md p-3 font-mono text-xs break-all">
                 {log.referrer}
@@ -324,13 +370,15 @@ export function ProxyLogDetail({
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Server className="h-5 w-5" />
-              Routing information
+              {t('proxyLogDetail.routing.title')}
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             {log.project_id && (
               <div>
-                <p className="text-sm font-medium">Service ID</p>
+                <p className="text-sm font-medium">
+                  {t('proxyLogDetail.routing.serviceId')}
+                </p>
                 <p className="text-sm text-muted-foreground">
                   {log.project_id}
                 </p>
@@ -338,7 +386,9 @@ export function ProxyLogDetail({
             )}
             {log.environment_id && (
               <div>
-                <p className="text-sm font-medium">Environment ID</p>
+                <p className="text-sm font-medium">
+                  {t('proxyLogDetail.routing.environmentId')}
+                </p>
                 <p className="text-sm text-muted-foreground">
                   {log.environment_id}
                 </p>
@@ -346,7 +396,9 @@ export function ProxyLogDetail({
             )}
             {log.deployment_id && (
               <div>
-                <p className="text-sm font-medium">Deployment ID</p>
+                <p className="text-sm font-medium">
+                  {t('proxyLogDetail.routing.deploymentId')}
+                </p>
                 <p className="text-sm text-muted-foreground">
                   {log.deployment_id}
                 </p>
@@ -354,7 +406,9 @@ export function ProxyLogDetail({
             )}
             {log.container_id && (
               <div>
-                <p className="text-sm font-medium">Container ID</p>
+                <p className="text-sm font-medium">
+                  {t('proxyLogDetail.routing.containerId')}
+                </p>
                 <p className="text-sm text-muted-foreground font-mono text-xs">
                   {log.container_id}
                 </p>
@@ -362,7 +416,9 @@ export function ProxyLogDetail({
             )}
             {log.upstream_host && (
               <div>
-                <p className="text-sm font-medium">Upstream Host</p>
+                <p className="text-sm font-medium">
+                  {t('proxyLogDetail.routing.upstreamHost')}
+                </p>
                 <p className="text-sm text-muted-foreground font-mono text-xs">
                   {log.upstream_host}
                 </p>
@@ -370,13 +426,17 @@ export function ProxyLogDetail({
             )}
             {log.cache_status && (
               <div>
-                <p className="text-sm font-medium">Cache Status</p>
+                <p className="text-sm font-medium">
+                  {t('proxyLogDetail.routing.cacheStatus')}
+                </p>
                 <Badge variant="outline">{log.cache_status}</Badge>
               </div>
             )}
             {log.is_system_request && (
               <div>
-                <Badge variant="secondary">System Request</Badge>
+                <Badge variant="secondary">
+                  {t('proxyLogDetail.routing.systemRequest')}
+                </Badge>
               </div>
             )}
           </CardContent>
@@ -386,19 +446,23 @@ export function ProxyLogDetail({
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <HardDrive className="h-5 w-5" />
-              Size & performance
+              {t('proxyLogDetail.performance.title')}
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <p className="text-sm font-medium">Request Size</p>
+                <p className="text-sm font-medium">
+                  {t('proxyLogDetail.performance.requestSize')}
+                </p>
                 <p className="text-sm text-muted-foreground">
                   {formatBytes(log.request_size_bytes)}
                 </p>
               </div>
               <div>
-                <p className="text-sm font-medium">Response Size</p>
+                <p className="text-sm font-medium">
+                  {t('proxyLogDetail.performance.responseSize')}
+                </p>
                 <p className="text-sm text-muted-foreground">
                   {formatBytes(log.response_size_bytes)}
                 </p>
@@ -406,7 +470,9 @@ export function ProxyLogDetail({
             </div>
             <Separator />
             <div>
-              <p className="text-sm font-medium mb-2">Response Time</p>
+              <p className="text-sm font-medium mb-2">
+                {t('proxyLogDetail.overview.responseTime')}
+              </p>
               <div className="flex items-center gap-2">
                 <div className="flex-1 bg-muted rounded-full h-2">
                   <div
@@ -430,7 +496,7 @@ export function ProxyLogDetail({
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Laptop className="h-5 w-5" />
-            Client information
+            {t('proxyLogDetail.client.title')}
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -439,7 +505,9 @@ export function ProxyLogDetail({
               <div>
                 <div className="flex items-center gap-2 mb-2">
                   <MapPin className="h-4 w-4 text-muted-foreground" />
-                  <p className="text-sm font-medium">IP Address</p>
+                  <p className="text-sm font-medium">
+                    {t('proxyLogDetail.client.ipAddress')}
+                  </p>
                 </div>
                 {log.client_ip ? (
                   <RouterLink
@@ -453,7 +521,7 @@ export function ProxyLogDetail({
                 )}
                 {log.ip_geolocation_id && (
                   <Badge variant="outline" className="mt-1">
-                    Geolocation available
+                    {t('proxyLogDetail.client.geolocationAvailable')}
                   </Badge>
                 )}
               </div>
@@ -463,15 +531,19 @@ export function ProxyLogDetail({
               <div>
                 <div className="flex items-center gap-2 mb-2">
                   {getDeviceIcon(log.device_type)}
-                  <p className="text-sm font-medium">Device</p>
+                  <p className="text-sm font-medium">
+                    {t('proxyLogDetail.client.device')}
+                  </p>
                 </div>
                 <p className="text-sm text-muted-foreground capitalize">
-                  {log.device_type || '-'}
+                  {formatDeviceType(log.device_type, t)}
                 </p>
               </div>
               {log.operating_system && (
                 <div>
-                  <p className="text-sm font-medium">Operating System</p>
+                  <p className="text-sm font-medium">
+                    {t('proxyLogDetail.client.operatingSystem')}
+                  </p>
                   <p className="text-sm text-muted-foreground">
                     {log.operating_system}
                   </p>
@@ -484,7 +556,9 @@ export function ProxyLogDetail({
                 <div>
                   <div className="flex items-center gap-2 mb-2">
                     <Globe className="h-4 w-4 text-muted-foreground" />
-                    <p className="text-sm font-medium">Browser</p>
+                    <p className="text-sm font-medium">
+                      {t('proxyLogDetail.client.browser')}
+                    </p>
                   </div>
                   <p className="text-sm text-muted-foreground">
                     {log.browser}
@@ -496,10 +570,12 @@ export function ProxyLogDetail({
                 <div>
                   <div className="flex items-center gap-2 mb-2">
                     <Bot className="h-4 w-4 text-muted-foreground" />
-                    <p className="text-sm font-medium">Bot Detection</p>
+                    <p className="text-sm font-medium">
+                      {t('proxyLogDetail.client.botDetection')}
+                    </p>
                   </div>
                   <Badge variant="secondary">
-                    {log.bot_name || 'Detected as Bot'}
+                    {log.bot_name || t('proxyLogDetail.client.detectedAsBot')}
                   </Badge>
                 </div>
               )}
@@ -512,7 +588,9 @@ export function ProxyLogDetail({
               <div>
                 <div className="flex items-center gap-2 mb-2">
                   <FileText className="h-4 w-4 text-muted-foreground" />
-                  <p className="text-sm font-medium">User Agent</p>
+                  <p className="text-sm font-medium">
+                    {t('proxyLogDetail.client.userAgent')}
+                  </p>
                 </div>
                 <div className="bg-muted rounded-md p-3 font-mono text-xs break-all">
                   {log.user_agent}
@@ -529,17 +607,22 @@ export function ProxyLogDetail({
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Network className="h-5 w-5" />
-            Headers
+            {t('proxyLogDetail.headers.title')}
           </CardTitle>
           <CardDescription className="flex items-center gap-2">
             <ShieldCheck className="h-4 w-4 shrink-0" />
-            Credential headers (Cookie, Authorization, API keys) are redacted
-            before storage and are never written to disk.
+            {t('proxyLogDetail.headers.redactionNotice')}
           </CardDescription>
         </CardHeader>
         <CardContent className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <HeaderList title="Request headers" headers={log.request_headers} />
-          <HeaderList title="Response headers" headers={log.response_headers} />
+          <HeaderList
+            title={t('proxyLogDetail.headers.requestHeaders')}
+            headers={log.request_headers}
+          />
+          <HeaderList
+            title={t('proxyLogDetail.headers.responseHeaders')}
+            headers={log.response_headers}
+          />
         </CardContent>
       </Card>
 
@@ -549,7 +632,7 @@ export function ProxyLogDetail({
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-destructive">
               <AlertCircle className="h-5 w-5" />
-              Error details
+              {t('proxyLogDetail.error.title')}
             </CardTitle>
           </CardHeader>
           <CardContent>

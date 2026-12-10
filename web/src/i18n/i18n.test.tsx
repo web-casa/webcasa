@@ -12,9 +12,11 @@ import { TimeAgo } from '@/components/utils/TimeAgo'
 import { installBrowserWindow } from '@/test/dom'
 import { enBackups } from './locales/en/backups'
 import { enBase } from './locales/en/base'
+import { enContainersDetail } from './locales/en/containersDetail'
 import { enDeployments } from './locales/en/deployments'
 import { enDomainsDnsDetail } from './locales/en/domainsDnsDetail'
 import { enGitDeliveryDetail } from './locales/en/gitDeliveryDetail'
+import { enImportWizard } from './locales/en/importWizard'
 import { enOnboarding } from './locales/en/onboarding'
 import { enOps } from './locales/en/ops'
 import { enProject } from './locales/en/project'
@@ -28,14 +30,18 @@ import { enProjectGroupsCore } from './locales/en/projectGroupsCore'
 import { enProjectGroupsRepo } from './locales/en/projectGroupsRepo'
 import { enProjectIntegrations } from './locales/en/projectIntegrations'
 import { enProjectSecurity } from './locales/en/projectSecurity'
+import { enProxyOpsDetail } from './locales/en/proxyOpsDetail'
+import { enRuntimeLogs } from './locales/en/runtimeLogs'
 import { enSettings } from './locales/en/settings'
 import { enSettingsInfra } from './locales/en/settingsInfra'
 import { enSettingsSecurity } from './locales/en/settingsSecurity'
 import { zhCNBackups } from './locales/zh-CN/backups'
 import { zhCNBase } from './locales/zh-CN/base'
+import { zhCNContainersDetail } from './locales/zh-CN/containersDetail'
 import { zhCNDeployments } from './locales/zh-CN/deployments'
 import { zhCNDomainsDnsDetail } from './locales/zh-CN/domainsDnsDetail'
 import { zhCNGitDeliveryDetail } from './locales/zh-CN/gitDeliveryDetail'
+import { zhCNImportWizard } from './locales/zh-CN/importWizard'
 import { zhCNOnboarding } from './locales/zh-CN/onboarding'
 import { zhCNOps } from './locales/zh-CN/ops'
 import { zhCNProject } from './locales/zh-CN/project'
@@ -49,6 +55,8 @@ import { zhCNProjectGroupsCore } from './locales/zh-CN/projectGroupsCore'
 import { zhCNProjectGroupsRepo } from './locales/zh-CN/projectGroupsRepo'
 import { zhCNProjectIntegrations } from './locales/zh-CN/projectIntegrations'
 import { zhCNProjectSecurity } from './locales/zh-CN/projectSecurity'
+import { zhCNProxyOpsDetail } from './locales/zh-CN/proxyOpsDetail'
+import { zhCNRuntimeLogs } from './locales/zh-CN/runtimeLogs'
 import { zhCNSettings } from './locales/zh-CN/settings'
 import { zhCNSettingsInfra } from './locales/zh-CN/settingsInfra'
 import { zhCNSettingsSecurity } from './locales/zh-CN/settingsSecurity'
@@ -104,6 +112,10 @@ const EN_LOCALE_MODULES = {
   projectGroupsRepo: enProjectGroupsRepo,
   domainsDnsDetail: enDomainsDnsDetail,
   gitDeliveryDetail: enGitDeliveryDetail,
+  containersDetail: enContainersDetail,
+  proxyOpsDetail: enProxyOpsDetail,
+  importWizard: enImportWizard,
+  runtimeLogs: enRuntimeLogs,
 } as const
 
 const ZH_CN_LOCALE_MODULES = {
@@ -128,6 +140,10 @@ const ZH_CN_LOCALE_MODULES = {
   projectGroupsRepo: zhCNProjectGroupsRepo,
   domainsDnsDetail: zhCNDomainsDnsDetail,
   gitDeliveryDetail: zhCNGitDeliveryDetail,
+  containersDetail: zhCNContainersDetail,
+  proxyOpsDetail: zhCNProxyOpsDetail,
+  importWizard: zhCNImportWizard,
+  runtimeLogs: zhCNRuntimeLogs,
 } as const
 
 describe('i18n dictionaries', () => {
@@ -445,6 +461,12 @@ describe('Intl formatting & plural helpers', () => {
 
     expect(formatLocalizedDate('en', sample, 'date')).toBe(expectedEn)
     expect(formatLocalizedDate('zh-CN', sample, 'date')).toBe(expectedZh)
+    expect(
+      formatLocalizedDate('en', '2026-09-17T15:04:45Z', 'dateTimeSeconds')
+    ).toContain(':45')
+    expect(
+      formatLocalizedDate('zh-CN', '2026-09-17T15:04:45Z', 'dateTimeSeconds')
+    ).toContain(':45')
     expect(formatLocalizedDate('zh-CN', 'not-a-date', 'date')).toBe('')
     expect(formatLocalizedDate('en', null, 'dateTime')).toBe('')
     expect(formatLocalizedDate('en', undefined, 'dateTime')).toBe('')

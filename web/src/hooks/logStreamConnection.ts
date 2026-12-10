@@ -1,7 +1,35 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-type Status = 'connecting' | 'connected' | 'complete' | 'error'
+import { translate, type TranslateFn } from '@/i18n'
+
+export type LogStreamStatus = 'connecting' | 'connected' | 'complete' | 'error'
+
+export type LogStreamError =
+  | { code: 'closed_unexpectedly'; closeCode: number; reason?: string }
+  | { code: 'connection_failed'; detail?: string }
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
+
+/**
+ * Format a structured log stream error for display. Preserves server close
+ * reasons, close codes, and browser error messages verbatim; defaults to
+ * English when no translator is supplied.
+ */
+export function formatLogStreamError(
+  error: LogStreamError | null | undefined,
+  t: TranslateFn = defaultT
+): string {
+  if (!error) return ''
+  if (error.code === 'closed_unexpectedly') {
+    if (error.reason) return error.reason
+    return t('containerLogs.error.closedUnexpectedly', {
+      code: error.closeCode,
+    })
+  }
+  if (error.detail) return error.detail
+  return t('containerLogs.error.connectionFailed')
+}
 
 // Keep ownership of callbacks and timers together: a socket closed by an
 // effect cleanup must never overwrite the state of its replacement.
@@ -12,7 +40,11 @@ type Status = 'connecting' | 'connected' | 'complete' | 'error'
 // the caller decides which frame starts the replay (an error frame does not).
 export function connectLogStream(
   create: () => WebSocket,
-  status: (state: Status, message?: string) => void,
+  status: (
+    state: LogStreamStatus,
+    message?: string,
+    error?: LogStreamError
+  ) => void,
   message: (event: MessageEvent, replacesBuffer: boolean) => void,
   schedule: typeof setTimeout = setTimeout,
   cancel: typeof clearTimeout = clearTimeout
@@ -52,17 +84,20 @@ export function connectLogStream(
         } else if (event.code === 1000 && received) {
           status('complete')
         } else {
-          status(
-            'error',
-            event.reason || `Log stream closed unexpectedly (${event.code})`
-          )
+          const streamError: LogStreamError = {
+            code: 'closed_unexpectedly',
+            closeCode: event.code,
+            reason: event.reason || undefined,
+          }
+          status('error', formatLogStreamError(streamError), streamError)
         }
       }
     } catch (error) {
-      status(
-        'error',
-        error instanceof Error ? error.message : 'Connection failed'
-      )
+      const streamError: LogStreamError = {
+        code: 'connection_failed',
+        detail: error instanceof Error ? error.message : undefined,
+      }
+      status('error', formatLogStreamError(streamError), streamError)
     }
   }
   connect()

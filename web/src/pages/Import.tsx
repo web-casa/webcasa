@@ -6,9 +6,11 @@ import { useNavigate, useSearchParams } from 'react-router'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { usePlatformFeatures } from '@/hooks/usePlatformFeatures'
 import { PlatformFeatureNotice } from '@/components/platform/PlatformFeatureNotice'
+import { useI18n } from '@/i18n'
 
 export default function Import() {
-  usePageTitle('Import service')
+  const { t } = useI18n()
+  usePageTitle(t('importWizard.pageTitle'))
   const navigate = useNavigate()
   const platformFeatures = usePlatformFeatures()
   // Deep links (onboarding tiles, docs) preselect the platform via ?source=
@@ -20,7 +22,7 @@ export default function Import() {
       {platformFeatures.data && (
         <PlatformFeatureNotice
           available={platformFeatures.data.imports}
-          label="Workload importers"
+          label={t('importWizard.featureNoticeLabel')}
         />
       )}
       <ImportWizard

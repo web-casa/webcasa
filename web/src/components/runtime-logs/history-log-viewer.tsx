@@ -37,6 +37,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip'
 import type { DateRange } from 'react-day-picker'
+import { useI18n, type Locale, type TranslationKey } from '@/i18n'
 import { cn } from '@/lib/utils'
 import {
   ContextLine,
@@ -106,13 +107,17 @@ const LOG_LEVEL_OPTIONS: LogLevel[] = [
 // from the backend.
 const FULLTEXT_MAX_HOURS = 24
 
-const TIME_RANGES: Array<{ value: string; label: string; hours: number }> = [
-  { value: '15m', label: 'Last 15 min', hours: 0.25 },
-  { value: '1h', label: 'Last 1 hour', hours: 1 },
-  { value: '6h', label: 'Last 6 hours', hours: 6 },
-  { value: '24h', label: 'Last 24 hours', hours: 24 },
-  { value: '7d', label: 'Last 7 days', hours: 24 * 7 },
-  { value: '30d', label: 'Last 30 days', hours: 24 * 30 },
+const TIME_RANGES: Array<{
+  value: string
+  labelKey: TranslationKey
+  hours: number
+}> = [
+  { value: '15m', labelKey: 'runtimeHistoryLogs.range.15m', hours: 0.25 },
+  { value: '1h', labelKey: 'runtimeHistoryLogs.range.1h', hours: 1 },
+  { value: '6h', labelKey: 'runtimeHistoryLogs.range.6h', hours: 6 },
+  { value: '24h', labelKey: 'runtimeHistoryLogs.range.24h', hours: 24 },
+  { value: '7d', labelKey: 'runtimeHistoryLogs.range.7d', hours: 24 * 7 },
+  { value: '30d', labelKey: 'runtimeHistoryLogs.range.30d', hours: 24 * 30 },
 ]
 
 const CUSTOM_RANGE_VALUE = 'custom'
@@ -167,11 +172,20 @@ interface ColumnVisibility {
 }
 
 // Short, human-readable source label for a log line: "<node> · <container12>".
-// Remote lines carry node_name; control-plane-local lines show "local".
-function sourceLabel(containerId?: string, nodeName?: string | null): string {
-  const node = nodeName && nodeName.length > 0 ? nodeName : 'local'
+// Remote lines carry node_name; control-plane-local lines show the localized "local" label.
+function sourceLabel(
+  containerId?: string,
+  nodeName?: string | null,
+  localLabel = 'local'
+): string {
+  const node = nodeName && nodeName.length > 0 ? nodeName : localLabel
   const cid = containerId ? containerId.slice(0, 12) : '—'
   return `${node} · ${cid}`
+}
+
+type OlderLoadError = {
+  code: 'load_older_failed'
+  detail?: string
 }
 
 const CONTEXT_MIN = 0
@@ -199,9 +213,15 @@ type RenderRow =
 // than one calendar day) we prefix the weekday + date — e.g.
 // "Mon Jun 10 13:23:18.361" — so a multi-day filter doesn't leave you guessing
 // which day a line belongs to. Single-day views stay compact (time only).
-function formatTs(timestamp: string, showDate = false): string {
+function formatTs(
+  timestamp: string,
+  showDate = false,
+  locale: Locale = 'en'
+): string {
   const d = new Date(timestamp)
-  const base = d.toLocaleTimeString('en-US', {
+  if (Number.isNaN(d.getTime())) return timestamp
+  const intlLocale = locale === 'en' ? 'en-US' : locale
+  const base = d.toLocaleTimeString(intlLocale, {
     hour12: false,
     hour: '2-digit',
     minute: '2-digit',
@@ -209,7 +229,7 @@ function formatTs(timestamp: string, showDate = false): string {
   })
   const time = `${base}.${String(d.getMilliseconds()).padStart(3, '0')}`
   if (!showDate) return time
-  const date = d.toLocaleDateString('en-US', {
+  const date = d.toLocaleDateString(intlLocale, {
     weekday: 'short',
     month: 'short',
     day: '2-digit',
@@ -296,11 +316,17 @@ function HistoryLogRow({
   columns,
   searchTerm,
   showDate,
+  locale,
+  localLabel,
+  gapLabel,
 }: {
   row: RenderRow
   columns: ColumnVisibility
   searchTerm?: string
   showDate: boolean
+  locale: Locale
+  localLabel: string
+  gapLabel: string
 }) {
   if (row.kind === 'separator') {
     // Gap between two non-adjacent match windows (like grep's `--`). Not a
@@ -309,7 +335,7 @@ function HistoryLogRow({
     return (
       <div className="flex items-center gap-2 px-2 py-1 select-none text-[10px] text-muted-foreground">
         <span className="h-px flex-1 bg-border" />
-        <span className="shrink-0">gap in logs</span>
+        <span className="shrink-0">{gapLabel}</span>
         <span className="h-px flex-1 bg-border" />
       </div>
     )
@@ -323,7 +349,8 @@ function HistoryLogRow({
   const service = isContext ? row.service : row.line.service
   const containerId = isContext ? row.containerId : row.line.container_id
   const nodeName = isContext ? row.nodeName : row.line.node_name
-  const ts = formatTs(timestamp, showDate)
+  const ts = formatTs(timestamp, showDate, locale)
+  const sourceText = sourceLabel(containerId, nodeName, localLabel)
 
   return (
     <RuntimeLogRowLayout
@@ -357,9 +384,9 @@ function HistoryLogRow({
           {columns.source && (
             <span
               className="text-muted-foreground min-w-0 max-w-full truncate tabular-nums sm:w-[150px] sm:shrink-0"
-              title={sourceLabel(containerId, nodeName)}
+              title={sourceText}
             >
-              {sourceLabel(containerId, nodeName)}
+              {sourceText}
             </span>
           )}
         </>
@@ -378,6 +405,8 @@ export default function HistoryLogViewer({
   modeSwitch?: ReactNode
 }) {
   'use no memo'
+  const { locale, t, tPlural, formatNumber } = useI18n()
+  const localLabel = t('runtimeHistoryLogs.sourceLocal')
   // One URL-state instance for `q` and `deploy_id`, so writes to either compose
   // instead of one overwriting the other from stale rendered params.
   const urlState = useUrlState<'q' | 'deploy_id'>()
@@ -418,7 +447,7 @@ export default function HistoryLogViewer({
   const [olderPages, setOlderPages] = useState<LogSearchLine[][]>([])
   const [olderCursor, setOlderCursor] = useState<string | undefined>()
   const [loadingOlder, setLoadingOlder] = useState(false)
-  const [olderError, setOlderError] = useState<string | undefined>()
+  const [olderError, setOlderError] = useState<OlderLoadError | null>(null)
   const [olderExhausted, setOlderExhausted] = useState(false)
   // The most recent "load older" reply. Its partial/next_cursor state, not
   // the first page's, is what the paging UI describes once older pages load.
@@ -509,7 +538,7 @@ export default function HistoryLogViewer({
     setOlderPages([])
     setOlderCursor(undefined)
     setOlderExhausted(false)
-    setOlderError(undefined)
+    setOlderError(null)
     setOlderLastPage(undefined)
     // A continuation still in flight belongs to the previous filters; its
     // reply is discarded (see handleLoadOlder), so it must not keep the new
@@ -719,17 +748,33 @@ export default function HistoryLogViewer({
 
   // Container options, labeled with their node so replicas are distinguishable.
   // Narrowed to the selected service (if any) so the list stays relevant.
+  // Sorted on stable non-localized node/container identifiers so ordering does
+  // not jump when switching display languages.
   const containerOptions = useMemo(() => {
-    const map = new Map<string, string>()
+    const map = new Map<
+      string,
+      { id: string; nodeName: string | null | undefined; sortKey: string }
+    >()
     for (const s of sources) {
       if (!s.container_id) continue
       if (selectedService && s.service !== selectedService) continue
       if (!map.has(s.container_id)) {
-        map.set(s.container_id, sourceLabel(s.container_id, s.node_name))
+        const stableNode =
+          s.node_name && s.node_name.length > 0 ? s.node_name : 'local'
+        map.set(s.container_id, {
+          id: s.container_id,
+          nodeName: s.node_name,
+          sortKey: `${stableNode}\0${s.container_id}`,
+        })
       }
     }
-    return Array.from(map.entries()).sort((a, b) => a[1].localeCompare(b[1]))
-  }, [sources, selectedService])
+    return Array.from(map.values())
+      .sort((a, b) => a.sortKey.localeCompare(b.sortKey))
+      .map((item): [string, string] => [
+        item.id,
+        sourceLabel(item.id, item.nodeName, localLabel),
+      ])
+  }, [sources, selectedService, localLabel])
 
   const nodeOptions = useMemo(() => {
     const map = new Map<number, string>()
@@ -788,7 +833,11 @@ export default function HistoryLogViewer({
   // presets that straddle midnight, not just explicit custom ranges.
   const showRowDate = useMemo(() => {
     if (lines.length < 2) return false
-    const dayKey = (ts: string) => new Date(ts).toLocaleDateString('en-US')
+    const dayKey = (ts: string) => {
+      const d = new Date(ts)
+      if (Number.isNaN(d.getTime())) return ts
+      return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
+    }
     const first = dayKey(lines[0].timestamp)
     return lines.some((l) => dayKey(l.timestamp) !== first)
   }, [lines])
@@ -820,7 +869,7 @@ export default function HistoryLogViewer({
     const requestKey = filterKey
     const isCurrent = () => prevFilterKeyRef.current === requestKey
     setLoadingOlder(true)
-    setOlderError(undefined)
+    setOlderError(null)
     try {
       const page = await fetchLogSearchPage({
         ...searchParams,
@@ -840,9 +889,11 @@ export default function HistoryLogViewer({
       }
     } catch (e) {
       if (!isCurrent()) return
-      setOlderError(
-        e instanceof Error ? e.message : 'Failed to load older logs'
-      )
+      const detail =
+        e instanceof Error && e.message.trim().length > 0
+          ? e.message
+          : undefined
+      setOlderError({ code: 'load_older_failed', detail })
     } finally {
       if (isCurrent()) setLoadingOlder(false)
     }
@@ -850,6 +901,13 @@ export default function HistoryLogViewer({
 
   const showingCount = lines.length
   const canLoadOlder = !!effectiveNextCursor && !olderExhausted
+  const olderErrorMessage = olderError
+    ? (olderError.detail ?? t('runtimeHistoryLogs.error.loadOlderFailed'))
+    : undefined
+  const activeTimeRange = TIME_RANGES.find((r) => r.value === timeRange)
+  const activeTimeRangeLabel = activeTimeRange
+    ? t(activeTimeRange.labelKey)
+    : t('runtimeHistoryLogs.range.custom')
   // Describes the latest page: the last "load older" reply once there is
   // one, the first page before that.
   //
@@ -972,7 +1030,9 @@ export default function HistoryLogViewer({
             {modeSwitch}
             <Select value={selectedEnv} onValueChange={setSelectedEnv}>
               <SelectTrigger className="w-full sm:w-[200px]">
-                <SelectValue placeholder="All environments" />
+                <SelectValue
+                  placeholder={t('runtimeHistoryLogs.filter.allEnvironments')}
+                />
               </SelectTrigger>
               <SelectContent>
                 {environments?.map((env) => (
@@ -990,10 +1050,14 @@ export default function HistoryLogViewer({
               }
             >
               <SelectTrigger className="w-full sm:w-auto sm:max-w-[300px]">
-                <SelectValue placeholder="All services" />
+                <SelectValue
+                  placeholder={t('runtimeHistoryLogs.filter.allServices')}
+                />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All services</SelectItem>
+                <SelectItem value="all">
+                  {t('runtimeHistoryLogs.filter.allServices')}
+                </SelectItem>
                 {serviceOptions.map((service) => (
                   <SelectItem key={service} value={service}>
                     {service}
@@ -1014,10 +1078,14 @@ export default function HistoryLogViewer({
                 }
               >
                 <SelectTrigger className="w-full sm:w-auto sm:max-w-[260px]">
-                  <SelectValue placeholder="All containers" />
+                  <SelectValue
+                    placeholder={t('runtimeHistoryLogs.filter.allContainers')}
+                  />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All containers</SelectItem>
+                  <SelectItem value="all">
+                    {t('runtimeHistoryLogs.filter.allContainers')}
+                  </SelectItem>
                   {containerOptions.map(([id, label]) => (
                     <SelectItem key={id} value={id}>
                       {label}
@@ -1039,10 +1107,14 @@ export default function HistoryLogViewer({
                 }
               >
                 <SelectTrigger className="w-full sm:w-auto sm:max-w-[200px]">
-                  <SelectValue placeholder="All nodes" />
+                  <SelectValue
+                    placeholder={t('runtimeHistoryLogs.filter.allNodes')}
+                  />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All nodes</SelectItem>
+                  <SelectItem value="all">
+                    {t('runtimeHistoryLogs.filter.allNodes')}
+                  </SelectItem>
                   {nodeOptions.map(([id, label]) => (
                     <SelectItem key={id} value={String(id)}>
                       {label}
@@ -1065,10 +1137,14 @@ export default function HistoryLogViewer({
               }
             >
               <SelectTrigger className="w-full sm:w-auto sm:max-w-[320px]">
-                <SelectValue placeholder="All deployments" />
+                <SelectValue
+                  placeholder={t('runtimeHistoryLogs.filter.allDeployments')}
+                />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All deployments</SelectItem>
+                <SelectItem value="all">
+                  {t('runtimeHistoryLogs.filter.allDeployments')}
+                </SelectItem>
                 {deployments.map((d) => (
                   <SelectItem key={d.id} value={String(d.id)}>
                     {deploymentLabel(d)}
@@ -1110,8 +1186,8 @@ export default function HistoryLogViewer({
                   <Input
                     placeholder={
                       fulltextDisabled
-                        ? 'Search disabled for ranges over 24h'
-                        : 'Search log messages...'
+                        ? t('runtimeHistoryLogs.search.disabledPlaceholder')
+                        : t('runtimeHistoryLogs.search.placeholder')
                     }
                     value={searchText}
                     onChange={(e) => setSearchText(e.target.value)}
@@ -1122,8 +1198,7 @@ export default function HistoryLogViewer({
               </TooltipTrigger>
               {fulltextDisabled && (
                 <TooltipContent side="bottom">
-                  Full-text search is limited to ranges of 24 hours or less.
-                  Narrow the time range to search inside log messages.
+                  {t('runtimeHistoryLogs.search.disabledTooltip')}
                 </TooltipContent>
               )}
             </Tooltip>
@@ -1147,17 +1222,16 @@ export default function HistoryLogViewer({
                         Math.min(Math.max(next, CONTEXT_MIN), CONTEXT_MAX)
                       )
                     }}
-                    aria-label="Surrounding context lines"
+                    aria-label={t('runtimeHistoryLogs.context.inputAria')}
                     className="w-[64px] tabular-nums"
                   />
                   <span className="text-xs text-muted-foreground hidden sm:inline">
-                    ± lines
+                    {t('runtimeHistoryLogs.context.suffix')}
                   </span>
                 </div>
               </TooltipTrigger>
               <TooltipContent side="bottom">
-                Show this many raw log lines before and after each match
-                (grep&nbsp;-C). 0 disables it. Max {CONTEXT_MAX}.
+                {t('runtimeHistoryLogs.context.tooltip', { max: CONTEXT_MAX })}
               </TooltipContent>
             </Tooltip>
 
@@ -1165,11 +1239,13 @@ export default function HistoryLogViewer({
               <DropdownMenuTrigger asChild>
                 <Button variant="outline" size="sm" className="gap-1.5">
                   <Columns3 className="h-3.5 w-3.5" />
-                  Columns
+                  {t('runtimeLogs.columns.button')}
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-44">
-                <DropdownMenuLabel>Show columns</DropdownMenuLabel>
+                <DropdownMenuLabel>
+                  {t('runtimeLogs.columns.label')}
+                </DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <DropdownMenuCheckboxItem
                   checked={columns.timestamp}
@@ -1177,7 +1253,7 @@ export default function HistoryLogViewer({
                     setColumns((c) => ({ ...c, timestamp: v === true }))
                   }
                 >
-                  Timestamp
+                  {t('runtimeLogs.columns.timestamp')}
                 </DropdownMenuCheckboxItem>
                 <DropdownMenuCheckboxItem
                   checked={columns.level}
@@ -1185,7 +1261,7 @@ export default function HistoryLogViewer({
                     setColumns((c) => ({ ...c, level: v === true }))
                   }
                 >
-                  Level
+                  {t('runtimeLogs.columns.level')}
                 </DropdownMenuCheckboxItem>
                 <DropdownMenuCheckboxItem
                   checked={columns.service}
@@ -1193,7 +1269,7 @@ export default function HistoryLogViewer({
                     setColumns((c) => ({ ...c, service: v === true }))
                   }
                 >
-                  Service
+                  {t('runtimeLogs.columns.service')}
                 </DropdownMenuCheckboxItem>
                 <DropdownMenuCheckboxItem
                   checked={columns.source}
@@ -1201,7 +1277,7 @@ export default function HistoryLogViewer({
                     setColumns((c) => ({ ...c, source: v === true }))
                   }
                 >
-                  Source (container · node)
+                  {t('runtimeHistoryLogs.columns.source')}
                 </DropdownMenuCheckboxItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -1210,9 +1286,13 @@ export default function HistoryLogViewer({
           {/* Level filter chips — kept in the filter cluster, labeled so the
             row reads as an intentional filter axis rather than floating
             buttons. */}
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div
+            className="flex flex-wrap items-center gap-1.5"
+            role="group"
+            aria-label={t('runtimeLogs.levels.groupAria')}
+          >
             <span className="text-xs font-medium text-muted-foreground mr-0.5">
-              Levels
+              {t('runtimeLogs.levels.label')}
             </span>
             {LOG_LEVEL_OPTIONS.map((level) => (
               <button
@@ -1236,7 +1316,7 @@ export default function HistoryLogViewer({
                 onClick={() => setSelectedLevels([])}
                 className="px-2.5 py-0.5 text-xs text-muted-foreground hover:text-foreground"
               >
-                Clear
+                {t('runtimeLogs.levels.clear')}
               </button>
             )}
           </div>
@@ -1247,42 +1327,56 @@ export default function HistoryLogViewer({
           <Alert variant="destructive">
             <AlertCircle className="h-4 w-4" />
             <AlertDescription>
-              Failed to load logs: {error.message}
+              {t('runtimeHistoryLogs.error.loadFailed', {
+                message: error.message || t('common.unknown'),
+              })}
             </AlertDescription>
           </Alert>
         )}
 
         {/* Results header */}
-        <div className="flex items-center justify-between text-xs text-muted-foreground">
+        <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
           <div className="flex items-center gap-2">
             {isFetching && <Loader2 className="h-3 w-3 animate-spin" />}
             <span>
-              Showing {showingCount.toLocaleString()}{' '}
-              {showingCount === 1 ? 'match' : 'matches'}
+              {tPlural(
+                showingCount,
+                'runtimeHistoryLogs.results.showing.one',
+                'runtimeHistoryLogs.results.showing.other',
+                { count: formatNumber(showingCount) }
+              )}
               {canLoadOlder && (
-                <span className="text-muted-foreground"> · more available</span>
+                <span className="text-muted-foreground">
+                  {' '}
+                  · {t('runtimeHistoryLogs.results.moreAvailable')}
+                </span>
               )}
               {paging.partial && (
                 <span
                   className="text-muted-foreground"
-                  title="The server stops each search after a time limit. The count is a lower bound; loading older logs continues from here."
+                  title={t('runtimeHistoryLogs.results.partialTooltip')}
                 >
                   {' '}
-                  · searched back to{' '}
-                  {paging.searchedBackTo
-                    ? formatSearchedBackTo(paging.searchedBackTo)
-                    : 'part of the range'}{' '}
-                  so far
+                  ·{' '}
+                  {t('runtimeHistoryLogs.results.searchedBackTo', {
+                    target: paging.searchedBackTo
+                      ? formatSearchedBackTo(paging.searchedBackTo, locale)
+                      : t('runtimeHistoryLogs.results.partOfRange'),
+                  })}
                 </span>
               )}
               {contextLines > 0 && (
                 <span className="text-muted-foreground">
                   {' '}
-                  · ±{contextLines} context lines
+                  ·{' '}
+                  {t('runtimeHistoryLogs.results.contextLines', {
+                    count: contextLines,
+                  })}
                 </span>
               )}
             </span>
           </div>
+          <span className="shrink-0">{activeTimeRangeLabel}</span>
         </div>
 
         {/* Log lines */}
@@ -1298,18 +1392,16 @@ export default function HistoryLogViewer({
             <StalledSearchState
               searchedBackTo={paging.searchedBackTo}
               loading={loadingOlder}
-              error={olderError}
+              error={olderErrorMessage}
               onKeepSearching={() => void handleLoadOlder()}
             />
           ) : lines.length === 0 ? (
             <div className="h-[500px] flex items-center justify-center text-muted-foreground">
               <div className="text-center">
                 <AlertCircle className="h-10 w-10 mx-auto mb-3 opacity-40" />
-                <p className="text-sm">
-                  No logs found for the selected filters
-                </p>
+                <p className="text-sm">{t('runtimeHistoryLogs.empty.title')}</p>
                 <p className="text-xs mt-1">
-                  Try adjusting the time range or clearing filters
+                  {t('runtimeHistoryLogs.empty.hint')}
                 </p>
               </div>
             </div>
@@ -1329,14 +1421,16 @@ export default function HistoryLogViewer({
                 ref={sentinelRef}
                 className="border-b flex items-center justify-center px-3 py-2"
               >
-                {olderError ? (
+                {olderErrorMessage ? (
                   <Button
                     variant="ghost"
                     size="sm"
                     className="h-7 text-xs gap-1.5 text-destructive"
                     onClick={handleLoadOlder}
                   >
-                    Retry — {olderError}
+                    {t('runtimeHistoryLogs.action.retryWithError', {
+                      error: olderErrorMessage,
+                    })}
                   </Button>
                 ) : isPlaceholderData ? (
                   // The previous filters' lines are still on screen while the
@@ -1344,23 +1438,27 @@ export default function HistoryLogViewer({
                   // known yet, so neither "load older" nor "beginning".
                   <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
                     <Loader2 className="h-3 w-3 animate-spin" />
-                    Loading results for the new filters...
+                    {t('runtimeHistoryLogs.loading.newFilters')}
                   </span>
                 ) : olderExhausted || !canLoadOlder ? (
                   <span className="text-xs text-muted-foreground">
-                    Beginning of logs in this time range
+                    {t('runtimeHistoryLogs.paging.beginning')}
                   </span>
                 ) : loadingOlder ? (
                   <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
                     <Loader2 className="h-3 w-3 animate-spin" />
-                    Loading older logs...
+                    {t('runtimeHistoryLogs.loading.older')}
                   </span>
                 ) : paging.stalled ? (
                   <span className="flex flex-wrap items-center justify-center gap-x-2 text-xs text-muted-foreground">
-                    No older matches yet
                     {paging.searchedBackTo
-                      ? ` (searched back to ${formatSearchedBackTo(paging.searchedBackTo)})`
-                      : ''}
+                      ? t('runtimeHistoryLogs.paging.noOlderMatchesWithTime', {
+                          time: formatSearchedBackTo(
+                            paging.searchedBackTo,
+                            locale
+                          ),
+                        })
+                      : t('runtimeHistoryLogs.paging.noOlderMatches')}
                     <Button
                       variant="ghost"
                       size="sm"
@@ -1368,7 +1466,7 @@ export default function HistoryLogViewer({
                       onClick={handleLoadOlder}
                     >
                       <ArrowUp className="h-3 w-3" />
-                      Keep searching
+                      {t('runtimeHistoryLogs.stalled.keepSearching')}
                     </Button>
                   </span>
                 ) : (
@@ -1379,7 +1477,7 @@ export default function HistoryLogViewer({
                     onClick={handleLoadOlder}
                   >
                     <ArrowUp className="h-3 w-3" />
-                    Load older
+                    {t('runtimeHistoryLogs.action.loadOlder')}
                   </Button>
                 )}
               </div>
@@ -1410,6 +1508,9 @@ export default function HistoryLogViewer({
                       row={renderRows[virtualRow.index]}
                       columns={columns}
                       showDate={showRowDate}
+                      locale={locale}
+                      localLabel={localLabel}
+                      gapLabel={t('runtimeHistoryLogs.gapInLogs')}
                       searchTerm={
                         !fulltextDisabled && debouncedText
                           ? debouncedText

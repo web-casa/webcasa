@@ -3,7 +3,8 @@
 
 import type { Locale } from './locale'
 
-export type DateFormatStyle = 'date' | 'dateTime' | 'time' | 'shortDate'
+export type DateFormatStyle =
+  'date' | 'dateTime' | 'dateTimeSeconds' | 'time' | 'shortDate'
 export type NumberFormatStyle = 'decimal' | 'compact' | 'percent'
 
 const dateFormatterCache = new Map<string, Intl.DateTimeFormat>()
@@ -15,6 +16,7 @@ const DATE_STYLE_OPTIONS: Record<DateFormatStyle, Intl.DateTimeFormatOptions> =
   {
     date: { dateStyle: 'medium' },
     dateTime: { dateStyle: 'medium', timeStyle: 'short' },
+    dateTimeSeconds: { dateStyle: 'medium', timeStyle: 'medium' },
     time: { timeStyle: 'short' },
     shortDate: { month: 'short', day: 'numeric' },
   }

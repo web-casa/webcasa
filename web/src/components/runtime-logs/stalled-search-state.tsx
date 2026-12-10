@@ -3,6 +3,7 @@
 
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
+import { useI18n } from '@/i18n'
 import { formatSearchedBackTo } from '@/lib/log-search-paging'
 import { ArrowUp, Loader2, Search } from 'lucide-react'
 
@@ -23,17 +24,21 @@ export function StalledSearchState({
   error: string | undefined
   onKeepSearching: () => void
 }) {
+  const { locale, t } = useI18n()
+
   return (
     <EmptyState
       size="compact"
       icon={Search}
-      title="No matches yet"
+      title={t('runtimeHistoryLogs.stalled.title')}
       description={
         <div className="space-y-1 text-sm text-muted-foreground">
           <p>
             {searchedBackTo
-              ? `Searched back to ${formatSearchedBackTo(searchedBackTo)} before the search time limit.`
-              : 'The search stopped at its time limit before the start of this range.'}
+              ? t('runtimeHistoryLogs.stalled.searchedBackTo', {
+                  time: formatSearchedBackTo(searchedBackTo, locale),
+                })
+              : t('runtimeHistoryLogs.stalled.timeLimit')}
           </p>
           {error && <p className="text-destructive">{error}</p>}
         </div>
@@ -51,7 +56,9 @@ export function StalledSearchState({
           ) : (
             <ArrowUp className="h-3 w-3" />
           )}
-          {error ? 'Retry' : 'Keep searching'}
+          {error
+            ? t('runtimeHistoryLogs.stalled.retry')
+            : t('runtimeHistoryLogs.stalled.keepSearching')}
         </Button>
       }
     />

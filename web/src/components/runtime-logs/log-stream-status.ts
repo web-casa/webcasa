@@ -1,6 +1,10 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import { translate, type TranslateFn } from '@/i18n'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
+
 export type LogConnectionStatus =
   'connecting' | 'connected' | 'error' | 'permanent_error' | 'ended'
 
@@ -61,19 +65,21 @@ export function logPaneEmptyMessage({
   totalLines,
   noContainers,
   allContainers,
+  t = defaultT,
 }: {
   mode: 'live' | 'pause' | 'interval'
   status: LogConnectionStatus
   totalLines: number
   noContainers: boolean
   allContainers: boolean
+  t?: TranslateFn
 }): string | null {
-  if (noContainers) return 'No containers are running in this environment.'
-  if (totalLines > 0) return 'No lines match the selected levels.'
-  if (mode === 'pause') return 'Paused. Switch to Live to stream logs.'
-  if (mode === 'interval') return 'No log lines in this window yet.'
+  if (noContainers) return t('runtimeLogStatus.noContainers')
+  if (totalLines > 0) return t('runtimeLogStatus.noMatchingLevels')
+  if (mode === 'pause') return t('runtimeLogStatus.paused')
+  if (mode === 'interval') return t('runtimeLogStatus.intervalEmpty')
   if (status !== 'connected') return null
   return allContainers
-    ? 'Connected. Waiting for these containers to write a log line.'
-    : 'Connected. Waiting for this container to write a log line.'
+    ? t('runtimeLogStatus.waitingAllContainers')
+    : t('runtimeLogStatus.waitingSingleContainer')
 }

@@ -20,6 +20,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
+import { useI18n } from '@/i18n'
 import { problemDetail } from '@/lib/api-problem'
 import { formatUpdatedAgo, moveWindows } from '@/lib/refresh'
 import { isExpectedQueryFailure } from '@/lib/route-query-failures'
@@ -69,6 +70,7 @@ export function RefreshButton({
   onRefresh,
   className,
 }: RefreshButtonProps) {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const matches = (query: Query) =>
     queryKeys.some((key) => partialMatchKey(query.queryKey, key))
@@ -102,11 +104,8 @@ export function RefreshButton({
       // Leaving the page mid-refresh cancels its queries; that is not a failure.
       if (isCancelledError(error)) return
       notify.fail(
-        "Couldn't refresh",
-        problemDetail(
-          error,
-          'The server did not answer. Check the connection and try again.'
-        )
+        t('refreshControl.failedTitle'),
+        problemDetail(error, t('refreshControl.failedFallback'))
       )
     },
   })
@@ -122,7 +121,7 @@ export function RefreshButton({
     <div className={cn('flex items-center gap-2', className)}>
       {refreshedAt !== null ? (
         <span className="text-xs text-muted-foreground tabular-nums">
-          {formatUpdatedAgo(refreshedAt, Math.max(now, refreshedAt))}
+          {formatUpdatedAgo(refreshedAt, Math.max(now, refreshedAt), t)}
         </span>
       ) : null}
       <TooltipProvider>
@@ -141,10 +140,12 @@ export function RefreshButton({
                 className={cn('size-4', busy && 'animate-spin')}
                 aria-hidden="true"
               />
-              <span className="max-sm:sr-only">Refresh</span>
+              <span className="max-sm:sr-only">
+                {t('refreshControl.label')}
+              </span>
             </Button>
           </TooltipTrigger>
-          <TooltipContent>Refresh</TooltipContent>
+          <TooltipContent>{t('refreshControl.label')}</TooltipContent>
         </Tooltip>
       </TooltipProvider>
     </div>

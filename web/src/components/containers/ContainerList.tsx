@@ -1,12 +1,16 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { containerWorkload } from './container-workload'
+import {
+  containerHealthStateLabel,
+  containerWorkload,
+} from './container-workload'
 import { ContainerInfoResponse, ProjectResponse } from '@/api/client'
 import {
   getContainerMetricsOptions,
   listContainersOptions,
 } from '@/api/client/@tanstack/react-query.gen'
+import { useI18n } from '@/i18n'
 import { formatCpuUsage } from '@/lib/cpu-format'
 import {
   DropdownMenu,
@@ -35,7 +39,7 @@ import { useHasContainerMetricHistory } from './use-container-metric-history'
 import { ContainerEmptyState } from './ContainerEmptyState'
 import { ContainerRuntimeBadge, ContainerRuntimeLogo } from './ContainerRuntime'
 import { containerPublicUrls } from './container-public-urls'
-import { uptimeStart } from './container-uptime'
+import { formatUptimeCompact, uptimeStart } from './container-uptime'
 
 const CPU_METRIC = 'container.cpu_percent'
 const MEMORY_METRIC = 'container.memory_used_bytes'
@@ -51,6 +55,7 @@ export function ContainerList({
   environmentId,
   onAction,
 }: ContainerListProps) {
+  const { t } = useI18n()
   const navigate = useNavigate()
 
   const { data, isLoading } = useQuery({
@@ -68,7 +73,9 @@ export function ContainerList({
   if (isLoading) {
     return (
       <div className="flex items-center justify-center h-48">
-        <p className="text-sm text-muted-foreground">Loading containers...</p>
+        <p className="text-sm text-muted-foreground">
+          {t('containers.loading')}
+        </p>
       </div>
     )
   }
@@ -112,14 +119,15 @@ function ContainerRow({
   onClick,
   onAction,
 }: ContainerRowProps) {
+  const { t } = useI18n()
   const running = container.status === 'running'
   const errored = container.status === 'error'
   const publicUrls = containerPublicUrls(container)
   const statusText = errored
-    ? 'Error'
+    ? t('containers.status.error')
     : running
-      ? 'Running'
-      : container.status || 'Stopped'
+      ? t('containers.status.running')
+      : container.status || t('containers.status.stopped')
   const statusTone = errored
     ? 'bg-red-50 text-red-700 ring-red-600/20 dark:bg-red-500/10 dark:text-red-400 dark:ring-red-500/30'
     : running
@@ -158,7 +166,7 @@ function ContainerRow({
   })
 
   const cpuUsage = metrics
-    ? formatCpuUsage(metrics.cpu_percent, metrics.cpu_limit_cores)
+    ? formatCpuUsage(metrics.cpu_percent, metrics.cpu_limit_cores, t)
     : undefined
   const memoryLimit =
     metrics &&
@@ -217,11 +225,10 @@ function ContainerRow({
             <span
               className="inline-flex items-center gap-2"
               title={
-                container.health_detail ??
-                'Deploy-time health; runtime probing is not enabled'
+                container.health_detail ?? t('containers.worker.healthTooltip')
               }
             >
-              Background worker
+              {t('containers.worker.label')}
               <Status
                 tone={
                   container.health_state === 'healthy'
@@ -230,9 +237,9 @@ function ContainerRow({
                       ? 'error'
                       : 'idle'
                 }
-                label={container.health_state || 'unknown'}
+                label={containerHealthStateLabel(container.health_state, t)}
               />
-              <span>at deploy</span>
+              <span>{t('containers.worker.atDeploy')}</span>
             </span>
           )}
           {container.container_port != null &&
@@ -262,7 +269,7 @@ function ContainerRow({
         environmentId={parseInt(environmentId)}
         containerId={container.container_id}
         metric={CPU_METRIC}
-        label="CPU"
+        label={t('containers.metric.cpu')}
         format={(v) => `${v.toFixed(1)}%`}
         currentValue={metrics?.cpu_percent}
         detail={cpuUsage}
@@ -275,7 +282,7 @@ function ContainerRow({
         environmentId={parseInt(environmentId)}
         containerId={container.container_id}
         metric={MEMORY_METRIC}
-        label="Mem"
+        label={t('containers.metric.mem')}
         format={fmtBytes}
         currentValue={metrics?.memory_bytes}
         detail={memoryUsage}
@@ -298,14 +305,16 @@ function ContainerRow({
             className="hidden md:inline-flex items-center gap-1.5 rounded-md border border-neutral-950/10 bg-white px-2.5 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50 dark:border-white/10 dark:bg-white/5 dark:text-neutral-200 dark:hover:bg-white/10"
           >
             <ExternalLink className="size-3.5" aria-hidden="true" />
-            {publicUrls.length > 1 && port ? `Visit :${port}` : 'Visit'}
+            {publicUrls.length > 1 && port
+              ? t('containers.visitPort', { port })
+              : t('containers.visit')}
           </a>
         ))}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button
               type="button"
-              aria-label="Container actions"
+              aria-label={t('containers.actionsAria')}
               className="inline-flex size-8 items-center justify-center rounded-md text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-white/10 dark:hover:text-white"
             >
               <MoreHorizontal className="size-4" aria-hidden="true" />
@@ -316,7 +325,7 @@ function ContainerRow({
               <>
                 <DropdownMenuItem onSelect={() => onAction?.('restart')}>
                   <RotateCw className="mr-2 size-4" aria-hidden="true" />
-                  Restart
+                  {t('containers.action.restart')}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
@@ -324,13 +333,13 @@ function ContainerRow({
                   className="text-red-700 focus:text-red-600 dark:text-red-400 dark:focus:text-red-400"
                 >
                   <Square className="mr-2 size-4" aria-hidden="true" />
-                  Stop
+                  {t('containers.action.stop')}
                 </DropdownMenuItem>
               </>
             ) : (
               <DropdownMenuItem onSelect={() => onAction?.('start')}>
                 <Play className="mr-2 size-4" aria-hidden="true" />
-                Start
+                {t('containers.action.start')}
               </DropdownMenuItem>
             )}
           </DropdownMenuContent>
@@ -345,6 +354,7 @@ function ContainerRow({
 }
 
 function UptimeInline({ createdAt }: { createdAt: string }) {
+  const { t } = useI18n()
   // The label is derived from `createdAt` at render time; the interval only
   // forces a periodic re-render so the elapsed time stays fresh.
   const [, setTick] = useState(0)
@@ -352,17 +362,11 @@ function UptimeInline({ createdAt }: { createdAt: string }) {
     const id = setInterval(() => setTick((t) => t + 1), 30_000)
     return () => clearInterval(id)
   }, [])
-  return <span className="tabular-nums">{formatUptime(createdAt)} uptime</span>
-}
-
-function formatUptime(createdAt: string): string {
-  const elapsedMs = Date.now() - new Date(createdAt).getTime()
-  const s = Math.max(0, Math.floor(elapsedMs / 1000))
-  if (s < 60) return `${s}s`
-  const m = Math.floor(s / 60)
-  if (m < 60) return `${m}m`
-  const h = Math.floor(m / 60)
-  if (h < 24) return `${h}h ${m % 60}m`
-  const d = Math.floor(h / 24)
-  return `${d}d ${h % 24}h`
+  const duration = formatUptimeCompact(createdAt, t)
+  if (!duration) return null
+  return (
+    <span className="tabular-nums">
+      {t('containers.uptimeInline', { duration })}
+    </span>
+  )
 }

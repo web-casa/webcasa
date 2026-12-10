@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { format } from 'date-fns'
+import { translate, type TranslateFn } from '@/i18n'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
 
 export const QUICK_TIME_RANGES = {
   '1h': 1,
@@ -35,7 +38,8 @@ export function localDateTime(value: string): string {
 export function customTimeRange(
   from: string,
   to: string,
-  maxDays: number
+  maxDays: number,
+  t: TranslateFn = defaultT
 ): { value: DateTimeRangeValue } | { field: 'from' | 'to'; message: string } {
   const start = Date.parse(from),
     end = Date.parse(to)
@@ -45,7 +49,7 @@ export function customTimeRange(
   )
     return {
       field: 'from',
-      message: 'Enter a valid start date and time in your timezone.',
+      message: t('dateTimeRange.error.invalidStart'),
     }
   if (
     !Number.isFinite(end) ||
@@ -53,14 +57,14 @@ export function customTimeRange(
   )
     return {
       field: 'to',
-      message: 'Enter a valid end date and time in your timezone.',
+      message: t('dateTimeRange.error.invalidEnd'),
     }
   if (end <= start)
-    return { field: 'to', message: 'End time must be after start time.' }
+    return { field: 'to', message: t('dateTimeRange.error.endBeforeStart') }
   if (end - start > maxDays * 86400000)
     return {
       field: 'to',
-      message: `Choose a time range of ${maxDays} days or less.`,
+      message: t('dateTimeRange.error.maxDays', { maxDays }),
     }
   return {
     value: {

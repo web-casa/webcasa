@@ -1,8 +1,13 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import { useI18n } from '@/i18n'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { connectLogStream } from './logStreamConnection'
+import {
+  connectLogStream,
+  formatLogStreamError,
+  type LogStreamError,
+} from './logStreamConnection'
 import { useVirtualizer } from '@tanstack/react-virtual'
 
 export type LiveLogLevel = 'ERROR' | 'WARN' | 'INFO' | 'DEBUG' | 'TRACE'
@@ -125,6 +130,7 @@ export interface UseLogStreamReturn {
   filteredLogs: LiveLogLine[]
   connectionStatus: 'connecting' | 'connected' | 'complete' | 'error'
   errorMessage: string
+  streamError: LogStreamError | null
   searchTerm: string
   selectedLevels: LiveLogLevel[]
   currentMatchIndex: number
@@ -201,11 +207,18 @@ export function useLogStream({
   maxLogs = DEFAULT_MAX_LOGS,
 }: UseLogStreamOptions): UseLogStreamReturn {
   'use no memo'
+  const { t } = useI18n()
+  const tRef = useRef(t)
+  useEffect(() => {
+    tRef.current = t
+  }, [t])
+
   const [logs, setLogs] = useState<LiveLogLine[]>([])
   const [connectionStatus, setConnectionStatus] = useState<
     'connecting' | 'connected' | 'complete' | 'error'
   >('connecting')
-  const [errorMessage, setErrorMessage] = useState('')
+  const [streamError, setStreamError] = useState<LogStreamError | null>(null)
+  const errorMessage = formatLogStreamError(streamError, t)
   const [searchTerm, setSearchTerm] = useState('')
   const [selectedLevels, setSelectedLevels] = useState<LiveLogLevel[]>([])
   const [currentMatchIndex, setCurrentMatchIndex] = useState(-1)
@@ -258,13 +271,14 @@ export function useLogStream({
 
   // WebSocket connection effect
   useEffect(() => {
+    const replayGate = replayGateRef.current
     setLogs([])
-    setErrorMessage('')
+    setStreamError(null)
     setBufferedCount(0)
     setConnectionStatus('connecting')
     pendingLogsRef.current = []
     replaceOnFlushRef.current = false
-    replayGateRef.current.reset()
+    replayGate.reset()
 
     const scheduleFlush = () => {
       if (flushHandleRef.current != null) return
@@ -305,17 +319,26 @@ export function useLogStream({
             maxLogs
           )
         ),
-      (status, message = '') => {
+      (status, message = '', error) => {
         setConnectionStatus(status)
-        setErrorMessage(message)
-        if (message) onError?.(message)
+        const nextError: LogStreamError | null =
+          error ??
+          (status === 'error' && message
+            ? { code: 'connection_failed', detail: message }
+            : null)
+        setStreamError(nextError)
+        if (status === 'error') {
+          const formatted = nextError
+            ? formatLogStreamError(nextError, tRef.current)
+            : message
+          if (formatted) onError?.(formatted)
+        }
       },
       (event, socketReplaced) => {
-        const gate = replayGateRef.current
-        if (socketReplaced) gate.socketReplaced()
+        if (socketReplaced) replayGate.socketReplaced()
         const frame = parseLogFrame(event.data)
         if (!frame) return
-        if (gate.replacesBuffer(frame)) {
+        if (replayGate.replacesBuffer(frame)) {
           // Lines queued from the dropped socket are in the replay too.
           pendingLogsRef.current = []
           replaceOnFlushRef.current = true
@@ -333,7 +356,7 @@ export function useLogStream({
       }
       pendingLogsRef.current = []
       replaceOnFlushRef.current = false
-      replayGateRef.current.reset()
+      replayGate.reset()
     }
   }, [wsUrl, onError, showTimestamps, maxLogs, retryGeneration])
 
@@ -423,6 +446,7 @@ export function useLogStream({
     filteredLogs,
     connectionStatus,
     errorMessage,
+    streamError,
     searchTerm,
     selectedLevels,
     currentMatchIndex,

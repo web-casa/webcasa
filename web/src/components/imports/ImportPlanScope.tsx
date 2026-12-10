@@ -8,10 +8,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
-
-/** Shown when the plan carries no notice of its own. */
-const START_FALLBACK =
-  'Executing this import starts the application in temps with the copied variables. A bot, queue consumer or scheduler inside it then runs in both places until you stop the old copy.'
+import { useI18n } from '@/i18n'
 
 interface StartChoiceProps {
   notice: string | null | undefined
@@ -28,20 +25,21 @@ export function StartChoice({
   onStartChange,
   disabled = false,
 }: StartChoiceProps) {
+  const { t } = useI18n()
   const checkboxId = useId()
   return (
     <Alert variant={start ? 'warning' : 'default'}>
       <TriangleAlert className="h-4 w-4" aria-hidden="true" />
       <AlertTitle>
         {start
-          ? 'The application will start'
-          : 'The application will not start'}
+          ? t('importPlan.startChoice.willStartTitle')
+          : t('importPlan.startChoice.willNotStartTitle')}
       </AlertTitle>
       <AlertDescription className="space-y-3">
         <p>
           {start
-            ? notice || START_FALLBACK
-            : 'Everything else in the plan is created. No application container runs, and automatic deploys are off, so a Git push does not start it either.'}
+            ? notice || t('importPlan.startChoice.fallbackNotice')
+            : t('importPlan.startChoice.notStartDescription')}
         </p>
         <div className="flex items-center gap-2">
           <Checkbox
@@ -50,14 +48,11 @@ export function StartChoice({
             disabled={disabled || (start && !notice)}
             onCheckedChange={(checked) => onStartChange(checked !== true)}
           />
-          <Label htmlFor={checkboxId}>Import without starting</Label>
+          <Label htmlFor={checkboxId}>
+            {t('importPlan.startChoice.checkboxLabel')}
+          </Label>
         </div>
-        {!notice && (
-          <p>
-            This server cannot import without starting the application. Update
-            it to use this option.
-          </p>
-        )}
+        {!notice && <p>{t('importPlan.startChoice.unsupportedNotice')}</p>}
       </AlertDescription>
     </Alert>
   )
@@ -69,6 +64,7 @@ export function LeftOut({
 }: {
   plan: Pick<ImportPlan, 'not_imported' | 'excluded_domains'>
 }) {
+  const { t } = useI18n()
   const workloads = plan.not_imported ?? []
   const domains = plan.excluded_domains ?? []
   return (
@@ -76,7 +72,11 @@ export function LeftOut({
       {workloads.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle>Not imported ({workloads.length})</CardTitle>
+            <CardTitle>
+              {t('importPlan.leftOut.workloadsTitle', {
+                count: workloads.length,
+              })}
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <ul className="divide-y">
@@ -100,7 +100,9 @@ export function LeftOut({
       {domains.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle>Domains left out ({domains.length})</CardTitle>
+            <CardTitle>
+              {t('importPlan.leftOut.domainsTitle', { count: domains.length })}
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <ul className="divide-y">

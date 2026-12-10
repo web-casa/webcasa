@@ -23,6 +23,9 @@ import {
   nodeMetricsGetRangeOptions,
 } from '@/api/client/@tanstack/react-query.gen'
 import type { QueryFunction, QueryKey } from '@tanstack/react-query'
+import { translate, type TranslateFn } from '@/i18n'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
 
 /** The control-plane node always has id 0. */
 export const CONTROL_PLANE_NODE_ID = 0
@@ -40,13 +43,17 @@ export type NodeScope =
  * that has joined (pending ones have no agent yet), by name.
  */
 export function metricNodeOptions(
-  nodes: NodeInfoResponse[] | undefined
+  nodes: NodeInfoResponse[] | undefined,
+  t: TranslateFn = defaultT
 ): NodeOption[] {
   const workers = (nodes ?? [])
     .filter((n) => n.id !== CONTROL_PLANE_NODE_ID && n.status !== 'pending')
     .map((n) => ({ id: n.id, name: n.name }))
     .sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id)
-  return [{ id: CONTROL_PLANE_NODE_ID, name: 'Control plane' }, ...workers]
+  return [
+    { id: CONTROL_PLANE_NODE_ID, name: t('nodeScope.controlPlane') },
+    ...workers,
+  ]
 }
 
 /**
@@ -80,10 +87,18 @@ export function isControlPlaneOnly(scope: NodeScope): boolean {
 }
 
 /** Who the page is about, for descriptions: "the control plane", a node name or "all nodes". */
-export function scopeSubject(scope: NodeScope, options: NodeOption[]): string {
-  if (scope.kind === 'all') return 'all nodes'
-  if (scope.id === CONTROL_PLANE_NODE_ID) return 'the control plane'
-  return options.find((o) => o.id === scope.id)?.name ?? `node ${scope.id}`
+export function scopeSubject(
+  scope: NodeScope,
+  options: NodeOption[],
+  t: TranslateFn = defaultT
+): string {
+  if (scope.kind === 'all') return t('nodeScope.subjectAll')
+  if (scope.id === CONTROL_PLANE_NODE_ID)
+    return t('nodeScope.subjectControlPlane')
+  return (
+    options.find((o) => o.id === scope.id)?.name ??
+    t('nodeScope.nodeFallback', { id: scope.id })
+  )
 }
 
 type RangeParams = {
@@ -155,10 +170,12 @@ const TOO_OLD = 'agent_too_old'
 export function reportingNotice(
   scope: NodeScope,
   options: NodeOption[],
-  statuses: NodeMetricsReportingStatus[]
+  statuses: NodeMetricsReportingStatus[],
+  t: TranslateFn = defaultT
 ): ReportingNotice | null {
   const nameOf = (id: number) =>
-    options.find((o) => o.id === id)?.name ?? `node ${id}`
+    options.find((o) => o.id === id)?.name ??
+    t('nodeScope.nodeFallback', { id })
   const failing = statuses.filter(
     (s) => s.state !== 'reporting' && s.node_id !== CONTROL_PLANE_NODE_ID
   )
@@ -168,15 +185,17 @@ export function reportingNotice(
     if (!status) return null
     if (status.state === TOO_OLD) {
       return {
-        title: 'Agent too old to report metrics',
-        detail: `The agent on ${nameOf(status.node_id)} predates worker metrics. Upgrade it and its proxy and host metrics appear here within one scrape interval.`,
+        title: t('nodeScope.reporting.tooOldTitle'),
+        detail: t('nodeScope.reporting.tooOldDetail', {
+          name: nameOf(status.node_id),
+        }),
       }
     }
     return {
-      title: `No metrics arriving from ${nameOf(status.node_id)}`,
-      detail:
-        status.detail ??
-        'The control plane could not read this node’s metrics.',
+      title: t('nodeScope.reporting.noMetricsTitle', {
+        name: nameOf(status.node_id),
+      }),
+      detail: status.detail ?? t('nodeScope.reporting.noMetricsFallbackDetail'),
     }
   }
 
@@ -189,14 +208,24 @@ export function reportingNotice(
   const parts: string[] = []
   if (tooOld.length > 0) {
     parts.push(
-      `${names(tooOld)}: agent too old to report metrics — upgrade it to include ${tooOld.length === 1 ? 'it' : 'them'}.`
+      t(
+        tooOld.length === 1
+          ? 'nodeScope.reporting.clusterTooOldOne'
+          : 'nodeScope.reporting.clusterTooOldOther',
+        { names: names(tooOld) }
+      )
     )
   }
   if (other.length > 0) {
-    parts.push(`${names(other)}: not reporting right now.`)
+    parts.push(
+      t('nodeScope.reporting.clusterNotReporting', { names: names(other) })
+    )
   }
   return {
-    title: `${inScope.length} of ${scope.ids.length} nodes not included`,
+    title: t('nodeScope.reporting.clusterExcludedTitle', {
+      excluded: inScope.length,
+      total: scope.ids.length,
+    }),
     detail: parts.join(' '),
   }
 }

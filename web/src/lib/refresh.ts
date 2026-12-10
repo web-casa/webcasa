@@ -8,6 +8,9 @@ import {
   type QueryKey,
 } from '@tanstack/react-query'
 import { flushSync } from 'react-dom'
+import { translate, type TranslateFn } from '@/i18n'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
 
 type KeyScope<Options> = {
   [Key in keyof Options]?: Options[Key] extends object
@@ -35,12 +38,24 @@ const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
 
 /** "Updated just now", then "Updated 2m ago", "Updated 3h ago", "Updated 1d ago". */
-export function formatUpdatedAgo(updatedAt: number, now: number): string {
+export function formatUpdatedAgo(
+  updatedAt: number,
+  now: number,
+  t: TranslateFn = defaultT
+): string {
   const elapsed = Math.max(0, now - updatedAt)
-  if (elapsed < MINUTE) return 'Updated just now'
-  if (elapsed < HOUR) return `Updated ${Math.floor(elapsed / MINUTE)}m ago`
-  if (elapsed < DAY) return `Updated ${Math.floor(elapsed / HOUR)}h ago`
-  return `Updated ${Math.floor(elapsed / DAY)}d ago`
+  if (elapsed < MINUTE) return t('refreshControl.updatedJustNow')
+  if (elapsed < HOUR)
+    return t('refreshControl.updatedMinutesAgo', {
+      count: Math.floor(elapsed / MINUTE),
+    })
+  if (elapsed < DAY)
+    return t('refreshControl.updatedHoursAgo', {
+      count: Math.floor(elapsed / HOUR),
+    })
+  return t('refreshControl.updatedDaysAgo', {
+    count: Math.floor(elapsed / DAY),
+  })
 }
 
 /**

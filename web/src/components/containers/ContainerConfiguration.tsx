@@ -1,13 +1,18 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { containerWorkload } from './container-workload'
+import {
+  containerHealthStateLabel,
+  containerWorkload,
+} from './container-workload'
+import { formatUptimeSingleUnit } from './container-uptime'
 import {
   ContainerDetailResponse,
   getContainerEnvironmentVariable,
 } from '@/api/client'
 import { CopyButton } from '@/components/ui/copy-button'
 import { Button } from '@/components/ui/button'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { formatMicrocores } from '@/lib/cpu-format'
 import {
   createCredentialRevealGuard,
@@ -31,6 +36,7 @@ export function ContainerConfiguration({
   environmentId,
   containerId,
 }: ContainerConfigurationProps) {
+  const { t, tPlural, formatDate } = useI18n()
   const envVars = normalizeEnvVars(container.environment_variables)
   const hasPorts = !!(container.container_port || container.host_port)
   // Configured limits (from project/env deployment_config). cpu_limit and
@@ -59,46 +65,62 @@ export function ContainerConfiguration({
   return (
     <div className="flex flex-col gap-10">
       <Section
-        title="Basic information"
-        description="Identity and runtime metadata for this container."
+        title={t('containerConfig.basicInfo.title')}
+        description={t('containerConfig.basicInfo.description')}
       >
         <FieldGrid>
           <Field
-            label="Container ID"
+            label={t('containerConfig.field.containerId')}
             mono
             copyable
             value={container.container_id}
           />
-          <Field label="Image" mono copyable value={container.image_name} />
-          <Field label="Status" value={container.status} />
+          <Field
+            label={t('containerConfig.field.image')}
+            mono
+            copyable
+            value={container.image_name}
+          />
+          <Field
+            label={t('containerConfig.field.status')}
+            value={container.status}
+          />
           {containerWorkload(container) === 'worker' ? (
             <Field
-              label="Background worker health at deploy"
-              value={container.health_state || 'unknown'}
+              label={t('containerConfig.field.workerHealthAtDeploy')}
+              value={containerHealthStateLabel(container.health_state, t)}
             />
           ) : (
             <Field
-              label="Uptime"
-              value={formatUptimeFromTimestamp(
-                startedAt || container.created_at
+              label={t('containerConfig.field.uptime')}
+              value={formatUptimeSingleUnit(
+                startedAt || container.created_at,
+                t
               )}
             />
           )}
           {container.health_checked_at && (
             <Field
-              label="Health checked at deploy"
+              label={t('containerConfig.field.healthCheckedAtDeploy')}
               value={container.health_checked_at}
             />
           )}
           {container.health_detail && (
-            <Field label="Health detail" value={container.health_detail} />
+            <Field
+              label={t('containerConfig.field.healthDetail')}
+              value={container.health_detail}
+            />
           )}
           {container.service_name && (
-            <Field label="Service" mono value={container.service_name} />
+            <Field
+              label={t('containerConfig.field.service')}
+              mono
+              value={container.service_name}
+            />
           )}
           {container.restart_count != null && container.restart_count > 0 && (
             <Field
-              label="Restarts"
+              label={t('containerConfig.field.restarts')}
               value={String(container.restart_count)}
               tone="warn"
             />
@@ -108,43 +130,43 @@ export function ContainerConfiguration({
 
       {hasResourceLimits && (
         <Section
-          title="Resource limits"
-          description="CPU and memory caps applied to this container at deploy time."
+          title={t('containerConfig.resources.title')}
+          description={t('containerConfig.resources.description')}
         >
           <FieldGrid>
             {cpuRequestMicro != null && (
               <Field
-                label="CPU request"
+                label={t('containerConfig.field.cpuRequest')}
                 mono
-                value={formatMicrocores(cpuRequestMicro)}
+                value={formatMicrocores(cpuRequestMicro, t)}
               />
             )}
             {cpuLimitMicro != null && (
               <Field
-                label="CPU limit"
+                label={t('containerConfig.field.cpuLimit')}
                 mono
-                value={formatMicrocores(cpuLimitMicro)}
+                value={formatMicrocores(cpuLimitMicro, t)}
               />
             )}
             {memoryRequestMb != null && (
               <Field
-                label="Memory request"
+                label={t('containerConfig.field.memoryRequest')}
                 mono
                 value={formatMemoryMb(memoryRequestMb)}
               />
             )}
             {memoryLimitMb != null && (
               <Field
-                label="Memory limit"
+                label={t('containerConfig.field.memoryLimit')}
                 mono
                 value={formatMemoryMb(memoryLimitMb)}
               />
             )}
             {cpuLimitObservedCores != null && (
               <Field
-                label="CPU limit (observed)"
+                label={t('containerConfig.field.cpuLimitObserved')}
                 mono
-                value={formatCores(cpuLimitObservedCores)}
+                value={formatCores(cpuLimitObservedCores, t)}
               />
             )}
           </FieldGrid>
@@ -153,31 +175,34 @@ export function ContainerConfiguration({
 
       {isExited && container.exit_reason && (
         <Section
-          title="Exit details"
-          description="Why this container is no longer running."
+          title={t('containerConfig.exitDetails.title')}
+          description={t('containerConfig.exitDetails.description')}
         >
           <FieldGrid>
             <Field
-              label="Reason"
+              label={t('containerConfig.field.exitReason')}
               value={container.exit_reason}
               tone={container.oom_killed ? 'warn' : undefined}
             />
             {container.exit_code != null && (
               <Field
-                label="Exit code"
+                label={t('containerConfig.field.exitCode')}
                 mono
                 value={String(container.exit_code)}
               />
             )}
             {container.finished_at && (
               <Field
-                label="Exited at"
-                value={new Date(container.finished_at).toLocaleString()}
+                label={t('containerConfig.field.exitedAt')}
+                value={
+                  formatDate(container.finished_at, 'dateTimeSeconds') ||
+                  container.finished_at
+                }
               />
             )}
             {container.error_message && (
               <Field
-                label="Error"
+                label={t('containerConfig.field.error')}
                 value={container.error_message}
                 tone="warn"
               />
@@ -188,20 +213,20 @@ export function ContainerConfiguration({
 
       {hasPorts && (
         <Section
-          title="Ports"
-          description="Port mappings between the host and the container."
+          title={t('containerConfig.ports.title')}
+          description={t('containerConfig.ports.description')}
         >
           <FieldGrid>
             {container.container_port ? (
               <Field
-                label="Container port"
+                label={t('containerConfig.field.containerPort')}
                 mono
                 value={String(container.container_port)}
               />
             ) : null}
             {container.host_port ? (
               <Field
-                label="Host port"
+                label={t('containerConfig.field.hostPort')}
                 mono
                 value={String(container.host_port)}
               />
@@ -212,8 +237,12 @@ export function ContainerConfiguration({
 
       {envVars.length > 0 && (
         <Section
-          title="Environment variables"
-          description={`${envVars.length} variable${envVars.length === 1 ? '' : 's'} injected at runtime. Sensitive values are masked — click the eye to reveal.`}
+          title={t('containerConfig.envVars.title')}
+          description={tPlural(
+            envVars.length,
+            'containerConfig.envVars.description.one',
+            'containerConfig.envVars.description.other'
+          )}
         >
           <div className="divide-y divide-neutral-950/5 overflow-hidden rounded-md border border-neutral-950/10 dark:divide-white/5 dark:border-white/10">
             {envVars.map(({ key }, i) => (
@@ -243,6 +272,7 @@ function EnvVarRow({
   environmentId: number
   containerId: string
 }) {
+  const { t } = useI18n()
   const [revealedValue, setRevealedValue] = useState<
     ScopedCredentialValue | undefined
   >()
@@ -284,7 +314,7 @@ function EnvVarRow({
       setRevealedValue({ value: response.data.value, scope: revealScope })
     } catch {
       if (revealGuard.current.isCurrent('value', request)) {
-        toast.error(`Failed to reveal ${envKey}`)
+        toast.error(t('containerConfig.envVars.revealFailed', { key: envKey }))
       }
     } finally {
       if (revealGuard.current.finish('value', request)) {
@@ -300,7 +330,9 @@ function EnvVarRow({
       </div>
       <div className="group flex items-start gap-1 min-w-0">
         <div className="font-mono text-[0.8125rem] text-neutral-600 break-all dark:text-neutral-400 min-w-0 flex-1">
-          {isRevealing ? 'Revealing…' : (value ?? '••••••••••••')}
+          {isRevealing
+            ? t('containerConfig.envVars.revealing')
+            : (value ?? '••••••••••••')}
         </div>
         <Button
           type="button"
@@ -310,9 +342,15 @@ function EnvVarRow({
           onClick={() => void toggleReveal()}
           disabled={isRevealing}
           aria-label={
-            value !== undefined ? `Hide ${envKey}` : `Reveal ${envKey}`
+            value !== undefined
+              ? t('containerConfig.envVars.hideAria', { key: envKey })
+              : t('containerConfig.envVars.revealAria', { key: envKey })
           }
-          title={value !== undefined ? 'Hide value' : 'Reveal value'}
+          title={
+            value !== undefined
+              ? t('containerConfig.envVars.hideTitle')
+              : t('containerConfig.envVars.revealTitle')
+          }
         >
           {isRevealing ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -446,25 +484,13 @@ function normalizeEnvVars(
   return out
 }
 
-function formatUptimeFromTimestamp(createdAt?: string | null): string {
-  if (!createdAt) return 'N/A'
-  const elapsedMs = Date.now() - new Date(createdAt).getTime()
-  if (!Number.isFinite(elapsedMs) || elapsedMs < 0) return 'N/A'
-  const elapsedSeconds = Math.floor(elapsedMs / 1000)
-  return formatUptime(elapsedSeconds)
-}
-
-function formatUptime(seconds: number): string {
-  if (seconds < 60) return `${Math.floor(seconds)}s`
-  if (seconds < 3600) return `${Math.floor(seconds / 60)}m`
-  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h`
-  return `${Math.floor(seconds / 86400)}d`
-}
-
-function formatCores(cores: number): string {
+function formatCores(cores: number, t: TranslateFn): string {
   if (cores >= 1) {
     const rounded = Math.round(cores * 100) / 100
-    return `${rounded} ${rounded === 1 ? 'core' : 'cores'}`
+    return t('cpuFormat.microcores', {
+      value: String(rounded),
+      unit: rounded === 1 ? t('cpuFormat.core') : t('cpuFormat.cores'),
+    })
   }
   return `${Math.round(cores * 1000)}m`
 }

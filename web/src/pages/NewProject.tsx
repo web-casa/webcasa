@@ -6,18 +6,20 @@ import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { GitImportClone } from '@/components/project/GitImportClone'
 import { PageContainer } from '@/components/layout/PageContainer'
+import { useI18n } from '@/i18n'
 
 export function NewProject() {
+  const { t } = useI18n()
   const { setBreadcrumbs } = useBreadcrumbs()
 
   useEffect(() => {
     setBreadcrumbs([
-      { label: 'Projects', href: '/projects' },
-      { label: 'New service' },
+      { label: t('newProject.breadcrumb.projects'), href: '/projects' },
+      { label: t('newProject.breadcrumb.newService') },
     ])
-  }, [setBreadcrumbs])
+  }, [setBreadcrumbs, t])
 
-  usePageTitle('New service')
+  usePageTitle(t('newProject.pageTitle'))
 
   return (
     <PageContainer>

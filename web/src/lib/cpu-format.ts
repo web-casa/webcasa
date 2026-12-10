@@ -12,6 +12,10 @@
 //   formatCpuUsage(2.4, 1)    -> "0.024 / 1 core"
 //   formatCpuUsage(0, 2)      -> "0.00 / 2 cores"
 
+import { translate, type TranslateFn } from '@/i18n'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
+
 export function coresFromPercent(
   percent: number | null | undefined
 ): number | null {
@@ -29,8 +33,8 @@ function formatCoreValue(cores: number): string {
   return cores.toFixed(3)
 }
 
-function pluralizeCores(limitCores: number): string {
-  return limitCores === 1 ? 'core' : 'cores'
+function pluralizeCores(limitCores: number, t: TranslateFn = defaultT): string {
+  return limitCores === 1 ? t('cpuFormat.core') : t('cpuFormat.cores')
 }
 
 function formatLimitCores(limitCores: number): string {
@@ -42,7 +46,8 @@ function formatLimitCores(limitCores: number): string {
 
 export function formatCpuUsage(
   cpuPercent: number | null | undefined,
-  limitCores: number | null | undefined
+  limitCores: number | null | undefined,
+  t: TranslateFn = defaultT
 ): string {
   const cores = coresFromPercent(cpuPercent)
   if (cores == null) return '—'
@@ -50,10 +55,17 @@ export function formatCpuUsage(
   const value = formatCoreValue(cores)
 
   if (limitCores != null && limitCores > 0) {
-    return `${value} / ${formatLimitCores(limitCores)} ${pluralizeCores(limitCores)}`
+    return t('cpuFormat.usageWithLimit', {
+      value,
+      limit: formatLimitCores(limitCores),
+      unit: pluralizeCores(limitCores, t),
+    })
   }
 
-  return `${value} cores`
+  return t('cpuFormat.usageWithoutLimit', {
+    value,
+    unit: t('cpuFormat.cores'),
+  })
 }
 
 // Render a stored CPU *config* value (microcores, where 1_000_000 = 1 core)
@@ -63,12 +75,18 @@ export function formatCpuUsage(
 //   formatMicrocores(1000000)  -> "1 core"
 //   formatMicrocores(2000000)  -> "2 cores"
 //   formatMicrocores(250000)   -> "0.25 cores"
-export function formatMicrocores(micro: number | null | undefined): string {
+export function formatMicrocores(
+  micro: number | null | undefined,
+  t: TranslateFn = defaultT
+): string {
   if (micro == null || !Number.isFinite(micro)) return '—'
   const cores = micro / 1_000_000
   // Up to 3 decimals, trailing zeros stripped ("0.500" -> "0.5", "1.000" -> "1").
   const value = parseFloat(cores.toFixed(3)).toString()
-  return `${value} ${cores === 1 ? 'core' : 'cores'}`
+  return t('cpuFormat.microcores', {
+    value,
+    unit: cores === 1 ? t('cpuFormat.core') : t('cpuFormat.cores'),
+  })
 }
 
 // Percent of the configured CPU cap (or null if no cap). Used to drive

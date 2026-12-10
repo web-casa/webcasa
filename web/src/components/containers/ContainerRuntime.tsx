@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { SandboxBackendLogo } from '@/components/sandboxes/SandboxBackendLogo'
+import { useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
 import { containerRuntime, containerRuntimeLabel } from './container-runtime'
 
@@ -13,11 +14,12 @@ export function ContainerRuntimeBadge({
   container: { runtime?: string | null }
   className?: string
 }) {
+  const { t } = useI18n()
   const runtime = containerRuntime(container)
   return (
     <span className={cn('inline-flex items-center gap-1.5', className)}>
       <SandboxBackendLogo backend={runtime} />
-      <span>{containerRuntimeLabel(runtime)}</span>
+      <span>{containerRuntimeLabel(runtime, t)}</span>
     </span>
   )
 }
@@ -30,9 +32,10 @@ export function ContainerRuntimeLogo({
   container: { runtime?: string | null }
   className?: string
 }) {
+  const { t } = useI18n()
   const runtime = containerRuntime(container)
   return (
-    <span title={containerRuntimeLabel(runtime)} className="inline-flex">
+    <span title={containerRuntimeLabel(runtime, t)} className="inline-flex">
       <SandboxBackendLogo
         backend={runtime}
         className={cn('size-5', className)}

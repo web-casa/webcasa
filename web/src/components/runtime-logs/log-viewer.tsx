@@ -31,6 +31,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { useI18n, type Locale, type TranslateFn } from '@/i18n'
 import { cn } from '@/lib/utils'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { usePageSubject } from '@/components/agent-handoff/page-subject'
@@ -119,11 +120,11 @@ function parseLogLine(raw: string): ParsedLogLine {
   return { level: inferLevel(message), timestamp, message }
 }
 
-function formatTimestamp(iso?: string): string {
+function formatTimestamp(iso?: string, locale: Locale = 'en'): string {
   if (!iso) return ''
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return ''
-  const base = d.toLocaleTimeString('en-US', {
+  const base = d.toLocaleTimeString(locale === 'en' ? 'en-US' : locale, {
     hour12: false,
     hour: '2-digit',
     minute: '2-digit',
@@ -179,6 +180,7 @@ interface LiveLogRowProps {
   columns: ColumnVisibility
   searchTerm: string
   isHighlighted: boolean
+  locale: Locale
   serviceLabel?: string | null
 }
 
@@ -187,6 +189,7 @@ const LiveLogRow = memo(function LiveLogRow({
   columns,
   searchTerm,
   isHighlighted,
+  locale,
   serviceLabel,
 }: LiveLogRowProps) {
   const parsed = useMemo(() => parseLogLine(raw), [raw])
@@ -212,7 +215,7 @@ const LiveLogRow = memo(function LiveLogRow({
         <>
           {columns.timestamp && (
             <span className="text-muted-foreground shrink-0 tabular-nums sm:w-[85px]">
-              {formatTimestamp(parsed.timestamp)}
+              {formatTimestamp(parsed.timestamp, locale)}
             </span>
           )}
           {columns.level && <LogLevelBadge level={parsed.level} />}
@@ -321,9 +324,44 @@ function persistMode(projectSlug: string, mode: LogMode) {
   }
 }
 
-function formatIntervalLabel(ms: IntervalMs): string {
-  if (ms < 60_000) return `${Math.round(ms / 1000)}s`
-  return `${Math.round(ms / 60_000)}m`
+function formatIntervalLabel(ms: IntervalMs, t: TranslateFn): string {
+  if (ms < 60_000) {
+    return t('runtimeLogs.interval.everySeconds', {
+      count: Math.round(ms / 1000),
+    })
+  }
+  return t('runtimeLogs.interval.everyMinutes', {
+    count: Math.round(ms / 60_000),
+  })
+}
+
+type StreamErrorState =
+  | { code: 'connection_failed'; detail?: string }
+  | { code: 'connection_failed_attempts'; detail?: string }
+  | { code: 'establish_failed'; detail?: string }
+  | { code: 'all_streams_failed'; detail?: string }
+
+function formatStreamError(
+  error: StreamErrorState | null,
+  t: TranslateFn
+): string {
+  const base = (() => {
+    switch (error?.code) {
+      case 'connection_failed':
+        return t('runtimeLogs.error.connectionFailed')
+      case 'connection_failed_attempts':
+        return t('runtimeLogs.error.connectionFailedAttempts')
+      case 'establish_failed':
+        return t('runtimeLogs.error.establishFailed')
+      case 'all_streams_failed':
+        return t('runtimeLogs.error.allStreamsFailed')
+      default:
+        return t('runtimeLogs.error.permanentFailed')
+    }
+  })()
+  return error?.detail
+    ? t('runtimeLogs.error.withDetail', { message: base, detail: error.detail })
+    : base
 }
 
 // Row height is fixed at 22px (see virtualizer config). Per-row measurement
@@ -373,6 +411,7 @@ export default function LogViewer({
   modeSwitch?: ReactNode
 }) {
   'use no memo'
+  const { locale, t, formatNumber } = useI18n()
   const [logs, setLogs] = useState<LogEntry[]>([])
   const [connectionStatus, setConnectionStatus] =
     useState<LogConnectionStatus>('connecting')
@@ -381,7 +420,7 @@ export default function LogViewer({
   // In all-containers mode: sources that stopped retrying while others stream.
   const [failedSources, setFailedSources] = useState<string[]>([])
   const [retryCount, setRetryCount] = useState(0)
-  const [errorMessage, setErrorMessage] = useState('')
+  const [streamError, setStreamError] = useState<StreamErrorState | null>(null)
   const [searchTerm, setSearchTerm] = useUrlSearchText('q')
   const [currentMatchIndex, setCurrentMatchIndex] = useState(-1)
   const [startDate, setStartDate] = useState<Date>()
@@ -990,7 +1029,7 @@ export default function LogViewer({
       flushTimeoutRef.current = null
     }
     setRetryCount(0)
-    setErrorMessage('')
+    setStreamError(null)
     isConnectingRef.current = false
 
     let isCleaningUp = false
@@ -1065,7 +1104,7 @@ export default function LogViewer({
           // open event fired, do nothing.
           if (ws !== wsRef.current || isCleaningUp) return
           setConnectionStatus('connected')
-          setErrorMessage('')
+          setStreamError(null)
           isConnectingRef.current = false
 
           // Clear any pending retry timeouts
@@ -1113,7 +1152,7 @@ export default function LogViewer({
         ws.onerror = (error) => {
           if (ws !== wsRef.current || isCleaningUp) return
           console.error('WebSocket error:', error)
-          setErrorMessage('Connection failed')
+          setStreamError({ code: 'connection_failed' })
           isConnectingRef.current = false
         }
 
@@ -1141,9 +1180,12 @@ export default function LogViewer({
           currentRetryCount++
           setRetryCount(currentRetryCount)
 
-          if (currentRetryCount >= 3) {
+          if (currentRetryCount >= MAX_STREAM_ATTEMPTS) {
             setConnectionStatus('permanent_error')
-            setErrorMessage('Connection failed after multiple attempts')
+            setStreamError({
+              code: 'connection_failed_attempts',
+              detail: event.reason?.trim() || undefined,
+            })
             return
           }
 
@@ -1164,7 +1206,13 @@ export default function LogViewer({
       } catch (error) {
         console.error('Failed to create WebSocket:', error)
         setConnectionStatus('permanent_error')
-        setErrorMessage('Failed to establish connection')
+        setStreamError({
+          code: 'establish_failed',
+          detail:
+            error instanceof Error && error.message.trim().length > 0
+              ? error.message
+              : undefined,
+        })
         isConnectingRef.current = false
       }
     }
@@ -1261,7 +1309,7 @@ export default function LogViewer({
     setDroppedSinceFlush(0)
     droppedSinceFlushRef.current = 0
     setRetryCount(0)
-    setErrorMessage('')
+    setStreamError(null)
     setConnectionStatus('connecting')
     if (rafHandleRef.current != null) {
       cancelAnimationFrame(rafHandleRef.current)
@@ -1282,10 +1330,8 @@ export default function LogViewer({
       const { status, attempt } = mergedStreamStatus([...streams.values()])
       setConnectionStatus(status)
       setRetryCount(attempt)
-      setErrorMessage(
-        status === 'permanent_error'
-          ? 'Could not connect to the log streams'
-          : ''
+      setStreamError(
+        status === 'permanent_error' ? { code: 'all_streams_failed' } : null
       )
       setFailedSources(
         containers
@@ -1505,7 +1551,9 @@ export default function LogViewer({
         {isConnecting && (
           <Alert className="m-4">
             <AlertCircle className="h-4 w-4" />
-            <AlertDescription>Connecting to log stream...</AlertDescription>
+            <AlertDescription>
+              {t('runtimeLogs.status.connecting')}
+            </AlertDescription>
           </Alert>
         )}
 
@@ -1513,8 +1561,10 @@ export default function LogViewer({
           <Alert variant="destructive" className="m-4">
             <AlertCircle className="h-4 w-4" />
             <AlertDescription>
-              Connection lost. Attempting to reconnect... (Attempt {retryCount}
-              /3)
+              {t('runtimeLogs.status.reconnecting', {
+                attempt: retryCount,
+                max: MAX_STREAM_ATTEMPTS,
+              })}
             </AlertDescription>
           </Alert>
         )}
@@ -1523,14 +1573,14 @@ export default function LogViewer({
           <Alert className="m-4">
             <AlertCircle className="h-4 w-4" />
             <AlertDescription className="flex items-center justify-between">
-              <span>The log stream ended. No more lines are coming.</span>
+              <span>{t('runtimeLogs.status.ended')}</span>
               <Button
                 variant="outline"
                 size="sm"
                 onClick={handleRetry}
                 className="ml-4"
               >
-                Reconnect
+                {t('runtimeLogs.action.reconnect')}
               </Button>
             </AlertDescription>
           </Alert>
@@ -1544,8 +1594,9 @@ export default function LogViewer({
               <AlertCircle className="h-4 w-4" />
               <AlertDescription className="flex items-center justify-between">
                 <span>
-                  Not showing logs from {failedSources.join(', ')}: could not
-                  connect. Other containers keep streaming.
+                  {t('runtimeLogs.status.partialSourcesFailed', {
+                    sources: failedSources.join(', '),
+                  })}
                 </span>
                 <Button
                   variant="outline"
@@ -1553,7 +1604,7 @@ export default function LogViewer({
                   onClick={handleRetry}
                   className="ml-4"
                 >
-                  Retry connection
+                  {t('runtimeLogs.action.retryConnection')}
                 </Button>
               </AlertDescription>
             </Alert>
@@ -1563,14 +1614,14 @@ export default function LogViewer({
           <Alert variant="destructive" className="m-4">
             <AlertCircle className="h-4 w-4" />
             <AlertDescription className="flex items-center justify-between">
-              <span>{errorMessage || 'Connection failed permanently'}</span>
+              <span>{formatStreamError(streamError, t)}</span>
               <Button
                 variant="outline"
                 size="sm"
                 onClick={handleRetry}
                 className="ml-4"
               >
-                Retry connection
+                {t('runtimeLogs.action.retryConnection')}
               </Button>
             </AlertDescription>
           </Alert>
@@ -1588,7 +1639,7 @@ export default function LogViewer({
               }}
             >
               <SelectTrigger className="w-full sm:w-[250px]">
-                <SelectValue placeholder="Select environment" />
+                <SelectValue placeholder={t('runtimeLogs.selectEnvironment')} />
               </SelectTrigger>
               <SelectContent>
                 {environments?.map((environment) => (
@@ -1607,12 +1658,16 @@ export default function LogViewer({
               onValueChange={(value) => setSelectedContainer(value)}
             >
               <SelectTrigger className="w-full sm:w-auto sm:max-w-[400px] text-left">
-                <SelectValue placeholder="Select container">
+                <SelectValue placeholder={t('runtimeLogs.selectContainer')}>
                   {isAllContainers ? (
                     <span className="flex items-center gap-2">
-                      <span className="font-medium">All containers</span>
+                      <span className="font-medium">
+                        {t('runtimeLogs.allContainers')}
+                      </span>
                       <span className="text-xs text-muted-foreground">
-                        {allContainersList.length} live
+                        {t('runtimeLogs.allContainersLiveCount', {
+                          count: allContainersList.length,
+                        })}
                       </span>
                     </span>
                   ) : (
@@ -1631,9 +1686,13 @@ export default function LogViewer({
                 {allContainersList.length > 1 && (
                   <SelectItem value={ALL_CONTAINERS}>
                     <div className="flex items-center gap-2">
-                      <span className="font-medium">All containers</span>
+                      <span className="font-medium">
+                        {t('runtimeLogs.allContainers')}
+                      </span>
                       <span className="text-xs text-muted-foreground">
-                        {allContainersList.length} containers · interleaved
+                        {t('runtimeLogs.allContainersInterleaved', {
+                          count: allContainersList.length,
+                        })}
                       </span>
                     </div>
                   </SelectItem>
@@ -1664,7 +1723,7 @@ export default function LogViewer({
             <div className="relative flex-1 sm:min-w-[200px]">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
-                placeholder="Search logs..."
+                placeholder={t('runtimeLogs.searchPlaceholder')}
                 value={searchTerm}
                 onChange={(e) => handleSearch(e.target.value)}
                 className="pl-9 w-full"
@@ -1681,14 +1740,18 @@ export default function LogViewer({
                   variant="outline"
                   size="sm"
                   className="h-9 gap-1.5"
-                  aria-label="Toggle columns"
+                  aria-label={t('runtimeLogs.columns.toggleAria')}
                 >
                   <Columns3 className="h-3.5 w-3.5" />
-                  <span className="max-sm:sr-only text-xs">Columns</span>
+                  <span className="max-sm:sr-only text-xs">
+                    {t('runtimeLogs.columns.button')}
+                  </span>
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-44">
-                <DropdownMenuLabel>Show columns</DropdownMenuLabel>
+                <DropdownMenuLabel>
+                  {t('runtimeLogs.columns.label')}
+                </DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <DropdownMenuCheckboxItem
                   checked={columns.timestamp}
@@ -1696,7 +1759,7 @@ export default function LogViewer({
                     setColumns((c) => ({ ...c, timestamp: v === true }))
                   }
                 >
-                  Timestamp
+                  {t('runtimeLogs.columns.timestamp')}
                 </DropdownMenuCheckboxItem>
                 <DropdownMenuCheckboxItem
                   checked={columns.level}
@@ -1704,7 +1767,7 @@ export default function LogViewer({
                     setColumns((c) => ({ ...c, level: v === true }))
                   }
                 >
-                  Level
+                  {t('runtimeLogs.columns.level')}
                 </DropdownMenuCheckboxItem>
                 <DropdownMenuCheckboxItem
                   checked={columns.service}
@@ -1713,7 +1776,9 @@ export default function LogViewer({
                   }
                   disabled={!isAllContainers && !selectedContainerServiceName}
                 >
-                  {isAllContainers ? 'Source' : 'Service'}
+                  {isAllContainers
+                    ? t('runtimeLogs.columns.source')
+                    : t('runtimeLogs.columns.service')}
                 </DropdownMenuCheckboxItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -1727,10 +1792,10 @@ export default function LogViewer({
           <div
             className="flex gap-1.5 flex-wrap items-center"
             role="group"
-            aria-label="Log levels"
+            aria-label={t('runtimeLogs.levels.groupAria')}
           >
             <span className="text-xs font-medium text-muted-foreground mr-0.5">
-              Levels
+              {t('runtimeLogs.levels.label')}
             </span>
             {LEVEL_OPTIONS.map((level) => (
               <button
@@ -1754,7 +1819,7 @@ export default function LogViewer({
                 onClick={() => setSelectedLevels([])}
                 className="px-2.5 py-0.5 text-xs text-muted-foreground hover:text-foreground"
               >
-                Clear
+                {t('runtimeLogs.levels.clear')}
               </button>
             )}
           </div>
@@ -1776,7 +1841,7 @@ export default function LogViewer({
                 aria-pressed={mode.kind === 'pause'}
               >
                 <Pause className="h-3.5 w-3.5" />
-                Pause
+                {t('runtimeLogs.mode.pause')}
               </Button>
               <Button
                 type="button"
@@ -1787,7 +1852,7 @@ export default function LogViewer({
                 aria-pressed={mode.kind === 'live'}
               >
                 <Play className="h-3.5 w-3.5" />
-                Live
+                {t('runtimeLogs.mode.live')}
               </Button>
               <div className="inline-flex items-center">
                 <Button
@@ -1803,9 +1868,9 @@ export default function LogViewer({
                   aria-pressed={mode.kind === 'interval'}
                 >
                   <Timer className="h-3.5 w-3.5" />
-                  Every{' '}
                   {formatIntervalLabel(
-                    mode.kind === 'interval' ? mode.ms : lastIntervalMs
+                    mode.kind === 'interval' ? mode.ms : lastIntervalMs,
+                    t
                   )}
                 </Button>
                 <DropdownMenu>
@@ -1815,7 +1880,7 @@ export default function LogViewer({
                       variant={mode.kind === 'interval' ? 'secondary' : 'ghost'}
                       size="sm"
                       className="h-7 rounded-l-none border-l px-1.5"
-                      aria-label="Choose interval"
+                      aria-label={t('runtimeLogs.mode.chooseIntervalAria')}
                     >
                       <ChevronDown className="h-3.5 w-3.5" />
                     </Button>
@@ -1829,7 +1894,7 @@ export default function LogViewer({
                           setMode({ kind: 'interval', ms })
                         }}
                       >
-                        Every {formatIntervalLabel(ms)}
+                        {formatIntervalLabel(ms, t)}
                       </DropdownMenuItem>
                     ))}
                   </DropdownMenuContent>
@@ -1839,22 +1904,37 @@ export default function LogViewer({
 
             {/* Status: buffered count, countdown, manual flush */}
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              {mode.kind === 'pause' && <span>Paused · stream closed</span>}
+              {mode.kind === 'pause' && (
+                <span>{t('runtimeLogs.status.pausedClosed')}</span>
+              )}
               {mode.kind === 'live' && (
                 <span className="flex items-center gap-2">
                   <span>
-                    Live
-                    {isAllContainers &&
-                      ` · ${allContainersList.length} containers`}{' '}
-                    · {logs.length.toLocaleString()} lines
-                    {lps > 0.5 && ` · ~${Math.round(lps).toLocaleString()} lps`}
+                    {[
+                      t('runtimeLogs.mode.live'),
+                      isAllContainers
+                        ? t('runtimeLogs.status.containersCount', {
+                            count: allContainersList.length,
+                          })
+                        : null,
+                      t('runtimeLogs.status.linesCount', {
+                        count: formatNumber(logs.length),
+                      }),
+                      lps > 0.5
+                        ? t('runtimeLogs.status.lps', {
+                            count: formatNumber(Math.round(lps)),
+                          })
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
                   </span>
                   {lps >= LPS_SAMPLED_THRESHOLD && (
                     <Badge
                       variant="outline"
                       className="h-5 gap-1 px-1.5 text-[10px] border-amber-500/40 text-amber-700 dark:text-amber-400 bg-amber-500/10"
                     >
-                      sampled
+                      {t('runtimeLogs.status.sampled')}
                     </Badge>
                   )}
                 </span>
@@ -1862,16 +1942,28 @@ export default function LogViewer({
               {mode.kind === 'interval' && (
                 <>
                   <span>
-                    {nextTickAt != null
-                      ? `Next refresh in ${Math.max(
-                          0,
-                          Math.ceil((nextTickAt - now) / 1000)
-                        )}s`
-                      : 'Refreshing…'}
-                    {bufferedCount > 0 &&
-                      ` · +${bufferedCount.toLocaleString()} buffered`}
-                    {droppedSinceFlush > 0 &&
-                      ` · ${droppedSinceFlush.toLocaleString()} dropped`}
+                    {[
+                      nextTickAt != null
+                        ? t('runtimeLogs.status.nextRefreshIn', {
+                            seconds: Math.max(
+                              0,
+                              Math.ceil((nextTickAt - now) / 1000)
+                            ),
+                          })
+                        : t('runtimeLogs.status.refreshing'),
+                      bufferedCount > 0
+                        ? t('runtimeLogs.status.bufferedCount', {
+                            count: formatNumber(bufferedCount),
+                          })
+                        : null,
+                      droppedSinceFlush > 0
+                        ? t('runtimeLogs.status.droppedCount', {
+                            count: formatNumber(droppedSinceFlush),
+                          })
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
                   </span>
                   <Button
                     type="button"
@@ -1881,7 +1973,7 @@ export default function LogViewer({
                     onClick={flushNow}
                   >
                     <RefreshCw className="h-3 w-3" />
-                    Refresh now
+                    {t('runtimeLogs.action.refreshNow')}
                   </Button>
                 </>
               )}
@@ -1894,7 +1986,7 @@ export default function LogViewer({
                 onClick={() => setShowAdvanced(!showAdvanced)}
                 className="text-muted-foreground hover:text-foreground"
               >
-                Advanced options
+                {t('runtimeLogs.advancedOptions')}
                 {showAdvanced ? (
                   <ChevronUp className="ml-2 h-4 w-4" />
                 ) : (
@@ -1926,7 +2018,7 @@ export default function LogViewer({
                   htmlFor="show-timestamps"
                   className="text-sm font-normal cursor-pointer"
                 >
-                  Show timestamps
+                  {t('runtimeLogs.showTimestamps')}
                 </Label>
               </div>
             </div>
@@ -1944,7 +2036,9 @@ export default function LogViewer({
             <div className="h-[calc(100vh-360px)] min-h-[300px] flex items-center justify-center text-muted-foreground">
               <div className="text-center">
                 <AlertCircle className="h-12 w-12 mx-auto mb-3 opacity-50" />
-                <p className="text-sm">Select an environment to view logs</p>
+                <p className="text-sm">
+                  {t('runtimeLogs.empty.selectEnvironment')}
+                </p>
               </div>
             </div>
           ) : tooManyForAll ? (
@@ -1952,12 +2046,12 @@ export default function LogViewer({
               <div className="text-center max-w-md px-4">
                 <AlertCircle className="h-12 w-12 mx-auto mb-3 opacity-50" />
                 <p className="text-sm">
-                  Too many containers ({allContainersList.length}) to stream
-                  live at once.
+                  {t('runtimeLogs.empty.tooManyContainersTitle', {
+                    count: allContainersList.length,
+                  })}
                 </p>
                 <p className="text-xs mt-1">
-                  Pick a single container above, or use the History tab to
-                  search across all of them.
+                  {t('runtimeLogs.empty.tooManyContainersHint')}
                 </p>
               </div>
             </div>
@@ -2001,6 +2095,7 @@ export default function LogViewer({
                     totalLines: logs.length,
                     noContainers,
                     allContainers: isAllContainers,
+                    t,
                   })}
                 </p>
               )}
@@ -2044,6 +2139,7 @@ export default function LogViewer({
                         columns={columns}
                         searchTerm={searchTerm}
                         isHighlighted={virtualRow.index === currentMatchIndex}
+                        locale={locale}
                         serviceLabel={
                           entry.source ?? selectedContainerServiceName
                         }

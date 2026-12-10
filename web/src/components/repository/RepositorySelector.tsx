@@ -17,6 +17,7 @@ import { useQuery } from '@tanstack/react-query'
 import { GitBranch, Search } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { listRepositoriesByConnection } from '@/api/client/sdk.gen'
+import { useI18n } from '@/i18n'
 
 interface RepositorySelectorProps {
   value: RepositoryResponse | null
@@ -43,6 +44,7 @@ export function RepositorySelector({
   showSearch = true,
   autoSelectIfOneMatch = false,
 }: RepositorySelectorProps) {
+  const { t } = useI18n()
   const [searchTerm, setSearchTerm] = useState('')
   const [repositories, setRepositories] = useState<
     Array<{ repo: RepositoryResponse; connectionId: number }>
@@ -186,7 +188,7 @@ export function RepositorySelector({
         <div className="flex items-center gap-2">
           <Search className="h-4 w-4 text-muted-foreground" />
           <Input
-            placeholder="Search repositories..."
+            placeholder={t('legacyRepoSelector.searchPlaceholder')}
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             className="flex-1"
@@ -205,11 +207,15 @@ export function RepositorySelector({
       ) : filteredRepositories.length === 0 ? (
         <Card className="border-dashed">
           <CardHeader className="text-center py-8">
-            <CardTitle className="text-base">No repositories found</CardTitle>
+            <CardTitle className="text-base">
+              {t('legacyRepoSelector.emptyTitle')}
+            </CardTitle>
             <CardDescription>
               {name
-                ? `Unable to find repository "${owner}/${name}"`
-                : 'Try adjusting your search or add a Git provider connection'}
+                ? t('legacyRepoSelector.emptyNotFound', {
+                    repo: owner ? `${owner}/${name}` : name,
+                  })
+                : t('legacyRepoSelector.emptyHint')}
             </CardDescription>
           </CardHeader>
         </Card>

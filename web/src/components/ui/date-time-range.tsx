@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -14,6 +14,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover'
+import { useI18n } from '@/i18n'
 import {
   QUICK_TIME_RANGES,
   customTimeRange,
@@ -30,7 +31,7 @@ export function DateTimeRange({
   maxRangeDays = 30,
   active = true,
   allowCustom = true,
-  customLabel = 'Custom',
+  customLabel,
 }: {
   value: DateTimeRangeValue
   onChange: (value: DateTimeRangeValue) => void
@@ -39,6 +40,8 @@ export function DateTimeRange({
   allowCustom?: boolean
   customLabel?: string
 }) {
+  const { locale, t, formatDate } = useI18n()
+  const resolvedCustomLabel = customLabel ?? t('dateTimeRange.custom')
   const [open, setOpen] = useState(false)
   const id = useId()
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -47,7 +50,7 @@ export function DateTimeRange({
       z
         .object({ from: z.string(), to: z.string() })
         .superRefine((draft, context) => {
-          const result = customTimeRange(draft.from, draft.to, maxRangeDays)
+          const result = customTimeRange(draft.from, draft.to, maxRangeDays, t)
           if ('field' in result)
             context.addIssue({
               code: 'custom',
@@ -55,12 +58,13 @@ export function DateTimeRange({
               message: result.message,
             })
         }),
-    [maxRangeDays]
+    [maxRangeDays, t]
   )
   const {
     register,
     handleSubmit,
     reset,
+    trigger,
     formState: { errors },
   } = useForm({
     resolver: zodResolver(schema),
@@ -69,9 +73,27 @@ export function DateTimeRange({
       to: localDateTime(value.to),
     },
   })
-  const summary = !active
-    ? 'All time'
-    : `${new Date(value.from).toLocaleString()} – ${new Date(value.to).toLocaleString()} · ${timezone}`
+  const errorsRef = useRef(errors)
+  useEffect(() => {
+    errorsRef.current = errors
+  }, [errors])
+  const prevLocaleRef = useRef(locale)
+  useEffect(() => {
+    if (prevLocaleRef.current === locale) return
+    prevLocaleRef.current = locale
+    const activeErrorFields = (['from', 'to'] as const).filter((field) =>
+      Boolean(errorsRef.current[field])
+    )
+    if (activeErrorFields.length > 0) {
+      void trigger(activeErrorFields)
+    }
+  }, [locale, trigger])
+
+  const formattedBounds =
+    locale === 'en'
+      ? `${new Date(value.from).toLocaleString()} – ${new Date(value.to).toLocaleString()} · ${timezone}`
+      : `${formatDate(value.from, 'dateTime')} – ${formatDate(value.to, 'dateTime')} · ${timezone}`
+  const summary = !active ? t('dateTimeRange.allTime') : formattedBounds
   const changeOpen = (next: boolean) => {
     if (next)
       reset({ from: localDateTime(value.from), to: localDateTime(value.to) })
@@ -80,13 +102,13 @@ export function DateTimeRange({
   return (
     <div
       role="group"
-      aria-label="Date and time range"
+      aria-label={t('dateTimeRange.groupAria')}
       aria-describedby={`${id}-current`}
       className="inline-flex h-9 shrink-0 items-center gap-0.5 rounded-md border bg-background p-0.5"
       title={summary}
     >
       <span id={`${id}-current`} className="sr-only">
-        Selected range: {summary}
+        {t('dateTimeRange.selectedRange', { summary })}
       </span>
       {(Object.keys(QUICK_TIME_RANGES) as QuickTimeRange[]).map((preset) => (
         <Button
@@ -115,15 +137,13 @@ export function DateTimeRange({
             className="h-7 gap-1.5 px-2.5 text-xs"
             disabled={!allowCustom}
             title={
-              !allowCustom
-                ? 'This data source supports preset ranges only'
-                : undefined
+              !allowCustom ? t('dateTimeRange.presetOnlyTitle') : undefined
             }
-            aria-label="Custom time range"
+            aria-label={t('dateTimeRange.customAria')}
             aria-pressed={active && value.preset === 'custom'}
           >
             <CalendarDays className="size-3.5" />
-            {customLabel}
+            {resolvedCustomLabel}
           </Button>
         </PopoverTrigger>
         <PopoverContent
@@ -135,7 +155,12 @@ export function DateTimeRange({
           <form
             noValidate
             onSubmit={handleSubmit((draft) => {
-              const result = customTimeRange(draft.from, draft.to, maxRangeDays)
+              const result = customTimeRange(
+                draft.from,
+                draft.to,
+                maxRangeDays,
+                t
+              )
               if ('value' in result) {
                 onChange(result.value)
                 setOpen(false)
@@ -145,14 +170,19 @@ export function DateTimeRange({
           >
             <div>
               <h3 id={`${id}-title`} className="text-sm font-semibold">
-                Custom time range
+                {t('dateTimeRange.title')}
               </h3>
               <p className="mt-1 text-xs text-muted-foreground">
-                {timezone} · Up to {maxRangeDays} days
+                {t('dateTimeRange.subtitle', {
+                  timezone,
+                  maxDays: maxRangeDays,
+                })}
               </p>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor={`${id}-from`}>Start date and time</Label>
+              <Label htmlFor={`${id}-from`}>
+                {t('dateTimeRange.startLabel')}
+              </Label>
               <Input
                 id={`${id}-from`}
                 type="datetime-local"
@@ -173,7 +203,7 @@ export function DateTimeRange({
               )}
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor={`${id}-to`}>End date and time</Label>
+              <Label htmlFor={`${id}-to`}>{t('dateTimeRange.endLabel')}</Label>
               <Input
                 id={`${id}-to`}
                 type="datetime-local"
@@ -200,10 +230,10 @@ export function DateTimeRange({
                 size="sm"
                 onClick={() => setOpen(false)}
               >
-                Cancel
+                {t('dateTimeRange.cancel')}
               </Button>
               <Button type="submit" size="sm">
-                Apply range
+                {t('dateTimeRange.apply')}
               </Button>
             </div>
           </form>

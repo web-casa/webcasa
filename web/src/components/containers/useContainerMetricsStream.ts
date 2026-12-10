@@ -1,7 +1,25 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import { translate, useI18n, type TranslateFn } from '@/i18n'
 import { useEffect, useState } from 'react'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
+
+export interface MetricsStreamError {
+  code: 'connection_failed'
+}
+
+export function formatMetricsStreamError(
+  error: MetricsStreamError | null,
+  t: TranslateFn = defaultT
+): string | null {
+  if (!error) return null
+  switch (error.code) {
+    case 'connection_failed':
+      return t('containers.metricsStreamFailed')
+  }
+}
 
 export interface LiveMetrics {
   cpu_percent: number
@@ -44,10 +62,16 @@ export function useContainerMetricsStream(
   environmentId: string,
   containerId: string,
   enabled: boolean = true
-): { metrics: LiveMetrics | null; connected: boolean; error: string | null } {
+): {
+  metrics: LiveMetrics | null
+  connected: boolean
+  error: string | null
+  errorState: MetricsStreamError | null
+} {
+  const { t } = useI18n()
   const [metrics, setMetrics] = useState<LiveMetrics | null>(null)
   const [connected, setConnected] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [errorState, setErrorState] = useState<MetricsStreamError | null>(null)
 
   useEffect(() => {
     if (!enabled || !projectId || !environmentId || !containerId) return
@@ -60,7 +84,7 @@ export function useContainerMetricsStream(
 
     eventSource.onopen = () => {
       setConnected(true)
-      setError(null)
+      setErrorState(null)
     }
 
     eventSource.onmessage = (event) => {
@@ -98,12 +122,17 @@ export function useContainerMetricsStream(
 
     eventSource.onerror = () => {
       setConnected(false)
-      setError('Failed to connect to metrics stream')
+      setErrorState({ code: 'connection_failed' })
       eventSource.close()
     }
 
     return () => eventSource.close()
   }, [projectId, environmentId, containerId, enabled])
 
-  return { metrics, connected, error }
+  return {
+    metrics,
+    connected,
+    error: formatMetricsStreamError(errorState, t),
+    errorState,
+  }
 }

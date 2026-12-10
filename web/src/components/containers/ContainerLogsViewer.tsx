@@ -22,6 +22,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
+import { useI18n } from '@/i18n'
 import AnsiToHtml from 'ansi-to-html'
 import {
   AlertCircle,
@@ -185,6 +186,7 @@ export function ContainerLogsViewer({
   fetchUrl,
   serviceName,
 }: ContainerLogsViewerProps) {
+  const { t, tPlural, formatNumber } = useI18n()
   const wsUrl = (() => {
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
     const path = fetchUrl.replace(/^https?:\/\/[^/]+/, '')
@@ -283,19 +285,38 @@ export function ContainerLogsViewer({
               )}
             />
             <span>
-              {connectionStatus === 'connected' && (paused ? 'Paused' : 'Live')}
-              {connectionStatus === 'complete' && 'Complete'}
-              {connectionStatus === 'connecting' && 'Connecting…'}
-              {connectionStatus === 'error' && 'Disconnected'}
+              {connectionStatus === 'connected' &&
+                (paused
+                  ? t('containerLogs.status.paused')
+                  : t('containerLogs.status.live'))}
+              {connectionStatus === 'complete' &&
+                t('containerLogs.status.complete')}
+              {connectionStatus === 'connecting' &&
+                t('containerLogs.status.connecting')}
+              {connectionStatus === 'error' &&
+                t('containerLogs.status.disconnected')}
             </span>
           </div>
 
           <span className="text-xs text-muted-foreground tabular-nums">
-            {filteredLogs.length.toLocaleString()}
             {filteredLogs.length !== logs.length
-              ? ` of ${logs.length.toLocaleString()}`
-              : ''}{' '}
-            {logs.length === 1 ? 'line' : 'lines'}
+              ? tPlural(
+                  logs.length,
+                  'containerLogs.countFiltered.one',
+                  'containerLogs.countFiltered.other',
+                  {
+                    filtered: formatNumber(filteredLogs.length),
+                    total: formatNumber(logs.length),
+                  }
+                )
+              : tPlural(
+                  logs.length,
+                  'containerLogs.count.one',
+                  'containerLogs.count.other',
+                  {
+                    total: formatNumber(logs.length),
+                  }
+                )}
           </span>
 
           {/* Level filter chips inline with the toolbar — wraps below the
@@ -325,7 +346,7 @@ export function ContainerLogsViewer({
                 onClick={() => setSelectedLevels([])}
                 className="px-1.5 py-0.5 text-[10px] text-muted-foreground hover:text-foreground"
               >
-                Clear
+                {t('containerLogs.clearFilters')}
               </button>
             )}
           </div>
@@ -334,7 +355,7 @@ export function ContainerLogsViewer({
             <div className="relative">
               <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
               <Input
-                placeholder="Search logs…"
+                placeholder={t('containerLogs.searchPlaceholder')}
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="h-8 pl-7 pr-2 text-sm w-48 sm:w-56"
@@ -355,7 +376,7 @@ export function ContainerLogsViewer({
                   className="h-8 w-8 p-0"
                   onClick={handlePrevMatch}
                   disabled={filteredLogs.length === 0}
-                  aria-label="Previous match"
+                  aria-label={t('containerLogs.prevMatchAria')}
                 >
                   ↑
                 </Button>
@@ -365,7 +386,7 @@ export function ContainerLogsViewer({
                   className="h-8 w-8 p-0"
                   onClick={handleNextMatch}
                   disabled={filteredLogs.length === 0}
-                  aria-label="Next match"
+                  aria-label={t('containerLogs.nextMatchAria')}
                 >
                   ↓
                 </Button>
@@ -374,7 +395,7 @@ export function ContainerLogsViewer({
                   size="sm"
                   className="h-8 w-8 p-0"
                   onClick={() => setSearchTerm('')}
-                  aria-label="Clear search"
+                  aria-label={t('containerLogs.clearSearchAria')}
                 >
                   <X className="h-3.5 w-3.5" />
                 </Button>
@@ -387,14 +408,18 @@ export function ContainerLogsViewer({
                   variant="outline"
                   size="sm"
                   className="h-8 gap-1.5"
-                  aria-label="Toggle columns"
+                  aria-label={t('containerLogs.columns.toggleAria')}
                 >
                   <Columns3 className="h-3.5 w-3.5" />
-                  <span className="max-sm:sr-only text-xs">Columns</span>
+                  <span className="max-sm:sr-only text-xs">
+                    {t('containerLogs.columns.button')}
+                  </span>
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-44">
-                <DropdownMenuLabel>Show columns</DropdownMenuLabel>
+                <DropdownMenuLabel>
+                  {t('containerLogs.columns.menuLabel')}
+                </DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <DropdownMenuCheckboxItem
                   checked={columns.timestamp}
@@ -402,7 +427,7 @@ export function ContainerLogsViewer({
                     setColumns((c) => ({ ...c, timestamp: v === true }))
                   }
                 >
-                  Timestamp
+                  {t('containerLogs.columns.timestamp')}
                 </DropdownMenuCheckboxItem>
                 <DropdownMenuCheckboxItem
                   checked={columns.level}
@@ -410,7 +435,7 @@ export function ContainerLogsViewer({
                     setColumns((c) => ({ ...c, level: v === true }))
                   }
                 >
-                  Level
+                  {t('containerLogs.columns.level')}
                 </DropdownMenuCheckboxItem>
                 <DropdownMenuCheckboxItem
                   checked={columns.service}
@@ -419,7 +444,7 @@ export function ContainerLogsViewer({
                   }
                   disabled={!serviceName}
                 >
-                  Service
+                  {t('containerLogs.columns.service')}
                 </DropdownMenuCheckboxItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -431,7 +456,11 @@ export function ContainerLogsViewer({
                   size="sm"
                   className="h-8 gap-1.5"
                   onClick={handlePauseToggle}
-                  aria-label={paused ? 'Resume tail' : 'Pause tail'}
+                  aria-label={
+                    paused
+                      ? t('containerLogs.resumeTailAria')
+                      : t('containerLogs.pauseTailAria')
+                  }
                 >
                   {paused ? (
                     <Play className="h-3.5 w-3.5" />
@@ -439,14 +468,16 @@ export function ContainerLogsViewer({
                     <Pause className="h-3.5 w-3.5" />
                   )}
                   <span className="max-sm:sr-only text-xs">
-                    {paused ? 'Resume' : 'Pause'}
+                    {paused
+                      ? t('containerLogs.resume')
+                      : t('containerLogs.pause')}
                   </span>
                   {paused && bufferedCount > 0 && (
                     <Badge
                       variant="secondary"
                       className="h-4 px-1 text-[10px] tabular-nums"
                     >
-                      +{bufferedCount.toLocaleString()}
+                      +{formatNumber(bufferedCount)}
                     </Badge>
                   )}
                 </Button>
@@ -454,11 +485,14 @@ export function ContainerLogsViewer({
               <TooltipContent side="bottom">
                 {paused
                   ? bufferedCount > 0
-                    ? `Resume to append ${bufferedCount.toLocaleString()} buffered ${
-                        bufferedCount === 1 ? 'line' : 'lines'
-                      }`
-                    : 'Resume tail'
-                  : 'Pause to read without rows scrolling past'}
+                    ? tPlural(
+                        bufferedCount,
+                        'containerLogs.tooltip.resumeBuffered.one',
+                        'containerLogs.tooltip.resumeBuffered.other',
+                        { count: formatNumber(bufferedCount) }
+                      )
+                    : t('containerLogs.tooltip.resume')
+                  : t('containerLogs.tooltip.pause')}
               </TooltipContent>
             </Tooltip>
           </div>
@@ -489,7 +523,7 @@ export function ContainerLogsViewer({
               onClick={() => setSelectedLevels([])}
               className="px-2.5 py-0.5 text-xs text-muted-foreground hover:text-foreground"
             >
-              Clear
+              {t('containerLogs.clearFilters')}
             </button>
           )}
         </div>
@@ -501,7 +535,7 @@ export function ContainerLogsViewer({
             <AlertDescription>
               {errorMessage}
               <Button variant="outline" size="sm" onClick={retry}>
-                Retry
+                {t('common.retry')}
               </Button>
             </AlertDescription>
           </Alert>
@@ -523,19 +557,19 @@ export function ContainerLogsViewer({
             >
               {logs.length === 0 && connectionStatus === 'connecting' && (
                 <div className="p-4 text-xs text-muted-foreground font-mono">
-                  Connecting to logs…
+                  {t('containerLogs.connectingToLogs')}
                 </div>
               )}
 
               {logs.length === 0 && connectionStatus !== 'connecting' && (
                 <div className="p-4 text-xs text-muted-foreground font-mono">
-                  No logs available
+                  {t('containerLogs.noLogsAvailable')}
                 </div>
               )}
 
               {logs.length > 0 && filteredLogs.length === 0 && (
                 <div className="p-4 text-xs text-muted-foreground font-mono">
-                  No lines match the current filters
+                  {t('containerLogs.noMatchingLines')}
                 </div>
               )}
 
@@ -589,7 +623,7 @@ export function ContainerLogsViewer({
                 onClick={scrollToBottom}
               >
                 <ArrowDown className="h-3.5 w-3.5" />
-                Jump to latest
+                {t('containerLogs.jumpToLatest')}
               </Button>
             </div>
           )}

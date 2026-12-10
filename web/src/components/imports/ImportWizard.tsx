@@ -11,6 +11,7 @@ import { LeftOut, StartChoice } from '@/components/imports/ImportPlanScope'
 import { ImportResult } from '@/components/imports/ImportResult'
 import {
   canImportAsChosen,
+  getOutcomeTitle,
   importOutcome,
   type CreatePlanResponse,
   type DiscoverWorkloadsResponse,
@@ -65,11 +66,12 @@ import {
   Server,
   X,
 } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { getProject } from '@/api/client'
 import { useEnterSubmit } from '@/hooks/useEnterSubmit'
+import { useI18n, type TranslationKey } from '@/i18n'
 
 type WizardStep =
   | 'select-source'
@@ -94,7 +96,7 @@ const SOURCE_CREDENTIALS: Record<
   {
     fields: Array<'base_url' | 'token' | 'kubeconfig' | 'deploy_yml'>
     baseUrlPlaceholder?: string
-    tokenHelp?: string
+    tokenHelpKey?: TranslationKey
     /** Source ships a self-signed cert by default (e.g. Portainer's :9443) —
      *  show an explicit opt-out checkbox instead of silently trusting it. */
     allowSkipTlsVerify?: boolean
@@ -103,37 +105,31 @@ const SOURCE_CREDENTIALS: Record<
   coolify: {
     fields: ['base_url', 'token'],
     baseUrlPlaceholder: 'http://your-coolify-server:8000',
-    tokenHelp:
-      'Coolify → Keys & Tokens → API tokens (the instance API toggle must be enabled)',
+    tokenHelpKey: 'importWizard.credentials.help.coolify',
   },
   dokploy: {
     fields: ['base_url', 'token'],
     baseUrlPlaceholder: 'http://your-dokploy-server:3000',
-    tokenHelp:
-      'Dokploy → Settings → API/CLI → Generate API key. Disable rate limiting on the key — Dokploy defaults to 10 requests/day, which is not enough for discovery.',
+    tokenHelpKey: 'importWizard.credentials.help.dokploy',
   },
   caprover: {
     fields: ['base_url', 'token'],
     baseUrlPlaceholder: 'http://your-caprover-server:3000',
-    tokenHelp:
-      'Enter the CapRover admin password (the install default is captain42 until changed).',
+    tokenHelpKey: 'importWizard.credentials.help.caprover',
   },
   portainer: {
     fields: ['base_url', 'token'],
     baseUrlPlaceholder: 'https://your-portainer-host:9443',
-    tokenHelp:
-      'Enter the Portainer admin password. A non-admin username can be supplied via the API (credentials.extra.username); the default is "admin".',
+    tokenHelpKey: 'importWizard.credentials.help.portainer',
     allowSkipTlsVerify: true,
   },
   kamal: {
     fields: ['deploy_yml'],
-    tokenHelp:
-      'Paste your config/deploy.yml. Kamal has no server to connect to — the file is the source of truth. Secrets listed under env.secret are not created (their values live in .kamal/secrets), and ERB templating must be resolved first with "kamal config".',
+    tokenHelpKey: 'importWizard.credentials.help.kamal',
   },
   kubernetes: {
     fields: ['kubeconfig'],
-    tokenHelp:
-      'Paste a kubeconfig with an embedded token or client certificate. exec-based auth (EKS/GKE plugins) is not supported — mint a ServiceAccount token instead.',
+    tokenHelpKey: 'importWizard.credentials.help.kubernetes',
   },
   vercel: { fields: ['token'] },
   railway: { fields: ['token'] },
@@ -142,35 +138,42 @@ const SOURCE_CREDENTIALS: Record<
   fly: { fields: ['token'] },
 }
 
-const STEP_CONFIG = {
+const STEP_CONFIG: Record<
+  WizardStep,
+  {
+    titleKey: TranslationKey
+    descriptionKey: TranslationKey
+    icon: typeof Server
+  }
+> = {
   'select-source': {
-    title: 'Select import source',
-    description: 'Choose where to import your workload from',
+    titleKey: 'importWizard.step.selectSource.title',
+    descriptionKey: 'importWizard.step.selectSource.description',
     icon: Server,
   },
   'discover-workloads': {
-    title: 'Discover workloads',
-    description: 'Find and select a workload to import',
+    titleKey: 'importWizard.step.discoverWorkloads.title',
+    descriptionKey: 'importWizard.step.discoverWorkloads.description',
     icon: Container,
   },
   'select-repository': {
-    title: 'Select repository',
-    description: 'Link to an existing repository (optional)',
+    titleKey: 'importWizard.step.selectRepository.title',
+    descriptionKey: 'importWizard.step.selectRepository.description',
     icon: GitBranch,
   },
   'configure-project': {
-    title: 'Configure service',
-    description: 'Set up service name, framework, and deployment settings',
+    titleKey: 'importWizard.step.configureProject.title',
+    descriptionKey: 'importWizard.step.configureProject.description',
     icon: FileCode,
   },
   'review-plan': {
-    title: 'Review import plan',
-    description: 'Review the import configuration',
+    titleKey: 'importWizard.step.reviewPlan.title',
+    descriptionKey: 'importWizard.step.reviewPlan.description',
     icon: FileCode,
   },
   execute: {
-    title: 'Import result',
-    description: 'How the import ended',
+    titleKey: 'importWizard.step.execute.title',
+    descriptionKey: 'importWizard.step.execute.description',
     icon: Package,
   },
 }
@@ -180,6 +183,7 @@ export function ImportWizard({
   className,
   initialSource,
 }: ImportWizardProps) {
+  const { t, tPlural } = useI18n()
   const navigate = useNavigate()
 
   // State management
@@ -371,10 +375,16 @@ export function ImportWizard({
       return data
     },
     meta: {
-      errorTitle: 'Failed to discover workloads',
+      errorTitle: t('importWizard.toast.discoverFailed'),
     },
     onSuccess: (data) => {
-      toast.success(`Found ${data.workloads.length} workload(s)`)
+      toast.success(
+        tPlural(
+          data.workloads.length,
+          'importWizard.discover.found.one',
+          'importWizard.discover.found.other'
+        )
+      )
       setCurrentStep('discover-workloads')
     },
   })
@@ -454,17 +464,17 @@ export function ImportWizard({
       return data
     },
     meta: {
-      errorTitle: 'Failed to create import plan',
+      errorTitle: t('importWizard.toast.createPlanFailed'),
     },
     onSuccess: (data) => {
       setImportPlan(data)
       setSessionId(data.session_id) // Save session_id from plan response
       setCurrentStep('review-plan')
       if (data.can_execute) {
-        toast.success('Import plan created successfully')
+        toast.success(t('importWizard.toast.planCreated'))
       } else {
-        toast.warning('Plan created but may have issues', {
-          description: 'Review the plan before proceeding',
+        toast.warning(t('importWizard.toast.planHasIssues'), {
+          description: t('importWizard.toast.planHasIssuesDesc'),
         })
       }
     },
@@ -476,8 +486,8 @@ export function ImportWizard({
       const { data: project } = await getProject({ path: { id: projectId } })
       navigate(project ? `/projects/${project.slug}` : '/projects')
     } catch {
-      toast.error('Failed to fetch service details', {
-        description: 'Redirecting to projects list...',
+      toast.error(t('importWizard.toast.fetchServiceFailed'), {
+        description: t('importWizard.toast.redirectingToProjects'),
       })
       setTimeout(() => {
         navigate('/projects')
@@ -507,7 +517,7 @@ export function ImportWizard({
       return data
     },
     meta: {
-      errorTitle: 'Failed to execute import',
+      errorTitle: t('importWizard.toast.executeFailed'),
     },
     onSuccess: async (data) => {
       // Import is synchronous, so this is the final result. Only a running
@@ -516,19 +526,19 @@ export function ImportWizard({
       setCurrentStep('execute')
       const outcome = importOutcome(data.status)
       if (outcome === 'running' && data.project_id) {
-        toast.success('Import completed', {
-          description: 'Opening your new service...',
+        toast.success(getOutcomeTitle('running', t), {
+          description: t('importResult.openingService'),
         })
         await openProject(data.project_id)
       } else if (outcome === 'not-started') {
-        toast.success('Imported, not started')
+        toast.success(getOutcomeTitle('not-started', t))
       } else {
-        toast.error('Import failed')
+        toast.error(getOutcomeTitle('failed', t))
       }
     },
     onError: (error: any) => {
-      toast.error('Failed to execute import', {
-        description: error?.detail || 'Please try again',
+      toast.error(t('importWizard.toast.executeFailed'), {
+        description: error?.detail || t('importWizard.toast.tryAgain'),
       })
     },
   })
@@ -595,14 +605,15 @@ export function ImportWizard({
     setSelectedWorkload(workload)
   }
 
-  // Handle repository selection
-  const handleRepositorySelect = (
-    repository: RepositoryResponse,
-    connectionId: number
-  ) => {
-    setSelectedRepository(repository)
-    setSelectedConnectionId(connectionId)
-  }
+  // Handle repository selection (stable identity so RepositorySelector does
+  // not re-fetch when the wizard re-renders on locale switches)
+  const handleRepositorySelect = useCallback(
+    (repository: RepositoryResponse, connectionId: number) => {
+      setSelectedRepository(repository)
+      setSelectedConnectionId(connectionId)
+    },
+    []
+  )
 
   // Handle create plan
   const handleCreatePlan = () => {
@@ -748,7 +759,7 @@ export function ImportWizard({
               </div>
             ) : (
               <RadioGroup
-                aria-label="Import source"
+                aria-label={t('importWizard.source.radioGroupAria')}
                 value={selectedSource || ''}
                 onValueChange={(value) =>
                   handleSourceSelect(value as ImportSource)
@@ -792,12 +803,12 @@ export function ImportWizard({
                           {source.available ? (
                             <Badge variant="outline" className="text-xs">
                               <CheckCircle2 className="h-3 w-3 mr-1" />
-                              Available
+                              {t('importWizard.source.available')}
                             </Badge>
                           ) : (
                             <Badge variant="destructive" className="text-xs">
                               <AlertCircle className="h-3 w-3 mr-1" />
-                              Unavailable
+                              {t('importWizard.source.unavailable')}
                             </Badge>
                           )}
                         </div>
@@ -812,19 +823,22 @@ export function ImportWizard({
               <Card>
                 <CardHeader>
                   <CardTitle className="text-base">
-                    Connect to{' '}
-                    {sources?.find((s) => s.source === selectedSource)?.name ??
-                      selectedSource}
+                    {t('importWizard.credentials.title', {
+                      source:
+                        sources?.find((s) => s.source === selectedSource)
+                          ?.name ?? selectedSource,
+                    })}
                   </CardTitle>
                   <CardDescription className="text-xs">
-                    Credentials are used for this import only — they are never
-                    stored.
+                    {t('importWizard.credentials.description')}
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
                   {credentialFields.includes('base_url') && (
                     <div className="space-y-2">
-                      <Label htmlFor="import-base-url">Instance URL</Label>
+                      <Label htmlFor="import-base-url">
+                        {t('importWizard.credentials.instanceUrlLabel')}
+                      </Label>
                       <Input
                         id="import-base-url"
                         placeholder={
@@ -838,12 +852,16 @@ export function ImportWizard({
                   )}
                   {credentialFields.includes('token') && (
                     <div className="space-y-2">
-                      <Label htmlFor="import-token">API token</Label>
+                      <Label htmlFor="import-token">
+                        {t('importWizard.credentials.apiTokenLabel')}
+                      </Label>
                       <Input
                         id="import-token"
                         type="password"
                         autoComplete="off"
-                        placeholder="Paste the API token"
+                        placeholder={t(
+                          'importWizard.credentials.apiTokenPlaceholder'
+                        )}
                         value={credentialToken}
                         onChange={(e) => setCredentialToken(e.target.value)}
                       />
@@ -894,16 +912,13 @@ export function ImportWizard({
                         htmlFor="import-skip-tls-verify"
                         className="text-xs font-normal text-muted-foreground leading-tight"
                       >
-                        Skip TLS certificate verification — needed for a
-                        self-signed certificate (e.g. Portainer&apos;s default
-                        install). Only enable this if you trust the network path
-                        to this instance.
+                        {t('importWizard.credentials.skipTlsVerify')}
                       </Label>
                     </div>
                   )}
-                  {SOURCE_CREDENTIALS[selectedSource]?.tokenHelp && (
+                  {SOURCE_CREDENTIALS[selectedSource]?.tokenHelpKey && (
                     <p className="text-xs text-muted-foreground">
-                      {SOURCE_CREDENTIALS[selectedSource].tokenHelp}
+                      {t(SOURCE_CREDENTIALS[selectedSource].tokenHelpKey)}
                     </p>
                   )}
                 </CardContent>
@@ -912,14 +927,23 @@ export function ImportWizard({
           </div>
         )
 
-      case 'discover-workloads':
+      case 'discover-workloads': {
+        const foundCountText = discoverMutation.data?.workloads
+          ? tPlural(
+              discoverMutation.data.workloads.length,
+              'importWizard.discover.found.one',
+              'importWizard.discover.found.other'
+            )
+          : ''
         return (
           <div className="space-y-4">
             {discoverMutation.isPending ? (
               <div className="flex flex-col items-center justify-center py-12">
                 <Loader2 className="h-8 w-8 animate-spin text-primary mb-4" />
                 <p className="text-sm text-muted-foreground">
-                  Discovering workloads from {selectedSource}...
+                  {t('importWizard.discover.loading', {
+                    source: selectedSource ?? '',
+                  })}
                 </p>
               </div>
             ) : discoverMutation.data?.workloads ? (
@@ -930,7 +954,7 @@ export function ImportWizard({
                   <div className="relative">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                     <Input
-                      placeholder="Search workloads..."
+                      placeholder={t('importWizard.discover.searchPlaceholder')}
                       value={workloadSearchTerm}
                       onChange={(e) => setWorkloadSearchTerm(e.target.value)}
                       className="pl-9 pr-9"
@@ -938,7 +962,7 @@ export function ImportWizard({
                     />
                     {workloadSearchTerm && (
                       <Button
-                        aria-label="Clear search"
+                        aria-label={t('importWizard.discover.clearSearchAria')}
                         variant="ghost"
                         size="sm"
                         className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7 p-0"
@@ -952,10 +976,13 @@ export function ImportWizard({
                   {/* Toggle Extended Filters Button */}
                   <div className="flex items-center justify-between">
                     <p className="text-sm text-muted-foreground">
-                      Found {discoverMutation.data.workloads.length} workload(s)
                       {filteredWorkloads.length !==
-                        discoverMutation.data.workloads.length &&
-                        ` • Showing ${filteredWorkloads.length}`}
+                      discoverMutation.data.workloads.length
+                        ? t('importWizard.discover.foundFiltered', {
+                            found: foundCountText,
+                            shown: filteredWorkloads.length,
+                          })
+                        : foundCountText}
                     </p>
                     <Button
                       variant="outline"
@@ -965,7 +992,9 @@ export function ImportWizard({
                       }
                     >
                       <Filter className="h-4 w-4 mr-2" />
-                      {showExtendedFilters ? 'Hide' : 'Show'} Filters
+                      {showExtendedFilters
+                        ? t('importWizard.discover.hideFilters')
+                        : t('importWizard.discover.showFilters')}
                     </Button>
                   </div>
 
@@ -974,13 +1003,15 @@ export function ImportWizard({
                     <Card>
                       <CardHeader>
                         <CardTitle className="text-base">
-                          Advanced filters
+                          {t('importWizard.discover.advancedFiltersTitle')}
                         </CardTitle>
                       </CardHeader>
                       <CardContent className="space-y-3">
                         <div className="grid grid-cols-2 gap-3">
                           <div>
-                            <Label>Status</Label>
+                            <Label>
+                              {t('importWizard.discover.statusLabel')}
+                            </Label>
                             <Select
                               value={workloadStatusFilter}
                               onValueChange={setWorkloadStatusFilter}
@@ -990,7 +1021,7 @@ export function ImportWizard({
                               </SelectTrigger>
                               <SelectContent>
                                 <SelectItem value="all">
-                                  All statuses
+                                  {t('importWizard.discover.allStatuses')}
                                 </SelectItem>
                                 {workloadFilters.statuses.map((status) => (
                                   <SelectItem key={status} value={status}>
@@ -1002,7 +1033,9 @@ export function ImportWizard({
                           </div>
 
                           <div>
-                            <Label>Type</Label>
+                            <Label>
+                              {t('importWizard.discover.typeLabel')}
+                            </Label>
                             <Select
                               value={workloadTypeFilter}
                               onValueChange={setWorkloadTypeFilter}
@@ -1011,7 +1044,9 @@ export function ImportWizard({
                                 <SelectValue />
                               </SelectTrigger>
                               <SelectContent>
-                                <SelectItem value="all">All Types</SelectItem>
+                                <SelectItem value="all">
+                                  {t('importWizard.discover.allTypes')}
+                                </SelectItem>
                                 {workloadFilters.types.map((type) => (
                                   <SelectItem key={type} value={type}>
                                     {type}
@@ -1035,7 +1070,7 @@ export function ImportWizard({
                             className="w-full"
                           >
                             <X className="h-4 w-4 mr-2" />
-                            Clear advanced filters
+                            {t('importWizard.discover.clearFilters')}
                           </Button>
                         )}
                       </CardContent>
@@ -1048,15 +1083,17 @@ export function ImportWizard({
                   <Card className="border-dashed">
                     <CardContent className="flex flex-col items-center justify-center py-12">
                       <Container className="h-12 w-12 text-muted-foreground mb-4" />
-                      <p className="text-sm font-medium">No workloads found</p>
+                      <p className="text-sm font-medium">
+                        {t('importWizard.discover.emptyTitle')}
+                      </p>
                       <p className="text-xs text-muted-foreground mt-1">
-                        Try adjusting your filters
+                        {t('importWizard.discover.emptyHint')}
                       </p>
                     </CardContent>
                   </Card>
                 ) : (
                   <RadioGroup
-                    aria-label="Workload to import"
+                    aria-label={t('importWizard.discover.radioGroupAria')}
                     value={selectedWorkload?.id || ''}
                     onValueChange={(value) => {
                       const workload = filteredWorkloads.find(
@@ -1114,6 +1151,7 @@ export function ImportWizard({
             ) : null}
           </div>
         )
+      }
 
       case 'select-repository':
         return (
@@ -1121,10 +1159,7 @@ export function ImportWizard({
             <Alert>
               <AlertCircle className="h-4 w-4" />
               <AlertDescription>
-                Optionally link a repository for automatic preset detection and
-                future git-push deploys. Image-only workloads and public
-                repositories deploy fine without one — the framework preset and
-                branch can be set manually on the next step.
+                {t('importWizard.repository.hint')}
               </AlertDescription>
             </Alert>
 
@@ -1142,8 +1177,7 @@ export function ImportWizard({
             <Alert>
               <AlertCircle className="h-4 w-4" />
               <AlertDescription>
-                Configure your service settings. The framework preset is
-                auto-detected from your repository.
+                {t('importWizard.configure.hint')}
               </AlertDescription>
             </Alert>
 
@@ -1152,13 +1186,17 @@ export function ImportWizard({
               <CardContent className="pt-6 space-y-6">
                 {/* Project Name */}
                 <div className="space-y-2">
-                  <Label className="text-base font-semibold">
-                    Service name
+                  <Label
+                    htmlFor="import-service-name"
+                    className="text-base font-semibold"
+                  >
+                    {t('importWizard.configure.serviceNameLabel')}
                   </Label>
                   <p className="text-sm text-muted-foreground">
-                    Enter a name for your service
+                    {t('importWizard.configure.serviceNameDesc')}
                   </p>
                   <Input
+                    id="import-service-name"
                     value={projectName}
                     onChange={(e) => setProjectName(e.target.value)}
                     placeholder="my-awesome-project"
@@ -1168,9 +1206,18 @@ export function ImportWizard({
 
                 {/* Branch Selection */}
                 <div className="space-y-2">
-                  <Label className="text-base font-semibold">Branch</Label>
+                  <Label
+                    htmlFor={
+                      selectedRepository && selectedConnectionId
+                        ? undefined
+                        : 'import-branch'
+                    }
+                    className="text-base font-semibold"
+                  >
+                    {t('importWizard.configure.branchLabel')}
+                  </Label>
                   <p className="text-sm text-muted-foreground">
-                    Select the branch to deploy from
+                    {t('importWizard.configure.branchDesc')}
                   </p>
                   {selectedRepository && selectedConnectionId ? (
                     <BranchSelector
@@ -1185,6 +1232,7 @@ export function ImportWizard({
                     />
                   ) : (
                     <Input
+                      id="import-branch"
                       value={selectedBranch}
                       onChange={(e) => setSelectedBranch(e.target.value)}
                       placeholder="main"
@@ -1195,16 +1243,16 @@ export function ImportWizard({
                 {/* Framework Preset */}
                 <div className="space-y-2">
                   <Label className="text-base font-semibold">
-                    Framework preset
+                    {t('importWizard.configure.presetLabel')}
                   </Label>
                   <p className="text-sm text-muted-foreground">
-                    Configure the service type based on the detected framework
+                    {t('importWizard.configure.presetDesc')}
                   </p>
                   {!selectedBranch ? (
                     <Alert>
                       <AlertCircle className="h-4 w-4" />
                       <AlertDescription>
-                        Please select a branch first to detect framework presets
+                        {t('importWizard.configure.selectBranchFirst')}
                       </AlertDescription>
                     </Alert>
                   ) : (
@@ -1218,8 +1266,11 @@ export function ImportWizard({
                       />
 
                       <div>
-                        <Label>Root directory</Label>
+                        <Label htmlFor="import-root-directory">
+                          {t('importWizard.configure.rootDirLabel')}
+                        </Label>
                         <Input
+                          id="import-root-directory"
                           value={rootDirectory}
                           onChange={(e) => setRootDirectory(e.target.value)}
                           placeholder="./"
@@ -1228,8 +1279,8 @@ export function ImportWizard({
                         />
                         <p className="text-xs text-muted-foreground mt-1">
                           {selectedPreset !== 'custom'
-                            ? 'Directory is set based on the selected preset'
-                            : 'Enter the root directory for your custom configuration'}
+                            ? t('importWizard.configure.rootDirFromPreset')
+                            : t('importWizard.configure.rootDirCustomHint')}
                         </p>
                       </div>
                     </div>
@@ -1247,7 +1298,7 @@ export function ImportWizard({
               <div className="flex flex-col items-center justify-center py-12">
                 <Loader2 className="h-8 w-8 animate-spin text-primary mb-4" />
                 <p className="text-sm text-muted-foreground">
-                  Creating import plan...
+                  {t('importWizard.review.loading')}
                 </p>
               </div>
             ) : importPlan ? (
@@ -1256,8 +1307,7 @@ export function ImportWizard({
                   <Alert variant="destructive">
                     <AlertCircle className="h-4 w-4" />
                     <AlertDescription>
-                      This plan may have issues. Please review carefully before
-                      proceeding.
+                      {t('importWizard.review.issuesWarning')}
                     </AlertDescription>
                   </Alert>
                 )}
@@ -1271,37 +1321,43 @@ export function ImportWizard({
 
                 <Card>
                   <CardHeader>
-                    <CardTitle>Service configuration</CardTitle>
+                    <CardTitle>
+                      {t('importWizard.review.configTitle')}
+                    </CardTitle>
                     <CardDescription>
                       {importPlan.plan.summary.headline}
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-3">
                     <div className="grid grid-cols-2 gap-2 text-sm">
-                      <div className="text-muted-foreground">Service Name:</div>
+                      <div className="text-muted-foreground">
+                        {t('importWizard.review.serviceName')}
+                      </div>
                       <div className="font-medium">{projectName}</div>
 
                       <div className="text-muted-foreground">
-                        Generated Name:
+                        {t('importWizard.review.generatedName')}
                       </div>
                       <div className="font-medium">
                         {importPlan.plan.project.name}
                       </div>
 
-                      <div className="text-muted-foreground">Type:</div>
+                      <div className="text-muted-foreground">
+                        {t('importWizard.review.type')}
+                      </div>
                       <div className="font-medium">
                         {importPlan.plan.project.project_type}
                       </div>
 
                       <div className="text-muted-foreground">
-                        Selected Preset:
+                        {t('importWizard.review.selectedPreset')}
                       </div>
                       <div className="font-medium">
                         {selectedPreset?.split('::')[0] || 'custom'}
                       </div>
 
                       <div className="text-muted-foreground">
-                        Root directory:
+                        {t('importWizard.review.rootDirectory')}
                       </div>
                       <div className="font-medium">
                         <code className="px-2 py-1 bg-muted rounded text-xs">
@@ -1309,14 +1365,18 @@ export function ImportWizard({
                         </code>
                       </div>
 
-                      <div className="text-muted-foreground">Branch:</div>
+                      <div className="text-muted-foreground">
+                        {t('importWizard.review.branch')}
+                      </div>
                       <div className="font-medium">
                         <code className="px-2 py-1 bg-muted rounded text-xs">
                           {selectedBranch}
                         </code>
                       </div>
 
-                      <div className="text-muted-foreground">Source:</div>
+                      <div className="text-muted-foreground">
+                        {t('importWizard.review.source')}
+                      </div>
                       <div className="font-medium">
                         {importPlan.plan.source}
                       </div>
@@ -1324,7 +1384,7 @@ export function ImportWizard({
                       {selectedRepository && (
                         <>
                           <div className="text-muted-foreground">
-                            Repository:
+                            {t('importWizard.review.repository')}
                           </div>
                           <div className="font-medium">
                             {selectedRepository.full_name}
@@ -1342,18 +1402,16 @@ export function ImportWizard({
                     0 && (
                     <Card>
                       <CardHeader>
-                        <CardTitle>Environment variables</CardTitle>
+                        <CardTitle>
+                          {t('importWizard.review.envVarsTitle')}
+                        </CardTitle>
                         <CardDescription>
-                          {
+                          {tPlural(
                             Object.keys(importPlan.plan.deployment.env_vars)
-                              .length
-                          }{' '}
-                          environment variable
-                          {Object.keys(importPlan.plan.deployment.env_vars)
-                            .length === 1
-                            ? ''
-                            : 's'}{' '}
-                          detected
+                              .length,
+                            'importWizard.review.envVarsCount.one',
+                            'importWizard.review.envVarsCount.other'
+                          )}
                         </CardDescription>
                       </CardHeader>
                       <CardContent>
@@ -1434,9 +1492,11 @@ export function ImportWizard({
           <StepIcon className="h-6 w-6 text-primary" />
         </div>
         <div>
-          <h2 className="text-2xl font-bold">{currentStepConfig.title}</h2>
+          <h2 className="text-2xl font-bold">
+            {t(currentStepConfig.titleKey)}
+          </h2>
           <p className="text-sm text-muted-foreground">
-            {currentStepConfig.description}
+            {t(currentStepConfig.descriptionKey)}
           </p>
         </div>
       </div>
@@ -1478,7 +1538,7 @@ export function ImportWizard({
               disabled={executeImportMut.isPending}
             >
               <ArrowLeft className="h-4 w-4 mr-2" />
-              Back
+              {t('importWizard.nav.back')}
             </Button>
           )}
         </div>
@@ -1486,7 +1546,7 @@ export function ImportWizard({
         <div className="flex gap-3">
           {onCancel && currentStep !== 'execute' && (
             <Button variant="outline" onClick={onCancel}>
-              Cancel
+              {t('importWizard.nav.cancel')}
             </Button>
           )}
 
@@ -1505,16 +1565,20 @@ export function ImportWizard({
                 executeImportMut.isPending
               }
             >
-              {currentStep === 'select-source' && 'Discover Workloads'}
-              {currentStep === 'discover-workloads' && 'Continue'}
-              {currentStep === 'select-repository' && 'Configure Service'}
-              {currentStep === 'configure-project' && 'Create Plan'}
+              {currentStep === 'select-source' &&
+                t('importWizard.nav.discoverWorkloads')}
+              {currentStep === 'discover-workloads' &&
+                t('importWizard.nav.continue')}
+              {currentStep === 'select-repository' &&
+                t('importWizard.nav.configureService')}
+              {currentStep === 'configure-project' &&
+                t('importWizard.nav.createPlan')}
               {currentStep === 'review-plan' &&
                 (executeImportMut.isPending
-                  ? 'Importing...'
+                  ? t('importWizard.nav.importing')
                   : startApplication
-                    ? 'Import and start'
-                    : 'Import only')}
+                    ? t('importWizard.nav.importAndStart')
+                    : t('importWizard.nav.importOnly'))}
               <ArrowRight className="h-4 w-4 ml-2" />
             </Button>
           )}

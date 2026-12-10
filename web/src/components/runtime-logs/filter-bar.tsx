@@ -10,6 +10,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { useI18n } from '@/i18n'
+
+const TAIL_LINE_OPTIONS = [100, 500, 1000, 5000] as const
 
 interface FilterBarProps {
   onStartDateChange: (date: Date | undefined) => void
@@ -28,10 +31,14 @@ export function FilterBar({
   endDate,
   tailLines,
 }: FilterBarProps) {
+  const { t } = useI18n()
+
   return (
     <div className="flex flex-col sm:flex-row gap-4">
       <div className="grid gap-2">
-        <Label className="text-foreground">Date range</Label>
+        <Label className="text-foreground">
+          {t('runtimeLogFilter.dateRange')}
+        </Label>
         <DateRangePicker
           date={{ from: startDate, to: endDate }}
           onDateChange={(date) => {
@@ -42,19 +49,22 @@ export function FilterBar({
       </div>
 
       <div className="grid gap-2">
-        <Label className="text-foreground">Tail lines</Label>
+        <Label className="text-foreground">
+          {t('runtimeLogFilter.tailLines')}
+        </Label>
         <Select
           value={tailLines?.toString()}
           onValueChange={(value) => onTailLinesChange(Number(value))}
         >
           <SelectTrigger className="w-[180px] bg-background">
-            <SelectValue placeholder="Number of lines" />
+            <SelectValue placeholder={t('runtimeLogFilter.numberOfLines')} />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="100">Last 100 lines</SelectItem>
-            <SelectItem value="500">Last 500 lines</SelectItem>
-            <SelectItem value="1000">Last 1000 lines</SelectItem>
-            <SelectItem value="5000">Last 5000 lines</SelectItem>
+            {TAIL_LINE_OPTIONS.map((count) => (
+              <SelectItem key={count} value={String(count)}>
+                {t('runtimeLogFilter.lastLines', { count })}
+              </SelectItem>
+            ))}
           </SelectContent>
         </Select>
       </div>
