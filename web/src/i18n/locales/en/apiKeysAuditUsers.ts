@@ -513,4 +513,17 @@ export const enApiKeysAuditUsers = {
     'Update user information. The user will receive an email if their email address is changed.',
   'teamUsers.editDialog.nameLabel': 'Name',
   'teamUsers.editDialog.emailLabel': 'Email',
+  'audit.filter.allTypes': 'All types',
+  'audit.resourceLabel': 'Resource: {{id}}',
+  'audit.showAllResources': 'Show all resources',
+  'audit.timezoneHint':
+    'Times use your browser’s time zone. Results are shown {{count}} at a time.',
+  'audit.usersFailed.title': 'User filter unavailable',
+  'audit.usersFailed.body': 'Audit records are still available.',
+  'audit.usersFailed.retry': 'Retry users',
+  'audit.refreshFailed.title': 'Could not refresh audit logs',
+  'audit.refreshFailed.body': 'Showing the last loaded records.',
+  'audit.loadFailed.title': 'Could not load audit logs',
+  'audit.loadFailed.description':
+    'The request failed. Retry with your current filters.',
 } as const

@@ -150,7 +150,8 @@ function DeploymentSource({
   deployment: DeploymentResponse
   projectSourceType?: SourceType
 }) {
-  const source = deploymentSourceSummary(deployment, projectSourceType)
+  const { t } = useI18n()
+  const source = deploymentSourceSummary(deployment, projectSourceType, t)
 
   if (source.kind === 'git') {
     return (

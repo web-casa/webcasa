@@ -317,4 +317,34 @@ export const enMonitoringAlerts = {
   'noNodeSamples.worker.description':
     'No CPU, memory or disk sample was recorded for this worker in the last {{range}}. Its agent reports them with every heartbeat (about every 30 s), so a newly joined worker fills in within a minute. If none arrive, check that temps agent is running on the worker and can reach the control plane, and review the collection settings.',
   'noNodeSamples.action': 'Metrics monitoring settings',
+  'serverMon.cpuUsage': 'CPU usage',
+  'serverMon.cpuAllNodesDesc':
+    'Mean across nodes of each one’s share of all its cores',
+  'serverMon.cpuHostDesc': 'All cores of {{host}}',
+  'serverMon.memoryUsage': 'Memory usage',
+  'serverMon.memoryDesc': 'Used memory, excluding reclaimable cache',
+  'serverMon.diskSpace': 'Disk space',
+  'serverMon.peakSub': 'Peak {{value}} at {{time}} in the last {{range}}',
+  'serverMon.usedOfTotal': '{{used}} of {{total}}',
+  'serverMon.reclaimable': '{{size}} reclaimable',
+  'serverMon.inUse': '· {{active}}/{{total}} in use',
+  'serverMon.slice.images': 'Images',
+  'serverMon.slice.containers': 'Containers',
+  'serverMon.slice.volumes': 'Volumes',
+  'serverMon.slice.build_cache': 'Build cache',
+  'serverMon.disk.free': '{{size}} free',
+  'serverMon.disk.insufficient':
+    '{{free}} · collecting history to project growth (needs {{hours}} h)',
+  'serverMon.disk.steady':
+    '{{free}} · no steady growth over the last {{span}}',
+  'serverMon.disk.unreliable':
+    '{{free}} · usage jumped recently; too irregular to project',
+  'serverMon.disk.growing':
+    '{{free}} · growing {{rate}}/day over the last {{span}}, full in {{days}}',
+  'serverMon.days.notGrowing': 'not growing',
+  'serverMon.days.lessThanOne': 'less than a day',
+  'serverMon.days.one': '1 day',
+  'serverMon.days.other': '{{count}} days',
+  'serverMon.days.months': '{{count}} months',
+  'serverMon.days.years': '{{count}} years',
 } as const

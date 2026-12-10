@@ -337,6 +337,7 @@ const SLICE_COLORS = [
 ]
 
 function DockerDiskUsageCard() {
+  const { t } = useI18n()
   const q = useQuery({
     ...nodeDockerDiskUsageGetOptions({
       path: { node_id: CONTROL_PLANE_NODE_ID },
@@ -407,7 +408,9 @@ function DockerDiskUsageCard() {
                 {formatBytesDecimal(usage.total_bytes)}
               </span>
               <span className="text-xs tabular-nums text-muted-foreground">
-                {formatBytesDecimal(reclaimable)} reclaimable
+                {t('serverMon.reclaimable', {
+                  size: formatBytesDecimal(reclaimable),
+                })}
               </span>
             </div>
             <div
@@ -438,10 +441,13 @@ function DockerDiskUsageCard() {
                         style={{ backgroundColor: SLICE_COLORS[i] }}
                       />
                       <span className="truncate">
-                        {s.label}
+                        {t(`serverMon.slice.${s.key}`)}
                         <span className="text-muted-foreground">
                           {' '}
-                          · {c.active_count}/{c.total_count} in use
+                          {t('serverMon.inUse', {
+                            active: c.active_count,
+                            total: c.total_count,
+                          })}
                         </span>
                       </span>
                     </span>
@@ -890,52 +896,66 @@ export function ServerMonitoring({
         {!noSamples && (
           <>
             <UsageCard
-              title="CPU usage"
+              title={t('serverMon.cpuUsage')}
               description={
                 scope.kind === 'all'
-                  ? 'Mean across nodes of each one’s share of all its cores'
-                  : `All cores of ${subject.host}`
+                  ? t('serverMon.cpuAllNodesDesc')
+                  : t('serverMon.cpuHostDesc', { host: subject.host })
               }
               percent={cpuNow}
               absolute={null}
               thresholds={CPU_THRESHOLDS}
               sub={
                 cpuPeak
-                  ? `Peak ${formatPercent(cpuPeak.value)} at ${label(cpuPeak.time)} in the last ${range}`
+                  ? t('serverMon.peakSub', {
+                      value: formatPercent(cpuPeak.value),
+                      time: label(cpuPeak.time),
+                      range,
+                    })
                   : null
               }
               isPending={latest.isPending && cpu.isPending}
             />
             <UsageCard
-              title="Memory usage"
-              description="Used memory, excluding reclaimable cache"
+              title={t('serverMon.memoryUsage')}
+              description={t('serverMon.memoryDesc')}
               percent={memPct}
               absolute={
                 memUsed != null && memTotal != null
-                  ? `${formatBytesBinary(memUsed)} of ${formatBytesBinary(memTotal)}`
+                  ? t('serverMon.usedOfTotal', {
+                      used: formatBytesBinary(memUsed),
+                      total: formatBytesBinary(memTotal),
+                    })
                   : null
               }
               thresholds={MEMORY_THRESHOLDS}
               sub={
                 memPeak
-                  ? `Peak ${formatPercent(memPeak.value)} at ${label(memPeak.time)} in the last ${range}`
+                  ? t('serverMon.peakSub', {
+                      value: formatPercent(memPeak.value),
+                      time: label(memPeak.time),
+                      range,
+                    })
                   : null
               }
               isPending={latest.isPending && memory.isPending}
             />
             <UsageCard
-              title="Disk space"
+              title={t('serverMon.diskSpace')}
               description={subject.diskDescription}
               percent={diskPct}
               absolute={
                 diskUsed != null && diskTotal != null
-                  ? `${formatBytesDecimal(diskUsed)} of ${formatBytesDecimal(diskTotal)}`
+                  ? t('serverMon.usedOfTotal', {
+                      used: formatBytesDecimal(diskUsed),
+                      total: formatBytesDecimal(diskTotal),
+                    })
                   : null
               }
               thresholds={DISK_THRESHOLDS}
               sub={
                 diskTotal != null && diskUsed != null
-                  ? diskProjectionCaption(diskTotal - diskUsed, projection)
+                  ? diskProjectionCaption(diskTotal - diskUsed, projection, t)
                   : null
               }
               isPending={latest.isPending && disk.isPending}

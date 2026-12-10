@@ -531,4 +531,27 @@ export const enSettings = {
   'groupChrome.missing.analytics': 'No service sends page views yet.',
   'groupChrome.missing.domains': 'No custom domain yet.',
   'groupChrome.missing.databases': 'No database linked yet.',
+  'account.roleLabel': 'Role',
+  'account.roleChangeHint': 'Contact an administrator to change your role.',
+  'account.password.title': 'Change password',
+  'account.password.description':
+    "Update your account password. You'll need your current password to confirm the change.",
+  'account.password.descriptionMfa':
+    "Update your account password. You'll need your current password to confirm the change. Because you have MFA enabled, a TOTP code (or recovery code) is also required.",
+  'account.password.currentLabel': 'Current password',
+  'account.password.newLabel': 'New password',
+  'account.password.confirmLabel': 'Confirm new password',
+  'account.password.mfaLabel': 'MFA code',
+  'account.password.mfaPlaceholder': '6-digit TOTP or recovery code',
+  'account.password.revokeLabel': 'Sign out of all other sessions',
+  'account.password.revokeHelp':
+    "Revokes every session except this one. Recommended if you're rotating because of a leak or shared device.",
+  'account.password.submit': 'Change password',
+  'account.mfa.title': 'Two-factor authentication',
+  'account.mfa.description':
+    'Add an extra layer of security to your account by enabling two-factor authentication',
+  'account.mfa.enabledBanner':
+    'Two-factor authentication is currently enabled for your account.',
+  'account.mfa.disable': 'Disable 2FA',
+  'account.mfa.setup': 'Set up 2FA',
 } as const

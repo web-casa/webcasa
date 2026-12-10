@@ -5,6 +5,9 @@ export type { AssistantPageContext } from './AiAssistantContext-shared'
 export type { AssistantProject } from './AiAssistantContext-shared'
 export type { AiChatContext } from './AiAssistantContext-shared'
 export { AiAssistantProvider } from './AiAssistantContext-components'
-export { useAiAssistant } from './AiAssistantContext-shared'
+export {
+  useAiAssistant,
+  useOptionalAiAssistant,
+} from './AiAssistantContext-shared'
 export { useAssistantPageContext } from './AiAssistantContext-shared'
 export { useAssistantProject } from './AiAssistantContext-shared'

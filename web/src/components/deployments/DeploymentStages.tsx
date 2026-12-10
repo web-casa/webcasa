@@ -36,7 +36,7 @@ import {
   XCircle,
 } from 'lucide-react'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
-import { useAiAssistant } from '../ai/AiAssistantContext'
+import { useOptionalAiAssistant } from '../ai/AiAssistantContext'
 import { ElapsedTime } from '../global/ElapsedTime'
 import {
   JobLogNoticeBar,
@@ -446,10 +446,10 @@ export function DeploymentStages({
     useState<DeploymentJobResponse | null>(null)
 
   // AI debugging chat (ADR-023), opened from a failed stage into the persistent
-  // app-level dock. The chat is scoped to the whole deployment.
-  const { open: openAiAssistant } = useAiAssistant()
+  // app-level dock when an AiAssistantProvider is mounted.
+  const openAiAssistant = useOptionalAiAssistant()?.open
   const debugWithAi = () => {
-    openAiAssistant({
+    openAiAssistant?.({
       projectId: project.id,
       context: {
         contextType: 'deployment',
@@ -617,7 +617,7 @@ export function DeploymentStages({
                 </div>
               </div>
               <div className="flex shrink-0 items-center gap-2 pl-3 sm:gap-3">
-                {stage.status === 'failure' && (
+                {stage.status === 'failure' && openAiAssistant && (
                   <Button
                     variant="outline"
                     size="sm"

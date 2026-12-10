@@ -479,6 +479,9 @@ impl RedisService {
                     host_config: Some(HostConfig {
                         volumes_from: Some(vec![container.to_string()]),
                         network_mode: (!fetches).then(|| "none".to_string()),
+                        extra_hosts: fetches
+                            .then(crate::utils::managed_service_extra_hosts)
+                            .flatten(),
                         ..Default::default()
                     }),
                     networking_config: fetches.then(|| NetworkingConfig {

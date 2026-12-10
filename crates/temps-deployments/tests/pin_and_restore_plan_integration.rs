@@ -525,3 +525,89 @@ async fn concurrent_pin_requests_never_exceed_project_quota() {
     assert_eq!(succeeded, MAX_PINNED_PER_PROJECT as usize);
     assert_eq!(quota_exceeded, 3);
 }
+
+#[tokio::test]
+async fn rollback_rejects_compose_deployment_without_image_as_invalid_deployment_state() {
+    let test_db = TestDatabase::with_migrations()
+        .await
+        .expect("migrated test db");
+    let db = test_db.db.clone();
+    let now = Utc::now();
+
+    let project = projects::ActiveModel {
+        name: Set("compose-rb-test".into()),
+        slug: Set("compose-rb-test".into()),
+        repo_name: Set("".into()),
+        repo_owner: Set("".into()),
+        directory: Set(".".into()),
+        main_branch: Set("main".into()),
+        preset: Set(Preset::DockerCompose),
+        source_type: Set(SourceType::Manual),
+        hosting: Set(Hosting::Hosted),
+        created_at: Set(now),
+        updated_at: Set(now),
+        ..Default::default()
+    }
+    .insert(db.as_ref())
+    .await
+    .expect("insert compose project");
+
+    let env = environments::ActiveModel {
+        project_id: Set(project.id),
+        name: Set("production".into()),
+        slug: Set("production".into()),
+        subdomain: Set("compose-rb-prod".into()),
+        host: Set("compose-rb-prod.localho.st".into()),
+        upstreams: Set(UpstreamList::default()),
+        deployment_config: Set(Some(DeploymentConfig::default())),
+        created_at: Set(now),
+        updated_at: Set(now),
+        ..Default::default()
+    }
+    .insert(db.as_ref())
+    .await
+    .expect("insert environment");
+
+    let dep = deployments::ActiveModel {
+        project_id: Set(project.id),
+        environment_id: Set(env.id),
+        slug: Set("compose-rb-1".into()),
+        state: Set("completed".into()),
+        image_name: Set(None),
+        static_dir_location: Set(None),
+        metadata: Set(Some(Default::default())),
+        created_at: Set(now),
+        updated_at: Set(now),
+        ..Default::default()
+    }
+    .insert(db.as_ref())
+    .await
+    .expect("insert compose deployment without image_name");
+
+    let svc = build_deployment_service(db.clone());
+
+    let err = svc
+        .rollback_to_deployment(project.id, dep.id)
+        .await
+        .expect_err("compose deployment without single image_name must reject rollback");
+
+    assert!(
+        matches!(
+            err,
+            DeploymentError::InvalidDeploymentState(ref msg)
+                if msg.contains("no reusable image reference")
+        ),
+        "expected InvalidDeploymentState (400), got: {err:?}"
+    );
+
+    let total_rows = deployments::Entity::find()
+        .filter(deployments::Column::ProjectId.eq(project.id))
+        .all(db.as_ref())
+        .await
+        .expect("query deployments")
+        .len();
+    assert_eq!(
+        total_rows, 1,
+        "rollback rejection must not leave an orphan deployment row"
+    );
+}

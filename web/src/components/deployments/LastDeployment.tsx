@@ -98,7 +98,7 @@ export function LastDeployment({
                 <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
                   <SourceIcon className="size-3.5 shrink-0" />
                   <span className="truncate">
-                    {deploymentSourceLabel(deployment)}
+                    {deploymentSourceLabel(deployment, t)}
                     {deployment.commit_hash
                       ? ` · ${deployment.commit_hash.slice(0, 7)}`
                       : ''}

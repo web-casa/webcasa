@@ -236,6 +236,7 @@ impl PostgresService {
                     cmd: Some(vec![script]),
                     host_config: Some(HostConfig {
                         binds: Some(binds.clone()),
+                        extra_hosts: crate::utils::managed_service_extra_hosts(),
                         ..Default::default()
                     }),
                     user: Some("0".to_string()),

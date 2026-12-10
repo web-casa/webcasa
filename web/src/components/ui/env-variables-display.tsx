@@ -3,6 +3,7 @@
 import { HighlightedCode } from '@/components/ui/code-block'
 
 import { useState } from 'react'
+import { useI18n } from '@/i18n'
 import { Eye, EyeOff, Loader2 } from 'lucide-react'
 import { Button } from './button'
 import { Badge } from './badge'
@@ -46,6 +47,7 @@ export function EnvVariablesDisplay({
   maxHeight = '10rem',
   reveal,
 }: EnvVariablesDisplayProps) {
+  const { t } = useI18n()
   const [isMasked, setIsMasked] = useState(defaultMasked)
   const [revealed, setRevealed] = useState<Record<string, string> | null>(null)
   const [revealing, setRevealing] = useState(false)
@@ -70,7 +72,9 @@ export function EnvVariablesDisplay({
     try {
       setRevealed(await reveal())
     } catch (err) {
-      setRevealError(getErrorMessage(err, 'The values could not be revealed.'))
+      setRevealError(
+        getErrorMessage(err, t('sharedWidgets.envDisplay.revealError'))
+      )
     } finally {
       setRevealing(false)
     }
@@ -80,7 +84,7 @@ export function EnvVariablesDisplay({
     return (
       <div className="text-center py-8">
         <p className="text-sm text-muted-foreground">
-          No environment variables available
+          {t('sharedWidgets.envDisplay.empty')}
         </p>
       </div>
     )
@@ -91,7 +95,9 @@ export function EnvVariablesDisplay({
       {/* Header with count, copy button, and mask toggle */}
       <div className="flex items-center justify-between">
         <p className="text-xs text-muted-foreground">
-          {count} environment variable{count !== 1 ? 's' : ''} available
+          {count === 1
+            ? t('sharedWidgets.envDisplay.countOne', { count })
+            : t('sharedWidgets.envDisplay.countOther', { count })}
         </p>
         <div className="flex items-center gap-2">
           {showCopy && !(serverMasked && masked) && (
@@ -114,23 +120,27 @@ export function EnvVariablesDisplay({
                 {revealing ? (
                   <>
                     <Loader2 className="h-3 w-3 mr-1 animate-spin" />
-                    Revealing…
+                    {t('sharedWidgets.envDisplay.revealing')}
                   </>
                 ) : masked ? (
                   <>
                     <Eye className="h-3 w-3 mr-1" />
-                    {serverMasked ? 'Reveal values' : 'Unmask'}
+                    {serverMasked
+                      ? t('sharedWidgets.envDisplay.revealValues')
+                      : t('sharedWidgets.envDisplay.unmask')}
                   </>
                 ) : (
                   <>
                     <EyeOff className="h-3 w-3 mr-1" />
-                    {serverMasked ? 'Hide values' : 'Mask'}
+                    {serverMasked
+                      ? t('sharedWidgets.envDisplay.hideValues')
+                      : t('sharedWidgets.envDisplay.mask')}
                   </>
                 )}
               </Button>
               {masked && (
                 <Badge variant="secondary" className="text-xs">
-                  Masked
+                  {t('sharedWidgets.envDisplay.maskedBadge')}
                 </Badge>
               )}
             </>

@@ -78,6 +78,15 @@ export function useAiAssistant(): AiAssistantValue {
 }
 
 /**
+ * Optional variant of {@link useAiAssistant} for views that may render without
+ * an app-level `AiAssistantProvider` (such as slim console builds). Returns
+ * `null` when no provider is mounted instead of throwing into an ErrorBoundary.
+ */
+export function useOptionalAiAssistant(): AiAssistantValue | null {
+  return useContext(AiAssistantContext)
+}
+
+/**
  * Register what the user is currently viewing so the assistant has context.
  * Pass a short description of the page/entity (e.g. the project + trace);
  * pass `null`/`undefined` when there's nothing useful. The value is set while

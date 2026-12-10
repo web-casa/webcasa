@@ -123,7 +123,8 @@ export function Certificates() {
   // claiming on-demand TLS is off.
   const settingsQuery = useSettings({ enabled: showEmptyState })
   const emptyCopy = certificatesEmptyStateCopy(
-    onDemandTlsState(settingsQuery.data, settingsQuery.isError)
+    onDemandTlsState(settingsQuery.data, settingsQuery.isError),
+    t
   )
 
   return (

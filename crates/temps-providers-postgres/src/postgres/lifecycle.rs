@@ -470,6 +470,7 @@ impl PostgresService {
             security_opt: Some(vec!["no-new-privileges:true".to_string()]),
             pids_limit: Some(512),
             init: POSTGRES_CONTAINER_INIT,
+            extra_hosts: crate::utils::managed_service_extra_hosts(),
             ..Default::default()
         };
         resource_limits.apply_to_host_config(&mut host_config);

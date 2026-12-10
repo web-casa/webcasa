@@ -367,4 +367,8 @@ export const zhCNNodesJoin = {
   'nodesJoin.guide.connection.doctorBefore':
     '以上为控制平面视角的状态。如需查看节点本机视角，请在节点上运行 ',
   'nodesJoin.guide.connection.doctorAfter': '。',
+  'nodesPage.col.nodeAddress': '节点地址',
+  'nodesPage.col.lastHeartbeat': '最近心跳',
+  'nodesPage.advancedTrigger': '高级设置：Mesh 中心与关闭、集群网络、DNS 与信任',
+  'ssh.viewContainers': '查看容器',
 } as const satisfies Record<keyof typeof enNodesJoin, string>

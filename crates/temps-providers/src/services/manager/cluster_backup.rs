@@ -939,6 +939,7 @@ echo "[restore] Pre-seed complete"
             cmd: Some(vec!["sh".to_string(), "-c".to_string(), script]),
             host_config: Some(HostConfig {
                 binds: Some(vec![format!("{}:/var/lib/postgresql", primary_volume_name)]),
+                extra_hosts: crate::utils::managed_service_extra_hosts(),
                 ..Default::default()
             }),
             // Run as root so the chown calls land — the helper drops

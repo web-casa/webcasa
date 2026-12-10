@@ -393,4 +393,9 @@ export const enNodesJoin = {
   'nodesJoin.guide.connection.doctorBefore':
     "This is what the control plane can see. For the node's own view, run ",
   'nodesJoin.guide.connection.doctorAfter': ' on it.',
+  'nodesPage.col.nodeAddress': 'Node address',
+  'nodesPage.col.lastHeartbeat': 'Last heartbeat',
+  'nodesPage.advancedTrigger':
+    'Advanced: mesh hub and turn-off, cluster network, DNS and trust',
+  'ssh.viewContainers': 'View containers',
 } as const

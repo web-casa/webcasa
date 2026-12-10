@@ -250,32 +250,54 @@ export function projectDisk(
   }
 }
 
+import type { TranslateFn } from '@/i18n'
+import { translate } from '@/i18n'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
+
 /** The disk card's caption: free space plus what the projection supports. */
 export function diskProjectionCaption(
   freeBytes: number,
-  projection: DiskProjection | null
+  projection: DiskProjection | null,
+  t: TranslateFn = defaultT
 ): string {
-  const free = `${formatBytesDecimal(freeBytes)} free`
+  const free = t('serverMon.disk.free', { size: formatBytesDecimal(freeBytes) })
   if (!projection) return free
   switch (projection.kind) {
     case 'insufficient':
-      return `${free} · collecting history to project growth (needs ${MIN_PROJECTION_SPAN_MS / 3_600_000} h)`
+      return t('serverMon.disk.insufficient', {
+        free,
+        hours: MIN_PROJECTION_SPAN_MS / 3_600_000,
+      })
     case 'steady':
-      return `${free} · no steady growth over the last ${formatAge(projection.spanMs / 1000)}`
+      return t('serverMon.disk.steady', {
+        free,
+        span: formatAge(projection.spanMs / 1000),
+      })
     case 'unreliable':
-      return `${free} · usage jumped recently; too irregular to project`
+      return t('serverMon.disk.unreliable', { free })
     case 'growing':
-      return `${free} · growing ${formatBytesDecimal(projection.bytesPerDay)}/day over the last ${formatAge(projection.spanMs / 1000)}, full in ${formatDays(projection.daysToFull)}`
+      return t('serverMon.disk.growing', {
+        free,
+        rate: formatBytesDecimal(projection.bytesPerDay),
+        span: formatAge(projection.spanMs / 1000),
+        days: formatDays(projection.daysToFull, t),
+      })
   }
 }
 
 /** "44 days", "3 months": a projection in the unit an operator plans in. */
-export function formatDays(d: number): string {
-  if (!Number.isFinite(d)) return 'not growing'
-  if (d < 1) return 'less than a day'
-  if (d < 90) return `${Math.round(d)} day${Math.round(d) === 1 ? '' : 's'}`
-  if (d < 730) return `${Math.round(d / 30)} months`
-  return `${Math.round(d / 365)} years`
+export function formatDays(d: number, t: TranslateFn = defaultT): string {
+  if (!Number.isFinite(d)) return t('serverMon.days.notGrowing')
+  if (d < 1) return t('serverMon.days.lessThanOne')
+  if (d < 90) {
+    const count = Math.round(d)
+    return count === 1
+      ? t('serverMon.days.one')
+      : t('serverMon.days.other', { count })
+  }
+  if (d < 730) return t('serverMon.days.months', { count: Math.round(d / 30) })
+  return t('serverMon.days.years', { count: Math.round(d / 365) })
 }
 
 // ── Formatting ─────────────────────────────────────────────────────────

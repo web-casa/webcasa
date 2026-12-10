@@ -188,7 +188,7 @@ export function DnsProviders() {
                 variant="outline"
                 onClick={() => navigate('/delivery-profiles')}
               >
-                Delivery profiles
+                {t('dnsProviders.deliveryProfiles')}
               </Button>
               <Button
                 variant="outline"
@@ -245,13 +245,13 @@ export function DnsProviders() {
           <EmptyState
             size="compact"
             icon={Globe}
-            title="No DNS providers found"
-            description="Get started by adding a DNS provider like Cloudflare or Namecheap to enable automatic DNS record management"
+            title={t('dnsProviders.empty.title')}
+            description={t('dnsProviders.empty.description')}
             action={
               canManageProviders ? (
                 <Button onClick={() => navigate('/dns-providers/add')}>
                   <Plus className="mr-2 h-4 w-4" />
-                  Add DNS provider
+                  {t('dnsProviders.empty.action')}
                 </Button>
               ) : undefined
             }
@@ -290,7 +290,7 @@ export function DnsProviders() {
                           className="flex items-center gap-1 text-xs"
                         >
                           <CheckCircle2 className="h-3 w-3" />
-                          Active
+                          {t('dnsProviders.active')}
                         </Badge>
                       ) : (
                         <Badge
@@ -340,7 +340,7 @@ export function DnsProviders() {
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button
-                          aria-label="Open menu"
+                          aria-label={t('dnsProviders.openMenu')}
                           variant="ghost"
                           size="icon"
                           className="h-8 w-8"

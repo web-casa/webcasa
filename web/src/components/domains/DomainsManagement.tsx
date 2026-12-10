@@ -261,12 +261,14 @@ export function DomainsManagement({
         row.kind === 'certificate' ? (
           <DomainExpiration domain={row.domain} />
         ) : (
-          <span className="text-muted-foreground">Renewed by Cloudflare</span>
+          <span className="text-muted-foreground">
+            {t('domainsMgmt.renewedByCloudflare')}
+          </span>
         ),
     },
     {
       key: 'actions',
-      header: <span className="sr-only">Actions</span>,
+      header: <span className="sr-only">{t('domainsMgmt.col.actions')}</span>,
       className: 'w-12',
       render: (row) => {
         // A certificate and a tunnel publication can share a single row.
@@ -418,23 +420,25 @@ export function DomainsManagement({
         searchQuery ? (
           <EmptyState
             icon={Search}
-            title="No domains match your search"
-            description={`No domains found matching "${searchQuery}"`}
+            title={t('domainsMgmt.empty.searchTitle')}
+            description={t('domainsMgmt.empty.searchDescription', {
+              query: searchQuery,
+            })}
             action={
               <Button variant="outline" onClick={() => onSearchChange('')}>
-                Clear search
+                {t('domainsMgmt.empty.clearSearch')}
               </Button>
             }
           />
         ) : (
           <EmptyState
             icon={Globe}
-            title="No domains found"
-            description="Get started by adding a custom domain"
+            title={t('domainsMgmt.empty.title')}
+            description={t('domainsMgmt.empty.description')}
             action={
               <Button onClick={() => navigate('/domains/add')}>
                 <Plus className="mr-2 h-4 w-4" />
-                Add domain
+                {t('domainsMgmt.empty.addDomain')}
               </Button>
             }
           />
@@ -464,6 +468,7 @@ export function DomainsManagement({
 }
 
 function DomainStatusBadge({ status }: { status: string }) {
+  const { t } = useI18n()
   const variant: 'default' | 'secondary' | 'destructive' | 'warning' =
     status === 'active'
       ? 'default'
@@ -474,12 +479,18 @@ function DomainStatusBadge({ status }: { status: string }) {
           : status === 'pending_dns'
             ? 'warning'
             : 'secondary'
-  // "active_renewal_failed" is verbose; show a clearer label while keeping the
-  // serving state obvious (the cert is still live).
   const label =
-    status === STATUS_ACTIVE_RENEWAL_FAILED
-      ? 'renewal failed'
-      : status.replace('_', ' ')
+    status === 'active'
+      ? t('domainsMgmt.status.active')
+      : status === STATUS_ACTIVE_RENEWAL_FAILED
+        ? t('domainsMgmt.status.renewalFailed')
+        : status === 'failed'
+          ? t('domainsMgmt.status.failed')
+          : status === 'pending_dns'
+            ? t('domainsMgmt.status.pendingDns')
+            : status === 'pending'
+              ? t('domainsMgmt.status.pending')
+              : status.replace('_', ' ')
   return (
     <Badge variant={variant} className="text-xs">
       {label}
@@ -585,11 +596,12 @@ function DomainExpiration({ domain }: { domain: DomainResponse }) {
 
 /** How a domain gets HTTPS: its own certificate, or the tunnel's provider. */
 function HttpsSource({ row }: { row: DomainRow }) {
+  const { t } = useI18n()
   if (row.kind === 'certificate') {
     const method = row.domain.verification_method
     const how =
       method === 'manual'
-        ? 'Uploaded certificate'
+        ? t('domainsMgmt.https.uploadedCert')
         : method === 'dns-01'
           ? "Let's Encrypt · DNS"
           : "Let's Encrypt · HTTP"
@@ -605,8 +617,10 @@ function HttpsSource({ row }: { row: DomainRow }) {
   return (
     <span className="inline-flex items-center gap-1.5 text-muted-foreground">
       <Cloud className="h-3.5 w-3.5 shrink-0" />
-      {name ? `Tunnel ${name}` : 'No tunnel'}
-      {row.kind === 'tunnel_zone' && ' · covers every name'}
+      {name
+        ? t('domainsMgmt.https.tunnelNamed', { name })
+        : t('domainsMgmt.https.noTunnel')}
+      {row.kind === 'tunnel_zone' && t('domainsMgmt.https.coversEveryName')}
     </span>
   )
 }

@@ -64,6 +64,22 @@ pub fn default_service_log_config() -> bollard::models::HostConfigLogConfig {
 /// PostgreSQL has its own `POSTGRES_CONTAINER_INIT` with the same value.
 pub const MANAGED_SERVICE_CONTAINER_INIT: Option<bool> = Some(true);
 
+/// Docker `HostConfig.extra_hosts` entry that makes `host.docker.internal`
+/// resolve to the Docker host bridge gateway on Linux engines (Docker Desktop
+/// adds it automatically; Linux Docker does not). Managed database containers
+/// and WAL-G / backup helper containers need this when an S3 backup source
+/// points to a host-local endpoint (`127.0.0.1` / `localhost`) rewritten to
+/// `host.docker.internal` — note that the host-side S3 service must still listen
+/// on the Docker bridge or LAN interface (not strictly loopback), and existing
+/// containers pick this up when recreated.
+pub const MANAGED_SERVICE_HOST_GATEWAY: &str = "host.docker.internal:host-gateway";
+
+/// Default `HostConfig.extra_hosts` for managed-service and backup/restore
+/// helper containers so `host.docker.internal` resolves on Linux Docker hosts.
+pub fn managed_service_extra_hosts() -> Option<Vec<String>> {
+    Some(vec![MANAGED_SERVICE_HOST_GATEWAY.to_string()])
+}
+
 /// Whether an existing container's `HostConfig` predates
 /// [`MANAGED_SERVICE_CONTAINER_INIT`]. `HostConfig.Init` is fixed at creation,
 /// so only a recreate applies it.
@@ -438,6 +454,14 @@ mod tests {
             "managed service ports must bind to loopback only, never 0.0.0.0"
         );
         assert_eq!(port_binding.host_port.as_deref(), Some("15432"));
+    }
+
+    #[test]
+    fn test_managed_service_extra_hosts_maps_host_gateway() {
+        assert_eq!(
+            managed_service_extra_hosts(),
+            Some(vec!["host.docker.internal:host-gateway".to_string()])
+        );
     }
 
     #[test]

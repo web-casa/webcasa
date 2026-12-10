@@ -666,6 +666,7 @@ function NodeTable({
   mesh: WireguardMeshStatusResponse | undefined
   overlay: ClusterNetworkNode[] | undefined
 }) {
+  const { t } = useI18n()
   const navigate = useNavigate()
   const overlayNodes = new Map(overlay?.map((node) => [node.id, node]))
   const showOverlay = overlay?.some((node) => node.compute_cidr) ?? false
@@ -681,11 +682,13 @@ function NodeTable({
             <TableHead className="hidden sm:table-cell">Arch</TableHead>
             <TableHead className="hidden md:table-cell">Labels</TableHead>
             <TableHead className="hidden lg:table-cell">Resources</TableHead>
-            <TableHead className="hidden md:table-cell">Node address</TableHead>
+            <TableHead className="hidden md:table-cell">
+              {t('nodesPage.col.nodeAddress')}
+            </TableHead>
             <TableHead className="hidden sm:table-cell">Ingress</TableHead>
             {showMesh && <TableHead>Mesh</TableHead>}
             {showOverlay && <TableHead>Cross-node</TableHead>}
-            <TableHead>Last heartbeat</TableHead>
+            <TableHead>{t('nodesPage.col.lastHeartbeat')}</TableHead>
             <TableHead className="text-right">
               <span className="sr-only">Actions</span>
             </TableHead>
@@ -1073,6 +1076,7 @@ function NodeDetail({
   section: NodeSection
   onBack: () => void
 }) {
+  const { t } = useI18n()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   // Draining, removing or reactivating a node changes what this installation
@@ -1299,7 +1303,8 @@ function NodeDetail({
             <WorkerIngressBadge node={node} />
           </div>
           <p className="text-sm text-muted-foreground mt-0.5">
-            {node.private_address} &middot; {node.role} &middot; Last heartbeat{' '}
+            {node.private_address} &middot; {node.role} &middot;{' '}
+            {t('nodesPage.col.lastHeartbeat')}{' '}
             {formatRelativeTime(node.last_heartbeat)}
           </p>
           <NodeRoleDescription labels={node.labels} />
@@ -2056,7 +2061,7 @@ export function NodesPage() {
         >
           <CollapsibleTrigger className="group inline-flex items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground">
             <ChevronDown className="h-4 w-4 transition-transform group-data-[state=open]:rotate-180" />
-            Advanced: mesh hub and turn-off, cluster network, DNS and trust
+            {t('nodesPage.advancedTrigger')}
           </CollapsibleTrigger>
           <CollapsibleContent className="mt-6 space-y-6">
             <div id="mesh-hub" className="scroll-mt-20">

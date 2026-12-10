@@ -116,8 +116,13 @@ impl DeploymentService {
                 .as_ref()
                 .is_none_or(|location| location.is_empty())
         {
-            return Err(DeploymentError::Other(format!(
+            return Err(DeploymentError::InvalidDeploymentState(format!(
                 "Source deployment {source_deployment_id} has no reusable static artifact"
+            )));
+        }
+        if !is_static && image_name.as_deref().is_none_or(str::is_empty) {
+            return Err(DeploymentError::InvalidDeploymentState(format!(
+                "Source deployment {source_deployment_id} has no reusable image reference"
             )));
         }
 
@@ -265,7 +270,7 @@ impl DeploymentService {
             }
         } else {
             let image_name = image_name.ok_or_else(|| {
-                DeploymentError::Other(format!(
+                DeploymentError::InvalidDeploymentState(format!(
                     "Source deployment {source_deployment_id} has no reusable image reference"
                 ))
             })?;

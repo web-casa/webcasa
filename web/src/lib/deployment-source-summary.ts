@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import type { DeploymentResponse, SourceType } from '@/api/client'
+import { translate, type TranslateFn } from '@/i18n'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
 
 export type DeploymentSourceSummary =
   | {
@@ -116,7 +119,8 @@ function archiveLabel(
 
 export function deploymentSourceSummary(
   deployment: DeploymentResponse,
-  projectSourceType?: SourceType
+  projectSourceType?: SourceType,
+  t: TranslateFn = defaultT
 ): DeploymentSourceSummary {
   const metadata = deployment.metadata
   const sourceType = resolveDeploymentSourceType(deployment, projectSourceType)
@@ -133,7 +137,7 @@ export function deploymentSourceSummary(
   if (sourceType === 'docker_image') {
     return {
       kind: 'docker_image',
-      label: 'Docker image',
+      label: t('deploySource.dockerImage'),
       detail:
         metadata?.externalImageRef || metadata?.uploadedImageId || undefined,
     }
@@ -143,7 +147,7 @@ export function deploymentSourceSummary(
     return {
       kind: 'static_files',
       label: archiveLabel(
-        'Static bundle',
+        t('deploySource.staticBundle'),
         metadata?.staticBundleContentType,
         metadata?.staticBundlePath
       ),
@@ -154,7 +158,7 @@ export function deploymentSourceSummary(
     return {
       kind: 'uploaded_source',
       label: archiveLabel(
-        'Uploaded source',
+        t('deploySource.uploadedSource'),
         metadata?.sourceBundleContentType,
         metadata?.sourceBundlePath
       ),
@@ -163,6 +167,9 @@ export function deploymentSourceSummary(
 
   return {
     kind: 'manual',
-    label: sourceType === 'manual' ? 'Manual deployment' : 'Deployment source',
+    label:
+      sourceType === 'manual'
+        ? t('deploySource.manualDeployment')
+        : t('deploySource.default'),
   }
 }

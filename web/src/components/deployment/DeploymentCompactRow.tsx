@@ -80,7 +80,7 @@ export default function DeploymentCompactRow({
     () => refreshedDeployment ?? initialDeployment,
     [refreshedDeployment, initialDeployment]
   )
-  const source = deploymentSourceSummary(deployment, projectSourceType)
+  const source = deploymentSourceSummary(deployment, projectSourceType, t)
 
   const pollDeployment = useCallback(async () => {
     const { data } = await refetch()

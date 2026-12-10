@@ -775,6 +775,7 @@ impl MariaDbService {
                     )),
                     host_config: Some(HostConfig {
                         volumes_from: Some(vec![container.clone()]),
+                        extra_hosts: crate::utils::managed_service_extra_hosts(),
                         ..Default::default()
                     }),
                     networking_config: Some(bollard::models::NetworkingConfig {

@@ -62,34 +62,32 @@ export interface CertificatesEmptyStateCopy {
 }
 
 export function certificatesEmptyStateCopy(
-  state: OnDemandTlsState
+  state: OnDemandTlsState,
+  t: TranslateFn = defaultT
 ): CertificatesEmptyStateCopy {
   switch (state) {
     case 'enabled':
       return {
-        title: 'No certificate attempts yet',
-        description:
-          'On-demand TLS is turned on in settings. Once Temps is running with that setting and nothing blocks issuance, an attempt is recorded here the first time a routed hostname is requested over HTTPS. The settings page lists anything that blocks it.',
+        title: t('certs.empty.enabledTitle'),
+        description: t('certs.empty.enabledDescription'),
         action: {
-          label: 'Check on-demand TLS settings',
+          label: t('certs.empty.enabledAction'),
           href: ON_DEMAND_TLS_SETTINGS_PATH,
         },
       }
     case 'disabled':
       return {
-        title: 'On-demand TLS is turned off',
-        description:
-          "Turned on, the proxy requests a Let's Encrypt certificate the first time a routed hostname is visited over HTTPS, and every attempt is listed here. The change takes effect after Temps restarts.",
+        title: t('certs.empty.disabledTitle'),
+        description: t('certs.empty.disabledDescription'),
         action: {
-          label: 'Turn on on-demand TLS',
+          label: t('certs.empty.disabledAction'),
           href: ON_DEMAND_TLS_SETTINGS_PATH,
         },
       }
     case 'unknown':
       return {
-        title: 'No certificate attempts yet',
-        description:
-          'Attempts appear here once a hostname routed through the proxy is requested over HTTPS. Whether on-demand TLS is turned on is shown under Settings → On-demand TLS, which needs permission to read platform settings.',
+        title: t('certs.empty.unknownTitle'),
+        description: t('certs.empty.unknownDescription'),
         action: null,
       }
   }

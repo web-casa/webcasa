@@ -537,6 +537,25 @@ impl DeploymentService {
         Ok((port, replicas))
     }
 
+    pub(super) fn validate_rollback_artifact_available(
+        deployment_id: i32,
+        is_static: bool,
+        artifact_available: bool,
+    ) -> Result<(), DeploymentError> {
+        if !artifact_available {
+            return Err(DeploymentError::InvalidDeploymentState(format!(
+                "Cannot rollback to deployment {}: it has no reusable {}",
+                deployment_id,
+                if is_static {
+                    "static artifact"
+                } else {
+                    "image reference (multi-service compose or source-only deployments without a retained single image cannot be rolled back via artifact reuse)"
+                }
+            )));
+        }
+        Ok(())
+    }
+
     pub async fn rollback_to_deployment(
         &self,
         project_id: i32,
@@ -682,6 +701,20 @@ impl DeploymentService {
         }
 
         let image_name = target_deployment.image_name.clone();
+        // `has_reusable_artifact` excludes local `temps-<slug>:*` tags so Git
+        // projects prefer rebuilding from commit. Here we only reject when the
+        // target deployment has no recorded artifact at all (for example a
+        // Docker Compose deployment with `image_name = None`), so locally built
+        // non-Git images remain rollbackable.
+        let has_stored_artifact = if is_static {
+            target_deployment
+                .static_dir_location
+                .as_deref()
+                .is_some_and(|location| !location.is_empty())
+        } else {
+            image_name.as_deref().is_some_and(|name| !name.is_empty())
+        };
+        Self::validate_rollback_artifact_available(deployment_id, is_static, has_stored_artifact)?;
 
         let environment = environments::Entity::find_by_id(environment_id)
             .filter(environments::Column::DeletedAt.is_null())
@@ -850,7 +883,7 @@ impl DeploymentService {
             );
         } else {
             let image_name = image_name.ok_or_else(|| {
-                DeploymentError::Other(format!(
+                DeploymentError::InvalidDeploymentState(format!(
                     "Target deployment {deployment_id} has no reusable image reference"
                 ))
             })?;
@@ -1302,5 +1335,24 @@ mod tests {
             DeploymentService::rollback_snapshot_port_and_replicas(&invalid_replicas, 42),
             Err(DeploymentError::InvalidDeploymentState(_))
         ));
+    }
+
+    #[test]
+    fn rollback_rejects_missing_reusable_artifact_as_invalid_state() {
+        let err = DeploymentService::validate_rollback_artifact_available(7, false, false)
+            .expect_err("compose/non-image deployment without image_name must return InvalidDeploymentState");
+        assert!(
+            matches!(err, DeploymentError::InvalidDeploymentState(ref msg) if msg.contains("deployment 7") && msg.contains("image reference")),
+            "unexpected error: {err:?}"
+        );
+
+        let static_err = DeploymentService::validate_rollback_artifact_available(9, true, false)
+            .expect_err("static deployment without static artifact must return InvalidDeploymentState");
+        assert!(
+            matches!(static_err, DeploymentError::InvalidDeploymentState(ref msg) if msg.contains("deployment 9") && msg.contains("static artifact")),
+            "unexpected error: {static_err:?}"
+        );
+
+        assert!(DeploymentService::validate_rollback_artifact_available(7, false, true).is_ok());
     }
 }

@@ -1043,7 +1043,7 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                           variant="ghost"
                           onClick={() => setSelectedServer(server)}
                         >
-                          View containers
+                          {t('ssh.viewContainers')}
                         </Button>
                       )}
                       <Button

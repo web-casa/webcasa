@@ -1243,6 +1243,7 @@ impl ExternalServiceManager {
                 maximum_retry_count: None,
             }),
             network_mode: Some(temps_core::NETWORK_NAME.to_string()),
+            extra_hosts: crate::utils::managed_service_extra_hosts(),
             ..Default::default()
         };
         params

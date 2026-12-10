@@ -396,7 +396,7 @@ export function Account() {
                   drives a lot of console support traffic. */}
               {user?.role && (
                 <div className="space-y-2">
-                  <FormLabel>Role</FormLabel>
+                  <FormLabel>{t('account.roleLabel')}</FormLabel>
                   <div className="flex items-center gap-2">
                     <Badge
                       variant={user.role === 'admin' ? 'default' : 'secondary'}
@@ -404,7 +404,7 @@ export function Account() {
                       {user.role}
                     </Badge>
                     <span className="text-xs text-muted-foreground">
-                      Contact an administrator to change your role.
+                      {t('account.roleChangeHint')}
                     </span>
                   </div>
                 </div>
@@ -417,13 +417,11 @@ export function Account() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Change password</CardTitle>
+          <CardTitle>{t('account.password.title')}</CardTitle>
           <CardDescription>
-            Update your account password. You&apos;ll need your current password
-            to confirm the change.
             {user?.mfa_enabled
-              ? ' Because you have MFA enabled, a TOTP code (or recovery code) is also required.'
-              : ''}
+              ? t('account.password.descriptionMfa')
+              : t('account.password.description')}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -437,7 +435,7 @@ export function Account() {
                 name="current_password"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Current password</FormLabel>
+                    <FormLabel>{t('account.password.currentLabel')}</FormLabel>
                     <FormControl>
                       <Input
                         type="password"
@@ -455,7 +453,7 @@ export function Account() {
                 name="new_password"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>New password</FormLabel>
+                    <FormLabel>{t('account.password.newLabel')}</FormLabel>
                     <FormControl>
                       <Input
                         type="password"
@@ -503,7 +501,7 @@ export function Account() {
                 name="confirm_password"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Confirm new password</FormLabel>
+                    <FormLabel>{t('account.password.confirmLabel')}</FormLabel>
                     <FormControl>
                       <Input
                         type="password"
@@ -522,12 +520,12 @@ export function Account() {
                   name="mfa_code"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>MFA code</FormLabel>
+                      <FormLabel>{t('account.password.mfaLabel')}</FormLabel>
                       <FormControl>
                         <Input
                           inputMode="numeric"
                           autoComplete="one-time-code"
-                          placeholder="6-digit TOTP or recovery code"
+                          placeholder={t('account.password.mfaPlaceholder')}
                           disabled={isChangingPassword}
                           {...field}
                         />
@@ -551,11 +549,10 @@ export function Account() {
                     </FormControl>
                     <div className="space-y-0.5 leading-none">
                       <FormLabel className="font-normal cursor-pointer">
-                        Sign out of all other sessions
+                        {t('account.password.revokeLabel')}
                       </FormLabel>
                       <p className="text-xs text-muted-foreground">
-                        Revokes every session except this one. Recommended if
-                        you&apos;re rotating because of a leak or shared device.
+                        {t('account.password.revokeHelp')}
                       </p>
                     </div>
                   </FormItem>
@@ -566,7 +563,7 @@ export function Account() {
                   {isChangingPassword && (
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                   )}
-                  Change password
+                  {t('account.password.submit')}
                 </Button>
               </div>
             </form>
@@ -576,19 +573,15 @@ export function Account() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Two-factor authentication</CardTitle>
-          <CardDescription>
-            Add an extra layer of security to your account by enabling
-            two-factor authentication
-          </CardDescription>
+          <CardTitle>{t('account.mfa.title')}</CardTitle>
+          <CardDescription>{t('account.mfa.description')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           {user?.mfa_enabled ? (
             <div className="space-y-4">
               <Alert>
                 <AlertDescription>
-                  Two-factor authentication is currently enabled for your
-                  account.
+                  {t('account.mfa.enabledBanner')}
                 </AlertDescription>
               </Alert>
               <Button
@@ -599,7 +592,7 @@ export function Account() {
                 {isDisablingMfa && (
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                 )}
-                Disable 2FA
+                {t('account.mfa.disable')}
               </Button>
             </div>
           ) : (
@@ -610,7 +603,7 @@ export function Account() {
               {isSettingUpMfa && (
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
               )}
-              Set up 2FA
+              {t('account.mfa.setup')}
             </Button>
           )}
         </CardContent>

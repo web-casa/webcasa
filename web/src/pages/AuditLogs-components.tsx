@@ -204,7 +204,11 @@ export function AuditLogView({
           label={t('audit.filter.opType')}
           value={operation}
           onValueChange={(operation) => patch({ operation, page: null })}
-          options={operationOptions}
+          options={operationOptions.map((opt) =>
+            opt.value === ALL_FILTER
+              ? { ...opt, label: t('audit.filter.allTypes') }
+              : opt
+          )}
           title={t('audit.filter.opTitle')}
           placeholder={t('audit.filter.opPlaceholder')}
           searchPlaceholder={t('audit.filter.opSearch')}
@@ -258,33 +262,34 @@ export function AuditLogView({
       </div>
       {resourceId && !fixedResourceId && (
         <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="break-all">Resource: {resourceId}</span>
+          <span className="break-all">
+            {t('audit.resourceLabel', { id: resourceId })}
+          </span>
           <Button
             variant="ghost"
             size="sm"
             onClick={() => patch({ resource: null, page: null })}
           >
-            Show all resources
+            {t('audit.showAllResources')}
           </Button>
         </div>
       )}
       <p className="text-sm text-muted-foreground">
-        Times use your browser’s time zone. Results are shown {ITEMS_PER_PAGE}{' '}
-        at a time.
+        {t('audit.timezoneHint', { count: ITEMS_PER_PAGE })}
       </p>
       {usersFailed && (
-        <Callout tone="warning" title="User filter unavailable">
-          Audit records are still available.{' '}
+        <Callout tone="warning" title={t('audit.usersFailed.title')}>
+          {t('audit.usersFailed.body')}{' '}
           <Button variant="link" size="sm" onClick={() => void retryUsers()}>
-            Retry users
+            {t('audit.usersFailed.retry')}
           </Button>
         </Callout>
       )}
       {isError && data !== undefined && (
-        <Callout tone="error" title="Could not refresh audit logs">
-          Showing the last loaded records.{' '}
+        <Callout tone="error" title={t('audit.refreshFailed.title')}>
+          {t('audit.refreshFailed.body')}{' '}
           <Button variant="link" size="sm" onClick={() => void refetch()}>
-            Retry
+            {t('common.retry')}
           </Button>
         </Callout>
       )}
@@ -293,9 +298,11 @@ export function AuditLogView({
           variant="failed"
           size="compact"
           icon={ScrollText}
-          title="Could not load audit logs"
-          description="The request failed. Retry with your current filters."
-          action={<Button onClick={() => void refetch()}>Retry</Button>}
+          title={t('audit.loadFailed.title')}
+          description={t('audit.loadFailed.description')}
+          action={
+            <Button onClick={() => void refetch()}>{t('common.retry')}</Button>
+          }
         />
       ) : showEmptyState ? (
         <PageState

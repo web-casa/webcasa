@@ -27,6 +27,10 @@ pub(super) fn compose_public_ports(
 pub(super) fn project_type_for_resolved_preset(
     resolved: &temps_presets::StoredPreset,
 ) -> Result<ProjectType, ProjectError> {
+    if resolved.preset == temps_entities::preset::Preset::Static {
+        return Ok(ProjectType::Static);
+    }
+
     let runtime_preset =
         temps_presets::get_preset_for_storage(resolved.preset, resolved.config.as_ref())
             .map_err(|error| {
@@ -46,6 +50,20 @@ pub(super) fn project_type_for_resolved_preset(
         temps_presets::ProjectType::Static => ProjectType::Static,
         temps_presets::ProjectType::Server => ProjectType::Server,
     })
+}
+
+#[cfg(test)]
+mod static_preset_tests {
+    use super::*;
+
+    #[test]
+    fn project_type_for_resolved_preset_accepts_static_slug() {
+        let resolved =
+            temps_presets::resolve_preset_slug("static", None).expect("static slug resolves");
+        let project_type = project_type_for_resolved_preset(&resolved)
+            .expect("static preset must resolve to ProjectType::Static");
+        assert_eq!(project_type, ProjectType::Static);
+    }
 }
 
 /// Apply a canonical preset selection to a project update.

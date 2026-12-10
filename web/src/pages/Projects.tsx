@@ -56,7 +56,6 @@ import {
   withProjectSearch,
 } from '@/lib/project-list-pagination'
 import { serviceWindow } from '@/lib/project-list-page'
-import { serviceCount } from '@/lib/terminology'
 import { welcomeProjectCount } from '@/components/welcome/onboarding'
 import { useWelcomeRedirect } from '@/components/welcome/useWelcomeRedirect'
 
@@ -350,6 +349,7 @@ export function Projects() {
     groupCount: grouped ? visibleGroups.length : 0,
     standaloneTotal,
     serviceTotal,
+    t,
   })
 
   const isLoading = groupsQuery.isLoading || servicesLoading || isPageOutOfRange
@@ -376,7 +376,7 @@ export function Projects() {
                 onClick={() => setCreatingGroup(true)}
               >
                 <Boxes className="size-4" />
-                New project
+                {t('projects.newProject')}
               </Button>
             )}
             <CreateActionButton
@@ -566,6 +566,7 @@ function listSummary({
   groupCount,
   standaloneTotal,
   serviceTotal,
+  t,
 }: {
   loaded: boolean
   failed: boolean
@@ -574,18 +575,45 @@ function listSummary({
   groupCount: number
   standaloneTotal: number
   serviceTotal: number
+  t: ReturnType<typeof useI18n>['t']
 }): string {
-  if (!loaded) return failed ? 'Service count unavailable' : 'Loading services…'
-  const projects = `${groupCount} ${groupCount === 1 ? 'project' : 'projects'}`
+  if (!loaded) {
+    return failed
+      ? t('projects.summary.unavailable')
+      : t('projects.summary.loading')
+  }
+  const formatGroupCount = (n: number) =>
+    n === 1
+      ? t('projects.summary.groupOne')
+      : t('projects.summary.groupOther', { count: n })
+  const formatServiceCount = (n: number) =>
+    n === 1
+      ? t('projects.summary.serviceOne')
+      : t('projects.summary.serviceOther', { count: n })
   if (searching) {
+    const matchingGroups =
+      groupCount === 1
+        ? t('projects.summary.searchGroupOne')
+        : t('projects.summary.searchGroupOther', { count: groupCount })
+    const matchingServices =
+      standaloneTotal === 1
+        ? t('projects.summary.searchServiceOne')
+        : t('projects.summary.searchServiceOther', { count: standaloneTotal })
     return grouped
-      ? `${groupCount} matching ${groupCount === 1 ? 'project' : 'projects'} · ${standaloneTotal} matching ${standaloneTotal === 1 ? 'service' : 'services'} outside them`
-      : `${standaloneTotal} matching ${standaloneTotal === 1 ? 'service' : 'services'}`
+      ? t('projects.summary.searchGrouped', {
+          groups: matchingGroups,
+          services: matchingServices,
+        })
+      : matchingServices
   }
   if (grouped) {
-    return `${projects} · ${serviceCount(serviceTotal)}, ${standaloneTotal} not in a project`
+    return t('projects.summary.grouped', {
+      groups: formatGroupCount(groupCount),
+      services: formatServiceCount(serviceTotal),
+      standalone: standaloneTotal,
+    })
   }
-  return serviceCount(standaloneTotal)
+  return formatServiceCount(standaloneTotal)
 }
 
 /**
@@ -604,11 +632,9 @@ function ProjectsHeader({
     <PageHeader
       // The description can wrap; the actions stay on one row beside it.
       className="sm:[&>:last-child]:shrink-0"
-      title={firstProject ? 'Deploy your first application' : t('projects.title')}
+      title={firstProject ? t('projects.firstTitle') : t('projects.title')}
       description={
-        firstProject
-          ? 'Bring your code. Add a database if you need one. Get a working URL.'
-          : t('projects.subtitle')
+        firstProject ? t('projects.firstDescription') : t('projects.subtitle')
       }
       actions={actions}
     />
@@ -622,25 +648,31 @@ function ProjectsHeader({
  * import wizard with that source already selected — skipping its first step.
  */
 function PlatformStrip() {
+  const { t } = useI18n()
   return (
     <div className="hidden items-center gap-1 rounded-md border p-1 @4xl:flex">
-      <span className="px-1.5 text-xs text-muted-foreground">Migrate from</span>
-      {TOP_MIGRATION_SOURCES.map((p) => (
-        <Link
-          key={p.source}
-          to={importHref(p.source)}
-          title={`Import from ${p.label}`}
-          aria-label={`Import from ${p.label}`}
-          className="rounded p-1.5 transition-colors hover:bg-accent"
-        >
-          <SourceLogo source={p.source} className="h-4 w-4" />
-        </Link>
-      ))}
+      <span className="px-1.5 text-xs text-muted-foreground">
+        {t('projects.migrateFrom')}
+      </span>
+      {TOP_MIGRATION_SOURCES.map((p) => {
+        const importLabel = t('projects.importFrom', { label: p.label })
+        return (
+          <Link
+            key={p.source}
+            to={importHref(p.source)}
+            title={importLabel}
+            aria-label={importLabel}
+            className="rounded p-1.5 transition-colors hover:bg-accent"
+          >
+            <SourceLogo source={p.source} className="h-4 w-4" />
+          </Link>
+        )
+      })}
       <Link
         to="/projects/import-wizard"
         className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-accent"
-        title="All platforms"
-        aria-label="All platforms"
+        title={t('projects.allPlatforms')}
+        aria-label={t('projects.allPlatforms')}
       >
         <ArrowRight className="h-4 w-4" />
       </Link>
@@ -655,18 +687,17 @@ function PlatformStrip() {
  * opens the import wizard, which lists every platform.
  */
 function PlatformMenuLink() {
+  const { t } = useI18n()
+  const label = t('projects.migrateAnotherPlatform')
   return (
     <Button
       variant="outline"
       size="icon"
       className="@4xl:hidden"
       asChild
-      title="Migrate from another platform"
+      title={label}
     >
-      <Link
-        to="/projects/import-wizard"
-        aria-label="Migrate from another platform"
-      >
+      <Link to="/projects/import-wizard" aria-label={label}>
         <Download className="size-4" />
       </Link>
     </Button>
