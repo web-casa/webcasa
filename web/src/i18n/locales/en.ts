@@ -3,11 +3,13 @@
 
 import { enBackups } from './en/backups'
 import { enBase } from './en/base'
+import { enChartsDeployNav } from './en/chartsDeployNav'
 import { enContainersDetail } from './en/containersDetail'
 import { enDeployments } from './en/deployments'
 import { enDomainsDnsDetail } from './en/domainsDnsDetail'
 import { enGitDeliveryDetail } from './en/gitDeliveryDetail'
 import { enImportWizard } from './en/importWizard'
+import { enMonitoringAlerts } from './en/monitoringAlerts'
 import { enOnboarding } from './en/onboarding'
 import { enOps } from './en/ops'
 import { enProject } from './en/project'
@@ -34,6 +36,8 @@ import { enServicesUpgradeResources } from './en/servicesUpgradeResources'
 import { enSettings } from './en/settings'
 import { enSettingsInfra } from './en/settingsInfra'
 import { enSettingsSecurity } from './en/settingsSecurity'
+import { enTemplatesCatalog } from './en/templatesCatalog'
+import { enTemplatesMultiAndGlobal } from './en/templatesMultiAndGlobal'
 
 export const en = {
   ...enBase,
@@ -69,6 +73,10 @@ export const en = {
   ...enServicesLogsImport,
   ...enServicesRestore,
   ...enServicesDataBrowser,
+  ...enTemplatesCatalog,
+  ...enTemplatesMultiAndGlobal,
+  ...enMonitoringAlerts,
+  ...enChartsDeployNav,
 } as const
 
 export type TranslationKey = keyof typeof en

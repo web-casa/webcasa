@@ -21,6 +21,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
 import { fittingTabs } from './page-tab-fit'
 
@@ -120,13 +121,18 @@ export function PageTabStrip({
   trailing?: ReactNode
   className?: string
 }) {
+  const { t, locale } = useI18n()
   const navRef = useRef<HTMLElement>(null)
   const [measured, setMeasured] = useState<Measured>()
   const [available, setAvailable] = useState(0)
   const hasTrailing = Boolean(trailing)
   // What a tab reads decides its width, so a change of it measures again.
   const signature = [
-    ...tabs.map((tab) => `${tab.key}:${shownPage(tab)?.key ?? ''}`),
+    locale,
+    ...tabs.map(
+      (tab) =>
+        `${tab.key}:${tab.title}:${shownPage(tab)?.key ?? ''}:${shownPage(tab)?.title ?? ''}`
+    ),
     hasTrailing ? 'trailing' : '',
   ].join('|')
   const measuring = measured?.signature !== signature
@@ -247,10 +253,10 @@ export function PageTabStrip({
       {rest.length > 0 && (
         <DropdownMenu>
           <DropdownMenuTrigger
-            aria-label={`More ${label}`}
+            aria-label={t('navShared.moreAria', { label })}
             className={cn(TAB, 'gap-1.5')}
           >
-            More
+            {t('navShared.more')}
             <ChevronDown
               className="size-3.5 shrink-0 opacity-70"
               aria-hidden="true"

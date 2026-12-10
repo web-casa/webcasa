@@ -4,7 +4,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Unplug } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link, useLocation } from 'react-router'
 import { toast } from 'sonner'
@@ -14,11 +14,12 @@ import {
 } from '@/api/client/@tanstack/react-query.gen'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { useI18n } from '@/i18n'
 import { useIsInstanceAdmin } from '@/hooks/useIsInstanceAdmin'
 import { useSettings, useUpdateSettings } from '@/hooks/useSettings'
 import {
   addressNeedsSetting,
-  externalUrlSchema,
+  createExternalUrlSchema,
   reachBannerDismissKey,
   showsReachBanner,
   suggestedExternalUrl,
@@ -48,6 +49,7 @@ function wasDismissed(alarmId: number | null | undefined): boolean {
  * deployed container is affected. "Not now" hides one episode of the alarm.
  */
 export function ControlPlaneReachBanner() {
+  const { t, locale } = useI18n()
   const { pathname } = useLocation()
   const isAdmin = useIsInstanceAdmin()
   const queryClient = useQueryClient()
@@ -66,18 +68,34 @@ export function ControlPlaneReachBanner() {
   useSettings()
   const updateSettings = useUpdateSettings()
   const [dismissedAlarm, setDismissedAlarm] = useState<number | null>(null)
+  const resolver = useMemo(() => zodResolver(createExternalUrlSchema(t)), [t])
   const {
     register,
     handleSubmit,
+    trigger,
     formState: { errors, isSubmitting },
   } = useForm<ExternalUrlFormData>({
-    resolver: zodResolver(externalUrlSchema),
+    resolver,
     defaultValues: {
       external_url: suggestedExternalUrl(
         typeof window === 'undefined' ? undefined : window.location.origin
       ),
     },
   })
+
+  const urlErrorRef = useRef(errors.external_url)
+  useEffect(() => {
+    urlErrorRef.current = errors.external_url
+  })
+  const previousLocaleRef = useRef(locale)
+  useEffect(() => {
+    if (previousLocaleRef.current === locale) return
+    previousLocaleRef.current = locale
+    const err = urlErrorRef.current
+    if (err && err.type !== 'server' && err.type !== 'manual') {
+      void trigger('external_url')
+    }
+  }, [locale, trigger])
 
   if (!reach || !showsReachBanner(reach, pathname)) return null
   if (dismissedAlarm === reach.alarm_id || wasDismissed(reach.alarm_id))
@@ -89,9 +107,8 @@ export function ControlPlaneReachBanner() {
       await queryClient.invalidateQueries({
         queryKey: getControlPlaneReachQueryKey(),
       })
-      toast.success('External URL saved', {
-        description:
-          'Redeploy the apps that call Temps, send telemetry or report errors so they get the new address.',
+      toast.success(t('globalAlerts.reach.toastTitle'), {
+        description: t('globalAlerts.reach.toastDescription'),
       })
     } catch {
       // `useUpdateSettings` already raised the error toast; the banner stays
@@ -123,27 +140,26 @@ export function ControlPlaneReachBanner() {
         <Unplug className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-300" />
         <div className="min-w-0">
           <p>
-            <span className="font-medium">
-              Deployed apps cannot reach Temps
-            </span>
+            <span className="font-medium">{t('globalAlerts.reach.title')}</span>
             <span className="text-amber-900/90 dark:text-amber-100/90">
               {' '}
-              — their calls to the Temps API, telemetry and error reports are
-              not arriving.{' '}
+              — {t('globalAlerts.reach.description')}{' '}
               {isAdmin ? (
                 <Link
                   to={TEMPS_ADDRESS_SETTINGS_PATH}
                   className="font-medium underline-offset-2 hover:underline"
                 >
-                  Open settings
+                  {t('globalAlerts.common.openSettings')}
                 </Link>
               ) : (
-                'Ask an administrator to change the external URL.'
+                t('globalAlerts.reach.askAdmin')
               )}
             </span>
           </p>
           <details className="text-xs text-amber-900/90 dark:text-amber-100/90">
-            <summary className="cursor-pointer">Why?</summary>
+            <summary className="cursor-pointer">
+              {t('globalAlerts.reach.why')}
+            </summary>
             <p className="mt-1 [overflow-wrap:anywhere]">{reach.reason}</p>
             {reach.fix && (
               <p className="mt-1 [overflow-wrap:anywhere]">{reach.fix}</p>
@@ -157,7 +173,7 @@ export function ControlPlaneReachBanner() {
             <Input
               type="url"
               inputMode="url"
-              aria-label="External URL"
+              aria-label={t('globalAlerts.reach.externalUrlAria')}
               aria-invalid={urlError ? true : undefined}
               aria-describedby={
                 urlError ? 'control-plane-reach-url-error' : undefined
@@ -168,12 +184,14 @@ export function ControlPlaneReachBanner() {
               {...register('external_url')}
             />
             <Button type="submit" size="sm" disabled={saving}>
-              {saving ? 'Saving…' : 'Save address'}
+              {saving
+                ? t('globalAlerts.common.saving')
+                : t('globalAlerts.reach.saveAddress')}
             </Button>
           </>
         )}
         <Button type="button" size="sm" variant="ghost" onClick={dismiss}>
-          Not now
+          {t('globalAlerts.reach.notNow')}
         </Button>
       </div>
       {canFixHere && urlError && (

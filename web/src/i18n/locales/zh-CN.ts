@@ -4,11 +4,13 @@
 import type { TranslationDictionary } from './en'
 import { zhCNBackups } from './zh-CN/backups'
 import { zhCNBase } from './zh-CN/base'
+import { zhCNChartsDeployNav } from './zh-CN/chartsDeployNav'
 import { zhCNContainersDetail } from './zh-CN/containersDetail'
 import { zhCNDeployments } from './zh-CN/deployments'
 import { zhCNDomainsDnsDetail } from './zh-CN/domainsDnsDetail'
 import { zhCNGitDeliveryDetail } from './zh-CN/gitDeliveryDetail'
 import { zhCNImportWizard } from './zh-CN/importWizard'
+import { zhCNMonitoringAlerts } from './zh-CN/monitoringAlerts'
 import { zhCNOnboarding } from './zh-CN/onboarding'
 import { zhCNOps } from './zh-CN/ops'
 import { zhCNProject } from './zh-CN/project'
@@ -35,6 +37,8 @@ import { zhCNServicesUpgradeResources } from './zh-CN/servicesUpgradeResources'
 import { zhCNSettings } from './zh-CN/settings'
 import { zhCNSettingsInfra } from './zh-CN/settingsInfra'
 import { zhCNSettingsSecurity } from './zh-CN/settingsSecurity'
+import { zhCNTemplatesCatalog } from './zh-CN/templatesCatalog'
+import { zhCNTemplatesMultiAndGlobal } from './zh-CN/templatesMultiAndGlobal'
 
 export const zhCN = {
   ...zhCNBase,
@@ -70,4 +74,8 @@ export const zhCN = {
   ...zhCNServicesLogsImport,
   ...zhCNServicesRestore,
   ...zhCNServicesDataBrowser,
+  ...zhCNTemplatesCatalog,
+  ...zhCNTemplatesMultiAndGlobal,
+  ...zhCNMonitoringAlerts,
+  ...zhCNChartsDeployNav,
 } as const satisfies TranslationDictionary

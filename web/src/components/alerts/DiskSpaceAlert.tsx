@@ -3,6 +3,7 @@
 
 import { Button } from '@/components/ui/button'
 import { useDiskStatus } from '@/hooks/useDiskStatus'
+import { useI18n } from '@/i18n'
 import { HardDrive, X } from 'lucide-react'
 import { Link } from 'react-router'
 import { useState } from 'react'
@@ -19,6 +20,7 @@ interface DiskSpaceAlertProps {
  * usage uses a red treatment; otherwise orange.
  */
 export function DiskSpaceAlert({ dismissible = true }: DiskSpaceAlertProps) {
+  const { t } = useI18n()
   const { data } = useDiskStatus()
   const [isDismissed, setIsDismissed] = useState(false)
 
@@ -56,8 +58,8 @@ export function DiskSpaceAlert({ dismissible = true }: DiskSpaceAlertProps) {
       }
 
   const headline = isCritical
-    ? 'Disk space critically low'
-    : 'Disk space running low'
+    ? t('globalAlerts.disk.criticalTitle')
+    : t('globalAlerts.disk.warningTitle')
 
   // Thin, single-line banner. A passive heads-up shouldn't claim a 3-line
   // padded card — it just states the worst disk's usage and links to the
@@ -80,14 +82,29 @@ export function DiskSpaceAlert({ dismissible = true }: DiskSpaceAlertProps) {
             mount/free detail below is hidden on small screens. */}
         <span className="sm:hidden">
           {' '}
-          — <strong>{worst.usage_percent.toFixed(0)}% full</strong>
+          —{' '}
+          <strong>
+            {t('globalAlerts.disk.percentFull', {
+              percent: worst.usage_percent.toFixed(0),
+            })}
+          </strong>
         </span>
         <span className="hidden sm:inline">
           {' '}
-          — <span className="font-mono">{worst.mount_point}</span> is{' '}
-          <strong>{worst.usage_percent.toFixed(1)}% full</strong>,{' '}
-          {worst.available_human} free
-          {alerts.length > 1 && ` (${alerts.length} disks over threshold)`}
+          — <span className="font-mono">{worst.mount_point}</span>{' '}
+          <strong>
+            {t('globalAlerts.disk.percentFull', {
+              percent: worst.usage_percent.toFixed(1),
+            })}
+          </strong>
+          {' · '}
+          {t('globalAlerts.disk.availableFree', {
+            available: worst.available_human,
+          })}
+          {alerts.length > 1 &&
+            ` ${t('globalAlerts.disk.disksOverThreshold', {
+              count: alerts.length,
+            })}`}
         </span>
       </p>
       <Link
@@ -97,14 +114,14 @@ export function DiskSpaceAlert({ dismissible = true }: DiskSpaceAlertProps) {
           accent.link
         )}
       >
-        Disk settings
+        {t('globalAlerts.disk.settingsLink')}
       </Link>
       {dismissible && (
         <Button
           size="sm"
           variant="ghost"
           onClick={() => setIsDismissed(true)}
-          aria-label="Dismiss disk space warning"
+          aria-label={t('globalAlerts.disk.dismissAria')}
           className={cn('-mr-1 h-6 w-6 shrink-0 p-0', accent.dismiss)}
         >
           <X className="h-3.5 w-3.5" />

@@ -1,0 +1,304 @@
+// SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+import type { enMonitoringAlerts } from '../en/monitoringAlerts'
+
+export const zhCNMonitoringAlerts = {
+  // Monitoring sections
+  'monitoringSettings.section.alarms': '告警记录',
+  'monitoringSettings.section.rules': '告警规则',
+  'monitoringSettings.section.alerts': '事件开关',
+  'monitoringSettings.section.notifications': '通知偏好',
+  'monitoringSettings.section.server': '服务器监控',
+  'monitoringSettings.fallbackTitle': '告警',
+  'monitoringSettings.loadError': '加载偏好设置失败',
+
+  // Monitoring settings groups
+  'monitoringSettings.group.serviceHealth.title': '服务健康',
+  'monitoringSettings.group.serviceHealth.description':
+    '选择哪些部署和运行时事件触发告警。',
+  'monitoringSettings.group.domainMonitoring.title': '域名监控',
+  'monitoringSettings.group.domainMonitoring.description':
+    '在域名或证书即将到期前收到通知。',
+  'monitoringSettings.group.backupMonitoring.title': '备份监控',
+  'monitoringSettings.group.backupMonitoring.description':
+    '选择哪些备份事件触发通知。',
+  'monitoringSettings.group.routeMonitoring.title': '路由监控',
+  'monitoringSettings.group.deliveryPreferences.title': '通知投递偏好',
+  'monitoringSettings.group.deliveryPreferences.description':
+    '作用于所有项目的实例级偏好设置。通知发送目标请在「设置 → 通知」中的提供商与路由规则里配置。',
+  'monitoringSettings.group.weeklyDigest.title': '每周摘要',
+
+  // Project / service alerts form
+  'monitoringSettings.project.deploymentFailures': '部署失败',
+  'monitoringSettings.project.buildErrors': '构建错误',
+  'monitoringSettings.project.runtimeErrors': '运行时错误',
+  'monitoringSettings.project.errorThreshold': '错误阈值（每分钟）',
+  'monitoringSettings.project.timeWindow': '时间窗口（分钟）',
+  'monitoringSettings.project.save': '保存服务告警设置',
+
+  // Domain alerts form
+  'monitoringSettings.domain.sslExpiration': 'SSL 证书到期',
+  'monitoringSettings.domain.daysBeforeExpiration': '提前提醒天数',
+  'monitoringSettings.domain.domainExpiration': '域名到期提醒',
+  'monitoringSettings.domain.dnsChanges': 'DNS 配置变更',
+  'monitoringSettings.domain.save': '保存域名告警设置',
+
+  // Backup alerts form
+  'monitoringSettings.backup.success': '备份成功',
+  'monitoringSettings.backup.successDescription': '备份顺利完成时接收通知',
+  'monitoringSettings.backup.failures': '备份失败',
+  'monitoringSettings.backup.s3ConnectionIssues': 'S3 连接异常',
+  'monitoringSettings.backup.retentionViolations': '保留策略违规',
+  'monitoringSettings.backup.save': '保存备份告警设置',
+
+  // Route alerts form
+  'monitoringSettings.route.downtime': '路由不可用',
+  'monitoringSettings.route.loadBalancerIssues': '负载均衡异常',
+  'monitoringSettings.route.save': '保存路由告警设置',
+
+  // Delivery preferences form
+  'monitoringSettings.delivery.email': '邮件通知',
+  'monitoringSettings.delivery.slack': 'Slack 通知',
+  'monitoringSettings.delivery.slackDescription':
+    'Slack 消息由 Slack 通知提供商统一投递，适用于所有项目。',
+  'monitoringSettings.delivery.addSlackProvider': '添加 Slack 提供商',
+  'monitoringSettings.delivery.batchNotifications': '合并相似通知',
+  'monitoringSettings.delivery.batchNotificationsDescription':
+    '将相似告警合并发送以减少打扰',
+  'monitoringSettings.delivery.minimumSeverity': '最低告警级别',
+  'monitoringSettings.delivery.minimumSeverityPlaceholder': '选择最低告警级别',
+  'monitoringSettings.delivery.severityCritical': '仅严重',
+  'monitoringSettings.delivery.severityWarning': '警告及严重',
+  'monitoringSettings.delivery.severityInfo': '全部通知',
+  'monitoringSettings.delivery.minimumSeverityDescription':
+    '仅接收达到或高于该严重级别的告警',
+  'monitoringSettings.delivery.save': '保存偏好设置',
+
+  // Weekly digest form
+  'monitoringSettings.digest.intro':
+    '每周接收一份涵盖服务活动、性能与健康指标的综合摘要',
+  'monitoringSettings.digest.enable': '启用每周摘要',
+  'monitoringSettings.digest.enableDescription':
+    '每周通过邮件获取服务洞察与运行指标',
+  'monitoringSettings.digest.sendDay': '发送日期',
+  'monitoringSettings.digest.sendDayPlaceholder': '选择发送日期',
+  'monitoringSettings.digest.dayMonday': '周一',
+  'monitoringSettings.digest.dayFriday': '周五',
+  'monitoringSettings.digest.daySunday': '周日',
+  'monitoringSettings.digest.sendDayDescription': '每周发送摘要的星期日期',
+  'monitoringSettings.digest.sendTime': '发送时间（24 小时制）',
+  'monitoringSettings.digest.sendTimeDescription': '发送摘要的具体时间',
+  'monitoringSettings.digest.sections': '摘要内容模块',
+  'monitoringSettings.digest.sectionsDescription':
+    '选择每周摘要中要包含的数据模块',
+  'monitoringSettings.digest.sectionPerformance': '性能指标',
+  'monitoringSettings.digest.sectionDeployments': '部署动态',
+  'monitoringSettings.digest.sectionErrors': '错误汇总',
+  'monitoringSettings.digest.sectionFunnels': '漏斗分析',
+  'monitoringSettings.digest.sectionProjects': '服务更新',
+  'monitoringSettings.digest.save': '保存摘要设置',
+
+  // Save toasts
+  'monitoringSettings.save.error': '保存{{subject}}失败：{{reason}}',
+  'monitoringSettings.save.project.loading': '正在保存服务告警设置…',
+  'monitoringSettings.save.project.success': '服务告警设置保存成功',
+  'monitoringSettings.save.project.subject': '服务告警设置',
+  'monitoringSettings.save.domain.loading': '正在保存域名告警设置…',
+  'monitoringSettings.save.domain.success': '域名告警设置保存成功',
+  'monitoringSettings.save.domain.subject': '域名告警设置',
+  'monitoringSettings.save.backup.loading': '正在保存备份告警设置…',
+  'monitoringSettings.save.backup.success': '备份告警设置保存成功',
+  'monitoringSettings.save.backup.subject': '备份告警设置',
+  'monitoringSettings.save.route.loading': '正在保存路由告警设置…',
+  'monitoringSettings.save.route.success': '路由告警设置保存成功',
+  'monitoringSettings.save.route.subject': '路由告警设置',
+  'monitoringSettings.save.delivery.loading': '正在保存通知投递偏好…',
+  'monitoringSettings.save.delivery.success': '通知投递偏好已保存',
+  'monitoringSettings.save.delivery.subject': '通知投递偏好',
+  'monitoringSettings.save.digest.loading': '正在保存每周摘要设置…',
+  'monitoringSettings.save.digest.success': '每周摘要设置保存成功',
+  'monitoringSettings.save.digest.subject': '每周摘要设置',
+
+  // Validation messages (schemas.ts)
+  'monitoringSettings.validation.errorThresholdRequired': '必须填写错误阈值',
+  'monitoringSettings.validation.timeWindowRequired': '必须填写时间窗口',
+  'monitoringSettings.validation.daysBeforeExpirationRequired':
+    '必须填写提前提醒天数',
+  'monitoringSettings.validation.min': '不能小于 {{min}}',
+  'monitoringSettings.validation.max': '不能大于 {{max}}',
+  'monitoringSettings.validation.invalidTimeFormat':
+    '时间格式无效（需为 HH:MM）',
+
+  // Disk health card & helpers
+  'diskHealth.title': '磁盘健康',
+  'diskHealth.description': '软件 RAID 阵列状态与磁盘损耗 / 介质错误（SMART）',
+  'diskHealth.loadError': '无法加载磁盘健康状态。',
+  'diskHealth.raid.degraded.one': '已降级 · {{count}} 个成员盘缺失或故障',
+  'diskHealth.raid.degraded.other': '已降级 · {{count}} 个成员盘缺失或故障',
+  'diskHealth.raid.healthy': '所有成员盘在线',
+  'diskHealth.alertNote':
+    '当阵列降级、磁盘损耗超过 {{percent}}% 或出现任意介质错误时触发告警。',
+  'diskHealth.summary.notReported': '未上报',
+  'diskHealth.summary.raidDegraded.one':
+    '{{total}} 个 RAID 阵列中有 {{degraded}} 个降级',
+  'diskHealth.summary.raidDegraded.other':
+    '{{total}} 个 RAID 阵列中有 {{degraded}} 个降级',
+  'diskHealth.summary.raidHealthy.one': '{{total}} 个 RAID 阵列正常',
+  'diskHealth.summary.raidHealthy.other': '{{total}} 个 RAID 阵列正常',
+  'diskHealth.summary.drivesRead.one': '已读取 {{read}} / {{detected}} 块磁盘',
+  'diskHealth.summary.drivesRead.other':
+    '已读取 {{read}} / {{detected}} 块磁盘',
+  'diskHealth.summary.noneFound': '未发现阵列或磁盘',
+  'diskHealth.drive.worn': '损耗 {{percent}}%',
+  'diskHealth.drive.mediaErrors.one': '{{count}} 个介质错误',
+  'diskHealth.drive.mediaErrors.other': '{{count}} 个介质错误',
+  'diskHealth.drive.written': '已写入 {{bytes}}',
+  'diskHealth.drive.noSmartData': '无 SMART 数据',
+
+  // Node alert rules (NodeAlertRules, AddNodeAlertRuleDialog, node-alert-rules.ts)
+  'nodeAlertRules.titleControlPlane': '平台告警规则',
+  'nodeAlertRules.titleWorker': '告警规则',
+  'nodeAlertRules.descriptionControlPlane':
+    '控制平面针对自身触发的告警，涵盖代理健康状态及文件描述符（套接字）耗尽风险。默认规则在启动时自动初始化，可在此调整阈值或关闭开关，也可以新增 CPU、内存和磁盘使用率规则。平台刻意不提供删除按钮：默认规则在每次重启时都会重新初始化，因此只有停用才会持久生效。',
+  'nodeAlertRules.descriptionWorker':
+    '当此工作节点的 CPU、内存或磁盘资源不足时触发告警。每个指标对应一条规则；当使用率在设定时间内持续超出阈值时即会触发。',
+  'nodeAlertRules.subjectControlPlane': '控制平面',
+  'nodeAlertRules.subjectWorker': '此工作节点',
+  'nodeAlertRules.addRecommended': '添加推荐告警',
+  'nodeAlertRules.addRule': '添加告警规则',
+  'nodeAlertRules.emptyControlPlane':
+    '控制平面节点暂无告警规则。默认规则会在下次服务启动时自动初始化，你也可以立即添加。',
+  'nodeAlertRules.emptyWorker':
+    '此工作节点暂无告警规则。你可以手动添加，或点击「添加推荐告警」在指标超过 {{recommended}} 时收到通知。',
+  'nodeAlertRules.col.rule': '规则',
+  'nodeAlertRules.col.firesWhen': '触发条件',
+  'nodeAlertRules.col.for': '持续时间',
+  'nodeAlertRules.col.severity': '严重级别',
+  'nodeAlertRules.col.enabled': '启用',
+  'nodeAlertRules.thresholdAria': '{{name}} 的阈值',
+  'nodeAlertRules.disableAria': '禁用 {{name}}',
+  'nodeAlertRules.enableAria': '启用 {{name}}',
+  'nodeAlertRules.deleteAria': '删除 {{name}}',
+  'nodeAlertRules.defaultRuleProtected': '默认规则：请停用而非删除',
+  'nodeAlertRules.deleteResourceType': '告警规则',
+  'nodeAlertRules.deleteConsequences':
+    '在重新添加规则前，将不再检查此工作节点的该项指标。',
+  'nodeAlertRules.error.updateFailed': '更新告警规则失败',
+  'nodeAlertRules.error.createFailed': '添加告警规则失败',
+  'nodeAlertRules.error.deleteFailed': '删除告警规则失败',
+  'nodeAlertRules.toast.thresholdUpdated':
+    '{{name}}：阈值已设置为 {{threshold}}',
+  'nodeAlertRules.toast.enabled': '{{name}} 已启用',
+  'nodeAlertRules.toast.disabled': '{{name}} 已禁用',
+  'nodeAlertRules.toast.added': '已添加告警规则「{{name}}」',
+  'nodeAlertRules.toast.deleted': '已删除告警规则「{{name}}」',
+  'nodeAlertRules.toast.recommendedAdded.one':
+    '已添加 {{count}} 条推荐告警规则',
+  'nodeAlertRules.toast.recommendedAdded.other':
+    '已添加 {{count}} 条推荐告警规则',
+  'nodeAlertRules.metric.cpuPercent': 'CPU 使用率',
+  'nodeAlertRules.metric.memoryPercent': '内存使用率',
+  'nodeAlertRules.metric.diskPercent': '磁盘使用率',
+  'nodeAlertRules.metric.fdPercent': '系统文件描述符使用率',
+  'nodeAlertRules.metric.processFdPercent': '进程文件描述符使用率',
+  'nodeAlertRules.metric.proxyErrorRate': '代理 5xx 错误率',
+  'nodeAlertRules.metric.proxyP99Latency': '代理 P99 延迟',
+  'nodeAlertRules.severity.warning': '警告',
+  'nodeAlertRules.severity.critical': '严重',
+  'nodeAlertRules.addDialog.title': '添加告警规则',
+  'nodeAlertRules.addDialog.description':
+    '当{{subject}}的资源使用率持续超出阈值时触发告警。每个指标仅支持一条规则；如需调整阈值，请编辑现有规则。',
+  'nodeAlertRules.addDialog.metricLabel': '指标',
+  'nodeAlertRules.addDialog.noMetricLeft': 'CPU、内存和磁盘均已配置告警规则。',
+  'nodeAlertRules.addDialog.nameLabel': '名称',
+  'nodeAlertRules.addDialog.comparatorLabel': '触发条件',
+  'nodeAlertRules.addDialog.thresholdLabel': '阈值 (%)',
+  'nodeAlertRules.addDialog.forMinutesLabel': '持续时间（分钟）',
+  'nodeAlertRules.addDialog.forMinutesDescription':
+    '条件需持续满足的时间，填 0 表示立即触发。',
+  'nodeAlertRules.addDialog.severityLabel': '严重级别',
+  'nodeAlertRules.addDialog.submit': '添加规则',
+  'nodeAlertRules.validation.nameRequired': '请输入规则名称',
+  'nodeAlertRules.validation.nameMax': '最多输入 {{max}} 个字符',
+  'nodeAlertRules.validation.thresholdNumber': '请输入数字',
+  'nodeAlertRules.validation.thresholdRange': '必须介于 0 到 100 之间',
+  'nodeAlertRules.validation.forMinutesNumber': '请输入分钟数',
+  'nodeAlertRules.validation.forMinutesInt': '请使用整数分钟',
+  'nodeAlertRules.validation.forMinutesMin': '不能为负数',
+  'nodeAlertRules.validation.forMinutesMax': '最多 {{max}} 分钟（1 天）',
+
+  // Error alert rules management (AlertRulesManagement)
+  'alertRulesMgmt.trigger.newIssue': '新问题',
+  'alertRulesMgmt.trigger.regression': '问题回归',
+  'alertRulesMgmt.trigger.frequency': '发生频率',
+  'alertRulesMgmt.trigger.newUser': '新受影响用户',
+  'alertRulesMgmt.trigger.userCount': '受影响用户数',
+  'alertRulesMgmt.trigger.statusChange': '状态变更',
+  'alertRulesMgmt.priority.critical': '严重',
+  'alertRulesMgmt.priority.high': '高',
+  'alertRulesMgmt.priority.normal': '普通',
+  'alertRulesMgmt.priority.low': '低',
+  'alertRulesMgmt.triggerConfig.frequency':
+    '阈值：{{count}} 次事件 / {{window}} 分钟',
+  'alertRulesMgmt.triggerConfig.userCount': '用户数阈值：{{threshold}}',
+  'alertRulesMgmt.error.updateFailed': '更新告警规则失败',
+  'alertRulesMgmt.error.deleteFailed': '删除告警规则失败',
+  'alertRulesMgmt.toast.deleted': '告警规则已删除',
+  'alertRulesMgmt.emptyServices.title': '未找到服务',
+  'alertRulesMgmt.emptyServices.description':
+    '错误告警规则归属于具体服务，请先创建服务后再进行配置。',
+  'alertRulesMgmt.emptyServices.action': '创建服务',
+  'alertRulesMgmt.projectHeader.title': '错误告警',
+  'alertRulesMgmt.projectHeader.description':
+    '当此服务的错误命中规则（如新问题、回归或异常激增）时及时收到通知。',
+  'alertRulesMgmt.globalHeader.title': '错误告警规则',
+  'alertRulesMgmt.globalHeader.descriptionNoProject':
+    '配置在错误满足特定条件时触发通知的规则。每条规则作用于单个项目。',
+  'alertRulesMgmt.globalHeader.descriptionPrefix':
+    '配置在错误满足特定条件时触发通知的规则。每条规则作用于单个项目；当前显示：',
+  'alertRulesMgmt.globalHeader.descriptionSuffix': '。',
+  'alertRulesMgmt.serviceSelectAria': '服务',
+  'alertRulesMgmt.serviceSelectPlaceholder': '选择服务',
+  'alertRulesMgmt.addRule': '添加规则',
+  'alertRulesMgmt.emptyRules.title': '尚未配置告警规则',
+  'alertRulesMgmt.emptyRules.description':
+    '创建第一条错误告警规则，在错误满足特定条件时及时收到通知。',
+  'alertRulesMgmt.disableAria': '禁用 {{name}}',
+  'alertRulesMgmt.enableAria': '启用 {{name}}',
+  'alertRulesMgmt.actionsAria': '{{name}} 的操作',
+  'alertRulesMgmt.cooldown': '冷却时间：{{minutes}} 分钟',
+  'alertRulesMgmt.deleteResourceType': '告警规则',
+  'alertRulesMgmt.deleteConsequences': '删除后将立即停止发送相关通知。',
+
+  // Recovery action dialog
+  'recoveryAction.redeploy.title': '确认重新部署 #{{id}}？',
+  'recoveryAction.redeploy.description':
+    '使用当前环境变量和同一来源（提交、镜像或静态产物）发起一次新的部署。在新部署就绪前，当前线上版本将继续提供服务。',
+  'recoveryAction.redeploy.confirm': '重新部署',
+  'recoveryAction.redeploy.success': '已开始重新部署 #{{id}}',
+  'recoveryAction.redeploy.errorTitle': '重新部署 #{{id}} 失败',
+  'recoveryAction.rollback.title': '确认回滚至 #{{id}}？',
+  'recoveryAction.rollback.descriptionLive':
+    '#{{id}} 当前仍在承接流量。回滚会基于该版本启动一次新部署，并将其重新设为最新部署。',
+  'recoveryAction.rollback.descriptionInactive':
+    '基于 #{{id}} 的镜像启动一次新部署，并在就绪后将流量切换至该版本。',
+  'recoveryAction.rollback.confirm': '回滚',
+  'recoveryAction.rollback.success': '已开始回滚至 #{{id}}',
+  'recoveryAction.rollback.errorTitle': '回滚至 #{{id}} 失败',
+  'recoveryAction.restartContainer.title': '确认重启容器 {{name}}？',
+  'recoveryAction.restartContainer.description':
+    '原地重启该容器。容器恢复启动期间，发往它的请求可能会短暂失败。',
+  'recoveryAction.restartContainer.confirm': '重启',
+  'recoveryAction.restartContainer.success': '容器 {{name}} 已重启',
+  'recoveryAction.restartContainer.errorTitle': '重启容器 {{name}} 失败',
+
+  // No node samples empty state
+  'noNodeSamples.controlPlane.title': '当前时间窗口内暂无服务器采样数据',
+  'noNodeSamples.controlPlane.description':
+    '最近 {{range}} 内未记录到此主机的 CPU、内存、磁盘或网络采样数据。采样器运行在 temps serve 内部，每 {{interval}} 写入一次数据，新安装实例启动后很快就会出现数据。若仍无数据，请检查 temps serve 是否正常运行，并核对采集设置。',
+  'noNodeSamples.worker.title': '当前时间窗口内暂无工作节点采样数据',
+  'noNodeSamples.worker.description':
+    '最近 {{range}} 内未记录到此工作节点的 CPU、内存或磁盘采样数据。节点代理会在每次心跳时（约每 30 s）上报资源状态，新加入的工作节点通常在一分钟内即可显示数据。若仍无数据，请检查工作节点上的 temps agent 是否正常运行并能连通控制平面，同时核对采集设置。',
+  'noNodeSamples.action': '指标监控设置',
+} as const satisfies Record<keyof typeof enMonitoringAlerts, string>

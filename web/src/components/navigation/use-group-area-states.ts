@@ -3,6 +3,7 @@
 
 import { useQueries } from '@tanstack/react-query'
 import { useEffect, useMemo } from 'react'
+import { useI18n, type TranslateFn } from '@/i18n'
 import {
   fanoutMembers,
   groupDatabaseQueries,
@@ -49,12 +50,15 @@ function summarize(
   }
 }
 
-function toStatus({ using, asked }: Answer): AreaStatus {
+function toStatus({ using, asked }: Answer, t: TranslateFn): AreaStatus {
   if (using === undefined || asked === 0) return UNKNOWN
   if (using === 0) return { state: 'inactive' }
   return {
     state: 'active',
-    metric: asked === 1 ? undefined : `${using} of ${asked} services`,
+    metric:
+      asked === 1
+        ? undefined
+        : t('navShared.groupAreaServicesMetric', { using, asked }),
   }
 }
 
@@ -69,6 +73,7 @@ export function useGroupAreaStates(group: {
   id: number
   projects: readonly GroupService[]
 }): AreaStatuses {
+  const { t } = useI18n()
   const scope = `project:${group.id}`
   const { requested, truncated } = fanoutMembers(group.projects)
   const deployed = servicesWithSection(requested, 'databases')
@@ -96,7 +101,7 @@ export function useGroupAreaStates(group: {
 
   const live = useMemo<AreaStatuses>(() => {
     const status = (answer: Answer): AreaStatus => {
-      const result = toStatus(answer)
+      const result = toStatus(answer, t)
       // Some services were not asked: "none of them" cannot be concluded.
       return truncated && result.state === 'inactive' ? UNKNOWN : result
     }
@@ -113,7 +118,7 @@ export function useGroupAreaStates(group: {
     }
     // The keys stand for the results, which are new arrays on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [domainsKey, databasesKey, truncated])
+  }, [domainsKey, databasesKey, truncated, t])
 
   useEffect(() => {
     rememberStates(scope, live)

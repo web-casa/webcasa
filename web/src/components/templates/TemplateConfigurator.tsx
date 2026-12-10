@@ -5,11 +5,10 @@ import { DeliveryProjectOption } from '@/components/domains/DeliveryProjectOptio
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { useNavigate } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useForm, useWatch } from 'react-hook-form'
+import { useForm, useWatch, type FieldPath } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import * as z from 'zod/v4'
 import { toast } from 'sonner'
-import { format } from 'date-fns'
 import {
   createProjectFromTemplateMutation,
   listConnectionsOptions,
@@ -80,18 +79,18 @@ import {
   generatorDependsOnRepoName,
   resolveDeploymentUrlBase,
 } from '@/components/templates/envVarGenerators'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { useSettings } from '@/hooks/useSettings'
 import { getErrorMessage } from '@/utils/errorHandling'
 import { cn } from '@/lib/utils'
-import { ADD_SERVICE_TYPES } from '@/lib/addServiceTypes'
+import { getAddServiceTypes } from '@/lib/addServiceTypes'
 import {
-  projectEnvironmentVariablesSchema,
+  createProjectEnvironmentVariablesSchema,
   templateEnvironmentVariableDefaultsToSecret,
 } from '@/lib/project-environment-variables'
 import {
   templateRuntimeDefaults,
   createTemplateRuntimeDefaultsSchema,
-  templateRuntimeDefaultsSchema,
   templateRuntimeOverrides,
   type TemplateRuntimeDefaults,
 } from '@/lib/template-runtime-defaults'
@@ -152,26 +151,62 @@ function ProviderIcon({
   return <GitBranch className={className} />
 }
 
-// Form schema
-const formSchema = z.object({
-  projectName: z.string().min(1, 'Service name is required'),
-  repositoryName: z.string().min(1, 'Repository name is required'),
-  repositoryOwner: z.string().optional(),
-  // Optional: when omitted the project deploys directly from the template's
-  // public source repository (one-click, no Git account required) instead of
-  // forking it into the user's Git provider.
-  gitProviderConnectionId: z.number().optional(),
-  private: z.boolean(),
-  automaticDeploy: z.boolean(),
-  storageServices: z.array(z.number()),
-  environmentVariables: projectEnvironmentVariablesSchema,
-  // Source-based templates do not render runtime controls, so they must not be
-  // blocked by image-only validation. Image templates always seed this value
-  // from their curated defaults and validate it before submission.
-  runtime: templateRuntimeDefaultsSchema.optional(),
-})
+// Form schema factory (rebuilt on locale change so Zod errors translate live)
+function createFormSchema(t: TranslateFn) {
+  return z.object({
+    projectName: z
+      .string()
+      .min(1, t('templateConfig.validation.serviceNameRequired')),
+    repositoryName: z
+      .string()
+      .min(1, t('templateConfig.validation.repositoryNameRequired')),
+    repositoryOwner: z.string().optional(),
+    // Optional: when omitted the project deploys directly from the template's
+    // public source repository (one-click, no Git account required) instead of
+    // forking it into the user's Git provider.
+    gitProviderConnectionId: z.number().optional(),
+    private: z.boolean(),
+    automaticDeploy: z.boolean(),
+    storageServices: z.array(z.number()),
+    environmentVariables: createProjectEnvironmentVariablesSchema(t),
+    // Source-based templates do not render runtime controls, so they must not be
+    // blocked by image-only validation. Image templates always seed this value
+    // from their curated defaults and validate it before submission.
+    runtime: createTemplateRuntimeDefaultsSchema(t).optional(),
+  })
+}
 
-type FormValues = z.infer<typeof formSchema>
+type FormValues = z.infer<ReturnType<typeof createFormSchema>>
+
+function isFieldErrorNode(value: unknown): value is { type: string } {
+  return (
+    Boolean(value) &&
+    typeof value === 'object' &&
+    'type' in (value as Record<string, unknown>) &&
+    typeof (value as { type?: unknown }).type === 'string'
+  )
+}
+
+function collectClientErrorPaths(
+  node: unknown,
+  prefix = ''
+): FieldPath<FormValues>[] {
+  if (!node || typeof node !== 'object') return []
+  const paths: FieldPath<FormValues>[] = []
+  for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
+    if (!value || typeof value !== 'object') continue
+    if (key === 'ref') continue
+    const path = key === 'root' ? prefix : prefix ? `${prefix}.${key}` : key
+    if (isFieldErrorNode(value)) {
+      if (value.type !== 'server' && value.type !== 'manual' && path) {
+        paths.push(path as FieldPath<FormValues>)
+      }
+      continue
+    }
+    paths.push(...collectClientErrorPaths(value, path))
+  }
+  return Array.from(new Set(paths))
+}
 
 // Repository URL Preview Component
 interface RepositoryPreviewProps {
@@ -185,6 +220,8 @@ function RepositoryPreview({
   repositoryOwner,
   connection,
 }: RepositoryPreviewProps) {
+  const { t } = useI18n()
+
   if (!repositoryName || !connection) return null
 
   const owner = repositoryOwner || connection.account_name
@@ -195,7 +232,7 @@ function RepositoryPreview({
       <div className="flex items-center gap-2 text-sm">
         <GitBranch className="h-4 w-4 text-muted-foreground" />
         <span className="text-muted-foreground">
-          Repository will be created at:
+          {t('templateConfig.repoPreview.label')}
         </span>
       </div>
       <div className="mt-2 flex items-center gap-2">
@@ -207,7 +244,8 @@ function RepositoryPreview({
           target="_blank"
           rel="noopener noreferrer"
           className="inline-flex items-center justify-center rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 border border-input bg-background hover:bg-accent hover:text-accent-foreground h-9 w-9"
-          title="Preview (will not exist until created)"
+          title={t('templateConfig.repoPreview.linkTitle')}
+          aria-label={t('templateConfig.repoPreview.linkTitle')}
         >
           <ExternalLink className="h-4 w-4" />
         </a>
@@ -223,34 +261,55 @@ interface TemplateConfiguratorProps {
   className?: string
 }
 
-function formatTemplateMemory(mebibytes: number): string {
+function formatTemplateMemory(
+  mebibytes: number,
+  formatNumber: (value: number) => string
+): string {
   if (mebibytes >= 1024 && mebibytes % 1024 === 0) {
-    return `${mebibytes / 1024} GB`
+    return `${formatNumber(mebibytes / 1024)} GB`
   }
   if (mebibytes >= 1024) {
-    return `${(mebibytes / 1024).toFixed(1)} GB`
+    return `${formatNumber(Number((mebibytes / 1024).toFixed(1)))} GB`
   }
-  return `${mebibytes} MB`
+  return `${formatNumber(mebibytes)} MB`
 }
 
-function runtimeProfileSummary(runtime: TemplateRuntimeDefaults): string {
+function runtimeProfileSummary(
+  runtime: TemplateRuntimeDefaults,
+  t: TranslateFn,
+  formatNumber: (value: number) => string
+): string {
   const values = [
     runtime.cpuRequest
-      ? `${runtime.cpuRequest} CPU requested`
-      : 'CPU request inherited',
+      ? t('templateConfig.runtimeSummary.cpuRequested', {
+          value: runtime.cpuRequest,
+        })
+      : t('templateConfig.runtimeSummary.cpuRequestInherited'),
     runtime.cpuLimit
       ? runtime.cpuLimit === '0'
-        ? 'CPU uncapped'
-        : `${runtime.cpuLimit} CPU limit`
-      : 'CPU limit inherited',
+        ? t('templateConfig.runtimeSummary.cpuUncapped')
+        : t('templateConfig.runtimeSummary.cpuLimit', {
+            value: runtime.cpuLimit,
+          })
+      : t('templateConfig.runtimeSummary.cpuLimitInherited'),
     runtime.memoryRequest
-      ? `${formatTemplateMemory(Number(runtime.memoryRequest))} memory requested`
-      : 'Memory request inherited',
+      ? t('templateConfig.runtimeSummary.memoryRequested', {
+          value: formatTemplateMemory(
+            Number(runtime.memoryRequest),
+            formatNumber
+          ),
+        })
+      : t('templateConfig.runtimeSummary.memoryRequestInherited'),
     runtime.memoryLimit
       ? runtime.memoryLimit === '0'
-        ? 'Memory uncapped'
-        : `${formatTemplateMemory(Number(runtime.memoryLimit))} memory limit`
-      : 'Memory limit inherited',
+        ? t('templateConfig.runtimeSummary.memoryUncapped')
+        : t('templateConfig.runtimeSummary.memoryLimit', {
+            value: formatTemplateMemory(
+              Number(runtime.memoryLimit),
+              formatNumber
+            ),
+          })
+      : t('templateConfig.runtimeSummary.memoryLimitInherited'),
   ]
 
   return values.join(' · ')
@@ -274,6 +333,7 @@ function SingleServiceTemplateConfigurator({
   onSuccess,
   className,
 }: TemplateConfiguratorProps) {
+  const { t, locale, formatDate, formatNumber } = useI18n()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   // `?group=<id>`: the created service joins that project and the user
@@ -370,15 +430,11 @@ function SingleServiceTemplateConfigurator({
 
   // Initialize form with template defaults, running any default_generator on
   // mount so required fields like NEXTAUTH_URL / NEXTAUTH_SECRET start filled.
-  const schema = useMemo(
-    () =>
-      formSchema.extend({
-        runtime: createTemplateRuntimeDefaultsSchema().optional(),
-      }),
-    []
-  )
+  const schema = useMemo(() => createFormSchema(t), [t])
+  const resolver = useMemo(() => zodResolver(schema), [schema])
+  const addServiceTypes = useMemo(() => getAddServiceTypes(t), [t])
   const form = useForm<FormValues>({
-    resolver: zodResolver(schema),
+    resolver,
     mode: 'onSubmit',
     defaultValues: {
       projectName: template.name,
@@ -408,6 +464,25 @@ function SingleServiceTemplateConfigurator({
       }),
     },
   })
+
+  // Keep a ref synced to current form errors via effect (never during render)
+  // so locale switches re-validate only client-side Zod error leaf paths while
+  // preserving server/manual errors and all user drafts.
+  const { errors } = form.formState
+  const errorsRef = useRef(errors)
+  useEffect(() => {
+    errorsRef.current = errors
+  }, [errors])
+
+  const prevLocaleRef = useRef(locale)
+  useEffect(() => {
+    if (prevLocaleRef.current === locale) return
+    prevLocaleRef.current = locale
+    const clientPaths = collectClientErrorPaths(errorsRef.current)
+    if (clientPaths.length > 0) {
+      void form.trigger(clientPaths)
+    }
+  }, [locale, form])
 
   useEffect(() => {
     if (providedEnvironmentVariables === null) return
@@ -579,10 +654,14 @@ function SingleServiceTemplateConfigurator({
       if (data.deployment_queued === false) {
         toast.warning(
           data.deployment_error ??
-            `Service "${data.project_name}" was created, but deployment must be retried.`
+            t('templateConfig.toast.createdRetryDeploy', {
+              name: data.project_name,
+            })
         )
       } else {
-        toast.success(`Service "${data.project_name}" created successfully!`)
+        toast.success(
+          t('templateConfig.toast.createdSuccess', { name: data.project_name })
+        )
       }
       onSuccess?.()
       // The server queues a Git service's first deployment as part of
@@ -615,8 +694,11 @@ function SingleServiceTemplateConfigurator({
       // The backend returns RFC 7807 Problem Details, which surface their
       // message via `detail` / `title` rather than `error.message` (which is
       // `undefined` and previously rendered as "Failed to create project: undefined").
-      const message = getErrorMessage(error, 'Unknown error')
-      toast.error(`Failed to create service: ${message}`)
+      const message = getErrorMessage(
+        error,
+        t('templateConfig.toast.unknownError')
+      )
+      toast.error(t('templateConfig.toast.createFailed', { message }))
       console.error('Template service creation failed:', error)
     },
   })
@@ -631,14 +713,16 @@ function SingleServiceTemplateConfigurator({
         availableServices
       )
       if (result.conflictingService) {
-        toast.error('A compatible database is already selected', {
-          description: `${result.conflictingService.name} already provides this database variable namespace. Deselect it first.`,
+        toast.error(t('templateConfig.toast.databaseConflictTitle'), {
+          description: t('templateConfig.toast.databaseConflictDescription', {
+            name: result.conflictingService.name,
+          }),
         })
         return
       }
       form.setValue('storageServices', result.selectedServiceIds)
     },
-    [form, availableServices]
+    [form, availableServices, t]
   )
 
   // A database created from this form is linked, replacing the selected one
@@ -653,25 +737,28 @@ function SingleServiceTemplateConfigurator({
       form.setValue('storageServices', result.selectedServiceIds)
       if (result.replaced.length > 0) {
         toast.info(
-          `${service.name} replaces ${result.replaced.map((s) => s.name).join(', ')}`
+          t('templateConfig.toast.databaseReplaced', {
+            name: service.name,
+            replaced: result.replaced.map((s) => s.name).join(', '),
+          })
         )
       }
     },
-    [form, availableServices]
+    [form, availableServices, t]
   )
 
   // Form submission
   const handleSubmit = (data: FormValues) => {
     if (isLoadingServices) {
-      toast.error('Wait for the database list to finish loading.')
+      toast.error(t('templateConfig.toast.waitDatabases'))
       return
     }
     if (isServicesError) {
-      toast.error('Reload the database list before creating this service.')
+      toast.error(t('templateConfig.toast.reloadDatabases'))
       return
     }
     if (providedEnvironmentVariables === null) {
-      toast.error('Wait for the provided environment variables to load.')
+      toast.error(t('templateConfig.toast.waitProvidedVars'))
       return
     }
     const blockedIndex = data.environmentVariables.findIndex((variable) =>
@@ -682,19 +769,25 @@ function SingleServiceTemplateConfigurator({
     )
     if (blockedIndex >= 0) {
       form.setError(`environmentVariables.${blockedIndex}.key`, {
-        message: 'Temps provides this variable automatically at deployment',
+        type: 'manual',
+        message: t('templateConfig.validation.providedVariableBlocked'),
       })
-      toast.error('Remove the environment variable managed by Temps.')
+      toast.error(t('templateConfig.toast.removeManagedVar'))
       return
     }
     const missingServiceRequirements = getTemplateServiceRequirements(
       template.services,
       availableServices,
-      data.storageServices || []
+      data.storageServices || [],
+      t
     ).filter((requirement) => !requirement.isSatisfied)
     if (missingServiceRequirements.length > 0) {
       toast.error(
-        `Select ${missingServiceRequirements.map((requirement) => requirement.label).join(', ')} before creating this service.`
+        t('templateConfig.toast.missingRequiredDatabases', {
+          databases: missingServiceRequirements
+            .map((requirement) => requirement.label)
+            .join(', '),
+        })
       )
       return
     }
@@ -778,9 +871,10 @@ function SingleServiceTemplateConfigurator({
       getTemplateServiceRequirements(
         template.services,
         availableServices,
-        watchedServices
+        watchedServices,
+        t
       ),
-    [template.services, availableServices, watchedServices]
+    [template.services, availableServices, watchedServices, t]
   )
   const missingServiceRequirements = serviceRequirements.filter(
     (requirement) => !requirement.isSatisfied
@@ -862,14 +956,20 @@ function SingleServiceTemplateConfigurator({
           </div>
           {template.features.length > 0 && (
             <div className="mt-3 text-sm text-muted-foreground">
-              <strong className="text-foreground">Features:</strong>{' '}
+              <strong className="text-foreground">
+                {t('templateConfig.header.featuresLabel')}
+              </strong>{' '}
               {template.features.join(' · ')}
             </div>
           )}
           {template.services.length > 0 && (
             <div className="mt-2 flex items-center gap-2 text-sm text-muted-foreground">
               <Database className="h-4 w-4" />
-              <span>Requires: {template.services.join(', ')}</span>
+              <span>
+                {t('templateConfig.header.requires', {
+                  services: template.services.join(', '),
+                })}
+              </span>
             </div>
           )}
         </CardContent>
@@ -877,19 +977,19 @@ function SingleServiceTemplateConfigurator({
 
       <Form {...form}>
         <form
-          onSubmit={form.handleSubmit(handleSubmit, (errors) => {
-            if (errors.runtime) setRuntimeOpen(true)
-            toast.error(
-              'Review the highlighted fields before creating your service.'
-            )
+          onSubmit={form.handleSubmit(handleSubmit, (formErrors) => {
+            if (formErrors.runtime) setRuntimeOpen(true)
+            toast.error(t('templateConfig.toast.reviewHighlightedFields'))
           })}
           className="space-y-6"
         >
           {/* Project Configuration */}
           <Card>
             <CardHeader>
-              <CardTitle>Service configuration</CardTitle>
-              <CardDescription>Configure your new service</CardDescription>
+              <CardTitle>{t('templateConfig.serviceConfig.title')}</CardTitle>
+              <CardDescription>
+                {t('templateConfig.serviceConfig.description')}
+              </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <FormField
@@ -897,9 +997,16 @@ function SingleServiceTemplateConfigurator({
                 name="projectName"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Service name</FormLabel>
+                    <FormLabel>
+                      {t('templateConfig.serviceConfig.nameLabel')}
+                    </FormLabel>
                     <FormControl>
-                      <Input {...field} placeholder="My Awesome Service" />
+                      <Input
+                        {...field}
+                        placeholder={t(
+                          'templateConfig.serviceConfig.namePlaceholder'
+                        )}
+                      />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -925,21 +1032,25 @@ function SingleServiceTemplateConfigurator({
                       </span>
                       <span className="min-w-0 flex-1 space-y-1">
                         <span className="block text-sm font-medium">
-                          Deploys instantly from a prebuilt image
+                          {t('templateConfig.runtime.instantDeployTitle')}
                         </span>
                         <span className="block text-xs text-muted-foreground">
-                          Temps pulls{' '}
+                          {t('templateConfig.runtime.pullsPrefix')}{' '}
                           <code className="rounded bg-muted px-1 py-0.5 text-[11px] text-foreground">
                             {effectiveRuntime.image}
                           </code>{' '}
-                          with no build step or Git account.
+                          {t('templateConfig.runtime.pullsSuffix')}
                         </span>
                         <span className="block text-xs text-muted-foreground">
-                          {runtimeProfileSummary(effectiveRuntime)}
+                          {runtimeProfileSummary(
+                            effectiveRuntime,
+                            t,
+                            formatNumber
+                          )}
                         </span>
                       </span>
                       <span className="flex shrink-0 items-center gap-2 pt-1 text-xs font-medium text-muted-foreground">
-                        Configure
+                        {t('templateConfig.runtime.configure')}
                         <ChevronDown className="size-4 transition-transform duration-200 group-data-[state=open]:rotate-180" />
                       </span>
                     </button>
@@ -949,11 +1060,10 @@ function SingleServiceTemplateConfigurator({
                       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                         <div>
                           <p className="text-sm font-medium">
-                            Runtime defaults
+                            {t('templateConfig.runtime.defaultsTitle')}
                           </p>
                           <p className="mt-0.5 text-xs text-muted-foreground">
-                            Applied before the first deployment. Operator
-                            resource ceilings still apply.
+                            {t('templateConfig.runtime.defaultsDescription')}
                           </p>
                         </div>
                         <Button
@@ -973,7 +1083,7 @@ function SingleServiceTemplateConfigurator({
                           }
                         >
                           <RotateCcw className="mr-1.5 size-3.5" />
-                          Reset defaults
+                          {t('templateConfig.runtime.resetDefaults')}
                         </Button>
                       </div>
 
@@ -983,7 +1093,9 @@ function SingleServiceTemplateConfigurator({
                           name="runtime.image"
                           render={({ field }) => (
                             <FormItem className="md:col-span-2">
-                              <FormLabel>Container image</FormLabel>
+                              <FormLabel>
+                                {t('templateConfig.runtime.imageLabel')}
+                              </FormLabel>
                               <FormControl>
                                 <Input
                                   {...field}
@@ -995,8 +1107,7 @@ function SingleServiceTemplateConfigurator({
                                 />
                               </FormControl>
                               <FormDescription>
-                                Pin a version or digest for repeatable
-                                deployments.
+                                {t('templateConfig.runtime.imageDescription')}
                               </FormDescription>
                               <FormMessage />
                             </FormItem>
@@ -1008,7 +1119,9 @@ function SingleServiceTemplateConfigurator({
                           name="runtime.command"
                           render={({ field }) => (
                             <FormItem className="md:col-span-2">
-                              <FormLabel>Container command</FormLabel>
+                              <FormLabel>
+                                {t('templateConfig.runtime.commandLabel')}
+                              </FormLabel>
                               <FormControl>
                                 <Textarea
                                   {...field}
@@ -1021,8 +1134,7 @@ function SingleServiceTemplateConfigurator({
                                 />
                               </FormControl>
                               <FormDescription>
-                                One argument per line. Leave empty to use the
-                                image&apos;s default command.
+                                {t('templateConfig.runtime.commandDescription')}
                               </FormDescription>
                               <FormMessage />
                             </FormItem>
@@ -1034,7 +1146,9 @@ function SingleServiceTemplateConfigurator({
                           name="runtime.cpuRequest"
                           render={({ field }) => (
                             <FormItem>
-                              <FormLabel>CPU request</FormLabel>
+                              <FormLabel>
+                                {t('templateConfig.runtime.cpuRequestLabel')}
+                              </FormLabel>
                               <FormControl>
                                 <Input
                                   {...field}
@@ -1046,7 +1160,9 @@ function SingleServiceTemplateConfigurator({
                                 />
                               </FormControl>
                               <FormDescription>
-                                Guaranteed CPU cores
+                                {t(
+                                  'templateConfig.runtime.cpuRequestDescription'
+                                )}
                               </FormDescription>
                               <FormMessage />
                             </FormItem>
@@ -1058,7 +1174,9 @@ function SingleServiceTemplateConfigurator({
                           name="runtime.cpuLimit"
                           render={({ field }) => (
                             <FormItem>
-                              <FormLabel>CPU limit</FormLabel>
+                              <FormLabel>
+                                {t('templateConfig.runtime.cpuLimitLabel')}
+                              </FormLabel>
                               <FormControl>
                                 <Input
                                   {...field}
@@ -1070,7 +1188,9 @@ function SingleServiceTemplateConfigurator({
                                 />
                               </FormControl>
                               <FormDescription>
-                                Maximum cores; 0 is uncapped
+                                {t(
+                                  'templateConfig.runtime.cpuLimitDescription'
+                                )}
                               </FormDescription>
                               <FormMessage />
                             </FormItem>
@@ -1082,7 +1202,9 @@ function SingleServiceTemplateConfigurator({
                           name="runtime.memoryRequest"
                           render={({ field }) => (
                             <FormItem>
-                              <FormLabel>Memory request</FormLabel>
+                              <FormLabel>
+                                {t('templateConfig.runtime.memoryRequestLabel')}
+                              </FormLabel>
                               <FormControl>
                                 <Input
                                   {...field}
@@ -1094,7 +1216,9 @@ function SingleServiceTemplateConfigurator({
                                 />
                               </FormControl>
                               <FormDescription>
-                                Guaranteed memory in MiB
+                                {t(
+                                  'templateConfig.runtime.memoryRequestDescription'
+                                )}
                               </FormDescription>
                               <FormMessage />
                             </FormItem>
@@ -1106,7 +1230,9 @@ function SingleServiceTemplateConfigurator({
                           name="runtime.memoryLimit"
                           render={({ field }) => (
                             <FormItem>
-                              <FormLabel>Memory limit</FormLabel>
+                              <FormLabel>
+                                {t('templateConfig.runtime.memoryLimitLabel')}
+                              </FormLabel>
                               <FormControl>
                                 <Input
                                   {...field}
@@ -1118,7 +1244,9 @@ function SingleServiceTemplateConfigurator({
                                 />
                               </FormControl>
                               <FormDescription>
-                                Maximum MiB; 0 is uncapped
+                                {t(
+                                  'templateConfig.runtime.memoryLimitDescription'
+                                )}
                               </FormDescription>
                               <FormMessage />
                             </FormItem>
@@ -1130,7 +1258,9 @@ function SingleServiceTemplateConfigurator({
                           name="runtime.exposedPort"
                           render={({ field }) => (
                             <FormItem>
-                              <FormLabel>Container port</FormLabel>
+                              <FormLabel>
+                                {t('templateConfig.runtime.portLabel')}
+                              </FormLabel>
                               <FormControl>
                                 <Input
                                   {...field}
@@ -1143,7 +1273,7 @@ function SingleServiceTemplateConfigurator({
                                 />
                               </FormControl>
                               <FormDescription>
-                                Receives public traffic
+                                {t('templateConfig.runtime.portDescription')}
                               </FormDescription>
                               <FormMessage />
                             </FormItem>
@@ -1155,7 +1285,11 @@ function SingleServiceTemplateConfigurator({
                           name="runtime.healthCheckPath"
                           render={({ field }) => (
                             <FormItem>
-                              <FormLabel>Health-check path</FormLabel>
+                              <FormLabel>
+                                {t(
+                                  'templateConfig.runtime.healthCheckPathLabel'
+                                )}
+                              </FormLabel>
                               <FormControl>
                                 <Input
                                   {...field}
@@ -1167,7 +1301,9 @@ function SingleServiceTemplateConfigurator({
                                 />
                               </FormControl>
                               <FormDescription>
-                                Relative HTTP path used for readiness
+                                {t(
+                                  'templateConfig.runtime.healthCheckPathDescription'
+                                )}
                               </FormDescription>
                               <FormMessage />
                             </FormItem>
@@ -1194,25 +1330,25 @@ function SingleServiceTemplateConfigurator({
                     if (conns.length === 0) {
                       return (
                         <FormItem>
-                          <FormLabel>Source</FormLabel>
+                          <FormLabel>
+                            {t('templateConfig.git.sourceLabel')}
+                          </FormLabel>
                           <div className="flex items-start gap-3 rounded-md border bg-muted/50 px-3 py-3">
                             <Rocket className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
                             <div className="space-y-1">
                               <p className="text-sm font-medium">
-                                Deploy from the template&apos;s public source
+                                {t('templateConfig.git.publicSourceTitle')}
                               </p>
                               <p className="text-xs text-muted-foreground">
-                                No Git account needed — Temps deploys directly
-                                from the template repository. Want your own copy
-                                to push to?{' '}
+                                {t('templateConfig.git.publicSourceDescPrefix')}{' '}
                                 <button
                                   type="button"
                                   onClick={() => navigate('/git-providers')}
                                   className="underline underline-offset-2 hover:text-foreground"
                                 >
-                                  Connect a Git provider
+                                  {t('templateConfig.git.connectProviderLink')}
                                 </button>{' '}
-                                to fork it instead.
+                                {t('templateConfig.git.publicSourceDescSuffix')}
                               </p>
                             </div>
                           </div>
@@ -1228,7 +1364,9 @@ function SingleServiceTemplateConfigurator({
                       const only = conns[0]
                       return (
                         <FormItem>
-                          <FormLabel>Git provider</FormLabel>
+                          <FormLabel>
+                            {t('templateConfig.git.providerLabel')}
+                          </FormLabel>
                           <div className="flex items-center gap-2 rounded-md border bg-muted/50 px-3 py-2">
                             <ProviderIcon
                               providerType={providerTypeForConnection(only)}
@@ -1241,8 +1379,9 @@ function SingleServiceTemplateConfigurator({
                             </span>
                           </div>
                           <FormDescription>
-                            A new repository will be created in your connected
-                            Git account
+                            {t(
+                              'templateConfig.git.connectedAccountDescription'
+                            )}
                           </FormDescription>
                           <FormMessage />
                         </FormItem>
@@ -1254,7 +1393,9 @@ function SingleServiceTemplateConfigurator({
                     if (conns.length >= 2 && conns.length <= 4) {
                       return (
                         <FormItem>
-                          <FormLabel>Git provider</FormLabel>
+                          <FormLabel>
+                            {t('templateConfig.git.providerLabel')}
+                          </FormLabel>
                           <FormControl>
                             <RadioGroup
                               value={field.value?.toString() ?? ''}
@@ -1294,8 +1435,7 @@ function SingleServiceTemplateConfigurator({
                             </RadioGroup>
                           </FormControl>
                           <FormDescription>
-                            A new repository will be created in your selected
-                            Git account
+                            {t('templateConfig.git.selectedAccountDescription')}
                           </FormDescription>
                           <FormMessage />
                         </FormItem>
@@ -1305,14 +1445,20 @@ function SingleServiceTemplateConfigurator({
                     // 5+ connections: fall back to a select dropdown.
                     return (
                       <FormItem>
-                        <FormLabel>Git provider</FormLabel>
+                        <FormLabel>
+                          {t('templateConfig.git.providerLabel')}
+                        </FormLabel>
                         <Select
                           value={field.value?.toString()}
                           onValueChange={(v) => setValue(parseInt(v, 10))}
                         >
                           <FormControl>
                             <SelectTrigger>
-                              <SelectValue placeholder="Select a Git provider connection" />
+                              <SelectValue
+                                placeholder={t(
+                                  'templateConfig.git.selectConnectionPlaceholder'
+                                )}
+                              />
                             </SelectTrigger>
                           </FormControl>
                           <SelectContent>
@@ -1337,8 +1483,7 @@ function SingleServiceTemplateConfigurator({
                           </SelectContent>
                         </Select>
                         <FormDescription>
-                          A new repository will be created in your connected Git
-                          account
+                          {t('templateConfig.git.connectedAccountDescription')}
                         </FormDescription>
                         <FormMessage />
                       </FormItem>
@@ -1356,13 +1501,14 @@ function SingleServiceTemplateConfigurator({
                   name="repositoryName"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Repository name</FormLabel>
+                      <FormLabel>
+                        {t('templateConfig.git.repositoryNameLabel')}
+                      </FormLabel>
                       <FormControl>
                         <Input {...field} placeholder="my-awesome-project" />
                       </FormControl>
                       <FormDescription>
-                        This will be the name of the new repository created from
-                        the template
+                        {t('templateConfig.git.repositoryNameDescription')}
                       </FormDescription>
                       <FormMessage />
                     </FormItem>
@@ -1381,7 +1527,9 @@ function SingleServiceTemplateConfigurator({
                       )
                     return (
                       <FormItem>
-                        <FormLabel>Repository owner</FormLabel>
+                        <FormLabel>
+                          {t('templateConfig.git.repositoryOwnerLabel')}
+                        </FormLabel>
                         <Select
                           value={field.value || '_personal'}
                           onValueChange={(v) =>
@@ -1390,16 +1538,22 @@ function SingleServiceTemplateConfigurator({
                         >
                           <FormControl>
                             <SelectTrigger>
-                              <SelectValue placeholder="Select repository owner" />
+                              <SelectValue
+                                placeholder={t(
+                                  'templateConfig.git.repositoryOwnerPlaceholder'
+                                )}
+                              />
                             </SelectTrigger>
                           </FormControl>
                           <SelectContent>
                             <SelectItem value="_personal">
                               <div className="flex items-center gap-2">
                                 <User className="h-4 w-4" />
-                                <span>Personal Account</span>
+                                <span>
+                                  {t('templateConfig.git.personalAccount')}
+                                </span>
                                 <span className="text-xs text-muted-foreground">
-                                  (Your personal repositories)
+                                  {t('templateConfig.git.personalAccountHint')}
                                 </span>
                               </div>
                             </SelectItem>
@@ -1415,7 +1569,7 @@ function SingleServiceTemplateConfigurator({
                                       {selectedConnection.account_name}
                                     </span>
                                     <span className="text-xs text-muted-foreground">
-                                      (Organization)
+                                      {t('templateConfig.git.organizationHint')}
                                     </span>
                                   </div>
                                 </SelectItem>
@@ -1423,7 +1577,7 @@ function SingleServiceTemplateConfigurator({
                           </SelectContent>
                         </Select>
                         <FormDescription>
-                          Choose where to create the repository
+                          {t('templateConfig.git.repositoryOwnerDescription')}
                         </FormDescription>
                         <FormMessage />
                       </FormItem>
@@ -1459,10 +1613,10 @@ function SingleServiceTemplateConfigurator({
                         <div className="space-y-1 leading-none">
                           <FormLabel className="flex items-center gap-2">
                             <Lock className="h-4 w-4" />
-                            Private repository
+                            {t('templateConfig.git.privateRepoLabel')}
                           </FormLabel>
                           <p className="text-sm text-muted-foreground">
-                            Create a private repository
+                            {t('templateConfig.git.privateRepoDescription')}
                           </p>
                         </div>
                       </FormItem>
@@ -1483,10 +1637,10 @@ function SingleServiceTemplateConfigurator({
                         <div className="space-y-1 leading-none">
                           <FormLabel className="flex items-center gap-2">
                             <GitBranch className="h-4 w-4" />
-                            Automatic deployments
+                            {t('templateConfig.git.autoDeployLabel')}
                           </FormLabel>
                           <p className="text-sm text-muted-foreground">
-                            Deploy when code is pushed
+                            {t('templateConfig.git.autoDeployDescription')}
                           </p>
                         </div>
                       </FormItem>
@@ -1502,10 +1656,9 @@ function SingleServiceTemplateConfigurator({
             <CardHeader>
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="space-y-1.5">
-                  <CardTitle>Databases</CardTitle>
+                  <CardTitle>{t('templateConfig.databases.title')}</CardTitle>
                   <CardDescription>
-                    Link a managed database or storage resource. Connection
-                    variables are injected automatically.
+                    {t('templateConfig.databases.description')}
                   </CardDescription>
                 </div>
                 <DropdownMenu>
@@ -1517,12 +1670,12 @@ function SingleServiceTemplateConfigurator({
                       disabled={isLoadingServices || isServicesError}
                     >
                       <Plus className="h-4 w-4 mr-2" />
-                      Add database
+                      {t('templateConfig.databases.addButton')}
                       <ChevronDown className="h-4 w-4 ml-1" />
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-64">
-                    {ADD_SERVICE_TYPES.map((type) => {
+                    {addServiceTypes.map((type) => {
                       const selectedOfType = availableServices.find(
                         (service) =>
                           watchedServices.includes(service.id) &&
@@ -1543,7 +1696,10 @@ function SingleServiceTemplateConfigurator({
                             <span className="font-medium">{type.name}</span>
                             <span className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
                               {selectedOfType
-                                ? `New one replaces ${selectedOfType.name}`
+                                ? t(
+                                    'templateConfig.databases.replacesExisting',
+                                    { name: selectedOfType.name }
+                                  )
                                 : type.description}
                             </span>
                           </div>
@@ -1558,7 +1714,7 @@ function SingleServiceTemplateConfigurator({
               {isLoadingServices && (
                 <div className="flex items-center gap-2 rounded-md border p-4 text-sm text-muted-foreground">
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  Loading available databases…
+                  {t('templateConfig.databases.loading')}
                 </div>
               )}
 
@@ -1566,17 +1722,14 @@ function SingleServiceTemplateConfigurator({
                 <Alert variant="destructive">
                   <AlertCircle className="h-4 w-4" />
                   <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
-                    <span>
-                      Could not load your databases. Retry before creating or
-                      selecting one to avoid duplicates.
-                    </span>
+                    <span>{t('templateConfig.databases.loadError')}</span>
                     <Button
                       type="button"
                       variant="outline"
                       size="sm"
                       onClick={() => void refetchServices()}
                     >
-                      Retry
+                      {t('templateConfig.databases.retry')}
                     </Button>
                   </AlertDescription>
                 </Alert>
@@ -1592,11 +1745,10 @@ function SingleServiceTemplateConfigurator({
                       </div>
                       <div>
                         <p className="text-sm font-medium">
-                          Required for this template
+                          {t('templateConfig.databases.requiredTitle')}
                         </p>
                         <p className="text-xs text-muted-foreground">
-                          Select a compatible database or create one here. Temps
-                          will attach it and inject its connection variables.
+                          {t('templateConfig.databases.requiredDescription')}
                         </p>
                       </div>
                     </div>
@@ -1628,7 +1780,9 @@ function SingleServiceTemplateConfigurator({
                                 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
                             )}
                           >
-                            {requirement.isSatisfied ? 'Selected' : 'Required'}
+                            {requirement.isSatisfied
+                              ? t('templateConfig.databases.badgeSelected')
+                              : t('templateConfig.databases.badgeRequired')}
                           </Badge>
                         </div>
 
@@ -1636,16 +1790,22 @@ function SingleServiceTemplateConfigurator({
                           <div className="mt-3 flex items-center gap-2 text-xs text-emerald-700 dark:text-emerald-300">
                             <CheckCircle2 className="h-4 w-4" />
                             <span>
-                              {requirement.selectedServices
-                                .map((service) => service.name)
-                                .join(', ')}{' '}
-                              will be linked automatically.
+                              {t(
+                                'templateConfig.databases.linkedAutomatically',
+                                {
+                                  names: requirement.selectedServices
+                                    .map((service) => service.name)
+                                    .join(', '),
+                                }
+                              )}
                             </span>
                           </div>
                         ) : requirement.availableServices.length > 0 ? (
                           <div className="mt-3 space-y-2">
                             <p className="text-xs text-muted-foreground">
-                              Select an existing {requirement.label} database:
+                              {t('templateConfig.databases.selectExisting', {
+                                label: requirement.label,
+                              })}
                             </p>
                             <div className="flex flex-wrap gap-2">
                               {requirement.availableServices.map((service) => (
@@ -1659,7 +1819,9 @@ function SingleServiceTemplateConfigurator({
                                   }
                                 >
                                   <CheckCircle2 className="mr-2 h-4 w-4" />
-                                  Select {service.name}
+                                  {t('templateConfig.databases.selectService', {
+                                    name: service.name,
+                                  })}
                                 </Button>
                               ))}
                             </div>
@@ -1667,8 +1829,9 @@ function SingleServiceTemplateConfigurator({
                         ) : requirement.serviceType ? (
                           <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                             <p className="text-xs text-muted-foreground">
-                              You do not have a {requirement.label} database
-                              yet.
+                              {t('templateConfig.databases.noneOfTypeYet', {
+                                label: requirement.label,
+                              })}
                             </p>
                             <Button
                               type="button"
@@ -1680,13 +1843,14 @@ function SingleServiceTemplateConfigurator({
                               }}
                             >
                               <Plus className="mr-2 h-4 w-4" />
-                              Create {requirement.label}
+                              {t('templateConfig.databases.createService', {
+                                label: requirement.label,
+                              })}
                             </Button>
                           </div>
                         ) : (
                           <p className="mt-3 text-xs text-destructive">
-                            No built-in creator is available for this service
-                            type. Add a compatible service before continuing.
+                            {t('templateConfig.databases.noBuiltInCreator')}
                           </p>
                         )}
                       </div>
@@ -1724,11 +1888,10 @@ function SingleServiceTemplateConfigurator({
                                 {service.name}
                               </CardTitle>
                               <CardDescription className="text-xs">
-                                {service.service_type} · Created{' '}
-                                {format(
-                                  new Date(service.created_at),
-                                  'MMM d, yyyy'
-                                )}
+                                {t('templateConfig.databases.serviceMeta', {
+                                  type: service.service_type,
+                                  date: formatDate(service.created_at, 'date'),
+                                })}
                               </CardDescription>
                             </div>
                           </div>
@@ -1746,10 +1909,10 @@ function SingleServiceTemplateConfigurator({
                   <div className="text-center py-8">
                     <Database className="h-12 w-12 mx-auto text-muted-foreground mb-3" />
                     <p className="text-sm text-muted-foreground">
-                      No databases available
+                      {t('templateConfig.databases.emptyTitle')}
                     </p>
                     <p className="text-xs text-muted-foreground mt-1">
-                      Create a database using the button above
+                      {t('templateConfig.databases.emptyDescription')}
                     </p>
                   </div>
                 )}
@@ -1761,11 +1924,9 @@ function SingleServiceTemplateConfigurator({
             <CardHeader>
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="space-y-1.5">
-                  <CardTitle>Environment variables</CardTitle>
+                  <CardTitle>{t('templateConfig.envVars.title')}</CardTitle>
                   <CardDescription>
-                    All values are encrypted at rest. Mark a variable as secret
-                    only when it needs stricter masking, permission checks, and
-                    audited reveals.
+                    {t('templateConfig.envVars.description')}
                   </CardDescription>
                 </div>
                 <Button
@@ -1775,7 +1936,7 @@ function SingleServiceTemplateConfigurator({
                   onClick={addEnvironmentVariable}
                 >
                   <Plus className="size-4 shrink-0" />
-                  Add variable
+                  {t('templateConfig.envVars.addButton')}
                 </Button>
               </div>
             </CardHeader>
@@ -1803,8 +1964,9 @@ function SingleServiceTemplateConfigurator({
                 <Alert variant="destructive">
                   <AlertCircle className="h-4 w-4" />
                   <AlertDescription>
-                    Missing required variables:{' '}
-                    {missingRequiredVars.map((v) => v.name).join(', ')}
+                    {t('templateConfig.envVars.missingRequired', {
+                      names: missingRequiredVars.map((v) => v.name).join(', '),
+                    })}
                   </AlertDescription>
                 </Alert>
               )}
@@ -1812,9 +1974,11 @@ function SingleServiceTemplateConfigurator({
               {watchedEnvVars.length > 0 ? (
                 <div className="overflow-hidden rounded-lg border border-border/60">
                   <div className="hidden grid-cols-[minmax(0,5fr)_minmax(0,7fr)_auto] gap-4 border-b border-border/60 bg-muted/30 px-4 py-2 text-sm font-medium text-muted-foreground lg:grid">
-                    <div>Variable</div>
-                    <div>Value</div>
-                    <div className="w-28">Access</div>
+                    <div>{t('templateConfig.envVars.columnVariable')}</div>
+                    <div>{t('templateConfig.envVars.columnValue')}</div>
+                    <div className="w-28">
+                      {t('templateConfig.envVars.columnAccess')}
+                    </div>
                   </div>
                   <div className="divide-y divide-border/60">
                     {watchedEnvVars.map((envVar, index) => {
@@ -1832,7 +1996,7 @@ function SingleServiceTemplateConfigurator({
                             render={({ field }) => (
                               <FormItem className="min-w-0 space-y-1.5">
                                 <FormLabel className="text-base sm:text-sm lg:sr-only">
-                                  Variable
+                                  {t('templateConfig.envVars.columnVariable')}
                                 </FormLabel>
                                 <div className="flex min-w-0 items-center gap-1.5">
                                   <FormControl>
@@ -1852,10 +2016,14 @@ function SingleServiceTemplateConfigurator({
                                   {templateVar?.required && (
                                     <div
                                       className="shrink-0 text-sm text-muted-foreground"
-                                      title="Required"
+                                      title={t(
+                                        'templateConfig.envVars.required'
+                                      )}
                                     >
                                       <span aria-hidden="true">*</span>
-                                      <span className="sr-only">Required</span>
+                                      <span className="sr-only">
+                                        {t('templateConfig.envVars.required')}
+                                      </span>
                                     </div>
                                   )}
                                 </div>
@@ -1888,8 +2056,12 @@ function SingleServiceTemplateConfigurator({
                                 if (!value) {
                                   toast.error(
                                     generator === 'app_url'
-                                      ? 'Enter a repository name first'
-                                      : 'Could not generate value'
+                                      ? t(
+                                          'templateConfig.envVars.enterRepoNameFirst'
+                                        )
+                                      : t(
+                                          'templateConfig.envVars.generateFailed'
+                                        )
                                   )
                                   return
                                 }
@@ -1908,7 +2080,7 @@ function SingleServiceTemplateConfigurator({
                               return (
                                 <FormItem className="min-w-0 space-y-1.5">
                                   <FormLabel className="text-base sm:text-sm lg:sr-only">
-                                    Value
+                                    {t('templateConfig.envVars.columnValue')}
                                   </FormLabel>
                                   <div className="relative">
                                     <FormControl>
@@ -1920,7 +2092,10 @@ function SingleServiceTemplateConfigurator({
                                             : 'text'
                                         }
                                         placeholder={
-                                          templateVar?.example || 'Enter value'
+                                          templateVar?.example ||
+                                          t(
+                                            'templateConfig.envVars.valuePlaceholder'
+                                          )
                                         }
                                         className={cn(
                                           'font-mono',
@@ -1950,8 +2125,21 @@ function SingleServiceTemplateConfigurator({
                                         onClick={handleGenerate}
                                         title={
                                           generator === 'app_url'
-                                            ? 'Generate from repository name'
-                                            : 'Generate random value'
+                                            ? t(
+                                                'templateConfig.envVars.generateFromRepoTitle'
+                                              )
+                                            : t(
+                                                'templateConfig.envVars.generateRandomTitle'
+                                              )
+                                        }
+                                        aria-label={
+                                          generator === 'app_url'
+                                            ? t(
+                                                'templateConfig.envVars.generateFromRepoTitle'
+                                              )
+                                            : t(
+                                                'templateConfig.envVars.generateRandomTitle'
+                                              )
                                         }
                                       >
                                         <Sparkles className="h-4 w-4" />
@@ -1971,8 +2159,12 @@ function SingleServiceTemplateConfigurator({
                                         }
                                         aria-label={
                                           showSecrets[index]
-                                            ? 'Hide secret value'
-                                            : 'Show secret value'
+                                            ? t(
+                                                'templateConfig.envVars.hideSecretAria'
+                                              )
+                                            : t(
+                                                'templateConfig.envVars.showSecretAria'
+                                              )
                                         }
                                       >
                                         {showSecrets[index] ? (
@@ -2001,7 +2193,7 @@ function SingleServiceTemplateConfigurator({
                                     />
                                   </FormControl>
                                   <FormLabel className="text-base font-normal sm:text-sm">
-                                    Secret
+                                    {t('templateConfig.envVars.secretLabel')}
                                   </FormLabel>
                                 </FormItem>
                                 {!templateVar && (
@@ -2013,8 +2205,13 @@ function SingleServiceTemplateConfigurator({
                                       removeEnvironmentVariable(index)
                                     }
                                     className="relative size-8 shrink-0 p-0 text-muted-foreground hover:text-destructive"
-                                    aria-label={`Remove environment variable ${index + 1}`}
-                                    title="Remove variable"
+                                    aria-label={t(
+                                      'templateConfig.envVars.removeAria',
+                                      { index: index + 1 }
+                                    )}
+                                    title={t(
+                                      'templateConfig.envVars.removeTitle'
+                                    )}
                                   >
                                     <span
                                       className="pointer-fine:hidden absolute top-1/2 left-1/2 size-[max(100%,3rem)] -translate-1/2"
@@ -2035,11 +2232,10 @@ function SingleServiceTemplateConfigurator({
                 <div className="text-center py-8">
                   <Settings className="h-12 w-12 mx-auto text-muted-foreground mb-3" />
                   <p className="text-sm text-muted-foreground">
-                    No environment variables configured
+                    {t('templateConfig.envVars.emptyTitle')}
                   </p>
                   <p className="text-xs text-muted-foreground mt-1">
-                    Add app configuration or credentials if this template needs
-                    them
+                    {t('templateConfig.envVars.emptyDescription')}
                   </p>
                   <Button
                     type="button"
@@ -2049,7 +2245,7 @@ function SingleServiceTemplateConfigurator({
                     onClick={addEnvironmentVariable}
                   >
                     <Plus className="h-4 w-4 mr-2" />
-                    Add your first variable
+                    {t('templateConfig.envVars.addFirstButton')}
                   </Button>
                 </div>
               )}
@@ -2064,7 +2260,9 @@ function SingleServiceTemplateConfigurator({
           <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-end">
             {targetGroup && (
               <p className="text-sm text-muted-foreground sm:mr-auto">
-                This service will be added to {targetGroup.name}
+                {t('templateConfig.actions.willJoinGroup', {
+                  name: targetGroup.name,
+                })}
               </p>
             )}
             {onCancel && (
@@ -2074,7 +2272,7 @@ function SingleServiceTemplateConfigurator({
                 onClick={onCancel}
                 disabled={createFromTemplateMutation.isPending}
               >
-                Cancel
+                {t('templateConfig.actions.cancel')}
               </Button>
             )}
             <Button
@@ -2088,12 +2286,12 @@ function SingleServiceTemplateConfigurator({
               {createFromTemplateMutation.isPending ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Creating Service...
+                  {t('templateConfig.actions.creating')}
                 </>
               ) : (
                 <>
                   <CheckCircle2 className="mr-2 h-4 w-4" />
-                  Create service from template
+                  {t('templateConfig.actions.create')}
                 </>
               )}
             </Button>
@@ -2110,7 +2308,7 @@ function SingleServiceTemplateConfigurator({
         }}
         serviceType={selectedServiceType || 'postgres'}
         successMessage={(service) =>
-          `Database "${service.name}" created successfully!`
+          t('templateConfig.databases.createdSuccess', { name: service.name })
         }
         onSuccess={(service: ExternalServiceInfo) => {
           setIsCreateServiceDialogOpen(false)

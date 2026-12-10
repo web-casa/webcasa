@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { ContainerLogs } from '@/components/containers/ContainerLogs'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useI18n } from '@/i18n'
 import {
   currentRetainedContainers,
   retainedContainerLogsPath,
@@ -38,21 +39,21 @@ export function RetainedFailedContainersLoadError({
 }: {
   onRetry: () => void
 }) {
+  const { t } = useI18n()
   return (
     <Card className="border-destructive/40">
       <CardContent className="flex flex-col gap-3 p-6 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h3 className="text-sm font-semibold">
-            Could not load retained deployment containers
+            {t('deployFixes.retained.loadErrorTitle')}
           </h3>
           <p className="mt-1 text-xs text-muted-foreground">
-            The deployment failed, but its diagnostic container status could not
-            be retrieved.
+            {t('deployFixes.retained.loadErrorDescription')}
           </p>
         </div>
         <Button variant="outline" size="sm" onClick={onRetry}>
           <RefreshCw className="mr-2 h-4 w-4" />
-          Retry
+          {t('deployFixes.retained.retry')}
         </Button>
       </CardContent>
     </Card>
@@ -72,6 +73,7 @@ export function RetainedFailedContainers({
   deploymentStatus,
   showLogsInitially = false,
 }: RetainedFailedContainersProps) {
+  const { t } = useI18n()
   // Scoped to the deployment it was made on, so a choice made on one
   // deployment never hides (or points at) another deployment's containers.
   const [expandedChoice, setExpandedChoice] = useState<{
@@ -127,16 +129,14 @@ export function RetainedFailedContainers({
         <div className="mb-2 flex items-center gap-2">
           <AlertTriangle className="h-4 w-4 text-amber-700 dark:text-amber-400" />
           <h3 className="text-sm font-semibold">
-            Failed deployment containers retained for debugging
+            {t('deployFixes.retained.title')}
           </h3>
           <Badge variant="outline" className="ml-1">
             {retained.length}
           </Badge>
         </div>
         <p className="mb-4 text-xs text-muted-foreground">
-          These containers are not receiving public traffic. Inspect their live
-          logs before redeploying; the next successful deployment or service
-          deletion removes them automatically.
+          {t('deployFixes.retained.description')}
         </p>
 
         <div className="flex flex-col gap-2">
@@ -157,7 +157,9 @@ export function RetainedFailedContainers({
                     </div>
                     {container.service_name && (
                       <div className="text-xs text-muted-foreground">
-                        Service: {container.service_name}
+                        {t('deployFixes.retained.serviceLabel', {
+                          name: container.service_name,
+                        })}
                       </div>
                     )}
                   </div>
@@ -177,7 +179,9 @@ export function RetainedFailedContainers({
                         })
                       }
                     >
-                      {isExpanded ? 'Hide logs' : 'Show logs'}
+                      {isExpanded
+                        ? t('deployFixes.retained.hideLogs')
+                        : t('deployFixes.retained.showLogs')}
                       {isExpanded ? (
                         <ChevronUp className="ml-2 h-3.5 w-3.5" />
                       ) : (
@@ -192,8 +196,10 @@ export function RetainedFailedContainers({
                           deploymentId,
                           container.container_id
                         )}
-                        aria-label={`Open full logs for ${container.container_name}`}
-                        title="Open full log view"
+                        aria-label={t('deployFixes.retained.openFullLogsAria', {
+                          name: container.container_name,
+                        })}
+                        title={t('deployFixes.retained.openFullLogsTitle')}
                       >
                         <ExternalLink className="h-3.5 w-3.5" />
                       </Link>
@@ -205,7 +211,9 @@ export function RetainedFailedContainers({
                   <div
                     id={panelId}
                     role="region"
-                    aria-label={`Live logs for ${container.container_name}`}
+                    aria-label={t('deployFixes.retained.liveLogsAria', {
+                      name: container.container_name,
+                    })}
                     className="h-[24rem] border-t bg-background"
                   >
                     <ContainerLogs

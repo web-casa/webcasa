@@ -34,6 +34,7 @@ import {
   orderedChartDateRange,
 } from '@/lib/chart-range-selection'
 import type { ChartDateRange } from '@/lib/chart-range-selection'
+import { useI18n, type Locale } from '@/i18n'
 import type { MetricTone } from './metric-sparkline'
 import {
   SERIES_STROKE,
@@ -159,15 +160,17 @@ interface ThresholdLineChartProps {
 function SelectedRangeLabel({
   viewBox,
   range,
+  locale,
 }: {
   viewBox?: { x?: number; y?: number; width?: number }
   range: ChartDateRange
+  locale: Locale
 }) {
   const x = viewBox?.x ?? 0
   const y = viewBox?.y ?? 0
   const width = viewBox?.width ?? 0
-  const text = formatChartDateRange(range)
-  const labelWidth = Math.min(Math.max(text.length * 6.4 + 20, 190), 330)
+  const text = formatChartDateRange(range, locale)
+  const labelWidth = Math.min(Math.max(text.length * 6.8 + 24, 190), 340)
   const center = x + width / 2
 
   return (
@@ -250,6 +253,7 @@ export function ThresholdLineChart({
   lastPointPartial = false,
   className,
 }: ThresholdLineChartProps) {
+  const { t, locale, formatNumber } = useI18n()
   const isMulti = Array.isArray(series)
   const seriesList = isMulti ? series : [series]
   const partial = lastPointPartial && !isMulti && data.length >= 2
@@ -413,12 +417,12 @@ export function ThresholdLineChart({
         {emptyMessage ?? (
           <div className="flex flex-col items-center gap-1 px-4 text-center">
             <span className="font-medium text-foreground">
-              Not enough data to chart
+              {t('thresholdChart.notEnoughData')}
             </span>
             <span className="text-xs">
               {maxValidCount === 0
-                ? 'No samples in this range.'
-                : 'Only one sample recorded — a trend needs at least two.'}
+                ? t('thresholdChart.noSamples')
+                : t('thresholdChart.onlyOneSample')}
             </span>
           </div>
         )}
@@ -583,11 +587,13 @@ export function ThresholdLineChart({
                     <span className="font-mono font-medium text-foreground">
                       {tooltipValueFormatter
                         ? tooltipValueFormatter(num)
-                        : num.toLocaleString()}
+                        : typeof num === 'number' && Number.isFinite(num)
+                          ? formatNumber(num)
+                          : String(value ?? '')}
                     </span>
                     {item?.dataKey === PARTIAL_KEY ? (
                       <span className="text-[10px] text-muted-foreground">
-                        So far, still counting
+                        {t('thresholdChart.partialSoFar')}
                       </span>
                     ) : null}
                     {tooltipFooter ? (
@@ -640,7 +646,7 @@ export function ThresholdLineChart({
             stroke="var(--primary)"
             strokeOpacity={0.55}
             strokeWidth={1}
-            label={<SelectedRangeLabel range={selectedRange} />}
+            label={<SelectedRangeLabel range={selectedRange} locale={locale} />}
           />
         )}
         {thresholds.map((t, idx) => (

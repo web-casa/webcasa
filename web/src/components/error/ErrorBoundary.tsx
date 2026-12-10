@@ -3,6 +3,32 @@
 
 import React, { Component, ReactNode } from 'react'
 import { DiscordHelpLink } from '@/components/support/DiscordHelpLink'
+import { useI18n } from '@/i18n'
+
+function DefaultErrorBoundaryFallback({ onReset }: { onReset: () => void }) {
+  const { t } = useI18n()
+  return (
+    <div className="flex min-h-[400px] flex-col items-center justify-center p-4 text-center">
+      <div className="space-y-4">
+        <h2 className="text-2xl font-bold tracking-tight">
+          {t('errorBoundary.default.title')}
+        </h2>
+        <p className="text-muted-foreground">
+          {t('errorBoundary.default.description')}
+        </p>
+        <button
+          onClick={onReset}
+          className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+        >
+          {t('errorBoundary.actions.tryAgain')}
+        </button>
+        <p className="text-sm text-muted-foreground">
+          {t('errorBoundary.helpPrompt')} <DiscordHelpLink />
+        </p>
+      </div>
+    </div>
+  )
+}
 
 interface ErrorBoundaryProps {
   children: ReactNode
@@ -96,27 +122,7 @@ export class ErrorBoundary extends Component<
       }
 
       // Default fallback
-      return (
-        <div className="flex min-h-[400px] flex-col items-center justify-center p-4 text-center">
-          <div className="space-y-4">
-            <h2 className="text-2xl font-bold tracking-tight">
-              Something went wrong
-            </h2>
-            <p className="text-muted-foreground">
-              An error occurred while rendering this component.
-            </p>
-            <button
-              onClick={this.resetError}
-              className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-            >
-              Try again
-            </button>
-            <p className="text-sm text-muted-foreground">
-              Need help with Temps? <DiscordHelpLink />
-            </p>
-          </div>
-        </div>
-      )
+      return <DefaultErrorBoundaryFallback onReset={this.resetError} />
     }
 
     return this.props.children

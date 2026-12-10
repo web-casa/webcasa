@@ -13,6 +13,8 @@ export interface PreferencesSaveMessages {
   success: string
   /** What failed ("domain alert settings"); the server's reason follows. */
   subject: string
+  /** Optional localized error formatter; defaults to English when omitted. */
+  formatError?: (reason: string) => string
 }
 
 /**
@@ -28,8 +30,12 @@ export async function savePreferences(
   toast.promise(request, {
     loading: messages.loading,
     success: messages.success,
-    error: (error: unknown) =>
-      `Failed to save ${messages.subject}: ${getErrorMessage(error)}`,
+    error: (error: unknown) => {
+      const reason = getErrorMessage(error)
+      return messages.formatError
+        ? messages.formatError(reason)
+        : `Failed to save ${messages.subject}: ${reason}`
+    },
   })
   try {
     await request

@@ -6,6 +6,7 @@ import { RecoveryActionDialog } from '@/components/monitoring/RecoveryActionDial
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useLastSuccessfulDeployment } from '@/hooks/useLastSuccessfulDeployment'
+import { useI18n } from '@/i18n'
 import type { RecoveryAction } from '@/lib/recovery-actions'
 import { RotateCcw } from 'lucide-react'
 import { useState } from 'react'
@@ -24,6 +25,7 @@ export function RollbackToLastSuccessful({
   deployment: DeploymentResponse
   projectSlug: string
 }) {
+  const { t } = useI18n()
   const navigate = useNavigate()
   const [pendingAction, setPendingAction] = useState<RecoveryAction | null>(
     null
@@ -51,7 +53,7 @@ export function RollbackToLastSuccessful({
           }
         >
           <RotateCcw className="mr-1.5 h-3 w-3" />
-          {`Roll back to #${target.id} (last successful)`}
+          {t('deployFixes.rollback.button', { id: target.id })}
         </Button>
       ) : null}
       <RecoveryActionDialog

@@ -18,6 +18,7 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
 import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, CheckCircle2, Info } from 'lucide-react'
@@ -48,6 +49,7 @@ function ToneIcon({ tone }: { tone: DiskHealthTone }) {
 }
 
 export function DiskHealthCard({ nodeId }: { nodeId: number }) {
+  const { t, tPlural, locale, formatNumber } = useI18n()
   const q = useQuery({
     ...nodeMetricsGetDiskHealthOptions({ path: { id: nodeId } }),
     refetchInterval: REFRESH_MS,
@@ -60,11 +62,9 @@ export function DiskHealthCard({ nodeId }: { nodeId: number }) {
     <Card className="shadow-none">
       <CardHeader className="pb-2">
         <CardTitle className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-          Disk health
+          {t('diskHealth.title')}
         </CardTitle>
-        <CardDescription>
-          Software RAID arrays and drive wear / media errors (SMART)
-        </CardDescription>
+        <CardDescription>{t('diskHealth.description')}</CardDescription>
       </CardHeader>
       <CardContent>
         {q.isPending ? (
@@ -76,7 +76,7 @@ export function DiskHealthCard({ nodeId }: { nodeId: number }) {
         ) : q.isError || !health ? (
           <p className="text-sm text-destructive">
             {(q.error as { detail?: string } | null)?.detail ??
-              'Could not load disk health.'}
+              t('diskHealth.loadError')}
           </p>
         ) : (
           <div className="space-y-3">
@@ -87,7 +87,7 @@ export function DiskHealthCard({ nodeId }: { nodeId: number }) {
               )}
             >
               <ToneIcon tone={tone} />
-              {summarize(health)}
+              {summarize(health, t, locale)}
             </p>
             {health.raid_arrays.length > 0 && (
               <ul className="space-y-1 text-xs">
@@ -97,8 +97,13 @@ export function DiskHealthCard({ nodeId }: { nodeId: number }) {
                     <span className="font-medium">{a.name}</span>
                     <span className="text-muted-foreground">
                       {a.degraded
-                        ? `degraded · ${a.devices_failed} member${a.devices_failed === 1 ? '' : 's'} missing or failed`
-                        : 'all members active'}
+                        ? tPlural(
+                            a.devices_failed,
+                            'diskHealth.raid.degraded.one',
+                            'diskHealth.raid.degraded.other',
+                            { count: formatNumber(a.devices_failed) }
+                          )
+                        : t('diskHealth.raid.healthy')}
                     </span>
                   </li>
                 ))}
@@ -111,7 +116,7 @@ export function DiskHealthCard({ nodeId }: { nodeId: number }) {
                     <ToneIcon tone={driveTone(d)} />
                     <span className="font-medium">{d.device}</span>
                     <span className="tabular-nums text-muted-foreground">
-                      {describeDrive(d)}
+                      {describeDrive(d, t, locale)}
                     </span>
                   </li>
                 ))}
@@ -121,8 +126,9 @@ export function DiskHealthCard({ nodeId }: { nodeId: number }) {
               <p className="text-xs text-muted-foreground">{health.reason}</p>
             )}
             <p className="text-[11px] text-muted-foreground">
-              Alerts fire on a degraded array, wear above {WEAR_WARN_PERCENT}%,
-              or any media error.
+              {t('diskHealth.alertNote', {
+                percent: formatNumber(WEAR_WARN_PERCENT),
+              })}
             </p>
           </div>
         )}

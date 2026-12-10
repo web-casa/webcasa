@@ -4,6 +4,7 @@
 import { getComposeStatusOptions } from '@/api/client/@tanstack/react-query.gen'
 import { ComposeUpgradeHelp } from '@/components/deployments/ComposeUpgradeHelp'
 import { Button } from '@/components/ui/button'
+import { useI18n } from '@/i18n'
 import {
   COMPOSE_STATUS_REFRESH_MS,
   composeHostWarning,
@@ -20,6 +21,7 @@ import { useState } from 'react'
  * what is missing and offers installation-specific upgrade instructions.
  */
 export function ComposeVersionAlert() {
+  const { t } = useI18n()
   // The server probes asynchronously after startup: poll until it reports a
   // result, then refresh occasionally so a server restart (and a new probe,
   // e.g. after upgrading Compose) is picked up without reloading the console.
@@ -30,7 +32,7 @@ export function ComposeVersionAlert() {
     retry: false,
   })
   const [isDismissed, setIsDismissed] = useState(false)
-  const warning = composeHostWarning(data)
+  const warning = composeHostWarning(data, t)
 
   if (!warning || isDismissed) {
     return null
@@ -42,8 +44,8 @@ export function ComposeVersionAlert() {
       <p className="min-w-0 flex-1 truncate" title={warning}>
         <span className="font-medium">
           {data?.available
-            ? 'Docker Compose needs an upgrade'
-            : 'Docker Compose is not available'}
+            ? t('globalAlerts.compose.needsUpgrade')
+            : t('globalAlerts.compose.notAvailable')}
         </span>
         <span className="hidden sm:inline"> — {warning}</span>
       </p>
@@ -57,7 +59,7 @@ export function ComposeVersionAlert() {
         size="sm"
         variant="ghost"
         onClick={() => setIsDismissed(true)}
-        aria-label="Dismiss Docker Compose warning"
+        aria-label={t('globalAlerts.compose.dismissAria')}
         className="-mr-1 h-6 w-6 shrink-0 p-0 text-orange-600/70 hover:text-orange-800 dark:text-orange-400/70 dark:hover:text-orange-200"
       >
         <X className="h-3.5 w-3.5" />

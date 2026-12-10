@@ -5,6 +5,7 @@ import { AlertCircle, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { DiscordHelpLink } from '@/components/support/DiscordHelpLink'
+import { useI18n } from '@/i18n'
 
 interface CompactErrorFallbackProps {
   error: Error
@@ -20,16 +21,20 @@ interface CompactErrorFallbackProps {
 export function CompactErrorFallback({
   error,
   resetError,
-  componentName = 'Component',
+  componentName,
   minimal = false,
 }: CompactErrorFallbackProps) {
+  const { t } = useI18n()
+  const displayName =
+    componentName ?? t('errorBoundary.compact.defaultComponent')
+
   if (minimal) {
     // Ultra-minimal version for very constrained spaces (e.g., header)
     return (
       <div className="flex flex-wrap items-center gap-2 px-4 py-2 bg-destructive/10 border-l-4 border-destructive">
         <AlertCircle className="h-4 w-4 text-destructive flex-shrink-0" />
         <span className="text-sm text-destructive font-medium flex-1 truncate">
-          {componentName} error
+          {t('errorBoundary.compact.minimalTitle', { component: displayName })}
         </span>
         <Button
           variant="ghost"
@@ -38,7 +43,7 @@ export function CompactErrorFallback({
           className="h-7 px-2 text-xs hover:bg-destructive/20"
         >
           <RefreshCw className="h-3 w-3 mr-1" />
-          Retry
+          {t('errorBoundary.actions.retry')}
         </Button>
         <DiscordHelpLink className="text-xs" />
       </div>
@@ -49,7 +54,9 @@ export function CompactErrorFallback({
   return (
     <Alert variant="destructive" className="m-4">
       <AlertCircle className="h-4 w-4" />
-      <AlertTitle className="text-sm">{componentName} Error</AlertTitle>
+      <AlertTitle className="text-sm">
+        {t('errorBoundary.compact.title', { component: displayName })}
+      </AlertTitle>
       <AlertDescription className="text-xs mt-2 space-y-2">
         <p className="line-clamp-2">{error.message}</p>
         <Button
@@ -59,7 +66,7 @@ export function CompactErrorFallback({
           className="h-7 text-xs w-full"
         >
           <RefreshCw className="h-3 w-3 mr-1" />
-          Try again
+          {t('errorBoundary.actions.tryAgain')}
         </Button>
         <DiscordHelpLink />
       </AlertDescription>

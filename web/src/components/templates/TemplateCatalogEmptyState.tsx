@@ -3,6 +3,7 @@
 
 import { FolderGit2, LayoutTemplate, Link as LinkIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { useI18n } from '@/i18n'
 
 export function TemplateCatalogEmptyState({
   kind,
@@ -13,24 +14,28 @@ export function TemplateCatalogEmptyState({
   onUseGitUrl?: () => void
   onBrowseRepositories?: () => void
 }) {
+  const { t } = useI18n()
+
   return (
     <div className="flex flex-col items-center rounded-lg border border-dashed px-6 py-12 text-center">
       <LayoutTemplate className="mb-3 size-8 text-muted-foreground" />
       <p className="font-medium">
-        No {kind === 'app' ? 'services' : 'templates'} available
+        {kind === 'app'
+          ? t('templateEmpty.noServices')
+          : t('templateEmpty.noTemplates')}
       </p>
       <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-        Start from your own source while the catalog is empty.
+        {t('templateEmpty.description')}
       </p>
       {onUseGitUrl && onBrowseRepositories && (
         <div className="mt-4 flex flex-wrap justify-center gap-2">
           <Button size="sm" onClick={onUseGitUrl}>
             <LinkIcon className="mr-1.5 size-4" />
-            Use a Git URL
+            {t('templateEmpty.useGitUrl')}
           </Button>
           <Button size="sm" variant="outline" onClick={onBrowseRepositories}>
             <FolderGit2 className="mr-1.5 size-4" />
-            Browse repositories
+            {t('templateEmpty.browseRepositories')}
           </Button>
         </div>
       )}

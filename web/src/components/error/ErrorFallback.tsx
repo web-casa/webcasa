@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/card'
 import { AlertTriangle, RefreshCw, Home } from 'lucide-react'
 import { useNavigate } from 'react-router'
+import { useI18n } from '@/i18n'
 
 interface ErrorFallbackProps {
   error: Error
@@ -33,6 +34,7 @@ export function ErrorFallback({
   resetError,
   showDetails = process.env.NODE_ENV === 'development',
 }: ErrorFallbackProps) {
+  const { t } = useI18n()
   const navigate = useNavigate()
 
   const handleGoHome = () => {
@@ -47,19 +49,19 @@ export function ErrorFallback({
           <div className="flex items-center gap-3">
             <AlertTriangle className="h-6 w-6 text-destructive" />
             <div>
-              <CardTitle>Something went wrong</CardTitle>
+              <CardTitle>{t('errorBoundary.default.title')}</CardTitle>
               <CardDescription>
-                An unexpected error occurred while rendering this page
+                {t('errorBoundary.page.description')}
               </CardDescription>
             </div>
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
           <Alert variant="destructive">
-            <AlertTitle>Error Details</AlertTitle>
+            <AlertTitle>{t('errorBoundary.page.detailsTitle')}</AlertTitle>
             <AlertDescription>
               <span className="font-mono text-xs break-all">
-                {error.message || 'An unknown error occurred'}
+                {error.message || t('errorBoundary.page.unknownError')}
               </span>
             </AlertDescription>
           </Alert>
@@ -67,12 +69,12 @@ export function ErrorFallback({
           {showDetails && errorInfo && (
             <details className="rounded-md border p-4 space-y-2">
               <summary className="cursor-pointer font-medium text-sm">
-                Technical Details (Development Only)
+                {t('errorBoundary.page.technicalDetails')}
               </summary>
               <div className="mt-3 space-y-3">
                 <div>
                   <p className="text-xs font-medium text-muted-foreground mb-1">
-                    Error Stack:
+                    {t('errorBoundary.page.errorStack')}
                   </p>
                   <pre
                     tabIndex={0}
@@ -84,7 +86,7 @@ export function ErrorFallback({
                 {errorInfo.componentStack && (
                   <div>
                     <p className="text-xs font-medium text-muted-foreground mb-1">
-                      Component Stack:
+                      {t('errorBoundary.page.componentStack')}
                     </p>
                     <pre
                       tabIndex={0}
@@ -101,7 +103,7 @@ export function ErrorFallback({
           <div className="flex flex-col sm:flex-row gap-3 pt-2">
             <Button onClick={resetError} className="flex-1 sm:flex-none">
               <RefreshCw className="mr-2 h-4 w-4" />
-              Try again
+              {t('errorBoundary.actions.tryAgain')}
             </Button>
             <Button
               onClick={handleGoHome}
@@ -109,11 +111,11 @@ export function ErrorFallback({
               className="flex-1 sm:flex-none"
             >
               <Home className="mr-2 h-4 w-4" />
-              Back to dashboard
+              {t('errorBoundary.actions.backToDashboard')}
             </Button>
           </div>
           <p className="text-sm text-muted-foreground">
-            Need help with Temps? <DiscordHelpLink />
+            {t('errorBoundary.helpPrompt')} <DiscordHelpLink />
           </p>
         </CardContent>
       </Card>

@@ -47,21 +47,35 @@ import {
   Plus,
   ShieldAlert,
 } from 'lucide-react'
+import { useI18n, type TranslateFn, type TranslationKey } from '@/i18n'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 
-const TRIGGER_TYPES = [
-  { value: 'new_issue', label: 'New issue' },
-  { value: 'regression', label: 'Regression' },
-  { value: 'frequency', label: 'Frequency' },
-  { value: 'new_user', label: 'New user affected' },
-  { value: 'user_count', label: 'User count' },
-  { value: 'status_change', label: 'Status change' },
-] as const
+const TRIGGER_TYPE_KEYS: Record<string, TranslationKey> = {
+  new_issue: 'alertRulesMgmt.trigger.newIssue',
+  regression: 'alertRulesMgmt.trigger.regression',
+  frequency: 'alertRulesMgmt.trigger.frequency',
+  new_user: 'alertRulesMgmt.trigger.newUser',
+  user_count: 'alertRulesMgmt.trigger.userCount',
+  status_change: 'alertRulesMgmt.trigger.statusChange',
+}
 
-function triggerTypeLabel(type: string): string {
-  return TRIGGER_TYPES.find((t) => t.value === type)?.label ?? type
+const PRIORITY_KEYS: Record<string, TranslationKey> = {
+  Critical: 'alertRulesMgmt.priority.critical',
+  High: 'alertRulesMgmt.priority.high',
+  Normal: 'alertRulesMgmt.priority.normal',
+  Low: 'alertRulesMgmt.priority.low',
+}
+
+function triggerTypeLabel(type: string, t: TranslateFn): string {
+  const key = TRIGGER_TYPE_KEYS[type]
+  return key ? t(key) : type
+}
+
+function priorityLabel(priority: string, t: TranslateFn): string {
+  const key = PRIORITY_KEYS[priority]
+  return key ? t(key) : priority
 }
 
 function priorityVariant(
@@ -79,18 +93,38 @@ function priorityVariant(
   }
 }
 
-function renderTriggerConfig(rule: AlertRuleResponse) {
+function formatConfigValue(
+  value: unknown,
+  formatNumber: (value: number) => string
+): string {
+  if (typeof value === 'number') return formatNumber(value)
+  return String(value ?? '—')
+}
+
+function renderTriggerConfig(
+  rule: AlertRuleResponse,
+  t: TranslateFn,
+  formatNumber: (value: number) => string
+) {
   const config = (rule.trigger_config ?? {}) as Record<string, unknown>
   switch (rule.trigger_type) {
     case 'frequency':
       return (
         <p>
-          Threshold: {String(config.count ?? '—')} events /{' '}
-          {String(config.window_minutes ?? '—')} min
+          {t('alertRulesMgmt.triggerConfig.frequency', {
+            count: formatConfigValue(config.count, formatNumber),
+            window: formatConfigValue(config.window_minutes, formatNumber),
+          })}
         </p>
       )
     case 'user_count':
-      return <p>User threshold: {String(config.threshold ?? '—')}</p>
+      return (
+        <p>
+          {t('alertRulesMgmt.triggerConfig.userCount', {
+            threshold: formatConfigValue(config.threshold, formatNumber),
+          })}
+        </p>
+      )
     default:
       return null
   }
@@ -103,6 +137,7 @@ interface AlertRulesManagementProps {
 export function AlertRulesManagement({
   projectId: fixedProjectId,
 }: AlertRulesManagementProps = {}) {
+  const { t, formatNumber } = useI18n()
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const [selectedProjectId, setSelectedProjectId] = useState<number | null>(
@@ -134,7 +169,9 @@ export function AlertRulesManagement({
     navigate(`/projects/${selectedProject.slug}/errors/alert-rules/${suffix}`)
   }
 
-  const { data: rules, isLoading: rulesLoading } = useQuery<AlertRuleResponse[]>({
+  const { data: rules, isLoading: rulesLoading } = useQuery<
+    AlertRuleResponse[]
+  >({
     queryKey: [{ _id: 'listAlertRules', path: { project_id: projectId } }],
     queryFn: async ({ signal }) => {
       const { data } = await client.get<AlertRuleResponse[], unknown, true>({
@@ -162,7 +199,7 @@ export function AlertRulesManagement({
       })
       return data
     },
-    meta: { errorTitle: 'Failed to update alert rule' },
+    meta: { errorTitle: t('alertRulesMgmt.error.updateFailed') },
     onSuccess: () => {
       queryClient.invalidateQueries({
         predicate: (query) =>
@@ -182,9 +219,9 @@ export function AlertRulesManagement({
         throwOnError: true,
       })
     },
-    meta: { errorTitle: 'Failed to delete alert rule' },
+    meta: { errorTitle: t('alertRulesMgmt.error.deleteFailed') },
     onSuccess: () => {
-      toast.success('Alert rule deleted')
+      toast.success(t('alertRulesMgmt.toast.deleted'))
       queryClient.invalidateQueries({
         predicate: (query) =>
           (query.queryKey[0] as Record<string, unknown>)?._id ===
@@ -225,13 +262,13 @@ export function AlertRulesManagement({
     return (
       <EmptyState
         icon={ShieldAlert}
-        title="No services found"
-        description="Error alert rules belong to a service. Create one to configure them."
+        title={t('alertRulesMgmt.emptyServices.title')}
+        description={t('alertRulesMgmt.emptyServices.description')}
         action={
           <Button asChild>
             <Link to="/projects/new">
               <Plus className="h-4 w-4 mr-2" />
-              Create service
+              {t('alertRulesMgmt.emptyServices.action')}
             </Link>
           </Button>
         }
@@ -243,31 +280,33 @@ export function AlertRulesManagement({
     <div className="space-y-4">
       {fixedProjectId ? (
         <PageHeader
-          title="Error alerts"
-          description="Get notified when this service's errors match a rule: a new issue, a regression, a spike."
+          title={t('alertRulesMgmt.projectHeader.title')}
+          description={t('alertRulesMgmt.projectHeader.description')}
           actions={
             <CreateActionButton
               onClick={() => navigateToRule('new')}
-              label="Add rule"
+              label={t('alertRulesMgmt.addRule')}
             />
           }
         />
       ) : (
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h3 className="text-lg font-medium">Error alert rules</h3>
+            <h3 className="text-lg font-medium">
+              {t('alertRulesMgmt.globalHeader.title')}
+            </h3>
             <p className="text-sm text-muted-foreground">
-              Configure rules that trigger notifications when errors match
-              certain conditions. Rules apply to one project
-              {selectedProject && !fixedProjectId ? (
+              {selectedProject ? (
                 <>
-                  ; showing{' '}
+                  {t('alertRulesMgmt.globalHeader.descriptionPrefix')}
                   <span className="font-medium text-foreground">
                     {selectedProject.name}
                   </span>
+                  {t('alertRulesMgmt.globalHeader.descriptionSuffix')}
                 </>
-              ) : null}
-              .
+              ) : (
+                t('alertRulesMgmt.globalHeader.descriptionNoProject')
+              )}
             </p>
           </div>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -278,9 +317,11 @@ export function AlertRulesManagement({
               >
                 <SelectTrigger
                   className="w-full sm:w-[200px]"
-                  aria-label="Service"
+                  aria-label={t('alertRulesMgmt.serviceSelectAria')}
                 >
-                  <SelectValue placeholder="Select service" />
+                  <SelectValue
+                    placeholder={t('alertRulesMgmt.serviceSelectPlaceholder')}
+                  />
                 </SelectTrigger>
                 <SelectContent>
                   {projectList!.map((p) => (
@@ -294,7 +335,7 @@ export function AlertRulesManagement({
             <CreateActionButton
               onClick={() => navigateToRule('new')}
               disabled={!projectId}
-              label="Add rule"
+              label={t('alertRulesMgmt.addRule')}
             />
           </div>
         </div>
@@ -305,12 +346,12 @@ export function AlertRulesManagement({
       ) : !hasRules ? (
         <EmptyState
           icon={AlertTriangle}
-          title="No alert rules configured"
-          description="Create your first error alert rule to get notified when errors match specific conditions."
+          title={t('alertRulesMgmt.emptyRules.title')}
+          description={t('alertRulesMgmt.emptyRules.description')}
           action={
             <Button onClick={() => navigateToRule('new')}>
               <Plus className="h-4 w-4 mr-2" />
-              Add rule
+              {t('alertRulesMgmt.addRule')}
             </Button>
           }
         />
@@ -328,7 +369,7 @@ export function AlertRulesManagement({
                     {rule.name}
                   </CardTitle>
                   <p className="text-xs text-muted-foreground">
-                    {triggerTypeLabel(rule.trigger_type)}
+                    {triggerTypeLabel(rule.trigger_type, t)}
                   </p>
                 </div>
                 <div
@@ -339,7 +380,11 @@ export function AlertRulesManagement({
                     checked={rule.enabled}
                     onCheckedChange={() => handleToggleEnabled(rule)}
                     disabled={updateMutation.isPending}
-                    aria-label={`${rule.enabled ? 'Disable' : 'Enable'} ${rule.name}`}
+                    aria-label={
+                      rule.enabled
+                        ? t('alertRulesMgmt.disableAria', { name: rule.name })
+                        : t('alertRulesMgmt.enableAria', { name: rule.name })
+                    }
                   />
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
@@ -347,7 +392,9 @@ export function AlertRulesManagement({
                         variant="ghost"
                         size="icon"
                         className="h-8 w-8"
-                        aria-label={`Actions for ${rule.name}`}
+                        aria-label={t('alertRulesMgmt.actionsAria', {
+                          name: rule.name,
+                        })}
                       >
                         <EllipsisVertical className="h-4 w-4" />
                       </Button>
@@ -356,14 +403,14 @@ export function AlertRulesManagement({
                       <DropdownMenuItem
                         onClick={() => navigateToRule(`${rule.id}/edit`)}
                       >
-                        Edit
+                        {t('common.edit')}
                       </DropdownMenuItem>
                       <DropdownMenuSeparator />
                       <DropdownMenuItem
                         className="text-destructive"
                         onClick={() => setRuleToDelete(rule)}
                       >
-                        Delete
+                        {t('common.delete')}
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
@@ -372,18 +419,22 @@ export function AlertRulesManagement({
               <CardContent className="space-y-3">
                 <div className="flex items-center gap-2 flex-wrap">
                   <Badge variant={priorityVariant(rule.notification_priority)}>
-                    {rule.notification_priority}
+                    {priorityLabel(rule.notification_priority, t)}
                   </Badge>
                   <Badge variant="outline">
-                    {triggerTypeLabel(rule.trigger_type)}
+                    {triggerTypeLabel(rule.trigger_type, t)}
                   </Badge>
                   {rule.error_level_filter && (
                     <Badge variant="secondary">{rule.error_level_filter}</Badge>
                   )}
                 </div>
                 <div className="space-y-1 text-xs text-muted-foreground">
-                  <p>Cooldown: {rule.cooldown_minutes} min</p>
-                  {renderTriggerConfig(rule)}
+                  <p>
+                    {t('alertRulesMgmt.cooldown', {
+                      minutes: formatNumber(rule.cooldown_minutes),
+                    })}
+                  </p>
+                  {renderTriggerConfig(rule, t, formatNumber)}
                 </div>
               </CardContent>
             </Card>
@@ -395,9 +446,9 @@ export function AlertRulesManagement({
         onOpenChange={(open) => {
           if (!open) setRuleToDelete(null)
         }}
-        resourceType="alert rule"
+        resourceType={t('alertRulesMgmt.deleteResourceType')}
         resourceName={ruleToDelete?.name ?? ''}
-        consequences="It will stop sending notifications immediately."
+        consequences={t('alertRulesMgmt.deleteConsequences')}
         onConfirm={handleConfirmDelete}
       />
     </div>

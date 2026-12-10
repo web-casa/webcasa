@@ -12,6 +12,9 @@
 
 import { z } from 'zod'
 import type { ControlPlaneReachStatus } from '@/api/client'
+import { translate, type TranslateFn } from '@/i18n'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
 
 /** Where the address deployed apps use to call Temps is edited. */
 export const TEMPS_ADDRESS_SETTINGS_PATH = '/settings#external-url'
@@ -116,25 +119,30 @@ export function suggestedExternalUrl(origin: string | undefined): string {
   }
 }
 
-export const externalUrlSchema = z.object({
-  external_url: z
-    .string()
-    .trim()
-    .min(1, 'Enter the address of this Temps instance')
-    .refine((value) => /^https?:\/\//i.test(value), {
-      message: 'Must start with http:// or https://',
-    })
-    .refine((value) => !/[#?]/.test(value), {
-      message: 'Must not contain # or ? characters',
-    })
-    .refine((value) => URL.canParse(value), { message: 'Must be a valid URL' })
-    .refine(
-      (value) =>
-        !URL.canParse(value) || !namesThisMachine(new URL(value).hostname),
-      {
-        message:
-          'Inside a container this name is the container itself. Use this machine’s domain or LAN address.',
-      }
-    ),
-})
+export function createExternalUrlSchema(t: TranslateFn = defaultT) {
+  return z.object({
+    external_url: z
+      .string()
+      .trim()
+      .min(1, t('globalAlerts.reach.validation.required'))
+      .refine((value) => /^https?:\/\//i.test(value), {
+        message: t('globalAlerts.reach.validation.scheme'),
+      })
+      .refine((value) => !/[#?]/.test(value), {
+        message: t('globalAlerts.reach.validation.noHashOrQuery'),
+      })
+      .refine((value) => URL.canParse(value), {
+        message: t('globalAlerts.reach.validation.invalidUrl'),
+      })
+      .refine(
+        (value) =>
+          !URL.canParse(value) || !namesThisMachine(new URL(value).hostname),
+        {
+          message: t('globalAlerts.reach.validation.namesThisMachine'),
+        }
+      ),
+  })
+}
+
+export const externalUrlSchema = createExternalUrlSchema()
 export type ExternalUrlFormData = z.infer<typeof externalUrlSchema>

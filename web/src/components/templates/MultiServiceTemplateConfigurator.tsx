@@ -4,7 +4,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useForm, useWatch, type UseFormReturn } from 'react-hook-form'
+import {
+  useForm,
+  useWatch,
+  type Path,
+  type UseFormReturn,
+} from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import * as z from 'zod/v4'
 import { toast } from 'sonner'
@@ -78,6 +83,7 @@ import {
   followInstantiation,
   InstantiationPollError,
 } from '@/components/project-groups/follow-instantiation'
+import { useI18n } from '@/i18n'
 import { useAllServices } from '@/hooks/useAllServices'
 import { useSettings } from '@/hooks/useSettings'
 import { useSensitiveActionVerification } from '@/hooks/useSensitiveActionVerification'
@@ -174,12 +180,71 @@ function problemStatus(error: unknown): number | undefined {
   return typeof status === 'number' ? status : undefined
 }
 
+function extractServerErrorDetail(error: unknown): string | null {
+  const problem = extractProblemDetails(error)
+  if (problem) {
+    const detail = problem.detail?.trim() || problem.title?.trim()
+    return detail || null
+  }
+  if (
+    error &&
+    typeof error === 'object' &&
+    'message' in error &&
+    typeof (error as { message: unknown }).message === 'string'
+  ) {
+    const message = (error as { message: string }).message.trim()
+    return message || null
+  }
+  return null
+}
+
+function collectClientErrorPaths(
+  errorObj: unknown,
+  prefix = ''
+): Path<MultiServiceFormState>[] {
+  if (!errorObj || typeof errorObj !== 'object') return []
+  if (Array.isArray(errorObj)) {
+    const paths: Path<MultiServiceFormState>[] = []
+    errorObj.forEach((item, index) => {
+      if (!item) return
+      const next = prefix ? `${prefix}.${index}` : String(index)
+      paths.push(...collectClientErrorPaths(item, next))
+    })
+    return paths
+  }
+  const record = errorObj as Record<string, unknown>
+  if (typeof record.type === 'string') {
+    if (
+      prefix &&
+      record.type !== 'server' &&
+      record.type !== 'manual' &&
+      record.type !== 'root'
+    ) {
+      return [prefix as Path<MultiServiceFormState>]
+    }
+    return []
+  }
+  const paths: Path<MultiServiceFormState>[] = []
+  for (const [key, value] of Object.entries(record)) {
+    if (key === 'root' || key === 'ref' || !value) continue
+    const next = prefix ? `${prefix}.${key}` : key
+    paths.push(...collectClientErrorPaths(value, next))
+  }
+  return paths
+}
+
+type SubmitErrorState =
+  { kind: 'server'; detail: string } | { kind: 'submitFailed' }
+
+type LostProgressError =
+  { kind: 'server'; detail: string } | { kind: 'pollFailed'; id: number }
+
 type Progress =
   | { phase: 'following' }
   | { phase: 'opening' }
   | { phase: 'stopped' }
   | { phase: 'timed_out' }
-  | { phase: 'lost'; message: string }
+  | { phase: 'lost'; error: LostProgressError }
 
 /**
  * Creates a template with several services in one server-side operation
@@ -191,6 +256,7 @@ export function MultiServiceTemplateConfigurator({
   onSuccess,
   className,
 }: MultiServiceTemplateConfiguratorProps) {
+  const { t, locale } = useI18n()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const invalidateGroups = useInvalidateGroups()
@@ -221,7 +287,7 @@ export function MultiServiceTemplateConfigurator({
   const schema = useMemo(
     () =>
       formShape.superRefine((value, ctx) => {
-        for (const issue of validateMultiServiceForm(template, value)) {
+        for (const issue of validateMultiServiceForm(template, value, t)) {
           ctx.addIssue({
             code: 'custom',
             path: issue.path,
@@ -229,8 +295,10 @@ export function MultiServiceTemplateConfigurator({
           })
         }
       }),
-    [template]
+    [template, t]
   )
+
+  const resolver = useMemo(() => zodResolver(schema), [schema])
 
   // Defaults are computed once; later changes (project slug, platform
   // settings) are applied by the effects below to untouched values only.
@@ -259,10 +327,24 @@ export function MultiServiceTemplateConfigurator({
   })
 
   const form = useForm<MultiServiceFormState>({
-    resolver: zodResolver(schema),
+    resolver,
     mode: 'onSubmit',
     defaultValues: defaults,
   })
+
+  const errorsRef = useRef(form.formState.errors)
+  useEffect(() => {
+    errorsRef.current = form.formState.errors
+  })
+  const previousLocaleRef = useRef(locale)
+  useEffect(() => {
+    if (previousLocaleRef.current === locale) return
+    previousLocaleRef.current = locale
+    const clientErrorFields = collectClientErrorPaths(errorsRef.current)
+    if (clientErrorFields.length > 0) {
+      void form.trigger(clientErrorFields)
+    }
+  }, [locale, form])
 
   // Values we wrote ourselves, so a value the user typed is never replaced.
   const autoServiceNames = useRef<Record<string, string>>(
@@ -353,7 +435,7 @@ export function MultiServiceTemplateConfigurator({
   }, [serviceNamesKey, baseKey])
 
   const [showSecrets, setShowSecrets] = useState<Record<number, boolean>>({})
-  const [submitError, setSubmitError] = useState<string | null>(null)
+  const [submitError, setSubmitError] = useState<SubmitErrorState | null>(null)
   const [run, setRun] = useState<InstantiationResponse | null>(null)
   const [progress, setProgress] = useState<Progress>({ phase: 'following' })
 
@@ -412,6 +494,7 @@ export function MultiServiceTemplateConfigurator({
       try {
         const outcome = await followInstantiation(id, {
           signal: controller.signal,
+          t,
           fetchInstantiation: async (instantiationId, signal) =>
             (
               await getInstantiation({
@@ -437,25 +520,40 @@ export function MultiServiceTemplateConfigurator({
         }
         setProgress({ phase: 'opening' })
         toast.success(
-          `${template.name} is ready: ${serviceCount(result.services.length)} created`
+          t('multiTemplate.toast.ready', {
+            name: template.name,
+            services: serviceCount(result.services.length, t, locale),
+          })
         )
         onSuccess?.()
         navigate(await destinationOf(result))
       } catch (error) {
         if (controller.signal.aborted) return
+        if (error instanceof InstantiationPollError) {
+          setProgress({
+            phase: 'lost',
+            error: { kind: 'pollFailed', id: error.instantiationId },
+          })
+          return
+        }
+        const detail = extractServerErrorDetail(error)
         setProgress({
           phase: 'lost',
-          message:
-            error instanceof InstantiationPollError
-              ? error.message
-              : getErrorMessage(
-                  error,
-                  `Lost track of #${id}. It may still be running on the server.`
-                ),
+          error: detail
+            ? { kind: 'server', detail }
+            : { kind: 'pollFailed', id },
         })
       }
     },
-    [destinationOf, invalidateAll, navigate, onSuccess, template.name]
+    [
+      destinationOf,
+      invalidateAll,
+      locale,
+      navigate,
+      onSuccess,
+      t,
+      template.name,
+    ]
   )
 
   const instantiate = useMutation({
@@ -489,8 +587,9 @@ export function MultiServiceTemplateConfigurator({
       ) {
         idempotencyKey.current = null
       }
+      const detail = extractServerErrorDetail(error)
       setSubmitError(
-        getErrorMessage(error, 'The template could not be created.')
+        detail ? { kind: 'server', detail } : { kind: 'submitFailed' }
       )
     },
   })
@@ -504,7 +603,9 @@ export function MultiServiceTemplateConfigurator({
     },
     onError: (error, id) => {
       if (handleSensitiveActionError(error, () => retry.mutate(id))) return
-      toast.error(getErrorMessage(error, `#${id} could not be retried.`))
+      toast.error(
+        getErrorMessage(error, t('multiTemplate.toast.retryFailed', { id }), t)
+      )
     },
   })
 
@@ -518,13 +619,13 @@ export function MultiServiceTemplateConfigurator({
   // reads the idempotency-key ref, which must not happen during render.
   const submitForm = (event: React.BaseSyntheticEvent) =>
     form.handleSubmit(handleSubmit, () =>
-      toast.error('Review the highlighted fields before creating the services.')
+      toast.error(t('multiTemplate.toast.reviewHighlighted'))
     )(event)
 
   const keepInBackground = () => {
     following.current?.abort()
     toast.info(
-      `${template.name} keeps being created on the server. Its progress is shown on the project page.`
+      t('multiTemplate.toast.runningInBackground', { name: template.name })
     )
     navigate(runGroup ? groupHref(runGroup.slug) : '/projects')
   }
@@ -570,11 +671,15 @@ export function MultiServiceTemplateConfigurator({
           {/* Target project */}
           <Card>
             <CardHeader>
-              <CardTitle>Project</CardTitle>
+              <CardTitle>{t('multiTemplate.project.title')}</CardTitle>
               <CardDescription>
-                The {serviceCount(template.service_definitions.length)} of this
-                template share routes and variables, so they go into one
-                project.
+                {t('multiTemplate.project.description', {
+                  services: serviceCount(
+                    template.service_definitions.length,
+                    t,
+                    locale
+                  ),
+                })}
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -594,16 +699,20 @@ export function MultiServiceTemplateConfigurator({
                           value="new_project"
                           checked={field.value === 'new_project'}
                           icon={<Plus className="h-4 w-4" />}
-                          title="New project"
-                          description="Create a project for these services"
+                          title={t('multiTemplate.project.newTitle')}
+                          description={t(
+                            'multiTemplate.project.newDescription'
+                          )}
                         />
                         <TargetCard
                           id="target-existing"
                           value="existing_project"
                           checked={field.value === 'existing_project'}
                           icon={<FolderGit2 className="h-4 w-4" />}
-                          title="Existing project"
-                          description="Add the services to a project you have"
+                          title={t('multiTemplate.project.existingTitle')}
+                          description={t(
+                            'multiTemplate.project.existingDescription'
+                          )}
                         />
                       </RadioGroup>
                     </FormControl>
@@ -617,13 +726,20 @@ export function MultiServiceTemplateConfigurator({
                   name="projectName"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Project name</FormLabel>
+                      <FormLabel>
+                        {t('multiTemplate.project.nameLabel')}
+                      </FormLabel>
                       <FormControl>
-                        <Input {...field} placeholder="My project" />
+                        <Input
+                          {...field}
+                          placeholder={t(
+                            'multiTemplate.project.namePlaceholder'
+                          )}
+                        />
                       </FormControl>
                       {projectSlug && (
                         <FormDescription>
-                          Project address:{' '}
+                          {t('multiTemplate.project.addressLabel')}{' '}
                           <code className="rounded bg-muted px-1 py-0.5 text-xs">
                             {groupHref(projectSlug)}
                           </code>
@@ -639,7 +755,9 @@ export function MultiServiceTemplateConfigurator({
                   name="groupId"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Choose a project</FormLabel>
+                      <FormLabel>
+                        {t('multiTemplate.project.chooseLabel')}
+                      </FormLabel>
                       <GroupPicker
                         groups={selectableGroups}
                         isLoading={groupsQuery.isLoading}
@@ -663,11 +781,15 @@ export function MultiServiceTemplateConfigurator({
           {/* Services preview */}
           <Card>
             <CardHeader>
-              <CardTitle>Services</CardTitle>
+              <CardTitle>{t('multiTemplate.services.title')}</CardTitle>
               <CardDescription>
                 {template.service_definitions.some((service) => !service.image)
-                  ? `Services that build from source deploy from the template's public repository${template.git?.url ? ` (${template.git.url})` : ''}.`
-                  : 'Each service runs a prebuilt image.'}
+                  ? template.git?.url
+                    ? t('multiTemplate.services.descriptionSourceWithUrl', {
+                        url: template.git.url,
+                      })
+                    : t('multiTemplate.services.descriptionSource')
+                  : t('multiTemplate.services.descriptionPrebuilt')}
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -689,7 +811,9 @@ export function MultiServiceTemplateConfigurator({
                           </span>
                           {service.exposed_port != null && (
                             <Badge variant="outline" className="text-xs">
-                              Port {service.exposed_port}
+                              {t('multiTemplate.services.port', {
+                                port: service.exposed_port,
+                              })}
                             </Badge>
                           )}
                         </div>
@@ -699,13 +823,16 @@ export function MultiServiceTemplateConfigurator({
                           ) : (
                             <FolderGit2 className="h-3.5 w-3.5 shrink-0" />
                           )}
-                          {serviceSourceLabel(service)}
+                          {serviceSourceLabel(service, t)}
                         </p>
                         {service.databases.length > 0 && (
                           <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                             <Database className="h-3.5 w-3.5 shrink-0" />
-                            Uses{' '}
-                            {service.databases.map(databaseLabel).join(', ')}
+                            {t('multiTemplate.services.usesDatabases', {
+                              databases: service.databases
+                                .map(databaseLabel)
+                                .join(', '),
+                            })}
                           </p>
                         )}
                       </div>
@@ -716,7 +843,7 @@ export function MultiServiceTemplateConfigurator({
                       render={({ field }) => (
                         <FormItem>
                           <FormLabel className="text-xs">
-                            Service name
+                            {t('multiTemplate.services.nameLabel')}
                           </FormLabel>
                           <FormControl>
                             <Input
@@ -737,7 +864,9 @@ export function MultiServiceTemplateConfigurator({
 
               {template.routes.length > 0 && (
                 <div className="space-y-2 rounded-lg border bg-muted/30 p-4">
-                  <p className="text-sm font-medium">Routes</p>
+                  <p className="text-sm font-medium">
+                    {t('multiTemplate.routes.title')}
+                  </p>
                   <ul className="space-y-1.5">
                     {template.routes.map((route) => (
                       <li
@@ -748,13 +877,15 @@ export function MultiServiceTemplateConfigurator({
                           {route.prefix}
                         </code>
                         <span className="text-xs text-muted-foreground">
-                          on {route.source}
+                          {t('multiTemplate.routes.onSource', {
+                            source: route.source,
+                          })}
                         </span>
                         <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" />
                         <span className="font-medium">{route.target}</span>
                         {route.strip_prefix && (
                           <span className="text-xs text-muted-foreground">
-                            (prefix removed)
+                            {t('multiTemplate.routes.prefixRemoved')}
                           </span>
                         )}
                       </li>
@@ -769,11 +900,9 @@ export function MultiServiceTemplateConfigurator({
           {databases.length > 0 && (
             <Card>
               <CardHeader>
-                <CardTitle>Databases</CardTitle>
+                <CardTitle>{t('multiTemplate.databases.title')}</CardTitle>
                 <CardDescription>
-                  Create a new managed database or link one you have. Its
-                  connection variables are injected into the services that use
-                  it.
+                  {t('multiTemplate.databases.description')}
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
@@ -806,11 +935,9 @@ export function MultiServiceTemplateConfigurator({
           {declarations.length > 0 && (
             <Card>
               <CardHeader>
-                <CardTitle>Environment variables</CardTitle>
+                <CardTitle>{t('multiTemplate.variables.title')}</CardTitle>
                 <CardDescription>
-                  All values are encrypted at rest. Required values are marked
-                  with *; generated secrets are filled in for you. You can add
-                  more variables after the services are created.
+                  {t('multiTemplate.variables.description')}
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-6">
@@ -846,8 +973,8 @@ export function MultiServiceTemplateConfigurator({
                 })}
                 {sectionFor(null).length > 0 && (
                   <VariableSection
-                    title="Shared by all services"
-                    description="Saved as project variables, so every service of the project receives them. An existing project keeps the values it already defines."
+                    title={t('multiTemplate.variables.sharedTitle')}
+                    description={t('multiTemplate.variables.sharedDescription')}
                     icon={<Link2 className="h-4 w-4 text-muted-foreground" />}
                     rows={sectionFor(null)}
                     form={form}
@@ -872,8 +999,14 @@ export function MultiServiceTemplateConfigurator({
           {submitError && (
             <Alert variant="destructive">
               <AlertCircle className="h-4 w-4" />
-              <AlertTitle>The services were not created</AlertTitle>
-              <AlertDescription>{submitError}</AlertDescription>
+              <AlertTitle>
+                {t('multiTemplate.error.notCreatedTitle')}
+              </AlertTitle>
+              <AlertDescription>
+                {submitError.kind === 'server'
+                  ? submitError.detail
+                  : t('multiTemplate.error.createFailed')}
+              </AlertDescription>
             </Alert>
           )}
 
@@ -881,15 +1014,16 @@ export function MultiServiceTemplateConfigurator({
             <Alert variant="destructive">
               <AlertCircle className="h-4 w-4" />
               <AlertDescription>
-                Missing required values:{' '}
-                {missingIndexes
-                  .map((index) => {
-                    const variable = (variables ?? [])[index]
-                    return variable.service
-                      ? `${variable.name} (${variable.service})`
-                      : variable.name
-                  })
-                  .join(', ')}
+                {t('multiTemplate.error.missingRequiredValues', {
+                  values: missingIndexes
+                    .map((index) => {
+                      const variable = (variables ?? [])[index]
+                      return variable.service
+                        ? `${variable.name} (${variable.service})`
+                        : variable.name
+                    })
+                    .join(', '),
+                })}
               </AlertDescription>
             </Alert>
           )}
@@ -897,7 +1031,9 @@ export function MultiServiceTemplateConfigurator({
           <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-end">
             {target === 'existing_project' && selectedGroup && (
               <p className="text-sm text-muted-foreground sm:mr-auto">
-                These services will be added to {selectedGroup.name}.
+                {t('multiTemplate.footer.willBeAddedTo', {
+                  group: selectedGroup.name,
+                })}
               </p>
             )}
             {onCancel && (
@@ -907,7 +1043,7 @@ export function MultiServiceTemplateConfigurator({
                 onClick={onCancel}
                 disabled={instantiate.isPending}
               >
-                Cancel
+                {t('multiTemplate.actions.cancel')}
               </Button>
             )}
             <Button
@@ -919,7 +1055,13 @@ export function MultiServiceTemplateConfigurator({
               ) : (
                 <CheckCircle2 className="mr-2 h-4 w-4" />
               )}
-              Create {serviceCount(template.service_definitions.length)}
+              {t('multiTemplate.actions.createServices', {
+                services: serviceCount(
+                  template.service_definitions.length,
+                  t,
+                  locale
+                ),
+              })}
             </Button>
           </div>
         </form>
@@ -929,6 +1071,7 @@ export function MultiServiceTemplateConfigurator({
 }
 
 function TemplateHeader({ template }: { template: TemplateResponse }) {
+  const { t, locale } = useI18n()
   return (
     <Card>
       <CardHeader className="pb-3">
@@ -953,7 +1096,7 @@ function TemplateHeader({ template }: { template: TemplateResponse }) {
             </div>
           </div>
           <Badge variant="secondary" className="self-start">
-            {serviceCount(template.service_definitions.length)}
+            {serviceCount(template.service_definitions.length, t, locale)}
           </Badge>
         </div>
       </CardHeader>
@@ -968,7 +1111,9 @@ function TemplateHeader({ template }: { template: TemplateResponse }) {
           </div>
           {template.features.length > 0 && (
             <div className="mt-3 text-sm text-muted-foreground">
-              <strong className="text-foreground">Features:</strong>{' '}
+              <strong className="text-foreground">
+                {t('multiTemplate.header.features')}
+              </strong>{' '}
               {template.features.join(' · ')}
             </div>
           )}
@@ -1032,6 +1177,7 @@ function GroupPicker({
   onChange: (id: number) => void
   onCreateNew: () => void
 }) {
+  const { t, locale } = useI18n()
   if (isLoading) {
     return (
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -1046,11 +1192,15 @@ function GroupPicker({
         <AlertCircle className="h-4 w-4" />
         <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
           <span>
-            {getErrorMessage(error, 'Your projects could not be loaded.')}
+            {getErrorMessage(
+              error,
+              t('multiTemplate.groupPicker.loadFailed'),
+              t
+            )}
           </span>
           <Button type="button" variant="outline" size="sm" onClick={onRetry}>
             <RefreshCw className="mr-2 h-4 w-4" />
-            Retry
+            {t('multiTemplate.actions.retry')}
           </Button>
         </AlertDescription>
       </Alert>
@@ -1059,10 +1209,12 @@ function GroupPicker({
   if (groups.length === 0) {
     return (
       <div className="flex flex-col gap-3 rounded-lg border border-dashed p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
-        <span className="text-muted-foreground">You have no projects yet.</span>
+        <span className="text-muted-foreground">
+          {t('multiTemplate.groupPicker.empty')}
+        </span>
         <Button type="button" variant="outline" size="sm" onClick={onCreateNew}>
           <Plus className="mr-2 h-4 w-4" />
-          Create a new project
+          {t('multiTemplate.groupPicker.createNew')}
         </Button>
       </div>
     )
@@ -1091,7 +1243,7 @@ function GroupPicker({
                 {group.name}
               </span>
               <span className="block text-xs font-normal text-muted-foreground">
-                {serviceCount(group.projects.length)}
+                {serviceCount(group.projects.length, t, locale)}
               </span>
             </span>
           </Label>
@@ -1122,6 +1274,7 @@ function DatabaseChoiceField({
   isError: boolean
   onRetry: () => void
 }) {
+  const { t } = useI18n()
   const mode = useWatch({
     control: form.control,
     name: `databases.${index}.mode`,
@@ -1141,7 +1294,9 @@ function DatabaseChoiceField({
         <span className="text-sm font-medium">{label}</span>
         {usedBy.length > 0 && (
           <span className="text-xs text-muted-foreground">
-            used by {usedBy.join(', ')}
+            {t('multiTemplate.databases.usedBy', {
+              services: usedBy.join(', '),
+            })}
           </span>
         )}
       </div>
@@ -1166,16 +1321,21 @@ function DatabaseChoiceField({
                   value="create"
                   checked={field.value === 'create'}
                   icon={<Plus className="h-4 w-4" />}
-                  title={`Create a new ${label} database`}
-                  description="Temps creates it with default settings"
+                  title={t('multiTemplate.databases.createTitle', { label })}
+                  description={t('multiTemplate.databases.createDescription')}
                 />
                 <TargetCard
                   id={`database-${index}-existing`}
                   value="existing"
                   checked={field.value === 'existing'}
                   icon={<Link2 className="h-4 w-4" />}
-                  title="Link an existing one"
-                  description={`Share a ${label} database you already have`}
+                  title={t('multiTemplate.databases.existingTitle')}
+                  description={t(
+                    'multiTemplate.databases.existingDescription',
+                    {
+                      label,
+                    }
+                  )}
                 />
               </RadioGroup>
             </FormControl>
@@ -1197,7 +1357,7 @@ function DatabaseChoiceField({
                 <Alert variant="destructive">
                   <AlertCircle className="h-4 w-4" />
                   <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
-                    <span>Your databases could not be loaded.</span>
+                    <span>{t('multiTemplate.databases.loadFailed')}</span>
                     <Button
                       type="button"
                       variant="outline"
@@ -1205,14 +1365,13 @@ function DatabaseChoiceField({
                       onClick={onRetry}
                     >
                       <RefreshCw className="mr-2 h-4 w-4" />
-                      Retry
+                      {t('multiTemplate.actions.retry')}
                     </Button>
                   </AlertDescription>
                 </Alert>
               ) : compatible.length === 0 ? (
                 <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
-                  You have no {label} database yet. Choose &quot;Create a new{' '}
-                  {label} database&quot; instead.
+                  {t('multiTemplate.databases.empty', { label })}
                 </p>
               ) : (
                 <RadioGroup
@@ -1280,6 +1439,7 @@ function VariableSection({
   onToggleSecret: (index: number) => void
   onGenerated: (key: string, value: string) => void
 }) {
+  const { t } = useI18n()
   const variables = useWatch({ control: form.control, name: 'variables' })
   return (
     <div className="space-y-3">
@@ -1307,8 +1467,8 @@ function VariableSection({
             if (!value) {
               toast.error(
                 generator === 'app_url'
-                  ? 'Enter a service name first'
-                  : 'Could not generate a value'
+                  ? t('multiTemplate.variables.enterServiceNameFirst')
+                  : t('multiTemplate.variables.generateFailed')
               )
               return
             }
@@ -1328,10 +1488,12 @@ function VariableSection({
                   {spec.required && (
                     <span
                       className="ml-1 text-muted-foreground"
-                      title="Required"
+                      title={t('multiTemplate.variables.required')}
                     >
                       <span aria-hidden="true">*</span>
-                      <span className="sr-only">(required)</span>
+                      <span className="sr-only">
+                        {t('multiTemplate.variables.requiredSrOnly')}
+                      </span>
                     </span>
                   )}
                 </p>
@@ -1347,7 +1509,9 @@ function VariableSection({
                 render={({ field }) => (
                   <FormItem className="min-w-0 space-y-1.5">
                     <FormLabel className="sr-only">
-                      Value of {spec.name}
+                      {t('multiTemplate.variables.valueAria', {
+                        name: spec.name,
+                      })}
                     </FormLabel>
                     <div className="relative">
                       <FormControl>
@@ -1358,7 +1522,10 @@ function VariableSection({
                               ? 'password'
                               : 'text'
                           }
-                          placeholder={spec.example || 'Enter value'}
+                          placeholder={
+                            spec.example ||
+                            t('multiTemplate.variables.valuePlaceholder')
+                          }
                           autoCapitalize="none"
                           autoCorrect="off"
                           spellCheck={false}
@@ -1382,10 +1549,17 @@ function VariableSection({
                           onClick={handleGenerate}
                           title={
                             generator === 'app_url'
-                              ? 'Generate from the service name'
-                              : 'Generate a random value'
+                              ? t(
+                                  'multiTemplate.variables.generateFromServiceName'
+                                )
+                              : t('multiTemplate.variables.generateRandom')
                           }
-                          aria-label={`Generate a value for ${spec.name}`}
+                          aria-label={t(
+                            'multiTemplate.variables.generateAria',
+                            {
+                              name: spec.name,
+                            }
+                          )}
                         >
                           <Sparkles className="h-4 w-4" />
                         </Button>
@@ -1399,8 +1573,8 @@ function VariableSection({
                           onClick={() => onToggleSecret(index)}
                           aria-label={
                             showSecrets[index]
-                              ? 'Hide secret value'
-                              : 'Show secret value'
+                              ? t('multiTemplate.variables.hideSecret')
+                              : t('multiTemplate.variables.showSecret')
                           }
                         >
                           {showSecrets[index] ? (
@@ -1429,7 +1603,7 @@ function VariableSection({
                       />
                     </FormControl>
                     <FormLabel className="text-sm font-normal">
-                      Secret
+                      {t('multiTemplate.variables.secretLabel')}
                     </FormLabel>
                   </FormItem>
                 )}
@@ -1482,6 +1656,7 @@ function InstantiationProgress({
   onFollowAgain: () => void
   onKeepInBackground: () => void
 }) {
+  const { t, locale } = useI18n()
   const current = currentStepIndex(run)
   const failed = failedStep(run)
   const stopped =
@@ -1489,23 +1664,39 @@ function InstantiationProgress({
     (run.status === 'failed' || run.status === 'interrupted')
   const projectLink = group ? (
     <Button type="button" variant="outline" asChild>
-      <Link to={groupHref(group.slug)}>Open {group.name}</Link>
+      <Link to={groupHref(group.slug)}>
+        {t('multiTemplate.progress.openGroup', { name: group.name })}
+      </Link>
     </Button>
   ) : null
+
+  const servicesSummary = serviceCount(run.services.length, t, locale)
 
   return (
     <Card>
       <CardHeader>
         <CardTitle>
           {progress.phase === 'opening'
-            ? `${template.name} is ready`
+            ? t('multiTemplate.progress.readyTitle', { name: template.name })
             : stopped
-              ? `Creating ${template.name} stopped`
-              : `Creating ${template.name}`}
+              ? t('multiTemplate.progress.stoppedTitle', {
+                  name: template.name,
+                })
+              : t('multiTemplate.progress.creatingTitle', {
+                  name: template.name,
+                })}
         </CardTitle>
         <CardDescription>
-          #{run.id} · {serviceCount(run.services.length)}
-          {group ? ` in ${group.name}` : ''}
+          {group
+            ? t('multiTemplate.progress.subtitleInGroup', {
+                id: run.id,
+                services: servicesSummary,
+                group: group.name,
+              })
+            : t('multiTemplate.progress.subtitle', {
+                id: run.id,
+                services: servicesSummary,
+              })}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -1539,7 +1730,7 @@ function InstantiationProgress({
         {progress.phase === 'opening' && (
           <p className="flex items-center gap-2 text-sm text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" />
-            Opening the project…
+            {t('multiTemplate.progress.opening')}
           </p>
         )}
 
@@ -1548,21 +1739,25 @@ function InstantiationProgress({
             <AlertCircle className="h-4 w-4" />
             <AlertTitle>
               {run.status === 'interrupted'
-                ? 'The server restarted before it finished'
+                ? t('multiTemplate.progress.interruptedTitle')
                 : failed
-                  ? `"${failed.label}" failed`
-                  : 'A step failed'}
+                  ? t('multiTemplate.progress.stepFailedTitle', {
+                      label: failed.label,
+                    })
+                  : t('multiTemplate.progress.genericFailedTitle')}
             </AlertTitle>
             <AlertDescription className="space-y-1">
               {run.status !== 'interrupted' && (
-                <p>{failed?.error ?? run.error ?? 'No error was reported.'}</p>
+                <p>
+                  {failed?.error ??
+                    run.error ??
+                    t('multiTemplate.progress.noErrorReported')}
+                </p>
               )}
               <p>
-                Retrying continues from the step that stopped; what was already
-                created is kept.
                 {group
-                  ? ' It is also listed on the project page, where you can retry later.'
-                  : ''}
+                  ? t('multiTemplate.progress.retryHintWithGroup')
+                  : t('multiTemplate.progress.retryHint')}
               </p>
             </AlertDescription>
           </Alert>
@@ -1571,13 +1766,13 @@ function InstantiationProgress({
         {progress.phase === 'timed_out' && (
           <Alert>
             <AlertCircle className="h-4 w-4" />
-            <AlertTitle>Still running</AlertTitle>
+            <AlertTitle>
+              {t('multiTemplate.progress.stillRunningTitle')}
+            </AlertTitle>
             <AlertDescription>
-              #{run.id} is taking longer than expected and keeps running on the
-              server.{' '}
               {group
-                ? 'Its progress is shown on the project page.'
-                : 'Its services appear in your service list once created.'}
+                ? t('multiTemplate.progress.timedOutWithGroup', { id: run.id })
+                : t('multiTemplate.progress.timedOutNoGroup', { id: run.id })}
             </AlertDescription>
           </Alert>
         )}
@@ -1585,8 +1780,14 @@ function InstantiationProgress({
         {progress.phase === 'lost' && (
           <Alert variant="destructive">
             <AlertCircle className="h-4 w-4" />
-            <AlertTitle>Progress could not be loaded</AlertTitle>
-            <AlertDescription>{progress.message}</AlertDescription>
+            <AlertTitle>{t('multiTemplate.progress.lostTitle')}</AlertTitle>
+            <AlertDescription>
+              {progress.error.kind === 'server'
+                ? progress.error.detail
+                : t('multiTemplate.error.pollLostTrack', {
+                    id: progress.error.id,
+                  })}
+            </AlertDescription>
           </Alert>
         )}
 
@@ -1597,7 +1798,7 @@ function InstantiationProgress({
               variant="outline"
               onClick={onKeepInBackground}
             >
-              Keep running in background
+              {t('multiTemplate.progress.keepInBackground')}
             </Button>
           )}
           {(stopped ||
@@ -1605,7 +1806,9 @@ function InstantiationProgress({
             progress.phase === 'lost') &&
             (projectLink ?? (
               <Button type="button" variant="outline" asChild>
-                <Link to="/projects">Open services</Link>
+                <Link to="/projects">
+                  {t('multiTemplate.progress.openServices')}
+                </Link>
               </Button>
             ))}
           {stopped && (
@@ -1615,13 +1818,13 @@ function InstantiationProgress({
               ) : (
                 <RefreshCw className="mr-2 h-4 w-4" />
               )}
-              Retry
+              {t('multiTemplate.actions.retry')}
             </Button>
           )}
           {(progress.phase === 'timed_out' || progress.phase === 'lost') && (
             <Button type="button" onClick={onFollowAgain}>
               <RefreshCw className="mr-2 h-4 w-4" />
-              Check again
+              {t('multiTemplate.progress.checkAgain')}
             </Button>
           )}
         </div>

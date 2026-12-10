@@ -2,17 +2,23 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { format, isSameDay } from 'date-fns'
+import type { Locale } from '@/i18n'
 
 export interface ChartDateRange {
   from: Date
   to: Date
 }
 
-export function formatChartDateRange(range: ChartDateRange): string {
+export function formatChartDateRange(
+  range: ChartDateRange,
+  locale: Locale = 'en'
+): string {
+  const datePattern =
+    locale === 'zh-CN' ? 'yyyy年M月d日 · HH:mm' : 'MMM d, yyyy · HH:mm'
   if (isSameDay(range.from, range.to)) {
-    return `${format(range.from, 'MMM d, yyyy · HH:mm')} → ${format(range.to, 'HH:mm')}`
+    return `${format(range.from, datePattern)} → ${format(range.to, 'HH:mm')}`
   }
-  return `${format(range.from, 'MMM d, yyyy · HH:mm')} → ${format(range.to, 'MMM d, yyyy · HH:mm')}`
+  return `${format(range.from, datePattern)} → ${format(range.to, datePattern)}`
 }
 
 function chartValueToDate(value: unknown): Date | null {

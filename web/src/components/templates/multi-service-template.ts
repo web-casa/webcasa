@@ -18,9 +18,12 @@ import type {
   TemplateServiceResponse,
   TemplateVariableInput,
 } from '@/api/client'
+import { translate, type TranslateFn } from '@/i18n'
 import { templateEnvironmentVariableDefaultsToSecret } from '@/lib/project-environment-variables'
 import { normalizeTemplateServiceType } from '@/lib/template-service-requirements'
 import { runGenerator, type DeploymentUrlBase } from './envVarGenerators'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
 
 /** Server-side limit of a project (group) slug. */
 const MAX_PROJECT_SLUG_LEN = 100
@@ -271,7 +274,8 @@ export function missingVariableIndexes(
 /** Everything the server would reject, as form issues. */
 export function validateMultiServiceForm(
   template: Pick<TemplateResponse, 'service_definitions' | 'shared_env_vars'>,
-  state: MultiServiceFormState
+  state: MultiServiceFormState,
+  t: TranslateFn = defaultT
 ): FormIssue[] {
   const issues: FormIssue[] = []
   if (state.target === 'new_project') {
@@ -279,21 +283,24 @@ export function validateMultiServiceForm(
     if (!name) {
       issues.push({
         path: ['projectName'],
-        message: 'Project name is required',
+        message: t('multiTemplate.validation.projectNameRequired'),
       })
     } else if (!slugifyProjectName(name)) {
       issues.push({
         path: ['projectName'],
-        message: 'Use at least one letter or number',
+        message: t('multiTemplate.validation.projectNameAlphanumeric'),
       })
     } else if (name.length > 100) {
       issues.push({
         path: ['projectName'],
-        message: 'Use at most 100 characters',
+        message: t('multiTemplate.validation.projectNameMaxLength'),
       })
     }
   } else if (state.groupId === null) {
-    issues.push({ path: ['groupId'], message: 'Choose a project' })
+    issues.push({
+      path: ['groupId'],
+      message: t('multiTemplate.validation.chooseProject'),
+    })
   }
 
   const seen = new Map<string, number>()
@@ -302,7 +309,7 @@ export function validateMultiServiceForm(
     if (!name) {
       issues.push({
         path: ['serviceNames', index, 'name'],
-        message: 'Service name is required',
+        message: t('multiTemplate.validation.serviceNameRequired'),
       })
       return
     }
@@ -310,7 +317,7 @@ export function validateMultiServiceForm(
     if (seen.has(key)) {
       issues.push({
         path: ['serviceNames', index, 'name'],
-        message: 'Each service needs its own name',
+        message: t('multiTemplate.validation.serviceNameUnique'),
       })
     }
     seen.set(key, index)
@@ -319,7 +326,7 @@ export function validateMultiServiceForm(
   for (const index of missingVariableIndexes(template, state.variables)) {
     issues.push({
       path: ['variables', index, 'value'],
-      message: 'A value is required',
+      message: t('multiTemplate.validation.variableRequired'),
     })
   }
 
@@ -327,7 +334,7 @@ export function validateMultiServiceForm(
     if (database.mode === 'existing' && database.serviceId === null) {
       issues.push({
         path: ['databases', index, 'serviceId'],
-        message: 'Choose a database to link',
+        message: t('multiTemplate.validation.chooseDatabase'),
       })
     }
   })
@@ -390,16 +397,28 @@ export function compatibleDatabases<T extends { service_type: string }>(
 
 /** How a service runs: a prebuilt image, or a build of the template's source. */
 export function serviceSourceLabel(
-  service: Pick<TemplateServiceResponse, 'image' | 'directory' | 'git'>
+  service: Pick<TemplateServiceResponse, 'image' | 'directory' | 'git'>,
+  t: TranslateFn = defaultT
 ): string {
-  if (service.image) return `Image ${service.image}`
+  if (service.image) {
+    return t('multiTemplate.source.image', { image: service.image })
+  }
   const directory = service.directory?.trim()
-  const where =
+  const cleanDir =
     directory && directory !== '.' && directory !== './'
-      ? ` in ${directory.replace(/^\.\//, '')}`
+      ? directory.replace(/^\.\//, '')
       : ''
-  if (service.git?.url) return `Builds from ${service.git.url}${where}`
-  return `Builds from source${where}`
+  if (service.git?.url) {
+    return cleanDir
+      ? t('multiTemplate.source.buildsFromGitInDir', {
+          url: service.git.url,
+          directory: cleanDir,
+        })
+      : t('multiTemplate.source.buildsFromGit', { url: service.git.url })
+  }
+  return cleanDir
+    ? t('multiTemplate.source.buildsFromSourceInDir', { directory: cleanDir })
+    : t('multiTemplate.source.buildsFromSource')
 }
 
 /** Index of the step running now: the first one not done yet. */

@@ -5,6 +5,13 @@ import type {
   DriveHealthRow,
   NodeDiskHealthResponse,
 } from '@/api/client/types.gen'
+import {
+  formatLocalizedNumber,
+  selectPluralKey,
+  translate,
+  type Locale,
+  type TranslateFn,
+} from '@/i18n'
 import { formatBytesDecimal } from '@/lib/server-monitoring'
 
 /** Wear above this is flagged; matches the default "Drive wear" alert rule. */
@@ -32,35 +39,104 @@ export function overallTone(h: NodeDiskHealthResponse): DiskHealthTone {
   return 'good'
 }
 
-export function summarize(h: NodeDiskHealthResponse): string {
-  if (!h.reported) return 'Not reported'
+export function summarize(
+  h: NodeDiskHealthResponse,
+  t?: TranslateFn,
+  locale: Locale = 'en'
+): string {
+  const tr: TranslateFn = t ?? ((key, vars) => translate(locale, key, vars))
+  if (!h.reported) return tr('diskHealth.summary.notReported')
   const degraded = h.raid_arrays.filter((a) => a.degraded).length
   const parts: string[] = []
   if (h.raid_arrays.length > 0) {
-    parts.push(
-      degraded > 0
-        ? `${degraded} of ${h.raid_arrays.length} RAID array${h.raid_arrays.length === 1 ? '' : 's'} degraded`
-        : `${h.raid_arrays.length} RAID array${h.raid_arrays.length === 1 ? '' : 's'} healthy`
-    )
+    const total = formatLocalizedNumber(locale, h.raid_arrays.length)
+    if (degraded > 0) {
+      parts.push(
+        tr(
+          selectPluralKey(
+            locale,
+            h.raid_arrays.length,
+            'diskHealth.summary.raidDegraded.one',
+            'diskHealth.summary.raidDegraded.other'
+          ),
+          {
+            degraded: formatLocalizedNumber(locale, degraded),
+            total,
+          }
+        )
+      )
+    } else {
+      parts.push(
+        tr(
+          selectPluralKey(
+            locale,
+            h.raid_arrays.length,
+            'diskHealth.summary.raidHealthy.one',
+            'diskHealth.summary.raidHealthy.other'
+          ),
+          { total }
+        )
+      )
+    }
   }
   if (h.drives_detected > 0) {
     parts.push(
-      `${h.drives_read} of ${h.drives_detected} drive${h.drives_detected === 1 ? '' : 's'} read`
+      tr(
+        selectPluralKey(
+          locale,
+          h.drives_detected,
+          'diskHealth.summary.drivesRead.one',
+          'diskHealth.summary.drivesRead.other'
+        ),
+        {
+          read: formatLocalizedNumber(locale, h.drives_read),
+          detected: formatLocalizedNumber(locale, h.drives_detected),
+        }
+      )
     )
   }
-  return parts.length > 0 ? parts.join(' · ') : 'No arrays or drives found'
+  return parts.length > 0
+    ? parts.join(' · ')
+    : tr('diskHealth.summary.noneFound')
 }
 
-export function describeDrive(d: DriveHealthRow): string {
+export function describeDrive(
+  d: DriveHealthRow,
+  t?: TranslateFn,
+  locale: Locale = 'en'
+): string {
+  const tr: TranslateFn = t ?? ((key, vars) => translate(locale, key, vars))
   const parts: string[] = []
-  if (d.wear_percent != null) parts.push(`${Math.round(d.wear_percent)}% worn`)
+  if (d.wear_percent != null) {
+    parts.push(
+      tr('diskHealth.drive.worn', {
+        percent: formatLocalizedNumber(locale, Math.round(d.wear_percent)),
+      })
+    )
+  }
   if (d.media_errors != null) {
     parts.push(
-      `${d.media_errors.toLocaleString()} media error${d.media_errors === 1 ? '' : 's'}`
+      tr(
+        selectPluralKey(
+          locale,
+          d.media_errors,
+          'diskHealth.drive.mediaErrors.one',
+          'diskHealth.drive.mediaErrors.other'
+        ),
+        {
+          count: formatLocalizedNumber(locale, d.media_errors),
+        }
+      )
     )
   }
   if (d.bytes_written != null) {
-    parts.push(`${formatBytesDecimal(d.bytes_written)} written`)
+    parts.push(
+      tr('diskHealth.drive.written', {
+        bytes: formatBytesDecimal(d.bytes_written),
+      })
+    )
   }
-  return parts.length > 0 ? parts.join(' · ') : 'No SMART data'
+  return parts.length > 0
+    ? parts.join(' · ')
+    : tr('diskHealth.drive.noSmartData')
 }

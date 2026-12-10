@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Star, Database, Server } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { TemplateImage } from './TemplateImage'
 
 interface TemplateCardProps {
@@ -34,6 +35,7 @@ interface TemplateScreenshotProps {
  * screenshot yet, and a broken-image icon would look worse than no banner.
  */
 function TemplateScreenshot({ src, alt }: TemplateScreenshotProps) {
+  const { t } = useI18n()
   const [failed, setFailed] = useState(false)
 
   if (failed) return null
@@ -42,7 +44,7 @@ function TemplateScreenshot({ src, alt }: TemplateScreenshotProps) {
     <div className="aspect-video w-full overflow-hidden border-b bg-muted">
       <img
         src={src}
-        alt={`${alt} preview`}
+        alt={t('templateCard.previewAlt', { name: alt })}
         loading="lazy"
         className="h-full w-full object-cover object-top"
         onError={() => setFailed(true)}
@@ -52,14 +54,14 @@ function TemplateScreenshot({ src, alt }: TemplateScreenshotProps) {
 }
 
 /** Map service names to display-friendly labels */
-function getServiceLabel(service: string): string {
+function getServiceLabel(service: string, t: TranslateFn): string {
   const labels: Record<string, string> = {
     postgres: 'PostgreSQL',
     mysql: 'MySQL',
     mariadb: 'MariaDB',
     redis: 'Redis',
     mongodb: 'MongoDB',
-    minio: 'MinIO (Deprecated)',
+    minio: t('templateCard.service.minioDeprecated'),
     rustfs: 'RustFS',
     rabbitmq: 'RabbitMQ',
     memcached: 'Memcached',
@@ -79,6 +81,8 @@ export function TemplateCard({
   selected,
   compact,
 }: TemplateCardProps) {
+  const { t, formatNumber } = useI18n()
+
   return (
     <Card
       className={cn(
@@ -138,7 +142,7 @@ export function TemplateCard({
             ))}
             {template.tags.length > 4 && (
               <Badge variant="outline" className="text-xs">
-                +{template.tags.length - 4}
+                +{formatNumber(template.tags.length - 4)}
               </Badge>
             )}
           </div>
@@ -148,7 +152,9 @@ export function TemplateCard({
         {template.services.length > 0 && (
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
             <Database className="h-3 w-3" />
-            <span>{template.services.map(getServiceLabel).join(', ')}</span>
+            <span>
+              {template.services.map((s) => getServiceLabel(s, t)).join(', ')}
+            </span>
           </div>
         )}
 
@@ -159,7 +165,7 @@ export function TemplateCard({
             <span className="line-clamp-1">
               {template.features.slice(0, 2).join(' · ')}
               {template.features.length > 2 &&
-                ` +${template.features.length - 2}`}
+                ` +${formatNumber(template.features.length - 2)}`}
             </span>
           </div>
         )}

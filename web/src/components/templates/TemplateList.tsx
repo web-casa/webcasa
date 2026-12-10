@@ -23,6 +23,7 @@ import {
   RefreshCw,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useI18n } from '@/i18n'
 import { TemplateCatalogEmptyState } from './TemplateCatalogEmptyState'
 
 interface TemplateListProps {
@@ -44,6 +45,7 @@ export function TemplateList({
   onUseGitUrl,
   onBrowseRepositories,
 }: TemplateListProps) {
+  const { t, locale, formatNumber } = useI18n()
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedTag, setSelectedTag] = useState<string | null>(null)
   const [showFeaturedOnly, setShowFeaturedOnly] = useState(false)
@@ -94,19 +96,19 @@ export function TemplateList({
       matchingTemplates.sort((a, b) => {
         if (a.is_featured && !b.is_featured) return -1
         if (!a.is_featured && b.is_featured) return 1
-        return a.name.localeCompare(b.name)
+        return a.name.localeCompare(b.name, locale)
       })
     }
 
     return matchingTemplates
-  }, [templates, searchQuery, showFeaturedFirst])
+  }, [templates, searchQuery, showFeaturedFirst, locale])
 
   if (isLoadingTemplates) {
     return (
       <div
         role="status"
         className="grid gap-4 md:grid-cols-2"
-        aria-label="Loading templates"
+        aria-label={t('templateList.loadingAria')}
       >
         {[0, 1, 2, 3].map((item) => (
           <Skeleton key={item} className="h-52 rounded-xl" />
@@ -120,14 +122,14 @@ export function TemplateList({
       <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-amber-500/30 bg-amber-500/5 px-6 py-12 text-center">
         <AlertCircle className="size-6 text-amber-700 dark:text-amber-400" />
         <div>
-          <p className="font-medium">Could not load the template catalog</p>
+          <p className="font-medium">{t('templateList.loadErrorTitle')}</p>
           <p className="mt-1 text-sm text-muted-foreground">
-            Check the server connection and try again.
+            {t('templateList.loadErrorDescription')}
           </p>
         </div>
         <Button variant="outline" size="sm" onClick={() => refetchTemplates()}>
           <RefreshCw className="mr-1.5 size-3.5" />
-          Retry
+          {t('templateList.retry')}
         </Button>
       </div>
     )
@@ -140,7 +142,7 @@ export function TemplateList({
         <div className="relative flex-1 max-w-sm">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
-            placeholder="Search templates..."
+            placeholder={t('templateList.searchPlaceholder')}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="pl-9"
@@ -155,7 +157,7 @@ export function TemplateList({
             <Star
               className={cn('h-4 w-4 mr-1', showFeaturedOnly && 'fill-current')}
             />
-            Featured
+            {t('templateList.featured')}
           </Button>
           <div className="flex items-center border rounded-md">
             <Button
@@ -163,7 +165,7 @@ export function TemplateList({
               size="sm"
               className="rounded-r-none"
               onClick={() => setViewMode('grid')}
-              aria-label="Show templates as a grid"
+              aria-label={t('templateList.viewGridAria')}
             >
               <LayoutGrid className="h-4 w-4" />
             </Button>
@@ -172,7 +174,7 @@ export function TemplateList({
               size="sm"
               className="rounded-l-none"
               onClick={() => setViewMode('list')}
-              aria-label="Show templates as a list"
+              aria-label={t('templateList.viewListAria')}
             >
               <List className="h-4 w-4" />
             </Button>
@@ -189,7 +191,7 @@ export function TemplateList({
               className="cursor-pointer"
               onClick={() => setSelectedTag(null)}
             >
-              All
+              {t('templateList.allTags')}
             </Badge>
             {tagsData.tags.map((tag) => (
               <Badge
@@ -209,8 +211,10 @@ export function TemplateList({
       {filteredTemplates.length === 0 ? (
         searchQuery || selectedTag || showFeaturedOnly ? (
           <div className="text-center py-12 text-muted-foreground">
-            <p>No templates found</p>
-            <p className="text-sm mt-1">Try adjusting your search or filters</p>
+            <p>{t('templateList.noResultsTitle')}</p>
+            <p className="text-sm mt-1">
+              {t('templateList.noResultsDescription')}
+            </p>
           </div>
         ) : (
           <TemplateCatalogEmptyState
@@ -241,8 +245,15 @@ export function TemplateList({
 
       {/* Template count */}
       <div className="text-xs text-muted-foreground text-center pt-2">
-        {filteredTemplates.length} of {templatesData?.total ?? 0}{' '}
-        {kind === 'app' ? 'services' : 'templates'}
+        {t(
+          kind === 'app'
+            ? 'templateList.countServices'
+            : 'templateList.countTemplates',
+          {
+            shown: formatNumber(filteredTemplates.length),
+            total: formatNumber(templatesData?.total ?? 0),
+          }
+        )}
       </div>
     </div>
   )

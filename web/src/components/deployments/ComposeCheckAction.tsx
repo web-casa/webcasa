@@ -10,6 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { useI18n } from '@/i18n'
 import { useMutation } from '@tanstack/react-query'
 import { FileCheck2, Loader2 } from 'lucide-react'
 import { useState } from 'react'
@@ -30,10 +31,11 @@ export function ComposeCheckAction({
   projectId,
   deploymentId,
 }: ComposeCheckActionProps) {
+  const { t } = useI18n()
   const [open, setOpen] = useState(false)
   const check = useMutation({
     ...runDeploymentComposeCheckMutation(),
-    meta: { errorTitle: 'Failed to run the Compose check' },
+    meta: { errorTitle: t('deployFixes.compose.errorTitle') },
   })
 
   const run = () => {
@@ -46,12 +48,11 @@ export function ComposeCheckAction({
   return (
     <div className="flex flex-col gap-2 rounded-md border px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
       <div className="min-w-0 text-sm">
-        <p className="font-medium">Compose configuration</p>
+        <p className="font-medium">{t('deployFixes.compose.title')}</p>
         <p className="text-muted-foreground">
-          Check this revision against the current override, security policy and
-          environment variables without deploying. Shows the exact{' '}
+          {t('deployFixes.compose.descriptionPrefix')}{' '}
           <code className="font-mono text-xs">docker compose config</code>{' '}
-          command and its output.
+          {t('deployFixes.compose.descriptionSuffix')}
         </p>
       </div>
       <Button
@@ -66,14 +67,16 @@ export function ComposeCheckAction({
         ) : (
           <FileCheck2 className="size-4" />
         )}
-        Run compose check
+        {t('deployFixes.compose.runButton')}
       </Button>
       <Dialog open={open && !!check.data} onOpenChange={setOpen}>
         <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Compose check</DialogTitle>
+            <DialogTitle>{t('deployFixes.compose.dialogTitle')}</DialogTitle>
             <DialogDescription>
-              Deployment #{deploymentId}. Variable values are never shown.
+              {t('deployFixes.compose.dialogDescription', {
+                id: deploymentId,
+              })}
             </DialogDescription>
           </DialogHeader>
           {check.data && <ComposeCheckReportView report={check.data} />}

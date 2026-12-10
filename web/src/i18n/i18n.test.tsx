@@ -12,11 +12,13 @@ import { TimeAgo } from '@/components/utils/TimeAgo'
 import { installBrowserWindow } from '@/test/dom'
 import { enBackups } from './locales/en/backups'
 import { enBase } from './locales/en/base'
+import { enChartsDeployNav } from './locales/en/chartsDeployNav'
 import { enContainersDetail } from './locales/en/containersDetail'
 import { enDeployments } from './locales/en/deployments'
 import { enDomainsDnsDetail } from './locales/en/domainsDnsDetail'
 import { enGitDeliveryDetail } from './locales/en/gitDeliveryDetail'
 import { enImportWizard } from './locales/en/importWizard'
+import { enMonitoringAlerts } from './locales/en/monitoringAlerts'
 import { enOnboarding } from './locales/en/onboarding'
 import { enOps } from './locales/en/ops'
 import { enProject } from './locales/en/project'
@@ -43,13 +45,17 @@ import { enServicesUpgradeResources } from './locales/en/servicesUpgradeResource
 import { enSettings } from './locales/en/settings'
 import { enSettingsInfra } from './locales/en/settingsInfra'
 import { enSettingsSecurity } from './locales/en/settingsSecurity'
+import { enTemplatesCatalog } from './locales/en/templatesCatalog'
+import { enTemplatesMultiAndGlobal } from './locales/en/templatesMultiAndGlobal'
 import { zhCNBackups } from './locales/zh-CN/backups'
 import { zhCNBase } from './locales/zh-CN/base'
+import { zhCNChartsDeployNav } from './locales/zh-CN/chartsDeployNav'
 import { zhCNContainersDetail } from './locales/zh-CN/containersDetail'
 import { zhCNDeployments } from './locales/zh-CN/deployments'
 import { zhCNDomainsDnsDetail } from './locales/zh-CN/domainsDnsDetail'
 import { zhCNGitDeliveryDetail } from './locales/zh-CN/gitDeliveryDetail'
 import { zhCNImportWizard } from './locales/zh-CN/importWizard'
+import { zhCNMonitoringAlerts } from './locales/zh-CN/monitoringAlerts'
 import { zhCNOnboarding } from './locales/zh-CN/onboarding'
 import { zhCNOps } from './locales/zh-CN/ops'
 import { zhCNProject } from './locales/zh-CN/project'
@@ -76,6 +82,8 @@ import { zhCNServicesUpgradeResources } from './locales/zh-CN/servicesUpgradeRes
 import { zhCNSettings } from './locales/zh-CN/settings'
 import { zhCNSettingsInfra } from './locales/zh-CN/settingsInfra'
 import { zhCNSettingsSecurity } from './locales/zh-CN/settingsSecurity'
+import { zhCNTemplatesCatalog } from './locales/zh-CN/templatesCatalog'
+import { zhCNTemplatesMultiAndGlobal } from './locales/zh-CN/templatesMultiAndGlobal'
 import {
   I18nProvider,
   LOCALE_STORAGE_KEY,
@@ -140,6 +148,10 @@ const EN_LOCALE_MODULES = {
   servicesLogsImport: enServicesLogsImport,
   servicesRestore: enServicesRestore,
   servicesDataBrowser: enServicesDataBrowser,
+  templatesCatalog: enTemplatesCatalog,
+  templatesMultiAndGlobal: enTemplatesMultiAndGlobal,
+  monitoringAlerts: enMonitoringAlerts,
+  chartsDeployNav: enChartsDeployNav,
 } as const
 
 const ZH_CN_LOCALE_MODULES = {
@@ -176,6 +188,10 @@ const ZH_CN_LOCALE_MODULES = {
   servicesLogsImport: zhCNServicesLogsImport,
   servicesRestore: zhCNServicesRestore,
   servicesDataBrowser: zhCNServicesDataBrowser,
+  templatesCatalog: zhCNTemplatesCatalog,
+  templatesMultiAndGlobal: zhCNTemplatesMultiAndGlobal,
+  monitoringAlerts: zhCNMonitoringAlerts,
+  chartsDeployNav: zhCNChartsDeployNav,
 } as const
 
 describe('i18n dictionaries', () => {

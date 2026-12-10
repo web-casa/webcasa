@@ -55,13 +55,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, Sparkles, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { ReadFailure } from '@/components/ui/read-failure'
+import { useI18n, type TranslateFn, type TranslationKey } from '@/i18n'
 import {
-  NODE_ALERT_METRIC_LABELS,
   canDeleteNodeRule,
   canDeleteNodeRules,
+  getNodeAlertMetricLabel,
+  getNodeAlertSeverityLabel,
   metricsWithoutRule,
   missingRecommendedAlerts,
-  nodeAlertMetricLabel,
 } from '@/lib/node-alert-rules'
 import { isForbiddenRead } from '@/lib/read-failure'
 import { toast } from 'sonner'
@@ -70,15 +71,15 @@ import { toast } from 'sonner'
 const CONTROL_PLANE_NODE_ID = 0
 
 /**
- * Human labels for the metrics these rules watch. A raw `node.fd_percent` in
- * the table means nothing to an operator who has never read the collector.
+ * Human label keys for the control-plane metrics these rules watch. A raw
+ * `node.fd_percent` in the table means nothing to an operator who has never
+ * read the collector.
  */
-const METRIC_LABELS: Record<string, string> = {
-  ...NODE_ALERT_METRIC_LABELS,
-  'node.fd_percent': 'System file descriptors in use',
-  'node.process_fd_percent': 'Process file descriptors in use',
-  'proxy.error_rate_percent': 'Proxy 5xx rate',
-  'proxy.request_duration_p99_ms': 'Proxy p99 latency',
+const EXTRA_METRIC_LABEL_KEYS: Record<string, TranslationKey> = {
+  'node.fd_percent': 'nodeAlertRules.metric.fdPercent',
+  'node.process_fd_percent': 'nodeAlertRules.metric.processFdPercent',
+  'proxy.error_rate_percent': 'nodeAlertRules.metric.proxyErrorRate',
+  'proxy.request_duration_p99_ms': 'nodeAlertRules.metric.proxyP99Latency',
 }
 
 /** Unit suffix per metric, so "90" reads as "90%" rather than a bare number. */
@@ -92,8 +93,11 @@ const METRIC_UNITS: Record<string, string> = {
   'proxy.request_duration_p99_ms': 'ms',
 }
 
-function metricLabel(metric: string): string {
-  return nodeAlertMetricLabel(metric) ?? METRIC_LABELS[metric] ?? metric
+function metricLabel(metric: string, t: TranslateFn): string {
+  const alertableLabel = getNodeAlertMetricLabel(metric, t)
+  if (alertableLabel) return alertableLabel
+  const extraKey = EXTRA_METRIC_LABEL_KEYS[metric]
+  return extraKey ? t(extraKey) : metric
 }
 
 function metricUnit(metric: string): string {
@@ -139,6 +143,7 @@ function RuleRow({
   deleteProtected = false,
   isSaving,
 }: RuleRowProps) {
+  const { t } = useI18n()
   // `null` means "not being edited" — the cell shows the server value. Any
   // string means the operator is typing, so the input owns the value until
   // they save or cancel.
@@ -160,7 +165,7 @@ function RuleRow({
       <TableCell className="align-top">
         <div className="font-medium">{rule.name}</div>
         <div className="text-xs text-muted-foreground">
-          {metricLabel(rule.metric_name)}
+          {metricLabel(rule.metric_name, t)}
         </div>
       </TableCell>
       <TableCell className="align-top">
@@ -177,14 +182,16 @@ function RuleRow({
               if (e.key === 'Enter') commit()
               if (e.key === 'Escape') setDraft(null)
             }}
-            aria-label={`Threshold for ${rule.name}`}
+            aria-label={t('nodeAlertRules.thresholdAria', { name: rule.name })}
           />
           <span className="text-sm text-muted-foreground">
             {metricUnit(rule.metric_name)}
           </span>
         </div>
         {draft !== null && !draftValid && (
-          <p className="mt-1 text-xs text-destructive">Enter a number</p>
+          <p className="mt-1 text-xs text-destructive">
+            {t('nodeAlertRules.validation.thresholdNumber')}
+          </p>
         )}
         {isDirty && (
           <div className="mt-1 flex items-center gap-2">
@@ -194,7 +201,7 @@ function RuleRow({
               onClick={commit}
               disabled={isSaving}
             >
-              Save
+              {t('common.save')}
             </Button>
             <Button
               size="sm"
@@ -202,7 +209,7 @@ function RuleRow({
               className="h-7"
               onClick={() => setDraft(null)}
             >
-              Cancel
+              {t('common.cancel')}
             </Button>
           </div>
         )}
@@ -211,20 +218,26 @@ function RuleRow({
         {formatDuration(rule.for_duration_secs)}
       </TableCell>
       <TableCell className="align-top">
-        <Badge variant={severityVariant(rule.severity)}>{rule.severity}</Badge>
+        <Badge variant={severityVariant(rule.severity)}>
+          {getNodeAlertSeverityLabel(rule.severity, t)}
+        </Badge>
       </TableCell>
       <TableCell className="align-top">
         <Switch
           checked={rule.enabled}
           onCheckedChange={(checked) => onToggle(rule, checked)}
           disabled={isSaving}
-          aria-label={`${rule.enabled ? 'Disable' : 'Enable'} ${rule.name}`}
+          aria-label={
+            rule.enabled
+              ? t('nodeAlertRules.disableAria', { name: rule.name })
+              : t('nodeAlertRules.enableAria', { name: rule.name })
+          }
         />
       </TableCell>
       {onDelete && deleteProtected && (
         <TableCell className="align-top">
           <span className="sr-only">
-            Default rule: turn it off instead of deleting it
+            {t('nodeAlertRules.defaultRuleProtected')}
           </span>
         </TableCell>
       )}
@@ -236,7 +249,7 @@ function RuleRow({
             className="size-8"
             onClick={() => onDelete(rule)}
             disabled={isSaving}
-            aria-label={`Delete ${rule.name}`}
+            aria-label={t('nodeAlertRules.deleteAria', { name: rule.name })}
           >
             <Trash2 className="size-4" />
           </Button>
@@ -262,10 +275,13 @@ function invalidateRules(queryClient: ReturnType<typeof useQueryClient>) {
 export function NodeAlertRules({
   nodeId = CONTROL_PLANE_NODE_ID,
 }: NodeAlertRulesProps = {}) {
+  const { t, tPlural, formatNumber } = useI18n()
   const queryClient = useQueryClient()
   const isControlPlane = nodeId === CONTROL_PLANE_NODE_ID
   const deletable = canDeleteNodeRules(nodeId)
-  const subject = isControlPlane ? 'the control plane' : 'this worker'
+  const subject = isControlPlane
+    ? t('nodeAlertRules.subjectControlPlane')
+    : t('nodeAlertRules.subjectWorker')
 
   const [addOpen, setAddOpen] = useState(false)
   const [deleteTarget, setDeleteTarget] =
@@ -281,19 +297,19 @@ export function NodeAlertRules({
 
   const updateMutation = useMutation({
     ...nodeMetricsUpdateAlertRuleMutation(),
-    meta: { errorTitle: 'Failed to update the alert rule' },
+    meta: { errorTitle: t('nodeAlertRules.error.updateFailed') },
     onSuccess: () => invalidateRules(queryClient),
   })
 
   const createMutation = useMutation({
     ...nodeMetricsCreateAlertRuleMutation(),
-    meta: { errorTitle: 'Failed to add the alert rule' },
+    meta: { errorTitle: t('nodeAlertRules.error.createFailed') },
     onSuccess: () => invalidateRules(queryClient),
   })
 
   const deleteMutation = useMutation({
     ...nodeMetricsDeleteAlertRuleMutation(),
-    meta: { errorTitle: 'Failed to delete the alert rule' },
+    meta: { errorTitle: t('nodeAlertRules.error.deleteFailed') },
     onSuccess: () => invalidateRules(queryClient),
   })
 
@@ -308,7 +324,12 @@ export function NodeAlertRules({
       },
       {
         onSuccess: () =>
-          toast.success(`${rule.name}: threshold set to ${threshold}`),
+          toast.success(
+            t('nodeAlertRules.toast.thresholdUpdated', {
+              name: rule.name,
+              threshold: formatNumber(threshold),
+            })
+          ),
       }
     )
   }
@@ -321,7 +342,11 @@ export function NodeAlertRules({
       },
       {
         onSuccess: () =>
-          toast.success(`${rule.name} ${enabled ? 'enabled' : 'disabled'}`),
+          toast.success(
+            enabled
+              ? t('nodeAlertRules.toast.enabled', { name: rule.name })
+              : t('nodeAlertRules.toast.disabled', { name: rule.name })
+          ),
       }
     )
   }
@@ -335,7 +360,7 @@ export function NodeAlertRules({
       { path: { id: nodeId }, body },
       {
         onSuccess: () => {
-          toast.success(`Alert rule "${body.name}" added`)
+          toast.success(t('nodeAlertRules.toast.added', { name: body.name }))
           setAddOpen(false)
         },
       }
@@ -361,7 +386,12 @@ export function NodeAlertRules({
     setRecommendedPending(false)
     if (added > 0) {
       toast.success(
-        `Added ${added} recommended alert rule${added === 1 ? '' : 's'}`
+        tPlural(
+          added,
+          'nodeAlertRules.toast.recommendedAdded.one',
+          'nodeAlertRules.toast.recommendedAdded.other',
+          { count: formatNumber(added) }
+        )
       )
     }
   }
@@ -373,7 +403,9 @@ export function NodeAlertRules({
       { path: { id: nodeId, rule_id: target.id } },
       {
         onSuccess: () => {
-          toast.success(`Alert rule "${target.name}" deleted`)
+          toast.success(
+            t('nodeAlertRules.toast.deleted', { name: target.name })
+          )
           setDeleteTarget(null)
         },
       }
@@ -381,21 +413,25 @@ export function NodeAlertRules({
   }
 
   const recommendedLabel = recommended
-    .map((r) => `${metricLabel(r.metric_name)} > ${r.threshold}%`)
+    .map(
+      (r) => `${metricLabel(r.metric_name, t)} > ${formatNumber(r.threshold)}%`
+    )
     .join(', ')
+
+  const title = isControlPlane
+    ? t('nodeAlertRules.titleControlPlane')
+    : t('nodeAlertRules.titleWorker')
 
   return (
     <Card>
       <CardHeader className="pb-3">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="space-y-1.5">
-            <CardTitle className="text-base">
-              {isControlPlane ? 'Platform alert rules' : 'Alert rules'}
-            </CardTitle>
+            <CardTitle className="text-base">{title}</CardTitle>
             <CardDescription>
               {isControlPlane
-                ? 'Alerts the control-plane raises about itself — proxy health and file descriptor (socket) exhaustion. Seeded on startup; retune a threshold or switch a rule off here. You can also add rules on CPU, memory and disk usage. Deleting is deliberately not offered: the defaults are re-seeded on every restart, so only disabling sticks.'
-                : 'Alerts raised when this worker runs short of CPU, memory or disk. Each metric has one rule; a rule fires once usage stays beyond its threshold for the configured time.'}
+                ? t('nodeAlertRules.descriptionControlPlane')
+                : t('nodeAlertRules.descriptionWorker')}
             </CardDescription>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -408,7 +444,7 @@ export function NodeAlertRules({
                 title={recommendedLabel}
               >
                 <Sparkles className="mr-2 size-4" />
-                Add recommended alerts
+                {t('nodeAlertRules.addRecommended')}
               </Button>
             )}
             <Button
@@ -417,8 +453,10 @@ export function NodeAlertRules({
               disabled={!rulesQuery.isSuccess}
             >
               <Plus className="mr-2 size-4" />
-              <span className="hidden sm:inline">Add alert rule</span>
-              <span className="sm:hidden">Add</span>
+              <span className="hidden sm:inline">
+                {t('nodeAlertRules.addRule')}
+              </span>
+              <span className="sm:hidden">{t('common.add')}</span>
             </Button>
           </div>
         </div>
@@ -432,7 +470,7 @@ export function NodeAlertRules({
           </div>
         ) : rulesQuery.isError ? (
           <ReadFailure
-            resource={isControlPlane ? 'Platform alert rules' : 'Alert rules'}
+            resource={title}
             error={rulesQuery.error}
             onRetry={
               isForbiddenRead(rulesQuery.error)
@@ -443,22 +481,26 @@ export function NodeAlertRules({
         ) : rules.length === 0 ? (
           <p className="px-2 py-6 text-center text-sm text-muted-foreground">
             {isControlPlane
-              ? 'No alert rules on the control-plane node yet. Defaults are seeded the next time the server starts, or add one now.'
-              : `No alert rules for this worker yet. Add one, or use "Add recommended alerts" to be told when it passes ${recommendedLabel}.`}
+              ? t('nodeAlertRules.emptyControlPlane')
+              : t('nodeAlertRules.emptyWorker', {
+                  recommended: recommendedLabel,
+                })}
           </p>
         ) : (
           <div className="overflow-x-auto">
             <Table className="min-w-[560px]">
               <TableHeader>
                 <TableRow>
-                  <TableHead>Rule</TableHead>
-                  <TableHead>Fires when</TableHead>
-                  <TableHead className="hidden md:table-cell">For</TableHead>
-                  <TableHead>Severity</TableHead>
-                  <TableHead>Enabled</TableHead>
+                  <TableHead>{t('nodeAlertRules.col.rule')}</TableHead>
+                  <TableHead>{t('nodeAlertRules.col.firesWhen')}</TableHead>
+                  <TableHead className="hidden md:table-cell">
+                    {t('nodeAlertRules.col.for')}
+                  </TableHead>
+                  <TableHead>{t('nodeAlertRules.col.severity')}</TableHead>
+                  <TableHead>{t('nodeAlertRules.col.enabled')}</TableHead>
                   {deletable && (
                     <TableHead className="w-12">
-                      <span className="sr-only">Delete</span>
+                      <span className="sr-only">{t('common.delete')}</span>
                     </TableHead>
                   )}
                 </TableRow>
@@ -496,9 +538,9 @@ export function NodeAlertRules({
         onOpenChange={(open) => {
           if (!open) setDeleteTarget(null)
         }}
-        resourceType="alert rule"
+        resourceType={t('nodeAlertRules.deleteResourceType')}
         resourceName={deleteTarget?.name ?? ''}
-        consequences="This worker stops being checked against this metric until you add a rule again."
+        consequences={t('nodeAlertRules.deleteConsequences')}
         isPending={deleteMutation.isPending}
         onConfirm={handleDeleteConfirm}
       />

@@ -27,17 +27,25 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
+import { useI18n, type Locale } from '@/i18n'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery } from '@tanstack/react-query'
-import { useForm, useWatch } from 'react-hook-form'
+import { useEffect, useMemo, useRef } from 'react'
+import {
+  useForm,
+  useWatch,
+  type FieldValues,
+  type Path,
+  type UseFormReturn,
+} from 'react-hook-form'
 import { Link, useParams } from 'react-router'
 import {
-  backupAlertsSchema,
-  domainAlertsSchema,
-  notificationSettingsSchema,
-  projectAlertsSchema,
-  routeAlertsSchema,
-  weeklyDigestSchema,
+  createBackupAlertsSchema,
+  createDomainAlertsSchema,
+  createNotificationSettingsSchema,
+  createProjectAlertsSchema,
+  createRouteAlertsSchema,
+  createWeeklyDigestSchema,
   type BackupAlertsFormData,
   type DomainAlertsFormData,
   type NotificationSettingsFormData,
@@ -62,12 +70,55 @@ interface AlertComponentProps<T> {
   defaultValues?: Partial<T>
 }
 
+/** Collect dot-paths of client-side validation errors (skipping server/manual). */
+function collectClientErrorPaths<T extends FieldValues>(
+  errorObj: unknown,
+  prefix = ''
+): Path<T>[] {
+  if (!errorObj || typeof errorObj !== 'object') return []
+  const record = errorObj as Record<string, unknown>
+  if (typeof record.type === 'string') {
+    if (prefix && record.type !== 'server' && record.type !== 'manual') {
+      return [prefix as Path<T>]
+    }
+    return []
+  }
+  const paths: Path<T>[] = []
+  for (const [key, value] of Object.entries(record)) {
+    if (!value || key === 'ref') continue
+    const next = prefix ? `${prefix}.${key}` : key
+    paths.push(...collectClientErrorPaths<T>(value, next))
+  }
+  return paths
+}
+
+/**
+ * Re-translate active client-side validation errors on live locale switch
+ * without clearing user edits or calling `reset()`.
+ */
+function useRevalidateClientErrorsOnLocaleChange<T extends FieldValues>(
+  form: UseFormReturn<T>,
+  locale: Locale
+) {
+  const prevLocaleRef = useRef(locale)
+  useEffect(() => {
+    if (prevLocaleRef.current === locale) return
+    prevLocaleRef.current = locale
+    const paths = collectClientErrorPaths<T>(form.formState.errors)
+    if (paths.length > 0) {
+      void form.trigger(paths)
+    }
+  }, [locale, form])
+}
+
 function ProjectAlerts({
   onSave,
   defaultValues,
 }: AlertComponentProps<ProjectAlertsFormData>) {
+  const { t, locale } = useI18n()
+  const resolver = useMemo(() => zodResolver(createProjectAlertsSchema(t)), [t])
   const form = useForm<ProjectAlertsFormData>({
-    resolver: zodResolver(projectAlertsSchema),
+    resolver,
     defaultValues: {
       deploymentFailures: defaultValues?.deploymentFailures,
       buildErrors: defaultValues?.buildErrors,
@@ -78,6 +129,8 @@ function ProjectAlerts({
       },
     },
   })
+
+  useRevalidateClientErrorsOnLocaleChange(form, locale)
 
   const handleSubmit = async (data: ProjectAlertsFormData) => {
     // The form is disabled while the save runs, so nothing typed since the
@@ -99,7 +152,9 @@ function ProjectAlerts({
                 name="deploymentFailures"
                 render={({ field }) => (
                   <FormItem className="flex items-center justify-between">
-                    <FormLabel>Deployment failures</FormLabel>
+                    <FormLabel>
+                      {t('monitoringSettings.project.deploymentFailures')}
+                    </FormLabel>
                     <FormControl>
                       <Switch
                         checked={field.value}
@@ -115,7 +170,9 @@ function ProjectAlerts({
                 name="buildErrors"
                 render={({ field }) => (
                   <FormItem className="flex items-center justify-between">
-                    <FormLabel>Build errors</FormLabel>
+                    <FormLabel>
+                      {t('monitoringSettings.project.buildErrors')}
+                    </FormLabel>
                     <FormControl>
                       <Switch
                         checked={field.value}
@@ -132,7 +189,9 @@ function ProjectAlerts({
                 render={({ field }) => (
                   <FormItem className="space-y-4">
                     <div className="flex items-center justify-between">
-                      <FormLabel>Runtime errors</FormLabel>
+                      <FormLabel>
+                        {t('monitoringSettings.project.runtimeErrors')}
+                      </FormLabel>
                       <FormControl>
                         <Switch
                           checked={field.value}
@@ -149,7 +208,7 @@ function ProjectAlerts({
                           render={({ field }) => (
                             <FormItem>
                               <FormLabel>
-                                Error Threshold (per minute)
+                                {t('monitoringSettings.project.errorThreshold')}
                               </FormLabel>
                               <FormControl>
                                 <NumberInput
@@ -173,7 +232,9 @@ function ProjectAlerts({
                           name="runtimeErrors.windowMinutes"
                           render={({ field }) => (
                             <FormItem>
-                              <FormLabel>Time Window (minutes)</FormLabel>
+                              <FormLabel>
+                                {t('monitoringSettings.project.timeWindow')}
+                              </FormLabel>
                               <FormControl>
                                 <NumberInput
                                   inputMode="numeric"
@@ -203,7 +264,7 @@ function ProjectAlerts({
               disabled={!form.formState.isDirty || form.formState.isSubmitting}
               type="submit"
             >
-              Save service alerts
+              {t('monitoringSettings.project.save')}
             </Button>
           </div>
         </fieldset>
@@ -216,8 +277,10 @@ function DomainAlerts({
   onSave,
   defaultValues,
 }: AlertComponentProps<DomainAlertsFormData>) {
+  const { t, locale } = useI18n()
+  const resolver = useMemo(() => zodResolver(createDomainAlertsSchema(t)), [t])
   const form = useForm<DomainAlertsFormData>({
-    resolver: zodResolver(domainAlertsSchema),
+    resolver,
     defaultValues: {
       sslExpirationWarning: {
         enabled: defaultValues?.sslExpirationWarning?.enabled,
@@ -228,6 +291,8 @@ function DomainAlerts({
       dnsConfigurationChanges: defaultValues?.dnsConfigurationChanges,
     },
   })
+
+  useRevalidateClientErrorsOnLocaleChange(form, locale)
 
   const handleSubmit = async (data: DomainAlertsFormData) => {
     // The form is disabled while the save runs, so nothing typed since the
@@ -250,7 +315,9 @@ function DomainAlerts({
                 render={({ field }) => (
                   <FormItem className="space-y-4">
                     <div className="flex items-center justify-between">
-                      <FormLabel>SSL certificate expiration</FormLabel>
+                      <FormLabel>
+                        {t('monitoringSettings.domain.sslExpiration')}
+                      </FormLabel>
                       <FormControl>
                         <Switch
                           checked={field.value}
@@ -266,7 +333,11 @@ function DomainAlerts({
                           name="sslExpirationWarning.daysBeforeExpiration"
                           render={({ field }) => (
                             <FormItem>
-                              <FormLabel>Days before expiration</FormLabel>
+                              <FormLabel>
+                                {t(
+                                  'monitoringSettings.domain.daysBeforeExpiration'
+                                )}
+                              </FormLabel>
                               <FormControl>
                                 <NumberInput
                                   inputMode="numeric"
@@ -294,7 +365,9 @@ function DomainAlerts({
                 name="domainExpirationWarning"
                 render={({ field }) => (
                   <FormItem className="flex items-center justify-between">
-                    <FormLabel>Domain expiration warning</FormLabel>
+                    <FormLabel>
+                      {t('monitoringSettings.domain.domainExpiration')}
+                    </FormLabel>
                     <FormControl>
                       <Switch
                         checked={field.value}
@@ -310,7 +383,9 @@ function DomainAlerts({
                 name="dnsConfigurationChanges"
                 render={({ field }) => (
                   <FormItem className="flex items-center justify-between">
-                    <FormLabel>DNS configuration changes</FormLabel>
+                    <FormLabel>
+                      {t('monitoringSettings.domain.dnsChanges')}
+                    </FormLabel>
                     <FormControl>
                       <Switch
                         checked={field.value}
@@ -328,7 +403,7 @@ function DomainAlerts({
               disabled={!form.formState.isDirty || form.formState.isSubmitting}
               type="submit"
             >
-              Save domain alerts
+              {t('monitoringSettings.domain.save')}
             </Button>
           </div>
         </fieldset>
@@ -341,8 +416,10 @@ function BackupAlerts({
   onSave,
   defaultValues,
 }: AlertComponentProps<BackupAlertsFormData>) {
+  const { t, locale } = useI18n()
+  const resolver = useMemo(() => zodResolver(createBackupAlertsSchema(t)), [t])
   const form = useForm<BackupAlertsFormData>({
-    resolver: zodResolver(backupAlertsSchema),
+    resolver,
     defaultValues: {
       backupFailure: defaultValues?.backupFailure,
       s3ConnectionIssues: defaultValues?.s3ConnectionIssues,
@@ -350,6 +427,8 @@ function BackupAlerts({
       backupSuccess: defaultValues?.backupSuccess,
     },
   })
+
+  useRevalidateClientErrorsOnLocaleChange(form, locale)
 
   const handleSubmit = async (data: BackupAlertsFormData) => {
     // The form is disabled while the save runs, so nothing typed since the
@@ -372,9 +451,11 @@ function BackupAlerts({
                 render={({ field }) => (
                   <FormItem className="flex items-center justify-between">
                     <div>
-                      <FormLabel>Backup success</FormLabel>
+                      <FormLabel>
+                        {t('monitoringSettings.backup.success')}
+                      </FormLabel>
                       <FormDescription>
-                        Get notified when backups complete successfully
+                        {t('monitoringSettings.backup.successDescription')}
                       </FormDescription>
                     </div>
                     <FormControl>
@@ -391,7 +472,9 @@ function BackupAlerts({
                 name="backupFailure"
                 render={({ field }) => (
                   <FormItem className="flex items-center justify-between">
-                    <FormLabel>Backup failures</FormLabel>
+                    <FormLabel>
+                      {t('monitoringSettings.backup.failures')}
+                    </FormLabel>
                     <FormControl>
                       <Switch
                         checked={field.value}
@@ -407,7 +490,9 @@ function BackupAlerts({
                 name="s3ConnectionIssues"
                 render={({ field }) => (
                   <FormItem className="flex items-center justify-between">
-                    <FormLabel>S3 connection issues</FormLabel>
+                    <FormLabel>
+                      {t('monitoringSettings.backup.s3ConnectionIssues')}
+                    </FormLabel>
                     <FormControl>
                       <Switch
                         checked={field.value}
@@ -423,7 +508,9 @@ function BackupAlerts({
                 name="retentionViolations"
                 render={({ field }) => (
                   <FormItem className="flex items-center justify-between">
-                    <FormLabel>Retention policy violations</FormLabel>
+                    <FormLabel>
+                      {t('monitoringSettings.backup.retentionViolations')}
+                    </FormLabel>
                     <FormControl>
                       <Switch
                         checked={field.value}
@@ -441,7 +528,7 @@ function BackupAlerts({
               disabled={!form.formState.isDirty || form.formState.isSubmitting}
               type="submit"
             >
-              Save backup alerts
+              {t('monitoringSettings.backup.save')}
             </Button>
           </div>
         </fieldset>
@@ -454,13 +541,17 @@ function RouteAlerts({
   onSave,
   defaultValues,
 }: AlertComponentProps<RouteAlertsFormData>) {
+  const { t, locale } = useI18n()
+  const resolver = useMemo(() => zodResolver(createRouteAlertsSchema(t)), [t])
   const form = useForm<RouteAlertsFormData>({
-    resolver: zodResolver(routeAlertsSchema),
+    resolver,
     defaultValues: {
       routeDowntime: defaultValues?.routeDowntime,
       loadBalancerIssues: defaultValues?.loadBalancerIssues,
     },
   })
+
+  useRevalidateClientErrorsOnLocaleChange(form, locale)
 
   const handleSubmit = async (data: RouteAlertsFormData) => {
     // The form is disabled while the save runs, so nothing typed since the
@@ -482,7 +573,9 @@ function RouteAlerts({
                 name="routeDowntime"
                 render={({ field }) => (
                   <FormItem className="flex items-center justify-between">
-                    <FormLabel>Route downtime</FormLabel>
+                    <FormLabel>
+                      {t('monitoringSettings.route.downtime')}
+                    </FormLabel>
                     <FormControl>
                       <Switch
                         checked={field.value}
@@ -498,7 +591,9 @@ function RouteAlerts({
                 name="loadBalancerIssues"
                 render={({ field }) => (
                   <FormItem className="flex items-center justify-between">
-                    <FormLabel>Load balancer issues</FormLabel>
+                    <FormLabel>
+                      {t('monitoringSettings.route.loadBalancerIssues')}
+                    </FormLabel>
                     <FormControl>
                       <Switch
                         checked={field.value}
@@ -516,7 +611,7 @@ function RouteAlerts({
               disabled={!form.formState.isDirty || form.formState.isSubmitting}
               type="submit"
             >
-              Save route alerts
+              {t('monitoringSettings.route.save')}
             </Button>
           </div>
         </fieldset>
@@ -534,8 +629,13 @@ function NotificationSettings({
   onSave,
   defaultValues,
 }: AlertComponentProps<NotificationSettingsFormData>) {
+  const { t, locale } = useI18n()
+  const resolver = useMemo(
+    () => zodResolver(createNotificationSettingsSchema(t)),
+    [t]
+  )
   const form = useForm<NotificationSettingsFormData>({
-    resolver: zodResolver(notificationSettingsSchema),
+    resolver,
     defaultValues: {
       email: defaultValues?.email,
       slack: {
@@ -545,6 +645,8 @@ function NotificationSettings({
       minimumSeverity: defaultValues?.minimumSeverity,
     },
   })
+
+  useRevalidateClientErrorsOnLocaleChange(form, locale)
 
   const handleSubmit = async (data: NotificationSettingsFormData) => {
     // The form is disabled while the save runs, so nothing typed since the
@@ -566,7 +668,9 @@ function NotificationSettings({
                 name="email"
                 render={({ field }) => (
                   <FormItem className="flex items-center justify-between">
-                    <FormLabel>Email notifications</FormLabel>
+                    <FormLabel>
+                      {t('monitoringSettings.delivery.email')}
+                    </FormLabel>
                     <FormControl>
                       <Switch
                         checked={field.value}
@@ -583,7 +687,9 @@ function NotificationSettings({
                 render={({ field }) => (
                   <FormItem className="space-y-2">
                     <div className="flex items-center justify-between">
-                      <FormLabel>Slack notifications</FormLabel>
+                      <FormLabel>
+                        {t('monitoringSettings.delivery.slack')}
+                      </FormLabel>
                       <FormControl>
                         <Switch
                           checked={field.value}
@@ -593,13 +699,12 @@ function NotificationSettings({
                     </div>
 
                     <FormDescription>
-                      Slack messages are delivered by a Slack notification
-                      provider, which applies to all projects.{' '}
+                      {t('monitoringSettings.delivery.slackDescription')}{' '}
                       <Link
                         to={SLACK_PROVIDER_SETUP_HREF}
                         className="font-medium text-foreground underline underline-offset-4"
                       >
-                        Add a Slack provider
+                        {t('monitoringSettings.delivery.addSlackProvider')}
                       </Link>
                     </FormDescription>
                   </FormItem>
@@ -612,9 +717,13 @@ function NotificationSettings({
                 render={({ field }) => (
                   <FormItem className="flex items-center justify-between">
                     <div>
-                      <FormLabel>Batch similar notifications</FormLabel>
+                      <FormLabel>
+                        {t('monitoringSettings.delivery.batchNotifications')}
+                      </FormLabel>
                       <FormDescription>
-                        Group similar alerts to reduce noise
+                        {t(
+                          'monitoringSettings.delivery.batchNotificationsDescription'
+                        )}
                       </FormDescription>
                     </div>
                     <FormControl>
@@ -632,26 +741,35 @@ function NotificationSettings({
                 name="minimumSeverity"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Minimum alert severity</FormLabel>
-                    <Select
-                      onValueChange={field.onChange}
-                      defaultValue={field.value}
-                    >
+                    <FormLabel>
+                      {t('monitoringSettings.delivery.minimumSeverity')}
+                    </FormLabel>
+                    <Select onValueChange={field.onChange} value={field.value}>
                       <FormControl>
                         <SelectTrigger>
-                          <SelectValue placeholder="Select minimum severity" />
+                          <SelectValue
+                            placeholder={t(
+                              'monitoringSettings.delivery.minimumSeverityPlaceholder'
+                            )}
+                          />
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        <SelectItem value="critical">Critical Only</SelectItem>
-                        <SelectItem value="warning">
-                          Warning & critical
+                        <SelectItem value="critical">
+                          {t('monitoringSettings.delivery.severityCritical')}
                         </SelectItem>
-                        <SelectItem value="info">All Notifications</SelectItem>
+                        <SelectItem value="warning">
+                          {t('monitoringSettings.delivery.severityWarning')}
+                        </SelectItem>
+                        <SelectItem value="info">
+                          {t('monitoringSettings.delivery.severityInfo')}
+                        </SelectItem>
                       </SelectContent>
                     </Select>
                     <FormDescription>
-                      Only receive alerts at or above this severity level
+                      {t(
+                        'monitoringSettings.delivery.minimumSeverityDescription'
+                      )}
                     </FormDescription>
                   </FormItem>
                 )}
@@ -664,7 +782,7 @@ function NotificationSettings({
               disabled={!form.formState.isDirty || form.formState.isSubmitting}
               type="submit"
             >
-              Save preferences
+              {t('monitoringSettings.delivery.save')}
             </Button>
           </div>
         </fieldset>
@@ -677,8 +795,10 @@ function WeeklyDigest({
   onSave,
   defaultValues,
 }: AlertComponentProps<WeeklyDigestFormData>) {
+  const { t, locale } = useI18n()
+  const resolver = useMemo(() => zodResolver(createWeeklyDigestSchema(t)), [t])
   const form = useForm<WeeklyDigestFormData>({
-    resolver: zodResolver(weeklyDigestSchema),
+    resolver,
     defaultValues: {
       weeklyDigestEnabled: defaultValues?.weeklyDigestEnabled ?? false,
       digestSendDay: defaultValues?.digestSendDay ?? 'monday',
@@ -692,6 +812,8 @@ function WeeklyDigest({
       },
     },
   })
+
+  useRevalidateClientErrorsOnLocaleChange(form, locale)
 
   const handleSubmit = async (data: WeeklyDigestFormData) => {
     // The form is disabled while the save runs, so nothing typed since the
@@ -713,8 +835,7 @@ function WeeklyDigest({
         >
           <div className="space-y-4">
             <p className="text-sm text-muted-foreground">
-              Receive a comprehensive weekly summary of your services&apos;
-              activity, performance, and health metrics
+              {t('monitoringSettings.digest.intro')}
             </p>
 
             <FormField
@@ -724,10 +845,10 @@ function WeeklyDigest({
                 <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
                   <div className="space-y-0.5">
                     <FormLabel className="text-base">
-                      Enable weekly digest
+                      {t('monitoringSettings.digest.enable')}
                     </FormLabel>
                     <FormDescription>
-                      Get a weekly email with service insights and metrics
+                      {t('monitoringSettings.digest.enableDescription')}
                     </FormDescription>
                   </div>
                   <FormControl>
@@ -748,24 +869,36 @@ function WeeklyDigest({
                     name="digestSendDay"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Send day</FormLabel>
+                        <FormLabel>
+                          {t('monitoringSettings.digest.sendDay')}
+                        </FormLabel>
                         <Select
                           onValueChange={field.onChange}
                           value={field.value}
                         >
                           <FormControl>
                             <SelectTrigger>
-                              <SelectValue placeholder="Select day" />
+                              <SelectValue
+                                placeholder={t(
+                                  'monitoringSettings.digest.sendDayPlaceholder'
+                                )}
+                              />
                             </SelectTrigger>
                           </FormControl>
                           <SelectContent>
-                            <SelectItem value="monday">Monday</SelectItem>
-                            <SelectItem value="friday">Friday</SelectItem>
-                            <SelectItem value="sunday">Sunday</SelectItem>
+                            <SelectItem value="monday">
+                              {t('monitoringSettings.digest.dayMonday')}
+                            </SelectItem>
+                            <SelectItem value="friday">
+                              {t('monitoringSettings.digest.dayFriday')}
+                            </SelectItem>
+                            <SelectItem value="sunday">
+                              {t('monitoringSettings.digest.daySunday')}
+                            </SelectItem>
                           </SelectContent>
                         </Select>
                         <FormDescription>
-                          Day of the week to send the digest
+                          {t('monitoringSettings.digest.sendDayDescription')}
                         </FormDescription>
                         <FormMessage />
                       </FormItem>
@@ -777,12 +910,14 @@ function WeeklyDigest({
                     name="digestSendTime"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Send Time (24-hour format)</FormLabel>
+                        <FormLabel>
+                          {t('monitoringSettings.digest.sendTime')}
+                        </FormLabel>
                         <FormControl>
                           <Input {...field} type="time" placeholder="09:00" />
                         </FormControl>
                         <FormDescription>
-                          Time of day to send the digest
+                          {t('monitoringSettings.digest.sendTimeDescription')}
                         </FormDescription>
                         <FormMessage />
                       </FormItem>
@@ -791,9 +926,11 @@ function WeeklyDigest({
                 </div>
 
                 <div className="space-y-3">
-                  <FormLabel className="text-base">Digest sections</FormLabel>
+                  <FormLabel className="text-base">
+                    {t('monitoringSettings.digest.sections')}
+                  </FormLabel>
                   <FormDescription>
-                    Choose which sections to include in your weekly digest
+                    {t('monitoringSettings.digest.sectionsDescription')}
                   </FormDescription>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -803,7 +940,7 @@ function WeeklyDigest({
                       render={({ field }) => (
                         <FormItem className="flex flex-row items-center justify-between rounded-lg border p-3">
                           <FormLabel className="font-normal">
-                            Performance metrics
+                            {t('monitoringSettings.digest.sectionPerformance')}
                           </FormLabel>
                           <FormControl>
                             <Switch
@@ -821,7 +958,7 @@ function WeeklyDigest({
                       render={({ field }) => (
                         <FormItem className="flex flex-row items-center justify-between rounded-lg border p-3">
                           <FormLabel className="font-normal">
-                            Deployment activity
+                            {t('monitoringSettings.digest.sectionDeployments')}
                           </FormLabel>
                           <FormControl>
                             <Switch
@@ -839,7 +976,7 @@ function WeeklyDigest({
                       render={({ field }) => (
                         <FormItem className="flex flex-row items-center justify-between rounded-lg border p-3">
                           <FormLabel className="font-normal">
-                            Error summary
+                            {t('monitoringSettings.digest.sectionErrors')}
                           </FormLabel>
                           <FormControl>
                             <Switch
@@ -857,7 +994,7 @@ function WeeklyDigest({
                       render={({ field }) => (
                         <FormItem className="flex flex-row items-center justify-between rounded-lg border p-3">
                           <FormLabel className="font-normal">
-                            Funnel analytics
+                            {t('monitoringSettings.digest.sectionFunnels')}
                           </FormLabel>
                           <FormControl>
                             <Switch
@@ -875,7 +1012,7 @@ function WeeklyDigest({
                       render={({ field }) => (
                         <FormItem className="flex flex-row items-center justify-between rounded-lg border p-3">
                           <FormLabel className="font-normal">
-                            Service updates
+                            {t('monitoringSettings.digest.sectionProjects')}
                           </FormLabel>
                           <FormControl>
                             <Switch
@@ -897,7 +1034,7 @@ function WeeklyDigest({
               disabled={!form.formState.isDirty || form.formState.isSubmitting}
               type="submit"
             >
-              Save digest
+              {t('monitoringSettings.digest.save')}
             </Button>
           </div>
         </fieldset>
@@ -907,6 +1044,7 @@ function WeeklyDigest({
 }
 
 export function MonitoringSettings() {
+  const { t } = useI18n()
   const { section } = useParams()
   const currentSection = section || DEFAULT_MONITORING_SECTION
 
@@ -917,6 +1055,39 @@ export function MonitoringSettings() {
       return data
     },
   })
+
+  const buildSaveMessages = (
+    loadingKey:
+      | 'monitoringSettings.save.project.loading'
+      | 'monitoringSettings.save.domain.loading'
+      | 'monitoringSettings.save.backup.loading'
+      | 'monitoringSettings.save.route.loading'
+      | 'monitoringSettings.save.delivery.loading'
+      | 'monitoringSettings.save.digest.loading',
+    successKey:
+      | 'monitoringSettings.save.project.success'
+      | 'monitoringSettings.save.domain.success'
+      | 'monitoringSettings.save.backup.success'
+      | 'monitoringSettings.save.route.success'
+      | 'monitoringSettings.save.delivery.success'
+      | 'monitoringSettings.save.digest.success',
+    subjectKey:
+      | 'monitoringSettings.save.project.subject'
+      | 'monitoringSettings.save.domain.subject'
+      | 'monitoringSettings.save.backup.subject'
+      | 'monitoringSettings.save.route.subject'
+      | 'monitoringSettings.save.delivery.subject'
+      | 'monitoringSettings.save.digest.subject'
+  ) => {
+    const subject = t(subjectKey)
+    return {
+      loading: t(loadingKey),
+      success: t(successKey),
+      subject,
+      formatError: (reason: string) =>
+        t('monitoringSettings.save.error', { subject, reason }),
+    }
+  }
 
   const handleProjectSave = async (data: ProjectAlertsFormData) => {
     if (!preferences) return false
@@ -934,11 +1105,11 @@ export function MonitoringSettings() {
       {
         preferences: updatedPreferences,
       },
-      {
-        loading: 'Saving service alert settings...',
-        success: 'Service alert settings saved successfully',
-        subject: 'service alert settings',
-      }
+      buildSaveMessages(
+        'monitoringSettings.save.project.loading',
+        'monitoringSettings.save.project.success',
+        'monitoringSettings.save.project.subject'
+      )
     )
   }
 
@@ -958,11 +1129,11 @@ export function MonitoringSettings() {
       {
         preferences: updatedPreferences,
       },
-      {
-        loading: 'Saving domain alert settings...',
-        success: 'Domain alert settings saved successfully',
-        subject: 'domain alert settings',
-      }
+      buildSaveMessages(
+        'monitoringSettings.save.domain.loading',
+        'monitoringSettings.save.domain.success',
+        'monitoringSettings.save.domain.subject'
+      )
     )
   }
 
@@ -981,11 +1152,11 @@ export function MonitoringSettings() {
       {
         preferences: updatedPreferences,
       },
-      {
-        loading: 'Saving backup alert settings...',
-        success: 'Backup alert settings saved successfully',
-        subject: 'backup alert settings',
-      }
+      buildSaveMessages(
+        'monitoringSettings.save.backup.loading',
+        'monitoringSettings.save.backup.success',
+        'monitoringSettings.save.backup.subject'
+      )
     )
   }
 
@@ -1002,22 +1173,25 @@ export function MonitoringSettings() {
       {
         preferences: updatedPreferences,
       },
-      {
-        loading: 'Saving route alert settings...',
-        success: 'Route alert settings saved successfully',
-        subject: 'route alert settings',
-      }
+      buildSaveMessages(
+        'monitoringSettings.save.route.loading',
+        'monitoringSettings.save.route.success',
+        'monitoringSettings.save.route.subject'
+      )
     )
   }
 
   const handleNotificationSave = async (data: NotificationSettingsFormData) => {
     if (!preferences) return false
 
-    return savePreferences(notificationPreferencesUpdate(preferences, data), {
-      loading: 'Saving delivery preferences...',
-      success: 'Delivery preferences saved',
-      subject: 'delivery preferences',
-    })
+    return savePreferences(
+      notificationPreferencesUpdate(preferences, data),
+      buildSaveMessages(
+        'monitoringSettings.save.delivery.loading',
+        'monitoringSettings.save.delivery.success',
+        'monitoringSettings.save.delivery.subject'
+      )
+    )
   }
 
   const handleDigestSave = async (data: WeeklyDigestFormData) => {
@@ -1041,11 +1215,11 @@ export function MonitoringSettings() {
       {
         preferences: updatedPreferences,
       },
-      {
-        loading: 'Saving weekly digest settings...',
-        success: 'Weekly digest settings saved successfully',
-        subject: 'weekly digest settings',
-      }
+      buildSaveMessages(
+        'monitoringSettings.save.digest.loading',
+        'monitoringSettings.save.digest.success',
+        'monitoringSettings.save.digest.subject'
+      )
     )
   }
 
@@ -1074,7 +1248,7 @@ export function MonitoringSettings() {
     if (!preferences) {
       return (
         <div className="text-center py-6 text-muted-foreground">
-          Failed to load preferences
+          {t('monitoringSettings.loadError')}
         </div>
       )
     }
@@ -1139,8 +1313,10 @@ export function MonitoringSettings() {
         return (
           <div className="max-w-5xl space-y-10">
             <SettingsGroup
-              title="Service health"
-              description="Choose which deployment and runtime events trigger alerts."
+              title={t('monitoringSettings.group.serviceHealth.title')}
+              description={t(
+                'monitoringSettings.group.serviceHealth.description'
+              )}
             >
               <ProjectAlerts
                 onSave={handleProjectSave}
@@ -1148,8 +1324,10 @@ export function MonitoringSettings() {
               />
             </SettingsGroup>
             <SettingsGroup
-              title="Domain monitoring"
-              description="Get notified before domains or certificates expire."
+              title={t('monitoringSettings.group.domainMonitoring.title')}
+              description={t(
+                'monitoringSettings.group.domainMonitoring.description'
+              )}
             >
               <DomainAlerts
                 onSave={handleDomainSave}
@@ -1157,15 +1335,19 @@ export function MonitoringSettings() {
               />
             </SettingsGroup>
             <SettingsGroup
-              title="Backup monitoring"
-              description="Choose which backup events trigger notifications."
+              title={t('monitoringSettings.group.backupMonitoring.title')}
+              description={t(
+                'monitoringSettings.group.backupMonitoring.description'
+              )}
             >
               <BackupAlerts
                 onSave={handleBackupSave}
                 defaultValues={backupDefaults}
               />
             </SettingsGroup>
-            <SettingsGroup title="Route monitoring">
+            <SettingsGroup
+              title={t('monitoringSettings.group.routeMonitoring.title')}
+            >
               <RouteAlerts
                 onSave={handleRouteSave}
                 defaultValues={routeDefaults}
@@ -1177,15 +1359,19 @@ export function MonitoringSettings() {
         return (
           <div className="max-w-5xl space-y-10">
             <SettingsGroup
-              title="Delivery preferences"
-              description="Instance-wide preferences for every project. Where notifications are sent is set by providers and routes in Settings → Notifications."
+              title={t('monitoringSettings.group.deliveryPreferences.title')}
+              description={t(
+                'monitoringSettings.group.deliveryPreferences.description'
+              )}
             >
               <NotificationSettings
                 onSave={handleNotificationSave}
                 defaultValues={notificationDefaults}
               />
             </SettingsGroup>
-            <SettingsGroup title="Weekly digest">
+            <SettingsGroup
+              title={t('monitoringSettings.group.weeklyDigest.title')}
+            >
               <WeeklyDigest
                 onSave={handleDigestSave}
                 defaultValues={digestDefaults}
@@ -1202,7 +1388,12 @@ export function MonitoringSettings() {
   // them, so the page prints neither a second title nor a second switcher.
   return (
     <div className="space-y-6">
-      <PageHeader title={monitoringSectionLabel(currentSection) ?? 'Alerts'} />
+      <PageHeader
+        title={
+          monitoringSectionLabel(currentSection, t) ??
+          t('monitoringSettings.fallbackTitle')
+        }
+      />
       {renderContent()}
     </div>
   )

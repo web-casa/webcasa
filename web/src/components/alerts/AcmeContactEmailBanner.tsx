@@ -3,15 +3,17 @@
 
 import { zodResolver } from '@hookform/resolvers/zod'
 import { ShieldAlert } from 'lucide-react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link, useLocation } from 'react-router'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { useI18n } from '@/i18n'
 import { useSettings, useUpdateSettings } from '@/hooks/useSettings'
 import {
   CERTIFICATE_SETTINGS_PATH,
-  contactEmailSchema,
+  createContactEmailSchema,
   needsAcmeContactEmail,
   type ContactEmailFormData,
 } from '@/lib/on-demand-tls'
@@ -29,17 +31,34 @@ import {
  * renders nothing.
  */
 export function AcmeContactEmailBanner() {
+  const { t, locale } = useI18n()
   const { pathname } = useLocation()
   const { data: settings } = useSettings()
   const updateSettings = useUpdateSettings()
+  const resolver = useMemo(() => zodResolver(createContactEmailSchema(t)), [t])
   const {
     register,
     handleSubmit,
+    trigger,
     formState: { errors, isSubmitting },
   } = useForm<ContactEmailFormData>({
-    resolver: zodResolver(contactEmailSchema),
+    resolver,
     defaultValues: { email: '' },
   })
+
+  const emailErrorRef = useRef(errors.email)
+  useEffect(() => {
+    emailErrorRef.current = errors.email
+  })
+  const previousLocaleRef = useRef(locale)
+  useEffect(() => {
+    if (previousLocaleRef.current === locale) return
+    previousLocaleRef.current = locale
+    const err = emailErrorRef.current
+    if (err && err.type !== 'server' && err.type !== 'manual') {
+      void trigger('email')
+    }
+  }, [locale, trigger])
 
   // The settings page has its own inline warning on the same field.
   if (pathname === CERTIFICATE_SETTINGS_PATH || !settings) return null
@@ -50,9 +69,8 @@ export function AcmeContactEmailBanner() {
       await updateSettings.mutateAsync({
         letsencrypt: { ...settings.letsencrypt, email },
       })
-      toast.success('Contact email saved', {
-        description:
-          'Certificates for environment URLs without a wildcard are requested automatically from now on.',
+      toast.success(t('globalAlerts.acme.toastTitle'), {
+        description: t('globalAlerts.acme.toastDescription'),
       })
     } catch {
       // `useUpdateSettings` already raised the error toast; the banner stays
@@ -73,18 +91,15 @@ export function AcmeContactEmailBanner() {
       <div className="flex min-w-0 flex-1 items-start gap-2">
         <ShieldAlert className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-300" />
         <p className="min-w-0">
-          <span className="font-medium">
-            Set a Let&apos;s Encrypt contact email to get HTTPS
-          </span>
+          <span className="font-medium">{t('globalAlerts.acme.title')}</span>
           <span className="text-amber-900/90 dark:text-amber-100/90">
             {' '}
-            — environment URLs without a wildcard certificate cannot be issued
-            or renewed until it is set.{' '}
+            — {t('globalAlerts.acme.description')}{' '}
             <Link
               to={CERTIFICATE_SETTINGS_PATH}
               className="font-medium underline-offset-2 hover:underline"
             >
-              Open settings
+              {t('globalAlerts.common.openSettings')}
             </Link>
           </span>
         </p>
@@ -94,7 +109,7 @@ export function AcmeContactEmailBanner() {
           type="email"
           inputMode="email"
           autoComplete="email"
-          aria-label="Let's Encrypt contact email"
+          aria-label={t('globalAlerts.acme.emailAria')}
           aria-invalid={emailError ? true : undefined}
           aria-describedby={emailError ? 'acme-contact-email-error' : undefined}
           placeholder="ops@your-domain.com"
@@ -103,7 +118,9 @@ export function AcmeContactEmailBanner() {
           {...register('email')}
         />
         <Button type="submit" size="sm" disabled={saving}>
-          {saving ? 'Saving…' : 'Save email'}
+          {saving
+            ? t('globalAlerts.common.saving')
+            : t('globalAlerts.acme.save')}
         </Button>
       </div>
       {emailError && (

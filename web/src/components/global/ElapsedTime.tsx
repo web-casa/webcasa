@@ -8,8 +8,10 @@ interface ElapsedTimeProps {
 }
 
 import { useEffect, useState } from 'react'
+import { useI18n } from '@/i18n'
 
 export function ElapsedTime({ startedAt, endedAt }: ElapsedTimeProps) {
+  const { t } = useI18n()
   const [now, setNow] = useState(() => Date.now())
 
   useEffect(() => {
@@ -26,5 +28,9 @@ export function ElapsedTime({ startedAt, endedAt }: ElapsedTimeProps) {
   const endTime = endedAt ? new Date(endedAt).getTime() : now
   const elapsedSeconds = Math.max(0, Math.floor((endTime - startTime) / 1000))
 
-  return <span>{elapsedSeconds}s</span>
+  return (
+    <span>
+      {t('globalUi.elapsedTime.seconds', { seconds: elapsedSeconds })}
+    </span>
+  )
 }

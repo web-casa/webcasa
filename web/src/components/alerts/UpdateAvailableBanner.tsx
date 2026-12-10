@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { Button } from '@/components/ui/button'
+import { useI18n } from '@/i18n'
 import { useUpdateStatus } from '@/hooks/useUpdateStatus'
 import { useSelfUpdateCapability } from '@/hooks/useSelfUpdate'
 import { UpdateNowDialog } from '@/components/alerts/UpdateNowDialog'
@@ -29,6 +30,7 @@ function readDismissedVersion(key = DISMISSED_KEY): string | null {
  * newer) is published, so it never nags about the same release twice.
  */
 export function UpdateAvailableBanner() {
+  const { t } = useI18n()
   const { data } = useUpdateStatus()
   // Seed from storage once; the setter below keeps render state and storage
   // in sync when the user dismisses.
@@ -99,8 +101,8 @@ export function UpdateAvailableBanner() {
         >
           <span className="font-medium">
             {securityUpdate
-              ? 'Security update available — upgrade recommended'
-              : 'Update available'}
+              ? t('globalAlerts.update.securityTitle')
+              : t('globalAlerts.update.title')}
           </span>
           <span className="sm:hidden">
             {' '}
@@ -112,7 +114,8 @@ export function UpdateAvailableBanner() {
               {data.current_version}
             </span> →{' '}
             <strong className="font-mono">{data.latest_version}</strong>
-            {data.channel && ` on the ${data.channel} channel`}
+            {data.channel &&
+              ` ${t('globalAlerts.update.onChannel', { channel: data.channel })}`}
           </span>
         </p>
         {canOfferUpdate && (
@@ -122,7 +125,7 @@ export function UpdateAvailableBanner() {
             onClick={() => setUpdateOpen(true)}
             className="h-6 shrink-0 border-blue-300 bg-white/60 px-2 text-xs font-medium text-blue-800 hover:bg-white dark:border-blue-800 dark:bg-blue-900/30 dark:text-blue-100 dark:hover:bg-blue-900/60"
           >
-            Update now
+            {t('globalAlerts.update.updateNow')}
           </Button>
         )}
         {data.release_url && (
@@ -135,7 +138,7 @@ export function UpdateAvailableBanner() {
               !securityUpdate && 'hidden sm:inline'
             )}
           >
-            Release notes
+            {t('globalAlerts.update.releaseNotes')}
           </a>
         )}
         <a
@@ -149,13 +152,13 @@ export function UpdateAvailableBanner() {
             canOfferUpdate && 'max-sm:hidden'
           )}
         >
-          How to upgrade
+          {t('globalAlerts.update.howToUpgrade')}
         </a>
         <Button
           size="sm"
           variant="ghost"
           onClick={dismiss}
-          aria-label="Dismiss update notification"
+          aria-label={t('globalAlerts.update.dismissAria')}
           className="-mr-1 h-6 w-6 shrink-0 p-0 text-blue-600/70 hover:text-blue-800 dark:text-blue-400/70 dark:hover:text-blue-200"
         >
           <X className="h-3.5 w-3.5" />

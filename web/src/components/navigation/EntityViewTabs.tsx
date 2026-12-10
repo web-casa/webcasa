@@ -10,6 +10,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { useI18n } from '@/i18n'
 import { PageTabStrip, type PageTab } from './PageTabStrip'
 
 /** One view of an entity: its deployments, its logs, its settings. */
@@ -31,10 +32,11 @@ export function UnusedViewItems({
   views: EntityView[]
   onNavigate?: () => void
 }) {
+  const { t } = useI18n()
   return (
     <>
       <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
-        Not set up yet
+        {t('navShared.notSetUpYet')}
       </DropdownMenuLabel>
       {views.map((view) => (
         <DropdownMenuItem key={view.key} asChild>
@@ -79,6 +81,7 @@ export function EntityViewTabs({
   showAll?: boolean
   className?: string
 }) {
+  const { t } = useI18n()
   const listed = (view: EntityView) => showAll || view.inUse || view.active
   const unused = views.filter((view) => !listed(view))
   return (
@@ -91,7 +94,7 @@ export function EntityViewTabs({
           <DropdownMenu>
             <DropdownMenuTrigger className="inline-flex min-h-10 shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 border-transparent py-3 text-sm font-medium hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-[state=open]:text-foreground">
               <Plus className="size-4" aria-hidden="true" />
-              Add
+              {t('navShared.add')}
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-72">
               <UnusedViewItems views={unused} />

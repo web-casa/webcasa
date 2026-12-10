@@ -19,6 +19,7 @@ import {
   useContainerSecurity,
   withCapabilities,
 } from '@/hooks/useContainerSecurity'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { problemDetail } from '@/lib/api-problem'
 import { useMutation } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
@@ -33,8 +34,11 @@ class RedeployError extends Error {
   }
 }
 
-function names(capabilities: readonly string[]): string {
-  return capabilities.join(' and ')
+function names(capabilities: readonly string[], t: TranslateFn): string {
+  if (capabilities.length === 0) return ''
+  return capabilities.reduce((list, item) =>
+    t('deployFixes.capability.join', { list, item })
+  )
 }
 
 /**
@@ -55,12 +59,13 @@ export function EntrypointCapabilityFix({
   /** Redeploys the failed deployment's source; absent when it cannot be. */
   onRedeploy?: () => Promise<void>
 }) {
+  const { t } = useI18n()
   const { query, save, handleSensitiveActionError, verificationDialog } =
     useContainerSecurity(projectId)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [acknowledged, setAcknowledged] = useState(false)
   const capabilities = fix.allow_capabilities
-  const label = names(capabilities)
+  const label = names(capabilities, t)
   const current = query.data?.allowed_capabilities ?? []
   const alreadyAllowed =
     query.data !== undefined && allowsAll(current, capabilities)
@@ -68,7 +73,9 @@ export function EntrypointCapabilityFix({
   const apply = useMutation({
     retry: false,
     mutationFn: async () => {
-      if (!query.data) throw new Error('Container security is not loaded')
+      if (!query.data) {
+        throw new Error(t('deployFixes.capability.securityNotLoaded'))
+      }
       if (!allowsAll(query.data.allowed_capabilities, capabilities)) {
         await save.mutateAsync({
           allowed: withCapabilities(
@@ -91,22 +98,38 @@ export function EntrypointCapabilityFix({
       setAcknowledged(false)
       toast.success(
         onRedeploy
-          ? `${label} allowed. A new deployment of the same source started.`
-          : `${label} allowed. Redeploy to apply it.`
+          ? t('deployFixes.capability.toastAllowedRedeployed', {
+              capabilities: label,
+            })
+          : t('deployFixes.capability.toastAllowed', { capabilities: label })
       )
     },
     onError: (error) => {
       if (error instanceof RedeployError) {
         setConfirmOpen(false)
-        toast.error(`${label} is allowed, but the redeploy did not start`, {
-          description: problemDetail(error.reason, 'Redeploy to apply it.'),
-        })
+        toast.error(
+          t('deployFixes.capability.toastRedeployFailed', {
+            capabilities: label,
+          }),
+          {
+            description: problemDetail(
+              error.reason,
+              t('deployFixes.capability.redeployFallback')
+            ),
+          }
+        )
         return
       }
       if (handleSensitiveActionError(error, () => apply.mutate())) return
-      toast.error(`Could not allow ${label}`, {
-        description: problemDetail(error, 'Try again.'),
-      })
+      toast.error(
+        t('deployFixes.capability.toastAllowFailed', { capabilities: label }),
+        {
+          description: problemDetail(
+            error,
+            t('deployFixes.capability.tryAgain')
+          ),
+        }
+      )
     },
   })
 
@@ -117,9 +140,9 @@ export function EntrypointCapabilityFix({
         data-testid="entrypoint-capability-fix"
       >
         <p>
-          The entrypoint needs{' '}
-          <code>{names(fix.not_allowed_capabilities)}</code>, which no project
-          can allow.
+          {t('deployFixes.capability.notAllowedPrefix')}{' '}
+          <code>{names(fix.not_allowed_capabilities, t)}</code>
+          {t('deployFixes.capability.notAllowedSuffix')}
         </p>
         <p className="text-muted-foreground">{fix.image_fix}</p>
       </div>
@@ -127,15 +150,17 @@ export function EntrypointCapabilityFix({
   }
 
   const step = save.isPending
-    ? `Allowing ${label} for this project…`
+    ? t('deployFixes.capability.stepAllowing', { capabilities: label })
     : apply.isPending
-      ? 'Starting a new deployment of the same source…'
+      ? t('deployFixes.capability.stepRedeploying')
       : null
   const actionLabel = alreadyAllowed
-    ? 'Redeploy'
+    ? t('deployFixes.capability.actionRedeploy')
     : onRedeploy
-      ? `Allow ${label} for this project and redeploy`
-      : `Allow ${label} for this project`
+      ? t('deployFixes.capability.actionAllowAndRedeploy', {
+          capabilities: label,
+        })
+      : t('deployFixes.capability.actionAllow', { capabilities: label })
 
   return (
     <div
@@ -143,27 +168,35 @@ export function EntrypointCapabilityFix({
       data-testid="entrypoint-capability-fix"
     >
       <p>
-        The image’s entrypoint needs the Linux capability <code>{label}</code>
-        {fix.verified ? '' : ' (most likely; Temps could not read the binary)'},
-        which Temps removes from every container by default.
+        {t('deployFixes.capability.needsPrefix')} <code>{label}</code>
+        {fix.verified
+          ? t('deployFixes.capability.needsSuffixVerified')
+          : t('deployFixes.capability.needsSuffixUnverified')}
       </p>
       {query.isPending && <Skeleton className="h-7 w-72" />}
       {query.data && !query.data.can_edit && (
         <p className="text-muted-foreground" role="note">
-          {query.data.edit_requirement} Ask one to allow {label} in{' '}
+          {query.data.edit_requirement}{' '}
+          {t('deployFixes.capability.askAdminPrefix', { capabilities: label })}{' '}
           <Link to={settingsHref} className="underline underline-offset-4">
-            Container security
+            {t('deployFixes.capability.containerSecurityLink')}
           </Link>
-          , or change the image: {fix.image_fix}
+          {t('deployFixes.capability.orChangeImage', {
+            imageFix: fix.image_fix,
+          })}
         </p>
       )}
       {query.isError && (
         <p className="text-muted-foreground" role="note">
-          Could not check whether you can change it. Allow {label} in{' '}
+          {t('deployFixes.capability.checkErrorPrefix', {
+            capabilities: label,
+          })}{' '}
           <Link to={settingsHref} className="underline underline-offset-4">
-            Container security
+            {t('deployFixes.capability.containerSecurityLink')}
           </Link>{' '}
-          and redeploy, or change the image: {fix.image_fix}
+          {t('deployFixes.capability.checkErrorSuffix', {
+            imageFix: fix.image_fix,
+          })}
         </p>
       )}
       {query.data?.can_edit && (
@@ -188,7 +221,9 @@ export function EntrypointCapabilityFix({
       )}
       {alreadyAllowed && !apply.isPending && (
         <p className="text-xs text-muted-foreground">
-          {label} is allowed for this project now; the next deployment gets it.
+          {t('deployFixes.capability.alreadyAllowedNote', {
+            capabilities: label,
+          })}
         </p>
       )}
       {step && (
@@ -204,26 +239,37 @@ export function EntrypointCapabilityFix({
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Allow {label} and redeploy?</AlertDialogTitle>
+            <AlertDialogTitle>
+              {onRedeploy
+                ? t('deployFixes.capability.dialogTitleRedeploy', {
+                    capabilities: label,
+                  })
+                : t('deployFixes.capability.dialogTitleAllow', {
+                    capabilities: label,
+                  })}
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              Every container of this project gets {label} back after Temps
-              drops all Linux capabilities, from this deployment on. All other
-              capabilities stay dropped and no-new-privileges stays on.
+              {t('deployFixes.capability.dialogDescription', {
+                capabilities: label,
+              })}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <div className="space-y-3 text-sm">
             <p>
-              <span className="font-medium">Trade-off: </span>a process in the
-              container may listen on ports below 1024 inside its own network
-              namespace. It cannot gain other capabilities or reach the host.
+              <span className="font-medium">
+                {t('deployFixes.capability.tradeOffLabel')}
+              </span>
+              {t('deployFixes.capability.tradeOffBody')}
             </p>
             <p className="text-muted-foreground">
-              <span className="font-medium">Keep full hardening instead: </span>
+              <span className="font-medium">
+                {t('deployFixes.capability.keepHardeningLabel')}
+              </span>
               {fix.image_fix}
             </p>
             {onRedeploy && (
               <p className="text-muted-foreground">
-                Temps then redeploys the same source as this deployment.
+                {t('deployFixes.capability.redeploySameSourceNote')}
               </p>
             )}
             <div className="flex items-start gap-2">
@@ -234,7 +280,7 @@ export function EntrypointCapabilityFix({
                 disabled={apply.isPending}
               />
               <label htmlFor="acknowledge-entrypoint-capability">
-                I understand this weakens this project’s container hardening.
+                {t('deployFixes.capability.acknowledgeLabel')}
               </label>
             </div>
             {step && (
@@ -245,7 +291,7 @@ export function EntrypointCapabilityFix({
           </div>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={apply.isPending}>
-              Cancel
+              {t('deployFixes.capability.cancel')}
             </AlertDialogCancel>
             <Button
               disabled={!acknowledged || apply.isPending}

@@ -31,6 +31,7 @@ import { Button } from '@/components/ui/button'
 import { format } from 'date-fns'
 import { Link } from 'react-router'
 import { LineChart as LineChartIcon } from 'lucide-react'
+import { useI18n, type Locale } from '@/i18n'
 
 // Theme only defines 5 chart colors (web/src/globals.css); beyond 5
 // containers colors repeat but the legend label still disambiguates.
@@ -92,11 +93,17 @@ function mergeHistory(
   return Array.from(rows.values()).sort((a, b) => a.timestamp - b.timestamp)
 }
 
-function formatTimeTick(iso: string | number, range: RangeValue): string {
+function formatTimeTick(
+  iso: string | number,
+  range: RangeValue,
+  locale: Locale
+): string {
   const d = new Date(iso)
-  return range === '24h' || range === '7d'
-    ? format(d, 'MMM d HH:mm')
-    : format(d, 'HH:mm')
+  if (Number.isNaN(d.getTime())) return ''
+  if (range === '24h' || range === '7d') {
+    return format(d, locale === 'zh-CN' ? 'M月d日 HH:mm' : 'MMM d HH:mm')
+  }
+  return format(d, 'HH:mm')
 }
 
 function formatNetworkRate(kbs: number): string {
@@ -146,6 +153,7 @@ export function EnvironmentMetricsCharts({
   projectId,
   environmentId,
 }: EnvironmentMetricsChartsProps) {
+  const { t, locale } = useI18n()
   const [range, setRange] = useState<RangeValue>('1h')
   // Long-lived environments accumulate one history entry per past redeploy;
   // charting all of them by default turns the legend into unreadable noise
@@ -219,16 +227,17 @@ export function EnvironmentMetricsCharts({
   const containerSeries = useMemo(() => {
     const map = new Map<string, ContainerSeries>()
     visibleEntries.forEach((c, i) => {
+      const baseName = (c.container_name || c.container_id).replace(/^\//, '')
       map.set(c.container_id, {
         key: `c${i}`,
-        label:
-          (c.container_name || c.container_id).replace(/^\//, '') +
-          (c.is_current ? '' : ' (replaced)'),
+        label: c.is_current
+          ? baseName
+          : t('envMetrics.containerReplaced', { name: baseName }),
         color: CHART_COLORS[i % CHART_COLORS.length],
       })
     })
     return map
-  }, [visibleEntries])
+  }, [visibleEntries, t])
 
   const historyOptionsFor = (containerId: string, metric: string) => ({
     ...containerMetricsGetHistoryOptions({
@@ -297,16 +306,16 @@ export function EnvironmentMetricsCharts({
     const config: ChartConfig = {}
     for (const series of containerSeries.values()) {
       config[`rx_${series.key}`] = {
-        label: `${series.label} — in`,
+        label: t('envMetrics.networkSeriesIn', { label: series.label }),
         color: series.color,
       }
       config[`tx_${series.key}`] = {
-        label: `${series.label} — out`,
+        label: t('envMetrics.networkSeriesOut', { label: series.label }),
         color: series.color,
       }
     }
     return config
-  }, [containerSeries])
+  }, [containerSeries, t])
 
   const cpuData = useMemo(
     () =>
@@ -357,7 +366,7 @@ export function EnvironmentMetricsCharts({
   if (entries.length === 0) {
     return (
       <div className="flex items-center justify-center py-12 text-sm text-muted-foreground">
-        No containers have ever run in this environment
+        {t('envMetrics.noContainers')}
       </div>
     )
   }
@@ -371,19 +380,17 @@ export function EnvironmentMetricsCharts({
         />
         <div className="space-y-1">
           <p className="text-sm font-medium">
-            Metrics history isn&apos;t collected yet
+            {t('envMetrics.notCollectedTitle')}
           </p>
           <p className="max-w-md text-sm text-muted-foreground">
-            Once enabled, this view shows CPU, memory, and network usage over
-            time for every container this environment has run — including ones
-            replaced by a later redeploy — filterable by 1h/6h/24h/7d.
+            {t('envMetrics.notCollectedDescription')}
           </p>
         </div>
         <Link
           to="/settings/metrics-monitoring"
           className="text-sm font-medium text-primary hover:underline"
         >
-          Enable metrics collection →
+          {t('envMetrics.enableMetricsCollection')}
         </Link>
       </div>
     )
@@ -394,7 +401,7 @@ export function EnvironmentMetricsCharts({
       <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs text-muted-foreground">
-            {currentCount} running
+            {t('envMetrics.runningCount', { count: currentCount })}
             {replacedCount > 0 && (
               <>
                 {' · '}
@@ -405,15 +412,23 @@ export function EnvironmentMetricsCharts({
                   className="h-auto p-0 text-xs text-muted-foreground underline decoration-dotted underline-offset-2 hover:text-foreground"
                   onClick={() => setShowReplaced((v) => !v)}
                 >
-                  {replacedCount} replaced by earlier redeploys —{' '}
-                  {showReplaced ? 'hide' : 'show'}
+                  {showReplaced
+                    ? t('envMetrics.replacedToggleHide', {
+                        count: replacedCount,
+                      })
+                    : t('envMetrics.replacedToggleShow', {
+                        count: replacedCount,
+                      })}
                 </Button>
               </>
             )}
             {totalCount > entries.length && (
               <span>
                 {' '}
-                · showing {entries.length} of {totalCount} containers
+                {t('envMetrics.showingContainers', {
+                  shown: entries.length,
+                  total: totalCount,
+                })}
               </span>
             )}
           </p>
@@ -423,17 +438,30 @@ export function EnvironmentMetricsCharts({
               onValueChange={(v) => setDeploymentFilter(v)}
             >
               <SelectTrigger className="w-[200px]">
-                <SelectValue placeholder="All deployments" />
+                <SelectValue placeholder={t('envMetrics.allDeployments')} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={ALL_DEPLOYMENTS}>All deployments</SelectItem>
-                {deploymentOptions.map((d) => (
-                  <SelectItem key={d.id} value={String(d.id)}>
-                    Deployment #{d.id}
-                    {d.commit_hash ? ` (${d.commit_hash.slice(0, 7)})` : ''}
-                    {d.is_current ? ' — current' : ''}
-                  </SelectItem>
-                ))}
+                <SelectItem value={ALL_DEPLOYMENTS}>
+                  {t('envMetrics.allDeployments')}
+                </SelectItem>
+                {deploymentOptions.map((d) => {
+                  const commit = d.commit_hash
+                    ? ` (${d.commit_hash.slice(0, 7)})`
+                    : ''
+                  return (
+                    <SelectItem key={d.id} value={String(d.id)}>
+                      {d.is_current
+                        ? t('envMetrics.deploymentOptionCurrent', {
+                            id: d.id,
+                            commit,
+                          })
+                        : t('envMetrics.deploymentOption', {
+                            id: d.id,
+                            commit,
+                          })}
+                    </SelectItem>
+                  )
+                })}
                 {deploymentsQuery.hasNextPage && (
                   <button
                     type="button"
@@ -446,8 +474,8 @@ export function EnvironmentMetricsCharts({
                     onClick={() => deploymentsQuery.fetchNextPage()}
                   >
                     {deploymentsQuery.isFetchingNextPage
-                      ? 'Loading…'
-                      : 'Load more deployments…'}
+                      ? t('envMetrics.loadingMore')
+                      : t('envMetrics.loadMoreDeployments')}
                   </button>
                 )}
               </SelectContent>
@@ -464,7 +492,7 @@ export function EnvironmentMetricsCharts({
               <SelectContent>
                 {LIMITS.map((l) => (
                   <SelectItem key={l} value={String(l)}>
-                    {l} replaced
+                    {t('envMetrics.replacedLimitOption', { count: l })}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -481,7 +509,7 @@ export function EnvironmentMetricsCharts({
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* CPU Line Chart */}
         <div>
-          <p className="text-sm font-medium mb-2">CPU Usage</p>
+          <p className="text-sm font-medium mb-2">{t('envMetrics.cpuUsage')}</p>
           {cpuData.length > 0 ? (
             <ChartContainer
               config={cpuChartConfig}
@@ -503,7 +531,7 @@ export function EnvironmentMetricsCharts({
                   tickMargin={8}
                   minTickGap={50}
                   tick={{ fontSize: 11 }}
-                  tickFormatter={(v) => formatTimeTick(v, range)}
+                  tickFormatter={(v) => formatTimeTick(v, range, locale)}
                 />
                 <YAxis
                   tickLine={false}
@@ -517,7 +545,7 @@ export function EnvironmentMetricsCharts({
                 <ChartTooltip
                   labelFormatter={(v) =>
                     typeof v === 'string' || typeof v === 'number'
-                      ? formatTimeTick(v, range)
+                      ? formatTimeTick(v, range, locale)
                       : ''
                   }
                   content={
@@ -556,14 +584,16 @@ export function EnvironmentMetricsCharts({
             </ChartContainer>
           ) : (
             <div className="flex h-[240px] items-center justify-center text-sm text-muted-foreground">
-              No data in this range
+              {t('envMetrics.noDataInRange')}
             </div>
           )}
         </div>
 
         {/* Memory Line Chart */}
         <div>
-          <p className="text-sm font-medium mb-2">Memory Usage</p>
+          <p className="text-sm font-medium mb-2">
+            {t('envMetrics.memoryUsage')}
+          </p>
           {memData.length > 0 ? (
             <ChartContainer
               config={memChartConfig}
@@ -585,7 +615,7 @@ export function EnvironmentMetricsCharts({
                   tickMargin={8}
                   minTickGap={50}
                   tick={{ fontSize: 11 }}
-                  tickFormatter={(v) => formatTimeTick(v, range)}
+                  tickFormatter={(v) => formatTimeTick(v, range, locale)}
                 />
                 <YAxis
                   tickLine={false}
@@ -599,7 +629,7 @@ export function EnvironmentMetricsCharts({
                 <ChartTooltip
                   labelFormatter={(v) =>
                     typeof v === 'string' || typeof v === 'number'
-                      ? formatTimeTick(v, range)
+                      ? formatTimeTick(v, range, locale)
                       : ''
                   }
                   content={
@@ -638,14 +668,16 @@ export function EnvironmentMetricsCharts({
             </ChartContainer>
           ) : (
             <div className="flex h-[240px] items-center justify-center text-sm text-muted-foreground">
-              No data in this range
+              {t('envMetrics.noDataInRange')}
             </div>
           )}
         </div>
 
         {/* Network I/O Line Chart */}
         <div className="lg:col-span-2">
-          <p className="text-sm font-medium mb-2">Network I/O</p>
+          <p className="text-sm font-medium mb-2">
+            {t('envMetrics.networkIo')}
+          </p>
           {netData.length > 0 ? (
             <ChartContainer
               config={netChartConfig}
@@ -667,7 +699,7 @@ export function EnvironmentMetricsCharts({
                   tickMargin={8}
                   minTickGap={50}
                   tick={{ fontSize: 11 }}
-                  tickFormatter={(v) => formatTimeTick(v, range)}
+                  tickFormatter={(v) => formatTimeTick(v, range, locale)}
                 />
                 <YAxis
                   tickLine={false}
@@ -681,7 +713,7 @@ export function EnvironmentMetricsCharts({
                 <ChartTooltip
                   labelFormatter={(v) =>
                     typeof v === 'string' || typeof v === 'number'
-                      ? formatTimeTick(v, range)
+                      ? formatTimeTick(v, range, locale)
                       : ''
                   }
                   content={
@@ -738,7 +770,7 @@ export function EnvironmentMetricsCharts({
             </ChartContainer>
           ) : (
             <div className="flex h-[240px] items-center justify-center text-sm text-muted-foreground">
-              No data in this range
+              {t('envMetrics.noDataInRange')}
             </div>
           )}
         </div>

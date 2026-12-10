@@ -7,6 +7,17 @@ import {
   ListChecks,
   SlidersHorizontal,
 } from 'lucide-react'
+import { translate, type TranslateFn, type TranslationKey } from '@/i18n'
+
+const defaultT: TranslateFn = (key, vars) => translate('en', key, vars)
+
+const SECTION_LABEL_KEYS: Record<string, TranslationKey> = {
+  alarms: 'monitoringSettings.section.alarms',
+  rules: 'monitoringSettings.section.rules',
+  alerts: 'monitoringSettings.section.alerts',
+  notifications: 'monitoringSettings.section.notifications',
+  server: 'monitoringSettings.section.server',
+}
 
 /**
  * The sections of the Alerts area this page serves, in the order of its
@@ -24,10 +35,23 @@ export const MONITORING_SECTIONS = [
   { id: 'notifications', label: 'Preferences', icon: SlidersHorizontal },
 ] as const
 
+export function getMonitoringSections(t: TranslateFn = defaultT) {
+  return MONITORING_SECTIONS.map((section) => ({
+    ...section,
+    label: t(SECTION_LABEL_KEYS[section.id]),
+  }))
+}
+
 /** The section a bare `/monitoring` opens: what is firing. */
 export const DEFAULT_MONITORING_SECTION = 'alarms'
 
-export function monitoringSectionLabel(sectionId: string): string | undefined {
+export function monitoringSectionLabel(
+  sectionId: string,
+  t?: TranslateFn
+): string | undefined {
+  const key = SECTION_LABEL_KEYS[sectionId]
+  if (!key) return undefined
+  if (t) return t(key)
   // Server remains reachable from its dedicated sidebar entry and existing links.
   if (sectionId === 'server') return 'Server'
   return MONITORING_SECTIONS.find((section) => section.id === sectionId)?.label

@@ -6,56 +6,79 @@ import { translate, type TranslateFn } from '@/i18n'
 
 const defaultT: TranslateFn = (key, vars) => translate('en', key, vars)
 
-export const projectAlertsSchema = z.object({
-  deploymentFailures: z.boolean(),
-  buildErrors: z.boolean(),
-  runtimeErrors: z.object({
-    enabled: z.boolean(),
-    errorThreshold: z
-      .number({ message: 'Error threshold is required' })
-      .min(1)
-      .max(1000),
-    windowMinutes: z
-      .number({ message: 'Time window is required' })
-      .min(1)
-      .max(60),
-  }),
-})
+export const createProjectAlertsSchema = (t: TranslateFn = defaultT) =>
+  z.object({
+    deploymentFailures: z.boolean(),
+    buildErrors: z.boolean(),
+    runtimeErrors: z.object({
+      enabled: z.boolean(),
+      errorThreshold: z
+        .number({
+          message: t('monitoringSettings.validation.errorThresholdRequired'),
+        })
+        .min(1, t('monitoringSettings.validation.min', { min: 1 }))
+        .max(1000, t('monitoringSettings.validation.max', { max: 1000 })),
+      windowMinutes: z
+        .number({
+          message: t('monitoringSettings.validation.timeWindowRequired'),
+        })
+        .min(1, t('monitoringSettings.validation.min', { min: 1 }))
+        .max(60, t('monitoringSettings.validation.max', { max: 60 })),
+    }),
+  })
 
-export const domainAlertsSchema = z.object({
-  sslExpirationWarning: z.object({
-    enabled: z.boolean(),
-    daysBeforeExpiration: z
-      .number({ message: 'Days before expiration is required' })
-      .min(1)
-      .max(90),
-  }),
-  domainExpirationWarning: z.boolean(),
-  dnsConfigurationChanges: z.boolean(),
-})
+export const projectAlertsSchema = createProjectAlertsSchema()
 
-export const backupAlertsSchema = z.object({
-  backupFailure: z.boolean(),
-  s3ConnectionIssues: z.boolean(),
-  retentionViolations: z.boolean(),
-  backupSuccess: z.boolean(),
-})
+export const createDomainAlertsSchema = (t: TranslateFn = defaultT) =>
+  z.object({
+    sslExpirationWarning: z.object({
+      enabled: z.boolean(),
+      daysBeforeExpiration: z
+        .number({
+          message: t(
+            'monitoringSettings.validation.daysBeforeExpirationRequired'
+          ),
+        })
+        .min(1, t('monitoringSettings.validation.min', { min: 1 }))
+        .max(90, t('monitoringSettings.validation.max', { max: 90 })),
+    }),
+    domainExpirationWarning: z.boolean(),
+    dnsConfigurationChanges: z.boolean(),
+  })
 
-export const routeAlertsSchema = z.object({
-  routeDowntime: z.boolean(),
-  loadBalancerIssues: z.boolean(),
-})
+export const domainAlertsSchema = createDomainAlertsSchema()
 
-export const notificationSettingsSchema = z.object({
-  email: z.boolean(),
-  // Slack delivery goes through a Slack notification provider; this is only
-  // the stored preference flag; there is no webhook here to save.
-  slack: z.object({
-    enabled: z.boolean(),
-  }),
-  batchNotifications: z.boolean(),
-  minimumSeverity: z.enum(['critical', 'warning', 'info']),
-})
+export const createBackupAlertsSchema = (_t: TranslateFn = defaultT) =>
+  z.object({
+    backupFailure: z.boolean(),
+    s3ConnectionIssues: z.boolean(),
+    retentionViolations: z.boolean(),
+    backupSuccess: z.boolean(),
+  })
+
+export const backupAlertsSchema = createBackupAlertsSchema()
+
+export const createRouteAlertsSchema = (_t: TranslateFn = defaultT) =>
+  z.object({
+    routeDowntime: z.boolean(),
+    loadBalancerIssues: z.boolean(),
+  })
+
+export const routeAlertsSchema = createRouteAlertsSchema()
+
+export const createNotificationSettingsSchema = (_t: TranslateFn = defaultT) =>
+  z.object({
+    email: z.boolean(),
+    // Slack delivery goes through a Slack notification provider; this is only
+    // the stored preference flag; there is no webhook here to save.
+    slack: z.object({
+      enabled: z.boolean(),
+    }),
+    batchNotifications: z.boolean(),
+    minimumSeverity: z.enum(['critical', 'warning', 'info']),
+  })
+
+export const notificationSettingsSchema = createNotificationSettingsSchema()
 
 export const digestSectionsSchema = z.object({
   performance: z.boolean(),
@@ -65,14 +88,20 @@ export const digestSectionsSchema = z.object({
   projects: z.boolean(),
 })
 
-export const weeklyDigestSchema = z.object({
-  weeklyDigestEnabled: z.boolean(),
-  digestSendDay: z.enum(['monday', 'friday', 'sunday']),
-  digestSendTime: z
-    .string()
-    .regex(/^([0-1][0-9]|2[0-3]):[0-5][0-9]$/, 'Invalid time format (HH:MM)'),
-  digestSections: digestSectionsSchema,
-})
+export const createWeeklyDigestSchema = (t: TranslateFn = defaultT) =>
+  z.object({
+    weeklyDigestEnabled: z.boolean(),
+    digestSendDay: z.enum(['monday', 'friday', 'sunday']),
+    digestSendTime: z
+      .string()
+      .regex(
+        /^([0-1][0-9]|2[0-3]):[0-5][0-9]$/,
+        t('monitoringSettings.validation.invalidTimeFormat')
+      ),
+    digestSections: digestSectionsSchema,
+  })
+
+export const weeklyDigestSchema = createWeeklyDigestSchema()
 
 /**
  * Schema for notification provider configuration

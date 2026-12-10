@@ -22,6 +22,7 @@ import {
   SidebarMenuSubItem,
   SidebarSeparator,
 } from '@/components/ui/sidebar'
+import { useI18n } from '@/i18n'
 import { countedState, domainState } from '@/lib/entity-tree'
 import { ENVIRONMENT_PARAM } from '@/lib/project-environment-selection'
 import { projectRoot } from '@/lib/project-navigation'
@@ -52,6 +53,7 @@ export function ServiceViewRows({
   service: ServiceRef
   onNavigate: () => void
 }) {
+  const { t } = useI18n()
   const { pathname } = useLocation()
   const { listed, unused } = useServiceViews(service)
   const domains = useQuery({
@@ -116,9 +118,9 @@ export function ServiceViewRows({
                 asChild
                 className="w-full text-muted-foreground"
               >
-                <button type="button" aria-label="Add a view">
+                <button type="button" aria-label={t('navShared.addViewAria')}>
                   <Plus aria-hidden="true" />
-                  <span>Add</span>
+                  <span>{t('navShared.add')}</span>
                 </button>
               </SidebarMenuSubButton>
             </DropdownMenuTrigger>
@@ -149,7 +151,7 @@ export function ServiceViewRows({
               )}
             >
               <Globe aria-hidden="true" />
-              <span className="shrink-0">Domains</span>
+              <span className="shrink-0">{t('navShared.domains')}</span>
               <RowState
                 state={countedState(
                   domainList.map((domain) => domainState(domain.status)),
@@ -165,12 +167,15 @@ export function ServiceViewRows({
 }
 
 function CompactViews({ service }: { service: ServiceRef }) {
+  const { t } = useI18n()
   const { pathname } = useLocation()
   const { listed, unused } = useServiceViews(service)
   return (
     <>
       <SidebarSeparator />
-      <SidebarMenu aria-label={`${service.slug} views`}>
+      <SidebarMenu
+        aria-label={t('navShared.serviceViewsAria', { slug: service.slug })}
+      >
         {listed.map((view) => (
           <SidebarMenuItem key={view.key}>
             <SidebarMenuButton
@@ -195,8 +200,8 @@ function CompactViews({ service }: { service: ServiceRef }) {
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <SidebarMenuButton
-                  tooltip="Add"
-                  aria-label="Add a view"
+                  tooltip={t('navShared.add')}
+                  aria-label={t('navShared.addViewAria')}
                   className="justify-center text-muted-foreground"
                 >
                   <Plus aria-hidden="true" />

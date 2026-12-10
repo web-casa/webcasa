@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { ReadFailure } from '@/components/ui/read-failure'
+import { useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
 import {
   collectRouteQueryFailures,
@@ -36,6 +37,7 @@ export function RouteQueryFailureBanner({
 }: {
   className?: string
 } = {}) {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const snapshot = useRef<RouteQueryFailure[]>([])
 
@@ -82,10 +84,10 @@ export function RouteQueryFailureBanner({
       <ReadFailure
         resource={
           retained
-            ? 'Latest data on this page'
+            ? t('errorBoundary.routeQuery.latestData')
             : failures.length > 1
-              ? 'Some data on this page'
-              : 'Data on this page'
+              ? t('errorBoundary.routeQuery.someData')
+              : t('errorBoundary.routeQuery.data')
         }
         error={failure.error}
         cached={retained}

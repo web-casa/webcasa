@@ -6,6 +6,7 @@ import { ArrowRight, Terminal } from 'lucide-react'
 import { Link, useLocation } from 'react-router'
 import { getAiHarnessStatusOptions } from '@/api/client/@tanstack/react-query.gen'
 import { useManualHarnessCompletion } from '@/hooks/useManualHarnessCompletion'
+import { useI18n } from '@/i18n'
 import {
   harnessPollInterval,
   harnessStatusOf,
@@ -22,6 +23,7 @@ import { ROUTE_FAILURE_IGNORE } from '@/lib/route-query-failures'
  * state, and /setup/ai is where it is resolved.
  */
 export function AiHarnessPendingBanner() {
+  const { t } = useI18n()
   const { pathname } = useLocation()
   const { completed: completedManually } = useManualHarnessCompletion()
   const { data } = useQuery({
@@ -48,17 +50,17 @@ export function AiHarnessPendingBanner() {
     <div className="flex items-center gap-2 border-b border-amber-200 bg-amber-50/70 px-4 py-1.5 text-sm text-amber-950 dark:border-amber-900/60 dark:bg-amber-950/20 dark:text-amber-100">
       <Terminal className="size-4 shrink-0 text-amber-700 dark:text-amber-300" />
       <p className="min-w-0 flex-1 truncate">
-        <span className="font-medium">Finish connecting your AI harness</span>
+        <span className="font-medium">{t('globalAlerts.aiHarness.title')}</span>
         <span className="hidden sm:inline">
           {' '}
-          — the key exists but has not authenticated yet.
+          — {t('globalAlerts.aiHarness.description')}
         </span>
       </p>
       <Link
         to="/setup/ai"
         className="inline-flex shrink-0 items-center gap-1 font-medium underline-offset-2 hover:underline"
       >
-        Verify now
+        {t('globalAlerts.aiHarness.verifyNow')}
         <ArrowRight className="size-3.5" />
       </Link>
     </div>

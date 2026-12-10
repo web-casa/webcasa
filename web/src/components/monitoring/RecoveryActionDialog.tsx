@@ -11,11 +11,12 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { useI18n, type TranslateFn } from '@/i18n'
 import {
   RECOVERY_AFFECTED_QUERY_IDS,
-  recoveryActionCopy,
   runRecoveryAction,
   type RecoveryAction,
+  type RecoveryActionCopy,
 } from '@/lib/recovery-actions'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
@@ -27,6 +28,60 @@ interface RecoveryActionDialogProps {
   onClose: () => void
   /** Called after the API accepted the action, e.g. to navigate. */
   onDone?: (action: RecoveryAction) => void
+}
+
+function localizedRecoveryActionCopy(
+  action: RecoveryAction,
+  t: TranslateFn
+): RecoveryActionCopy {
+  switch (action.kind) {
+    case 'redeploy':
+      return {
+        title: t('recoveryAction.redeploy.title', { id: action.deploymentId }),
+        description: t('recoveryAction.redeploy.description'),
+        confirmLabel: t('recoveryAction.redeploy.confirm'),
+        success: t('recoveryAction.redeploy.success', {
+          id: action.deploymentId,
+        }),
+        errorTitle: t('recoveryAction.redeploy.errorTitle', {
+          id: action.deploymentId,
+        }),
+      }
+    case 'rollback':
+      return {
+        title: t('recoveryAction.rollback.title', {
+          id: action.targetDeploymentId,
+        }),
+        description: action.targetIsLive
+          ? t('recoveryAction.rollback.descriptionLive', {
+              id: action.targetDeploymentId,
+            })
+          : t('recoveryAction.rollback.descriptionInactive', {
+              id: action.targetDeploymentId,
+            }),
+        confirmLabel: t('recoveryAction.rollback.confirm'),
+        success: t('recoveryAction.rollback.success', {
+          id: action.targetDeploymentId,
+        }),
+        errorTitle: t('recoveryAction.rollback.errorTitle', {
+          id: action.targetDeploymentId,
+        }),
+      }
+    case 'restart_container':
+      return {
+        title: t('recoveryAction.restartContainer.title', {
+          name: action.containerName,
+        }),
+        description: t('recoveryAction.restartContainer.description'),
+        confirmLabel: t('recoveryAction.restartContainer.confirm'),
+        success: t('recoveryAction.restartContainer.success', {
+          name: action.containerName,
+        }),
+        errorTitle: t('recoveryAction.restartContainer.errorTitle', {
+          name: action.containerName,
+        }),
+      }
+  }
 }
 
 function isAffectedQuery(queryKey: readonly unknown[]): boolean {
@@ -46,14 +101,15 @@ export function RecoveryActionDialog({
   onClose,
   onDone,
 }: RecoveryActionDialogProps) {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
-  const copy = action ? recoveryActionCopy(action) : null
+  const copy = action ? localizedRecoveryActionCopy(action, t) : null
 
   const mutation = useMutation({
     mutationFn: (pending: RecoveryAction) => runRecoveryAction(pending),
     meta: { errorTitle: copy?.errorTitle },
     onSuccess: (_, pending) => {
-      toast.success(recoveryActionCopy(pending).success)
+      toast.success(localizedRecoveryActionCopy(pending, t).success)
       void queryClient.invalidateQueries({
         predicate: (query) => isAffectedQuery(query.queryKey),
       })
@@ -76,7 +132,7 @@ export function RecoveryActionDialog({
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={mutation.isPending}>
-            Cancel
+            {t('common.cancel')}
           </AlertDialogCancel>
           <AlertDialogAction
             disabled={mutation.isPending}

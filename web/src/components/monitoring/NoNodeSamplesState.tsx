@@ -5,6 +5,7 @@ import { Activity, Settings } from 'lucide-react'
 import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
+import { useI18n } from '@/i18n'
 import { formatAge } from '@/lib/server-monitoring'
 
 /**
@@ -30,6 +31,7 @@ export function NoNodeSamplesState({
    */
   nodeKind?: 'control-plane' | 'worker'
 }) {
+  const { t } = useI18n()
   const worker = nodeKind === 'worker'
   return (
     <div className="rounded-lg border bg-card text-card-foreground">
@@ -38,19 +40,22 @@ export function NoNodeSamplesState({
         icon={Activity}
         title={
           worker
-            ? 'No worker samples in this window'
-            : 'No server samples in this window'
+            ? t('noNodeSamples.worker.title')
+            : t('noNodeSamples.controlPlane.title')
         }
         description={
           worker
-            ? `No CPU, memory or disk sample was recorded for this worker in the last ${range}. Its agent reports them with every heartbeat (about every 30 s), so a newly joined worker fills in within a minute. If none arrive, check that temps agent is running on the worker and can reach the control plane, and review the collection settings.`
-            : `No CPU, memory, disk or network sample was recorded for this host in the last ${range}. The sampler runs inside temps serve and writes one every ${formatAge(scrapeInterval)}, so a fresh install fills in shortly after it starts. If none arrive, check that temps serve is running and review the collection settings.`
+            ? t('noNodeSamples.worker.description', { range })
+            : t('noNodeSamples.controlPlane.description', {
+                range,
+                interval: formatAge(scrapeInterval),
+              })
         }
         action={
           <Button asChild variant="outline" size="sm">
             <Link to={settingsPath}>
               <Settings className="mr-2 size-4" />
-              Metrics monitoring settings
+              {t('noNodeSamples.action')}
             </Link>
           </Button>
         }

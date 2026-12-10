@@ -10,7 +10,10 @@
  * authoritative; checking here only saves the operator a round trip.
  */
 import type { NodeCreateAlertRuleRequest } from '@/api/client/types.gen'
+import { translate, type TranslateFn, type TranslationKey } from '@/i18n'
 import { z } from 'zod'
+
+const defaultT: TranslateFn = (key, vars) => translate('en', key, vars)
 
 export const ALERTABLE_NODE_METRICS = [
   'node.cpu_percent',
@@ -26,8 +29,25 @@ export const NODE_ALERT_METRIC_LABELS: Record<AlertableNodeMetric, string> = {
   'node.disk_percent': 'Disk usage',
 }
 
+const NODE_ALERT_METRIC_LABEL_KEYS: Record<
+  AlertableNodeMetric,
+  TranslationKey
+> = {
+  'node.cpu_percent': 'nodeAlertRules.metric.cpuPercent',
+  'node.memory_percent': 'nodeAlertRules.metric.memoryPercent',
+  'node.disk_percent': 'nodeAlertRules.metric.diskPercent',
+}
+
 export const NODE_ALERT_COMPARATORS = ['>', '>=', '<', '<='] as const
 export const NODE_ALERT_SEVERITIES = ['warning', 'critical'] as const
+
+const NODE_ALERT_SEVERITY_LABEL_KEYS: Record<
+  (typeof NODE_ALERT_SEVERITIES)[number],
+  TranslationKey
+> = {
+  warning: 'nodeAlertRules.severity.warning',
+  critical: 'nodeAlertRules.severity.critical',
+}
 
 /** Longest breach the server accepts, in seconds (one day). */
 export const MAX_FOR_DURATION_SECS = 86_400
@@ -46,25 +66,59 @@ export function nodeAlertMetricLabel(metric: string): string | undefined {
     : undefined
 }
 
-export const nodeAlertRuleFormSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(1, 'Give the rule a name')
-    .max(MAX_RULE_NAME_CHARS, `Use at most ${MAX_RULE_NAME_CHARS} characters`),
-  metric_name: z.enum(ALERTABLE_NODE_METRICS),
-  comparator: z.enum(NODE_ALERT_COMPARATORS),
-  threshold: z
-    .number({ error: 'Enter a number' })
-    .min(0, 'Must be between 0 and 100')
-    .max(100, 'Must be between 0 and 100'),
-  severity: z.enum(NODE_ALERT_SEVERITIES),
-  for_minutes: z
-    .number({ error: 'Enter a number of minutes' })
-    .int('Use whole minutes')
-    .min(0, 'Cannot be negative')
-    .max(MAX_FOR_DURATION_SECS / 60, 'At most 1440 minutes (one day)'),
-})
+/** Localized display label for an alertable node metric (never mutates protocol keys). */
+export function getNodeAlertMetricLabel(
+  metric: string,
+  t?: TranslateFn
+): string | undefined {
+  if (!isAlertableNodeMetric(metric)) return undefined
+  return t
+    ? t(NODE_ALERT_METRIC_LABEL_KEYS[metric])
+    : NODE_ALERT_METRIC_LABELS[metric]
+}
+
+/** Localized display label for a node alert severity (protocol value stays unchanged). */
+export function getNodeAlertSeverityLabel(
+  severity: string,
+  t?: TranslateFn
+): string {
+  if (severity === 'warning' || severity === 'critical') {
+    return t ? t(NODE_ALERT_SEVERITY_LABEL_KEYS[severity]) : severity
+  }
+  return severity
+}
+
+export function createNodeAlertRuleSchema(t: TranslateFn = defaultT) {
+  return z.object({
+    name: z
+      .string()
+      .trim()
+      .min(1, t('nodeAlertRules.validation.nameRequired'))
+      .max(
+        MAX_RULE_NAME_CHARS,
+        t('nodeAlertRules.validation.nameMax', { max: MAX_RULE_NAME_CHARS })
+      ),
+    metric_name: z.enum(ALERTABLE_NODE_METRICS),
+    comparator: z.enum(NODE_ALERT_COMPARATORS),
+    threshold: z
+      .number({ error: t('nodeAlertRules.validation.thresholdNumber') })
+      .min(0, t('nodeAlertRules.validation.thresholdRange'))
+      .max(100, t('nodeAlertRules.validation.thresholdRange')),
+    severity: z.enum(NODE_ALERT_SEVERITIES),
+    for_minutes: z
+      .number({ error: t('nodeAlertRules.validation.forMinutesNumber') })
+      .int(t('nodeAlertRules.validation.forMinutesInt'))
+      .min(0, t('nodeAlertRules.validation.forMinutesMin'))
+      .max(
+        MAX_FOR_DURATION_SECS / 60,
+        t('nodeAlertRules.validation.forMinutesMax', {
+          max: MAX_FOR_DURATION_SECS / 60,
+        })
+      ),
+  })
+}
+
+export const nodeAlertRuleFormSchema = createNodeAlertRuleSchema()
 
 export type NodeAlertRuleFormValues = z.infer<typeof nodeAlertRuleFormSchema>
 

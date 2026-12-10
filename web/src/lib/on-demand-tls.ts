@@ -12,6 +12,9 @@
  */
 
 import { z } from 'zod'
+import { translate, type TranslateFn } from '@/i18n'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
 
 export const ON_DEMAND_TLS_SETTINGS_PATH = '/settings/on-demand-tls'
 
@@ -229,20 +232,22 @@ export function needsAcmeContactEmail(
 export const CONTACT_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 /**
- * Zod schema for the contact email field. Trims before validating so the saved
- * value never carries stray whitespace; both the banner and any future inline
- * prompt share it so they accept exactly what the settings form accepts.
+ * Zod schema factory for the contact email field. Trims before validating so
+ * the saved value never carries stray whitespace; both the banner and any
+ * future inline prompt share it so they accept exactly what the settings form
+ * accepts.
  */
-export const contactEmailSchema = z.object({
-  email: z
-    .string()
-    .trim()
-    .min(1, 'Enter an email address')
-    .regex(
-      CONTACT_EMAIL_PATTERN,
-      'Enter a valid email address, such as ops@your-domain.com'
-    ),
-})
+export function createContactEmailSchema(t: TranslateFn = defaultT) {
+  return z.object({
+    email: z
+      .string()
+      .trim()
+      .min(1, t('globalAlerts.acme.validation.required'))
+      .regex(CONTACT_EMAIL_PATTERN, t('globalAlerts.acme.validation.invalid')),
+  })
+}
+
+export const contactEmailSchema = createContactEmailSchema()
 
 export type ContactEmailFormData = z.infer<typeof contactEmailSchema>
 
