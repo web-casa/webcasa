@@ -72,10 +72,11 @@ import {
 } from '@/pages/domain-detail-queries'
 import { PageHeader } from '@/components/layout/PageContainer'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useI18n, type TranslateFn, type TranslationKey } from '@/i18n'
 import {
   formatExpiryRemaining,
-  formatLocalDateTime,
   formatUTCDate,
+  type ExpiryRemaining,
 } from '@/lib/date'
 import {
   STATUS_ACTIVE_RENEWAL_FAILED,
@@ -140,7 +141,53 @@ type ChallengeData = {
   temps_dns_cleanup?: { records: { name: string; value: string }[] }
 }
 
+const DOMAIN_AND_ORDER_STATUS_KEYS: Record<string, TranslationKey> = {
+  active: 'domainDetail.status.active',
+  [STATUS_ACTIVE_RENEWAL_FAILED]: 'domainDetail.status.activeRenewalFailed',
+  pending: 'domainDetail.status.pending',
+  pending_dns: 'domainDetail.status.pendingDns',
+  pending_http: 'domainDetail.status.pendingHttp',
+  challenge_requested: 'domainDetail.status.challengeRequested',
+  processing: 'domainDetail.status.processing',
+  failed: 'domainDetail.status.failed',
+  valid: 'domainDetail.status.valid',
+  ready: 'domainDetail.status.ready',
+  invalid: 'domainDetail.status.invalid',
+  cancelled: 'domainDetail.status.cancelled',
+  revoked: 'domainDetail.status.revoked',
+  deactivated: 'domainDetail.status.deactivated',
+}
+
+function formatStatusLabel(status: string, t: TranslateFn): string {
+  const key = DOMAIN_AND_ORDER_STATUS_KEYS[status]
+  return key ? t(key) : status
+}
+
+function formatShortDuration(
+  remaining: ExpiryRemaining,
+  t: TranslateFn
+): string {
+  if (remaining.totalHours < 1) {
+    const minutes = parseInt(remaining.short, 10)
+    return t('domainDetail.duration.minutes', {
+      count: Number.isFinite(minutes) ? minutes : 1,
+    })
+  }
+  if (remaining.totalHours < 48) {
+    return t('domainDetail.duration.hours', { count: remaining.totalHours })
+  }
+  const remainderHours = remaining.totalHours - remaining.totalDays * 24
+  if (remainderHours === 0) {
+    return t('domainDetail.duration.days', { count: remaining.totalDays })
+  }
+  return t('domainDetail.duration.daysHours', {
+    days: remaining.totalDays,
+    hours: remainderHours,
+  })
+}
+
 export function DomainDetail() {
+  const { t, tPlural, formatDate } = useI18n()
   const { id } = useParams<{ id: string }>()
   const { setBreadcrumbs } = useBreadcrumbs()
   const navigate = useNavigate()
@@ -223,7 +270,7 @@ export function DomainDetail() {
 
   const reassignDomain = useMutation({
     ...reassignProjectCustomDomainMutation(),
-    meta: { errorTitle: 'Failed to move domain' },
+    meta: { errorTitle: t('domainDetail.errorTitle.moveDomain') },
     onSuccess: async () => {
       const sourceProjectId = assignmentQuery.data?.project_id
       await Promise.all([
@@ -248,7 +295,11 @@ export function DomainDetail() {
             ]
           : []),
       ])
-      toast.success(`${domain?.domain ?? 'Domain'} moved successfully`)
+      toast.success(
+        t('domainDetail.toast.moved', {
+          domain: domain?.domain ?? t('domainDetail.fallbackDomainName'),
+        })
+      )
       setIsReassignOpen(false)
       if (targetProject) {
         navigate(`/projects/${targetProject.slug}/domains`)
@@ -397,13 +448,17 @@ export function DomainDetail() {
   useEffect(() => {
     if (domain) {
       setBreadcrumbs([
-        { label: 'Domains', href: '/domains' },
+        { label: t('domainDetail.breadcrumbParent'), href: '/domains' },
         { label: domain.domain },
       ])
     }
-  }, [setBreadcrumbs, domain])
+  }, [setBreadcrumbs, domain, t])
 
-  usePageTitle(domain ? `${domain.domain} - Domain details` : 'Domain details')
+  usePageTitle(
+    domain
+      ? t('domainDetail.pageTitle', { domain: domain.domain })
+      : t('domainDetail.pageTitleFallback')
+  )
 
   // Tell the operator when a certificate they were waiting on lands, even if
   // they never saw the intermediate statuses.
@@ -414,10 +469,10 @@ export function DomainDetail() {
       currentStatus === 'active' &&
       isIssuanceInFlight(previousStatus.current)
     ) {
-      toast.success('TLS certificate is now active!')
+      toast.success(t('domainDetail.toast.certActive'))
     }
     previousStatus.current = currentStatus
-  }, [currentStatus])
+  }, [currentStatus, t])
 
   // A failed mutation usually leaves the backend in a new state (a failed
   // validation sets `failed` and `last_error`), so re-read instead of keeping
@@ -432,9 +487,9 @@ export function DomainDetail() {
 
   const createOrder = useMutation({
     ...createOrRecreateOrderMutation(),
-    meta: { errorTitle: 'Failed to create ACME order' },
+    meta: { errorTitle: t('domainDetail.errorTitle.createOrder') },
     onSuccess: async () => {
-      toast.success('ACME order created successfully')
+      toast.success(t('domainDetail.toast.orderCreated'))
       await refreshAll()
     },
     onSettled: refreshWhenFailed,
@@ -444,8 +499,8 @@ export function DomainDetail() {
     ...finalizeOrderMutation(),
     meta: {
       errorTitle: cleanupReceipt
-        ? 'Failed to clean up DNS records'
-        : 'Failed to verify DNS challenge',
+        ? t('domainDetail.errorTitle.cleanupDns')
+        : t('domainDetail.errorTitle.verifyDns'),
     },
     // A failed verification changes server state (the domain moves to `failed`
     // with the error, and the CA may invalidate the order). Refetch right away
@@ -455,8 +510,8 @@ export function DomainDetail() {
     onSuccess: async () => {
       toast.success(
         cleanupReceipt
-          ? 'DNS cleanup completed.'
-          : 'DNS challenge verified! TLS certificate provisioning in progress.'
+          ? t('domainDetail.toast.dnsCleanupCompleted')
+          : t('domainDetail.toast.dnsVerified')
       )
       // The domain query keeps polling while issuance is in flight and the
       // effect above announces the active certificate.
@@ -466,12 +521,12 @@ export function DomainDetail() {
 
   const cancelOrder = useMutation({
     ...cancelDomainOrderMutation(),
-    meta: { errorTitle: 'Failed to cancel ACME order' },
+    meta: { errorTitle: t('domainDetail.errorTitle.cancelOrder') },
     onSuccess: async () => {
       toast.success(
         cleanupReceipt
-          ? 'DNS cleanup receipt cleared.'
-          : 'ACME order cancelled. You can now start over.'
+          ? t('domainDetail.toast.cleanupCleared')
+          : t('domainDetail.toast.orderCancelledStartOver')
       )
       setIsClearCleanupOpen(false)
       await refreshAll({ clearOrder: true })
@@ -480,18 +535,17 @@ export function DomainDetail() {
 
   const renewDomain = useMutation({
     ...renewDomainMutation(),
-    meta: { errorTitle: 'Failed to renew certificate' },
+    meta: { errorTitle: t('domainDetail.errorTitle.renewCert') },
     onSuccess: async (data) => {
       const response = data as any
       if (response?.txt_records && response.txt_records.length > 0) {
-        toast.success(
-          'Renewal order created. Update DNS TXT records and click "Verify & complete" to finalize.',
-          { duration: 6000 }
-        )
+        toast.success(t('domainDetail.toast.renewalOrderCreated'), {
+          duration: 6000,
+        })
       } else if (response?.Complete) {
-        toast.success('Certificate renewed successfully')
+        toast.success(t('domainDetail.toast.certRenewed'))
       } else {
-        toast.success('Certificate renewal initiated')
+        toast.success(t('domainDetail.toast.renewalInitiated'))
       }
       await refreshAll()
     },
@@ -500,7 +554,7 @@ export function DomainDetail() {
 
   const setupDns = useMutation({
     ...setupDnsChallengeMutation(),
-    meta: { errorTitle: 'Failed to setup DNS records' },
+    meta: { errorTitle: t('domainDetail.errorTitle.setupDns') },
     onSuccess: async (data) => {
       if (data.success) {
         toast.success(data.message)
@@ -538,8 +592,8 @@ export function DomainDetail() {
   const handleCancelOrder = () => {
     if (!domain) return
     toast.promise(cancelOrder.mutateAsync({ path: { domain_id: domain.id } }), {
-      loading: 'Cancelling ACME order...',
-      success: 'ACME order cancelled successfully',
+      loading: t('domainDetail.toast.cancellingOrder'),
+      success: t('domainDetail.toast.orderCancelled'),
     })
   }
 
@@ -547,8 +601,8 @@ export function DomainDetail() {
     if (!domain) return
     const loadingToast = toast.loading(
       domain.verification_method === 'dns-01'
-        ? 'Creating renewal order...'
-        : 'Renewing certificate...'
+        ? t('domainDetail.toast.creatingRenewalOrder')
+        : t('domainDetail.toast.renewingCert')
     )
     try {
       await renewDomain.mutateAsync({ path: { domain: domain.domain } })
@@ -593,7 +647,7 @@ export function DomainDetail() {
         <div
           role="status"
           className="space-y-4 p-6"
-          aria-label="Loading domain"
+          aria-label={t('domainDetail.loadingAria')}
           aria-busy="true"
         >
           <Skeleton className="h-8 w-64" />
@@ -610,14 +664,14 @@ export function DomainDetail() {
           {isVerifiedNotFound(domainQuery.error) ? (
             <Alert variant="warning">
               <AlertTriangle className="size-4" />
-              <AlertTitle>Domain not found</AlertTitle>
+              <AlertTitle>{t('domainDetail.notFound.title')}</AlertTitle>
               <AlertDescription>
-                The requested domain could not be found.
+                {t('domainDetail.notFound.description')}
               </AlertDescription>
             </Alert>
           ) : (
             <ReadFailure
-              resource="Domain"
+              resource={t('domainDetail.resource.domain')}
               error={domainQuery.error}
               onRetry={() => domainQuery.refetch()}
               retrying={domainQuery.isFetching}
@@ -625,7 +679,7 @@ export function DomainDetail() {
           )}
           <Button className="mt-4" onClick={() => navigate('/domains')}>
             <ArrowLeft className="mr-2 size-4" />
-            Back to domains
+            {t('domainDetail.backToDomains')}
           </Button>
         </div>
       </div>
@@ -666,8 +720,10 @@ export function DomainDetail() {
     canManageCertificates && !!domain.verification_method && !cleanupReceipt
   const renewLabel =
     domain.verification_method === 'dns-01'
-      ? 'Start renewal'
-      : 'Renew certificate'
+      ? t('domainDetail.actions.startRenewal')
+      : t('domainDetail.actions.renewCertificate')
+  const domainStatusLabel = formatStatusLabel(domain.status, t)
+  const orderStatusLabel = order ? formatStatusLabel(order.status, t) : ''
 
   const CurrentVariant = (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -677,12 +733,12 @@ export function DomainDetail() {
             {domain.status === STATUS_ACTIVE_RENEWAL_FAILED && (
               <Alert variant="warning">
                 <AlertTriangle className="size-4" />
-                <AlertTitle>Certificate renewal failed</AlertTitle>
+                <AlertTitle>{t('domainDetail.renewalFailed.title')}</AlertTitle>
                 <AlertDescription>
-                  The current certificate is still valid and being served, but
-                  the last automatic renewal attempt failed. Renew it before it
-                  expires to avoid downtime.
-                  {domain.last_error ? ` Last error: ${domain.last_error}` : ''}
+                  {t('domainDetail.renewalFailed.description')}
+                  {domain.last_error
+                    ? ` ${t('domainDetail.renewalFailed.lastError', { error: domain.last_error })}`
+                    : ''}
                 </AlertDescription>
               </Alert>
             )}
@@ -700,13 +756,9 @@ export function DomainDetail() {
             {cleanupReceipt && (
               <Alert variant="warning">
                 <AlertTriangle className="size-4" />
-                <AlertTitle>DNS cleanup pending</AlertTitle>
+                <AlertTitle>{t('domainDetail.cleanup.title')}</AlertTitle>
                 <AlertDescription className="space-y-3">
-                  <p>
-                    Your certificate was issued. Temporary ACME TXT records
-                    still need cleanup. Retry automatic cleanup, or remove the
-                    records below in your DNS provider and clear the receipt.
-                  </p>
+                  <p>{t('domainDetail.cleanup.description')}</p>
                   {Array.isArray(cleanupReceipt.records) && (
                     <ul className="space-y-1 text-xs">
                       {cleanupReceipt.records.map((record, index) => (
@@ -735,8 +787,8 @@ export function DomainDetail() {
                       }}
                     >
                       {finalizeOrder.isPending
-                        ? 'Cleaning up…'
-                        : 'Retry DNS cleanup'}
+                        ? t('domainDetail.cleanup.cleaningUp')
+                        : t('domainDetail.cleanup.retryButton')}
                     </Button>
                     <Button
                       variant="outline"
@@ -755,7 +807,7 @@ export function DomainDetail() {
                           setIsClearCleanupOpen(true)
                       }}
                     >
-                      Clear cleanup receipt
+                      {t('domainDetail.cleanup.clearButton')}
                     </Button>
                   </div>
                 </AlertDescription>
@@ -766,23 +818,24 @@ export function DomainDetail() {
               <>
                 <div className="flex items-center justify-between">
                   <h2 className="text-lg font-semibold">
-                    DNS challenge required
+                    {t('domainDetail.dnsChallenge.title')}
                   </h2>
                   <Badge variant={getStatusBadgeVariant(domain.status)}>
-                    {domain.status}
+                    {domainStatusLabel}
                   </Badge>
                 </div>
                 {!orderKnown || orderReadFailed ? (
                   <p className="text-sm text-muted-foreground">
-                    Certificate order status is unavailable. Wait for a
-                    successful read before changing it.
+                    {t('domainDetail.dnsChallenge.orderUnavailable')}
                   </p>
                 ) : !activeOrder ? (
                   <div className="space-y-3 rounded-lg border border-gray-950/10 dark:border-white/10 p-4">
                     <p className="text-sm text-muted-foreground">
                       {isOrderTerminal
-                        ? `Previous order ended with status "${order?.status}". Create a new ACME order to continue.`
-                        : 'Create an ACME order to get your DNS challenge token.'}
+                        ? t('domainDetail.dnsChallenge.previousOrderEnded', {
+                            status: orderStatusLabel,
+                          })
+                        : t('domainDetail.dnsChallenge.createOrderPrompt')}
                     </p>
                     <Button
                       onClick={handleCreateOrder}
@@ -791,14 +844,14 @@ export function DomainDetail() {
                       {createOrder.isPending ? (
                         <>
                           <Loader2 className="mr-2 size-4 animate-spin" />
-                          Creating…
+                          {t('domainDetail.actions.creating')}
                         </>
                       ) : (
                         <>
                           <Shield className="mr-2 size-4" />
                           {isOrderTerminal
-                            ? 'Create new order'
-                            : 'Create order'}
+                            ? t('domainDetail.actions.createNewOrder')
+                            : t('domainDetail.actions.createOrder')}
                         </>
                       )}
                     </Button>
@@ -808,21 +861,34 @@ export function DomainDetail() {
                     <InlineStepStrip
                       steps={[
                         {
-                          label: `Add record${dnsTxtRecords.length > 1 ? 's' : ''}`,
+                          label: tPlural(
+                            dnsTxtRecords.length,
+                            'domainDetail.dnsChallenge.stepAddRecord.one',
+                            'domainDetail.dnsChallenge.stepAddRecord.other'
+                          ),
                           state: 'current',
                         },
-                        { label: 'Wait for propagation', state: 'upcoming' },
-                        { label: 'Verify & finalize', state: 'upcoming' },
+                        {
+                          label: t('domainDetail.dnsChallenge.stepPropagation'),
+                          state: 'upcoming',
+                        },
+                        {
+                          label: t('domainDetail.dnsChallenge.stepVerify'),
+                          state: 'upcoming',
+                        },
                       ]}
                     />
                     <div className="space-y-4 border-t border-gray-950/5 dark:border-white/5 p-4">
                       <div>
                         <p className="text-sm font-medium">
-                          Add TXT record{dnsTxtRecords.length > 1 ? 's' : ''} to
-                          your DNS provider
+                          {tPlural(
+                            dnsTxtRecords.length,
+                            'domainDetail.dnsChallenge.addTxtTitle.one',
+                            'domainDetail.dnsChallenge.addTxtTitle.other'
+                          )}
                         </p>
                         <p className="text-xs text-muted-foreground">
-                          Propagation typically takes 5–15 min (up to 24 h).
+                          {t('domainDetail.dnsChallenge.propagationNote')}
                           {dnsTxtRecords[0] && (
                             <>
                               {' '}
@@ -832,7 +898,9 @@ export function DomainDetail() {
                                 rel="noopener noreferrer"
                                 className="inline-flex items-center gap-1 underline text-foreground"
                               >
-                                Check propagation
+                                {t(
+                                  'domainDetail.dnsChallenge.checkPropagation'
+                                )}
                                 <ExternalLink className="size-3" />
                               </a>
                             </>
@@ -865,12 +933,12 @@ export function DomainDetail() {
                           {finalizeOrder.isPending ? (
                             <>
                               <Loader2 className="mr-2 size-4 animate-spin" />
-                              Verifying…
+                              {t('domainDetail.actions.verifying')}
                             </>
                           ) : (
                             <>
                               <CheckCircle className="mr-2 size-4" />
-                              Verify &amp; finalize
+                              {t('domainDetail.actions.verifyAndFinalize')}
                             </>
                           )}
                         </Button>
@@ -880,7 +948,7 @@ export function DomainDetail() {
                           disabled={!canManageCertificates}
                         >
                           <XCircle className="mr-2 size-4" />
-                          Cancel order
+                          {t('domainDetail.actions.cancelOrder')}
                         </Button>
                       </div>
                     </div>
@@ -888,10 +956,11 @@ export function DomainDetail() {
                 ) : (
                   <Alert>
                     <Clock className="size-4" />
-                    <AlertTitle>Waiting for challenge data</AlertTitle>
+                    <AlertTitle>
+                      {t('domainDetail.dnsChallenge.waitingTitle')}
+                    </AlertTitle>
                     <AlertDescription>
-                      The DNS challenge is being prepared. This usually takes a
-                      few moments.
+                      {t('domainDetail.dnsChallenge.waitingDesc')}
                     </AlertDescription>
                   </Alert>
                 )}
@@ -914,24 +983,25 @@ export function DomainDetail() {
                   />
                 ) : !orderKnown || orderReadFailed ? (
                   <p className="text-sm text-muted-foreground">
-                    Certificate order status is unavailable. Retry before
-                    changing it.
+                    {t('domainDetail.httpChallenge.orderUnavailable')}
                   </p>
                 ) : !activeOrder ? (
                   <>
                     <div className="flex items-center justify-between">
                       <h2 className="text-lg font-semibold">
-                        HTTP-01 challenge required
+                        {t('domainDetail.httpChallenge.title')}
                       </h2>
                       <Badge variant={getStatusBadgeVariant(domain.status)}>
-                        {domain.status}
+                        {domainStatusLabel}
                       </Badge>
                     </div>
                     <div className="space-y-3 rounded-lg border border-gray-950/10 dark:border-white/10 p-4">
                       <p className="text-sm text-muted-foreground">
                         {isOrderTerminal
-                          ? `Previous order ended with status "${order?.status}". Create a new ACME order to continue.`
-                          : 'Create an ACME order to get your HTTP-01 challenge token.'}
+                          ? t('domainDetail.dnsChallenge.previousOrderEnded', {
+                              status: orderStatusLabel,
+                            })
+                          : t('domainDetail.httpChallenge.createOrderPrompt')}
                       </p>
                       <Button
                         onClick={handleCreateOrder}
@@ -942,14 +1012,14 @@ export function DomainDetail() {
                         {createOrder.isPending ? (
                           <>
                             <Loader2 className="mr-2 size-4 animate-spin" />
-                            Creating…
+                            {t('domainDetail.actions.creating')}
                           </>
                         ) : (
                           <>
                             <Shield className="mr-2 size-4" />
                             {isOrderTerminal
-                              ? 'Create new order'
-                              : 'Create order'}
+                              ? t('domainDetail.actions.createNewOrder')
+                              : t('domainDetail.actions.createOrder')}
                           </>
                         )}
                       </Button>
@@ -958,10 +1028,11 @@ export function DomainDetail() {
                 ) : (
                   <Alert>
                     <Clock className="size-4" />
-                    <AlertTitle>Waiting for challenge data</AlertTitle>
+                    <AlertTitle>
+                      {t('domainDetail.dnsChallenge.waitingTitle')}
+                    </AlertTitle>
                     <AlertDescription>
-                      The HTTP challenge is being prepared. This usually takes a
-                      few moments.
+                      {t('domainDetail.httpChallenge.waitingDesc')}
                     </AlertDescription>
                   </Alert>
                 )}
@@ -976,21 +1047,25 @@ export function DomainDetail() {
               <>
                 <div className="flex items-center justify-between">
                   <h2 className="text-lg font-semibold">
-                    Certificate challenge required
+                    {t('domainDetail.fallbackChallenge.title')}
                   </h2>
                   <Badge variant={getStatusBadgeVariant(domain.status)}>
-                    {domain.status}
+                    {domainStatusLabel}
                   </Badge>
                 </div>
                 <div className="space-y-3 rounded-lg border border-gray-950/10 dark:border-white/10 p-4">
                   <p className="text-sm text-muted-foreground">
                     {!orderKnown || orderReadFailed
-                      ? 'Certificate order status is unavailable. Retry before changing it.'
+                      ? t('domainDetail.httpChallenge.orderUnavailable')
                       : !activeOrder
                         ? isOrderTerminal
-                          ? `Previous order ended with status "${order?.status}". Create a new ACME order to continue.`
-                          : 'Create an ACME order to begin certificate provisioning for this domain.'
-                        : 'An ACME order exists for this domain. Once any required DNS or HTTP records are in place, verify to finalize the certificate.'}
+                          ? t('domainDetail.dnsChallenge.previousOrderEnded', {
+                              status: orderStatusLabel,
+                            })
+                          : t(
+                              'domainDetail.fallbackChallenge.createOrderPrompt'
+                            )
+                        : t('domainDetail.fallbackChallenge.existingOrderNote')}
                   </p>
                   <div className="flex flex-wrap gap-2">
                     {canCreateOrder ? (
@@ -1003,14 +1078,14 @@ export function DomainDetail() {
                         {createOrder.isPending ? (
                           <>
                             <Loader2 className="mr-2 size-4 animate-spin" />
-                            Creating…
+                            {t('domainDetail.actions.creating')}
                           </>
                         ) : (
                           <>
                             <Shield className="mr-2 size-4" />
                             {isOrderTerminal
-                              ? 'Create new order'
-                              : 'Create order'}
+                              ? t('domainDetail.actions.createNewOrder')
+                              : t('domainDetail.actions.createOrder')}
                           </>
                         )}
                       </Button>
@@ -1025,12 +1100,12 @@ export function DomainDetail() {
                           {finalizeOrder.isPending ? (
                             <>
                               <Loader2 className="mr-2 size-4 animate-spin" />
-                              Verifying…
+                              {t('domainDetail.actions.verifying')}
                             </>
                           ) : (
                             <>
                               <CheckCircle className="mr-2 size-4" />
-                              Verify &amp; finalize
+                              {t('domainDetail.actions.verifyAndFinalize')}
                             </>
                           )}
                         </Button>
@@ -1040,7 +1115,7 @@ export function DomainDetail() {
                           disabled={!canManageCertificates}
                         >
                           <XCircle className="mr-2 size-4" />
-                          Cancel order
+                          {t('domainDetail.actions.cancelOrder')}
                         </Button>
                       </>
                     )}
@@ -1048,8 +1123,11 @@ export function DomainDetail() {
                   {hasDnsValues && (
                     <div className="space-y-2 pt-1">
                       <p className="text-xs text-muted-foreground">
-                        Challenge record{dnsTxtRecords.length > 1 ? 's' : ''}{' '}
-                        for this order:
+                        {tPlural(
+                          dnsTxtRecords.length,
+                          'domainDetail.fallbackChallenge.recordsLabel.one',
+                          'domainDetail.fallbackChallenge.recordsLabel.other'
+                        )}
                       </p>
                       <DnsRecordsList
                         keyPrefix="current-fallback"
@@ -1092,7 +1170,7 @@ export function DomainDetail() {
               <div className="flex items-center gap-2">
                 <AlertTriangle className="size-4 text-destructive" />
                 <h3 className="text-sm font-semibold text-destructive">
-                  Order error
+                  {t('domainDetail.orderError.title')}
                 </h3>
               </div>
               <p className="text-sm font-medium text-destructive">
@@ -1105,29 +1183,35 @@ export function DomainDetail() {
 
         <Card>
           <div className="p-5 space-y-4">
-            <h2 className="text-sm font-semibold">Key facts</h2>
+            <h2 className="text-sm font-semibold">
+              {t('domainDetail.keyFacts.title')}
+            </h2>
             <dl className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
               <KeyFact
-                label="Issued using"
+                label={t('domainDetail.keyFacts.issuedUsing')}
                 value={domain.verification_method}
               />
               <KeyFact
-                label="Wildcard"
-                value={domain.is_wildcard ? 'Yes' : 'No'}
+                label={t('domainDetail.keyFacts.wildcard')}
+                value={
+                  domain.is_wildcard
+                    ? t('domainDetail.keyFacts.yes')
+                    : t('domainDetail.keyFacts.no')
+                }
               />
               {domain.certificate && (
                 <KeyFact
-                  label="Certificate"
+                  label={t('domainDetail.keyFacts.certificate')}
                   value={
                     <span className="text-emerald-700 dark:text-emerald-400 font-medium">
-                      Present
+                      {t('domainDetail.keyFacts.present')}
                     </span>
                   }
                 />
               )}
               {domain.expiration_time && (
                 <KeyFact
-                  label="Expires"
+                  label={t('domainDetail.keyFacts.expires')}
                   value={
                     <span
                       className={
@@ -1136,15 +1220,15 @@ export function DomainDetail() {
                           : ''
                       }
                     >
-                      {formatLocalDateTime(domain.expiration_time)}
+                      {formatDate(domain.expiration_time, 'dateTime')}
                     </span>
                   }
                 />
               )}
               {domain.last_renewed && (
                 <KeyFact
-                  label="Last issued"
-                  value={formatLocalDateTime(domain.last_renewed)}
+                  label={t('domainDetail.keyFacts.lastIssued')}
+                  value={formatDate(domain.last_renewed, 'dateTime')}
                 />
               )}
             </dl>
@@ -1155,27 +1239,36 @@ export function DomainDetail() {
           <Card>
             <div className="p-5 space-y-4">
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold">ACME order</h2>
+                <h2 className="text-sm font-semibold">
+                  {t('domainDetail.acmeOrder.title')}
+                </h2>
                 <Badge variant={getStatusBadgeVariant(order.status)}>
-                  {order.status}
+                  {orderStatusLabel}
                 </Badge>
               </div>
               <dl className="space-y-2">
-                <CompactDl label="Order ID" value={`#${order.id}`} mono />
-                <CompactDl label="Email" value={order.email} />
+                <CompactDl
+                  label={t('domainDetail.acmeOrder.orderId')}
+                  value={`#${order.id}`}
+                  mono
+                />
+                <CompactDl
+                  label={t('domainDetail.acmeOrder.email')}
+                  value={order.email}
+                />
                 {order.expires_at && (
                   <CompactDl
-                    label="Expires"
-                    value={formatLocalDateTime(order.expires_at)}
+                    label={t('domainDetail.acmeOrder.expires')}
+                    value={formatDate(order.expires_at, 'dateTime')}
                   />
                 )}
                 <CompactDl
-                  label="Created"
-                  value={formatLocalDateTime(order.created_at)}
+                  label={t('domainDetail.acmeOrder.created')}
+                  value={formatDate(order.created_at, 'dateTime')}
                 />
                 <CompactDl
-                  label="Updated"
-                  value={formatLocalDateTime(order.updated_at)}
+                  label={t('domainDetail.acmeOrder.updated')}
+                  value={formatDate(order.updated_at, 'dateTime')}
                 />
               </dl>
             </div>
@@ -1193,7 +1286,7 @@ export function DomainDetail() {
       <div className="w-full space-y-6 p-4 sm:p-6">
         {domainQuery.isError && (
           <ReadFailure
-            resource="Domain"
+            resource={t('domainDetail.resource.domain')}
             error={domainQuery.error}
             cached
             onRetry={() => domainQuery.refetch()}
@@ -1202,7 +1295,7 @@ export function DomainDetail() {
         )}
         {orderReadFailed && (
           <ReadFailure
-            resource="Certificate order"
+            resource={t('domainDetail.resource.certificateOrder')}
             error={orderQuery.error}
             cached={!!order}
             onRetry={() => orderQuery.refetch()}
@@ -1211,8 +1304,7 @@ export function DomainDetail() {
         )}
         {orderReadFailed && (
           <p className="text-sm text-muted-foreground">
-            The existing certificate or order may still be available. A failed
-            read does not require a new order.
+            {t('domainDetail.orderReadFailedNote')}
           </p>
         )}
         {/* Header (shared across variants) */}
@@ -1221,7 +1313,7 @@ export function DomainDetail() {
             variant="ghost"
             size="icon"
             className="shrink-0"
-            aria-label="Back to domains"
+            aria-label={t('domainDetail.backToDomains')}
             onClick={() => navigate('/domains')}
           >
             <ArrowLeft className="size-4" />
@@ -1232,14 +1324,16 @@ export function DomainDetail() {
             verdict={
               <>
                 <Badge variant={getStatusBadgeVariant(domain.status)}>
-                  {domain.status}
+                  {domainStatusLabel}
                 </Badge>
                 {domain.is_wildcard && (
-                  <Badge variant="outline">Wildcard</Badge>
+                  <Badge variant="outline">
+                    {t('domainDetail.wildcardBadge')}
+                  </Badge>
                 )}
               </>
             }
-            description="TLS certificate & order management"
+            description={t('domainDetail.headerDescription')}
             actions={
               <>
                 <Dialog>
@@ -1247,17 +1341,18 @@ export function DomainDetail() {
                     <Button variant="outline" size="sm">
                       <Settings2 className="size-4 sm:mr-2" />
                       <span className="max-sm:sr-only">
-                        Certificate settings
+                        {t('domainDetail.certificateSettings.button')}
                       </span>
                     </Button>
                   </DialogTrigger>
                   <DialogContent className="max-h-[90dvh] w-[calc(100%-2rem)] max-w-3xl overflow-y-auto rounded-lg p-0 gap-0">
                     <DialogTitle className="sr-only">
-                      Certificate settings
+                      {t('domainDetail.certificateSettings.button')}
                     </DialogTitle>
                     <DialogDescription className="sr-only">
-                      Configure validation, automatic renewal, and expiry alerts
-                      for {domain.domain}.
+                      {t('domainDetail.certificateSettings.dialogDescription', {
+                        domain: domain.domain,
+                      })}
                     </DialogDescription>
                     <DomainCertificateSettingsPanel
                       key={domain.id}
@@ -1271,7 +1366,7 @@ export function DomainDetail() {
                     <Button
                       variant="outline"
                       size="icon"
-                      aria-label="More actions"
+                      aria-label={t('domainDetail.moreActionsAria')}
                     >
                       <MoreHorizontal className="size-4" />
                     </Button>
@@ -1286,7 +1381,7 @@ export function DomainDetail() {
                       ) : (
                         <RefreshCw className="mr-2 size-4" />
                       )}
-                      Refresh
+                      {t('common.refresh')}
                     </DropdownMenuItem>
                     {canRenew && isServingCert(domain.status) && (
                       <DropdownMenuItem
@@ -1305,7 +1400,9 @@ export function DomainDetail() {
                         }
                       >
                         <Shield className="mr-2 size-4" />
-                        {isOrderTerminal ? 'Create new order' : 'Create order'}
+                        {isOrderTerminal
+                          ? t('domainDetail.actions.createNewOrder')
+                          : t('domainDetail.actions.createOrder')}
                       </DropdownMenuItem>
                     )}
                     {activeOrder && isPendingState && (
@@ -1321,7 +1418,7 @@ export function DomainDetail() {
                           className="text-destructive focus:text-destructive"
                         >
                           <XCircle className="mr-2 size-4" />
-                          Cancel order
+                          {t('domainDetail.actions.cancelOrder')}
                         </DropdownMenuItem>
                       </>
                     )}
@@ -1336,7 +1433,7 @@ export function DomainDetail() {
                           onSelect={() => setIsReassignOpen(true)}
                         >
                           <ArrowRightLeft className="mr-2 size-4" />
-                          Move assignment
+                          {t('domainDetail.actions.moveAssignment')}
                         </DropdownMenuItem>
                       </>
                     )}
@@ -1353,16 +1450,19 @@ export function DomainDetail() {
         >
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>Clear DNS cleanup receipt?</AlertDialogTitle>
+              <AlertDialogTitle>
+                {t('domainDetail.cleanup.dialogTitle')}
+              </AlertDialogTitle>
               <AlertDialogDescription>
-                Confirm you have removed the listed ACME TXT records for{' '}
-                {domain.domain} from your DNS provider. This cancels the
-                retained order and removes its cleanup receipt. It does not
-                delete DNS records or replace your certificate.
+                {t('domainDetail.cleanup.dialogDescription', {
+                  domain: domain.domain,
+                })}
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
-              <AlertDialogCancel>Keep receipt</AlertDialogCancel>
+              <AlertDialogCancel>
+                {t('domainDetail.cleanup.keepReceipt')}
+              </AlertDialogCancel>
               <Button
                 variant="destructive"
                 aria-disabled={
@@ -1383,8 +1483,8 @@ export function DomainDetail() {
                 }}
               >
                 {cancelOrder.isPending
-                  ? 'Clearing…'
-                  : 'Records removed, clear receipt'}
+                  ? t('domainDetail.cleanup.clearing')
+                  : t('domainDetail.cleanup.confirmClear')}
               </Button>
             </AlertDialogFooter>
           </AlertDialogContent>
@@ -1396,16 +1496,19 @@ export function DomainDetail() {
         >
           <AlertDialogContent className="w-[calc(100%-2rem)] max-w-xl">
             <AlertDialogHeader>
-              <AlertDialogTitle>Move {domain.domain}</AlertDialogTitle>
+              <AlertDialogTitle>
+                {t('domainDetail.reassign.title', { domain: domain.domain })}
+              </AlertDialogTitle>
               <AlertDialogDescription>
-                Choose the service first, then the environment that should
-                receive this hostname.
+                {t('domainDetail.reassign.description')}
               </AlertDialogDescription>
             </AlertDialogHeader>
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
-                <Label htmlFor="target-project">Target service</Label>
+                <Label htmlFor="target-project">
+                  {t('domainDetail.reassign.targetService')}
+                </Label>
                 <Select
                   value={targetProjectId}
                   onValueChange={(value) => {
@@ -1418,8 +1521,8 @@ export function DomainDetail() {
                     <SelectValue
                       placeholder={
                         projectsQuery.isPending
-                          ? 'Loading services…'
-                          : 'Select a service'
+                          ? t('domainDetail.reassign.loadingServices')
+                          : t('domainDetail.reassign.selectService')
                       }
                     />
                   </SelectTrigger>
@@ -1444,26 +1547,28 @@ export function DomainDetail() {
                     }
                   >
                     {projectsQuery.isFetchingNextPage
-                      ? 'Loading more services…'
-                      : 'Load more services'}
+                      ? t('domainDetail.reassign.loadingMoreServices')
+                      : t('domainDetail.reassign.loadMoreServices')}
                   </Button>
                 )}
                 {!projectsQuery.isPending &&
                   !projectsQuery.isError &&
                   targetProjects.length === 0 && (
                     <p className="text-sm text-muted-foreground">
-                      No other accessible services are available.
+                      {t('domainDetail.reassign.noOtherServices')}
                     </p>
                   )}
                 {projectsQuery.isError && (
                   <p className="text-sm text-destructive">
-                    Services could not be loaded. Close and try again.
+                    {t('domainDetail.reassign.servicesLoadError')}
                   </p>
                 )}
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="target-environment">Target environment</Label>
+                <Label htmlFor="target-environment">
+                  {t('domainDetail.reassign.targetEnvironment')}
+                </Label>
                 <Select
                   value={targetEnvironmentId}
                   onValueChange={setTargetEnvironmentId}
@@ -1477,10 +1582,10 @@ export function DomainDetail() {
                     <SelectValue
                       placeholder={
                         !targetProjectId
-                          ? 'Select a service first'
+                          ? t('domainDetail.reassign.selectServiceFirst')
                           : environmentsQuery.isPending
-                            ? 'Loading environments…'
-                            : 'Select an environment'
+                            ? t('domainDetail.reassign.loadingEnvironments')
+                            : t('domainDetail.reassign.selectEnvironment')
                       }
                     />
                   </SelectTrigger>
@@ -1497,8 +1602,7 @@ export function DomainDetail() {
                 </Select>
                 {environmentsQuery.isError && (
                   <p className="text-sm text-destructive">
-                    Environments could not be loaded. Select the service again
-                    to retry.
+                    {t('domainDetail.reassign.environmentsLoadError')}
                   </p>
                 )}
               </div>
@@ -1507,27 +1611,27 @@ export function DomainDetail() {
             <Alert>
               <Info className="size-4" />
               <AlertTitle>
-                Certificate and domain history are preserved
+                {t('domainDetail.reassign.preservedTitle')}
               </AlertTitle>
               <AlertDescription>
-                Temps changes the route atomically without deleting the domain
-                or its TLS certificate. Existing connections and a cold target
-                environment may still cause a brief interruption, so confirm the
-                destination is ready to serve this hostname.
+                {t('domainDetail.reassign.preservedDescription')}
               </AlertDescription>
             </Alert>
 
             {targetProject && targetEnvironment && (
               <p className="text-sm text-muted-foreground">
-                Confirm moving <strong>{domain.domain}</strong> to{' '}
+                {t('domainDetail.reassign.confirmPrefix')}{' '}
+                <strong>{domain.domain}</strong>{' '}
+                {t('domainDetail.reassign.confirmTo')}{' '}
                 <strong>{targetProject.name}</strong> /{' '}
-                <strong>{targetEnvironment.name}</strong>.
+                <strong>{targetEnvironment.name}</strong>
+                {t('domainDetail.reassign.confirmEnd')}
               </p>
             )}
 
             <AlertDialogFooter>
               <AlertDialogCancel disabled={reassignDomain.isPending}>
-                Cancel
+                {t('common.cancel')}
               </AlertDialogCancel>
               <Button
                 onClick={handleReassignDomain}
@@ -1540,10 +1644,10 @@ export function DomainDetail() {
                 {reassignDomain.isPending ? (
                   <>
                     <Loader2 className="mr-2 size-4 animate-spin" />
-                    Moving…
+                    {t('domainDetail.reassign.moving')}
                   </>
                 ) : (
-                  'Confirm move'
+                  t('domainDetail.reassign.confirmMove')
                 )}
               </Button>
             </AlertDialogFooter>
@@ -1566,7 +1670,11 @@ export function DomainDetail() {
           <Alert variant="warning">
             <AlertTriangle className="size-4" />
             <AlertTitle>
-              Error: {domain.last_error_type || 'Certificate error'}
+              {t('domainDetail.errorBannerTitle', {
+                type:
+                  domain.last_error_type ||
+                  t('domainDetail.certificateErrorFallback'),
+              })}
             </AlertTitle>
             <AlertDescription>{domain.last_error}</AlertDescription>
           </Alert>
@@ -1579,11 +1687,11 @@ export function DomainDetail() {
           !hasHttpChallenge && (
             <Alert>
               <Globe className="size-4" />
-              <AlertTitle>HTTP-01 challenge</AlertTitle>
+              <AlertTitle>
+                {t('domainDetail.httpChallenge.panelTitle')}
+              </AlertTitle>
               <AlertDescription>
-                Your TLS certificate is being provisioned using HTTP-01
-                validation. Ensure your domain&apos;s A record points to your
-                server IP and port 80 is accessible.
+                {t('domainDetail.httpChallenge.provisioningDesc')}
               </AlertDescription>
             </Alert>
           )}
@@ -1599,6 +1707,7 @@ function DnsRecordsList({
   keyPrefix: string
   records: Array<{ name: string; value: string }>
 }) {
+  const { t } = useI18n()
   if (records.length === 0) return null
 
   return (
@@ -1613,10 +1722,15 @@ function DnsRecordsList({
           </Badge>
           <div className="min-w-0 space-y-1">
             <p className="break-all font-mono text-xs text-foreground">
-              <span className="text-muted-foreground">Name:</span> {record.name}
+              <span className="text-muted-foreground">
+                {t('domainDetail.dnsRecord.nameColon')}
+              </span>{' '}
+              {record.name}
             </p>
             <p className="break-all font-mono text-xs text-foreground">
-              <span className="text-muted-foreground">Value:</span>{' '}
+              <span className="text-muted-foreground">
+                {t('domainDetail.dnsRecord.valueColon')}
+              </span>{' '}
               {record.value}
             </p>
           </div>
@@ -1626,14 +1740,18 @@ function DnsRecordsList({
               minimal
               className="h-7 rounded-md border border-gray-950/10 dark:border-white/10 px-2 py-1 text-xs"
             >
-              <span className="max-sm:sr-only">Name</span>
+              <span className="max-sm:sr-only">
+                {t('domainDetail.dnsRecord.name')}
+              </span>
             </CopyButton>
             <CopyButton
               value={record.value}
               minimal
               className="h-7 rounded-md border border-gray-950/10 dark:border-white/10 px-2 py-1 text-xs"
             >
-              <span className="max-sm:sr-only">Value</span>
+              <span className="max-sm:sr-only">
+                {t('domainDetail.dnsRecord.value')}
+              </span>
             </CopyButton>
           </div>
         </div>
@@ -1665,6 +1783,7 @@ function DnsAutoProvision({
   pending: boolean
   canManage: boolean
 }) {
+  const { t } = useI18n()
   return (
     <div className="flex flex-col gap-3 rounded-md bg-muted/40 p-4 sm:flex-row sm:items-center">
       <div className="flex flex-1 items-start gap-3">
@@ -1672,9 +1791,11 @@ function DnsAutoProvision({
           <Wand2 className="size-4 text-primary" />
         </div>
         <div className="min-w-0">
-          <p className="text-sm font-medium">Auto-provision records</p>
+          <p className="text-sm font-medium">
+            {t('domainDetail.autoProvision.title')}
+          </p>
           <p className="text-xs text-muted-foreground">
-            Create TXT records using a configured DNS provider.
+            {t('domainDetail.autoProvision.description')}
           </p>
         </div>
       </div>
@@ -1682,12 +1803,12 @@ function DnsAutoProvision({
         <Skeleton
           role="status"
           className="h-8 w-full sm:w-48"
-          aria-label="Loading DNS providers"
+          aria-label={t('domainDetail.autoProvision.loadingAria')}
         />
       ) : failed && providers.length === 0 ? (
         <div className="space-y-2">
           <p role="alert" className="text-sm text-destructive">
-            Could not load DNS providers. Try again.
+            {t('domainDetail.autoProvision.loadError')}
           </p>
           <Button
             size="sm"
@@ -1697,17 +1818,20 @@ function DnsAutoProvision({
               if (!retrying) onRetry()
             }}
           >
-            {retrying ? 'Retrying…' : 'Retry DNS providers'}
+            {retrying
+              ? t('domainDetail.autoProvision.retrying')
+              : t('domainDetail.autoProvision.retryButton')}
           </Button>
         </div>
       ) : providers.length === 0 ? (
         <div className="space-y-2">
           <p className="text-sm text-muted-foreground">
-            No DNS provider is configured. Add one to create these TXT records
-            automatically.
+            {t('domainDetail.autoProvision.noneConfigured')}
           </p>
           <Button size="sm" variant="outline" asChild>
-            <Link to="/dns-providers">Add DNS provider</Link>
+            <Link to="/dns-providers">
+              {t('domainDetail.autoProvision.addProvider')}
+            </Link>
           </Button>
         </div>
       ) : (
@@ -1721,12 +1845,16 @@ function DnsAutoProvision({
                 if (!retrying) onRetry()
               }}
             >
-              {retrying ? 'Retrying…' : 'Retry DNS providers'}
+              {retrying
+                ? t('domainDetail.autoProvision.retrying')
+                : t('domainDetail.autoProvision.retryButton')}
             </Button>
           )}
           <Select value={selectedProvider} onValueChange={onProviderChange}>
             <SelectTrigger className="w-full sm:w-[200px]">
-              <SelectValue placeholder="Select provider" />
+              <SelectValue
+                placeholder={t('domainDetail.autoProvision.selectProvider')}
+              />
             </SelectTrigger>
             <SelectContent>
               {providers.map((provider) => (
@@ -1745,12 +1873,12 @@ function DnsAutoProvision({
             {pending ? (
               <>
                 <Loader2 className="mr-2 size-4 animate-spin" />
-                Creating…
+                {t('domainDetail.actions.creating')}
               </>
             ) : (
               <>
                 <Wand2 className="mr-2 size-4" />
-                Auto-create
+                {t('domainDetail.autoProvision.autoCreate')}
               </>
             )}
           </Button>
@@ -1774,6 +1902,7 @@ function RenewalAttemptIcon({ outcome }: { outcome: string }) {
 }
 
 function RenewalAttemptsTimeline({ domainName }: { domainName: string }) {
+  const { locale, t, tPlural, formatDate } = useI18n()
   const [page, setPage] = useState(1)
 
   const { data, isLoading } = useQuery({
@@ -1794,11 +1923,18 @@ function RenewalAttemptsTimeline({ domainName }: { domainName: string }) {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <History className="size-4 text-muted-foreground" />
-            <h2 className="text-sm font-semibold">Renewal history</h2>
+            <h2 className="text-sm font-semibold">
+              {t('domainDetail.renewalHistory.title')}
+            </h2>
           </div>
           {total > 0 && (
             <span className="text-xs text-muted-foreground">
-              {total} attempt{total === 1 ? '' : 's'}
+              {tPlural(
+                total,
+                'domainDetail.renewalHistory.attemptCount.one',
+                'domainDetail.renewalHistory.attemptCount.other',
+                { count: total }
+              )}
             </span>
           )}
         </div>
@@ -1806,11 +1942,11 @@ function RenewalAttemptsTimeline({ domainName }: { domainName: string }) {
         {isLoading ? (
           <div className="flex items-center gap-2 text-sm text-muted-foreground py-6 justify-center">
             <Loader2 className="size-4 animate-spin" />
-            Loading renewal history...
+            {t('domainDetail.renewalHistory.loading')}
           </div>
         ) : attempts.length === 0 ? (
           <p className="text-sm text-muted-foreground py-6 text-center">
-            No renewal attempts recorded yet.
+            {t('domainDetail.renewalHistory.empty')}
           </p>
         ) : (
           <div className="divide-y divide-border rounded-lg border border-gray-950/10 dark:border-white/10">
@@ -1823,13 +1959,13 @@ function RenewalAttemptsTimeline({ domainName }: { domainName: string }) {
                 <div className="flex-1 min-w-0 space-y-0.5">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-sm font-medium">
-                      {renewalAttemptStageLabel(attempt.stage)}
+                      {renewalAttemptStageLabel(attempt.stage, t)}
                     </span>
                     <Badge
                       variant={renewalAttemptOutcomeVariant(attempt.outcome)}
                       className="text-xs"
                     >
-                      {renewalAttemptOutcomeLabel(attempt.outcome)}
+                      {renewalAttemptOutcomeLabel(attempt.outcome, t)}
                     </Badge>
                     <Badge variant="outline" className="text-xs">
                       {attempt.verification_method}
@@ -1856,9 +1992,13 @@ function RenewalAttemptsTimeline({ domainName }: { domainName: string }) {
                   )}
                   <p
                     className="text-xs text-muted-foreground"
-                    title={formatUTCDate(attempt.created_at)}
+                    title={
+                      locale === 'en'
+                        ? formatUTCDate(attempt.created_at)
+                        : formatDate(attempt.created_at, 'date')
+                    }
                   >
-                    {formatLocalDateTime(attempt.created_at)}
+                    {formatDate(attempt.created_at, 'dateTime')}
                   </p>
                 </div>
               </div>
@@ -1875,10 +2015,10 @@ function RenewalAttemptsTimeline({ domainName }: { domainName: string }) {
               onClick={() => setPage((p) => Math.max(1, p - 1))}
             >
               <ChevronLeft className="size-4" />
-              Previous
+              {t('domainDetail.renewalHistory.previous')}
             </Button>
             <span className="text-xs text-muted-foreground">
-              Page {page} of {totalPages}
+              {t('domainDetail.renewalHistory.pageOf', { page, totalPages })}
             </span>
             <Button
               variant="outline"
@@ -1886,7 +2026,7 @@ function RenewalAttemptsTimeline({ domainName }: { domainName: string }) {
               disabled={page >= totalPages}
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
             >
-              Next
+              {t('domainDetail.renewalHistory.next')}
               <ChevronRight className="size-4" />
             </Button>
           </div>
@@ -1928,9 +2068,14 @@ function ExpiringSoonAlert({
   onRenew: () => void
   renewing: boolean
 }) {
+  const { t, formatDate } = useI18n()
   const remaining = expirationTime
     ? formatExpiryRemaining(expirationTime)
     : null
+  const formattedDuration = remaining
+    ? formatShortDuration(remaining, t)
+    : undefined
+  const formattedDate = formatDate(expirationTime || 0, 'dateTime')
   const variant =
     remaining?.expired || (remaining && remaining.totalHours < 48)
       ? 'destructive'
@@ -1939,15 +2084,25 @@ function ExpiringSoonAlert({
     <Alert variant={variant as 'destructive' | 'warning'}>
       <AlertTriangle className="size-4" />
       <AlertTitle>
-        {remaining?.expired
-          ? `Certificate expired ${remaining.short} ago`
-          : `Certificate expiring soon${remaining ? ` — in ${remaining.short}` : ''}`}
+        {remaining?.expired && formattedDuration
+          ? t('domainDetail.expiringSoon.expiredTitle', {
+              duration: formattedDuration,
+            })
+          : formattedDuration
+            ? t('domainDetail.expiringSoon.expiringWithDurationTitle', {
+                duration: formattedDuration,
+              })
+            : t('domainDetail.expiringSoon.expiringTitle')}
       </AlertTitle>
       <AlertDescription className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <span>
-          The TLS certificate {remaining?.expired ? 'expired' : 'will expire'}{' '}
-          on {formatLocalDateTime(expirationTime || 0)}. Renew it before
-          expiration to avoid service interruption.
+          {remaining?.expired
+            ? t('domainDetail.expiringSoon.expiredBody', {
+                date: formattedDate,
+              })
+            : t('domainDetail.expiringSoon.expiringBody', {
+                date: formattedDate,
+              })}
         </span>
         {canRenew && (
           <Button size="sm" onClick={onRenew} disabled={renewing}>
@@ -2040,7 +2195,7 @@ function InlineStepStrip({ steps }: { steps: InlineStep[] }) {
 function ActiveCertificateInner({
   domain,
   onRenew,
-  renewLabel = 'Renew certificate',
+  renewLabel,
   canManage,
   renewing,
   withHeader,
@@ -2052,14 +2207,19 @@ function ActiveCertificateInner({
   renewing?: boolean
   withHeader?: boolean
 }) {
+  const { locale, t, formatDate, formatRelativeTime } = useI18n()
   const [pemOpen, setPemOpen] = useState(false)
+  const resolvedRenewLabel =
+    renewLabel ?? t('domainDetail.actions.renewCertificate')
   return (
     <>
       {withHeader && (
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <CheckCircle className="size-5 text-green-600" />
-            <h2 className="text-lg font-semibold">Active TLS certificate</h2>
+            <h2 className="text-lg font-semibold">
+              {t('domainDetail.activeCert.title')}
+            </h2>
           </div>
           {onRenew && (
             <Button
@@ -2069,7 +2229,7 @@ function ActiveCertificateInner({
               disabled={canManage === false || renewing}
             >
               <RefreshCw className="mr-2 size-4" />
-              {renewLabel}
+              {resolvedRenewLabel}
             </Button>
           )}
         </div>
@@ -2077,37 +2237,49 @@ function ActiveCertificateInner({
       <Alert className="border-green-200 dark:border-green-900 bg-green-50/50 dark:bg-green-950/10">
         <CheckCircle className="size-4 text-green-600" />
         <AlertDescription>
-          Your TLS certificate is active and your domain is secured with HTTPS.
+          {t('domainDetail.activeCert.banner')}
         </AlertDescription>
       </Alert>
       <div className="grid grid-cols-1 gap-4 rounded-lg bg-muted/50 p-4 md:grid-cols-2">
         {domain.last_renewed ? (
           <div className="space-y-1">
             <span className="text-xs font-medium text-muted-foreground">
-              Last renewed
+              {t('domainDetail.activeCert.lastRenewed')}
             </span>
             <p
               className="text-sm font-medium flex items-center gap-2"
-              title={formatUTCDate(domain.last_renewed)}
+              title={
+                locale === 'en'
+                  ? formatUTCDate(domain.last_renewed)
+                  : formatDate(domain.last_renewed, 'date')
+              }
             >
               <Clock className="size-4" />
-              {formatDistanceToNowStrict(new Date(domain.last_renewed), {
-                addSuffix: true,
-              })}
+              {locale === 'en'
+                ? formatDistanceToNowStrict(new Date(domain.last_renewed), {
+                    addSuffix: true,
+                  })
+                : formatRelativeTime(domain.last_renewed)}
             </p>
           </div>
         ) : null}
         {domain.expiration_time ? (
           <div className="space-y-1">
             <span className="text-xs font-medium text-muted-foreground">
-              Expires
+              {t('domainDetail.activeCert.expires')}
             </span>
             <p
               className="text-sm font-medium flex items-center gap-2"
-              title={formatUTCDate(domain.expiration_time)}
+              title={
+                locale === 'en'
+                  ? formatUTCDate(domain.expiration_time)
+                  : formatDate(domain.expiration_time, 'date')
+              }
             >
               <Calendar className="size-4" />
-              in {formatDistanceToNowStrict(new Date(domain.expiration_time))}
+              {locale === 'en'
+                ? `in ${formatDistanceToNowStrict(new Date(domain.expiration_time))}`
+                : formatRelativeTime(domain.expiration_time)}
             </p>
           </div>
         ) : null}
@@ -2124,7 +2296,9 @@ function ActiveCertificateInner({
                       : 'mr-2 size-4 transition-transform'
                   }
                 />
-                {pemOpen ? 'Hide certificate' : 'Show certificate (PEM)'}
+                {pemOpen
+                  ? t('domainDetail.activeCert.hidePem')
+                  : t('domainDetail.activeCert.showPem')}
               </Button>
             </CollapsibleTrigger>
             <CopyButton
@@ -2170,6 +2344,7 @@ function HttpChallengePanel({
   hideActions?: boolean
   withHeader?: boolean
 }) {
+  const { t } = useI18n()
   const ip =
     publicIpData && typeof publicIpData === 'object' && 'ip' in publicIpData
       ? (publicIpData.ip as string)
@@ -2183,7 +2358,9 @@ function HttpChallengePanel({
     <div className="space-y-4">
       {withHeader && (
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold">HTTP-01 challenge</h2>
+          <h2 className="text-lg font-semibold">
+            {t('domainDetail.httpChallenge.panelTitle')}
+          </h2>
         </div>
       )}
 
@@ -2192,7 +2369,9 @@ function HttpChallengePanel({
           <div className="flex items-center justify-between border-b border-gray-950/5 dark:border-white/5 px-4 py-2.5">
             <div className="flex items-center gap-2">
               <Info className="size-4 text-blue-600" />
-              <span className="text-sm font-medium">DNS A record required</span>
+              <span className="text-sm font-medium">
+                {t('domainDetail.httpChallenge.dnsARecordRequired')}
+              </span>
             </div>
             <a
               href={`https://www.whatsmydns.net/#A/${domain.domain.replace('*.', '')}`}
@@ -2200,21 +2379,30 @@ function HttpChallengePanel({
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 text-xs text-blue-600 hover:underline"
             >
-              Check propagation
+              {t('domainDetail.dnsChallenge.checkPropagation')}
               <ExternalLink className="size-3" />
             </a>
           </div>
           <dl className="divide-y divide-gray-950/5 dark:divide-white/5 text-sm">
-            <DnsKvRow label="Name" value={dnsName} />
-            <DnsKvRow label="Type" value="A" copyable={false} />
-            <DnsKvRow label="Value" value={ip} />
+            <DnsKvRow
+              label={t('domainDetail.dnsRecord.name')}
+              value={dnsName}
+            />
+            <DnsKvRow
+              label={t('domainDetail.dnsRecord.type')}
+              value="A"
+              copyable={false}
+            />
+            <DnsKvRow label={t('domainDetail.dnsRecord.value')} value={ip} />
           </dl>
         </div>
       )}
 
       <div className="space-y-3 rounded-lg border border-gray-950/10 dark:border-white/10 p-4">
         <div className="flex items-center justify-between">
-          <span className="text-sm font-medium">Challenge URL</span>
+          <span className="text-sm font-medium">
+            {t('domainDetail.httpChallenge.challengeUrl')}
+          </span>
           <a
             href="https://letsdebug.net"
             target="_blank"
@@ -2236,7 +2424,9 @@ function HttpChallengePanel({
           />
         </div>
         <div>
-          <span className="text-sm font-medium">Expected response</span>
+          <span className="text-sm font-medium">
+            {t('domainDetail.httpChallenge.expectedResponse')}
+          </span>
         </div>
         <div className="flex items-center gap-2">
           <code className="flex-1 p-2.5 bg-muted rounded text-xs font-mono break-all">
@@ -2253,12 +2443,13 @@ function HttpChallengePanel({
       {httpDebugInfo?.dns_error && (
         <Alert variant="destructive">
           <AlertTriangle className="size-4" />
-          <AlertTitle>DNS configuration issue</AlertTitle>
+          <AlertTitle>
+            {t('domainDetail.httpChallenge.dnsIssueTitle')}
+          </AlertTitle>
           <AlertDescription>
             <p>{httpDebugInfo.dns_error}</p>
             <p className="text-sm mt-2">
-              Ensure your domain&apos;s A record points to your server IP
-              address.
+              {t('domainDetail.httpChallenge.dnsIssueHint')}
             </p>
           </AlertDescription>
         </Alert>
@@ -2269,9 +2460,11 @@ function HttpChallengePanel({
         httpDebugInfo.dns_a_records.length === 0 && (
           <Alert variant="warning">
             <AlertTriangle className="size-4" />
-            <AlertTitle>No DNS records found</AlertTitle>
+            <AlertTitle>
+              {t('domainDetail.httpChallenge.noDnsRecordsTitle')}
+            </AlertTitle>
             <AlertDescription>
-              Your domain doesn&apos;t have any A records pointing to a server.
+              {t('domainDetail.httpChallenge.noDnsRecordsDesc')}
             </AlertDescription>
           </Alert>
         )}
@@ -2282,9 +2475,11 @@ function HttpChallengePanel({
         httpDebugInfo.challenge_exists && (
           <Alert className="border-green-200 dark:border-green-900 bg-green-50/50 dark:bg-green-950/10">
             <CheckCircle className="size-4 text-green-600" />
-            <AlertTitle>Ready for validation</AlertTitle>
+            <AlertTitle>
+              {t('domainDetail.httpChallenge.readyTitle')}
+            </AlertTitle>
             <AlertDescription>
-              Your domain is pointing to the server and the challenge is ready.
+              {t('domainDetail.httpChallenge.readyDesc')}
             </AlertDescription>
           </Alert>
         )}
@@ -2295,18 +2490,18 @@ function HttpChallengePanel({
             {verifying ? (
               <>
                 <Loader2 className="mr-2 size-4 animate-spin" />
-                Verifying…
+                {t('domainDetail.actions.verifying')}
               </>
             ) : (
               <>
                 <CheckCircle className="mr-2 size-4" />
-                Verify & provision TLS
+                {t('domainDetail.httpChallenge.verifyAndProvision')}
               </>
             )}
           </Button>
           <Button variant="outline" onClick={onCancel} disabled={!canManage}>
             <XCircle className="mr-2 size-4" />
-            Cancel order
+            {t('domainDetail.actions.cancelOrder')}
           </Button>
         </div>
       )}
@@ -2364,29 +2559,35 @@ function FailedPanel({
   keyPrefix: string
   withHeader?: boolean
 }) {
+  const { t, tPlural } = useI18n()
   return (
     <div className="space-y-4">
       {withHeader && (
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold">Verification failed</h2>
-          <Badge variant="destructive">{domain.status}</Badge>
+          <h2 className="text-lg font-semibold">
+            {t('domainDetail.failed.title')}
+          </h2>
+          <Badge variant="destructive">
+            {formatStatusLabel(domain.status, t)}
+          </Badge>
         </div>
       )}
       <Alert variant="destructive">
         <AlertTriangle className="size-4" />
         <AlertTitle>
-          Error: {domain.last_error_type || 'Validation failed'}
+          {t('domainDetail.errorBannerTitle', {
+            type:
+              domain.last_error_type ||
+              t('domainDetail.validationFailedFallback'),
+          })}
         </AlertTitle>
         <AlertDescription>
-          {domain.last_error ||
-            'Certificate provisioning failed. Verify your DNS records and try again.'}
+          {domain.last_error || t('domainDetail.failed.fallbackError')}
         </AlertDescription>
       </Alert>
       {retryAction === 'new-order' && (
         <p className="text-sm text-muted-foreground">
-          The certificate authority rejected this challenge and it cannot be
-          verified again. Start a new order to get fresh DNS records (or HTTP
-          token) to publish before verifying.
+          {t('domainDetail.failed.caRejectedHint')}
         </p>
       )}
       <div className="flex flex-wrap gap-2">
@@ -2397,33 +2598,33 @@ function FailedPanel({
           {retrying ? (
             <>
               <Loader2 className="mr-2 size-4 animate-spin" />
-              Retrying…
+              {t('domainDetail.failed.retrying')}
             </>
           ) : retryAction === 'new-order' ? (
             <>
               <Shield className="mr-2 size-4" />
-              Start new order
+              {t('domainDetail.failed.startNewOrder')}
             </>
           ) : (
             <>
               <RefreshCw className="mr-2 size-4" />
-              Retry verification
+              {t('domainDetail.failed.retryVerification')}
             </>
           )}
         </Button>
         <Button variant="outline" onClick={onCancel} disabled={!canManage}>
           <XCircle className="mr-2 size-4" />
-          Cancel order
+          {t('domainDetail.actions.cancelOrder')}
         </Button>
       </div>
       {dnsTxtRecords.length > 0 && (
         <div className="space-y-2">
           <p className="text-xs text-muted-foreground">
-            Reference — verify{' '}
-            {dnsTxtRecords.length > 1
-              ? 'these records exist'
-              : 'this record exists'}{' '}
-            in DNS:
+            {tPlural(
+              dnsTxtRecords.length,
+              'domainDetail.failed.referenceDns.one',
+              'domainDetail.failed.referenceDns.other'
+            )}
           </p>
           <div className="divide-y divide-gray-950/5 dark:divide-white/5 rounded-lg border border-gray-950/10 dark:border-white/10 overflow-hidden">
             {dnsTxtRecords.map((record, index) => (
@@ -2436,11 +2637,15 @@ function FailedPanel({
                 </Badge>
                 <div className="min-w-0 space-y-1">
                   <p className="font-mono text-xs break-all">
-                    <span className="text-muted-foreground">Name:</span>{' '}
+                    <span className="text-muted-foreground">
+                      {t('domainDetail.dnsRecord.nameColon')}
+                    </span>{' '}
                     {record.name}
                   </p>
                   <p className="font-mono text-xs break-all">
-                    <span className="text-muted-foreground">Value:</span>{' '}
+                    <span className="text-muted-foreground">
+                      {t('domainDetail.dnsRecord.valueColon')}
+                    </span>{' '}
                     {record.value}
                   </p>
                 </div>

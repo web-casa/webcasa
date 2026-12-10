@@ -7,6 +7,9 @@ import type {
   PresetInfo,
   ProjectPresetResponse,
 } from '@/api/client'
+import { translate, type TranslateFn } from '@/i18n'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
 
 /** An app found by the public-repository scan, in the connected scan's shape. */
 export function fromPublicPreset(p: PresetInfo): ProjectPresetResponse {
@@ -76,10 +79,86 @@ export function importedApp(
   }
 }
 
+export type ImportRowFailure =
+  | { kind: 'step_error'; detail: string }
+  | { kind: 'step_failed'; label: string }
+  | { kind: 'interrupted' }
+  | { kind: 'earlier_step'; detail?: string }
+  | { kind: 'not_added_retry' }
+
+export type ImportRowStatus =
+  | { state: 'running' }
+  | { state: 'done' }
+  | { state: 'failed'; failure: ImportRowFailure }
+
 export type ImportRowState =
   | { state: 'running' }
   | { state: 'done' }
   | { state: 'failed'; message: string }
+
+export function formatImportRowFailure(
+  failure: ImportRowFailure,
+  t: TranslateFn = defaultT
+): string {
+  switch (failure.kind) {
+    case 'step_error':
+      return failure.detail
+    case 'step_failed':
+      return t('groupImport.rowError.stepFailed', { label: failure.label })
+    case 'interrupted':
+      return t('groupImport.rowError.interrupted')
+    case 'earlier_step':
+      return t('groupImport.rowError.notAddedYet', {
+        reason: failure.detail ?? t('groupImport.rowError.earlierStepFailed'),
+      })
+    case 'not_added_retry':
+      return t('groupImport.rowError.notAddedRetry')
+  }
+}
+
+/**
+ * Structured row status derived from the server's steps, so UI components can
+ * store locale-independent state and format failure text live on render.
+ */
+export function importRowStatuses(
+  instantiation: Pick<
+    InstantiationResponse,
+    'services' | 'steps' | 'status' | 'error'
+  >
+): ImportRowStatus[] {
+  const finished =
+    instantiation.status !== 'pending' && instantiation.status !== 'running'
+  return instantiation.services.map((service) => {
+    const own = instantiation.steps.filter((step) =>
+      step.key.endsWith(`:${service.template_service}`)
+    )
+    const failed = own.find((step) => step.status === 'failed')
+    if (failed) {
+      return {
+        state: 'failed',
+        failure: failed.error
+          ? { kind: 'step_error', detail: failed.error }
+          : { kind: 'step_failed', label: failed.label },
+      }
+    }
+    if (own.length > 0 && own.every((step) => step.status === 'done')) {
+      return { state: 'done' }
+    }
+    if (finished && instantiation.status !== 'succeeded') {
+      return {
+        state: 'failed',
+        failure:
+          instantiation.status === 'interrupted'
+            ? { kind: 'interrupted' }
+            : {
+                kind: 'earlier_step',
+                detail: instantiation.error ?? undefined,
+              },
+      }
+    }
+    return { state: 'running' }
+  })
+}
 
 /**
  * Where each imported app stands, from the server's steps. `services[i]` is
@@ -91,35 +170,14 @@ export function importRowStates(
   instantiation: Pick<
     InstantiationResponse,
     'services' | 'steps' | 'status' | 'error'
-  >
+  >,
+  t: TranslateFn = defaultT
 ): ImportRowState[] {
-  const finished =
-    instantiation.status !== 'pending' && instantiation.status !== 'running'
-  return instantiation.services.map((service) => {
-    const own = instantiation.steps.filter((step) =>
-      step.key.endsWith(`:${service.template_service}`)
-    )
-    const failed = own.find((step) => step.status === 'failed')
-    if (failed) {
-      return {
-        state: 'failed',
-        message: failed.error ?? `${failed.label} failed`,
-      }
-    }
-    if (own.length > 0 && own.every((step) => step.status === 'done')) {
-      return { state: 'done' }
-    }
-    if (finished && instantiation.status !== 'succeeded') {
-      return {
-        state: 'failed',
-        message:
-          instantiation.status === 'interrupted'
-            ? 'The server restarted before this finished. Retry to continue.'
-            : `Not added yet: ${instantiation.error ?? 'an earlier step failed'}`,
-      }
-    }
-    return { state: 'running' }
-  })
+  return importRowStatuses(instantiation).map((row) =>
+    row.state === 'failed'
+      ? { state: 'failed', message: formatImportRowFailure(row.failure, t) }
+      : row
+  )
 }
 
 /** Most top-level apps a scan preselects; past this, the user picks. */

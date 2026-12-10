@@ -33,6 +33,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { PageHeader } from '@/components/layout/PageContainer'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useI18n, type TranslateFn, type TranslationKey } from '@/i18n'
 import { cn } from '@/lib/utils'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -47,11 +48,12 @@ import {
 import {
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ComponentType,
   type SVGProps,
 } from 'react'
-import { useForm } from 'react-hook-form'
+import { useForm, type FieldValues, type UseFormReturn } from 'react-hook-form'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { useUrlSearchText } from '@temps-sdk/ds'
@@ -70,6 +72,15 @@ import {
 
 type DnsProviderType = Exclude<ApiDnsProviderType, 'manual' | 'pebble'>
 
+// Provider definition (stable ID + translation key)
+interface ProviderDefinition {
+  type: DnsProviderType
+  name: string
+  descriptionKey: TranslationKey
+  icon: ComponentType<SVGProps<SVGSVGElement> & { className?: string }>
+  keywords: string[]
+}
+
 // Provider info for the selection step
 interface ProviderInfo {
   type: DnsProviderType
@@ -79,143 +90,245 @@ interface ProviderInfo {
   keywords: string[]
 }
 
+type AddProviderErrorState =
+  | { kind: 'server'; message: string }
+  | {
+      kind: 'clientKey'
+      key: 'deliveryErrors.requestFailed' | 'deliveryErrors.noResult'
+    }
+
+class AddProviderSubmitError extends Error {
+  readonly state: AddProviderErrorState
+
+  constructor(message: string, state: AddProviderErrorState) {
+    super(message)
+    this.state = state
+  }
+}
+
+function hasServerErrorMessage(error: unknown): boolean {
+  if (error instanceof Error) return true
+  if (error && typeof error === 'object') {
+    return (
+      ('detail' in error && typeof error.detail === 'string') ||
+      ('message' in error && typeof error.message === 'string') ||
+      ('title' in error && typeof error.title === 'string')
+    )
+  }
+  return false
+}
+
+function revalidateClientFormErrors<T extends FieldValues>(
+  form: UseFormReturn<T>
+) {
+  const clientErrorFields = (
+    Object.entries(form.formState.errors) as Array<
+      [keyof T & string, { type?: string } | undefined]
+    >
+  )
+    .filter(([, err]) => err && err.type !== 'server' && err.type !== 'manual')
+    .map(([field]) => field)
+  if (clientErrorFields.length > 0) {
+    void form.trigger(clientErrorFields as Parameters<typeof form.trigger>[0])
+  }
+}
+
 // Cloudflare form schema
-const cloudflareFormSchema = z.object({
-  name: z.string().min(1, 'Name is required'),
-  description: z.string().optional(),
-  api_token: z.string().min(1, 'API token is required'),
-  account_id: z.string().optional(),
-})
+function createCloudflareFormSchema(t: TranslateFn) {
+  return z.object({
+    name: z.string().min(1, t('addDnsProvider.validation.nameRequired')),
+    description: z.string().optional(),
+    api_token: z
+      .string()
+      .min(1, t('addDnsProvider.validation.apiTokenRequired')),
+    account_id: z.string().optional(),
+  })
+}
 
-type CloudflareFormData = z.infer<typeof cloudflareFormSchema>
+type CloudflareFormData = z.infer<ReturnType<typeof createCloudflareFormSchema>>
 
-const bunnyFormSchema = z.object({
-  name: z.string().trim().min(1, 'Name is required'),
-  description: z.string().optional(),
-  api_key: z.string().trim().min(1, 'API key is required'),
-})
-type BunnyFormData = z.infer<typeof bunnyFormSchema>
+function createBunnyFormSchema(t: TranslateFn) {
+  return z.object({
+    name: z.string().trim().min(1, t('addDnsProvider.validation.nameRequired')),
+    description: z.string().optional(),
+    api_key: z
+      .string()
+      .trim()
+      .min(1, t('addDnsProvider.validation.apiKeyRequired')),
+  })
+}
+type BunnyFormData = z.infer<ReturnType<typeof createBunnyFormSchema>>
 
 // Namecheap form schema
-const namecheapFormSchema = z.object({
-  name: z.string().min(1, 'Name is required'),
-  description: z.string().optional(),
-  api_user: z.string().min(1, 'API user is required'),
-  api_key: z.string().min(1, 'API key is required'),
-  client_ip: z.string().optional(),
-  sandbox: z.boolean(),
-})
+function createNamecheapFormSchema(t: TranslateFn) {
+  return z.object({
+    name: z.string().min(1, t('addDnsProvider.validation.nameRequired')),
+    description: z.string().optional(),
+    api_user: z.string().min(1, t('addDnsProvider.validation.apiUserRequired')),
+    api_key: z.string().min(1, t('addDnsProvider.validation.apiKeyRequired')),
+    client_ip: z.string().optional(),
+    sandbox: z.boolean(),
+  })
+}
 
-type NamecheapFormData = z.infer<typeof namecheapFormSchema>
+type NamecheapFormData = z.infer<ReturnType<typeof createNamecheapFormSchema>>
 
 // Route53 form schema
-const route53FormSchema = z.object({
-  name: z.string().min(1, 'Name is required'),
-  description: z.string().optional(),
-  access_key_id: z.string().min(1, 'Access Key ID is required'),
-  secret_access_key: z.string().min(1, 'Secret Access Key is required'),
-  session_token: z.string().optional(),
-  region: z.string().optional(),
-})
+function createRoute53FormSchema(t: TranslateFn) {
+  return z.object({
+    name: z.string().min(1, t('addDnsProvider.validation.nameRequired')),
+    description: z.string().optional(),
+    access_key_id: z
+      .string()
+      .min(1, t('addDnsProvider.validation.accessKeyIdRequired')),
+    secret_access_key: z
+      .string()
+      .min(1, t('addDnsProvider.validation.secretAccessKeyRequired')),
+    session_token: z.string().optional(),
+    region: z.string().optional(),
+  })
+}
 
-type Route53FormData = z.infer<typeof route53FormSchema>
+type Route53FormData = z.infer<ReturnType<typeof createRoute53FormSchema>>
 
 // DigitalOcean form schema
-const digitaloceanFormSchema = z.object({
-  name: z.string().min(1, 'Name is required'),
-  description: z.string().optional(),
-  api_token: z.string().min(1, 'API token is required'),
-})
+function createDigitalOceanFormSchema(t: TranslateFn) {
+  return z.object({
+    name: z.string().min(1, t('addDnsProvider.validation.nameRequired')),
+    description: z.string().optional(),
+    api_token: z
+      .string()
+      .min(1, t('addDnsProvider.validation.apiTokenRequired')),
+  })
+}
 
-type DigitalOceanFormData = z.infer<typeof digitaloceanFormSchema>
+type DigitalOceanFormData = z.infer<
+  ReturnType<typeof createDigitalOceanFormSchema>
+>
 
 // GCP form schema
-const gcpFormSchema = z.object({
-  name: z.string().min(1, 'Name is required'),
-  description: z.string().optional(),
-  service_account_email: z.string().email('Valid email is required'),
-  private_key: z.string().min(1, 'Private key is required'),
-  project_id: z.string().min(1, 'Project ID is required'),
-})
+function createGcpFormSchema(t: TranslateFn) {
+  return z.object({
+    name: z.string().min(1, t('addDnsProvider.validation.nameRequired')),
+    description: z.string().optional(),
+    service_account_email: z
+      .string()
+      .email(t('addDnsProvider.validation.validEmailRequired')),
+    private_key: z
+      .string()
+      .min(1, t('addDnsProvider.validation.privateKeyRequired')),
+    project_id: z
+      .string()
+      .min(1, t('addDnsProvider.validation.projectIdRequired')),
+  })
+}
 
-type GcpFormData = z.infer<typeof gcpFormSchema>
+type GcpFormData = z.infer<ReturnType<typeof createGcpFormSchema>>
 
 // Azure form schema
-const azureFormSchema = z.object({
-  name: z.string().min(1, 'Name is required'),
-  description: z.string().optional(),
-  tenant_id: z.string().min(1, 'Tenant ID is required'),
-  client_id: z.string().min(1, 'Client ID is required'),
-  client_secret: z.string().min(1, 'Client Secret is required'),
-  subscription_id: z.string().min(1, 'Subscription ID is required'),
-  resource_group: z.string().min(1, 'Resource Group is required'),
-})
+function createAzureFormSchema(t: TranslateFn) {
+  return z.object({
+    name: z.string().min(1, t('addDnsProvider.validation.nameRequired')),
+    description: z.string().optional(),
+    tenant_id: z
+      .string()
+      .min(1, t('addDnsProvider.validation.tenantIdRequired')),
+    client_id: z
+      .string()
+      .min(1, t('addDnsProvider.validation.clientIdRequired')),
+    client_secret: z
+      .string()
+      .min(1, t('addDnsProvider.validation.clientSecretRequired')),
+    subscription_id: z
+      .string()
+      .min(1, t('addDnsProvider.validation.subscriptionIdRequired')),
+    resource_group: z
+      .string()
+      .min(1, t('addDnsProvider.validation.resourceGroupRequired')),
+  })
+}
 
-type AzureFormData = z.infer<typeof azureFormSchema>
+type AzureFormData = z.infer<ReturnType<typeof createAzureFormSchema>>
 
 // PowerDNS form schema
-const powerdnsFormSchema = z.object({
-  name: z.string().trim().min(1, 'Name is required'),
-  description: z.string().optional(),
-  api_url: z
-    .string()
-    .trim()
-    .min(1, 'API URL is required')
-    .regex(/^https?:\/\/[^\s/]+/i, 'Use an http:// or https:// URL'),
-  api_key: z.string().trim().min(1, 'API key is required'),
-  server_id: z.string().trim().optional(),
-})
+function createPowerDnsFormSchema(t: TranslateFn) {
+  return z.object({
+    name: z.string().trim().min(1, t('addDnsProvider.validation.nameRequired')),
+    description: z.string().optional(),
+    api_url: z
+      .string()
+      .trim()
+      .min(1, t('addDnsProvider.validation.apiUrlRequired'))
+      .regex(
+        /^https?:\/\/[^\s/]+/i,
+        t('addDnsProvider.validation.apiUrlFormat')
+      ),
+    api_key: z
+      .string()
+      .trim()
+      .min(1, t('addDnsProvider.validation.apiKeyRequired')),
+    server_id: z.string().trim().optional(),
+  })
+}
 
-type PowerDnsFormData = z.infer<typeof powerdnsFormSchema>
+type PowerDnsFormData = z.infer<ReturnType<typeof createPowerDnsFormSchema>>
 
-// Provider data
-const PROVIDERS: ProviderInfo[] = [
+// Provider definitions (stable IDs with bilingual keywords for search)
+const PROVIDER_DEFINITIONS: ProviderDefinition[] = [
   {
     type: 'cloudflare',
     name: 'Cloudflare',
-    description: 'Global CDN & DNS provider',
+    descriptionKey: 'addDnsProvider.provider.cloudflare.desc',
     icon: CloudflareIcon,
-    keywords: ['cloudflare', 'cdn', 'dns', 'global', 'cloud'],
+    keywords: ['cloudflare', 'cdn', 'dns', 'global', 'cloud', '全球', '服务商'],
   },
   {
     type: 'bunny',
     name: 'bunny.net DNS',
-    description: 'Manage DNS zones and records hosted at Bunny',
+    descriptionKey: 'addDnsProvider.provider.bunny.desc',
     icon: BunnyIcon,
-    keywords: ['bunny', 'bunny.net', 'dns', 'zone'],
+    keywords: ['bunny', 'bunny.net', 'dns', 'zone', '区域', '记录'],
   },
   {
     type: 'route53',
     name: 'AWS Route 53',
-    description: 'Amazon Web Services DNS',
+    descriptionKey: 'addDnsProvider.provider.route53.desc',
     icon: AwsRoute53Icon,
-    keywords: ['aws', 'amazon', 'route53', 'route 53', 'amazon web services'],
+    keywords: [
+      'aws',
+      'amazon',
+      'route53',
+      'route 53',
+      'amazon web services',
+      '亚马逊',
+      '亚马逊云',
+    ],
   },
   {
     type: 'gcp',
     name: 'Google Cloud DNS',
-    description: 'Google Cloud Platform DNS',
+    descriptionKey: 'addDnsProvider.provider.gcp.desc',
     icon: GoogleCloudIcon,
-    keywords: ['gcp', 'google', 'google cloud', 'gcloud'],
+    keywords: ['gcp', 'google', 'google cloud', 'gcloud', '谷歌', '谷歌云'],
   },
   {
     type: 'azure',
     name: 'Azure DNS',
-    description: 'Microsoft Azure DNS',
+    descriptionKey: 'addDnsProvider.provider.azure.desc',
     icon: AzureIcon,
-    keywords: ['azure', 'microsoft', 'microsoft azure'],
+    keywords: ['azure', 'microsoft', 'microsoft azure', '微软'],
   },
   {
     type: 'digitalocean',
     name: 'DigitalOcean',
-    description: 'DigitalOcean DNS',
+    descriptionKey: 'addDnsProvider.provider.digitalocean.desc',
     icon: DigitalOceanIcon,
     keywords: ['digitalocean', 'digital ocean', 'do'],
   },
   {
     type: 'powerdns',
     name: 'PowerDNS',
-    description: 'Self-hosted PowerDNS Authoritative Server',
+    descriptionKey: 'addDnsProvider.provider.powerdns.desc',
     icon: PowerDnsIcon,
     keywords: [
       'powerdns',
@@ -225,25 +338,22 @@ const PROVIDERS: ProviderInfo[] = [
       'authoritative',
       'on-premise',
       'private',
+      '自托管',
+      '权威',
+      '私有',
     ],
   },
   {
     type: 'namecheap',
     name: 'Namecheap',
-    description: 'Domain registrar & DNS',
+    descriptionKey: 'addDnsProvider.provider.namecheap.desc',
     icon: NamecheapIcon,
-    keywords: ['namecheap', 'domain', 'registrar'],
+    keywords: ['namecheap', 'domain', 'registrar', '域名', '注册商'],
   },
 ]
 
 // Wizard steps
 type WizardStep = 'provider' | 'info' | 'credentials'
-
-const STEPS: { id: WizardStep; label: string }[] = [
-  { id: 'provider', label: 'Select provider' },
-  { id: 'info', label: 'Basic information' },
-  { id: 'credentials', label: 'Credentials' },
-]
 
 // Provider card component for selection
 function ProviderCard({
@@ -352,6 +462,7 @@ function StepIndicator({
 }
 
 export function AddDnsProvider() {
+  const { locale, t } = useI18n()
   const { setBreadcrumbs } = useBreadcrumbs()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -362,28 +473,82 @@ export function AddDnsProvider() {
   const [currentStep, setCurrentStep] = useState<WizardStep>('provider')
   const [providerType, setProviderType] = useState<DnsProviderType | null>(
     () =>
-      PROVIDERS.find(
+      PROVIDER_DEFINITIONS.find(
         (provider) => provider.type === searchParams.get('provider')
       )?.type ?? null
   )
   const [searchQuery, setSearchQuery] = useUrlSearchText('q')
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<AddProviderErrorState | null>(null)
 
-  // Filter providers based on search query
+  const providers = useMemo<ProviderInfo[]>(
+    () =>
+      PROVIDER_DEFINITIONS.map((def) => ({
+        type: def.type,
+        name: def.name,
+        description: t(def.descriptionKey),
+        icon: def.icon,
+        keywords: def.keywords,
+      })),
+    [t]
+  )
+
+  const steps = useMemo<{ id: WizardStep; label: string }[]>(
+    () => [
+      { id: 'provider', label: t('addDnsProvider.steps.selectProvider') },
+      { id: 'info', label: t('addDnsProvider.steps.basicInfo') },
+      { id: 'credentials', label: t('addDnsProvider.steps.credentials') },
+    ],
+    [t]
+  )
+
+  // Filter providers based on search query (matches stable ID, brand name, localized description, and keywords)
   const filteredProviders = useMemo(() => {
-    if (!searchQuery.trim()) return PROVIDERS
+    if (!searchQuery.trim()) return providers
 
     const query = searchQuery.toLowerCase()
-    return PROVIDERS.filter(
+    return providers.filter(
       (provider) =>
+        provider.type.toLowerCase().includes(query) ||
         provider.name.toLowerCase().includes(query) ||
         provider.description.toLowerCase().includes(query) ||
-        provider.keywords.some((keyword) => keyword.includes(query))
+        provider.keywords.some((keyword) =>
+          keyword.toLowerCase().includes(query)
+        )
     )
-  }, [searchQuery])
+  }, [providers, searchQuery])
+
+  const cloudflareResolver = useMemo(
+    () => zodResolver(createCloudflareFormSchema(t)),
+    [t]
+  )
+  const bunnyResolver = useMemo(
+    () => zodResolver(createBunnyFormSchema(t)),
+    [t]
+  )
+  const namecheapResolver = useMemo(
+    () => zodResolver(createNamecheapFormSchema(t)),
+    [t]
+  )
+  const route53Resolver = useMemo(
+    () => zodResolver(createRoute53FormSchema(t)),
+    [t]
+  )
+  const digitaloceanResolver = useMemo(
+    () => zodResolver(createDigitalOceanFormSchema(t)),
+    [t]
+  )
+  const gcpResolver = useMemo(() => zodResolver(createGcpFormSchema(t)), [t])
+  const azureResolver = useMemo(
+    () => zodResolver(createAzureFormSchema(t)),
+    [t]
+  )
+  const powerdnsResolver = useMemo(
+    () => zodResolver(createPowerDnsFormSchema(t)),
+    [t]
+  )
 
   const cloudflareForm = useForm<CloudflareFormData>({
-    resolver: zodResolver(cloudflareFormSchema),
+    resolver: cloudflareResolver,
     defaultValues: {
       name: '',
       description: '',
@@ -393,12 +558,12 @@ export function AddDnsProvider() {
   })
 
   const bunnyForm = useForm<BunnyFormData>({
-    resolver: zodResolver(bunnyFormSchema),
+    resolver: bunnyResolver,
     defaultValues: { name: '', description: '', api_key: '' },
   })
 
   const namecheapForm = useForm<NamecheapFormData>({
-    resolver: zodResolver(namecheapFormSchema),
+    resolver: namecheapResolver,
     defaultValues: {
       name: '',
       description: '',
@@ -410,7 +575,7 @@ export function AddDnsProvider() {
   })
 
   const route53Form = useForm<Route53FormData>({
-    resolver: zodResolver(route53FormSchema),
+    resolver: route53Resolver,
     defaultValues: {
       name: '',
       description: '',
@@ -422,7 +587,7 @@ export function AddDnsProvider() {
   })
 
   const digitaloceanForm = useForm<DigitalOceanFormData>({
-    resolver: zodResolver(digitaloceanFormSchema),
+    resolver: digitaloceanResolver,
     defaultValues: {
       name: '',
       description: '',
@@ -431,7 +596,7 @@ export function AddDnsProvider() {
   })
 
   const gcpForm = useForm<GcpFormData>({
-    resolver: zodResolver(gcpFormSchema),
+    resolver: gcpResolver,
     defaultValues: {
       name: '',
       description: '',
@@ -442,7 +607,7 @@ export function AddDnsProvider() {
   })
 
   const azureForm = useForm<AzureFormData>({
-    resolver: zodResolver(azureFormSchema),
+    resolver: azureResolver,
     defaultValues: {
       name: '',
       description: '',
@@ -455,7 +620,7 @@ export function AddDnsProvider() {
   })
 
   const powerdnsForm = useForm<PowerDnsFormData>({
-    resolver: zodResolver(powerdnsFormSchema),
+    resolver: powerdnsResolver,
     defaultValues: {
       name: '',
       description: '',
@@ -465,12 +630,68 @@ export function AddDnsProvider() {
     },
   })
 
+  // Re-translate active client-side validation messages on locale switch without
+  // overwriting server errors or clearing user input.
+  const previousLocaleRef = useRef(locale)
+  useEffect(() => {
+    if (previousLocaleRef.current === locale) return
+    previousLocaleRef.current = locale
+    revalidateClientFormErrors(cloudflareForm)
+    revalidateClientFormErrors(bunnyForm)
+    revalidateClientFormErrors(namecheapForm)
+    revalidateClientFormErrors(route53Form)
+    revalidateClientFormErrors(digitaloceanForm)
+    revalidateClientFormErrors(gcpForm)
+    revalidateClientFormErrors(azureForm)
+    revalidateClientFormErrors(powerdnsForm)
+  }, [
+    locale,
+    cloudflareForm,
+    bunnyForm,
+    namecheapForm,
+    route53Form,
+    digitaloceanForm,
+    gcpForm,
+    azureForm,
+    powerdnsForm,
+  ])
+
   const createProviderMut = useMutation({
     mutationFn: async (request: CreateDnsProviderRequest) => {
-      return requireDeliveryData(await createProvider({ body: request }))
+      const response = await createProvider({ body: request })
+      if (response.error) {
+        const hasServerMsg = hasServerErrorMessage(response.error)
+        try {
+          requireDeliveryData(response, t)
+        } catch (err) {
+          const message =
+            err instanceof Error
+              ? err.message
+              : t('deliveryErrors.requestFailed')
+          throw new AddProviderSubmitError(
+            message,
+            hasServerMsg
+              ? { kind: 'server', message }
+              : { kind: 'clientKey', key: 'deliveryErrors.requestFailed' }
+          )
+        }
+      }
+      if (response.data === undefined) {
+        try {
+          requireDeliveryData(response, t)
+        } catch (err) {
+          const message =
+            err instanceof Error ? err.message : t('deliveryErrors.noResult')
+          throw new AddProviderSubmitError(message, {
+            kind: 'clientKey',
+            key: 'deliveryErrors.noResult',
+          })
+        }
+      }
+      return requireDeliveryData(response, t)
     },
     onSuccess: (provider) => {
-      toast.success('DNS provider created successfully')
+      toast.success(t('addDnsProvider.toast.created'))
       queryClient.invalidateQueries({ queryKey: ['dnsProviders'] })
       if (provider) {
         // Opened from a form that needs a provider (e.g. a tunnel's setup):
@@ -484,21 +705,28 @@ export function AddDnsProvider() {
       }
     },
     onError: (err: Error) => {
-      setError(err.message)
-      toast.error('Failed to create DNS provider', {
-        description: err.message,
+      const nextError: AddProviderErrorState =
+        err instanceof AddProviderSubmitError
+          ? err.state
+          : err.message
+            ? { kind: 'server', message: err.message }
+            : { kind: 'clientKey', key: 'deliveryErrors.requestFailed' }
+      setError(nextError)
+      toast.error(t('addDnsProvider.toast.createFailed'), {
+        description:
+          nextError.kind === 'server' ? nextError.message : t(nextError.key),
       })
     },
   })
 
   useEffect(() => {
     setBreadcrumbs([
-      { label: 'DNS providers', href: '/dns-providers' },
-      { label: 'Add provider' },
+      { label: t('addDnsProvider.breadcrumbParent'), href: '/dns-providers' },
+      { label: t('addDnsProvider.breadcrumbCurrent') },
     ])
-  }, [setBreadcrumbs])
+  }, [setBreadcrumbs, t])
 
-  usePageTitle('Add DNS provider')
+  usePageTitle(t('addDnsProvider.pageTitle'))
 
   const handleProviderSelect = (type: DnsProviderType) => {
     setProviderType(type)
@@ -508,7 +736,7 @@ export function AddDnsProvider() {
   const handleNext = async () => {
     if (currentStep === 'provider') {
       if (!providerType) {
-        toast.error('Please select a provider')
+        toast.error(t('addDnsProvider.toast.selectProvider'))
         return
       }
       setCurrentStep('info')
@@ -714,7 +942,13 @@ export function AddDnsProvider() {
     }
   }
 
-  const selectedProvider = PROVIDERS.find((p) => p.type === providerType)
+  const selectedProvider = providers.find((p) => p.type === providerType)
+  const errorMessage =
+    error === null
+      ? null
+      : error.kind === 'server'
+        ? error.message
+        : t(error.key)
 
   const handleEnterSubmit = useEnterSubmit(() => {
     if (currentStep === 'credentials') {
@@ -728,6 +962,13 @@ export function AddDnsProvider() {
   const renderBasicInfoFields = () => {
     if (!selectedProvider) return null
 
+    const defaultNamePlaceholder = t('addDnsProvider.field.namePlaceholder', {
+      provider: selectedProvider.name,
+    })
+    const defaultDescPlaceholder = t(
+      'addDnsProvider.field.descriptionPlaceholder'
+    )
+
     switch (providerType) {
       case 'cloudflare':
         return (
@@ -738,15 +979,12 @@ export function AddDnsProvider() {
                 name="name"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Name</FormLabel>
+                    <FormLabel>{t('addDnsProvider.field.name')}</FormLabel>
                     <FormControl>
-                      <Input
-                        placeholder={`My ${selectedProvider.name} Account`}
-                        {...field}
-                      />
+                      <Input placeholder={defaultNamePlaceholder} {...field} />
                     </FormControl>
                     <FormDescription>
-                      A friendly name to identify this provider
+                      {t('addDnsProvider.field.nameDesc')}
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
@@ -757,10 +995,12 @@ export function AddDnsProvider() {
                 name="description"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Description (optional)</FormLabel>
+                    <FormLabel>
+                      {t('addDnsProvider.field.description')}
+                    </FormLabel>
                     <FormControl>
                       <Textarea
-                        placeholder="DNS provider for production domains"
+                        placeholder={defaultDescPlaceholder}
                         {...field}
                       />
                     </FormControl>
@@ -781,15 +1021,12 @@ export function AddDnsProvider() {
                 name="name"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Name</FormLabel>
+                    <FormLabel>{t('addDnsProvider.field.name')}</FormLabel>
                     <FormControl>
-                      <Input
-                        placeholder={`My ${selectedProvider.name} Account`}
-                        {...field}
-                      />
+                      <Input placeholder={defaultNamePlaceholder} {...field} />
                     </FormControl>
                     <FormDescription>
-                      A friendly name to identify this provider
+                      {t('addDnsProvider.field.nameDesc')}
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
@@ -800,10 +1037,12 @@ export function AddDnsProvider() {
                 name="description"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Description (optional)</FormLabel>
+                    <FormLabel>
+                      {t('addDnsProvider.field.description')}
+                    </FormLabel>
                     <FormControl>
                       <Textarea
-                        placeholder="DNS provider for production domains"
+                        placeholder={defaultDescPlaceholder}
                         {...field}
                       />
                     </FormControl>
@@ -824,15 +1063,12 @@ export function AddDnsProvider() {
                 name="name"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Name</FormLabel>
+                    <FormLabel>{t('addDnsProvider.field.name')}</FormLabel>
                     <FormControl>
-                      <Input
-                        placeholder={`My ${selectedProvider.name} Account`}
-                        {...field}
-                      />
+                      <Input placeholder={defaultNamePlaceholder} {...field} />
                     </FormControl>
                     <FormDescription>
-                      A friendly name to identify this provider
+                      {t('addDnsProvider.field.nameDesc')}
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
@@ -843,10 +1079,12 @@ export function AddDnsProvider() {
                 name="description"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Description (optional)</FormLabel>
+                    <FormLabel>
+                      {t('addDnsProvider.field.description')}
+                    </FormLabel>
                     <FormControl>
                       <Textarea
-                        placeholder="DNS provider for production domains"
+                        placeholder={defaultDescPlaceholder}
                         {...field}
                       />
                     </FormControl>
@@ -867,15 +1105,12 @@ export function AddDnsProvider() {
                 name="name"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Name</FormLabel>
+                    <FormLabel>{t('addDnsProvider.field.name')}</FormLabel>
                     <FormControl>
-                      <Input
-                        placeholder={`My ${selectedProvider.name} Account`}
-                        {...field}
-                      />
+                      <Input placeholder={defaultNamePlaceholder} {...field} />
                     </FormControl>
                     <FormDescription>
-                      A friendly name to identify this provider
+                      {t('addDnsProvider.field.nameDesc')}
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
@@ -886,10 +1121,12 @@ export function AddDnsProvider() {
                 name="description"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Description (optional)</FormLabel>
+                    <FormLabel>
+                      {t('addDnsProvider.field.description')}
+                    </FormLabel>
                     <FormControl>
                       <Textarea
-                        placeholder="DNS provider for production domains"
+                        placeholder={defaultDescPlaceholder}
                         {...field}
                       />
                     </FormControl>
@@ -910,15 +1147,12 @@ export function AddDnsProvider() {
                 name="name"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Name</FormLabel>
+                    <FormLabel>{t('addDnsProvider.field.name')}</FormLabel>
                     <FormControl>
-                      <Input
-                        placeholder={`My ${selectedProvider.name} Account`}
-                        {...field}
-                      />
+                      <Input placeholder={defaultNamePlaceholder} {...field} />
                     </FormControl>
                     <FormDescription>
-                      A friendly name to identify this provider
+                      {t('addDnsProvider.field.nameDesc')}
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
@@ -929,10 +1163,12 @@ export function AddDnsProvider() {
                 name="description"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Description (optional)</FormLabel>
+                    <FormLabel>
+                      {t('addDnsProvider.field.description')}
+                    </FormLabel>
                     <FormControl>
                       <Textarea
-                        placeholder="DNS provider for production domains"
+                        placeholder={defaultDescPlaceholder}
                         {...field}
                       />
                     </FormControl>
@@ -953,15 +1189,12 @@ export function AddDnsProvider() {
                 name="name"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Name</FormLabel>
+                    <FormLabel>{t('addDnsProvider.field.name')}</FormLabel>
                     <FormControl>
-                      <Input
-                        placeholder={`My ${selectedProvider.name} Account`}
-                        {...field}
-                      />
+                      <Input placeholder={defaultNamePlaceholder} {...field} />
                     </FormControl>
                     <FormDescription>
-                      A friendly name to identify this provider
+                      {t('addDnsProvider.field.nameDesc')}
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
@@ -972,10 +1205,12 @@ export function AddDnsProvider() {
                 name="description"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Description (optional)</FormLabel>
+                    <FormLabel>
+                      {t('addDnsProvider.field.description')}
+                    </FormLabel>
                     <FormControl>
                       <Textarea
-                        placeholder="DNS provider for production domains"
+                        placeholder={defaultDescPlaceholder}
                         {...field}
                       />
                     </FormControl>
@@ -996,12 +1231,17 @@ export function AddDnsProvider() {
                 name="name"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Name</FormLabel>
+                    <FormLabel>{t('addDnsProvider.field.name')}</FormLabel>
                     <FormControl>
-                      <Input placeholder="My PowerDNS server" {...field} />
+                      <Input
+                        placeholder={t(
+                          'addDnsProvider.field.powerdnsNamePlaceholder'
+                        )}
+                        {...field}
+                      />
                     </FormControl>
                     <FormDescription>
-                      A friendly name to identify this provider
+                      {t('addDnsProvider.field.nameDesc')}
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
@@ -1012,10 +1252,14 @@ export function AddDnsProvider() {
                 name="description"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Description (optional)</FormLabel>
+                    <FormLabel>
+                      {t('addDnsProvider.field.description')}
+                    </FormLabel>
                     <FormControl>
                       <Textarea
-                        placeholder="Authoritative DNS for internal zones"
+                        placeholder={t(
+                          'addDnsProvider.field.powerdnsDescriptionPlaceholder'
+                        )}
                         {...field}
                       />
                     </FormControl>
@@ -1036,15 +1280,12 @@ export function AddDnsProvider() {
                 name="name"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Name</FormLabel>
+                    <FormLabel>{t('addDnsProvider.field.name')}</FormLabel>
                     <FormControl>
-                      <Input
-                        placeholder={`My ${selectedProvider.name} Account`}
-                        {...field}
-                      />
+                      <Input placeholder={defaultNamePlaceholder} {...field} />
                     </FormControl>
                     <FormDescription>
-                      A friendly name to identify this provider
+                      {t('addDnsProvider.field.nameDesc')}
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
@@ -1055,10 +1296,12 @@ export function AddDnsProvider() {
                 name="description"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Description (optional)</FormLabel>
+                    <FormLabel>
+                      {t('addDnsProvider.field.description')}
+                    </FormLabel>
                     <FormControl>
                       <Textarea
-                        placeholder="DNS provider for production domains"
+                        placeholder={defaultDescPlaceholder}
                         {...field}
                       />
                     </FormControl>
@@ -1087,11 +1330,13 @@ export function AddDnsProvider() {
                 name="api_token"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>API token</FormLabel>
+                    <FormLabel>{t('addDnsProvider.field.apiToken')}</FormLabel>
                     <FormControl>
                       <Input
                         type="password"
-                        placeholder="Enter your Cloudflare API token"
+                        placeholder={t(
+                          'addDnsProvider.field.cloudflareTokenPlaceholder'
+                        )}
                         {...field}
                       />
                     </FormControl>
@@ -1106,15 +1351,17 @@ export function AddDnsProvider() {
                 name="account_id"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Account ID (optional)</FormLabel>
+                    <FormLabel>{t('addDnsProvider.field.accountId')}</FormLabel>
                     <FormControl>
                       <Input
-                        placeholder="Enter your Cloudflare account ID"
+                        placeholder={t(
+                          'addDnsProvider.field.accountIdPlaceholder'
+                        )}
                         {...field}
                       />
                     </FormControl>
                     <FormDescription>
-                      Optional. Found in your Cloudflare dashboard URL
+                      {t('addDnsProvider.field.accountIdDesc')}
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
@@ -1133,7 +1380,9 @@ export function AddDnsProvider() {
                 name="access_key_id"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Access key ID</FormLabel>
+                    <FormLabel>
+                      {t('addDnsProvider.field.accessKeyId')}
+                    </FormLabel>
                     <FormControl>
                       <Input placeholder="AKIAIOSFODNN7EXAMPLE" {...field} />
                     </FormControl>
@@ -1147,11 +1396,15 @@ export function AddDnsProvider() {
                 name="secret_access_key"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Secret access key</FormLabel>
+                    <FormLabel>
+                      {t('addDnsProvider.field.secretAccessKey')}
+                    </FormLabel>
                     <FormControl>
                       <Input
                         type="password"
-                        placeholder="Enter your AWS Secret Access Key"
+                        placeholder={t(
+                          'addDnsProvider.field.secretAccessKeyPlaceholder'
+                        )}
                         {...field}
                       />
                     </FormControl>
@@ -1165,16 +1418,20 @@ export function AddDnsProvider() {
                 name="session_token"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Session token (optional)</FormLabel>
+                    <FormLabel>
+                      {t('addDnsProvider.field.sessionToken')}
+                    </FormLabel>
                     <FormControl>
                       <Input
                         type="password"
-                        placeholder="For temporary credentials only"
+                        placeholder={t(
+                          'addDnsProvider.field.sessionTokenPlaceholder'
+                        )}
                         {...field}
                       />
                     </FormControl>
                     <FormDescription>
-                      Only required for temporary credentials (STS)
+                      {t('addDnsProvider.field.sessionTokenDesc')}
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
@@ -1186,12 +1443,12 @@ export function AddDnsProvider() {
                 name="region"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Region (optional)</FormLabel>
+                    <FormLabel>{t('addDnsProvider.field.region')}</FormLabel>
                     <FormControl>
                       <Input placeholder="us-east-1" {...field} />
                     </FormControl>
                     <FormDescription>
-                      AWS region (defaults to us-east-1)
+                      {t('addDnsProvider.field.regionDesc')}
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
@@ -1210,11 +1467,13 @@ export function AddDnsProvider() {
                 name="project_id"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Project ID</FormLabel>
+                    <FormLabel>{t('addDnsProvider.field.projectId')}</FormLabel>
                     <FormControl>
                       <Input placeholder="my-gcp-project" {...field} />
                     </FormControl>
-                    <FormDescription>Your GCP project ID</FormDescription>
+                    <FormDescription>
+                      {t('addDnsProvider.field.projectIdDesc')}
+                    </FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -1225,7 +1484,9 @@ export function AddDnsProvider() {
                 name="service_account_email"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Service account email</FormLabel>
+                    <FormLabel>
+                      {t('addDnsProvider.field.serviceAccountEmail')}
+                    </FormLabel>
                     <FormControl>
                       <Input
                         type="email"
@@ -1243,7 +1504,9 @@ export function AddDnsProvider() {
                 name="private_key"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Private key</FormLabel>
+                    <FormLabel>
+                      {t('addDnsProvider.field.privateKey')}
+                    </FormLabel>
                     <FormControl>
                       <Textarea
                         placeholder="-----BEGIN PRIVATE KEY-----&#10;...&#10;-----END PRIVATE KEY-----"
@@ -1253,7 +1516,7 @@ export function AddDnsProvider() {
                       />
                     </FormControl>
                     <FormDescription>
-                      The private key from your service account JSON file
+                      {t('addDnsProvider.field.privateKeyDesc')}
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
@@ -1272,7 +1535,7 @@ export function AddDnsProvider() {
                 name="tenant_id"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Tenant ID</FormLabel>
+                    <FormLabel>{t('addDnsProvider.field.tenantId')}</FormLabel>
                     <FormControl>
                       <Input
                         placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
@@ -1280,7 +1543,7 @@ export function AddDnsProvider() {
                       />
                     </FormControl>
                     <FormDescription>
-                      Azure Active Directory tenant ID
+                      {t('addDnsProvider.field.tenantIdDesc')}
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
@@ -1292,7 +1555,7 @@ export function AddDnsProvider() {
                 name="client_id"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Client ID (application ID)</FormLabel>
+                    <FormLabel>{t('addDnsProvider.field.clientId')}</FormLabel>
                     <FormControl>
                       <Input
                         placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
@@ -1309,11 +1572,15 @@ export function AddDnsProvider() {
                 name="client_secret"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Client secret</FormLabel>
+                    <FormLabel>
+                      {t('addDnsProvider.field.clientSecret')}
+                    </FormLabel>
                     <FormControl>
                       <Input
                         type="password"
-                        placeholder="Enter your client secret"
+                        placeholder={t(
+                          'addDnsProvider.field.clientSecretPlaceholder'
+                        )}
                         {...field}
                       />
                     </FormControl>
@@ -1327,7 +1594,9 @@ export function AddDnsProvider() {
                 name="subscription_id"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Subscription ID</FormLabel>
+                    <FormLabel>
+                      {t('addDnsProvider.field.subscriptionId')}
+                    </FormLabel>
                     <FormControl>
                       <Input
                         placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
@@ -1344,12 +1613,14 @@ export function AddDnsProvider() {
                 name="resource_group"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Resource group</FormLabel>
+                    <FormLabel>
+                      {t('addDnsProvider.field.resourceGroup')}
+                    </FormLabel>
                     <FormControl>
                       <Input placeholder="my-dns-resource-group" {...field} />
                     </FormControl>
                     <FormDescription>
-                      Resource group containing your DNS zones
+                      {t('addDnsProvider.field.resourceGroupDesc')}
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
@@ -1368,28 +1639,30 @@ export function AddDnsProvider() {
                 name="api_key"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Bunny API key</FormLabel>
+                    <FormLabel>
+                      {t('addDnsProvider.field.bunnyApiKey')}
+                    </FormLabel>
                     <FormControl>
                       <Input
                         type="password"
                         autoComplete="off"
-                        placeholder="Enter your Bunny API key"
+                        placeholder={t(
+                          'addDnsProvider.field.bunnyApiKeyPlaceholder'
+                        )}
                         {...field}
                       />
                     </FormControl>
                     <FormDescription>
-                      Use an account API key with DNS access.{' '}
+                      {t('addDnsProvider.field.bunnyApiKeyDescPrefix')}{' '}
                       <a
                         href="https://panel.bunny.net/account"
                         target="_blank"
                         rel="noopener noreferrer"
                         className="underline"
                       >
-                        Open Bunny account settings
+                        {t('addDnsProvider.field.bunnyAccountLink')}
                       </a>{' '}
-                      to find your key. Temps checks access and encrypts the key
-                      before saving. Next, choose an existing DNS zone. CDN Pull
-                      Zones are configured separately.
+                      {t('addDnsProvider.field.bunnyApiKeyDescSuffix')}
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
@@ -1408,17 +1681,18 @@ export function AddDnsProvider() {
                 name="api_token"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>API token</FormLabel>
+                    <FormLabel>{t('addDnsProvider.field.apiToken')}</FormLabel>
                     <FormControl>
                       <Input
                         type="password"
-                        placeholder="Enter your DigitalOcean API token"
+                        placeholder={t(
+                          'addDnsProvider.field.digitaloceanTokenPlaceholder'
+                        )}
                         {...field}
                       />
                     </FormControl>
                     <FormDescription>
-                      Create a token with read and write scope at
-                      cloud.digitalocean.com/account/api/tokens
+                      {t('addDnsProvider.field.digitaloceanTokenDesc')}
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
@@ -1437,7 +1711,7 @@ export function AddDnsProvider() {
                 name="api_url"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>API URL</FormLabel>
+                    <FormLabel>{t('addDnsProvider.field.apiUrl')}</FormLabel>
                     <FormControl>
                       <Input
                         placeholder="http://10.0.0.5:8081"
@@ -1446,19 +1720,20 @@ export function AddDnsProvider() {
                       />
                     </FormControl>
                     <FormDescription>
-                      The PowerDNS webserver address (default port 8081), with
-                      or without <code>/api/v1</code>. The server needs{' '}
-                      <code>api=yes</code>, <code>webserver=yes</code> and{' '}
-                      <code>webserver-allow-from</code> including this
-                      server&apos;s address. A private or loopback address must
-                      first be added to{' '}
+                      {t('addDnsProvider.field.powerdnsUrlDescPart1')}{' '}
+                      <code>/api/v1</code>
+                      {t('addDnsProvider.field.powerdnsUrlDescPart2')}{' '}
+                      <code>api=yes</code>, <code>webserver=yes</code>{' '}
+                      {t('addDnsProvider.field.powerdnsUrlDescAnd')}{' '}
+                      <code>webserver-allow-from</code>{' '}
+                      {t('addDnsProvider.field.powerdnsUrlDescPart3')}{' '}
                       <Link
                         to="/settings/security"
                         className="underline hover:text-foreground"
                       >
-                        Trusted private networks
+                        {t('addDnsProvider.field.trustedPrivateNetworksLink')}
                       </Link>
-                      .
+                      {t('addDnsProvider.field.powerdnsUrlDescEnd')}
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
@@ -1470,18 +1745,23 @@ export function AddDnsProvider() {
                 name="api_key"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>API Key</FormLabel>
+                    <FormLabel>
+                      {t('addDnsProvider.field.apiKeyUpper')}
+                    </FormLabel>
                     <FormControl>
                       <Input
                         type="password"
                         autoComplete="off"
-                        placeholder="Value of the api-key setting"
+                        placeholder={t(
+                          'addDnsProvider.field.powerdnsApiKeyPlaceholder'
+                        )}
                         {...field}
                       />
                     </FormControl>
                     <FormDescription>
-                      The <code>api-key</code> from your PowerDNS configuration.
-                      Temps checks access and encrypts the key before saving.
+                      {t('addDnsProvider.field.powerdnsApiKeyDescPrefix')}{' '}
+                      <code>api-key</code>{' '}
+                      {t('addDnsProvider.field.powerdnsApiKeyDescSuffix')}
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
@@ -1493,13 +1773,14 @@ export function AddDnsProvider() {
                 name="server_id"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Server ID (optional)</FormLabel>
+                    <FormLabel>{t('addDnsProvider.field.serverId')}</FormLabel>
                     <FormControl>
                       <Input placeholder="localhost" {...field} />
                     </FormControl>
                     <FormDescription>
-                      Defaults to <code>localhost</code>, the only server ID a
-                      standard PowerDNS install exposes
+                      {t('addDnsProvider.field.serverIdDescPrefix')}{' '}
+                      <code>localhost</code>
+                      {t('addDnsProvider.field.serverIdDescSuffix')}
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
@@ -1518,9 +1799,14 @@ export function AddDnsProvider() {
                 name="api_user"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>API user</FormLabel>
+                    <FormLabel>{t('addDnsProvider.field.apiUser')}</FormLabel>
                     <FormControl>
-                      <Input placeholder="Your Namecheap username" {...field} />
+                      <Input
+                        placeholder={t(
+                          'addDnsProvider.field.namecheapUserPlaceholder'
+                        )}
+                        {...field}
+                      />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -1532,16 +1818,18 @@ export function AddDnsProvider() {
                 name="api_key"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>API key</FormLabel>
+                    <FormLabel>{t('addDnsProvider.field.apiKey')}</FormLabel>
                     <FormControl>
                       <Input
                         type="password"
-                        placeholder="Your Namecheap API key"
+                        placeholder={t(
+                          'addDnsProvider.field.namecheapKeyPlaceholder'
+                        )}
                         {...field}
                       />
                     </FormControl>
                     <FormDescription>
-                      Enable API access in your Namecheap profile settings
+                      {t('addDnsProvider.field.namecheapKeyDesc')}
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
@@ -1553,15 +1841,17 @@ export function AddDnsProvider() {
                 name="client_ip"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Client IP (optional)</FormLabel>
+                    <FormLabel>{t('addDnsProvider.field.clientIp')}</FormLabel>
                     <FormControl>
                       <Input
-                        placeholder="Your whitelisted IP address"
+                        placeholder={t(
+                          'addDnsProvider.field.clientIpPlaceholder'
+                        )}
                         {...field}
                       />
                     </FormControl>
                     <FormDescription>
-                      The IP address whitelisted for API access
+                      {t('addDnsProvider.field.clientIpDesc')}
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
@@ -1574,9 +1864,11 @@ export function AddDnsProvider() {
                 render={({ field }) => (
                   <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
                     <div className="space-y-0.5">
-                      <FormLabel className="text-base">Sandbox mode</FormLabel>
+                      <FormLabel className="text-base">
+                        {t('addDnsProvider.field.sandboxMode')}
+                      </FormLabel>
                       <FormDescription>
-                        Use Namecheap sandbox environment for testing
+                        {t('addDnsProvider.field.sandboxModeDesc')}
                       </FormDescription>
                     </div>
                     <FormControl>
@@ -1603,7 +1895,7 @@ export function AddDnsProvider() {
         {/* Header */}
         <div className="flex items-start gap-4">
           <Button
-            aria-label="Back"
+            aria-label={t('common.back')}
             variant="ghost"
             size="icon"
             onClick={() => navigate('/dns-providers')}
@@ -1612,21 +1904,21 @@ export function AddDnsProvider() {
           </Button>
           <PageHeader
             className="min-w-0 flex-1"
-            title="Add DNS provider"
-            description="Connect a DNS provider for automatic DNS record management"
+            title={t('addDnsProvider.pageTitle')}
+            description={t('addDnsProvider.headerDescription')}
           />
         </div>
 
         {/* Step Indicator */}
-        <StepIndicator steps={STEPS} currentStep={currentStep} />
+        <StepIndicator steps={steps} currentStep={currentStep} />
 
         {/* Step Content */}
         {currentStep === 'provider' && (
           <Card>
             <CardHeader>
-              <CardTitle>Select provider</CardTitle>
+              <CardTitle>{t('addDnsProvider.steps.selectProvider')}</CardTitle>
               <CardDescription>
-                Choose your DNS provider to get started
+                {t('addDnsProvider.selectCard.description')}
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -1634,7 +1926,7 @@ export function AddDnsProvider() {
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
-                  placeholder="Search providers..."
+                  placeholder={t('addDnsProvider.searchPlaceholder')}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="pl-9"
@@ -1655,7 +1947,7 @@ export function AddDnsProvider() {
 
               {filteredProviders.length === 0 && (
                 <div className="text-center py-8 text-muted-foreground">
-                  No providers found matching &ldquo;{searchQuery}&rdquo;
+                  {t('addDnsProvider.noProvidersMatch', { query: searchQuery })}
                 </div>
               )}
             </CardContent>
@@ -1670,10 +1962,11 @@ export function AddDnsProvider() {
                   <selectedProvider.icon className="h-5 w-5" />
                 </div>
                 <div>
-                  <CardTitle>Basic information</CardTitle>
+                  <CardTitle>{t('addDnsProvider.steps.basicInfo')}</CardTitle>
                   <CardDescription>
-                    Give your {selectedProvider.name} provider a name to
-                    identify it
+                    {t('addDnsProvider.basicInfo.description', {
+                      provider: selectedProvider.name,
+                    })}
                   </CardDescription>
                 </div>
               </div>
@@ -1690,9 +1983,11 @@ export function AddDnsProvider() {
                   <selectedProvider.icon className="h-5 w-5" />
                 </div>
                 <div>
-                  <CardTitle>Credentials</CardTitle>
+                  <CardTitle>{t('addDnsProvider.steps.credentials')}</CardTitle>
                   <CardDescription>
-                    Enter your {selectedProvider.name} credentials
+                    {t('addDnsProvider.credentials.description', {
+                      provider: selectedProvider.name,
+                    })}
                   </CardDescription>
                 </div>
               </div>
@@ -1702,10 +1997,10 @@ export function AddDnsProvider() {
         )}
 
         {/* Error Alert */}
-        {error && (
+        {errorMessage && (
           <Alert variant="destructive">
             <AlertCircle className="h-4 w-4" />
-            <AlertDescription>{error}</AlertDescription>
+            <AlertDescription>{errorMessage}</AlertDescription>
           </Alert>
         )}
 
@@ -1721,11 +2016,11 @@ export function AddDnsProvider() {
             }
           >
             {currentStep === 'provider' ? (
-              'Cancel'
+              t('common.cancel')
             ) : (
               <>
                 <ArrowLeft className="mr-2 h-4 w-4" />
-                Back
+                {t('common.back')}
               </>
             )}
           </Button>
@@ -1739,7 +2034,7 @@ export function AddDnsProvider() {
               {createProviderMut.isPending && (
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
               )}
-              Create provider
+              {t('addDnsProvider.actions.createProvider')}
             </Button>
           ) : (
             <Button
@@ -1747,7 +2042,7 @@ export function AddDnsProvider() {
               onClick={handleNext}
               disabled={currentStep === 'provider' && !providerType}
             >
-              Next
+              {t('addDnsProvider.actions.next')}
               <ArrowRight className="ml-2 h-4 w-4" />
             </Button>
           )}

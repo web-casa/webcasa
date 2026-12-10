@@ -9,7 +9,10 @@ import {
 } from '@/api/client/@tanstack/react-query.gen'
 import { listProjectGroups } from '@/api/client/sdk.gen'
 import type { ProjectGroupResponse, ProjectResponse } from '@/api/client'
+import { translate, useI18n, type TranslateFn } from '@/i18n'
 import { shouldRetryQuery } from '@/lib/query-retry'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
 
 /** Groups per request; the API caps a page at 100. */
 export const GROUP_PAGE_SIZE = 100
@@ -26,10 +29,8 @@ export const SERVICE_PICKER_PAGE_SIZE = 50
  * body, so it is never retried (see `shouldRetryGroupList`).
  */
 export class MalformedGroupListError extends Error {
-  constructor(page: number) {
-    super(
-      `Project group list page ${page} did not contain a "groups" array and a numeric "total"`
-    )
+  constructor(page: number, t: TranslateFn = defaultT) {
+    super(t('projectGroups.error.malformedListPage', { page }))
     this.name = 'MalformedGroupListError'
   }
 }
@@ -43,7 +44,7 @@ export function shouldRetryGroupList(
   return shouldRetryQuery(failureCount, error)
 }
 
-async function fetchAllGroups(signal: AbortSignal) {
+async function fetchAllGroups(signal: AbortSignal, t: TranslateFn = defaultT) {
   const groups: ProjectGroupResponse[] = []
   let total = 0
   for (let page = 1; page <= MAX_GROUP_PAGES; page++) {
@@ -53,7 +54,7 @@ async function fetchAllGroups(signal: AbortSignal) {
       throwOnError: true,
     })
     if (!Array.isArray(data?.groups) || typeof data.total !== 'number') {
-      throw new MalformedGroupListError(page)
+      throw new MalformedGroupListError(page, t)
     }
     total = data.total
     groups.push(...data.groups)
@@ -68,6 +69,7 @@ async function fetchAllGroups(signal: AbortSignal) {
  * to know each service's group.
  */
 export function useProjectGroups() {
+  const { t } = useI18n()
   const query = useQuery({
     // Its own key (every page, not one), under the `_id` the group
     // invalidation below matches.
@@ -79,7 +81,7 @@ export function useProjectGroups() {
         allPages: true,
       },
     ],
-    queryFn: ({ signal }) => fetchAllGroups(signal),
+    queryFn: ({ signal }) => fetchAllGroups(signal, t),
     retry: shouldRetryGroupList,
   })
   const groups = useMemo(() => query.data?.groups ?? [], [query.data])

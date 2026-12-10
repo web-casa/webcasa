@@ -9,6 +9,8 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ServiceIcon } from '@/components/project/ServiceIcon'
 import { useDebounce } from '@/hooks/useDebounce'
+import { useI18n } from '@/i18n'
+import { serviceCount } from '@/lib/terminology'
 import { getErrorMessage } from '@/utils/errorHandling'
 import { useProjectGroups, useServiceSearch } from './useProjectGroups'
 
@@ -47,6 +49,7 @@ export function ServicePicker({
   excludeIds,
   emptyMessage,
 }: ServicePickerProps) {
+  const { locale, t, tPlural } = useI18n()
   const [filter, setFilter] = useState('')
   const search = useDebounce(filter, 250)
   const query = useServiceSearch(search, enabled)
@@ -91,7 +94,11 @@ export function ServicePicker({
         className="flex items-center gap-3 rounded-md border border-destructive/40 px-3 py-3 text-sm"
       >
         <p className="flex-1 text-destructive">
-          {getErrorMessage(query.error, 'Services could not be loaded.')}
+          {getErrorMessage(
+            query.error,
+            t('projectGroups.picker.loadErrorFallback'),
+            t
+          )}
         </p>
         <Button
           type="button"
@@ -103,7 +110,7 @@ export function ServicePicker({
           <RefreshCw
             className={query.isFetching ? 'size-4 animate-spin' : 'size-4'}
           />
-          Retry
+          {t('common.retry')}
         </Button>
       </div>
     )
@@ -120,10 +127,10 @@ export function ServicePicker({
   return (
     <div className="space-y-2">
       <Input
-        placeholder="Filter services…"
+        placeholder={t('projectGroups.picker.filterPlaceholder')}
         value={filter}
         onChange={(e) => setFilter(e.target.value)}
-        aria-label="Filter services"
+        aria-label={t('projectGroups.picker.filterAria')}
       />
       <div
         className="max-h-64 divide-y overflow-y-auto rounded-md border"
@@ -158,7 +165,9 @@ export function ServicePicker({
                   </span>
                   {currentGroup && (
                     <span className="block truncate text-xs text-muted-foreground">
-                      In {currentGroup} · selecting it moves it here
+                      {t('projectGroups.picker.inOtherGroup', {
+                        group: currentGroup,
+                      })}
                     </span>
                   )}
                 </span>
@@ -168,16 +177,26 @@ export function ServicePicker({
         )}
         {query.isSuccess && candidates.length === 0 && searching && (
           <p className="px-3 py-4 text-center text-sm text-muted-foreground">
-            No service matches “{search.trim()}”.
+            {t('projectGroups.picker.noMatch', { query: search.trim() })}
           </p>
         )}
       </div>
       <p className="text-xs text-muted-foreground">
-        {selected.length > 0 && `${selected.length} selected · `}
+        {selected.length > 0 &&
+          t('projectGroups.picker.selectedPrefix', { count: selected.length })}
         {query.truncated
-          ? `Showing ${query.services.length} of ${query.total} services. Type to find the rest.`
+          ? t('projectGroups.picker.truncatedCount', {
+              shown: query.services.length,
+              total: query.total,
+            })
           : query.isSuccess
-            ? `${query.total} ${query.total === 1 ? 'service' : 'services'}${searching ? (query.total === 1 ? ' matches' : ' match') : ''}`
+            ? searching
+              ? tPlural(
+                  query.total,
+                  'projectGroups.picker.matchingCount.one',
+                  'projectGroups.picker.matchingCount.other'
+                )
+              : serviceCount(query.total, t, locale)
             : null}
       </p>
     </div>

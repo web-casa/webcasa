@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { ProblemDetails } from '@/api/client/types.gen'
+import { translate, type TranslateFn } from '@/i18n'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
 
 /**
  * Check if an error is a ProblemDetails error with expired token
@@ -36,7 +39,8 @@ export function isExpiredTokenError(error: unknown): boolean {
  */
 export function getExpiredTokenMessage(
   error: unknown,
-  connectionName?: string
+  connectionName?: string,
+  t: TranslateFn = defaultT
 ): string {
   const problemDetails = error as Partial<ProblemDetails>
 
@@ -46,8 +50,10 @@ export function getExpiredTokenMessage(
   }
 
   // Provide a default message
-  const name = connectionName ? ` for ${connectionName}` : ''
-  return `Your access token${name} has expired. Please update it to continue.`
+  if (connectionName) {
+    return t('errorHandling.expiredTokenFor', { connectionName })
+  }
+  return t('errorHandling.expiredToken')
 }
 
 /**
@@ -93,18 +99,20 @@ export function extractProblemDetails(error: unknown): ProblemDetails | null {
  */
 export function getErrorMessage(
   error: unknown,
-  fallback = 'An error occurred'
+  fallback?: string,
+  t: TranslateFn = defaultT
 ): string {
+  const resolvedFallback = fallback ?? t('errorHandling.generic')
   const problemDetails = extractProblemDetails(error)
 
   if (problemDetails) {
     // Check for expired token first
     if (isExpiredTokenError(problemDetails)) {
-      return getExpiredTokenMessage(problemDetails)
+      return getExpiredTokenMessage(problemDetails, undefined, t)
     }
 
     // Return detail or title from problem details
-    return problemDetails.detail || problemDetails.title || fallback
+    return problemDetails.detail || problemDetails.title || resolvedFallback
   }
 
   // Fallback to error message if available
@@ -112,5 +120,5 @@ export function getErrorMessage(
     return (error as { message: string }).message
   }
 
-  return fallback
+  return resolvedFallback
 }

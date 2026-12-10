@@ -12,6 +12,9 @@ import {
   projectCardTraffic,
   type ProjectCardTraffic,
 } from '@/components/dashboard/project-card-traffic'
+import { translate, type Locale, type TranslateFn } from '@/i18n'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
 
 /**
  * What a service row in a project card shows about the service right now:
@@ -62,22 +65,39 @@ export function groupServiceLive(
   }
 }
 
-const compact = new Intl.NumberFormat('en-US', {
-  notation: 'compact',
-  maximumFractionDigits: 1,
-})
+const compactFormatters = new Map<string, Intl.NumberFormat>()
+
+function getCompactFormatter(locale: Locale): Intl.NumberFormat {
+  const tag = locale === 'en' ? 'en-US' : locale
+  let formatter = compactFormatters.get(tag)
+  if (!formatter) {
+    formatter = new Intl.NumberFormat(tag, {
+      notation: 'compact',
+      maximumFractionDigits: 1,
+    })
+    compactFormatters.set(tag, formatter)
+  }
+  return formatter
+}
 
 /** "1.2K" beside a visitors or requests icon, with the full sentence for screen readers and the tooltip. */
-export function groupServiceTrafficLabel(live: GroupServiceLive): {
+export function groupServiceTrafficLabel(
+  live: GroupServiceLive,
+  t: TranslateFn = defaultT,
+  locale: Locale = 'en'
+): {
   short: string
   full: string
 } {
-  const n = compact.format(live.total)
-  const exact = live.total.toLocaleString('en-US')
+  const n = getCompactFormatter(locale).format(live.total)
+  const exact = live.total.toLocaleString(locale === 'en' ? 'en-US' : locale)
   return live.traffic.kind === 'visitors'
     ? {
         short: n,
-        full: `${exact} visitors in the last 24 hours`,
+        full: t('projectGroups.traffic.visitors24h', { count: exact }),
       }
-    : { short: n, full: `${exact} requests in the last 24 hours` }
+    : {
+        short: n,
+        full: t('projectGroups.traffic.requests24h', { count: exact }),
+      }
 }

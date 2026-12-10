@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useForm, useWatch } from 'react-hook-form'
@@ -40,22 +40,26 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { getErrorMessage } from '@/utils/errorHandling'
 import { RouteAddresses } from './GroupRoutesSummary'
 import { useServiceEnvironments } from './service-urls'
 
 const DEFAULT_PREFIX = '/api'
 
-const routeSchema = z.object({
-  source: z
-    .string()
-    .min(1, 'Choose the service whose domains hand the path over.'),
-  target: z.string().min(1, 'Choose the service that serves the path.'),
-  prefix: z.string().trim().min(1, 'Enter the path to route, such as /api.'),
-  strip: z.boolean(),
-})
+function createRouteSchema(t: TranslateFn) {
+  return z.object({
+    source: z.string().min(1, t('groupRoutes.validation.sourceRequired')),
+    target: z.string().min(1, t('groupRoutes.validation.targetRequired')),
+    prefix: z
+      .string()
+      .trim()
+      .min(1, t('groupRoutes.validation.prefixRequired')),
+    strip: z.boolean(),
+  })
+}
 
-type RouteValues = z.infer<typeof routeSchema>
+type RouteValues = z.infer<ReturnType<typeof createRouteSchema>>
 
 /**
  * Path routes (ADR 050): a service's domains hand a path such as `/api` to
@@ -67,19 +71,21 @@ export function GroupRoutesSettings({
 }: {
   group: ProjectGroupResponse
 }) {
+  const { locale, t } = useI18n()
   const queryClient = useQueryClient()
   const path = { group_id: group.id }
   const routes = useQuery(listGroupRoutesOptions({ path }))
   const create = useMutation(createGroupRouteMutation())
   const remove = useMutation({
     ...deleteGroupRouteMutation(),
-    meta: { errorTitle: 'The route could not be removed' },
+    meta: { errorTitle: t('groupRoutes.remove.errorTitle') },
   })
 
   const services = group.projects
   const environments = useServiceEnvironments(services.map((p) => p.id))
+  const resolver = useMemo(() => zodResolver(createRouteSchema(t)), [t])
   const form = useForm<RouteValues>({
-    resolver: zodResolver(routeSchema),
+    resolver,
     defaultValues: {
       source: '',
       target: '',
@@ -87,6 +93,29 @@ export function GroupRoutesSettings({
       strip: false,
     },
   })
+
+  const previousLocaleRef = useRef(locale)
+  useEffect(() => {
+    if (previousLocaleRef.current === locale) return
+    previousLocaleRef.current = locale
+    const clientErrorFields = (
+      Object.entries(form.formState.errors) as Array<
+        [keyof RouteValues | 'root', { type?: string } | undefined]
+      >
+    )
+      .filter(
+        ([field, err]) =>
+          field !== 'root' &&
+          err &&
+          err.type !== 'server' &&
+          err.type !== 'manual'
+      )
+      .map(([field]) => field as keyof RouteValues)
+    if (clientErrorFields.length > 0) {
+      void form.trigger(clientErrorFields)
+    }
+  }, [locale, form])
+
   const [source, target, prefix] = useWatch({
     control: form.control,
     name: ['source', 'target', 'prefix'],
@@ -99,7 +128,10 @@ export function GroupRoutesSettings({
       queryKey: listGroupRoutesQueryKey({ path }),
     })
 
+  const [submitError, setSubmitError] = useState<unknown>(null)
+
   const add = async (values: RouteValues) => {
+    setSubmitError(null)
     try {
       const created = await create.mutateAsync({
         path,
@@ -112,18 +144,24 @@ export function GroupRoutesSettings({
       })
       await refresh()
       toast.success(
-        `${created.source_project_name} now sends ${created.path_prefix} to ${created.target_project_name}`
+        t('groupRoutes.add.toastSuccess', {
+          source: created.source_project_name,
+          prefix: created.path_prefix,
+          target: created.target_project_name,
+        })
       )
       // The services stay chosen: routes are often added in a row.
       form.setValue('prefix', DEFAULT_PREFIX)
       form.setValue('strip', false)
     } catch (err) {
-      form.setError('root', {
-        type: 'server',
-        message: getErrorMessage(err, 'The route could not be added.'),
-      })
+      setSubmitError(err)
     }
   }
+
+  const rootErrorMessage =
+    submitError !== null
+      ? getErrorMessage(submitError, t('groupRoutes.add.errorFallback'), t)
+      : form.formState.errors.root?.message
 
   const removeRoute = async (route: GroupRouteResponse) => {
     try {
@@ -132,7 +170,10 @@ export function GroupRoutesSettings({
       })
       await refresh()
       toast.success(
-        `${route.source_project_name} serves ${route.path_prefix} itself again`
+        t('groupRoutes.remove.toastSuccess', {
+          source: route.source_project_name,
+          prefix: route.path_prefix,
+        })
       )
     } catch {
       // The app-wide mutation handler already toasts this failure.
@@ -143,15 +184,12 @@ export function GroupRoutesSettings({
     <div className="space-y-3">
       <div>
         <p className="text-sm text-muted-foreground">
-          Serve a path of one service&apos;s domains from another service, e.g.{' '}
-          <code>/api</code> on the frontend&apos;s domain from the API. Each
-          environment goes to the other service&apos;s environment of the same
-          name (previews: same branch). Services keep their own domains too.
+          {t('groupRoutes.descriptionIntroPrefix')}
+          <code>/api</code>
+          {t('groupRoutes.descriptionIntroSuffix')}
         </p>
         <p className="mt-1 text-sm text-muted-foreground">
-          Routed requests get the serving service&apos;s protections (password,
-          attack mode, limits), not this service&apos;s: protect the API itself
-          if it needs it.
+          {t('groupRoutes.descriptionSecurity')}
         </p>
       </div>
 
@@ -160,7 +198,7 @@ export function GroupRoutesSettings({
           role="status"
           className="divide-y rounded-lg border"
           aria-busy="true"
-          aria-label="Loading routes"
+          aria-label={t('groupRoutes.loadingAria')}
         >
           {[0, 1].map((i) => (
             <div key={i} className="flex items-center gap-2 px-3 py-2.5">
@@ -177,10 +215,14 @@ export function GroupRoutesSettings({
         >
           <AlertTriangle className="size-4 shrink-0" />
           <span className="flex-1">
-            {getErrorMessage(routes.error, 'Routes could not be loaded.')}
+            {getErrorMessage(
+              routes.error,
+              t('groupRoutes.loadErrorFallback'),
+              t
+            )}
           </span>
           <Button variant="outline" size="sm" onClick={() => routes.refetch()}>
-            Retry
+            {t('common.retry')}
           </Button>
         </div>
       ) : (routes.data ?? []).length > 0 ? (
@@ -205,11 +247,15 @@ export function GroupRoutesSettings({
         onOpenChange={(open) => {
           if (!open) setConfirming(null)
         }}
-        resourceType="route"
+        resourceType={t('groupRoutes.remove.resourceType')}
         resourceName={confirming?.path_prefix ?? ''}
-        verb="Remove"
-        confirmLabel="Remove route"
-        consequences={`Requests to ${confirming?.path_prefix ?? ''} on ${confirming?.source_project_name ?? ''}'s domains stop going to ${confirming?.target_project_name ?? ''} right away and are answered by ${confirming?.source_project_name ?? ''} itself. Clients that call that path may start failing.`}
+        verb={t('groupSettings.services.removeButton')}
+        confirmLabel={t('groupRoutes.remove.confirmLabel')}
+        consequences={t('groupRoutes.remove.consequences', {
+          prefix: confirming?.path_prefix ?? '',
+          source: confirming?.source_project_name ?? '',
+          target: confirming?.target_project_name ?? '',
+        })}
         irreversible={false}
         onConfirm={() => {
           const route = confirming
@@ -220,8 +266,7 @@ export function GroupRoutesSettings({
 
       {services.length < 2 ? (
         <p className="rounded-lg border border-dashed px-4 py-3 text-sm text-muted-foreground">
-          Routes connect two services of this project. Add a second service
-          (say, an API next to a frontend) to route a path between them.
+          {t('groupRoutes.needTwoServices')}
         </p>
       ) : (
         <Form {...form}>
@@ -236,12 +281,16 @@ export function GroupRoutesSettings({
                 render={({ field }) => (
                   <FormItem className="space-y-1.5">
                     <FormLabel htmlFor="route-source">
-                      On the domains of
+                      {t('groupRoutes.form.sourceLabel')}
                     </FormLabel>
                     <Select value={field.value} onValueChange={field.onChange}>
                       <FormControl>
                         <SelectTrigger id="route-source">
-                          <SelectValue placeholder="Service" />
+                          <SelectValue
+                            placeholder={t(
+                              'groupRoutes.form.servicePlaceholder'
+                            )}
+                          />
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
@@ -261,7 +310,9 @@ export function GroupRoutesSettings({
                 name="prefix"
                 render={({ field }) => (
                   <FormItem className="space-y-1.5">
-                    <FormLabel htmlFor="route-prefix">Path</FormLabel>
+                    <FormLabel htmlFor="route-prefix">
+                      {t('groupRoutes.form.pathLabel')}
+                    </FormLabel>
                     <FormControl>
                       <Input
                         {...field}
@@ -279,11 +330,17 @@ export function GroupRoutesSettings({
                 name="target"
                 render={({ field }) => (
                   <FormItem className="space-y-1.5">
-                    <FormLabel htmlFor="route-target">Is served by</FormLabel>
+                    <FormLabel htmlFor="route-target">
+                      {t('groupRoutes.form.targetLabel')}
+                    </FormLabel>
                     <Select value={field.value} onValueChange={field.onChange}>
                       <FormControl>
                         <SelectTrigger id="route-target">
-                          <SelectValue placeholder="Service" />
+                          <SelectValue
+                            placeholder={t(
+                              'groupRoutes.form.servicePlaceholder'
+                            )}
+                          />
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
@@ -314,16 +371,18 @@ export function GroupRoutesSettings({
                     />
                   </FormControl>
                   <FormLabel htmlFor="route-strip" className="font-normal">
-                    Remove the path before forwarding (
-                    <code>{prefix || DEFAULT_PREFIX}/users</code> arrives as{' '}
-                    <code>/users</code>)
+                    {t('groupRoutes.form.stripPrefixStart')}
+                    <code>{prefix || DEFAULT_PREFIX}/users</code>
+                    {t('groupRoutes.form.stripPrefixMiddle')}
+                    <code>/users</code>
+                    {t('groupRoutes.form.stripPrefixEnd')}
                   </FormLabel>
                 </FormItem>
               )}
             />
-            {form.formState.errors.root && (
+            {rootErrorMessage && (
               <p role="alert" className="text-sm font-medium text-destructive">
-                {form.formState.errors.root.message}
+                {rootErrorMessage}
               </p>
             )}
             <Button
@@ -333,7 +392,9 @@ export function GroupRoutesSettings({
                 !source || !target || source === target || create.isPending
               }
             >
-              {create.isPending ? 'Adding…' : 'Add route'}
+              {create.isPending
+                ? t('groupRoutes.form.adding')
+                : t('groupRoutes.form.addButton')}
             </Button>
           </form>
         </Form>
@@ -355,6 +416,7 @@ function RouteRow({
   removing: boolean
   onRemove: () => void
 }) {
+  const { t } = useI18n()
   const service = (id: number, name: string) => {
     const slug = slugOf(id)
     return slug ? (
@@ -380,12 +442,16 @@ function RouteRow({
           {service(route.target_project_id, route.target_project_name)}
         </span>
         {route.strip_prefix && (
-          <span className="text-xs text-muted-foreground">prefix removed</span>
+          <span className="text-xs text-muted-foreground">
+            {t('groupRoutes.prefixRemoved')}
+          </span>
         )}
         <Button
           variant="ghost"
           size="sm"
-          aria-label={`Remove route ${route.path_prefix}`}
+          aria-label={t('groupRoutes.remove.aria', {
+            prefix: route.path_prefix,
+          })}
           disabled={removing}
           onClick={onRemove}
         >

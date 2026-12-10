@@ -5,6 +5,9 @@ import type {
   ConnectionResponse,
   ProviderResponse,
 } from '@/api/client/types.gen'
+import { translate, type TranslateFn } from '@/i18n'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
 
 /** Whether this provider's authentication method has a Reauthorize action at all. */
 export function providerSupportsReauthorization(
@@ -66,7 +69,8 @@ export const GITLAB_OAUTH_SETUP_PATH = '/git-providers/add'
  */
 export function authorizationRejectedMessage(
   connection: Pick<ConnectionResponse, 'is_expired' | 'health_message'>,
-  provider?: Pick<ProviderResponse, 'auth_method' | 'provider_type'>
+  provider?: Pick<ProviderResponse, 'auth_method' | 'provider_type'>,
+  t: TranslateFn = defaultT
 ) {
   if (
     provider?.provider_type !== 'gitlab' ||
@@ -75,7 +79,7 @@ export function authorizationRejectedMessage(
     return null
   return connection.is_expired ||
     connection.health_message?.includes('invalid_grant')
-    ? GITLAB_AUTHORIZATION_REJECTED
+    ? t('gitConnectionsList.gitlabAuthorizationRejected')
     : null
 }
 

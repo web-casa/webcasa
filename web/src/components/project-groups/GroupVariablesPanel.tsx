@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQueries, useQuery } from '@tanstack/react-query'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -55,6 +55,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
+import { useI18n, type I18nContextValue, type TranslateFn } from '@/i18n'
 import { getErrorMessage } from '@/utils/errorHandling'
 import { useOpenSession } from './useOpenSession'
 import { useInvalidateGroups } from './useProjectGroups'
@@ -66,6 +67,7 @@ export function GroupVariablesPanel({
 }: {
   group: ProjectGroupResponse
 }) {
+  const { t, tPlural } = useI18n()
   const invalidate = useInvalidateGroups()
   const [editing, setEditing] = useState<GroupEnvVarResponse | 'new' | null>(
     null
@@ -125,7 +127,7 @@ export function GroupVariablesPanel({
 
   const remove = useMutation({
     ...deleteGroupEnvVarMutation(),
-    meta: { errorTitle: 'Could not remove the variable' },
+    meta: { errorTitle: t('groupVars.remove.errorTitle') },
   })
 
   const confirmDelete = async () => {
@@ -135,9 +137,7 @@ export function GroupVariablesPanel({
         path: { group_id: group.id, var_id: deleting.id },
       })
       await invalidate()
-      toast.success(
-        `Removed ${deleting.key}; services drop it on their next deployment`
-      )
+      toast.success(t('groupVars.remove.toastSuccess', { key: deleting.key }))
     } catch {
       // The app-wide mutation handler already toasts this failure.
     } finally {
@@ -150,18 +150,15 @@ export function GroupVariablesPanel({
       <div className="flex flex-col gap-3 border-b pb-2 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h2 id="shared-vars" className="font-semibold">
-            Shared variables
+            {t('groupVars.title')}
           </h2>
           <p className="max-w-2xl text-sm text-muted-foreground">
-            Every service in {group.name} receives these on its next deployment.
-            A service&apos;s own variable with the same name always wins, so use
-            this for values that are genuinely shared, like an API base URL or a
-            log level.
+            {t('groupVars.description', { name: group.name })}
           </p>
         </div>
         <Button onClick={() => setEditing('new')} className="shrink-0">
           <Plus className="size-4" />
-          Add variable
+          {t('groupVars.addButton')}
         </Button>
       </div>
 
@@ -169,10 +166,14 @@ export function GroupVariablesPanel({
         <Skeleton className="h-24 w-full" />
       ) : vars.isError ? (
         <Alert variant="destructive">
-          <AlertTitle>Shared variables could not be loaded</AlertTitle>
+          <AlertTitle>{t('groupVars.loadErrorTitle')}</AlertTitle>
           <AlertDescription>
             <p>
-              {getErrorMessage(vars.error, 'Check your connection and retry.')}
+              {getErrorMessage(
+                vars.error,
+                t('groupServices.loadErrorFallback'),
+                t
+              )}
             </p>
             <Button
               variant="outline"
@@ -181,17 +182,17 @@ export function GroupVariablesPanel({
               onClick={() => void vars.refetch()}
             >
               <RefreshCw className="size-4" />
-              Retry
+              {t('common.retry')}
             </Button>
           </AlertDescription>
         </Alert>
       ) : (vars.data ?? []).length === 0 ? (
         <div className="rounded-xl border border-dashed px-6 py-10 text-center">
-          <p className="font-medium">No shared variables yet</p>
+          <p className="font-medium">{t('groupVars.emptyTitle')}</p>
           <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">
-            For example, set <code className="font-mono">API_BASE_URL</code>{' '}
-            once here instead of on each of the {group.projects.length}{' '}
-            services.
+            {t('groupVars.emptyPrefix')}
+            <code className="font-mono">API_BASE_URL</code>
+            {t('groupVars.emptySuffix', { count: group.projects.length })}
           </p>
           <Button
             variant="outline"
@@ -200,24 +201,25 @@ export function GroupVariablesPanel({
             onClick={() => setEditing('new')}
           >
             <Plus className="size-4" />
-            Add the first variable
+            {t('groupVars.addFirstButton')}
           </Button>
         </div>
       ) : (
         <div className="divide-y rounded-lg border">
           {uncheckedServices > 0 && (
             <p className="flex flex-wrap items-center gap-2 px-3 py-2 text-xs text-destructive">
-              The variables of {uncheckedServices}{' '}
-              {uncheckedServices === 1 ? 'service' : 'services'} could not be
-              read, so overrides by{' '}
-              {uncheckedServices === 1 ? 'it are' : 'them are'} not shown.
+              {tPlural(
+                uncheckedServices,
+                'groupVars.uncheckedBanner.one',
+                'groupVars.uncheckedBanner.other'
+              )}
               <Button
                 variant="link"
                 size="sm"
                 className="h-auto p-0 text-xs"
                 onClick={retryInherited}
               >
-                Retry
+                {t('common.retry')}
               </Button>
             </p>
           )}
@@ -238,16 +240,16 @@ export function GroupVariablesPanel({
                       {v.key}
                     </span>
                     <Badge variant="secondary" className="font-normal">
-                      {v.environment_slug ?? 'All environments'}
+                      {v.environment_slug ?? t('groupVars.allEnvironments')}
                     </Badge>
                     {v.is_secret && (
                       <Badge variant="outline" className="font-normal">
-                        Secret
+                        {t('groupVars.secretBadge')}
                       </Badge>
                     )}
                     {!v.environment_slug && v.include_in_preview && (
                       <Badge variant="outline" className="font-normal">
-                        Previews
+                        {t('groupVars.previewsBadge')}
                       </Badge>
                     )}
                   </div>
@@ -260,7 +262,7 @@ export function GroupVariablesPanel({
                         v.value
                       ) : (
                         <span className="italic text-muted-foreground">
-                          empty
+                          {t('groupVars.emptyValue')}
                         </span>
                       )}
                     </p>
@@ -271,6 +273,7 @@ export function GroupVariablesPanel({
                       overrides,
                       serviceTotal: group.projects.length,
                       unchecked: uncheckedServices,
+                      tPlural,
                     })}
                   </p>
                 </div>
@@ -280,20 +283,22 @@ export function GroupVariablesPanel({
                       variant="ghost"
                       size="icon"
                       className="size-8"
-                      aria-label={`Actions for ${v.key}`}
+                      aria-label={t('projectGroups.card.actionsAria', {
+                        name: v.key,
+                      })}
                     >
                       <MoreHorizontal className="size-4" />
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
                     <DropdownMenuItem onSelect={() => setEditing(v)}>
-                      Change value
+                      {t('groupVars.actions.changeValue')}
                     </DropdownMenuItem>
                     <DropdownMenuItem
                       className="text-destructive"
                       onSelect={() => setDeleting(v)}
                     >
-                      Remove
+                      {t('groupSettings.services.removeButton')}
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
@@ -315,11 +320,13 @@ export function GroupVariablesPanel({
         onOpenChange={(open) => {
           if (!open) setDeleting(null)
         }}
-        resourceType="shared variable"
+        resourceType={t('groupVars.remove.resourceType')}
         resourceName={deleting?.key ?? ''}
-        verb="Remove"
-        confirmLabel="Remove variable"
-        consequences={`Services in ${group.name} stop receiving it on their next deployment. Running deployments keep their current value until then.`}
+        verb={t('groupSettings.services.removeButton')}
+        confirmLabel={t('groupVars.remove.confirmLabel')}
+        consequences={t('groupVars.remove.consequences', {
+          groupName: group.name,
+        })}
         isPending={remove.isPending}
         onConfirm={() => void confirmDelete()}
       />
@@ -367,15 +374,17 @@ function VariableDialog({
   )
 }
 
-const variableSchema = z.object({
-  key: z.string().trim().min(1, 'Give the variable a name.'),
-  value: z.string(),
-  scope: z.string(),
-  isSecret: z.boolean(),
-  includeInPreview: z.boolean(),
-})
+function createVariableSchema(t: TranslateFn) {
+  return z.object({
+    key: z.string().trim().min(1, t('groupVars.form.validation.keyRequired')),
+    value: z.string(),
+    scope: z.string(),
+    isSecret: z.boolean(),
+    includeInPreview: z.boolean(),
+  })
+}
 
-type VariableValues = z.infer<typeof variableSchema>
+type VariableValues = z.infer<ReturnType<typeof createVariableSchema>>
 
 function VariableForm({
   groupId,
@@ -383,14 +392,17 @@ function VariableForm({
   environmentSlugs,
   onClose,
 }: VariableDialogProps) {
+  const { locale, t } = useI18n()
   const invalidate = useInvalidateGroups()
   const isNew = variable === 'new'
   const existing = variable && variable !== 'new' ? variable : null
   // A secret's value cannot be read back: empty means "keep it".
   const keepsSecret = Boolean(existing?.is_secret)
 
+  const resolver = useMemo(() => zodResolver(createVariableSchema(t)), [t])
+
   const form = useForm<VariableValues>({
-    resolver: zodResolver(variableSchema),
+    resolver,
     defaultValues: {
       key: existing?.key ?? '',
       value: existing && !existing.is_secret ? (existing.value ?? '') : '',
@@ -400,6 +412,29 @@ function VariableForm({
       includeInPreview: existing?.include_in_preview ?? false,
     },
   })
+
+  const previousLocaleRef = useRef(locale)
+  useEffect(() => {
+    if (previousLocaleRef.current === locale) return
+    previousLocaleRef.current = locale
+    const clientErrorFields = (
+      Object.entries(form.formState.errors) as Array<
+        [keyof VariableValues | 'root', { type?: string } | undefined]
+      >
+    )
+      .filter(
+        ([field, err]) =>
+          field !== 'root' &&
+          err &&
+          err.type !== 'server' &&
+          err.type !== 'manual'
+      )
+      .map(([field]) => field as keyof VariableValues)
+    if (clientErrorFields.length > 0) {
+      void form.trigger(clientErrorFields)
+    }
+  }, [locale, form])
+
   const [key, value, scope] = useWatch({
     control: form.control,
     name: ['key', 'value', 'scope'],
@@ -407,9 +442,11 @@ function VariableForm({
 
   const create = useMutation({ ...createGroupEnvVarMutation() })
   const update = useMutation({ ...updateGroupEnvVarMutation() })
+  const [submitError, setSubmitError] = useState<unknown>(null)
   const pending = create.isPending || update.isPending
 
   const submit = async (values: VariableValues) => {
+    setSubmitError(null)
     try {
       if (isNew) {
         await create.mutateAsync({
@@ -423,9 +460,7 @@ function VariableForm({
             include_in_preview: values.includeInPreview,
           },
         })
-        toast.success(
-          `${values.key} added; services pick it up on their next deployment`
-        )
+        toast.success(t('groupVars.form.toastAdded', { key: values.key }))
       } else if (existing) {
         await update.mutateAsync({
           path: { group_id: groupId, var_id: existing.id },
@@ -437,19 +472,19 @@ function VariableForm({
             include_in_preview: values.includeInPreview,
           },
         })
-        toast.success(
-          `${existing.key} updated; services pick it up on their next deployment`
-        )
+        toast.success(t('groupVars.form.toastUpdated', { key: existing.key }))
       }
       await invalidate()
       onClose()
     } catch (err) {
-      form.setError('root', {
-        type: 'server',
-        message: getErrorMessage(err, 'The variable could not be saved.'),
-      })
+      setSubmitError(err)
     }
   }
+
+  const rootErrorMessage =
+    submitError !== null
+      ? getErrorMessage(submitError, t('groupVars.form.errorFallback'), t)
+      : form.formState.errors.root?.message
 
   return (
     <Form {...form}>
@@ -459,11 +494,12 @@ function VariableForm({
       >
         <DialogHeader>
           <DialogTitle>
-            {isNew ? 'Add shared variable' : `Change ${existing?.key}`}
+            {isNew
+              ? t('groupVars.form.addTitle')
+              : t('groupVars.form.editTitle', { key: existing?.key ?? '' })}
           </DialogTitle>
           <DialogDescription>
-            Applies to each service&apos;s next deployment. A service that sets
-            the same name itself keeps its own value.
+            {t('groupVars.form.description')}
           </DialogDescription>
         </DialogHeader>
 
@@ -472,7 +508,9 @@ function VariableForm({
           name="key"
           render={({ field }) => (
             <FormItem>
-              <FormLabel htmlFor="group-var-key">Name</FormLabel>
+              <FormLabel htmlFor="group-var-key">
+                {t('groupVars.form.keyLabel')}
+              </FormLabel>
               <FormControl>
                 <Input
                   {...field}
@@ -494,7 +532,9 @@ function VariableForm({
           name="value"
           render={({ field }) => (
             <FormItem>
-              <FormLabel htmlFor="group-var-value">Value</FormLabel>
+              <FormLabel htmlFor="group-var-value">
+                {t('groupVars.form.valueLabel')}
+              </FormLabel>
               <FormControl>
                 <Textarea
                   {...field}
@@ -503,7 +543,7 @@ function VariableForm({
                   rows={2}
                   placeholder={
                     keepsSecret
-                      ? 'Leave empty to keep the current secret'
+                      ? t('groupVars.form.keepSecretPlaceholder')
                       : 'https://api.example.com'
                   }
                   autoFocus={!isNew}
@@ -519,7 +559,7 @@ function VariableForm({
           name="scope"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Environments</FormLabel>
+              <FormLabel>{t('groupVars.form.environmentsLabel')}</FormLabel>
               <Select
                 value={field.value}
                 onValueChange={field.onChange}
@@ -532,18 +572,18 @@ function VariableForm({
                 </FormControl>
                 <SelectContent>
                   <SelectItem value={ALL_ENVIRONMENTS}>
-                    All environments
+                    {t('groupVars.allEnvironments')}
                   </SelectItem>
                   {environmentSlugs.map((slug) => (
                     <SelectItem key={slug} value={slug}>
-                      Only {slug}
+                      {t('groupVars.form.onlyEnvironment', { slug })}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
               {!isNew && (
                 <FormDescription className="text-xs">
-                  To change where it applies, remove it and add it again.
+                  {t('groupVars.form.scopeImmutableHint')}
                 </FormDescription>
               )}
               <FormMessage />
@@ -559,10 +599,10 @@ function VariableForm({
               <FormItem className="flex items-center justify-between gap-4 space-y-0 rounded-md border px-3 py-2">
                 <div>
                   <FormLabel htmlFor="group-var-preview">
-                    Include in previews
+                    {t('groupVars.form.includeInPreviewLabel')}
                   </FormLabel>
                   <FormDescription className="text-xs">
-                    Preview deployments of pull requests also receive it.
+                    {t('groupVars.form.includeInPreviewHint')}
                   </FormDescription>
                 </div>
                 <FormControl>
@@ -583,9 +623,11 @@ function VariableForm({
           render={({ field }) => (
             <FormItem className="flex items-center justify-between gap-4 space-y-0 rounded-md border px-3 py-2">
               <div>
-                <FormLabel htmlFor="group-var-secret">Secret</FormLabel>
+                <FormLabel htmlFor="group-var-secret">
+                  {t('groupVars.secretBadge')}
+                </FormLabel>
                 <FormDescription className="text-xs">
-                  Write-only: nobody can read the value back, including you.
+                  {t('groupVars.form.secretHint')}
                 </FormDescription>
               </div>
               <FormControl>
@@ -600,18 +642,22 @@ function VariableForm({
           )}
         />
 
-        {form.formState.errors.root && (
+        {rootErrorMessage && (
           <p role="alert" className="text-sm font-medium text-destructive">
-            {form.formState.errors.root.message}
+            {rootErrorMessage}
           </p>
         )}
 
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button type="submit" disabled={pending || (isNew && !key.trim())}>
-            {pending ? 'Saving…' : isNew ? 'Add variable' : 'Save'}
+            {pending
+              ? t('groupVars.form.saving')
+              : isNew
+                ? t('groupVars.addButton')
+                : t('common.save')}
           </Button>
         </DialogFooter>
       </form>
@@ -624,17 +670,33 @@ function appliesTo({
   overrides,
   serviceTotal,
   unchecked,
+  tPlural,
 }: {
   key: string
   overrides: string[]
   serviceTotal: number
   unchecked: number
+  tPlural: I18nContextValue['tPlural']
 }): string {
   if (overrides.length > 0) {
-    return `Overridden by ${overrides.join(', ')}, which ${overrides.length === 1 ? 'sets' : 'set'} ${key} itself`
+    return tPlural(
+      overrides.length,
+      'groupVars.applies.overridden.one',
+      'groupVars.applies.overridden.other',
+      { services: overrides.join(', '), key }
+    )
   }
   if (unchecked > 0) {
-    return `Applies to ${serviceTotal} ${serviceTotal === 1 ? 'service' : 'services'} unless one of the ${unchecked} not checked sets ${key} itself`
+    return tPlural(
+      serviceTotal,
+      'groupVars.applies.withUnchecked.one',
+      'groupVars.applies.withUnchecked.other',
+      { unchecked, key }
+    )
   }
-  return `Applies to all ${serviceTotal} ${serviceTotal === 1 ? 'service' : 'services'}`
+  return tPlural(
+    serviceTotal,
+    'groupVars.applies.all.one',
+    'groupVars.applies.all.other'
+  )
 }

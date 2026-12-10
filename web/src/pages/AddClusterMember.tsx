@@ -25,6 +25,7 @@ import {
 } from '@/components/ui/select'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import {
   AlertCircle,
@@ -42,33 +43,37 @@ import { toast } from 'sonner'
 // The backend writes one of these values into
 // `service_members.provisioning_step` after each phase boundary; we
 // poll the row at 1s and render the timeline.
-const PROVISIONING_STEPS: { id: string; label: string; description: string }[] =
-  [
+const PROVISIONING_STEP_IDS = [
+  'inserting_row',
+  'provisioning_container',
+  'registering_dns',
+  'done',
+] as const
+
+function getProvisioningSteps(t: TranslateFn) {
+  return [
     {
       id: 'inserting_row',
-      label: 'Reserving slot',
-      description:
-        'Allocating the next ordinal and inserting a placeholder row in service_members.',
+      label: t('addClusterMember.step.insertingRow.label'),
+      description: t('addClusterMember.step.insertingRow.desc'),
     },
     {
       id: 'provisioning_container',
-      label: 'Provisioning container',
-      description:
-        'Pulling the postgres-ha image and starting the new replica on the chosen node.',
+      label: t('addClusterMember.step.provisioningContainer.label'),
+      description: t('addClusterMember.step.provisioningContainer.desc'),
     },
     {
       id: 'registering_dns',
-      label: 'Registering DNS record',
-      description:
-        'Publishing the per-member A record so other cluster members can resolve it.',
+      label: t('addClusterMember.step.registeringDns.label'),
+      description: t('addClusterMember.step.registeringDns.desc'),
     },
     {
       id: 'done',
-      label: 'Joining cluster',
-      description:
-        'pg_autoctl registers with the monitor; reconciler refreshes role-aliased VIPs on its next tick (≤30s).',
+      label: t('addClusterMember.step.done.label'),
+      description: t('addClusterMember.step.done.desc'),
     },
   ]
+}
 
 type WireMember = {
   id: number
@@ -96,7 +101,7 @@ function stepStatus(
     // and surface the error string verbatim.
     return 'failed'
   }
-  const order = PROVISIONING_STEPS.map((s) => s.id)
+  const order: readonly string[] = PROVISIONING_STEP_IDS
   const currentIdx = order.indexOf(member.provisioning_step ?? '')
   const stepIdx = order.indexOf(stepId)
   if (currentIdx < 0) return 'pending'
@@ -107,11 +112,12 @@ function stepStatus(
 }
 
 export function AddClusterMember() {
+  const { t } = useI18n()
   const { id } = useParams<{ id: string }>()
   const serviceIdNum = id ? parseInt(id, 10) : NaN
   const navigate = useNavigate()
   const { setBreadcrumbs } = useBreadcrumbs()
-  usePageTitle('Add cluster member')
+  usePageTitle(t('addClusterMember.title'))
 
   // Form state — kept simple because the only knob today is "which node".
   // Role is fixed at "replica" (monitor is singleton, primary is elected).
@@ -151,7 +157,7 @@ export function AddClusterMember() {
       )
       if (!response.ok) {
         const err = await response.json().catch(() => ({}))
-        throw new Error(err.detail || 'Failed to load member')
+        throw new Error(err.detail || t('addClusterMember.error.loadMember'))
       }
       return response.json()
     },
@@ -165,14 +171,16 @@ export function AddClusterMember() {
 
   useEffect(() => {
     setBreadcrumbs([
-      { label: 'Databases', href: '/storage' },
+      { label: t('addClusterMember.breadcrumb.databases'), href: '/storage' },
       {
-        label: serviceQuery.data?.service?.name ?? `Service ${id}`,
+        label:
+          serviceQuery.data?.service?.name ??
+          t('addClusterMember.breadcrumb.serviceFallback', { id: id ?? '' }),
         href: `/storage/${id}`,
       },
-      { label: 'Add cluster member' },
+      { label: t('addClusterMember.title') },
     ])
-  }, [id, serviceQuery.data?.service?.name, setBreadcrumbs])
+  }, [id, serviceQuery.data?.service?.name, setBreadcrumbs, t])
 
   const addMember = useMutation({
     mutationFn: async () => {
@@ -190,18 +198,22 @@ export function AddClusterMember() {
       )
       if (!response.ok) {
         const err = await response.json().catch(() => ({}))
-        throw new Error(err.detail || 'Failed to start provisioning')
+        throw new Error(
+          err.detail || t('addClusterMember.error.startProvisioning')
+        )
       }
       return (await response.json()) as WireMember
     },
     onSuccess: (member) => {
       setMemberId(member.id)
-      toast.success('Provisioning started', {
-        description: `Member ${member.container_name} is being created.`,
+      toast.success(t('addClusterMember.toast.startedTitle'), {
+        description: t('addClusterMember.toast.startedDesc', {
+          container: member.container_name,
+        }),
       })
     },
     onError: (error: Error) => {
-      toast.error('Failed to start provisioning', {
+      toast.error(t('addClusterMember.error.startProvisioning'), {
         description: error.message,
       })
     },
@@ -222,50 +234,53 @@ export function AddClusterMember() {
         >
           <Link to={`/storage/${id}`}>
             <ArrowLeft className="h-4 w-4 mr-2" />
-            Back to service
+            {t('addClusterMember.action.backToService')}
           </Link>
         </Button>
       </div>
 
       <Card>
         <CardHeader>
-          <CardTitle>Add cluster member</CardTitle>
-          <CardDescription>
-            Provision a new replica and register it with the existing
-            pg_auto_failover monitor. The role reconciler refreshes role-aliased
-            VIP records on its next tick.
-          </CardDescription>
+          <CardTitle>{t('addClusterMember.title')}</CardTitle>
+          <CardDescription>{t('addClusterMember.description')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           {memberId === null ? (
             <>
               <div className="space-y-1.5">
-                <Label className="text-xs">Role</Label>
+                <Label className="text-xs">
+                  {t('addClusterMember.field.role')}
+                </Label>
                 <Select value="replica" disabled>
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="replica">Replica</SelectItem>
+                    <SelectItem value="replica">
+                      {t('addClusterMember.field.replica')}
+                    </SelectItem>
                   </SelectContent>
                 </Select>
                 <p className="text-xs text-muted-foreground">
-                  Only replicas can be added at runtime. The monitor is a
-                  singleton; the primary is elected by pg_auto_failover.
+                  {t('addClusterMember.field.roleHelp')}
                 </p>
               </div>
 
               <div className="space-y-1.5">
-                <Label className="text-xs">Node</Label>
+                <Label className="text-xs">
+                  {t('addClusterMember.field.node')}
+                </Label>
                 <Select value={nodeId} onValueChange={setNodeId}>
                   <SelectTrigger>
-                    <SelectValue placeholder="Select node..." />
+                    <SelectValue
+                      placeholder={t('addClusterMember.field.nodePlaceholder')}
+                    />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="control-plane">
                       <div className="flex items-center gap-2">
                         <Server className="h-3 w-3" />
-                        Control plane
+                        {t('addClusterMember.field.controlPlane')}
                       </div>
                     </SelectItem>
                     {activeNodes.map((node) => (
@@ -282,8 +297,7 @@ export function AddClusterMember() {
                   </SelectContent>
                 </Select>
                 <p className="text-xs text-muted-foreground">
-                  For true high availability, place the new replica on a
-                  different node than the current primary.
+                  {t('addClusterMember.field.nodeHelp')}
                 </p>
               </div>
 
@@ -293,7 +307,7 @@ export function AddClusterMember() {
                   asChild
                   disabled={addMember.isPending}
                 >
-                  <Link to={`/storage/${id}`}>Cancel</Link>
+                  <Link to={`/storage/${id}`}>{t('common.cancel')}</Link>
                 </Button>
                 <Button
                   onClick={() => addMember.mutate()}
@@ -302,7 +316,7 @@ export function AddClusterMember() {
                   {addMember.isPending && (
                     <Loader2 className="h-4 w-4 mr-2 animate-spin" />
                   )}
-                  Start provisioning
+                  {t('addClusterMember.action.startProvisioning')}
                 </Button>
               </div>
             </>
@@ -334,15 +348,19 @@ function ProvisioningTimeline({
   isFailed: boolean
   isDone: boolean
 }) {
+  const { t } = useI18n()
+  const provisioningSteps = getProvisioningSteps(t)
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-3 text-sm">
         <span className="font-mono">
-          {member?.container_name ?? 'Reserving…'}
+          {member?.container_name ?? t('addClusterMember.timeline.reserving')}
         </span>
         {member?.node_id && (
           <span className="text-muted-foreground">
-            on node {member.node_id}
+            {t('addClusterMember.timeline.onNode', {
+              nodeId: member.node_id,
+            })}
           </span>
         )}
         {member?.compute_ip && (
@@ -351,7 +369,7 @@ function ProvisioningTimeline({
       </div>
 
       <ol className="space-y-2">
-        {PROVISIONING_STEPS.map((step) => {
+        {provisioningSteps.map((step) => {
           const status = stepStatus(member, step.id)
           return (
             <li
@@ -399,7 +417,9 @@ function ProvisioningTimeline({
         <Alert variant="destructive">
           <AlertCircle className="h-4 w-4" />
           <AlertDescription>
-            <div className="font-medium">Provisioning failed</div>
+            <div className="font-medium">
+              {t('addClusterMember.timeline.failedTitle')}
+            </div>
             <div className="mt-1 text-sm font-mono whitespace-pre-wrap break-words">
               {member.provisioning_error}
             </div>
@@ -410,12 +430,14 @@ function ProvisioningTimeline({
       <div className="flex justify-end gap-2 pt-2">
         {isDone || isFailed ? (
           <Button onClick={onDone}>
-            {isDone ? 'Done — back to service' : 'Back to service'}
+            {isDone
+              ? t('addClusterMember.action.doneBackToService')
+              : t('addClusterMember.action.backToService')}
           </Button>
         ) : (
           <Button variant="outline" asChild>
             <Link to={`/storage/${serviceId}`}>
-              Hide this page (provisioning continues)
+              {t('addClusterMember.action.hidePage')}
             </Link>
           </Button>
         )}

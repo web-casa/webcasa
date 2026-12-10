@@ -18,11 +18,13 @@ import type {
 } from '@/api/client'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useI18n } from '@/i18n'
 import { getErrorMessage } from '@/utils/errorHandling'
 import { environmentLink, useServiceEnvironments } from './service-urls'
 
 /** How requests move between the project's services, at a glance. */
 export function GroupRoutesSummary({ group }: { group: ProjectGroupResponse }) {
+  const { t } = useI18n()
   const routes = useQuery(
     listGroupRoutesOptions({ path: { group_id: group.id } })
   )
@@ -36,14 +38,16 @@ export function GroupRoutesSummary({ group }: { group: ProjectGroupResponse }) {
       <div className="flex items-end justify-between gap-4 border-b pb-2">
         <div>
           <h2 id="group-routes" className="font-semibold">
-            Path routes
+            {t('groupSettings.nav.routes')}
           </h2>
           <p className="text-sm text-muted-foreground">
-            Paths of one service&apos;s domains served by another service.
+            {t('groupRoutes.summary.description')}
           </p>
         </div>
         <Button variant="ghost" size="sm" asChild>
-          <Link to={groupSettingsHref(group.slug, 'routes')}>Manage</Link>
+          <Link to={groupSettingsHref(group.slug, 'routes')}>
+            {t('groupRoutes.summary.manage')}
+          </Link>
         </Button>
       </div>
       {routes.isLoading ? (
@@ -55,23 +59,28 @@ export function GroupRoutesSummary({ group }: { group: ProjectGroupResponse }) {
         >
           <AlertTriangle className="size-4 shrink-0" />
           <span className="flex-1">
-            {getErrorMessage(routes.error, 'Routes could not be loaded.')}
+            {getErrorMessage(
+              routes.error,
+              t('groupRoutes.loadErrorFallback'),
+              t
+            )}
           </span>
           <Button variant="outline" size="sm" onClick={() => routes.refetch()}>
-            Retry
+            {t('common.retry')}
           </Button>
         </div>
       ) : (routes.data ?? []).length === 0 ? (
         <p className="rounded-lg border border-dashed px-4 py-4 text-sm text-muted-foreground">
-          Every service answers only on its own domains. Does a frontend call a
-          same-origin <code>/api</code>?{' '}
+          {t('groupRoutes.summary.emptyBeforeCode')}
+          <code>/api</code>
+          {t('groupRoutes.summary.emptyAfterCode')}
           <Link
             to={groupSettingsHref(group.slug, 'routes')}
             className="font-medium text-foreground hover:underline"
           >
-            Route it to the API service
-          </Link>{' '}
-          instead of setting up CORS or a second domain.
+            {t('groupRoutes.summary.emptyLink')}
+          </Link>
+          {t('groupRoutes.summary.emptyAfterLink')}
         </p>
       ) : (
         <div className="divide-y rounded-lg border">
@@ -98,6 +107,7 @@ function RouteSummaryRow({
   slugOf: (id: number) => string | undefined
   environmentsById: Map<number, EnvironmentResponse>
 }) {
+  const { t } = useI18n()
   const service = (id: number, name: string) => {
     const slug = slugOf(id)
     return slug ? (
@@ -124,7 +134,9 @@ function RouteSummaryRow({
       />
       {service(route.target_project_id, route.target_project_name)}
       {route.strip_prefix && (
-        <span className="text-xs text-muted-foreground">prefix removed</span>
+        <span className="text-xs text-muted-foreground">
+          {t('groupRoutes.prefixRemoved')}
+        </span>
       )}
       <RouteAddresses
         route={route}
@@ -149,10 +161,13 @@ export function RouteAddresses({
   environmentsById: Map<number, EnvironmentResponse>
   className?: string
 }) {
+  const { t } = useI18n()
   if (route.environments.length === 0) {
     return (
       <p className={`text-xs text-muted-foreground ${className ?? ''}`}>
-        Applies once {route.source_project_name} has an environment.
+        {t('groupRoutes.addresses.noEnvYet', {
+          source: route.source_project_name,
+        })}
       </p>
     )
   }
@@ -189,18 +204,24 @@ export function RouteAddresses({
               </a>
             ) : (
               <span className="text-muted-foreground">
-                {e.source_environment_slug} (no address yet)
+                {t('groupRoutes.addresses.noAddressYet', {
+                  slug: e.source_environment_slug,
+                })}
               </span>
             )}
             {!e.target_environment_slug ? (
               <span className="text-amber-700 dark:text-amber-500">
-                → no matching {route.target_project_name} environment
+                {t('groupRoutes.addresses.noMatchingTarget', {
+                  target: route.target_project_name,
+                })}
               </span>
             ) : !e.target_deployed ? (
               <span className="flex items-center gap-1 text-amber-700 dark:text-amber-500">
                 <AlertTriangle className="size-3" aria-hidden="true" />
-                502 until {route.target_project_name} is deployed in{' '}
-                {e.target_environment_slug}
+                {t('groupRoutes.addresses.notDeployed502', {
+                  target: route.target_project_name,
+                  slug: e.target_environment_slug,
+                })}
               </span>
             ) : (
               retargeted && (

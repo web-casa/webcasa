@@ -5,6 +5,8 @@ import type { TranslationDictionary } from './en'
 import { zhCNBackups } from './zh-CN/backups'
 import { zhCNBase } from './zh-CN/base'
 import { zhCNDeployments } from './zh-CN/deployments'
+import { zhCNDomainsDnsDetail } from './zh-CN/domainsDnsDetail'
+import { zhCNGitDeliveryDetail } from './zh-CN/gitDeliveryDetail'
 import { zhCNOnboarding } from './zh-CN/onboarding'
 import { zhCNOps } from './zh-CN/ops'
 import { zhCNProject } from './zh-CN/project'
@@ -14,6 +16,8 @@ import { zhCNProjectEdgeRules } from './zh-CN/projectEdgeRules'
 import { zhCNProjectEnv } from './zh-CN/projectEnv'
 import { zhCNProjectEnvVars } from './zh-CN/projectEnvVars'
 import { zhCNProjectGit } from './zh-CN/projectGit'
+import { zhCNProjectGroupsCore } from './zh-CN/projectGroupsCore'
+import { zhCNProjectGroupsRepo } from './zh-CN/projectGroupsRepo'
 import { zhCNProjectIntegrations } from './zh-CN/projectIntegrations'
 import { zhCNProjectSecurity } from './zh-CN/projectSecurity'
 import { zhCNSettings } from './zh-CN/settings'
@@ -38,4 +42,8 @@ export const zhCN = {
   ...zhCNProjectGit,
   ...zhCNProjectEdgeRules,
   ...zhCNProjectConfigurators,
+  ...zhCNProjectGroupsCore,
+  ...zhCNProjectGroupsRepo,
+  ...zhCNDomainsDnsDetail,
+  ...zhCNGitDeliveryDetail,
 } as const satisfies TranslationDictionary

@@ -28,18 +28,21 @@ const NUMBER_STYLE_OPTIONS: Record<
   percent: { style: 'percent', maximumFractionDigits: 1 },
 }
 
-const RELATIVE_UNITS: ReadonlyArray<readonly [Intl.RelativeTimeFormatUnit, number]> =
-  [
-    ['year', 60 * 60 * 24 * 365],
-    ['month', 60 * 60 * 24 * 30],
-    ['week', 60 * 60 * 24 * 7],
-    ['day', 60 * 60 * 24],
-    ['hour', 60 * 60],
-    ['minute', 60],
-    ['second', 1],
-  ]
+const RELATIVE_UNITS: ReadonlyArray<
+  readonly [Intl.RelativeTimeFormatUnit, number]
+> = [
+  ['year', 60 * 60 * 24 * 365],
+  ['month', 60 * 60 * 24 * 30],
+  ['week', 60 * 60 * 24 * 7],
+  ['day', 60 * 60 * 24],
+  ['hour', 60 * 60],
+  ['minute', 60],
+  ['second', 1],
+]
 
-function toValidDate(value: Date | string | number | null | undefined): Date | null {
+function toValidDate(
+  value: Date | string | number | null | undefined
+): Date | null {
   if (value === null || value === undefined || value === '') return null
   const parsed = value instanceof Date ? value : new Date(value)
   return Number.isNaN(parsed.getTime()) ? null : parsed
@@ -132,7 +135,9 @@ export function formatLocalizedRelativeTime(
   const formatter = getRelativeFormatter(locale)
   for (const [unit, secondsInUnit] of RELATIVE_UNITS) {
     if (Math.abs(deltaSeconds) >= secondsInUnit || unit === 'second') {
-      return formatter.format(Math.round(deltaSeconds / secondsInUnit), unit)
+      const rounded = Math.round(Math.abs(deltaSeconds) / secondsInUnit)
+      const signed = deltaSeconds < 0 ? -rounded : rounded
+      return formatter.format(signed, unit)
     }
   }
   return formatter.format(0, 'second')

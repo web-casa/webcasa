@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useMutation } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
@@ -29,8 +29,9 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { createProjectGroupMutation } from '@/api/client/@tanstack/react-query.gen'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { getErrorMessage } from '@/utils/errorHandling'
-import { groupHref } from '@/lib/terminology'
+import { getTerms, groupHref } from '@/lib/terminology'
 import { ServicePicker, type PickedService } from './ServicePicker'
 import { useOpenSession } from './useOpenSession'
 import { useInvalidateGroups } from './useProjectGroups'
@@ -69,32 +70,65 @@ export function CreateProjectGroupDialog({
   )
 }
 
-const createGroupSchema = z.object({
-  name: z.string().trim().min(1, 'Give the project a name.'),
-  description: z.string(),
-})
+function createGroupSchema(t: TranslateFn) {
+  return z.object({
+    name: z
+      .string()
+      .trim()
+      .min(1, t('projectGroups.create.validation.nameRequired')),
+    description: z.string(),
+  })
+}
 
-type CreateGroupValues = z.infer<typeof createGroupSchema>
+type CreateGroupValues = z.infer<ReturnType<typeof createGroupSchema>>
 
 function CreateProjectGroupForm({
   open,
   onOpenChange,
   initialServices,
 }: CreateProjectGroupDialogProps & { initialServices: PickedService[] }) {
+  const { locale, t, tPlural } = useI18n()
+  const terms = getTerms(t)
   const navigate = useNavigate()
   const invalidate = useInvalidateGroups()
   // The service choice is a selection, not a text field: it stays outside
   // the form values.
   const [selected, setSelected] = useState<PickedService[]>(initialServices)
 
+  const resolver = useMemo(() => zodResolver(createGroupSchema(t)), [t])
+
   const form = useForm<CreateGroupValues>({
-    resolver: zodResolver(createGroupSchema),
+    resolver,
     defaultValues: { name: '', description: '' },
   })
 
+  const previousLocaleRef = useRef(locale)
+  useEffect(() => {
+    if (previousLocaleRef.current === locale) return
+    previousLocaleRef.current = locale
+    const clientErrorFields = (
+      Object.entries(form.formState.errors) as Array<
+        [keyof CreateGroupValues | 'root', { type?: string } | undefined]
+      >
+    )
+      .filter(
+        ([field, err]) =>
+          field !== 'root' &&
+          err &&
+          err.type !== 'server' &&
+          err.type !== 'manual'
+      )
+      .map(([field]) => field as keyof CreateGroupValues)
+    if (clientErrorFields.length > 0) {
+      void form.trigger(clientErrorFields)
+    }
+  }, [locale, form])
+
+  const [submitError, setSubmitError] = useState<unknown>(null)
   const create = useMutation({ ...createProjectGroupMutation() })
 
   const submit = async (values: CreateGroupValues) => {
+    setSubmitError(null)
     try {
       const group = await create.mutateAsync({
         body: {
@@ -107,16 +141,20 @@ function CreateProjectGroupForm({
         query: selected.some((s) => s.moves) ? { move: true } : undefined,
       })
       await invalidate()
-      toast.success(`Project “${group.name}” created`)
+      toast.success(
+        t('projectGroups.create.toastCreated', { name: group.name })
+      )
       onOpenChange(false)
       navigate(groupHref(group.slug))
     } catch (err) {
-      form.setError('root', {
-        type: 'server',
-        message: getErrorMessage(err, 'The project could not be created.'),
-      })
+      setSubmitError(err)
     }
   }
+
+  const rootErrorMessage =
+    submitError !== null
+      ? getErrorMessage(submitError, t('projectGroups.create.errorFallback'), t)
+      : form.formState.errors.root?.message
 
   return (
     <Form {...form}>
@@ -125,11 +163,9 @@ function CreateProjectGroupForm({
         className="space-y-4"
       >
         <DialogHeader>
-          <DialogTitle>New project</DialogTitle>
+          <DialogTitle>{t('projectGroups.create.title')}</DialogTitle>
           <DialogDescription>
-            Group the services that ship together — say a frontend, an API and a
-            worker — to see them in one overview and share environment variables
-            between them. Services keep deploying independently.
+            {t('projectGroups.create.description')}
           </DialogDescription>
         </DialogHeader>
 
@@ -138,12 +174,14 @@ function CreateProjectGroupForm({
           name="name"
           render={({ field }) => (
             <FormItem>
-              <FormLabel htmlFor="group-name">Name</FormLabel>
+              <FormLabel htmlFor="group-name">
+                {t('projectGroups.create.nameLabel')}
+              </FormLabel>
               <FormControl>
                 <Input
                   {...field}
                   id="group-name"
-                  placeholder="e.g. Acme Shop"
+                  placeholder={t('projectGroups.create.namePlaceholder')}
                   autoFocus
                 />
               </FormControl>
@@ -158,15 +196,17 @@ function CreateProjectGroupForm({
           render={({ field }) => (
             <FormItem>
               <FormLabel htmlFor="group-description">
-                Description{' '}
-                <span className="text-muted-foreground">(optional)</span>
+                {t('projectGroups.create.descriptionLabel')}{' '}
+                <span className="text-muted-foreground">
+                  ({t('common.optional')})
+                </span>
               </FormLabel>
               <FormControl>
                 <Textarea
                   {...field}
                   id="group-description"
                   rows={2}
-                  placeholder="What these services do together"
+                  placeholder={t('projectGroups.create.descriptionPlaceholder')}
                 />
               </FormControl>
               <FormMessage />
@@ -175,18 +215,18 @@ function CreateProjectGroupForm({
         />
 
         <div className="space-y-2">
-          <Label>Services</Label>
+          <Label>{terms.service.plural}</Label>
           <ServicePicker
             enabled={open}
             selected={selected}
             onChange={setSelected}
-            emptyMessage="No services yet. You can create the project now and add services later."
+            emptyMessage={t('projectGroups.create.emptyServices')}
           />
         </div>
 
-        {form.formState.errors.root && (
+        {rootErrorMessage && (
           <p role="alert" className="text-sm font-medium text-destructive">
-            {form.formState.errors.root.message}
+            {rootErrorMessage}
           </p>
         )}
 
@@ -196,14 +236,18 @@ function CreateProjectGroupForm({
             variant="outline"
             onClick={() => onOpenChange(false)}
           >
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button type="submit" disabled={create.isPending}>
             {create.isPending
-              ? 'Creating…'
+              ? t('projectGroups.create.creating')
               : selected.length > 0
-                ? `Create with ${selected.length} ${selected.length === 1 ? 'service' : 'services'}`
-                : 'Create project'}
+                ? tPlural(
+                    selected.length,
+                    'projectGroups.create.submitWithServices.one',
+                    'projectGroups.create.submitWithServices.other'
+                  )
+                : t('projectGroups.create.submit')}
           </Button>
         </DialogFooter>
       </form>

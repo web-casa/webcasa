@@ -22,6 +22,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover'
+import { useI18n } from '@/i18n'
 import { getErrorMessage } from '@/utils/errorHandling'
 import { groupHref, serviceCount } from '@/lib/terminology'
 import { badgeVariants } from '@/components/ui/badge'
@@ -31,6 +32,7 @@ import { CreateProjectGroupDialog } from './CreateProjectGroupDialog'
 import { useInvalidateGroups, useProjectGroups } from './useProjectGroups'
 
 /** The project (group) a service belongs to, as a header chip. */
+// eslint-disable-next-line react-refresh/only-export-components -- shared hook colocated with ServiceGroupControl
 export function useServiceGroup(projectId: number | undefined) {
   return useQuery({
     ...getProjectGroupMembershipOptions({
@@ -53,6 +55,7 @@ export function ServiceGroupControl({
   /** Render the trigger at every width (default: header chip, md and up). */
   inline?: boolean
 }) {
+  const { locale, t } = useI18n()
   const membership = useServiceGroup(project.id)
   const [open, setOpen] = useState(false)
   const [creating, setCreating] = useState(false)
@@ -67,7 +70,8 @@ export function ServiceGroupControl({
         className="h-6 shrink-0 gap-1 px-2 text-xs text-muted-foreground"
         title={getErrorMessage(
           membership.error,
-          "This service's project could not be loaded."
+          t('projectGroups.control.loadErrorFallback'),
+          t
         )}
         disabled={membership.isFetching}
         onClick={() => void membership.refetch()}
@@ -76,7 +80,10 @@ export function ServiceGroupControl({
           className={membership.isFetching ? 'size-3 animate-spin' : 'size-3'}
           aria-hidden="true"
         />
-        <span className="hidden sm:inline">Project unavailable ·</span> Retry
+        <span className="hidden sm:inline">
+          {t('projectGroups.control.unavailablePrefix')}
+        </span>{' '}
+        {t('common.retry')}
       </Button>
     )
   }
@@ -88,12 +95,15 @@ export function ServiceGroupControl({
     return (
       <Link
         to={groupHref(group.slug)}
-        title={`Part of project ${group.name} (${serviceCount(group.projects.length)}). Open its overview.`}
+        title={t('projectGroups.control.badgeTitle', {
+          name: group.name,
+          serviceCount: serviceCount(group.projects.length, t, locale),
+        })}
         className={cn(
           badgeVariants({ variant: 'secondary' }),
           'inline-flex shrink-0 gap-1 font-medium'
         )}
-        aria-label={`Project ${group.name}`}
+        aria-label={t('projectGroups.control.badgeAria', { name: group.name })}
       >
         <Boxes className="size-3" aria-hidden="true" />
         <span className="hidden max-w-[200px] truncate sm:inline">
@@ -115,11 +125,11 @@ export function ServiceGroupControl({
                 ? 'h-7 shrink-0 gap-1 px-2 text-xs'
                 : 'inline-flex h-6 shrink-0 gap-1 px-2 text-xs text-muted-foreground'
             }
-            aria-label="Add to project"
+            aria-label={t('projectGroups.control.addToProject')}
           >
             <Plus className="size-3" aria-hidden="true" />
             <span className={inline ? undefined : 'hidden sm:inline'}>
-              Add to project
+              {t('projectGroups.control.addToProject')}
             </span>
           </Button>
         </PopoverTrigger>
@@ -157,11 +167,12 @@ function GroupChoices({
   onAdded: () => void
   onCreate: () => void
 }) {
+  const { locale, t } = useI18n()
   const { groups } = useProjectGroups()
   const invalidate = useInvalidateGroups()
   const add = useMutation({
     ...addProjectToGroupMutation(),
-    meta: { errorTitle: 'Could not add the service to the project' },
+    meta: { errorTitle: t('projectGroups.control.addErrorTitle') },
   })
 
   const addTo = async (groupId: number, groupName: string) => {
@@ -170,7 +181,12 @@ function GroupChoices({
         path: { group_id: groupId, project_id: project.id },
       })
       await invalidate()
-      toast.success(`${project.name} is now part of ${groupName}`)
+      toast.success(
+        t('projectGroups.control.toastAdded', {
+          service: project.name,
+          group: groupName,
+        })
+      )
       onAdded()
     } catch {
       // The app-wide mutation handler already toasts this failure.
@@ -180,8 +196,9 @@ function GroupChoices({
   return (
     <>
       <p className="px-2 pb-2 text-xs text-muted-foreground">
-        Group {project.name} with the services it ships with to share variables
-        and get one overview.
+        {t('projectGroups.control.choicesDescription', {
+          service: project.name,
+        })}
       </p>
       {groups.length > 0 && (
         <div className="max-h-56 overflow-y-auto border-y py-1">
@@ -199,7 +216,7 @@ function GroupChoices({
               />
               <span className="min-w-0 flex-1 truncate">{g.name}</span>
               <span className="text-xs text-muted-foreground">
-                {serviceCount(g.projects.length)}
+                {serviceCount(g.projects.length, t, locale)}
               </span>
             </button>
           ))}
@@ -211,7 +228,7 @@ function GroupChoices({
         className="mt-1 flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-muted"
       >
         <Plus className="size-4 text-muted-foreground" aria-hidden="true" />
-        New project with {project.name}…
+        {t('projectGroups.control.newProjectWith', { service: project.name })}
       </button>
     </>
   )
@@ -230,13 +247,18 @@ export function AddToProjectDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
+  const { t } = useI18n()
   const [creating, setCreating] = useState(false)
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
-            <DialogTitle>Add {project.name} to a project</DialogTitle>
+            <DialogTitle>
+              {t('projectGroups.control.dialogTitle', {
+                service: project.name,
+              })}
+            </DialogTitle>
           </DialogHeader>
           <GroupChoices
             project={project}

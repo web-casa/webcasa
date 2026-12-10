@@ -6,6 +6,7 @@
 // records and, for tunnels, manages the account's Cloudflare Tunnels.
 
 import { CheckCircle2, CircleHelp, ExternalLink, XCircle } from 'lucide-react'
+import { useI18n, type TranslationKey } from '@/i18n'
 import { cn } from '@/lib/utils'
 
 export type PermissionState = 'present' | 'missing' | 'unverified'
@@ -38,6 +39,7 @@ const tokenTemplateUrl = (keys: { key: string; type: string }[]) =>
     JSON.stringify(keys)
   )}&accountId=*&zoneId=all&name=Temps`
 
+/* eslint-disable react-refresh/only-export-components */
 /**
  * Cloudflare's "create token" form with Zone · Zone · Read and Zone · DNS ·
  * Edit already filled in, for a token that only manages DNS.
@@ -79,6 +81,7 @@ export const CLOUDFLARE_TOKEN_PERMISSIONS = [
     tunnelOnly: true,
   },
 ] as const
+/* eslint-enable react-refresh/only-export-components */
 
 /**
  * What Account · Cloudflare Tunnel · Edit really grants (ADR 064 D8):
@@ -90,11 +93,19 @@ export const TUNNEL_SCOPE_NOTE =
   "Covers every tunnel in this Cloudflare account, not only the ones Temps creates: if this token leaks, all of them are exposed. If other tunnels live in this account, use a separate Cloudflare account for Temps. When the control plane has a fixed outgoing IP address, you can also limit the token to it with Cloudflare's optional Client IP Address Filtering."
 
 export function TunnelScopeNote({ className }: { className?: string }) {
+  const { t } = useI18n()
   return (
     <p className={cn('text-xs text-amber-700 dark:text-amber-400', className)}>
-      {TUNNEL_SCOPE_NOTE}
+      {t('cloudflareTokenGuide.tunnelScopeNote')}
     </p>
   )
+}
+
+const CHECKLIST_PURPOSE_KEYS: Record<string, TranslationKey> = {
+  'Zone · Zone · Read': 'cloudflareTokenGuide.permission.zoneRead',
+  'Zone · DNS · Edit': 'cloudflareTokenGuide.permission.dnsEdit',
+  'Account · Cloudflare Tunnel · Edit':
+    'cloudflareTokenGuide.permission.tunnelEditRequired',
 }
 
 /**
@@ -109,6 +120,7 @@ export function CloudflareTokenChecklist({
   tunnel?: 'required' | 'optional'
   className?: string
 }) {
+  const { t } = useI18n()
   return (
     <div
       className={cn(
@@ -116,33 +128,48 @@ export function CloudflareTokenChecklist({
         className
       )}
     >
-      <p className="text-sm font-medium">The Cloudflare API token needs</p>
+      <p className="text-sm font-medium">
+        {t('cloudflareTokenGuide.checklist.heading')}
+      </p>
       <div>
-        <p className="font-medium text-muted-foreground">Permissions</p>
+        <p className="font-medium text-muted-foreground">
+          {t('cloudflareTokenGuide.checklist.permissionsHeading')}
+        </p>
         <ul className="mt-1 space-y-1">
-          {CLOUDFLARE_TOKEN_PERMISSIONS.map((entry) => (
-            <li key={entry.permission} className="flex flex-wrap gap-x-2">
-              <code className="rounded bg-muted px-1">{entry.permission}</code>
-              <span className="text-muted-foreground">
-                {'tunnelOnly' in entry && tunnel === 'optional'
-                  ? 'only if workers take traffic through a Cloudflare Tunnel'
-                  : `to ${entry.purpose}`}
-              </span>
-              {'tunnelOnly' in entry && <TunnelScopeNote className="w-full" />}
-            </li>
-          ))}
+          {CLOUDFLARE_TOKEN_PERMISSIONS.map((entry) => {
+            const purposeText =
+              'tunnelOnly' in entry && tunnel === 'optional'
+                ? t('cloudflareTokenGuide.permission.tunnelEditOptional')
+                : t(
+                    CHECKLIST_PURPOSE_KEYS[entry.permission] ??
+                      'cloudflareTokenGuide.permission.zoneRead'
+                  )
+            return (
+              <li key={entry.permission} className="flex flex-wrap gap-x-2">
+                <code className="rounded bg-muted px-1">
+                  {entry.permission}
+                </code>
+                <span className="text-muted-foreground">{purposeText}</span>
+                {'tunnelOnly' in entry && (
+                  <TunnelScopeNote className="w-full" />
+                )}
+              </li>
+            )
+          })}
         </ul>
       </div>
       <div>
-        <p className="font-medium text-muted-foreground">Limited to</p>
+        <p className="font-medium text-muted-foreground">
+          {t('cloudflareTokenGuide.checklist.limitedTo')}
+        </p>
         <ul className="mt-1 list-disc space-y-0.5 pl-4 text-muted-foreground">
           <li>
-            <strong className="text-foreground">Account Resources</strong>: the
-            one account that holds your domain
+            <strong className="text-foreground">Account Resources</strong>
+            {t('cloudflareTokenGuide.checklist.accountResourcesDesc')}
           </li>
           <li>
-            <strong className="text-foreground">Zone Resources</strong>: only
-            the domains Temps manages, not &ldquo;All zones&rdquo;
+            <strong className="text-foreground">Zone Resources</strong>
+            {t('cloudflareTokenGuide.checklist.zoneResourcesDesc')}
           </li>
         </ul>
       </div>
@@ -152,13 +179,13 @@ export function CloudflareTokenChecklist({
         target="_blank"
         rel="noreferrer"
       >
-        Create it in Cloudflare
+        {t('cloudflareTokenGuide.checklist.createLink')}
         <ExternalLink className="h-3 w-3" />
       </a>
       <p className="text-muted-foreground">
         {tunnel === 'required'
-          ? 'The link fills in all three permissions.'
-          : 'The link fills in both Zone permissions; add the tunnel permission only if workers take traffic through a Cloudflare Tunnel.'}
+          ? t('cloudflareTokenGuide.checklist.linkNoteRequired')
+          : t('cloudflareTokenGuide.checklist.linkNoteOptional')}
       </p>
     </div>
   )
@@ -176,6 +203,12 @@ const permissionTone = {
   unverified: 'text-amber-700 dark:text-amber-400',
 } as const
 
+const permissionStateKey: Record<PermissionState, TranslationKey> = {
+  present: 'cloudflareTokenGuide.tokenCheck.state.present',
+  missing: 'cloudflareTokenGuide.tokenCheck.state.missing',
+  unverified: 'cloudflareTokenGuide.tokenCheck.state.unverified',
+}
+
 /** Each permission a checked token has or lacks, and what to change. */
 export function TokenPermissionList({
   result,
@@ -184,10 +217,11 @@ export function TokenPermissionList({
   result: TokenCheckResult
   tunnel?: 'required' | 'optional'
 }) {
+  const { t } = useI18n()
   if (!result.valid)
     return (
       <p role="status" className="text-xs text-destructive">
-        {result.error ?? 'Cloudflare did not accept this token.'}
+        {result.error ?? t('cloudflareTokenGuide.tokenCheck.rejectedFallback')}
       </p>
     )
   const shown = result.permissions.filter(
@@ -209,7 +243,9 @@ export function TokenPermissionList({
             />
             <span>
               <code className="rounded bg-muted px-1">{check.label}</code>{' '}
-              <span className="sr-only">{check.state}</span>
+              <span className="sr-only">
+                {t(permissionStateKey[check.state])}
+              </span>
               {check.state !== 'present' && (
                 <span className="text-muted-foreground">{check.detail}</span>
               )}
@@ -228,7 +264,9 @@ export function TokenPermissionList({
           />
           <span>
             <span className="font-medium">
-              Reaches more than {result.scope.zone}.
+              {t('cloudflareTokenGuide.tokenCheck.reachesMoreThan', {
+                zone: result.scope.zone,
+              })}
             </span>{' '}
             <span className="text-muted-foreground">{result.scope.detail}</span>
           </span>
@@ -257,72 +295,71 @@ export function CloudflareTokenGuide({
   /** Whether the token must also manage Cloudflare Tunnels. */
   tunnel?: 'required' | 'optional'
 }) {
+  const { t } = useI18n()
   return (
     <div className="space-y-2 rounded-md border p-3 text-sm">
-      <p className="font-medium">Create a token with only what Temps needs</p>
+      <p className="font-medium">{t('cloudflareTokenGuide.guide.title')}</p>
       <ol className="list-decimal space-y-1.5 pl-5 text-muted-foreground">
         <li>
-          Open{' '}
+          {t('cloudflareTokenGuide.guide.step1Prefix')}{' '}
           <a
             className="inline-flex items-center gap-0.5 text-foreground underline"
             href={cloudflareTokenTemplateUrl(tunnel)}
             target="_blank"
             rel="noreferrer"
           >
-            the token form in Cloudflare
+            {t('cloudflareTokenGuide.guide.step1Link')}
             <ExternalLink className="h-3 w-3" />
           </a>
-          . It opens with the permissions below already filled in
           {tunnel === 'required'
-            ? '.'
-            : ', except the tunnel one: add it only if you need it.'}{' '}
-          Don&apos;t use the Global API Key: it can do anything on your account.
+            ? t('cloudflareTokenGuide.guide.step1AfterRequired')
+            : t('cloudflareTokenGuide.guide.step1AfterOptional')}
         </li>
         <li>
-          Permissions:
+          {t('cloudflareTokenGuide.guide.step2Heading')}
           <ul className="mt-1 list-disc space-y-0.5 pl-5">
             <li>
-              <code>Zone · Zone · Read</code>, to find your domains
+              <code>Zone · Zone · Read</code>
+              {t('cloudflareTokenGuide.guide.permZoneRead')}
             </li>
             <li>
-              <code>Zone · DNS · Edit</code>, to create and remove DNS records
+              <code>Zone · DNS · Edit</code>
+              {t('cloudflareTokenGuide.guide.permDnsEdit')}
             </li>
             <li>
               <code>Account · Cloudflare Tunnel · Edit</code>
               {tunnel === 'required'
-                ? ', to create the tunnel and run it on your workers'
-                : ', only if workers will take traffic through a Cloudflare Tunnel'}
+                ? t('cloudflareTokenGuide.guide.permTunnelRequired')
+                : t('cloudflareTokenGuide.guide.permTunnelOptional')}
               <TunnelScopeNote className="mt-0.5" />
             </li>
           </ul>
         </li>
         <li>
-          <strong>Account Resources</strong>: Include → the one account that
-          holds your domain. The form starts at &ldquo;All accounts&rdquo;:
-          change it.
+          <strong>Account Resources</strong>
+          {t('cloudflareTokenGuide.guide.step3Desc')}
         </li>
         <li>
-          <strong>Zone Resources</strong>: Include → Specific zone → each domain
-          Temps manages. The form starts at &ldquo;All zones&rdquo;: change it.
+          <strong>Zone Resources</strong>
+          {t('cloudflareTokenGuide.guide.step4Desc')}
         </li>
         <li>
-          Leave the expiry empty, or note it: when the token expires, Temps can
-          no longer update DNS records
-          {tunnel === 'required' ? ' or tunnels' : ''}.
+          {tunnel === 'required'
+            ? t('cloudflareTokenGuide.guide.step5Required')
+            : t('cloudflareTokenGuide.guide.step5Optional')}
         </li>
       </ol>
       <p className="text-xs text-muted-foreground">
-        An existing token can be edited in{' '}
+        {t('cloudflareTokenGuide.guide.footerPrefix')}{' '}
         <a
           className="underline"
           href={CLOUDFLARE_API_TOKENS_URL}
           target="_blank"
           rel="noreferrer"
         >
-          API tokens
+          {t('cloudflareTokenGuide.guide.footerLink')}
         </a>{' '}
-        to add a permission or a zone; it keeps its value, so Temps needs no
-        change.
+        {t('cloudflareTokenGuide.guide.footerSuffix')}
       </p>
     </div>
   )

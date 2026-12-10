@@ -54,10 +54,9 @@ import {
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { useSensitiveActionVerification } from '@/hooks/useSensitiveActionVerification'
+import { formatLocalizedDate, formatLocalizedNumber, useI18n } from '@/i18n'
 
 type Variant = 'single-line' | 'two-line' | 'avatar'
-
-const EXPIRED_STATUS = 'The access token has expired'
 
 interface ConnectionsCompactListProps {
   connections: ConnectionResponse[]
@@ -76,6 +75,7 @@ export function ConnectionsCompactList({
   onConnectionDeleted,
   variant,
 }: ConnectionsCompactListProps) {
+  const { locale, t } = useI18n()
   const { user } = useAuth()
   const queryClient = useQueryClient()
   const { handleSensitiveActionError, verificationDialog } =
@@ -94,7 +94,7 @@ export function ConnectionsCompactList({
   const deleteConnectionMut = useMutation({
     ...deleteConnectionMutation(),
     onSuccess: () => {
-      toast.success('Connection deleted successfully')
+      toast.success(t('gitConnectionsList.toast.deleted'))
       queryClient.invalidateQueries({ queryKey: ['listConnections'] })
       setDeleteDialog({ open: false, connectionId: 0, connectionName: '' })
       onConnectionDeleted?.()
@@ -111,7 +111,7 @@ export function ConnectionsCompactList({
         setDeleteDialog({ open: false, connectionId: 0, connectionName: '' })
         return
       }
-      toast.error('Failed to delete connection', {
+      toast.error(t('gitConnectionsList.toast.deleteFailed'), {
         description: error?.detail || error?.title || error?.message,
       })
     },
@@ -125,22 +125,40 @@ export function ConnectionsCompactList({
     onMutate: ({ path }) => setHealthCheckInFlight(path.connection_id),
     onSuccess: (data) => {
       if (data.health_status === 'healthy') {
-        toast.success(`Connection "${data.account_name}" is healthy`)
+        toast.success(
+          t('gitConnectionsList.toast.healthHealthy', {
+            name: data.account_name,
+          })
+        )
       } else if (data.health_status === 'unhealthy') {
-        toast.error(`Connection "${data.account_name}" is unhealthy`, {
-          description:
-            authorizationRejectedMessage(data, provider) ??
-            data.health_message ??
-            undefined,
-        })
+        toast.error(
+          t('gitConnectionsList.toast.healthUnhealthy', {
+            name: data.account_name,
+          }),
+          {
+            description:
+              authorizationRejectedMessage(data, provider, t) ??
+              data.health_message ??
+              undefined,
+          }
+        )
       } else {
-        toast.message(`Health status: ${data.health_status}`)
+        toast.message(
+          t('gitConnectionsList.toast.healthStatus', {
+            status:
+              data.health_status === 'unknown'
+                ? t('gitConnectionsList.health.notChecked')
+                : data.health_status,
+          })
+        )
       }
       queryClient.invalidateQueries({ queryKey: ['listConnections'] })
       onConnectionDeleted?.()
     },
     onError: (error) => {
-      toast.error(error?.message ?? 'Health check failed')
+      toast.error(
+        error?.message ?? t('gitConnectionsList.toast.healthCheckFailed')
+      )
     },
     onSettled: () => setHealthCheckInFlight(null),
   })
@@ -156,7 +174,7 @@ export function ConnectionsCompactList({
       )
         return
       const problem = error as { detail?: string; message?: string }
-      toast.error('Could not start reauthorization', {
+      toast.error(t('gitConnectionsList.toast.reauthorizeStartFailed'), {
         description: problem.detail ?? problem.message,
       })
     },
@@ -180,8 +198,8 @@ export function ConnectionsCompactList({
         <Key className="mr-2 h-3.5 w-3.5" />
         {reauthorizeMutation.isPending &&
         reauthorizeMutation.variables?.path.connection_id === c.id
-          ? 'Authorizing…'
-          : 'Reauthorize'}
+          ? t('gitConnectionsList.action.authorizing')
+          : t('gitConnectionsList.action.reauthorize')}
       </Button>
     ) : null
 
@@ -191,7 +209,7 @@ export function ConnectionsCompactList({
   // provider's response never reaches this list for a rejected authorization.
   // A provider with no Reauthorize action links to the way out it does have.
   const renderReauthorizeAction = (c: ConnectionResponse) => {
-    const message = authorizationRejectedMessage(c, provider)
+    const message = authorizationRejectedMessage(c, provider, t)
     const button = renderReauthorizeButton(c)
     if (!message && !button) return null
     return (
@@ -206,7 +224,7 @@ export function ConnectionsCompactList({
             to={GITLAB_OAUTH_SETUP_PATH}
             className="text-xs font-medium underline"
           >
-            Add a GitLab OAuth provider
+            {t('gitConnectionsList.action.addGitlabOauth')}
           </Link>
         )}
         {button}
@@ -227,7 +245,7 @@ export function ConnectionsCompactList({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
-          aria-label="Open menu"
+          aria-label={t('gitConnectionsList.action.openMenu')}
           variant="ghost"
           size="icon"
           className="h-7 w-7"
@@ -241,7 +259,7 @@ export function ConnectionsCompactList({
             <DropdownMenuItem asChild>
               <Link to={`/git-providers/${provider.id}/connections/${c.id}`}>
                 <FolderGit2 className="mr-2 h-4 w-4" />
-                View repositories
+                {t('gitConnectionsList.action.viewRepositories')}
               </Link>
             </DropdownMenuItem>
             <DropdownMenuSeparator />
@@ -259,7 +277,7 @@ export function ConnectionsCompactList({
               healthCheckInFlight === c.id ? 'animate-pulse' : ''
             }`}
           />
-          Check now
+          {t('gitConnectionsList.action.checkNow')}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem
@@ -272,7 +290,7 @@ export function ConnectionsCompactList({
           <RefreshCw
             className={`mr-2 h-4 w-4 ${isSyncing ? 'animate-spin' : ''}`}
           />
-          Sync repositories
+          {t('gitConnectionsList.action.syncRepositories')}
         </DropdownMenuItem>
         {canReauthorizeConnection(c, provider, user?.id) && (
           <DropdownMenuItem
@@ -280,7 +298,7 @@ export function ConnectionsCompactList({
             onSelect={() => reauthorize(c.id)}
           >
             <Key className="mr-2 h-4 w-4" />
-            Reauthorize
+            {t('gitConnectionsList.action.reauthorize')}
           </DropdownMenuItem>
         )}
         {isPATProvider && (
@@ -295,7 +313,7 @@ export function ConnectionsCompactList({
             }}
           >
             <Key className="mr-2 h-4 w-4" />
-            Update token
+            {t('gitConnectionsList.action.updateToken')}
           </DropdownMenuItem>
         )}
         {/* Every provider type, not just GitHub Apps: DELETE /git-connections/
@@ -316,7 +334,7 @@ export function ConnectionsCompactList({
           }}
         >
           <Trash2 className="mr-2 h-4 w-4" />
-          Delete connection
+          {t('gitConnectionsList.action.deleteConnection')}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -340,12 +358,12 @@ export function ConnectionsCompactList({
     c.is_active ? (
       <Badge variant="secondary" className="h-5 gap-0.5 px-1.5 text-[10px]">
         <CheckCircle2 className="h-2.5 w-2.5" />
-        Active
+        {t('gitConnectionsList.status.active')}
       </Badge>
     ) : (
       <Badge variant="destructive" className="h-5 gap-0.5 px-1.5 text-[10px]">
         <XCircle className="h-2.5 w-2.5" />
-        Inactive
+        {t('gitConnectionsList.status.inactive')}
       </Badge>
     )
 
@@ -359,7 +377,11 @@ export function ConnectionsCompactList({
     return c.syncing ? (
       <Badge variant="outline" className="h-5 gap-0.5 px-1.5 text-[10px]">
         <RefreshCw className="h-2.5 w-2.5 animate-spin" />
-        {count && count > 0 ? `Syncing · ${count.toLocaleString()}` : 'Syncing'}
+        {count && count > 0
+          ? t('gitConnectionsList.status.syncingCount', {
+              count: formatLocalizedNumber(locale, count),
+            })
+          : t('gitConnectionsList.status.syncing')}
       </Badge>
     ) : null
   }
@@ -372,32 +394,34 @@ export function ConnectionsCompactList({
           return {
             variant: 'secondary' as const,
             icon: <Activity className="h-2.5 w-2.5 text-emerald-500" />,
-            text: 'Healthy',
+            text: t('gitConnectionsList.health.healthy'),
           }
         case 'unhealthy':
           return {
             variant: 'destructive' as const,
             icon: <AlertTriangle className="h-2.5 w-2.5" />,
-            text: 'Unhealthy',
+            text: t('gitConnectionsList.health.unhealthy'),
           }
         default:
           return {
             variant: 'outline' as const,
             icon: <Circle className="h-2.5 w-2.5 text-muted-foreground" />,
-            text: 'Not checked',
+            text: t('gitConnectionsList.health.notChecked'),
           }
       }
     })()
 
     const tooltip = (() => {
-      const rejected = authorizationRejectedMessage(c, provider)
+      const rejected = authorizationRejectedMessage(c, provider, t)
       if (rejected) return rejected
       if (displayedHealthStatus(c) === 'unhealthy' && c.health_message) {
         return c.health_message
       }
-      if (c.is_expired) return EXPIRED_STATUS
-      if (!checkedAt) return 'No health check has run yet'
-      return `Last checked: ${new Date(checkedAt).toLocaleString()}`
+      if (c.is_expired) return t('gitConnectionsList.status.tokenExpired')
+      if (!checkedAt) return t('gitConnectionsList.health.neverCheckedTooltip')
+      return t('gitConnectionsList.health.lastChecked', {
+        time: formatLocalizedDate(locale, checkedAt, 'dateTime'),
+      })
     })()
 
     return (
@@ -441,7 +465,7 @@ export function ConnectionsCompactList({
             <Users className="h-4 w-4 text-muted-foreground shrink-0" />
             <AccountName c={c} />
             <Badge variant="outline" className="h-5 px-1.5 text-[10px]">
-              {c.account_type || 'unknown'}
+              {c.account_type || t('gitConnectionsList.accountType.unknown')}
             </Badge>
             <StatusBadge c={c} />
             <SyncBadge c={c} />
@@ -460,26 +484,29 @@ export function ConnectionsCompactList({
                     : ''
               }
             >
-              {authorizationRejectedMessage(c, provider)
+              {authorizationRejectedMessage(c, provider, t)
                 ? hasReauthorize
-                  ? 'Reauthorization required'
-                  : 'Reconnection required'
+                  ? t('gitConnectionsList.status.reauthorizationRequired')
+                  : t('gitConnectionsList.status.reconnectionRequired')
                 : unhealthy
                   ? (c.health_message ??
-                    (c.is_expired ? EXPIRED_STATUS : 'Unhealthy'))
+                    (c.is_expired
+                      ? t('gitConnectionsList.status.tokenExpired')
+                      : t('gitConnectionsList.health.unhealthy')))
                   : healthy
-                    ? 'Healthy'
-                    : 'Not checked yet'}
+                    ? t('gitConnectionsList.health.healthy')
+                    : t('gitConnectionsList.health.notCheckedYet')}
             </span>
             <span aria-hidden>·</span>
             <span className="flex items-center gap-1">
               <Clock className="h-3 w-3" />
               {c.last_health_check_at ? (
                 <>
-                  checked <TimeAgo date={c.last_health_check_at} />
+                  {t('gitConnectionsList.time.checked')}{' '}
+                  <TimeAgo date={c.last_health_check_at} />
                 </>
               ) : (
-                'never checked'
+                t('gitConnectionsList.time.neverChecked')
               )}
             </span>
             {c.installation_id && (
@@ -503,7 +530,7 @@ export function ConnectionsCompactList({
             <div className="flex flex-wrap items-center gap-2">
               <AccountName c={c} />
               <Badge variant="outline" className="h-5 px-1.5 text-[10px]">
-                {c.account_type || 'unknown'}
+                {c.account_type || t('gitConnectionsList.accountType.unknown')}
               </Badge>
               <StatusBadge c={c} />
               <HealthBadge c={c} />
@@ -517,14 +544,16 @@ export function ConnectionsCompactList({
                 <Clock className="h-3 w-3" />
                 {c.last_synced_at ? (
                   <>
-                    synced <TimeAgo date={c.last_synced_at} />
+                    {t('gitConnectionsList.time.synced')}{' '}
+                    <TimeAgo date={c.last_synced_at} />
                   </>
                 ) : (
-                  'never synced'
+                  t('gitConnectionsList.time.neverSynced')
                 )}
               </span>
               <span>
-                added <TimeAgo date={c.created_at} />
+                {t('gitConnectionsList.time.added')}{' '}
+                <TimeAgo date={c.created_at} />
               </span>
             </div>
           </div>
@@ -551,7 +580,7 @@ export function ConnectionsCompactList({
           <div className="flex items-center gap-2">
             <AccountName c={c} />
             <Badge variant="outline" className="h-5 px-1.5 text-[10px]">
-              {c.account_type || 'unknown'}
+              {c.account_type || t('gitConnectionsList.accountType.unknown')}
             </Badge>
           </div>
           <div className="mt-0.5 flex items-center gap-3 text-xs text-muted-foreground">
@@ -559,10 +588,11 @@ export function ConnectionsCompactList({
               <Clock className="h-3 w-3" />
               {c.last_synced_at ? (
                 <>
-                  synced <TimeAgo date={c.last_synced_at} />
+                  {t('gitConnectionsList.time.synced')}{' '}
+                  <TimeAgo date={c.last_synced_at} />
                 </>
               ) : (
-                'never synced'
+                t('gitConnectionsList.time.neverSynced')
               )}
             </span>
             {c.installation_id && (
@@ -601,9 +631,9 @@ export function ConnectionsCompactList({
       <ConfirmDeleteDialog
         open={deleteDialog.open}
         onOpenChange={(open) => setDeleteDialog({ ...deleteDialog, open })}
-        resourceType="git connection"
+        resourceType={t('gitConnectionsList.delete.resourceType')}
         resourceName={deleteDialog.connectionName}
-        consequences="All repositories associated with this connection are removed from Temps. Projects that still deploy from it block the deletion."
+        consequences={t('gitConnectionsList.delete.consequences')}
         isPending={deleteConnectionMut.isPending}
         onConfirm={() =>
           deleteConnectionMut.mutate({

@@ -61,6 +61,7 @@ import {
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useIsInstanceAdmin } from '@/hooks/useIsInstanceAdmin'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { ReadFailure } from '@/components/ui/read-failure'
 import { isForbiddenRead } from '@/lib/read-failure'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -71,25 +72,61 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 import { Globe, Plus, Trash2 } from 'lucide-react'
-import { type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { Link } from 'react-router'
 import { RecordLink, RecordRow } from '@temps-sdk/ds'
 import { toast } from 'sonner'
 import { z } from 'zod'
 
-const schema = z.object({
-  name: z.string().trim().min(1, 'Name this profile').max(100),
-  provider_kind: z.enum(['direct', 'cloudflare', 'bunny']),
-  bunny_pull_zone_id: z.string().optional(),
-  bunny_api_key: z.string().optional(),
-})
-type ProfileForm = z.infer<typeof schema>
+function createDeliveryProfileSchema(t: TranslateFn) {
+  return z
+    .object({
+      name: z
+        .string()
+        .trim()
+        .min(1, t('deliveryProfiles.validation.nameRequired'))
+        .max(100, t('deliveryProfiles.validation.nameMax')),
+      provider_kind: z.enum(['direct', 'cloudflare', 'bunny']),
+      bunny_pull_zone_id: z.string().optional(),
+      bunny_api_key: z.string().optional(),
+    })
+    .superRefine((data, ctx) => {
+      if (data.provider_kind !== 'bunny') return
+      const pullZoneId = data.bunny_pull_zone_id?.trim() ?? ''
+      const apiKey = data.bunny_api_key?.trim() ?? ''
+      if (!pullZoneId) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['bunny_pull_zone_id'],
+          message: t('deliveryProfiles.validation.bunnyPullZoneRequired'),
+        })
+      } else if (
+        !Number.isSafeInteger(Number(pullZoneId)) ||
+        Number(pullZoneId) <= 0
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['bunny_pull_zone_id'],
+          message: t('deliveryProfiles.validation.bunnyPullZonePositive'),
+        })
+      }
+      if (!apiKey) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['bunny_api_key'],
+          message: t('deliveryProfiles.validation.bunnyApiKeyRequired'),
+        })
+      }
+    })
+}
+type ProfileForm = z.infer<ReturnType<typeof createDeliveryProfileSchema>>
 
 const PROFILES_PAGE_SIZE = 20
 
 export default function DeliveryProfiles() {
-  usePageTitle('Delivery profiles')
+  const { locale, t } = useI18n()
+  usePageTitle(t('deliveryProfiles.title'))
   const { setBreadcrumbs } = useBreadcrumbs()
   const client = useQueryClient()
   const [open, setOpen] = useState(false)
@@ -107,7 +144,7 @@ export default function DeliveryProfiles() {
   const profiles = useQuery({
     queryKey: [DELIVERY_PROFILES_QUERY_ROOT, 'list', listQuery],
     queryFn: async () =>
-      requireDeliveryData(await listDeliveryProfiles({ query: listQuery })),
+      requireDeliveryData(await listDeliveryProfiles({ query: listQuery }), t),
     // Keep the current rows on screen while the next page loads.
     placeholderData: keepPreviousData,
   })
@@ -141,12 +178,16 @@ export default function DeliveryProfiles() {
       }),
     onSuccess: () => {
       client.invalidateQueries({ queryKey: ['platform-settings'] })
-      toast.success('Delivery default updated for future projects')
+      toast.success(t('deliveryProfiles.toast.defaultUpdated'))
     },
     onError: (error: Error) => toast.error(error.message),
   })
+  const resolver = useMemo(
+    () => zodResolver(createDeliveryProfileSchema(t)),
+    [t]
+  )
   const form = useForm<ProfileForm>({
-    resolver: zodResolver(schema),
+    resolver,
     defaultValues: {
       name: '',
       provider_kind: 'direct',
@@ -154,13 +195,33 @@ export default function DeliveryProfiles() {
       bunny_api_key: '',
     },
   })
+  // Re-translate active client-side validation messages on locale switch
+  // without overwriting backend refusal errors (`type: 'server'`) or resetting input.
+  const previousLocaleRef = useRef(locale)
+  useEffect(() => {
+    if (previousLocaleRef.current === locale) return
+    previousLocaleRef.current = locale
+    const clientErrorFields = (
+      Object.entries(form.formState.errors) as Array<
+        [keyof ProfileForm, { type?: string } | undefined]
+      >
+    )
+      .filter(
+        ([, err]) => err && err.type !== 'server' && err.type !== 'manual'
+      )
+      .map(([field]) => field)
+    if (clientErrorFields.length > 0) {
+      void form.trigger(clientErrorFields)
+    }
+  }, [locale, form])
   const providerKind = useWatch({
     control: form.control,
     name: 'provider_kind',
   })
   const capabilities = useQuery({
     queryKey: deliveryCapabilitiesQueryKey,
-    queryFn: async () => requireDeliveryData(await getDeliveryCapabilities()),
+    queryFn: async () =>
+      requireDeliveryData(await getDeliveryCapabilities(), t),
   })
   const selectedCapability = capabilities.data?.find(
     (capability) => capability.provider_kind === providerKind
@@ -181,17 +242,6 @@ export default function DeliveryProfiles() {
   )
   const create = useMutation({
     mutationFn: async (body: ProfileForm) => {
-      if (
-        body.provider_kind === 'bunny' &&
-        (!body.bunny_pull_zone_id || !body.bunny_api_key)
-      )
-        throw new Error('Enter the Bunny Pull Zone ID and API key')
-      if (
-        body.provider_kind === 'bunny' &&
-        (!Number.isSafeInteger(Number(body.bunny_pull_zone_id)) ||
-          Number(body.bunny_pull_zone_id) <= 0)
-      )
-        throw new Error('Enter a positive Bunny Pull Zone ID')
       return requireDeliveryData(
         await createDeliveryProfile({
           body: {
@@ -204,7 +254,8 @@ export default function DeliveryProfiles() {
             bunny_api_key:
               body.provider_kind === 'bunny' ? body.bunny_api_key : null,
           },
-        })
+        }),
+        t
       )
     },
     onSuccess: () => {
@@ -213,29 +264,29 @@ export default function DeliveryProfiles() {
       setPage(1)
       setOpen(false)
       form.reset()
-      toast.success('Delivery profile created')
+      toast.success(t('deliveryProfiles.toast.created'))
     },
   })
   const remove = useMutation({
     mutationFn: async (profile_id: number) => {
       const response = await deleteDeliveryProfile({ path: { profile_id } })
-      if (response.error) throw new Error(deliveryError(response.error))
+      if (response.error) throw new Error(deliveryError(response.error, t))
     },
     onSuccess: () => {
       client.invalidateQueries({ queryKey: [DELIVERY_PROFILES_QUERY_ROOT] })
       setDeleteTarget(null)
-      toast.success('Delivery profile deleted')
+      toast.success(t('deliveryProfiles.toast.deleted'))
     },
   })
   useEffect(
-    () => setBreadcrumbs([{ label: 'Delivery profiles' }]),
-    [setBreadcrumbs]
+    () => setBreadcrumbs([{ label: t('deliveryProfiles.title') }]),
+    [setBreadcrumbs, t]
   )
   return (
     <PageContainer>
       <PageHeader
-        title="Delivery profiles"
-        description="Choose how project traffic reaches your applications. Bunny profiles also store Pull Zone configuration."
+        title={t('deliveryProfiles.title')}
+        description={t('deliveryProfiles.description')}
         actions={
           <Button
             onClick={() => {
@@ -244,45 +295,46 @@ export default function DeliveryProfiles() {
             }}
           >
             <Plus className="mr-2 size-4" />
-            Create profile
+            {t('deliveryProfiles.action.create')}
           </Button>
         }
       />
       <div className="flex flex-col justify-between gap-3 rounded-lg border bg-card p-4 sm:flex-row sm:items-center">
         <div>
           <p className="text-sm font-medium">
-            DNS and delivery are configured separately
+            {t('deliveryProfiles.dnsBanner.title')}
           </p>
           <p className="mt-1 text-sm text-muted-foreground">
-            Connect a DNS provider, then select a delivery profile in your
-            project’s Domains page.{' '}
+            {t('deliveryProfiles.dnsBanner.descPrefix')}{' '}
             <Link className="underline" to="/dns-providers/add?provider=bunny">
-              Connect Bunny DNS
+              {t('deliveryProfiles.dnsBanner.connectBunnyLink')}
             </Link>{' '}
-            if Bunny hosts your zone.
+            {t('deliveryProfiles.dnsBanner.descSuffix')}
           </p>
         </div>
         <Button variant="outline" asChild>
-          <Link to="/dns-providers">Manage DNS providers</Link>
+          <Link to="/dns-providers">
+            {t('deliveryProfiles.action.manageDnsProviders')}
+          </Link>
         </Button>
       </div>
       <section className="space-y-4 border-b pb-6">
         <div>
-          <p className="font-medium">Default delivery for new projects</p>
+          <p className="font-medium">
+            {t('deliveryProfiles.defaultSection.title')}
+          </p>
           <p className="text-sm text-muted-foreground">
-            Applies when a project is created. Existing projects are never
-            changed. Each project can override this choice during creation or in
-            Domains.
+            {t('deliveryProfiles.defaultSection.description')}
           </p>
           {(!canReadSettings || platformSettings.isError) && (
             <p className="text-sm text-muted-foreground">
-              Instance settings access is required to change this default.
+              {t('deliveryProfiles.defaultSection.adminRequired')}
             </p>
           )}
           {capabilities.isError && (
             <div className="mt-2">
               <ReadFailure
-                resource="Delivery capabilities"
+                resource={t('deliveryProfiles.resource.capabilities')}
                 error={capabilities.error}
                 onRetry={
                   isForbiddenRead(capabilities.error)
@@ -294,8 +346,7 @@ export default function DeliveryProfiles() {
           )}
           {capabilities.isSuccess && !cloudflareReady && (
             <p className="text-sm text-muted-foreground">
-              Create a Cloudflare delivery profile and connect an active DNS
-              provider first.
+              {t('deliveryProfiles.defaultSection.cloudflareNotReady')}
             </p>
           )}
           {capabilities.isSuccess && !bunnyReady && (
@@ -315,10 +366,9 @@ export default function DeliveryProfiles() {
                   setOpen(true)
                 }}
               >
-                Set up bunny.net CDN
+                {t('deliveryProfiles.defaultSection.setupBunnyLink')}
               </Button>{' '}
-              with an active Pull Zone and account API key. Bunny DNS is
-              optional; use any supported DNS provider for your zone.
+              {t('deliveryProfiles.defaultSection.bunnyNotReadySuffix')}
             </p>
           )}
         </div>
@@ -349,9 +399,9 @@ export default function DeliveryProfiles() {
           <div className={rows.length > 0 ? 'border-b p-4' : 'p-4'}>
             <Alert variant="destructive">
               <AlertDescription>
-                {deliveryError(profiles.error)}{' '}
+                {deliveryError(profiles.error, t)}{' '}
                 <Button variant="link" onClick={() => profiles.refetch()}>
-                  Retry
+                  {t('common.retry')}
                 </Button>
               </AlertDescription>
             </Alert>
@@ -387,39 +437,48 @@ export default function DeliveryProfiles() {
                     <div className="min-w-0">
                       <RecordLink
                         to={`/delivery-profiles/${profile.id}`}
-                        aria-label={`View ${profile.name} details`}
+                        aria-label={t(
+                          'deliveryProfiles.table.viewDetailsAria',
+                          {
+                            name: profile.name,
+                          }
+                        )}
                       >
                         {profile.name}
                       </RecordLink>
                       <p className="text-xs text-muted-foreground sm:hidden">
                         {profile.provider_kind === 'bunny'
-                          ? 'bunny.net CDN'
+                          ? t('deliveryProfiles.kind.bunny')
                           : profile.provider_kind === 'cloudflare'
-                            ? 'Cloudflare proxy'
-                            : 'Direct'}
+                            ? t('deliveryProfiles.kind.cloudflare')
+                            : t('deliveryProfiles.kind.directShort')}
                       </p>
                     </div>
                   </div>
                 </TableCell>
                 <TableCell className="hidden sm:table-cell">
                   {profile.provider_kind === 'bunny'
-                    ? 'bunny.net CDN'
+                    ? t('deliveryProfiles.kind.bunny')
                     : profile.provider_kind === 'cloudflare'
-                      ? 'Cloudflare proxy'
-                      : 'Direct to origin'}
+                      ? t('deliveryProfiles.kind.cloudflare')
+                      : t('deliveryProfiles.kind.directOrigin')}
                 </TableCell>
                 <TableCell className="hidden text-muted-foreground md:table-cell">
                   {profile.provider_kind !== 'bunny'
-                    ? 'DNS connection selected per domain'
+                    ? t('deliveryProfiles.config.dnsPerDomain')
                     : profile.bunny_pull_zone_id == null
-                      ? 'Pull Zone visible with DNS provider read access'
-                      : `Pull Zone ${profile.bunny_pull_zone_id}`}
+                      ? t('deliveryProfiles.config.pullZonePermission')
+                      : t('deliveryProfiles.config.pullZoneId', {
+                          id: profile.bunny_pull_zone_id,
+                        })}
                 </TableCell>
                 <TableCell className="text-right">
                   <Button
                     variant="ghost"
                     size="icon"
-                    aria-label={`Delete ${profile.name}`}
+                    aria-label={t('deliveryProfiles.table.deleteAria', {
+                      name: profile.name,
+                    })}
                     onClick={() => {
                       remove.reset()
                       setDeleteTarget({ id: profile.id, name: profile.name })
@@ -435,10 +494,12 @@ export default function DeliveryProfiles() {
           <EmptyState
             size="compact"
             icon={Globe}
-            title="No delivery profiles yet"
-            description="Create a profile to choose Direct, Cloudflare, or Bunny delivery for new domain setups."
+            title={t('deliveryProfiles.empty.title')}
+            description={t('deliveryProfiles.empty.description')}
             action={
-              <Button onClick={() => setOpen(true)}>Create profile</Button>
+              <Button onClick={() => setOpen(true)}>
+                {t('deliveryProfiles.action.create')}
+              </Button>
             }
           />
         ) : null}
@@ -450,7 +511,7 @@ export default function DeliveryProfiles() {
           total={total}
           totalPages={totalPages}
           onPageChange={setPage}
-          ariaLabel="Delivery profile pagination"
+          ariaLabel={t('deliveryProfiles.paginationAria')}
         />
       )}
       <Dialog
@@ -461,10 +522,9 @@ export default function DeliveryProfiles() {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Create delivery profile</DialogTitle>
+            <DialogTitle>{t('deliveryProfiles.dialog.title')}</DialogTitle>
             <DialogDescription>
-              Projects can share this profile. Existing DNS records and
-              certificates stay as configured until you apply a domain setup.
+              {t('deliveryProfiles.dialog.description')}
             </DialogDescription>
           </DialogHeader>
           <Form {...form}>
@@ -477,9 +537,16 @@ export default function DeliveryProfiles() {
                 name="name"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Profile name</FormLabel>
+                    <FormLabel>
+                      {t('deliveryProfiles.dialog.nameLabel')}
+                    </FormLabel>
                     <FormControl>
-                      <Input placeholder="Storefront delivery" {...field} />
+                      <Input
+                        placeholder={t(
+                          'deliveryProfiles.dialog.namePlaceholder'
+                        )}
+                        {...field}
+                      />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -490,7 +557,9 @@ export default function DeliveryProfiles() {
                 name="provider_kind"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Delivery</FormLabel>
+                    <FormLabel>
+                      {t('deliveryProfiles.dialog.deliveryLabel')}
+                    </FormLabel>
                     <FormControl>
                       <div className="grid grid-cols-3 gap-2">
                         {capabilities.data?.map((capability) => (
@@ -540,7 +609,9 @@ export default function DeliveryProfiles() {
               {selectedCapability && (
                 <div className="rounded-md bg-muted/40 p-3 text-xs text-muted-foreground">
                   <p className="font-medium text-foreground">
-                    {selectedCapability.name} requirements
+                    {t('deliveryProfiles.dialog.requirementsTitle', {
+                      name: selectedCapability.name,
+                    })}
                   </p>
                   <ul className="mt-1 list-disc space-y-1 pl-4">
                     {selectedCapability.requirements.map((requirement) => (
@@ -552,18 +623,16 @@ export default function DeliveryProfiles() {
               {providerKind === 'bunny' && (
                 <div className="space-y-4">
                   <p className="text-sm text-muted-foreground">
-                    Deliver a hostname such as app.example.com through Bunny
-                    CDN. Use an active Pull Zone whose origin points to the
-                    Temps edge target and has Add Host Header enabled. Its API
-                    key is encrypted at rest and never shown again. DNS is
-                    configured separately; a Bunny DNS connection is optional.
+                    {t('deliveryProfiles.dialog.bunnyDescription')}
                   </p>
                   <FormField
                     control={form.control}
                     name="bunny_pull_zone_id"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Pull Zone ID</FormLabel>
+                        <FormLabel>
+                          {t('deliveryProfiles.dialog.pullZoneIdLabel')}
+                        </FormLabel>
                         <FormControl>
                           <Input
                             inputMode="numeric"
@@ -580,12 +649,16 @@ export default function DeliveryProfiles() {
                     name="bunny_api_key"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Bunny API key</FormLabel>
+                        <FormLabel>
+                          {t('deliveryProfiles.dialog.bunnyApiKeyLabel')}
+                        </FormLabel>
                         <FormControl>
                           <Input
                             type="password"
                             autoComplete="off"
-                            placeholder="Enter your account API key"
+                            placeholder={t(
+                              'deliveryProfiles.dialog.bunnyApiKeyPlaceholder'
+                            )}
                             {...field}
                           />
                         </FormControl>
@@ -599,13 +672,13 @@ export default function DeliveryProfiles() {
               {capabilities.isError && (
                 <Alert variant="destructive">
                   <AlertDescription>
-                    {deliveryError(capabilities.error)}{' '}
+                    {deliveryError(capabilities.error, t)}{' '}
                     <Button
                       type="button"
                       variant="link"
                       onClick={() => capabilities.refetch()}
                     >
-                      Retry
+                      {t('common.retry')}
                     </Button>
                   </AlertDescription>
                 </Alert>
@@ -626,15 +699,17 @@ export default function DeliveryProfiles() {
                       className="underline"
                       to={capability.setup_path ?? '/dns-providers'}
                     >
-                      Set up {capability.name}
+                      {t('deliveryProfiles.dialog.setupCapabilityLink', {
+                        name: capability.name,
+                      })}
                     </Link>{' '}
-                    before applying this profile to a domain.
+                    {t('deliveryProfiles.dialog.setupCapabilitySuffix')}
                   </p>
                 ))}
               {create.isError && (
                 <Alert variant="destructive">
                   <AlertDescription>
-                    {deliveryError(create.error)}
+                    {deliveryError(create.error, t)}
                   </AlertDescription>
                 </Alert>
               )}
@@ -645,13 +720,15 @@ export default function DeliveryProfiles() {
                   disabled={create.isPending}
                   onClick={() => setOpen(false)}
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </Button>
                 <Button
                   disabled={create.isPending || !capabilities.isSuccess}
                   type="submit"
                 >
-                  {create.isPending ? 'Creating…' : 'Create profile'}
+                  {create.isPending
+                    ? t('deliveryProfiles.dialog.creating')
+                    : t('deliveryProfiles.action.create')}
                 </Button>
               </DialogFooter>
             </form>
@@ -663,15 +740,14 @@ export default function DeliveryProfiles() {
         onOpenChange={(value) => {
           if (!value) setDeleteTarget(null)
         }}
-        resourceType="delivery profile"
+        resourceType={t('deliveryProfiles.delete.resourceType')}
         resourceName={deleteTarget?.name ?? ''}
         consequences={
           <>
-            Profiles used by project defaults, environment overrides, or domain
-            bindings cannot be deleted.
+            {t('deliveryProfiles.delete.consequences')}
             {remove.isError ? (
               <span className="mt-2 block text-destructive">
-                {deliveryError(remove.error)}
+                {deliveryError(remove.error, t)}
               </span>
             ) : null}
           </>
@@ -692,14 +768,21 @@ function ProfilesTable({
   children: ReactNode
   bodyClassName?: string
 }) {
+  const { t } = useI18n()
   return (
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead>Profile</TableHead>
-          <TableHead className="hidden sm:table-cell">Delivery</TableHead>
-          <TableHead className="hidden md:table-cell">Configuration</TableHead>
-          <TableHead className="w-16 text-right">Actions</TableHead>
+          <TableHead>{t('deliveryProfiles.table.colProfile')}</TableHead>
+          <TableHead className="hidden sm:table-cell">
+            {t('deliveryProfiles.table.colDelivery')}
+          </TableHead>
+          <TableHead className="hidden md:table-cell">
+            {t('deliveryProfiles.table.colConfiguration')}
+          </TableHead>
+          <TableHead className="w-16 text-right">
+            {t('deliveryProfiles.table.colActions')}
+          </TableHead>
         </TableRow>
       </TableHeader>
       <TableBody className={bodyClassName}>{children}</TableBody>

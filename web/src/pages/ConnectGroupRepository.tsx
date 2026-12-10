@@ -13,7 +13,9 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ConnectRepositoryPanel } from '@/components/project-groups/ConnectRepositoryPanel'
+import { useI18n } from '@/i18n'
 import {
+  getTerms,
   groupHref,
   IMPORT_AFTER_CONNECT,
   IMPORT_PARAM,
@@ -28,6 +30,8 @@ import { extractProblemDetails, getErrorMessage } from '@/utils/errorHandling'
  * repository is saved.
  */
 export function ConnectGroupRepository() {
+  const { t } = useI18n()
+  const terms = getTerms(t)
   const { slug = '' } = useParams()
   const { setBreadcrumbs } = useBreadcrumbs()
   const navigate = useNavigate()
@@ -46,15 +50,17 @@ export function ConnectGroupRepository() {
     retry: false,
   })
 
-  const title = group?.repository ? 'Change repository' : 'Connect a repository'
+  const title = group?.repository
+    ? t('groupRepo.page.titleChange')
+    : t('groupRepo.page.titleConnect')
 
   useEffect(() => {
     setBreadcrumbs([
-      { label: 'Projects', href: '/projects' },
+      { label: terms.group.plural, href: '/projects' },
       { label: group?.name ?? slug, href: groupHref(slug) },
       { label: title },
     ])
-  }, [group?.name, setBreadcrumbs, slug, title])
+  }, [group?.name, setBreadcrumbs, slug, terms.group.plural, title])
 
   usePageTitle(title)
 
@@ -63,7 +69,9 @@ export function ConnectGroupRepository() {
     <Button variant="ghost" size="sm" asChild className="-ml-2 w-fit">
       <Link to={backHref}>
         <ChevronLeft className="size-4" />
-        Back to {group?.name ?? 'project'}
+        {group?.name
+          ? t('groupRepo.page.backTo', { name: group.name })
+          : t('groupRepo.page.backToProject')}
       </Link>
     </Button>
   )
@@ -88,21 +96,22 @@ export function ConnectGroupRepository() {
         <Alert variant={notFound ? 'default' : 'destructive'}>
           <AlertTitle>
             {notFound
-              ? 'Project not found'
-              : 'This project could not be loaded'}
+              ? t('groupRepo.page.notFoundTitle')
+              : t('groupRepo.page.loadErrorTitle')}
           </AlertTitle>
           <AlertDescription>
             <p>
               {notFound
-                ? `There is no project “${slug}”, or none of its services are visible to you.`
+                ? t('groupRepo.page.notFoundDesc', { slug })
                 : getErrorMessage(
                     error,
-                    'Check your connection and try again.'
+                    t('groupRepo.page.loadErrorFallback'),
+                    t
                   )}
             </p>
             <div className="mt-3 flex gap-2">
               <Button variant="outline" size="sm" asChild>
-                <Link to="/projects">Back to projects</Link>
+                <Link to="/projects">{t('groupRepo.page.backToProjects')}</Link>
               </Button>
               {!notFound && (
                 <Button
@@ -114,7 +123,7 @@ export function ConnectGroupRepository() {
                   <RefreshCw
                     className={isFetching ? 'size-4 animate-spin' : 'size-4'}
                   />
-                  Retry
+                  {t('common.retry')}
                 </Button>
               )}
             </div>
@@ -131,10 +140,9 @@ export function ConnectGroupRepository() {
       title={title}
       description={
         <>
-          Connect the repository once, then add each app in it (say{' '}
-          <code>apps/web</code> and <code>apps/api</code>) as a service.
-          Services follow {group.name}&apos;s branch and each keeps its own
-          directory.
+          {t('groupRepo.page.descriptionPrefix')} <code>apps/web</code>{' '}
+          {t('groupRepo.page.descriptionAnd')} <code>apps/api</code>
+          {t('groupRepo.page.descriptionSuffix', { projectName: group.name })}
         </>
       }
       backLink={back}

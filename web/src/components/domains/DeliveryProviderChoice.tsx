@@ -3,6 +3,7 @@
 
 import { Check, Globe } from 'lucide-react'
 import { CloudflareIcon } from '@/components/icons/DnsProviderIcons'
+import { useI18n } from '@/i18n'
 
 export type DeliveryProviderChoiceValue = 'none' | 'cloudflare' | 'bunny'
 
@@ -22,10 +23,11 @@ export function DeliveryProviderChoice({
   bunnyConfigured: boolean
   disabled?: boolean
 }) {
+  const { t } = useI18n()
   return (
     <div
       role="group"
-      aria-label="Delivery provider"
+      aria-label={t('deliveryProfiles.choice.groupAria')}
       className="grid overflow-hidden rounded-lg border bg-card sm:grid-cols-3"
     >
       <button
@@ -41,9 +43,11 @@ export function DeliveryProviderChoice({
           <Globe className="size-6 shrink-0" aria-hidden="true" />
           {value === 'none' && <Check className="size-4" aria-hidden="true" />}
         </span>
-        <span className="mt-3 block font-medium">No CDN default</span>
+        <span className="mt-3 block font-medium">
+          {t('deliveryProfiles.choice.noneTitle')}
+        </span>
         <span className="mt-1 block text-xs text-muted-foreground">
-          Configure delivery when adding a domain.
+          {t('deliveryProfiles.choice.noneDesc')}
         </span>
       </button>
       <button
@@ -71,9 +75,9 @@ export function DeliveryProviderChoice({
         <span className="mt-3 block font-medium">Cloudflare</span>
         <span className="mt-1 block text-xs text-muted-foreground">
           {cloudflareConfigured
-            ? 'Delivery profile ready. Connect DNS separately to manage records.'
+            ? t('deliveryProfiles.choice.cloudflareReady')
             : (cloudflareHint ??
-              'Create a delivery profile and connect Cloudflare DNS.')}
+              t('deliveryProfiles.choice.cloudflareUnconfigured'))}
         </span>
       </button>
       <button
@@ -96,8 +100,8 @@ export function DeliveryProviderChoice({
         <span className="mt-3 block font-medium">bunny.net</span>
         <span className="mt-1 block text-xs text-muted-foreground">
           {bunnyConfigured
-            ? 'Validated Pull Zone and delivery profile ready.'
-            : 'Needs an active Pull Zone and delivery profile.'}
+            ? t('deliveryProfiles.choice.bunnyReady')
+            : t('deliveryProfiles.choice.bunnyUnconfigured')}
         </span>
       </button>
     </div>

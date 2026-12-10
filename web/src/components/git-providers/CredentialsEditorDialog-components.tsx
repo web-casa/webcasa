@@ -21,6 +21,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Info, RefreshCw } from 'lucide-react'
+import { useI18n } from '@/i18n'
 import { problemDetail } from '@/lib/api-problem'
 import {
   credentialFieldErrors,
@@ -34,8 +35,9 @@ export function CredentialsEditorDialog({
   open,
   onOpenChange,
 }: Props) {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
-  const fields = fieldsForProvider(provider)
+  const fields = fieldsForProvider(provider, t)
   const [values, setValues] = useState<Record<string, string>>({})
   const [wasOpen, setWasOpen] = useState(open)
 
@@ -47,7 +49,7 @@ export function CredentialsEditorDialog({
   const mutation = useMutation({
     ...updateGitProviderCredentialsMutation(),
     onSuccess: () => {
-      toast.success('Credentials updated')
+      toast.success(t('gitCredentialsEditor.toast.updated'))
       setValues({})
       queryClient.invalidateQueries({
         queryKey: getGitProviderQueryKey({
@@ -57,8 +59,11 @@ export function CredentialsEditorDialog({
       onOpenChange(false)
     },
     onError: (error) => {
-      toast.error('Failed to update credentials', {
-        description: problemDetail(error, 'Check the values and try again.'),
+      toast.error(t('gitCredentialsEditor.toast.updateFailed'), {
+        description: problemDetail(
+          error,
+          t('gitCredentialsEditor.error.checkValues')
+        ),
       })
     },
   })
@@ -77,7 +82,7 @@ export function CredentialsEditorDialog({
   }
 
   const hasChanges = Object.values(values).some((v) => v.trim().length > 0)
-  const fieldErrors = credentialFieldErrors(fields, values)
+  const fieldErrors = credentialFieldErrors(fields, values, t)
   const hasErrors = Object.keys(fieldErrors).length > 0
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -90,7 +95,7 @@ export function CredentialsEditorDialog({
       }
     }
     if (Object.keys(body).length === 0) {
-      toast.info('No changes to save')
+      toast.info(t('gitCredentialsEditor.toast.noChanges'))
       return
     }
     if (hasErrors) return
@@ -101,18 +106,16 @@ export function CredentialsEditorDialog({
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Edit credentials</DialogTitle>
+          <DialogTitle>{t('gitCredentialsEditor.title')}</DialogTitle>
           <DialogDescription>
-            Replace any field below. Fields left blank keep their current value.
-            Stored secrets are never displayed.
+            {t('gitCredentialsEditor.description')}
           </DialogDescription>
         </DialogHeader>
 
         <Alert>
           <Info className="h-4 w-4" />
           <AlertDescription className="text-sm">
-            After updating credentials, existing connections may need to be
-            re-authorized for the new values to take effect.
+            {t('gitCredentialsEditor.reauthorizeNotice')}
           </AlertDescription>
         </Alert>
 
@@ -171,8 +174,12 @@ export function CredentialsEditorDialog({
 
           {mutation.isError && (
             <p role="alert" className="text-sm text-destructive">
-              Credentials were not saved:{' '}
-              {problemDetail(mutation.error, 'Check the values and try again.')}
+              {t('gitCredentialsEditor.error.notSaved', {
+                detail: problemDetail(
+                  mutation.error,
+                  t('gitCredentialsEditor.error.checkValues')
+                ),
+              })}
             </p>
           )}
           <DialogFooter>
@@ -182,7 +189,7 @@ export function CredentialsEditorDialog({
               onClick={() => handleOpenChange(false)}
               disabled={mutation.isPending}
             >
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               type="submit"
@@ -191,10 +198,10 @@ export function CredentialsEditorDialog({
               {mutation.isPending ? (
                 <>
                   <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
-                  Saving…
+                  {t('gitCredentialsEditor.saving')}
                 </>
               ) : (
-                'Save Credentials'
+                t('gitCredentialsEditor.save')
               )}
             </Button>
           </DialogFooter>

@@ -1,15 +1,22 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import { translate, type TranslateFn } from '@/i18n'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
+
 /** Heading of a renewal-history entry, by `renewal_attempts.stage`. */
-export function renewalAttemptStageLabel(stage: string): string {
+export function renewalAttemptStageLabel(
+  stage: string,
+  t: TranslateFn = defaultT
+): string {
   switch (stage) {
     case 'request_challenge':
-      return 'Order creation'
+      return t('renewalAttempts.stage.requestChallenge')
     case 'dns_automation':
-      return 'DNS provider records'
+      return t('renewalAttempts.stage.dnsAutomation')
     default:
-      return 'Challenge completion'
+      return t('renewalAttempts.stage.completeChallenge')
   }
 }
 
@@ -27,14 +34,17 @@ export function renewalAttemptTone(
 }
 
 /** Outcome of an entry in words, so it never relies on colour alone. */
-export function renewalAttemptOutcomeLabel(outcome: string): string {
+export function renewalAttemptOutcomeLabel(
+  outcome: string,
+  t: TranslateFn = defaultT
+): string {
   switch (renewalAttemptTone(outcome)) {
     case 'success':
-      return 'Succeeded'
+      return t('renewalAttempts.outcome.success')
     case 'manual':
-      return 'Manual action needed'
+      return t('renewalAttempts.outcome.manual')
     default:
-      return 'Failed'
+      return t('renewalAttempts.outcome.failed')
   }
 }
 

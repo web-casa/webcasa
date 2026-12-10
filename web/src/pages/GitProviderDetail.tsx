@@ -39,6 +39,7 @@ import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { useFeedback } from '@/hooks/useFeedback'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useSensitiveActionVerification } from '@/hooks/useSensitiveActionVerification'
+import { useI18n } from '@/i18n'
 import {
   Button,
   Callout,
@@ -78,6 +79,7 @@ import {
 } from '@/lib/git-connection'
 
 export default function GitProviderDetail() {
+  const { locale, t } = useI18n()
   const navigate = useNavigate()
   const { id } = useParams<{ id: string }>()
   const { setBreadcrumbs } = useBreadcrumbs()
@@ -130,9 +132,7 @@ export default function GitProviderDetail() {
   const completeReauthorization = useMutation({
     ...completeConnectionReauthorizationMutation(),
     onSuccess: () => {
-      showSuccess(
-        'Connection reauthorized. Projects, repositories and webhooks remain linked.'
-      )
+      showSuccess(t('gitProviderDetail.reauthorize.success'))
       invalidateConnectionQueries()
     },
     onError: (error, variables) => {
@@ -144,7 +144,12 @@ export default function GitProviderDetail() {
         return
       const problem = error as { detail?: string; message?: string }
       showError(
-        `Reauthorization failed: ${problem.detail ?? problem.message ?? 'Try Reauthorize again.'}`
+        t('gitProviderDetail.reauthorize.failed', {
+          detail:
+            problem.detail ??
+            problem.message ??
+            t('gitProviderDetail.reauthorize.tryAgain'),
+        })
       )
     },
   })
@@ -166,7 +171,7 @@ export default function GitProviderDetail() {
   const syncMutation = useMutation({
     ...syncRepositoriesMutation(),
     meta: {
-      errorTitle: 'Failed to sync repositories',
+      errorTitle: t('gitProviderDetail.sync.errorTitle'),
     },
     // The server flips `syncing=true` at the very start of the request, so a
     // refetch kicked off the moment we fire the mutation will see the row
@@ -179,7 +184,7 @@ export default function GitProviderDetail() {
       // 202 = sync started, not finished. The background task updates
       // `syncing` / `synced_repository_count` on the connection row as it
       // progresses; the periodic refetch on this page surfaces that.
-      showSuccess('Repository sync started')
+      showSuccess(t('gitProviderDetail.sync.started'))
       refetchConnections()
       invalidateConnectionQueries()
     },
@@ -191,15 +196,18 @@ export default function GitProviderDetail() {
       // Surface the failure. RFC 7807 Problem Details puts the human
       // message in `detail`; fall back to `title` then `message`.
       const detail =
-        error?.detail || error?.title || error?.message || 'Unknown error'
-      showError(`Failed to start repository sync: ${detail}`)
+        error?.detail ||
+        error?.title ||
+        error?.message ||
+        t('gitProviderDetail.unknownError')
+      showError(t('gitProviderDetail.sync.startFailed', { detail }))
     },
   })
 
   const deleteMutation = useMutation({
     ...deleteGitProviderMutation(),
     onSuccess: () => {
-      toast.success('Git provider deleted successfully')
+      toast.success(t('gitProviderDetail.delete.success'))
       queryClient.invalidateQueries({ queryKey: ['listGitProviders'] })
       queryClient.invalidateQueries({ queryKey: ['listConnections'] })
       navigate('/git-providers')
@@ -221,8 +229,11 @@ export default function GitProviderDetail() {
         message?: string
       }
       const detail =
-        problem.detail || problem.title || problem.message || 'Unknown error'
-      toast.error(`Failed to delete provider: ${detail}`)
+        problem.detail ||
+        problem.title ||
+        problem.message ||
+        t('gitProviderDetail.unknownError')
+      toast.error(t('gitProviderDetail.delete.failed', { detail }))
     },
     onSettled: () => setShowDeleteDialog(false),
   })
@@ -245,10 +256,12 @@ export default function GitProviderDetail() {
       // Call the OAuth authorize endpoint which will redirect to the OAuth provider
       const url = `/api/git-providers/${provider.id}/oauth/authorize`
       window.open(url, '_blank', 'noopener,noreferrer')
-      showSuccess('Opening authorization page...')
+      showSuccess(t('gitProviderDetail.authorize.opening'))
     } catch (error: any) {
       showError(
-        `Failed to start authorization: ${error?.message || 'Unknown error'}`
+        t('gitProviderDetail.authorize.failed', {
+          detail: error?.message || t('gitProviderDetail.unknownError'),
+        })
       )
     }
   }
@@ -259,7 +272,7 @@ export default function GitProviderDetail() {
       // Extract GitHub App URL from provider name or use default GitHub
       const baseUrl = provider.base_url
       if (!baseUrl) {
-        toast.error('Base URL is not set')
+        toast.error(t('gitProviderDetail.githubApp.baseUrlMissing'))
         return
       }
 
@@ -267,35 +280,42 @@ export default function GitProviderDetail() {
       const installUrl = `${baseUrl}/installations/new`
       window.open(installUrl, '_blank', 'noopener,noreferrer')
 
-      showSuccess('Opening GitHub App installation in new tab')
+      showSuccess(t('gitProviderDetail.githubApp.openingInstall'))
     }
   }
 
   useEffect(() => {
     if (provider) {
       setBreadcrumbs([
-        { label: 'Git providers', href: '/git-providers' },
+        {
+          label: t('gitProviderDetail.breadcrumbParent'),
+          href: '/git-providers',
+        },
         { label: provider.name },
       ])
     }
-  }, [provider, setBreadcrumbs])
+  }, [provider, setBreadcrumbs, t])
 
   // Detect GitHub App creation from query parameter
   useEffect(() => {
     const searchParams = new URLSearchParams(window.location.search)
     if (searchParams.has('github_app_created')) {
       // Show success message
-      toast.success('GitHub App created successfully!', {
-        description: 'You can now install it to connect your repositories.',
+      toast.success(t('gitProviderDetail.githubApp.createdTitle'), {
+        description: t('gitProviderDetail.githubApp.createdDescription'),
         duration: 5000,
       })
 
       // Clean up the query param from the URL
       window.history.replaceState({}, '', window.location.pathname)
     }
-  }, [])
+  }, [t])
 
-  usePageTitle(provider ? `${provider.name} - Git Provider` : 'Git Provider')
+  usePageTitle(
+    provider
+      ? t('gitProviderDetail.pageTitleWithName', { name: provider.name })
+      : t('gitProviderDetail.pageTitle')
+  )
 
   const backAction = (
     <Button
@@ -304,7 +324,7 @@ export default function GitProviderDetail() {
       onClick={() => navigate('/git-providers')}
     >
       <ArrowLeft className="mr-2 h-4 w-4" />
-      Back
+      {t('common.back')}
     </Button>
   )
 
@@ -329,7 +349,7 @@ export default function GitProviderDetail() {
     return (
       <div className="space-y-4 p-4 sm:p-6">
         <ReadFailure
-          resource="Git provider"
+          resource={t('gitProviderDetail.resourceName')}
           error={error}
           onRetry={() => providerQuery.refetch()}
           retrying={providerQuery.isFetching}
@@ -344,8 +364,8 @@ export default function GitProviderDetail() {
       <PageState
         variant="failed"
         icon={AlertTriangle}
-        title="Git provider not found"
-        description="The git provider you're looking for doesn't exist or was deleted."
+        title={t('gitProviderDetail.notFound.title')}
+        description={t('gitProviderDetail.notFound.description')}
         action={backAction}
       />
     )
@@ -359,18 +379,18 @@ export default function GitProviderDetail() {
   )
 
   const getProviderDisplayName = () =>
-    providerDisplayName(provider.provider_type)
+    providerDisplayName(provider.provider_type, t)
 
   const getAuthMethodDisplayName = () =>
-    authMethodDisplayName(provider.auth_method)
+    authMethodDisplayName(provider.auth_method, t)
 
   const verdict: { tone: StatusTone; label: string } = provider.is_active
-    ? { tone: 'ok', label: 'Active' }
-    : { tone: 'idle', label: 'Inactive' }
+    ? { tone: 'ok', label: t('gitProviderDetail.status.active') }
+    : { tone: 'idle', label: t('gitProviderDetail.status.inactive') }
 
   const facts: DetailFact[] = [
     {
-      label: 'Type',
+      label: t('gitProviderDetail.fact.type'),
       value: (
         <span className="inline-flex items-center gap-1.5">
           {getProviderIcon()}
@@ -378,11 +398,14 @@ export default function GitProviderDetail() {
         </span>
       ),
     },
-    { label: 'Auth method', value: getAuthMethodDisplayName() },
+    {
+      label: t('gitProviderDetail.fact.authMethod'),
+      value: getAuthMethodDisplayName(),
+    },
     ...(provider.base_url
       ? [
           {
-            label: 'Base URL',
+            label: t('gitProviderDetail.fact.baseUrl'),
             value: (
               <span className="inline-flex min-w-0 items-center gap-1">
                 <Globe className="h-3 w-3 shrink-0 text-muted-foreground" />
@@ -394,18 +417,18 @@ export default function GitProviderDetail() {
         ]
       : []),
     {
-      label: 'Created',
+      label: t('gitProviderDetail.fact.created'),
       value: (
-        <span title={fmtDateTime(provider.created_at)}>
-          {fmtRelativeTime(provider.created_at)}
+        <span title={fmtDateTime(provider.created_at, locale)}>
+          {fmtRelativeTime(provider.created_at, undefined, locale)}
         </span>
       ),
     },
     {
-      label: 'Updated',
+      label: t('gitProviderDetail.fact.updated'),
       value: (
-        <span title={fmtDateTime(provider.updated_at)}>
-          {fmtRelativeTime(provider.updated_at)}
+        <span title={fmtDateTime(provider.updated_at, locale)}>
+          {fmtRelativeTime(provider.updated_at, undefined, locale)}
         </span>
       ),
     },
@@ -417,7 +440,11 @@ export default function GitProviderDetail() {
       verdict={
         <>
           <Status tone={verdict.tone} label={verdict.label} />
-          {provider.is_default && <Badge variant="outline">Default</Badge>}
+          {provider.is_default && (
+            <Badge variant="outline">
+              {t('gitProviderDetail.badge.default')}
+            </Badge>
+          )}
         </>
       }
       actions={
@@ -429,20 +456,22 @@ export default function GitProviderDetail() {
               className="gap-2"
             >
               <ExternalLink className="h-4 w-4" />
-              Install GitHub App
+              {t('gitProviderDetail.action.installGithubApp')}
             </Button>
           )}
           {isGitLabOAuth(provider) && (
             <Button onClick={handleAuthorize} className="gap-2">
               <ExternalLink className="h-4 w-4" />
-              Authorize
+              {t('gitProviderDetail.action.authorize')}
             </Button>
           )}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="icon" className="h-9 w-9">
                 <EllipsisVertical className="h-4 w-4" />
-                <span className="sr-only">Provider actions</span>
+                <span className="sr-only">
+                  {t('gitProviderDetail.action.menuSr')}
+                </span>
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
@@ -454,7 +483,7 @@ export default function GitProviderDetail() {
                   }}
                 >
                   <Key className="mr-2 h-4 w-4" />
-                  Edit credentials
+                  {t('gitProviderDetail.action.editCredentials')}
                 </DropdownMenuItem>
               )}
               <DropdownMenuItem
@@ -465,7 +494,7 @@ export default function GitProviderDetail() {
                 }}
               >
                 <Trash2 className="mr-2 h-4 w-4" />
-                Delete provider
+                {t('gitProviderDetail.action.deleteProvider')}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -476,7 +505,7 @@ export default function GitProviderDetail() {
         <>
           {completeReauthorization.isPending && (
             <p role="status" className="text-sm text-muted-foreground">
-              Completing reauthorization…
+              {t('gitProviderDetail.reauthorize.completing')}
             </p>
           )}
           {/* Feedback Alert */}
@@ -484,7 +513,7 @@ export default function GitProviderDetail() {
 
           {error && (
             <ReadFailure
-              resource="Git provider"
+              resource={t('gitProviderDetail.resourceName')}
               error={error}
               cached
               onRetry={() => providerQuery.refetch()}
@@ -499,26 +528,30 @@ export default function GitProviderDetail() {
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
                     <GithubIcon className="h-5 w-5" />
-                    GitHub App setup
+                    {t('gitProviderDetail.githubAppSetup.title')}
                   </CardTitle>
                   <CardDescription>
-                    This provider uses GitHub App authentication for enhanced
-                    security and features.
+                    {t('gitProviderDetail.githubAppSetup.description')}
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <div className="rounded-lg border bg-muted/30 p-4">
-                    <h4 className="font-medium mb-2">Installation required</h4>
+                    <h4 className="font-medium mb-2">
+                      {t(
+                        'gitProviderDetail.githubAppSetup.installRequiredTitle'
+                      )}
+                    </h4>
                     <p className="text-sm text-muted-foreground mb-3">
-                      To use this GitHub provider, you need to install the
-                      GitHub App in your GitHub account or organization.
+                      {t(
+                        'gitProviderDetail.githubAppSetup.installRequiredBody'
+                      )}
                     </p>
                     <Button
                       onClick={() => handleInstallGitHubApp(provider)}
                       className="gap-2"
                     >
                       <ExternalLink className="h-4 w-4" />
-                      Install GitHub App
+                      {t('gitProviderDetail.action.installGithubApp')}
                     </Button>
                   </div>
                 </CardContent>
@@ -527,11 +560,8 @@ export default function GitProviderDetail() {
 
           {/* Security Notice for PAT */}
           {provider.auth_method === 'token' && (
-            <Callout tone="info" title="Personal access token">
-              This provider uses a Personal Access Token for authentication.
-              Tokens are stored securely and encrypted. For enhanced security
-              and automatic deployments, consider using GitHub App
-              authentication instead.
+            <Callout tone="info" title={t('gitProviderDetail.patNotice.title')}>
+              {t('gitProviderDetail.patNotice.body')}
             </Callout>
           )}
 
@@ -540,7 +570,7 @@ export default function GitProviderDetail() {
             <CardHeader className="flex flex-row items-center justify-between gap-2 py-3">
               <CardTitle className="flex items-center gap-2 text-sm font-semibold">
                 <Database className="h-4 w-4 text-muted-foreground" />
-                Connections
+                {t('gitProviderDetail.connections.title')}
                 {connections && connections.length > 0 && (
                   <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">
                     {connections.length}
@@ -552,17 +582,18 @@ export default function GitProviderDetail() {
               {connectionsLoading ? (
                 <div className="flex items-center justify-center py-8">
                   <RefreshCw className="h-6 w-6 animate-spin" />
-                  <span className="ml-2">Loading connections...</span>
+                  <span className="ml-2">
+                    {t('gitProviderDetail.connections.loading')}
+                  </span>
                 </div>
               ) : !connections?.length ? (
                 <div className="text-center py-8 text-muted-foreground">
                   <Database className="h-12 w-12 mx-auto mb-4 opacity-50" />
                   <p className="text-lg font-medium mb-2">
-                    No connections found
+                    {t('gitProviderDetail.connections.emptyTitle')}
                   </p>
                   <p className="text-sm mb-4">
-                    There are no Git connections associated with this provider
-                    yet.
+                    {t('gitProviderDetail.connections.emptyDescription')}
                   </p>
                   {isGitHubApp(provider) && (
                     <Button
@@ -570,13 +601,13 @@ export default function GitProviderDetail() {
                       className="gap-2"
                     >
                       <ExternalLink className="h-4 w-4" />
-                      Install GitHub App
+                      {t('gitProviderDetail.action.installGithubApp')}
                     </Button>
                   )}
                   {isGitLabOAuth(provider) && (
                     <Button onClick={handleAuthorize} className="gap-2">
                       <ExternalLink className="h-4 w-4" />
-                      Authorize
+                      {t('gitProviderDetail.action.authorize')}
                     </Button>
                   )}
                 </div>
@@ -613,10 +644,12 @@ export default function GitProviderDetail() {
       <ConfirmDeleteDialog
         open={showDeleteDialog}
         onOpenChange={setShowDeleteDialog}
-        resourceType="git provider"
+        resourceType={t('gitProviderDetail.delete.resourceType')}
         resourceName={provider.name}
-        consequences={`Its ${connections?.length ?? 0} connection(s) and their synced repositories are deleted with it. Services still deployed from this provider block the delete — the error names them.`}
-        confirmLabel="Delete provider"
+        consequences={t('gitProviderDetail.delete.consequences', {
+          count: connections?.length ?? 0,
+        })}
+        confirmLabel={t('gitProviderDetail.action.deleteProvider')}
         isPending={deleteMutation.isPending}
         onConfirm={handleDelete}
       />

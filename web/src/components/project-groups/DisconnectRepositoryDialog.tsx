@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { clearGroupRepositoryMutation } from '@/api/client/@tanstack/react-query.gen'
 import type { ProjectGroupResponse } from '@/api/client'
 import { ConfirmDeleteDialog } from '@/components/ui/confirm-delete-dialog'
+import { useI18n } from '@/i18n'
 import { useInvalidateGroups } from './useProjectGroups'
 
 interface DisconnectRepositoryDialogProps {
@@ -20,22 +21,23 @@ export function DisconnectRepositoryDialog({
   open,
   onOpenChange,
 }: DisconnectRepositoryDialogProps) {
+  const { t } = useI18n()
   const invalidate = useInvalidateGroups()
   const clear = useMutation({
     ...clearGroupRepositoryMutation(),
-    meta: { errorTitle: 'Could not disconnect the repository' },
+    meta: { errorTitle: t('groupRepo.toast.disconnectFailedTitle') },
   })
   const repo = group.repository
   const repoLabel = repo
     ? `${repo.repo_owner}/${repo.repo_name}`
-    : 'the repository'
+    : t('groupRepo.disconnect.fallbackRepoName')
 
   const disconnect = async () => {
     try {
       await clear.mutateAsync({ path: { group_id: group.id } })
       await invalidate()
       toast.success(
-        `${group.name} no longer has a repository; its services keep theirs`
+        t('groupRepo.toast.disconnected', { projectName: group.name })
       )
     } catch {
       // The app-wide mutation handler already toasts this failure.
@@ -48,11 +50,11 @@ export function DisconnectRepositoryDialog({
     <ConfirmDeleteDialog
       open={open}
       onOpenChange={onOpenChange}
-      verb="Disconnect"
-      resourceType="repository"
+      verb={t('groupRepo.disconnect.verb')}
+      resourceType={t('groupRepo.disconnect.resourceType')}
       resourceName={repoLabel}
       irreversible={false}
-      consequences="Services keep deploying from their current repository, branch and directory; they just stop following the project, so changing the branch here no longer changes theirs. Nothing is redeployed."
+      consequences={t('groupRepo.disconnect.consequences')}
       isPending={clear.isPending}
       onConfirm={() => void disconnect()}
     />

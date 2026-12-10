@@ -12,6 +12,7 @@ import {
 import type { InstantiationResponse, ProjectGroupResponse } from '@/api/client'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { useI18n } from '@/i18n'
 import { getErrorMessage } from '@/utils/errorHandling'
 import { useInvalidateGroups } from './useProjectGroups'
 
@@ -37,6 +38,7 @@ export function UnfinishedImportsNotice({
 }: {
   group: ProjectGroupResponse
 }) {
+  const { t } = useI18n()
   const invalidate = useInvalidateGroups()
   const query = useQuery({
     // The newest page is enough: older unfinished ones were dismissed or
@@ -55,7 +57,9 @@ export function UnfinishedImportsNotice({
   const retryImport = useMutation({
     ...retryInstantiationMutation(),
     onError: (err) => {
-      toast.error(getErrorMessage(err, 'Could not retry it'))
+      toast.error(
+        getErrorMessage(err, t('groupImport.unfinished.retryFailed'), t)
+      )
     },
     onSettled: () => invalidate(),
   })
@@ -82,7 +86,7 @@ export function UnfinishedImportsNotice({
     return (
       <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         <AlertTriangle className="size-3.5" />
-        Unfinished imports into this project could not be checked.
+        {t('groupImport.unfinished.checkFailed')}
         <Button
           size="sm"
           variant="link"
@@ -90,7 +94,7 @@ export function UnfinishedImportsNotice({
           disabled={query.isFetching}
           onClick={() => void query.refetch()}
         >
-          Retry
+          {t('common.retry')}
         </Button>
       </p>
     )
@@ -118,29 +122,37 @@ export function UnfinishedImportsNotice({
             )}
             <AlertTitle>
               {item.status === 'pending'
-                ? `${item.name}: waiting to start`
+                ? t('groupImport.unfinished.titlePending', { name: item.name })
                 : running
-                  ? `${item.name}: ${done} of ${item.steps.length} steps done`
-                  : `${item.name} did not finish (${done} of ${item.steps.length} steps done)`}
+                  ? t('groupImport.unfinished.titleRunning', {
+                      name: item.name,
+                      done,
+                      total: item.steps.length,
+                    })
+                  : t('groupImport.unfinished.titleStopped', {
+                      name: item.name,
+                      done,
+                      total: item.steps.length,
+                    })}
             </AlertTitle>
             <AlertDescription className="space-y-2">
               {!running && (
                 <p>
                   {item.status === 'interrupted'
-                    ? 'The server restarted while it ran.'
+                    ? t('groupImport.unfinished.interruptedReason')
                     : failedStep
-                      ? `${failedStep.label}: ${failedStep.error ?? 'failed'}`
-                      : (item.error ?? 'A step failed.')}{' '}
-                  Retrying continues from there; services already created are
-                  kept.
+                      ? t('groupImport.unfinished.failedStepReason', {
+                          label: failedStep.label,
+                          error:
+                            failedStep.error ??
+                            t('groupImport.unfinished.stepFailedWord'),
+                        })
+                      : (item.error ??
+                        t('groupImport.unfinished.genericStepFailed'))}{' '}
+                  {t('groupImport.unfinished.retryContinuesHint')}
                 </p>
               )}
-              {running && (
-                <p>
-                  It runs on the server; you can leave this page. Dismissing
-                  only hides this notice.
-                </p>
-              )}
+              {running && <p>{t('groupImport.unfinished.runningHint')}</p>}
               <div className="flex gap-2">
                 {!running && (
                   <Button
@@ -154,7 +166,7 @@ export function UnfinishedImportsNotice({
                     ) : (
                       <RefreshCw className="size-4" />
                     )}
-                    Retry
+                    {t('common.retry')}
                   </Button>
                 )}
                 <Button
@@ -163,7 +175,7 @@ export function UnfinishedImportsNotice({
                   disabled={retrying === item.id}
                   onClick={() => dismiss(item.id)}
                 >
-                  Dismiss
+                  {t('groupImport.unfinished.dismissAction')}
                 </Button>
               </div>
             </AlertDescription>

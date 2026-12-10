@@ -14,6 +14,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { ServiceLogo } from '@/components/ui/service-logo'
 import { useDashboardHealth } from '@/hooks/useDashboardHealth'
 import { useLatestDeploymentMedia } from '@/hooks/useLatestDeploymentMedia'
+import { useI18n } from '@/i18n'
+import { getTerms } from '@/lib/terminology'
 import { getErrorMessage } from '@/utils/errorHandling'
 import { GroupRoutesSummary } from './GroupRoutesSummary'
 import { UnfinishedImportsNotice } from './UnfinishedImportsNotice'
@@ -41,6 +43,8 @@ export function GroupServicesPanel({
   group,
   onAddServices,
 }: GroupServicesPanelProps) {
+  const { t, tPlural } = useI18n()
+  const terms = getTerms(t)
   const memberIds = useMemo(
     () => group.projects.map((p) => p.id),
     [group.projects]
@@ -82,20 +86,19 @@ export function GroupServicesPanel({
         <div className="flex items-end justify-between border-b pb-2">
           <div>
             <h2 id="group-services" className="font-semibold">
-              Services
+              {terms.service.plural}
             </h2>
             <p className="text-sm text-muted-foreground">
-              Each service keeps its own deployments, domains and settings.
+              {t('groupServices.description')}
             </p>
           </div>
         </div>
 
         {group.projects.length === 0 ? (
           <div className="rounded-xl border border-dashed px-6 py-10 text-center">
-            <p className="font-medium">No services in this project yet</p>
+            <p className="font-medium">{t('groupServices.emptyTitle')}</p>
             <p className="mt-1 text-sm text-muted-foreground">
-              Add the services that ship together, for example a frontend, an
-              API and a worker.
+              {t('groupServices.emptyDescription')}
             </p>
             <Button
               className="mt-4"
@@ -104,7 +107,7 @@ export function GroupServicesPanel({
               onClick={onAddServices}
             >
               <Plus className="size-4" />
-              Add services
+              {t('projectGroups.card.addServices')}
             </Button>
           </div>
         ) : catalog.isLoading ? (
@@ -115,12 +118,13 @@ export function GroupServicesPanel({
           </div>
         ) : catalog.isError && !catalog.data ? (
           <Alert variant="destructive">
-            <AlertTitle>Services could not be loaded</AlertTitle>
+            <AlertTitle>{t('groupServices.loadErrorTitle')}</AlertTitle>
             <AlertDescription>
               <p>
                 {getErrorMessage(
                   catalog.error,
-                  'Check your connection and retry.'
+                  t('groupServices.loadErrorFallback'),
+                  t
                 )}
               </p>
               <Button
@@ -135,7 +139,7 @@ export function GroupServicesPanel({
                     catalog.isFetching ? 'size-4 animate-spin' : 'size-4'
                   }
                 />
-                Retry
+                {t('common.retry')}
               </Button>
             </AlertDescription>
           </Alert>
@@ -166,10 +170,11 @@ export function GroupServicesPanel({
             ))}
             {members.length < memberIds.length && (
               <p className="px-3 py-2 text-xs text-muted-foreground">
-                {memberIds.length - members.length === 1
-                  ? '1 more service is'
-                  : `${memberIds.length - members.length} more services are`}{' '}
-                in this project but could not be loaded in full:{' '}
+                {tPlural(
+                  memberIds.length - members.length,
+                  'groupServices.partialMissingPrefix.one',
+                  'groupServices.partialMissingPrefix.other'
+                )}{' '}
                 {group.projects
                   .filter((p) => !members.some((m) => m.id === p.id))
                   .map((p, i) => (
@@ -201,6 +206,7 @@ function VisitServiceLink({
   name: string
   link?: ServiceLink | null
 }) {
+  const { t } = useI18n()
   if (!link) {
     return <span className="w-10 shrink-0" aria-hidden="true" />
   }
@@ -209,8 +215,8 @@ function VisitServiceLink({
       href={link.href}
       target="_blank"
       rel="noopener noreferrer"
-      title={`Open ${link.label}`}
-      aria-label={`Open ${name} at ${link.label} in a new window`}
+      title={t('groupServices.visitTitle', { label: link.label })}
+      aria-label={t('groupServices.visitAria', { name, label: link.label })}
       className="flex w-10 shrink-0 items-center justify-center text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
     >
       <ExternalLink className="size-4" />
@@ -234,17 +240,19 @@ export function GroupDatabaseList({
   databases: GroupDatabase[]
   state: ScopedListState
 }) {
+  const { t, tPlural } = useI18n()
   const { loading, failed, truncated, refetch } = state
   const truncatedNote = truncated ? (
     <p className="px-3 py-2 text-xs text-muted-foreground">
-      Only the first {GROUP_FANOUT_LIMIT} services are checked, so this list may
-      be incomplete.
+      {t('groupServices.databases.truncatedNote', {
+        limit: GROUP_FANOUT_LIMIT,
+      })}
     </p>
   ) : null
   const retry = (
     <Button variant="outline" size="sm" onClick={refetch}>
       <RefreshCw className="size-4" />
-      Retry
+      {t('common.retry')}
     </Button>
   )
 
@@ -252,11 +260,10 @@ export function GroupDatabaseList({
     <section aria-labelledby="group-databases" className="space-y-3">
       <div className="border-b pb-2">
         <h2 id="group-databases" className="font-semibold">
-          Databases
+          {t('nav.databases')}
         </h2>
         <p className="text-sm text-muted-foreground">
-          Linked to at least one service in this project. Link or create
-          databases from a service&apos;s Databases tab.
+          {t('groupServices.databases.description')}
         </p>
       </div>
       {/* Loaded rows stay visible while other requests load or retry. */}
@@ -266,10 +273,16 @@ export function GroupDatabaseList({
         <div className="rounded-lg border border-dashed">
           <p className="px-4 py-6 text-center text-sm text-muted-foreground">
             {failed > 0
-              ? `Linked databases could not be loaded for ${failed} ${failed === 1 ? 'service' : 'services'}.`
+              ? tPlural(
+                  failed,
+                  'groupServices.databases.failedEmpty.one',
+                  'groupServices.databases.failedEmpty.other'
+                )
               : truncated
-                ? `None of the first ${GROUP_FANOUT_LIMIT} services has a linked database.`
-                : 'No databases are linked to these services yet.'}
+                ? t('groupServices.databases.truncatedEmpty', {
+                    limit: GROUP_FANOUT_LIMIT,
+                  })
+                : t('groupServices.databases.empty')}
           </p>
           {failed > 0 && (
             <div className="flex justify-center pb-4">{retry}</div>
@@ -290,7 +303,9 @@ export function GroupDatabaseList({
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium">{db.name}</p>
                 <p className="truncate text-xs text-muted-foreground">
-                  Used by {db.usedBy.map((m) => m.name).join(', ')}
+                  {t('groupServices.databases.usedBy', {
+                    services: db.usedBy.map((m) => m.name).join(', '),
+                  })}
                 </p>
               </div>
               <Database className="size-4 text-muted-foreground" />
@@ -299,8 +314,11 @@ export function GroupDatabaseList({
           {failed > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
               <p className="text-xs text-destructive">
-                Links for {failed} {failed === 1 ? 'service' : 'services'} could
-                not be loaded, so this list may be incomplete.
+                {tPlural(
+                  failed,
+                  'groupServices.databases.failedPartial.one',
+                  'groupServices.databases.failedPartial.other'
+                )}
               </p>
               {retry}
             </div>

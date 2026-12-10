@@ -4,6 +4,8 @@
 import { enBackups } from './en/backups'
 import { enBase } from './en/base'
 import { enDeployments } from './en/deployments'
+import { enDomainsDnsDetail } from './en/domainsDnsDetail'
+import { enGitDeliveryDetail } from './en/gitDeliveryDetail'
 import { enOnboarding } from './en/onboarding'
 import { enOps } from './en/ops'
 import { enProject } from './en/project'
@@ -13,6 +15,8 @@ import { enProjectEdgeRules } from './en/projectEdgeRules'
 import { enProjectEnv } from './en/projectEnv'
 import { enProjectEnvVars } from './en/projectEnvVars'
 import { enProjectGit } from './en/projectGit'
+import { enProjectGroupsCore } from './en/projectGroupsCore'
+import { enProjectGroupsRepo } from './en/projectGroupsRepo'
 import { enProjectIntegrations } from './en/projectIntegrations'
 import { enProjectSecurity } from './en/projectSecurity'
 import { enSettings } from './en/settings'
@@ -37,6 +41,10 @@ export const en = {
   ...enProjectGit,
   ...enProjectEdgeRules,
   ...enProjectConfigurators,
+  ...enProjectGroupsCore,
+  ...enProjectGroupsRepo,
+  ...enDomainsDnsDetail,
+  ...enGitDeliveryDetail,
 } as const
 
 export type TranslationKey = keyof typeof en

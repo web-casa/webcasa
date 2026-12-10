@@ -7,6 +7,9 @@ import type {
   DnsRecordConflict,
   SkipHostnameRecord,
 } from '@/api/client'
+import { translate, type TranslateFn } from '@/i18n'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
 
 /**
  * What the user chose for one conflicting generated hostname: adopt the
@@ -89,7 +92,13 @@ export function plannedDnsChanges(
 /** A record value with how Cloudflare serves it. */
 export function describeRecordValue(
   value: string,
-  proxied: boolean | null | undefined
+  proxied: boolean | null | undefined,
+  t: TranslateFn = defaultT
 ): string {
-  return `${value} (${proxied ? 'proxied' : 'DNS only'})`
+  return t('hostnameConflicts.recordValue', {
+    value,
+    mode: proxied
+      ? t('hostnameConflicts.mode.proxied')
+      : t('hostnameConflicts.mode.dnsOnly'),
+  })
 }

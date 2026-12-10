@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useForm, useWatch } from 'react-hook-form'
@@ -45,6 +45,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { SettingsSection } from '@/components/ui/settings-section'
 import { SectionNavLayout } from '@/components/layout/SectionNavLayout'
+import { useI18n, type TranslateFn, type TranslationKey } from '@/i18n'
 import { getErrorMessage } from '@/utils/errorHandling'
 import { groupHref, groupSettingsHref, serviceCount } from '@/lib/terminology'
 import { useInvalidateGroups } from './useProjectGroups'
@@ -53,18 +54,25 @@ import { GroupRoutesSettings } from './GroupRoutesSettings'
 import { ServicePresetIcon } from './ServicePresetIcon'
 import { ProviderLogo } from '@/components/git/ProviderLogo'
 import { ServiceIcon } from '@/components/project/ServiceIcon'
-import { projectPresetLabel } from '@/components/dashboard/project-card-data'
+import { formatProjectPresetLabel } from '@/components/dashboard/project-card-data'
 
 type SettingsPage = 'general' | 'repository' | 'routes' | 'services'
 
 /** Same shape as a service's settings: a page per concern, beside a nav. */
-const SETTINGS_PAGES: { key: SettingsPage; title: string; icon: LucideIcon }[] =
-  [
-    { key: 'general', title: 'General', icon: Settings2 },
-    { key: 'repository', title: 'Git repository', icon: FolderGit2 },
-    { key: 'routes', title: 'Path routes', icon: Waypoints },
-    { key: 'services', title: 'Services', icon: Boxes },
-  ]
+const SETTINGS_PAGE_DEFS: {
+  key: SettingsPage
+  titleKey: TranslationKey
+  icon: LucideIcon
+}[] = [
+  { key: 'general', titleKey: 'groupSettings.nav.general', icon: Settings2 },
+  {
+    key: 'repository',
+    titleKey: 'groupSettings.nav.repository',
+    icon: FolderGit2,
+  },
+  { key: 'routes', titleKey: 'groupSettings.nav.routes', icon: Waypoints },
+  { key: 'services', titleKey: 'groupSettings.nav.services', icon: Boxes },
+]
 
 interface GroupSettingsPanelProps {
   group: ProjectGroupResponse
@@ -76,11 +84,21 @@ export function GroupSettingsPanel({
   group,
   onConnectRepository,
 }: GroupSettingsPanelProps) {
+  const { locale, t, tPlural } = useI18n()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
+  const settingsPages = useMemo(
+    () =>
+      SETTINGS_PAGE_DEFS.map((p) => ({
+        key: p.key,
+        title: t(p.titleKey),
+        icon: p.icon,
+      })),
+    [t]
+  )
   const requested = searchParams.get('section')
   const page: SettingsPage =
-    SETTINGS_PAGES.find((p) => p.key === requested)?.key ?? 'general'
+    settingsPages.find((p) => p.key === requested)?.key ?? 'general'
   const invalidate = useInvalidateGroups()
   const [removing, setRemoving] = useState<{ id: number; name: string } | null>(
     null
@@ -95,11 +113,11 @@ export function GroupSettingsPanel({
 
   const remove = useMutation({
     ...removeProjectFromGroupMutation(),
-    meta: { errorTitle: 'Could not remove the service from the project' },
+    meta: { errorTitle: t('groupSettings.removeService.errorTitle') },
   })
   const destroy = useMutation({
     ...deleteProjectGroupMutation(),
-    meta: { errorTitle: 'The project could not be deleted' },
+    meta: { errorTitle: t('groupSettings.deleteGroup.errorTitle') },
   })
 
   const removeService = async () => {
@@ -109,7 +127,9 @@ export function GroupSettingsPanel({
         path: { group_id: group.id, project_id: removing.id },
       })
       await invalidate()
-      toast.success(`${removing.name} is now a standalone service`)
+      toast.success(
+        t('groupSettings.removeService.toastSuccess', { name: removing.name })
+      )
     } catch {
       // The app-wide mutation handler already toasts this failure.
     } finally {
@@ -122,7 +142,7 @@ export function GroupSettingsPanel({
       await destroy.mutateAsync({ path: { group_id: group.id } })
       await invalidate()
       toast.success(
-        `Project “${group.name}” deleted; its services are standalone now`
+        t('groupSettings.deleteGroup.toastSuccess', { name: group.name })
       )
       navigate('/projects')
     } catch {
@@ -140,28 +160,46 @@ export function GroupSettingsPanel({
     />
   )
 
-  const deleteConsequences = `${
+  const sentenceSep = locale === 'zh-CN' ? '' : ' '
+  const deleteConsequences = [
     group.projects.length > 0
-      ? `Its ${serviceCount(group.projects.length)} keep running and become standalone. `
-      : ''
-  }${
+      ? t('groupSettings.deleteGroup.consequencesServices', {
+          serviceCount: serviceCount(group.projects.length, t, locale),
+        })
+      : '',
     varCount > 0
-      ? `Its ${varCount} shared ${varCount === 1 ? 'variable is' : 'variables are'} deleted, and services stop receiving ${varCount === 1 ? 'it' : 'them'} on their next deployment.`
-      : 'It has no shared variables.'
-  }`
+      ? tPlural(
+          varCount,
+          'groupSettings.deleteGroup.consequencesVars.one',
+          'groupSettings.deleteGroup.consequencesVars.other'
+        )
+      : t('groupSettings.deleteGroup.consequencesNoVars'),
+  ]
+    .filter(Boolean)
+    .join(sentenceSep)
+
+  const deleteSummary = [
+    group.projects.length > 0
+      ? t('groupSettings.deleteGroup.summaryServices', {
+          serviceCount: serviceCount(group.projects.length, t, locale),
+        })
+      : t('groupSettings.deleteGroup.summaryNoServices'),
+    varCount > 0
+      ? tPlural(
+          varCount,
+          'groupSettings.deleteGroup.summaryVars.one',
+          'groupSettings.deleteGroup.summaryVars.other'
+        )
+      : '',
+  ]
+    .filter(Boolean)
+    .join(sentenceSep)
 
   const deletion = (
     <div className="space-y-3">
-      <p className="text-sm text-muted-foreground">
-        {group.projects.length > 0
-          ? `Its ${serviceCount(group.projects.length)} keep running as standalone services; no service is redeployed or deleted.`
-          : 'It has no services.'}{' '}
-        {varCount > 0
-          ? `Its ${varCount} shared ${varCount === 1 ? 'variable is' : 'variables are'} deleted.`
-          : ''}
-      </p>
+      <p className="text-sm text-muted-foreground">{deleteSummary}</p>
       <Button variant="destructive" onClick={() => setConfirmDelete(true)}>
-        Delete project
+        {t('groupSettings.deleteGroup.button')}
       </Button>
     </div>
   )
@@ -169,12 +207,11 @@ export function GroupSettingsPanel({
   const services = (
     <div className="space-y-3">
       <p className="text-sm text-muted-foreground">
-        Removing a service makes it standalone. It keeps running, and stops
-        receiving this project&apos;s shared variables on its next deployment.
+        {t('groupSettings.services.description')}
       </p>
       {group.projects.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          No services in this project.
+          {t('groupSettings.services.empty')}
         </p>
       ) : (
         <div className="divide-y rounded-lg border">
@@ -192,14 +229,14 @@ export function GroupSettingsPanel({
                   preset={p.preset}
                   className="size-4 rounded"
                 />
-                {projectPresetLabel(p.preset)}
+                {formatProjectPresetLabel(p.preset, t)}
               </span>
               <Button
                 variant="ghost"
                 size="sm"
                 onClick={() => setRemoving({ id: p.id, name: p.name })}
               >
-                Remove
+                {t('groupSettings.services.removeButton')}
               </Button>
             </div>
           ))}
@@ -211,27 +248,44 @@ export function GroupSettingsPanel({
   const content: Record<SettingsPage, ReactNode> = {
     general: (
       <>
-        <SettingsSection title="Project identity" icon={FolderPen} defaultOpen>
+        <SettingsSection
+          title={t('groupSettings.sections.identity')}
+          icon={FolderPen}
+          defaultOpen
+        >
           {identity}
         </SettingsSection>
-        <SettingsSection title="Delete project" icon={Trash2}>
+        <SettingsSection
+          title={t('groupSettings.deleteGroup.button')}
+          icon={Trash2}
+        >
           {deletion}
         </SettingsSection>
       </>
     ),
     repository: (
-      <SettingsSection title="Repository" icon={FolderGit2} defaultOpen>
+      <SettingsSection
+        title={t('groupSettings.sections.repository')}
+        icon={FolderGit2}
+        defaultOpen
+      >
         <RepositorySettings group={group} onConnect={onConnectRepository} />
       </SettingsSection>
     ),
     routes: (
-      <SettingsSection title="Path routes" icon={Waypoints} defaultOpen>
+      <SettingsSection
+        title={t('groupSettings.nav.routes')}
+        icon={Waypoints}
+        defaultOpen
+      >
         <GroupRoutesSettings group={group} />
       </SettingsSection>
     ),
     services: (
       <SettingsSection
-        title={`Services (${group.projects.length})`}
+        title={t('groupSettings.sections.servicesCount', {
+          count: group.projects.length,
+        })}
         icon={Boxes}
         defaultOpen
       >
@@ -242,8 +296,8 @@ export function GroupSettingsPanel({
 
   return (
     <SectionNavLayout
-      title="Settings"
-      links={SETTINGS_PAGES.map((p) => ({
+      title={t('nav.settings')}
+      links={settingsPages.map((p) => ({
         key: p.key,
         title: p.title,
         icon: p.icon,
@@ -252,7 +306,7 @@ export function GroupSettingsPanel({
       }))}
     >
       <div className="min-w-0 space-y-4">
-        <PageHeader title={SETTINGS_PAGES.find((p) => p.key === page)?.title} />
+        <PageHeader title={settingsPages.find((p) => p.key === page)?.title} />
         {/* Keyed so each page opens with its own sections' default state. */}
         <div key={page} className="space-y-4">
           {content[page]}
@@ -264,11 +318,13 @@ export function GroupSettingsPanel({
         onOpenChange={(open) => {
           if (!open) setRemoving(null)
         }}
-        resourceType="service"
+        resourceType={t('groupSettings.removeService.resourceType')}
         resourceName={removing?.name ?? ''}
-        verb="Remove"
-        confirmLabel="Remove from project"
-        consequences={`It leaves ${group.name}, becomes a standalone service and stops receiving this project's shared variables on its next deployment.`}
+        verb={t('groupSettings.services.removeButton')}
+        confirmLabel={t('groupSettings.removeService.confirmLabel')}
+        consequences={t('groupSettings.removeService.consequences', {
+          groupName: group.name,
+        })}
         irreversible={false}
         isPending={remove.isPending}
         onConfirm={() => void removeService()}
@@ -277,7 +333,7 @@ export function GroupSettingsPanel({
       <ConfirmDeleteDialog
         open={confirmDelete}
         onOpenChange={setConfirmDelete}
-        resourceType="project"
+        resourceType={t('groupSettings.deleteGroup.resourceType')}
         resourceName={group.name}
         consequences={deleteConsequences}
         isPending={destroy.isPending}
@@ -287,28 +343,62 @@ export function GroupSettingsPanel({
   )
 }
 
-const identitySchema = z.object({
-  name: z.string().trim().min(1, 'Give the project a name.'),
-  slug: z.string().trim().min(1, 'Give the project an address.'),
-  description: z.string().trim(),
-})
+function createIdentitySchema(t: TranslateFn) {
+  return z.object({
+    name: z
+      .string()
+      .trim()
+      .min(1, t('groupSettings.identity.validation.nameRequired')),
+    slug: z
+      .string()
+      .trim()
+      .min(1, t('groupSettings.identity.validation.slugRequired')),
+    description: z.string().trim(),
+  })
+}
 
-type IdentityValues = z.infer<typeof identitySchema>
+type IdentityValues = z.infer<ReturnType<typeof createIdentitySchema>>
 
 /** Name, address and description of the project. */
 function GroupIdentityForm({ group }: { group: ProjectGroupResponse }) {
+  const { locale, t } = useI18n()
   const navigate = useNavigate()
   const invalidate = useInvalidateGroups()
   const update = useMutation({ ...updateProjectGroupMutation() })
 
+  const resolver = useMemo(() => zodResolver(createIdentitySchema(t)), [t])
+
   const form = useForm<IdentityValues>({
-    resolver: zodResolver(identitySchema),
+    resolver,
     defaultValues: {
       name: group.name,
       slug: group.slug,
       description: group.description ?? '',
     },
   })
+
+  const previousLocaleRef = useRef(locale)
+  useEffect(() => {
+    if (previousLocaleRef.current === locale) return
+    previousLocaleRef.current = locale
+    const clientErrorFields = (
+      Object.entries(form.formState.errors) as Array<
+        [keyof IdentityValues | 'root', { type?: string } | undefined]
+      >
+    )
+      .filter(
+        ([field, err]) =>
+          field !== 'root' &&
+          err &&
+          err.type !== 'server' &&
+          err.type !== 'manual'
+      )
+      .map(([field]) => field as keyof IdentityValues)
+    if (clientErrorFields.length > 0) {
+      void form.trigger(clientErrorFields)
+    }
+  }, [locale, form])
+
   const [name, slug, description] = useWatch({
     control: form.control,
     name: ['name', 'slug', 'description'],
@@ -318,7 +408,10 @@ function GroupIdentityForm({ group }: { group: ProjectGroupResponse }) {
     slug.trim() !== group.slug ||
     description.trim() !== (group.description ?? '')
 
+  const [submitError, setSubmitError] = useState<unknown>(null)
+
   const save = async (values: IdentityValues) => {
+    setSubmitError(null)
     try {
       const updated = await update.mutateAsync({
         path: { group_id: group.id },
@@ -329,19 +422,25 @@ function GroupIdentityForm({ group }: { group: ProjectGroupResponse }) {
         },
       })
       await invalidate()
-      toast.success('Project updated')
+      toast.success(t('groupSettings.identity.toastUpdated'))
       if (updated.slug !== group.slug) {
         navigate(groupSettingsHref(updated.slug, 'general'), {
           replace: true,
         })
       }
     } catch (err) {
-      form.setError('root', {
-        type: 'server',
-        message: getErrorMessage(err, 'The project could not be updated.'),
-      })
+      setSubmitError(err)
     }
   }
+
+  const rootErrorMessage =
+    submitError !== null
+      ? getErrorMessage(
+          submitError,
+          t('groupSettings.identity.errorFallback'),
+          t
+        )
+      : form.formState.errors.root?.message
 
   return (
     <Form {...form}>
@@ -350,15 +449,16 @@ function GroupIdentityForm({ group }: { group: ProjectGroupResponse }) {
         className="max-w-2xl space-y-4"
       >
         <p className="text-sm text-muted-foreground">
-          Renaming changes this project&apos;s address; its services keep their
-          own names and URLs.
+          {t('groupSettings.identity.description')}
         </p>
         <FormField
           control={form.control}
           name="name"
           render={({ field }) => (
             <FormItem>
-              <FormLabel htmlFor="group-settings-name">Name</FormLabel>
+              <FormLabel htmlFor="group-settings-name">
+                {t('projectGroups.create.nameLabel')}
+              </FormLabel>
               <FormControl>
                 <Input {...field} id="group-settings-name" />
               </FormControl>
@@ -371,7 +471,9 @@ function GroupIdentityForm({ group }: { group: ProjectGroupResponse }) {
           name="slug"
           render={({ field }) => (
             <FormItem>
-              <FormLabel htmlFor="group-settings-slug">Slug</FormLabel>
+              <FormLabel htmlFor="group-settings-slug">
+                {t('groupSettings.identity.slugLabel')}
+              </FormLabel>
               <FormControl>
                 <Input
                   {...field}
@@ -381,8 +483,9 @@ function GroupIdentityForm({ group }: { group: ProjectGroupResponse }) {
                 />
               </FormControl>
               <FormDescription className="text-xs">
-                Used in the console address:{' '}
-                {groupHref(slug.trim() || group.slug)}
+                {t('groupSettings.identity.slugHint', {
+                  path: groupHref(slug.trim() || group.slug),
+                })}
               </FormDescription>
               <FormMessage />
             </FormItem>
@@ -394,7 +497,7 @@ function GroupIdentityForm({ group }: { group: ProjectGroupResponse }) {
           render={({ field }) => (
             <FormItem>
               <FormLabel htmlFor="group-settings-description">
-                Description
+                {t('projectGroups.create.descriptionLabel')}
               </FormLabel>
               <FormControl>
                 <Textarea {...field} id="group-settings-description" rows={2} />
@@ -403,9 +506,9 @@ function GroupIdentityForm({ group }: { group: ProjectGroupResponse }) {
             </FormItem>
           )}
         />
-        {form.formState.errors.root && (
+        {rootErrorMessage && (
           <p role="alert" className="text-sm font-medium text-destructive">
-            {form.formState.errors.root.message}
+            {rootErrorMessage}
           </p>
         )}
         <SaveRow dirty={dirty} saving={update.isPending} />
@@ -426,6 +529,7 @@ function RepositorySettings({
   group: ProjectGroupResponse
   onConnect: () => void
 }) {
+  const { locale, t } = useI18n()
   const repo = group.repository
   const [disconnecting, setDisconnecting] = useState(false)
   const connectionId = repo?.git_provider_connection_id ?? null
@@ -448,8 +552,7 @@ function RepositorySettings({
   return (
     <div className="space-y-3">
       <p className="text-sm text-muted-foreground">
-        Services that follow it deploy from this repository and branch, each
-        from its own directory. Changing it here updates all of them.
+        {t('groupSettings.repository.description')}
       </p>
       {repo ? (
         <div className="rounded-lg border">
@@ -479,26 +582,32 @@ function RepositorySettings({
                 <span className="font-mono">{repo.main_branch}</span>
                 {repo.public_provider && (
                   <span className="truncate">
-                    · public, deploys when you start them
+                    {t('groupSettings.repository.publicHint')}
                   </span>
                 )}
                 {connection && (
                   <span className="truncate">
-                    · via {connection.account_name}
-                    {provider ? ` on ${provider.name}` : ''}
+                    {provider
+                      ? t('groupSettings.repository.viaProvider', {
+                          account: connection.account_name,
+                          provider: provider.name,
+                        })
+                      : t('groupSettings.repository.viaAccount', {
+                          account: connection.account_name,
+                        })}
                   </span>
                 )}
               </p>
             </div>
             <Button variant="outline" size="sm" onClick={onConnect}>
-              Change
+              {t('groupSettings.repository.changeButton')}
             </Button>
             <Button
               variant="ghost"
               size="sm"
               onClick={() => setDisconnecting(true)}
             >
-              Disconnect
+              {t('groupSettings.repository.disconnectButton')}
             </Button>
           </div>
           {connectionId === null && !repo.public_provider && (
@@ -508,32 +617,36 @@ function RepositorySettings({
             >
               <AlertTriangle className="size-4 shrink-0 text-destructive" />
               <p className="flex-1">
-                Its git connection was removed, so services cannot be updated
-                from here. Choose Change to connect it again.
+                {t('groupSettings.repository.connectionRemoved')}
               </p>
             </div>
           )}
           <p className="border-t px-3 py-2 text-xs text-muted-foreground">
             {followers === 0
-              ? 'No service follows it yet.'
-              : `${followers} of ${serviceCount(group.projects.length)} follow it.`}{' '}
+              ? t('groupSettings.repository.noFollowers')
+              : t('groupSettings.repository.followersCount', {
+                  followers,
+                  serviceCount: serviceCount(group.projects.length, t, locale),
+                })}{' '}
             <Link
               to={groupHref(group.slug)}
               className="font-medium text-foreground hover:underline"
             >
-              See each service
+              {t('groupSettings.repository.seeEachService')}
             </Link>
           </p>
         </div>
       ) : (
         <div className="flex flex-col gap-3 rounded-lg border border-dashed px-4 py-4 sm:flex-row sm:items-center">
           <p className="flex-1 text-sm text-muted-foreground">
-            No repository connected. Using a monorepo? Connect it to add its
-            apps (say <code>apps/web</code> and <code>apps/api</code>) as
-            services and change their branch from one place.
+            {t('groupSettings.repository.emptyPrefix')}
+            <code>apps/web</code>
+            {t('groupSettings.repository.emptyAnd')}
+            <code>apps/api</code>
+            {t('groupSettings.repository.emptySuffix')}
           </p>
           <Button size="sm" className="shrink-0" onClick={onConnect}>
-            Connect repository
+            {t('groupSettings.repository.connectButton')}
           </Button>
         </div>
       )}

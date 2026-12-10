@@ -8,6 +8,7 @@ import {
   updateCertificateSettingsMutation,
 } from '@/api/client/@tanstack/react-query.gen'
 import { ReadFailure } from '@/components/ui/read-failure'
+import { useI18n } from '@/i18n'
 import { Input } from '@temps-sdk/ui'
 import {
   Select,
@@ -29,6 +30,7 @@ export function DomainCertificateSettingsPanel({
   domainId: number
   wildcard: boolean
 }) {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const options = getCertificateSettingsOptions({
     path: { domain_id: domainId },
@@ -43,19 +45,19 @@ export function DomainCertificateSettingsPanel({
     onSuccess: (saved) => {
       queryClient.setQueryData(options.queryKey, saved)
       setDraft(null)
-      toast.success('Certificate settings saved')
+      toast.success(t('domainCertSettings.toast.saved'))
     },
   })
   const settings = draft ?? query.data
   if (!settings) {
     return query.isError ? (
       <ReadFailure
-        resource="Certificate settings"
+        resource={t('domainCertSettings.resource')}
         error={query.error}
         onRetry={() => void query.refetch()}
       />
     ) : (
-      <p role="status">Loading certificate settings…</p>
+      <p role="status">{t('domainCertSettings.loading')}</p>
     )
   }
   const update = (change: Partial<DomainCertificateSettings>) => {
@@ -65,20 +67,38 @@ export function DomainCertificateSettingsPanel({
     }
   }
   const manual = query.data?.renewal_mode === 'manual'
-  const errors = certificateSettingsErrors(settings, wildcard)
+  const rawErrors = certificateSettingsErrors(settings, wildcard)
+  const validationMethodError =
+    rawErrors['Validation method'] === 'Choose a validation method.'
+      ? t('domainCertSettings.validation.chooseMethod')
+      : rawErrors['Validation method'] ===
+          'Wildcard certificates require DNS-01.'
+        ? t('domainCertSettings.validation.wildcardRequiresDns01')
+        : rawErrors['Validation method']
+  const renewalWindowError = rawErrors['Renewal window']
+    ? t('domainCertSettings.validation.renewalDaysRange')
+    : undefined
+  const alertWindowError = rawErrors['Alert window']
+    ? t('domainCertSettings.validation.alertDaysRange')
+    : undefined
+  const errors: Record<string, string | undefined> = {
+    [t('domainCertSettings.validation.fieldMethod')]: validationMethodError,
+    [t('domainCertSettings.validation.fieldRenewalWindow')]: renewalWindowError,
+    [t('domainCertSettings.validation.fieldAlertWindow')]: alertWindowError,
+  }
   return (
     <Settings
       embedded
-      title="Certificate settings"
+      title={t('domainCertSettings.title')}
       description={
         manual
-          ? 'This imported certificate is not renewed automatically. Upload a replacement, or choose a validation method below and use Renew certificate to replace it with an ACME certificate. Saving settings alone does not enable automatic renewal.'
-          : 'Changes apply to new orders. Your current certificate keeps serving traffic, and any pending order keeps its original validation method.'
+          ? t('domainCertSettings.description.manual')
+          : t('domainCertSettings.description.auto')
       }
       dirty={draft !== null}
       saving={mutation.isPending}
       errors={errors}
-      saveLabel="Save certificate settings"
+      saveLabel={t('domainCertSettings.saveLabel')}
       onSubmit={(event) => {
         event.preventDefault()
         if (!mutation.isPending && !Object.values(errors).some(Boolean))
@@ -95,32 +115,35 @@ export function DomainCertificateSettingsPanel({
     >
       {query.isError && (
         <ReadFailure
-          resource="Certificate settings"
+          resource={t('domainCertSettings.resource')}
           error={query.error}
           onRetry={() => void query.refetch()}
         />
       )}
       {mutation.isError && (
         <p role="alert" className="text-sm text-destructive">
-          Could not save certificate settings. Your edits are preserved.{' '}
+          {t('domainCertSettings.saveErrorPrefix')}{' '}
           {typeof mutation.error === 'object' &&
           mutation.error &&
           'detail' in mutation.error
             ? String(mutation.error.detail)
-            : 'Please try again.'}
+            : t('domainCertSettings.tryAgain')}
         </p>
       )}
       <div className="max-w-5xl space-y-8">
-        <SettingsGroup title="Validation & renewal" headingLevel="h3">
+        <SettingsGroup
+          title={t('domainCertSettings.group.validationRenewal')}
+          headingLevel="h3"
+        >
           <Field
             className="max-w-md"
-            label="Validation method"
+            label={t('domainCertSettings.field.validationMethodLabel')}
             description={
               wildcard
-                ? 'Wildcard certificates require DNS-01.'
-                : 'HTTP-01 requires this hostname to reach Temps on port 80. DNS-01 validates ownership using DNS TXT records.'
+                ? t('domainCertSettings.field.validationMethodDescWildcard')
+                : t('domainCertSettings.field.validationMethodDesc')
             }
-            error={errors['Validation method']}
+            error={validationMethodError}
           >
             {(props) => (
               <Select
@@ -142,9 +165,9 @@ export function DomainCertificateSettingsPanel({
           {!manual && (
             <Field
               className="max-w-md"
-              label="Renew before expiry (days)"
-              description="1–90 days, capped at one third of the certificate lifetime to avoid renewing a fresh certificate; checked daily. DNS-01 needs a configured DNS provider for automatic renewal."
-              error={errors['Renewal window']}
+              label={t('domainCertSettings.field.renewalDaysLabel')}
+              description={t('domainCertSettings.field.renewalDaysDesc')}
+              error={renewalWindowError}
             >
               {(props) => (
                 <Input
@@ -176,17 +199,20 @@ export function DomainCertificateSettingsPanel({
                 className="text-foreground underline underline-offset-4"
                 to="/dns-providers"
               >
-                Configure a DNS provider
+                {t('domainCertSettings.dnsProviderLink')}
               </Link>{' '}
-              for automatic DNS-01 renewal.
+              {t('domainCertSettings.dnsProviderSuffix')}
             </p>
           )}
         </SettingsGroup>
-        <SettingsGroup title="Expiry alerts" headingLevel="h3">
+        <SettingsGroup
+          title={t('domainCertSettings.group.expiryAlerts')}
+          headingLevel="h3"
+        >
           <Field
             className="max-w-md"
-            label="Certificate expiry alerts"
-            description="Failed renewal attempts still raise failure alerts."
+            label={t('domainCertSettings.field.alertsEnabledLabel')}
+            description={t('domainCertSettings.field.alertsEnabledDesc')}
           >
             {(props) => (
               <Select
@@ -207,24 +233,28 @@ export function DomainCertificateSettingsPanel({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="inherit">
-                    Use instance preference
+                    {t('domainCertSettings.alertsOption.inherit')}
                   </SelectItem>
-                  <SelectItem value="true">Enabled</SelectItem>
-                  <SelectItem value="false">Disabled</SelectItem>
+                  <SelectItem value="true">
+                    {t('domainCertSettings.alertsOption.enabled')}
+                  </SelectItem>
+                  <SelectItem value="false">
+                    {t('domainCertSettings.alertsOption.disabled')}
+                  </SelectItem>
                 </SelectContent>
               </Select>
             )}
           </Field>
           <Field
             className="max-w-md"
-            label="Alert before expiry (days)"
+            label={t('domainCertSettings.field.alertDaysLabel')}
             optional
             description={
               manual
-                ? 'Leave blank to inherit. Alerts remind you to replace the imported certificate before it expires.'
-                : 'Leave blank to inherit. Set this below the renewal window to avoid alerts before renewal is due.'
+                ? t('domainCertSettings.field.alertDaysDescManual')
+                : t('domainCertSettings.field.alertDaysDescAuto')
             }
-            error={errors['Alert window']}
+            error={alertWindowError}
           >
             {(props) => (
               <Input
@@ -246,7 +276,7 @@ export function DomainCertificateSettingsPanel({
             )}
           </Field>
           <Link className="text-sm underline" to="/monitoring/alerts">
-            Manage instance alert preferences
+            {t('domainCertSettings.manageAlertsLink')}
           </Link>
         </SettingsGroup>
       </div>

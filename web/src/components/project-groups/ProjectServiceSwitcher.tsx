@@ -5,7 +5,7 @@ import { useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { ArrowRight, Check, ChevronsUpDown, Plus } from 'lucide-react'
 import type { ProjectGroupResponse, ProjectResponse } from '@/api/client'
-import { projectPresetLabel } from '@/components/dashboard/project-card-data'
+import { formatProjectPresetLabel } from '@/components/dashboard/project-card-data'
 import {
   Command,
   CommandEmpty,
@@ -15,7 +15,12 @@ import {
   CommandList,
   CommandSeparator,
 } from '@/components/ui/command'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover'
+import { useI18n } from '@/i18n'
 import { groupHref, serviceCount } from '@/lib/terminology'
 import { AddServicesDialog } from './AddServicesDialog'
 import { ServicePresetIcon } from './ServicePresetIcon'
@@ -40,6 +45,7 @@ export function ProjectServiceSwitcher({
   /** The trigger's label: the service's name as the page shows it. */
   children: ReactNode
 }) {
+  const { locale, t } = useI18n()
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const [open, setOpen] = useState(false)
@@ -57,22 +63,39 @@ export function ProjectServiceSwitcher({
         <PopoverTrigger asChild>
           <button
             type="button"
-            aria-label={`${project.name}: switch to another service in ${group.name}`}
-            title={`Switch between the ${serviceCount(services.length)} in ${group.name}`}
+            aria-label={t('projectGroups.switcher.ariaLabel', {
+              service: project.name,
+              group: group.name,
+            })}
+            title={t('projectGroups.switcher.title', {
+              serviceCount: serviceCount(services.length, t, locale),
+              group: group.name,
+            })}
             className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-md px-1 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-muted"
           >
             <span className="truncate">{children}</span>
-            <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <ChevronsUpDown
+              className="size-4 shrink-0 text-muted-foreground"
+              aria-hidden="true"
+            />
           </button>
         </PopoverTrigger>
         <PopoverContent className="w-[340px] p-0" align="start" sideOffset={6}>
           <Command>
             {services.length >= FILTER_THRESHOLD && (
-              <CommandInput placeholder={`Find a service in ${group.name}…`} />
+              <CommandInput
+                placeholder={t('projectGroups.switcher.findPlaceholder', {
+                  group: group.name,
+                })}
+              />
             )}
             <CommandList>
-              <CommandEmpty>No services found.</CommandEmpty>
-              <CommandGroup heading={`Services in ${group.name}`}>
+              <CommandEmpty>{t('nav.noServicesFound')}</CommandEmpty>
+              <CommandGroup
+                heading={t('projectGroups.switcher.groupHeading', {
+                  group: group.name,
+                })}
+              >
                 {services.map((service) => {
                   const isCurrent = service.id === project.id
                   return (
@@ -82,14 +105,22 @@ export function ProjectServiceSwitcher({
                       onSelect={() =>
                         isCurrent
                           ? setOpen(false)
-                          : go(siblingServicePath(pathname, project.slug, service.slug))
+                          : go(
+                              siblingServicePath(
+                                pathname,
+                                project.slug,
+                                service.slug
+                              )
+                            )
                       }
                     >
                       <ServiceIcon service={service} size="xs" />
-                      <span className="min-w-0 flex-1 truncate">{service.name}</span>
+                      <span className="min-w-0 flex-1 truncate">
+                        {service.name}
+                      </span>
                       {/* Icon only: the label took the width the name needs. */}
                       <span
-                        title={projectPresetLabel(service.preset)}
+                        title={formatProjectPresetLabel(service.preset, t)}
                         className="shrink-0"
                       >
                         <ServicePresetIcon
@@ -107,19 +138,26 @@ export function ProjectServiceSwitcher({
               </CommandGroup>
               <CommandSeparator />
               <CommandGroup>
-                <CommandItem value="project overview" onSelect={() => go(groupHref(group.slug))}>
+                <CommandItem
+                  value={`${t('projectGroups.switcher.groupOverview', { group: group.name })} project overview`}
+                  onSelect={() => go(groupHref(group.slug))}
+                >
                   <ArrowRight className="size-4" />
-                  <span>{group.name} overview</span>
+                  <span>
+                    {t('projectGroups.switcher.groupOverview', {
+                      group: group.name,
+                    })}
+                  </span>
                 </CommandItem>
                 <CommandItem
-                  value="add services"
+                  value={`${t('projectGroups.switcher.addServices')} add services`}
                   onSelect={() => {
                     setOpen(false)
                     setAdding(true)
                   }}
                 >
                   <Plus className="size-4" />
-                  <span>Add services…</span>
+                  <span>{t('projectGroups.switcher.addServices')}</span>
                 </CommandItem>
               </CommandGroup>
             </CommandList>

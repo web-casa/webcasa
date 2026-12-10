@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import type { InstantiationResponse } from '@/api/client'
+import { translate, type TranslateFn } from '@/i18n'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
 
 /** How often a running instantiation is polled. */
 export const FOLLOW_INTERVAL_MS = 1500
@@ -29,10 +32,12 @@ export class InstantiationPollError extends Error {
   readonly instantiationId: number
   readonly pollError: unknown
 
-  constructor(instantiationId: number, cause: unknown) {
-    super(
-      `Lost track of #${instantiationId}: its progress could not be loaded. It may still be running on the server.`
-    )
+  constructor(
+    instantiationId: number,
+    cause: unknown,
+    t: TranslateFn = defaultT
+  ) {
+    super(t('groupImport.error.pollLostTrack', { id: instantiationId }))
     this.name = 'InstantiationPollError'
     this.instantiationId = instantiationId
     this.pollError = cause
@@ -58,6 +63,7 @@ export interface FollowOptions {
   maxPollFailures?: number
   now?: () => number
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>
+  t?: TranslateFn
 }
 
 function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
@@ -89,6 +95,7 @@ export async function followInstantiation(
     maxPollFailures = FOLLOW_MAX_POLL_FAILURES,
     now = Date.now,
     sleep = abortableSleep,
+    t = defaultT,
   }: FollowOptions
 ): Promise<FollowOutcome> {
   const deadline = now() + timeoutMs
@@ -103,7 +110,7 @@ export async function followInstantiation(
       if (signal.aborted) return { kind: 'aborted', instantiation: last }
       failures += 1
       if (failures >= maxPollFailures) {
-        throw new InstantiationPollError(id, error)
+        throw new InstantiationPollError(id, error, t)
       }
     }
     if (last) {

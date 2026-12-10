@@ -8,6 +8,7 @@ import { getInheritedEnvVarsOptions } from '@/api/client/@tanstack/react-query.g
 import type { ProjectResponse } from '@/api/client'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { useI18n } from '@/i18n'
 import { groupHref, groupVariablesHref } from '@/lib/terminology'
 import { ServiceGroupControl } from './ServiceGroupControl'
 
@@ -20,6 +21,7 @@ export function InheritedVariablesPanel({
 }: {
   project: ProjectResponse
 }) {
+  const { t } = useI18n()
   const inherited = useQuery({
     ...getInheritedEnvVarsOptions({ path: { project_id: project.id } }),
     retry: false,
@@ -31,8 +33,7 @@ export function InheritedVariablesPanel({
     return (
       <div className="flex items-center gap-3 rounded-lg border px-4 py-3 text-sm">
         <p className="flex-1 text-muted-foreground">
-          Variables inherited from this service&apos;s project could not be
-          loaded, so the list below may not be everything it receives.
+          {t('groupVars.inherited.loadError')}
         </p>
         <Button
           variant="outline"
@@ -40,7 +41,7 @@ export function InheritedVariablesPanel({
           onClick={() => void inherited.refetch()}
         >
           <RefreshCw className="size-4" />
-          Retry
+          {t('common.retry')}
         </Button>
       </div>
     )
@@ -51,9 +52,9 @@ export function InheritedVariablesPanel({
     return (
       <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
         <Boxes className="size-4" aria-hidden="true" />
-        <span>Setting the same values on several services?</span>
+        <span>{t('groupVars.inherited.standalonePromptBefore')}</span>
         <ServiceGroupControl project={project} inline />
-        <span>and set them once for all of them.</span>
+        <span>{t('groupVars.inherited.standalonePromptAfter')}</span>
       </div>
     )
   }
@@ -66,12 +67,14 @@ export function InheritedVariablesPanel({
     return (
       <p className="flex flex-wrap items-center gap-x-1 gap-y-2 text-sm text-muted-foreground">
         <Boxes className="mr-1 size-4" aria-hidden="true" />
-        <span>Setting the same value on every service in {group.name}?</span>
+        <span>
+          {t('groupVars.inherited.emptyPrompt', { groupName: group.name })}
+        </span>
         <Link
           to={manageHref}
           className="font-medium text-foreground hover:underline"
         >
-          Add a shared variable
+          {t('groupVars.inherited.addLink')}
         </Link>
       </p>
     )
@@ -82,7 +85,7 @@ export function InheritedVariablesPanel({
       <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2.5">
         <Boxes className="size-4 text-muted-foreground" aria-hidden="true" />
         <p className="flex-1 text-sm">
-          Inherited from project{' '}
+          {t('groupVars.inherited.fromProjectPrefix')}{' '}
           <Link
             to={groupHref(group.slug)}
             className="font-medium hover:underline"
@@ -91,7 +94,7 @@ export function InheritedVariablesPanel({
           </Link>
         </p>
         <Button variant="ghost" size="sm" asChild>
-          <Link to={manageHref}>Manage shared variables</Link>
+          <Link to={manageHref}>{t('groupVars.inherited.manageLink')}</Link>
         </Button>
       </div>
       <ul className="divide-y">
@@ -110,24 +113,23 @@ export function InheritedVariablesPanel({
               {v.key}
             </span>
             <Badge variant="secondary" className="font-normal">
-              {v.environment_slug ?? 'All environments'}
+              {v.environment_slug ?? t('groupVars.allEnvironments')}
             </Badge>
             {v.is_secret && (
               <Badge variant="outline" className="font-normal">
-                Secret
+                {t('groupVars.secretBadge')}
               </Badge>
             )}
             {v.defined_on_project && (
               <span className="text-xs text-muted-foreground">
-                Overridden by this service&apos;s own {v.key}
+                {t('groupVars.inherited.overriddenByOwn', { key: v.key })}
               </span>
             )}
           </li>
         ))}
       </ul>
       <p className="border-t px-4 py-2 text-xs text-muted-foreground">
-        This service&apos;s own variables below win when names match. Changes to
-        shared variables apply on the next deployment.
+        {t('groupVars.inherited.footerHint')}
       </p>
     </div>
   )

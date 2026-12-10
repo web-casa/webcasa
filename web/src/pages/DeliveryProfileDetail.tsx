@@ -19,16 +19,15 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { formatLocalizedDate, useI18n } from '@/i18n'
 import { Detail, type DetailFact } from '@temps-sdk/ds'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft } from 'lucide-react'
 import { useEffect } from 'react'
 import { Link, useParams } from 'react-router'
 
-/** Shown in place of Bunny account details the API omits for this caller. */
-const PROVIDER_DETAIL_HIDDEN = 'Visible with DNS provider read access'
-
 export default function DeliveryProfileDetail() {
+  const { locale, t } = useI18n()
   const { id } = useParams<{ id: string }>()
   const profileId = Number(id)
   const validId = Number.isSafeInteger(profileId) && profileId > 0
@@ -42,19 +41,19 @@ export default function DeliveryProfileDetail() {
   })
   const profile = profileQuery.data ?? undefined
 
-  usePageTitle(profile?.name ?? 'Delivery profile')
+  usePageTitle(profile?.name ?? t('deliveryProfiles.detail.defaultTitle'))
   useEffect(() => {
     setBreadcrumbs([
-      { label: 'Delivery profiles', href: '/delivery-profiles' },
-      { label: profile?.name ?? 'Delivery profile' },
+      { label: t('deliveryProfiles.title'), href: '/delivery-profiles' },
+      { label: profile?.name ?? t('deliveryProfiles.detail.defaultTitle') },
     ])
-  }, [profile?.name, setBreadcrumbs])
+  }, [profile?.name, setBreadcrumbs, t])
 
   const back = (
     <Button variant="outline" asChild>
       <Link to="/delivery-profiles">
         <ArrowLeft className="mr-2 size-4" />
-        Back to profiles
+        {t('deliveryProfiles.detail.backToProfiles')}
       </Link>
     </Button>
   )
@@ -72,9 +71,9 @@ export default function DeliveryProfileDetail() {
       <PageContainer>
         <Alert variant="destructive">
           <AlertDescription>
-            {deliveryError(profileQuery.error)}{' '}
+            {deliveryError(profileQuery.error, t)}{' '}
             <Button variant="link" onClick={() => profileQuery.refetch()}>
-              Retry
+              {t('common.retry')}
             </Button>
           </AlertDescription>
         </Alert>
@@ -86,11 +85,11 @@ export default function DeliveryProfileDetail() {
     return (
       <PageContainer>
         <PageHeader
-          title="Delivery profile not found"
+          title={t('deliveryProfiles.detail.notFoundTitle')}
           description={
             validId
-              ? `No delivery profile has ID ${profileId}. It may have been deleted.`
-              : `"${id ?? ''}" is not a delivery profile ID.`
+              ? t('deliveryProfiles.detail.notFoundById', { id: profileId })
+              : t('deliveryProfiles.detail.invalidId', { id: id ?? '' })
           }
           actions={back}
         />
@@ -98,33 +97,36 @@ export default function DeliveryProfileDetail() {
     )
   }
 
+  const providerDetailHidden = t('deliveryProfiles.detail.hiddenDetail')
   const delivery =
     profile.provider_kind === 'cloudflare'
-      ? 'Cloudflare proxy'
+      ? t('deliveryProfiles.kind.cloudflare')
       : profile.provider_kind === 'bunny'
-        ? 'bunny.net CDN'
-        : 'Direct to Temps origin'
+        ? t('deliveryProfiles.kind.bunny')
+        : t('deliveryProfiles.detail.directToTempsOrigin')
   const facts: DetailFact[] = [
-    { label: 'Delivery', value: delivery },
+    { label: t('deliveryProfiles.table.colDelivery'), value: delivery },
     {
-      label: 'Created',
-      value: new Date(profile.created_at).toLocaleDateString(),
+      label: t('deliveryProfiles.detail.factCreated'),
+      value: formatLocalizedDate(locale, profile.created_at, 'date'),
     },
-    { label: 'Profile ID', value: profile.id },
+    { label: t('deliveryProfiles.detail.factProfileId'), value: profile.id },
   ]
 
   return (
     <Detail
       title={profile.name}
-      description="A reusable delivery choice for project defaults, environments, and domains. Creating a profile does not change existing domains."
+      description={t('deliveryProfiles.detail.description')}
       actions={back}
       facts={facts}
       main={
         <Card>
           <CardHeader>
-            <CardTitle>Configuration</CardTitle>
+            <CardTitle>
+              {t('deliveryProfiles.table.colConfiguration')}
+            </CardTitle>
             <CardDescription>
-              How this profile delivers traffic to your applications
+              {t('deliveryProfiles.detail.configDesc')}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-5 text-sm">
@@ -132,45 +134,54 @@ export default function DeliveryProfileDetail() {
               <>
                 <dl className="grid gap-4 sm:grid-cols-2">
                   <div>
-                    <dt className="font-medium">Pull Zone ID</dt>
+                    <dt className="font-medium">
+                      {t('deliveryProfiles.dialog.pullZoneIdLabel')}
+                    </dt>
                     <dd className="mt-1 text-muted-foreground">
-                      {profile.bunny_pull_zone_id ?? PROVIDER_DETAIL_HIDDEN}
+                      {profile.bunny_pull_zone_id ?? providerDetailHidden}
                     </dd>
                   </div>
                   <div>
-                    <dt className="font-medium">Pull Zone hostname</dt>
+                    <dt className="font-medium">
+                      {t('deliveryProfiles.detail.pullZoneHostname')}
+                    </dt>
                     <dd className="mt-1 break-all text-muted-foreground">
-                      {profile.bunny_hostname ?? PROVIDER_DETAIL_HIDDEN}
+                      {profile.bunny_hostname ?? providerDetailHidden}
                     </dd>
                   </div>
                   <div>
-                    <dt className="font-medium">API key</dt>
+                    <dt className="font-medium">
+                      {t('deliveryProfiles.detail.apiKey')}
+                    </dt>
                     <dd className="mt-1 text-muted-foreground">
-                      Stored securely; it cannot be viewed again
+                      {t('deliveryProfiles.detail.apiKeyStored')}
                     </dd>
                   </div>
                 </dl>
                 <p className="text-muted-foreground">
-                  The Pull Zone and API key were verified when this profile was
-                  created. Create a new profile to use another Pull Zone or key.
+                  {t('deliveryProfiles.detail.bunnyVerifiedNote')}
                 </p>
               </>
             ) : (
               <>
                 <dl>
-                  <dt className="font-medium">DNS connection</dt>
+                  <dt className="font-medium">
+                    {t('deliveryProfiles.detail.dnsConnection')}
+                  </dt>
                   <dd className="mt-1 text-muted-foreground">
-                    Selected for each domain during domain setup
+                    {t('deliveryProfiles.detail.dnsConnectionDesc')}
                   </dd>
                 </dl>
                 <p className="text-muted-foreground">
                   {profile.provider_kind === 'cloudflare'
-                    ? 'Cloudflare credentials and zones are managed in DNS providers. Other Cloudflare profiles behave the same way; their names and assignments are the only differences.'
-                    : 'Direct delivery has no profile-specific credentials. Choose the DNS connection and origin when setting up a domain.'}
+                    ? t('deliveryProfiles.detail.cloudflareNote')
+                    : t('deliveryProfiles.detail.directNote')}
                 </p>
                 {profile.provider_kind === 'cloudflare' && (
                   <Button variant="outline" asChild>
-                    <Link to="/dns-providers">Manage DNS providers</Link>
+                    <Link to="/dns-providers">
+                      {t('deliveryProfiles.action.manageDnsProviders')}
+                    </Link>
                   </Button>
                 )}
               </>

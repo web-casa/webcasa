@@ -13,6 +13,8 @@ import { installBrowserWindow } from '@/test/dom'
 import { enBackups } from './locales/en/backups'
 import { enBase } from './locales/en/base'
 import { enDeployments } from './locales/en/deployments'
+import { enDomainsDnsDetail } from './locales/en/domainsDnsDetail'
+import { enGitDeliveryDetail } from './locales/en/gitDeliveryDetail'
 import { enOnboarding } from './locales/en/onboarding'
 import { enOps } from './locales/en/ops'
 import { enProject } from './locales/en/project'
@@ -22,6 +24,8 @@ import { enProjectEdgeRules } from './locales/en/projectEdgeRules'
 import { enProjectEnv } from './locales/en/projectEnv'
 import { enProjectEnvVars } from './locales/en/projectEnvVars'
 import { enProjectGit } from './locales/en/projectGit'
+import { enProjectGroupsCore } from './locales/en/projectGroupsCore'
+import { enProjectGroupsRepo } from './locales/en/projectGroupsRepo'
 import { enProjectIntegrations } from './locales/en/projectIntegrations'
 import { enProjectSecurity } from './locales/en/projectSecurity'
 import { enSettings } from './locales/en/settings'
@@ -30,6 +34,8 @@ import { enSettingsSecurity } from './locales/en/settingsSecurity'
 import { zhCNBackups } from './locales/zh-CN/backups'
 import { zhCNBase } from './locales/zh-CN/base'
 import { zhCNDeployments } from './locales/zh-CN/deployments'
+import { zhCNDomainsDnsDetail } from './locales/zh-CN/domainsDnsDetail'
+import { zhCNGitDeliveryDetail } from './locales/zh-CN/gitDeliveryDetail'
 import { zhCNOnboarding } from './locales/zh-CN/onboarding'
 import { zhCNOps } from './locales/zh-CN/ops'
 import { zhCNProject } from './locales/zh-CN/project'
@@ -39,6 +45,8 @@ import { zhCNProjectEdgeRules } from './locales/zh-CN/projectEdgeRules'
 import { zhCNProjectEnv } from './locales/zh-CN/projectEnv'
 import { zhCNProjectEnvVars } from './locales/zh-CN/projectEnvVars'
 import { zhCNProjectGit } from './locales/zh-CN/projectGit'
+import { zhCNProjectGroupsCore } from './locales/zh-CN/projectGroupsCore'
+import { zhCNProjectGroupsRepo } from './locales/zh-CN/projectGroupsRepo'
 import { zhCNProjectIntegrations } from './locales/zh-CN/projectIntegrations'
 import { zhCNProjectSecurity } from './locales/zh-CN/projectSecurity'
 import { zhCNSettings } from './locales/zh-CN/settings'
@@ -92,6 +100,10 @@ const EN_LOCALE_MODULES = {
   projectGit: enProjectGit,
   projectEdgeRules: enProjectEdgeRules,
   projectConfigurators: enProjectConfigurators,
+  projectGroupsCore: enProjectGroupsCore,
+  projectGroupsRepo: enProjectGroupsRepo,
+  domainsDnsDetail: enDomainsDnsDetail,
+  gitDeliveryDetail: enGitDeliveryDetail,
 } as const
 
 const ZH_CN_LOCALE_MODULES = {
@@ -112,6 +124,10 @@ const ZH_CN_LOCALE_MODULES = {
   projectGit: zhCNProjectGit,
   projectEdgeRules: zhCNProjectEdgeRules,
   projectConfigurators: zhCNProjectConfigurators,
+  projectGroupsCore: zhCNProjectGroupsCore,
+  projectGroupsRepo: zhCNProjectGroupsRepo,
+  domainsDnsDetail: zhCNDomainsDnsDetail,
+  gitDeliveryDetail: zhCNGitDeliveryDetail,
 } as const
 
 describe('i18n dictionaries', () => {
@@ -458,6 +474,44 @@ describe('Intl formatting & plural helpers', () => {
     expect(
       formatLocalizedRelativeTime('zh-CN', threeHoursAgo, new Date('bad-now'))
     ).toBe('')
+
+    // Symmetric half-unit rounding for past vs future (90 minutes -> 2 hours both ways)
+    const ninetyMinutesMs = 90 * 60 * 1000
+    expect(
+      formatLocalizedRelativeTime('zh-CN', now - ninetyMinutesMs, now)
+    ).toBe(
+      new Intl.RelativeTimeFormat('zh-CN', { numeric: 'auto' }).format(
+        -2,
+        'hour'
+      )
+    )
+    expect(
+      formatLocalizedRelativeTime('zh-CN', now + ninetyMinutesMs, now)
+    ).toBe(
+      new Intl.RelativeTimeFormat('zh-CN', { numeric: 'auto' }).format(
+        2,
+        'hour'
+      )
+    )
+    // Unit-transition boundary (59s vs 60s)
+    expect(formatLocalizedRelativeTime('zh-CN', now - 59_000, now)).toBe(
+      new Intl.RelativeTimeFormat('zh-CN', { numeric: 'auto' }).format(
+        -59,
+        'second'
+      )
+    )
+    expect(formatLocalizedRelativeTime('zh-CN', now - 60_000, now)).toBe(
+      new Intl.RelativeTimeFormat('zh-CN', { numeric: 'auto' }).format(
+        -1,
+        'minute'
+      )
+    )
+    expect(formatLocalizedRelativeTime('zh-CN', now + 60_000, now)).toBe(
+      new Intl.RelativeTimeFormat('zh-CN', { numeric: 'auto' }).format(
+        1,
+        'minute'
+      )
+    )
   })
 
   test('selectPluralKey follows Intl.PluralRules for en and zh-CN', () => {

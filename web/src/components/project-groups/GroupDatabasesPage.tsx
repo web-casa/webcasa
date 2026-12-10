@@ -56,6 +56,7 @@ import { Input } from '@/components/ui/input'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { ServiceLogo } from '@/components/ui/service-logo'
 import { useKeyboardShortcut } from '@/hooks/useKeyboardShortcut'
+import { useI18n, type TranslateFn } from '@/i18n'
 import {
   CONTAINER_CPU_METRIC,
   containerCpuChartMetric,
@@ -83,16 +84,25 @@ import { groupServicesQuery, useGroupDatabases } from './useGroupResources'
 /** Types that hold several databases, so linking asks which one to use. */
 const PROVISIONED_TYPES = ['postgres', 'mariadb', 'mongodb']
 
-const PROVISIONING_LABEL: Record<DatabaseProvisioningMode, string> = {
-  custom: 'Custom database',
-  project: 'Per service',
-  project_environment: 'Per environment',
+function provisioningLabel(
+  mode: DatabaseProvisioningMode,
+  t: TranslateFn
+): string {
+  switch (mode) {
+    case 'custom':
+      return t('groupDatabases.provisioning.custom')
+    case 'project':
+      return t('groupDatabases.provisioning.project')
+    case 'project_environment':
+      return t('groupDatabases.provisioning.projectEnvironment')
+  }
 }
 
 type LinkState = { database: ExternalServiceInfo; app: GroupMember }
 
 export function GroupDatabasesPage({ group }: { group: ProjectGroupResponse }) {
-  useGroupPageChrome(group, 'Databases')
+  const { t, tPlural } = useI18n()
+  useGroupPageChrome(group, t('nav.databases'))
   const queryClient = useQueryClient()
   const apps = servicesWithSection(group.projects, 'databases')
   const { databases, ...state } = useGroupDatabases(apps)
@@ -131,11 +141,11 @@ export function GroupDatabasesPage({ group }: { group: ProjectGroupResponse }) {
 
   const linkMutation = useMutation({
     ...linkServiceToProjectMutation(),
-    meta: { errorTitle: 'Failed to link database to service' },
+    meta: { errorTitle: t('groupDatabases.link.errorTitle') },
   })
   const unlinkMutation = useMutation({
     ...unlinkServiceFromProjectMutation(),
-    meta: { errorTitle: 'Failed to unlink database from service' },
+    meta: { errorTitle: t('groupDatabases.unlink.errorTitle') },
   })
   const busy = linkMutation.isPending || unlinkMutation.isPending
 
@@ -148,8 +158,14 @@ export function GroupDatabasesPage({ group }: { group: ProjectGroupResponse }) {
       body: { project_id: app.id, ...selection },
     })
     toast.promise(promise, {
-      loading: `Linking ${database.name} to ${app.name}...`,
-      success: `${database.name} linked to ${app.name}`,
+      loading: t('groupDatabases.link.toastLoading', {
+        database: database.name,
+        app: app.name,
+      }),
+      success: t('groupDatabases.link.toastSuccess', {
+        database: database.name,
+        app: app.name,
+      }),
     })
     await promise
     setChange({
@@ -177,8 +193,14 @@ export function GroupDatabasesPage({ group }: { group: ProjectGroupResponse }) {
       path: { id: database.id, project_id: app.id },
     })
     toast.promise(promise, {
-      loading: `Unlinking ${database.name} from ${app.name}...`,
-      success: `${database.name} unlinked from ${app.name}`,
+      loading: t('groupDatabases.unlink.toastLoading', {
+        database: database.name,
+        app: app.name,
+      }),
+      success: t('groupDatabases.unlink.toastSuccess', {
+        database: database.name,
+        app: app.name,
+      }),
     })
     await promise
     setChange({
@@ -194,13 +216,15 @@ export function GroupDatabasesPage({ group }: { group: ProjectGroupResponse }) {
 
   const header = (
     <PageHeader
-      title="Databases"
+      title={t('nav.databases')}
       description={
         apps.length > 0 && !state.loading ? (
           <span className="tabular-nums">
-            {databases.length === 1
-              ? "1 database used by this project's services."
-              : `${databases.length} databases used by this project's services.`}
+            {tPlural(
+              databases.length,
+              'groupDatabases.usedCount.one',
+              'groupDatabases.usedCount.other'
+            )}
           </span>
         ) : undefined
       }
@@ -210,7 +234,7 @@ export function GroupDatabasesPage({ group }: { group: ProjectGroupResponse }) {
           {target && (
             <CreateServiceButton
               projectId={target.id}
-              label="Create database"
+              label={t('groupDatabases.createButton')}
               open={createOpen}
               onOpenChange={setCreateOpen}
             />
@@ -232,9 +256,11 @@ export function GroupDatabasesPage({ group }: { group: ProjectGroupResponse }) {
   const targetPicker =
     apps.length > 1 ? (
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm text-muted-foreground">Add databases to</span>
+        <span className="text-sm text-muted-foreground">
+          {t('groupDatabases.targetPickerLabel')}
+        </span>
         <SegmentedControl
-          label="Service to add databases to"
+          label={t('groupDatabases.targetPickerAria')}
           value={String(target.id)}
           onValueChange={(value) => setTargetId(Number(value))}
           options={apps.map((app) => ({
@@ -264,7 +290,7 @@ export function GroupDatabasesPage({ group }: { group: ProjectGroupResponse }) {
             id="project-linked-databases"
             className="text-sm font-medium text-foreground"
           >
-            Linked
+            {t('groupDatabases.linkedHeading')}
           </h2>
           <span className="text-xs text-muted-foreground tabular-nums">
             {databases.length}
@@ -273,10 +299,10 @@ export function GroupDatabasesPage({ group }: { group: ProjectGroupResponse }) {
         <ScopedList
           state={state}
           isEmpty={databases.length === 0}
-          noun="databases"
+          noun={t('groupScoped.noun.databases')}
           icon={Database}
-          emptyTitle="No databases linked yet"
-          emptyDescription="Link an existing database or create one below."
+          emptyTitle={t('groupDatabases.emptyTitle')}
+          emptyDescription={t('groupDatabases.emptyDescription')}
         >
           <ul
             role="list"
@@ -315,9 +341,13 @@ export function GroupDatabasesPage({ group }: { group: ProjectGroupResponse }) {
       <DatabaseTypeCards
         projectId={target.id}
         heading={
-          databases.length ? 'Create a new database' : 'Create a database'
+          databases.length
+            ? t('groupDatabases.createNewHeading')
+            : t('groupDatabases.createHeading')
         }
-        description={`Choose a database type to configure a new database linked to ${target.name}.`}
+        description={t('groupDatabases.createDescription', {
+          target: target.name,
+        })}
       />
 
       <ConfirmDeleteDialog
@@ -325,10 +355,14 @@ export function GroupDatabasesPage({ group }: { group: ProjectGroupResponse }) {
         onOpenChange={(open) => {
           if (!open) setPendingUnlink(null)
         }}
-        verb="Unlink"
-        resourceType="database service"
+        verb={t('groupDatabases.unlink.verb')}
+        resourceType={t('groupDatabases.unlink.resourceType')}
         resourceName={pendingUnlink?.database.name ?? ''}
-        consequences={`${pendingUnlink?.app.slug ?? 'The service'} stops receiving its connection variables, and the running app loses access after its next deployment. The database, its data and its other links are kept.`}
+        consequences={t('groupDatabases.unlink.consequences', {
+          app:
+            pendingUnlink?.app.slug ??
+            t('projectGroups.join.defaultServiceName'),
+        })}
         irreversible={false}
         onConfirm={() => {
           if (pendingUnlink) void unlink(pendingUnlink).catch(() => {})
@@ -362,7 +396,8 @@ export function GroupDatabasesPage({ group }: { group: ProjectGroupResponse }) {
 function usageDetail(
   database: GroupDatabase,
   link: GroupDatabase['links'][number]['link'],
-  app: GroupMember
+  app: GroupMember,
+  t: TranslateFn
 ) {
   const path = projectServiceResourcePath(
     database.type,
@@ -371,7 +406,7 @@ function usageDetail(
     link
   )
   return PROVISIONED_TYPES.includes(database.type)
-    ? `${PROVISIONING_LABEL[link.database_provisioning_mode]} · ${path}`
+    ? `${provisioningLabel(link.database_provisioning_mode, t)} · ${path}`
     : path
 }
 
@@ -409,6 +444,7 @@ export function GroupDatabaseRow({
   onLink: (app: GroupMember) => void
   onUnlink: (app: GroupMember) => void
 }) {
+  const { t, tLabel } = useI18n()
   const navigate = useNavigate()
   const { service } = database
   const open = () => navigate(`/storage/${database.id}`)
@@ -425,7 +461,10 @@ export function GroupDatabaseRow({
     <li
       role="button"
       tabIndex={0}
-      aria-label={`${database.name}, used by ${database.usedBy.map((app) => app.name).join(', ')}`}
+      aria-label={t('groupDatabases.row.ariaLabel', {
+        name: database.name,
+        services: database.usedBy.map((app) => app.name).join(', '),
+      })}
       onClick={open}
       onKeyDown={(e) => {
         if (e.target !== e.currentTarget) return
@@ -458,14 +497,19 @@ export function GroupDatabaseRow({
                 : 'text-muted-foreground'
             )}
           >
-            {service.status}
+            {tLabel(service.status)}
           </Badge>
         </div>
         <p className="mt-0.5 truncate text-xs text-muted-foreground">
           {details}
-          {service.topology === 'cluster' ? ' · cluster' : ''}
+          {service.topology === 'cluster'
+            ? t('groupDatabases.row.clusterSuffix')
+            : ''}
         </p>
-        <ul aria-label="Used by" className="mt-2 space-y-1">
+        <ul
+          aria-label={t('groupDatabases.row.usedByAria')}
+          className="mt-2 space-y-1"
+        >
           {database.links.map(({ member, link }) => (
             <li
               key={member.id}
@@ -480,7 +524,7 @@ export function GroupDatabaseRow({
                 {member.name}
               </Link>
               <span className="min-w-0 truncate text-muted-foreground">
-                {usageDetail(database, link, member)}
+                {usageDetail(database, link, member, t)}
               </span>
             </li>
           ))}
@@ -500,7 +544,7 @@ export function GroupDatabaseRow({
       <ResourceSparkline
         serviceId={service.id}
         metric="container.memory_used_bytes"
-        label="Mem"
+        label={t('groupDatabases.row.memLabel')}
         format={formatBytes}
       />
 
@@ -515,7 +559,9 @@ export function GroupDatabaseRow({
           onClick={() => navigate(browseHref(database))}
         >
           <Database className="size-3.5" />
-          <span className="max-sm:sr-only">Browse</span>
+          <span className="max-sm:sr-only">
+            {t('groupDatabases.row.browse')}
+          </span>
         </Button>
 
         <DropdownMenu>
@@ -524,7 +570,9 @@ export function GroupDatabaseRow({
               variant="ghost"
               size="sm"
               className="relative size-8 p-0 text-muted-foreground hover:text-foreground"
-              aria-label={`Actions for ${database.name}`}
+              aria-label={t('projectGroups.card.actionsAria', {
+                name: database.name,
+              })}
             >
               <MoreHorizontal className="size-4" />
               <span
@@ -534,28 +582,30 @@ export function GroupDatabaseRow({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
-            <DropdownMenuItem onSelect={open}>View details</DropdownMenuItem>
+            <DropdownMenuItem onSelect={open}>
+              {t('groupDatabases.row.viewDetails')}
+            </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => navigate(browseHref(database))}>
-              Browse data
+              {t('groupDatabases.row.browseData')}
             </DropdownMenuItem>
             <DropdownMenuItem
               onSelect={() => navigate(serviceBackupsHref(database.id))}
             >
               <HardDrive className="size-3.5" />
-              Backups
+              {t('nav.backups')}
             </DropdownMenuItem>
             <DropdownMenuItem
               onSelect={() => navigate(`/storage/${database.id}/restore`)}
             >
               <RotateCcw className="size-3.5" />
-              Restore…
+              {t('groupDatabases.row.restore')}
             </DropdownMenuItem>
             {unlinkedApps.length > 0 && (
               <>
                 <DropdownMenuSeparator />
                 <DropdownMenuGroup>
                   <DropdownMenuLabel className="text-xs text-muted-foreground">
-                    Link to
+                    {t('groupDatabases.row.linkTo')}
                   </DropdownMenuLabel>
                   {unlinkedApps.map((app) => (
                     <DropdownMenuItem
@@ -573,7 +623,7 @@ export function GroupDatabaseRow({
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
               <DropdownMenuLabel className="text-xs text-muted-foreground">
-                Unlink from
+                {t('groupDatabases.row.unlinkFrom')}
               </DropdownMenuLabel>
               {database.usedBy.map((app) => (
                 <DropdownMenuItem
@@ -620,6 +670,7 @@ function LinkExistingDatabase({
   busy: boolean
   onLink: (database: ExternalServiceInfo) => void
 }) {
+  const { t, tLabel } = useI18n()
   const [search, setSearch] = useState('')
   const all = useQuery({
     ...serverDatabasesQuery(),
@@ -638,36 +689,33 @@ function LinkExistingDatabase({
         id="link-existing-database"
         className="text-sm font-medium text-foreground"
       >
-        Link an existing database
+        {t('groupDatabases.existing.heading')}
       </h2>
       {all.isError ? (
         <Alert variant="destructive">
-          <AlertTitle>
-            The databases on this server could not be loaded
-          </AlertTitle>
+          <AlertTitle>{t('groupDatabases.existing.loadErrorTitle')}</AlertTitle>
           <AlertDescription>
-            The databases linked above are unaffected.
+            {t('groupDatabases.existing.loadErrorDesc')}
             <Button
               variant="outline"
               size="sm"
               className="ml-3"
               onClick={() => void all.refetch()}
             >
-              Retry
+              {t('common.retry')}
             </Button>
           </AlertDescription>
         </Alert>
       ) : (
         <>
           <p className="text-xs text-muted-foreground">
-            Linking gives {target.name} its connection settings from the next
-            deployment.
+            {t('groupDatabases.existing.description', { target: target.name })}
           </p>
           {/* A few are read at a glance; more are found by name. */}
           {(linkable.length > LINKABLE_ROWS || search !== '') && (
             <Input
-              aria-label="Search existing databases"
-              placeholder="Search by name or database type…"
+              aria-label={t('groupDatabases.existing.searchAria')}
+              placeholder={t('groupDatabases.existing.searchPlaceholder')}
               className="max-w-md"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
@@ -675,7 +723,7 @@ function LinkExistingDatabase({
           )}
           {available.length === 0 ? (
             <p className="py-4 text-sm text-muted-foreground">
-              No databases match your search.
+              {t('groupDatabases.existing.noMatch')}
             </p>
           ) : (
             <>
@@ -697,7 +745,7 @@ function LinkExistingDatabase({
                         {[database.service_type, database.version]
                           .filter(Boolean)
                           .join(' ')}{' '}
-                        · {database.status}
+                        · {tLabel(database.status)}
                       </p>
                     </div>
                     <Button
@@ -705,18 +753,23 @@ function LinkExistingDatabase({
                       size="sm"
                       className="h-8"
                       disabled={busy}
-                      title={`Link ${database.name} to ${target.name}`}
+                      title={t('groupDatabases.existing.linkTitle', {
+                        database: database.name,
+                        target: target.name,
+                      })}
                       onClick={() => onLink(database)}
                     >
                       <Link2 className="size-3.5" />
-                      Link
+                      {t('groupDatabases.existing.linkButton')}
                     </Button>
                   </li>
                 ))}
               </ul>
               {matching.length > available.length && (
                 <p className="text-xs text-muted-foreground">
-                  {`${matching.length - available.length} more. Search to find them.`}
+                  {t('groupDatabases.existing.moreCount', {
+                    count: matching.length - available.length,
+                  })}
                 </p>
               )}
             </>

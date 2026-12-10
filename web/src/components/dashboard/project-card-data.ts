@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import type { ProjectResponse } from '@/api/client'
+import { translate, type TranslateFn } from '@/i18n'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
 
 type RepositoryProject = Pick<
   ProjectResponse,
@@ -71,8 +74,11 @@ function providerFromUrl(gitUrl: string | undefined): GitProvider {
   return 'git'
 }
 
-export function projectPresetLabel(preset?: string | null): string {
-  if (!preset) return 'Not configured'
+export function formatProjectPresetLabel(
+  preset?: string | null,
+  t: TranslateFn = defaultT
+): string {
+  if (!preset) return t('projectCardData.notConfigured')
 
   const labels: Record<string, string> = {
     nextjs: 'Next.js',
@@ -86,6 +92,10 @@ export function projectPresetLabel(preset?: string | null): string {
       .replace(/[-_]+/g, ' ')
       .replace(/\b\w/g, (character) => character.toUpperCase())
   )
+}
+
+export function projectPresetLabel(preset?: string | null): string {
+  return formatProjectPresetLabel(preset)
 }
 
 export function projectRepository(
@@ -111,21 +121,28 @@ export function projectBuildSource(
   project: Pick<
     ProjectResponse,
     'source_type' | 'git_url' | 'repo_name' | 'repo_owner' | 'git_provider_type'
-  >
+  >,
+  t: TranslateFn = defaultT
 ): ProjectBuildSource {
   if (project.source_type === 'git') {
     const provider =
       providerFromConnection(project.git_provider_type) ??
       projectRepository(project)?.provider ??
       'git'
-    return { kind: provider, label: PROVIDER_LABELS[provider] }
+    return {
+      kind: provider,
+      label:
+        provider === 'git'
+          ? t('projectCardData.provider.git')
+          : PROVIDER_LABELS[provider],
+    }
   }
 
   if (project.source_type === 'docker_image') {
-    return { kind: 'docker', label: 'Docker image' }
+    return { kind: 'docker', label: t('projectCardData.source.dockerImage') }
   }
 
-  return { kind: 'source', label: 'Source upload' }
+  return { kind: 'source', label: t('projectCardData.source.sourceUpload') }
 }
 
 /**
@@ -133,15 +150,18 @@ export function projectBuildSource(
  * still updates `last_deployment`, so calling every timestamp a deployment
  * would contradict its status.
  */
-export function deploymentLabel(status?: string | null): string {
+export function deploymentLabel(
+  status?: string | null,
+  t: TranslateFn = defaultT
+): string {
   switch (status) {
     case 'completed':
     case 'deployed':
-      return 'Deployed'
+      return t('projectCardData.deployment.deployed')
     case 'running':
     case 'pending':
-      return 'Deploying, started'
+      return t('projectCardData.deployment.deployingStarted')
     default:
-      return 'Last attempt'
+      return t('projectCardData.deployment.lastAttempt')
   }
 }

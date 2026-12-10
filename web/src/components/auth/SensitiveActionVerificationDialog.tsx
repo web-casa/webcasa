@@ -14,10 +14,16 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { verifyStepUp, type ProblemDetails } from '@/api/client'
+import { useI18n } from '@/i18n'
 import { canCloseSensitiveActionDialog } from '@/lib/sensitiveActionProblem'
 import { AlertCircle, KeyRound, Loader2 } from 'lucide-react'
 import { FormEvent, useState } from 'react'
 import { Link } from 'react-router'
+
+type VerificationError =
+  | { kind: 'codeRequired' }
+  | { kind: 'failed' }
+  | { kind: 'server'; message: string }
 
 interface SensitiveActionVerificationDialogProps {
   open: boolean
@@ -32,8 +38,9 @@ export function SensitiveActionVerificationDialog({
   onOpenChange,
   onVerified,
 }: SensitiveActionVerificationDialogProps) {
+  const { t } = useI18n()
   const [code, setCode] = useState('')
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<VerificationError | null>(null)
   const [isVerifying, setIsVerifying] = useState(false)
 
   const handleOpenChange = (nextOpen: boolean) => {
@@ -49,7 +56,7 @@ export function SensitiveActionVerificationDialog({
     event.preventDefault()
     const trimmedCode = code.trim()
     if (!trimmedCode) {
-      setError('Enter a TOTP code or recovery code.')
+      setError({ kind: 'codeRequired' })
       return
     }
 
@@ -59,21 +66,38 @@ export function SensitiveActionVerificationDialog({
       const response = await verifyStepUp({ body: { code: trimmedCode } })
       if (response.error) {
         const problem = response.error as ProblemDetails
-        throw new Error(problem?.detail || 'Verification failed. Try again.')
+        if (problem?.detail) {
+          setError({ kind: 'server', message: problem.detail })
+        } else {
+          setError({ kind: 'failed' })
+        }
+        return
       }
       setCode('')
       setError(null)
       onVerified()
     } catch (verificationError) {
-      setError(
-        verificationError instanceof Error
-          ? verificationError.message
-          : 'Verification failed. Try again.'
-      )
+      if (
+        verificationError instanceof Error &&
+        verificationError.message.trim().length > 0
+      ) {
+        setError({ kind: 'server', message: verificationError.message })
+      } else {
+        setError({ kind: 'failed' })
+      }
     } finally {
       setIsVerifying(false)
     }
   }
+
+  const errorMessage =
+    error === null
+      ? null
+      : error.kind === 'codeRequired'
+        ? t('sensitiveAction.error.codeRequired')
+        : error.kind === 'failed'
+          ? t('sensitiveAction.error.failed')
+          : error.message
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -88,11 +112,10 @@ export function SensitiveActionVerificationDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <KeyRound className="h-5 w-5" />
-            Verify this sensitive action
+            {t('sensitiveAction.title')}
           </DialogTitle>
           <DialogDescription>
-            Confirm your identity before Temps continues. Verification applies
-            only to this browser session and expires after five minutes.
+            {t('sensitiveAction.description')}
           </DialogDescription>
         </DialogHeader>
 
@@ -107,17 +130,16 @@ export function SensitiveActionVerificationDialog({
             <Alert variant="warning">
               <AlertCircle className="h-4 w-4" />
               <AlertDescription>
-                This instance requires multi-factor authentication for sensitive
-                actions. Set up MFA on your account to continue.
+                {t('sensitiveAction.mfaRequired')}
               </AlertDescription>
             </Alert>
             <DialogFooter>
               <Button variant="outline" onClick={() => handleOpenChange(false)}>
-                Cancel
+                {t('sensitiveAction.cancel')}
               </Button>
               <Button asChild>
                 <Link to="/account" onClick={() => handleOpenChange(false)}>
-                  Configure MFA
+                  {t('sensitiveAction.configureMfa')}
                 </Link>
               </Button>
             </DialogFooter>
@@ -126,7 +148,7 @@ export function SensitiveActionVerificationDialog({
           <form onSubmit={verify} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="sensitive-action-code">
-                TOTP or recovery code
+                {t('sensitiveAction.codeLabel')}
               </Label>
               <Input
                 id="sensitive-action-code"
@@ -137,10 +159,10 @@ export function SensitiveActionVerificationDialog({
                 disabled={isVerifying}
               />
             </div>
-            {error && (
+            {errorMessage && (
               <Alert variant="destructive">
                 <AlertCircle className="h-4 w-4" />
-                <AlertDescription>{error}</AlertDescription>
+                <AlertDescription>{errorMessage}</AlertDescription>
               </Alert>
             )}
             <DialogFooter>
@@ -150,13 +172,13 @@ export function SensitiveActionVerificationDialog({
                 onClick={() => handleOpenChange(false)}
                 disabled={isVerifying}
               >
-                Cancel
+                {t('sensitiveAction.cancel')}
               </Button>
               <Button type="submit" disabled={isVerifying}>
                 {isVerifying && (
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                 )}
-                Verify and continue
+                {t('sensitiveAction.verifyAndContinue')}
               </Button>
             </DialogFooter>
           </form>

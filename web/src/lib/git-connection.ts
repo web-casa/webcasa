@@ -1,6 +1,10 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import { translate, type TranslateFn } from '@/i18n'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
+
 export const REPOSITORY_PAGE_SIZE_OPTIONS = [20, 50, 100] as const
 
 /** Repository orderings the connection page offers, in API terms. */
@@ -12,6 +16,22 @@ export const REPOSITORY_SORTS = {
 } as const
 
 export type RepositorySort = keyof typeof REPOSITORY_SORTS
+
+export function repositorySortLabel(
+  sort: RepositorySort,
+  t: TranslateFn = defaultT
+): string {
+  switch (sort) {
+    case 'pushed':
+      return t('gitConnectionDetail.sort.pushed')
+    case 'updated':
+      return t('gitConnectionDetail.sort.updated')
+    case 'name':
+      return t('gitConnectionDetail.sort.name')
+    case 'created':
+      return t('gitConnectionDetail.sort.created')
+  }
+}
 export type RepositoryVisibility = 'all' | 'public' | 'private'
 
 export interface RepositoryListState {
@@ -55,7 +75,10 @@ export function parseRepositoryListState(state: {
   }
 }
 
-export function providerDisplayName(providerType: string): string {
+export function providerDisplayName(
+  providerType: string,
+  t: TranslateFn = defaultT
+): string {
   switch (providerType) {
     case 'github':
       return 'GitHub'
@@ -66,13 +89,16 @@ export function providerDisplayName(providerType: string): string {
     case 'bitbucket':
       return 'Bitbucket'
     case 'generic':
-      return 'Other Git Provider'
+      return t('gitConnectionDetail.provider.generic')
     default:
       return providerType.charAt(0).toUpperCase() + providerType.slice(1)
   }
 }
 
-export function authMethodDisplayName(authMethod: string): string {
+export function authMethodDisplayName(
+  authMethod: string,
+  t: TranslateFn = defaultT
+): string {
   switch (authMethod) {
     case 'app':
     case 'github_app':
@@ -80,7 +106,7 @@ export function authMethodDisplayName(authMethod: string): string {
     case 'oauth':
       return 'OAuth'
     case 'token':
-      return 'Personal Access Token'
+      return t('gitConnectionDetail.authMethod.token')
     default:
       return authMethod.charAt(0).toUpperCase() + authMethod.slice(1)
   }

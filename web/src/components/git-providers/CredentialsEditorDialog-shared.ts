@@ -5,6 +5,9 @@ import type {
   ProviderResponse,
   UpdateProviderCredentialsRequest,
 } from '@/api/client/types.gen'
+import { translate, type TranslateFn } from '@/i18n'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
 
 /** The credential fields the editor can send (the generated request body). */
 export type UpdateProviderCredentialsBody = UpdateProviderCredentialsRequest
@@ -19,43 +22,49 @@ export interface FieldSpec {
   pairedWith?: keyof UpdateProviderCredentialsBody
 }
 
-export function fieldsForProvider(provider: ProviderResponse): FieldSpec[] {
+export function fieldsForProvider(
+  provider: ProviderResponse,
+  t: TranslateFn = defaultT
+): FieldSpec[] {
   const type = provider.provider_type
   const method = provider.auth_method
+  const keepCurrentPlaceholder = t(
+    'gitCredentialsEditor.placeholder.keepCurrent'
+  )
 
   if (type === 'github' && (method === 'app' || method === 'github_app')) {
     return [
       {
         key: 'app_id',
-        label: 'App ID',
+        label: t('gitCredentialsEditor.field.appId'),
         type: 'text',
         placeholder: '123456',
-        help: 'Integer App ID from your GitHub App settings.',
+        help: t('gitCredentialsEditor.help.githubAppId'),
       },
       {
         key: 'client_id',
-        label: 'Client ID',
+        label: t('gitCredentialsEditor.field.clientId'),
         type: 'text',
         placeholder: 'Iv1.abc…',
       },
       {
         key: 'client_secret',
-        label: 'Client secret',
+        label: t('gitCredentialsEditor.field.clientSecret'),
         type: 'password',
-        placeholder: 'Leave blank to keep current value',
+        placeholder: keepCurrentPlaceholder,
       },
       {
         key: 'private_key',
-        label: 'Private Key (PEM)',
+        label: t('gitCredentialsEditor.field.privateKeyPem'),
         type: 'textarea',
-        placeholder: 'Leave blank to keep current value',
-        help: 'Paste the full PEM including BEGIN/END lines.',
+        placeholder: keepCurrentPlaceholder,
+        help: t('gitCredentialsEditor.help.privateKeyPem'),
       },
       {
         key: 'webhook_secret',
-        label: 'Webhook secret',
+        label: t('gitCredentialsEditor.field.webhookSecret'),
         type: 'password',
-        placeholder: 'Leave blank to keep current value',
+        placeholder: keepCurrentPlaceholder,
       },
     ]
   }
@@ -64,15 +73,15 @@ export function fieldsForProvider(provider: ProviderResponse): FieldSpec[] {
     return [
       {
         key: 'client_id',
-        label: 'Application ID (Client ID)',
+        label: t('gitCredentialsEditor.field.gitlabApplicationIdClientId'),
         type: 'text',
-        placeholder: 'From your GitLab application details',
+        placeholder: t('gitCredentialsEditor.placeholder.gitlabAppDetails'),
       },
       {
         key: 'client_secret',
-        label: 'Secret (Client Secret)',
+        label: t('gitCredentialsEditor.field.gitlabClientSecret'),
         type: 'password',
-        placeholder: 'Leave blank to keep current value',
+        placeholder: keepCurrentPlaceholder,
       },
     ]
   }
@@ -81,15 +90,17 @@ export function fieldsForProvider(provider: ProviderResponse): FieldSpec[] {
     return [
       {
         key: 'app_id',
-        label: 'Application ID',
+        label: t('gitCredentialsEditor.field.applicationId'),
         type: 'text',
-        placeholder: 'From GitLab application details',
+        placeholder: t(
+          'gitCredentialsEditor.placeholder.gitlabAppDetailsShort'
+        ),
       },
       {
         key: 'app_secret',
-        label: 'Secret',
+        label: t('gitCredentialsEditor.field.secret'),
         type: 'password',
-        placeholder: 'Leave blank to keep current value',
+        placeholder: keepCurrentPlaceholder,
       },
     ]
   }
@@ -98,13 +109,13 @@ export function fieldsForProvider(provider: ProviderResponse): FieldSpec[] {
     return [
       {
         key: 'token',
-        label: 'Personal access token',
+        label: t('gitCredentialsEditor.field.personalAccessToken'),
         type: 'password',
-        placeholder: 'Leave blank to keep current value',
+        placeholder: keepCurrentPlaceholder,
         help:
           type === 'github'
-            ? 'GitHub PAT with `repo` scope.'
-            : 'GitLab PAT with `api`, `read_repository`, and `write_repository` scopes.',
+            ? t('gitCredentialsEditor.help.githubPat')
+            : t('gitCredentialsEditor.help.gitlabPat'),
       },
     ]
   }
@@ -113,15 +124,18 @@ export function fieldsForProvider(provider: ProviderResponse): FieldSpec[] {
     return [
       {
         key: 'username',
-        label: 'Username',
+        label: t('gitCredentialsEditor.field.username'),
         type: 'text',
-        placeholder: 'Leave blank to keep current value',
+        placeholder: keepCurrentPlaceholder,
       },
       {
         key: 'password',
-        label: type === 'bitbucket' ? 'App password' : 'Password or token',
+        label:
+          type === 'bitbucket'
+            ? t('gitCredentialsEditor.field.appPassword')
+            : t('gitCredentialsEditor.field.passwordOrToken'),
         type: 'password',
-        placeholder: 'Leave blank to keep current value',
+        placeholder: keepCurrentPlaceholder,
       },
     ]
   }
@@ -130,15 +144,15 @@ export function fieldsForProvider(provider: ProviderResponse): FieldSpec[] {
     return [
       {
         key: 'private_key',
-        label: 'Private key',
+        label: t('gitCredentialsEditor.field.privateKey'),
         type: 'textarea',
-        placeholder: 'Leave blank to keep current value',
-        help: 'Paste the full key including BEGIN/END lines. Replace it together with the public key.',
+        placeholder: keepCurrentPlaceholder,
+        help: t('gitCredentialsEditor.help.sshPrivateKey'),
         pairedWith: 'public_key',
       },
       {
         key: 'public_key',
-        label: 'Public key',
+        label: t('gitCredentialsEditor.field.publicKey'),
         type: 'textarea',
         placeholder: 'ssh-ed25519 AAAA… deploy@example',
         pairedWith: 'private_key',
@@ -156,7 +170,8 @@ export function fieldsForProvider(provider: ProviderResponse): FieldSpec[] {
  */
 export function credentialFieldErrors(
   fields: FieldSpec[],
-  values: Record<string, string | undefined>
+  values: Record<string, string | undefined>,
+  t: TranslateFn = defaultT
 ): Partial<Record<keyof UpdateProviderCredentialsBody, string>> {
   const filled = (key: string) => (values[key] ?? '').trim().length > 0
   const errors: Partial<Record<keyof UpdateProviderCredentialsBody, string>> =
@@ -164,8 +179,10 @@ export function credentialFieldErrors(
   for (const field of fields) {
     const partner = fields.find((other) => other.key === field.pairedWith)
     if (partner && !filled(field.key) && filled(partner.key)) {
-      errors[field.key] =
-        `Required: the ${partner.label.toLowerCase()} is replaced together with the ${field.label.toLowerCase()}.`
+      errors[field.key] = t('gitCredentialsEditor.error.pairedRequired', {
+        partner: partner.label.toLowerCase(),
+        field: field.label.toLowerCase(),
+      })
     }
   }
   return errors

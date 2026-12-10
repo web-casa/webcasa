@@ -18,6 +18,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { useI18n } from '@/i18n'
 import { groupHref } from '@/lib/terminology'
 import { getErrorMessage } from '@/utils/errorHandling'
 import { useInvalidateGroups } from './useProjectGroups'
@@ -85,6 +86,7 @@ export function useTargetGroup() {
  * start the deployment themselves use `joinBeforeDeploy` and `continueTo`.
  */
 export function useJoinGroupAfterCreate() {
+  const { t } = useI18n()
   const navigate = useNavigate()
   const invalidate = useInvalidateGroups()
   const { groupId, group } = useTargetGroup()
@@ -100,7 +102,10 @@ export function useJoinGroupAfterCreate() {
   const addToGroup = useCallback(
     async (service: CreatedService): Promise<JoinOutcome> => {
       if (groupId === null) {
-        return { status: 'failed', message: 'No project was selected.' }
+        return {
+          status: 'failed',
+          message: t('projectGroups.join.noGroupSelected'),
+        }
       }
       try {
         const { data } = await addProjectToGroup({
@@ -116,12 +121,13 @@ export function useJoinGroupAfterCreate() {
           status: 'failed',
           message: getErrorMessage(
             err,
-            'The service could not be added to the project.'
+            t('projectGroups.join.errorFallback'),
+            t
           ),
         }
       }
     },
-    [groupId, invalidate]
+    [groupId, invalidate, t]
   )
 
   const reportFailure = useCallback(
@@ -131,12 +137,15 @@ export function useJoinGroupAfterCreate() {
       resume: (() => Promise<void>) | null
     ) => {
       toast.error(
-        `${service.name} was created, but not added to ${group?.name ?? 'the project'}`,
+        t('projectGroups.join.failedTitle', {
+          service: service.name,
+          group: group?.name ?? t('projectGroups.join.defaultGroupName'),
+        }),
         { description: message }
       )
       setFailure({ service, message, resume })
     },
-    [group]
+    [group, t]
   )
 
   /**
@@ -157,11 +166,16 @@ export function useJoinGroupAfterCreate() {
         return false
       }
       setFailure(null)
-      toast.success(`${service.name} added to ${outcome.group.name}`)
+      toast.success(
+        t('projectGroups.join.toastAdded', {
+          service: service.name,
+          group: outcome.group.name,
+        })
+      )
       navigate(groupHref(outcome.group.slug))
       return true
     },
-    [groupId, addToGroup, navigate, reportFailure]
+    [groupId, addToGroup, navigate, reportFailure, t]
   )
 
   /**
@@ -187,10 +201,15 @@ export function useJoinGroupAfterCreate() {
         return false
       }
       setFailure(null)
-      toast.success(`${service.name} added to ${outcome.group.name}`)
+      toast.success(
+        t('projectGroups.join.toastAdded', {
+          service: service.name,
+          group: outcome.group.name,
+        })
+      )
       return true
     },
-    [groupId, addToGroup, reportFailure]
+    [groupId, addToGroup, reportFailure, t]
   )
 
   /**
@@ -213,7 +232,12 @@ export function useJoinGroupAfterCreate() {
         return
       }
       setFailure(null)
-      toast.success(`${pending.service.name} added to ${outcome.group.name}`)
+      toast.success(
+        t('projectGroups.join.toastAdded', {
+          service: pending.service.name,
+          group: outcome.group.name,
+        })
+      )
       if (pending.resume) {
         await pending.resume()
       } else {
@@ -243,6 +267,7 @@ export function useJoinGroupAfterCreate() {
   }
 }
 
+// eslint-disable-next-line react-refresh/only-export-components -- internal dialog rendered by useJoinGroupAfterCreate
 function JoinGroupFailedDialog({
   failure,
   group,
@@ -256,19 +281,24 @@ function JoinGroupFailedDialog({
   onRetry: () => void
   onClose: () => void
 }) {
-  const groupName = group?.name ?? 'the project'
+  const { t } = useI18n()
+  const groupName = group?.name ?? t('projectGroups.join.defaultGroupName')
+  const serviceName =
+    failure?.service.name ?? t('projectGroups.join.defaultServiceName')
   return (
     <Dialog open={failure !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>
-            {failure?.service.name ?? 'The service'} was created, but not added
-            to {groupName}
+            {t('projectGroups.join.failedTitle', {
+              service: serviceName,
+              group: groupName,
+            })}
           </DialogTitle>
           <DialogDescription>
             {failure?.resume
-              ? 'Nothing was deployed: the first deployment waits until the service is in the project, so it starts with the shared variables of the project. Retry to add it and deploy, or open the service and deploy it from there.'
-              : 'The service exists and works on its own. Retry adding it, or add it later from the Add services menu of the project.'}
+              ? t('projectGroups.join.failedDescBeforeDeploy')
+              : t('projectGroups.join.failedDescStandalone')}
           </DialogDescription>
         </DialogHeader>
         {failure && (
@@ -280,7 +310,9 @@ function JoinGroupFailedDialog({
           {failure && (
             <Button variant="outline" asChild>
               <Link to={`/projects/${failure.service.slug}`} onClick={onClose}>
-                Open {failure.service.name}
+                {t('projectGroups.join.openService', {
+                  service: failure.service.name,
+                })}
               </Link>
             </Button>
           )}
@@ -290,7 +322,7 @@ function JoinGroupFailedDialog({
             ) : (
               <RefreshCw className="size-4" />
             )}
-            Retry
+            {t('common.retry')}
           </Button>
         </DialogFooter>
       </DialogContent>

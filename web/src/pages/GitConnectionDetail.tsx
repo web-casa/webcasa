@@ -70,14 +70,17 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { useDebounce } from '@/hooks/useDebounce'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { formatLocalizedNumber, useI18n } from '@/i18n'
 import { isVerifiedNotFound } from '@/lib/read-failure'
 import { getRepositoryUrl } from '@/lib/repository-url'
 import {
   REPOSITORY_PAGE_SIZE_OPTIONS,
   REPOSITORY_SORTS,
+  authMethodDisplayName,
   parseRepositoryListState,
   providerDisplayName,
-  authMethodDisplayName,
+  repositorySortLabel,
+  type RepositorySort,
 } from '@/lib/git-connection'
 
 /**
@@ -86,6 +89,7 @@ import {
  * click away from being deployed.
  */
 export default function GitConnectionDetail() {
+  const { locale, t } = useI18n()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { setBreadcrumbs } = useBreadcrumbs()
@@ -199,16 +203,15 @@ export default function GitConnectionDetail() {
     const remaining = SYNC_WAIT_LIMIT_MS - (Date.now() - pendingSync.startedAt)
     const timer = setTimeout(
       () => {
-        toast.error('No sync result after 2 minutes', {
-          description:
-            'The sync may still be running on the server. Refresh the page to check again.',
+        toast.error(t('gitConnectionDetail.sync.timeoutTitle'), {
+          description: t('gitConnectionDetail.sync.timeoutDescription'),
         })
         setPendingSync(null)
       },
       Math.max(0, remaining)
     )
     return () => clearTimeout(timer)
-  }, [pendingSync])
+  }, [pendingSync, t])
 
   useEffect(() => {
     if (!pendingSync || !connection || connection.syncing) return
@@ -218,12 +221,18 @@ export default function GitConnectionDetail() {
     const succeeded =
       (connection.last_synced_at ?? null) !== pendingSync.syncedAt
     if (failed) {
-      toast.error('Repository sync failed', {
+      toast.error(t('gitConnectionDetail.sync.failedTitle'), {
         description: connection.last_sync_error ?? undefined,
       })
     } else if (succeeded) {
-      toast.success('Repositories synced', {
-        description: `${connection.synced_repository_count.toLocaleString()} repositories from ${connection.account_name}.`,
+      toast.success(t('gitConnectionDetail.sync.succeededTitle'), {
+        description: t('gitConnectionDetail.sync.succeededDescription', {
+          count: formatLocalizedNumber(
+            locale,
+            connection.synced_repository_count
+          ),
+          account: connection.account_name,
+        }),
       })
       queryClient.invalidateQueries({
         queryKey: listRepositoriesByConnectionQueryKey({
@@ -237,7 +246,7 @@ export default function GitConnectionDetail() {
     // toast and cache invalidation above; it runs once per finished sync.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setPendingSync(null)
-  }, [pendingSync, connection, connection_id, queryClient])
+  }, [pendingSync, connection, connection_id, queryClient, locale, t])
 
   const refreshConnection = () => {
     queryClient.invalidateQueries({
@@ -261,14 +270,14 @@ export default function GitConnectionDetail() {
       })
     },
     onSuccess: () => {
-      toast.message('Repository sync started', {
-        description: 'The list updates as repositories arrive.',
+      toast.message(t('gitConnectionDetail.sync.startedTitle'), {
+        description: t('gitConnectionDetail.sync.startedDescription'),
       })
       refreshConnection()
     },
     onError: (error) => {
       setPendingSync(null)
-      toast.error('Failed to start repository sync', {
+      toast.error(t('gitConnectionDetail.sync.startFailedTitle'), {
         description: problemDetail(error),
       })
     },
@@ -278,13 +287,25 @@ export default function GitConnectionDetail() {
     ...runConnectionHealthCheckMutation(),
     onSuccess: (data) => {
       if (data.health_status === 'healthy')
-        toast.success(`Connection "${data.account_name}" is healthy`)
+        toast.success(
+          t('gitConnectionDetail.health.toastHealthy', {
+            name: data.account_name,
+          })
+        )
       else
         toast.error(
-          `Connection "${data.account_name}" is ${data.health_status}`,
+          t('gitConnectionDetail.health.toastStatus', {
+            name: data.account_name,
+            status:
+              data.health_status === 'unhealthy'
+                ? t('gitConnectionDetail.health.unhealthy')
+                : data.health_status === 'unknown'
+                  ? t('gitConnectionDetail.health.notChecked')
+                  : data.health_status,
+          }),
           {
             description:
-              authorizationRejectedMessage(data, provider) ??
+              authorizationRejectedMessage(data, provider, t) ??
               data.health_message ??
               undefined,
           }
@@ -292,7 +313,7 @@ export default function GitConnectionDetail() {
       refreshConnection()
     },
     onError: (error) => {
-      toast.error('Health check failed', {
+      toast.error(t('gitConnectionDetail.health.toastFailed'), {
         description: problemDetail(error),
       })
     },
@@ -301,16 +322,22 @@ export default function GitConnectionDetail() {
   useEffect(() => {
     if (!provider || !connection) return
     setBreadcrumbs([
-      { label: 'Git providers', href: '/git-providers' },
+      {
+        label: t('gitConnectionDetail.breadcrumbParent'),
+        href: '/git-providers',
+      },
       { label: provider.name, href: `/git-providers/${provider.id}` },
       { label: connection.account_name },
     ])
-  }, [provider, connection, setBreadcrumbs])
+  }, [provider, connection, setBreadcrumbs, t])
 
   usePageTitle(
     connection && provider
-      ? `${connection.account_name} - ${provider.name} - Git Connection`
-      : 'Git Connection'
+      ? t('gitConnectionDetail.pageTitleWithNames', {
+          account: connection.account_name,
+          provider: provider.name,
+        })
+      : t('gitConnectionDetail.pageTitle')
   )
 
   const backAction = (
@@ -320,7 +347,7 @@ export default function GitConnectionDetail() {
       onClick={() => navigate(`/git-providers/${id}`)}
     >
       <ArrowLeft className="mr-2 h-4 w-4" />
-      Back
+      {t('common.back')}
     </Button>
   )
 
@@ -345,19 +372,28 @@ export default function GitConnectionDetail() {
     isVerifiedNotFound(connectionQuery.error) ||
     isVerifiedNotFound(providerQuery.error)
   const unreadable: {
+    key: string
     resource: string
     query: typeof connectionQuery | typeof providerQuery
   }[] = []
   if (connectionQuery.error && !connection)
-    unreadable.push({ resource: 'Git connection', query: connectionQuery })
+    unreadable.push({
+      key: 'connection',
+      resource: t('gitConnectionDetail.resource.connection'),
+      query: connectionQuery,
+    })
   if (providerQuery.error && !provider)
-    unreadable.push({ resource: 'Git provider', query: providerQuery })
+    unreadable.push({
+      key: 'provider',
+      resource: t('gitConnectionDetail.resource.provider'),
+      query: providerQuery,
+    })
   if (validIds && !verifiedMissing && unreadable.length > 0) {
     return (
       <div className="space-y-4 p-4 sm:p-6">
-        {unreadable.map(({ resource, query }) => (
+        {unreadable.map(({ key, resource, query }) => (
           <ReadFailure
-            key={resource}
+            key={key}
             resource={resource}
             error={query.error}
             onRetry={() => query.refetch()}
@@ -382,22 +418,22 @@ export default function GitConnectionDetail() {
       <PageState
         variant="failed"
         icon={AlertTriangle}
-        title="Git connection not found"
-        description="This connection doesn't exist under this provider, or was deleted."
+        title={t('gitConnectionDetail.notFound.title')}
+        description={t('gitConnectionDetail.notFound.description')}
         action={backAction}
       />
     )
   }
 
   const verdict: { tone: StatusTone; label: string } = !connection.is_active
-    ? { tone: 'idle', label: 'Inactive' }
+    ? { tone: 'idle', label: t('gitConnectionDetail.status.inactive') }
     : connection.is_expired
-      ? { tone: 'error', label: 'Token expired' }
+      ? { tone: 'error', label: t('gitConnectionDetail.status.tokenExpired') }
       : connection.health_status === 'unhealthy'
-        ? { tone: 'error', label: 'Unhealthy' }
+        ? { tone: 'error', label: t('gitConnectionDetail.status.unhealthy') }
         : connection.syncing
-          ? { tone: 'running', label: 'Syncing' }
-          : { tone: 'ok', label: 'Active' }
+          ? { tone: 'running', label: t('gitConnectionDetail.status.syncing') }
+          : { tone: 'ok', label: t('gitConnectionDetail.status.active') }
 
   const repositories = repositoriesQuery.data
   const total = repositories?.total_count ?? 0
@@ -405,7 +441,7 @@ export default function GitConnectionDetail() {
 
   const facts: DetailFact[] = [
     {
-      label: 'Provider',
+      label: t('gitConnectionDetail.fact.provider'),
       value: (
         <Link
           to={`/git-providers/${provider.id}`}
@@ -419,54 +455,63 @@ export default function GitConnectionDetail() {
         </Link>
       ),
     },
-    { label: 'Account type', value: connection.account_type || 'Unknown' },
     {
-      label: 'Health',
+      label: t('gitConnectionDetail.fact.accountType'),
+      value:
+        connection.account_type || t('gitConnectionDetail.accountType.unknown'),
+    },
+    {
+      label: t('gitConnectionDetail.fact.health'),
       value: <HealthValue connection={connection} />,
     },
     {
-      label: 'Last synced',
+      label: t('gitConnectionDetail.fact.lastSynced'),
       value: <LastSyncedValue connection={connection} />,
     },
     {
-      label: 'Repositories',
+      label: t('gitConnectionDetail.fact.repositories'),
       value: repositoriesQuery.isLoading ? (
         <Skeleton className="h-4 w-10" />
       ) : list.search || list.visibility !== 'all' ? (
-        `${total.toLocaleString()} matching`
+        t('gitConnectionDetail.fact.matchingCount', {
+          count: formatLocalizedNumber(locale, total),
+        })
       ) : (
-        total.toLocaleString()
+        formatLocalizedNumber(locale, total)
       ),
     },
-    { label: 'Connected', value: fmtRelativeTime(connection.created_at) },
+    {
+      label: t('gitConnectionDetail.fact.connected'),
+      value: fmtRelativeTime(connection.created_at, undefined, locale),
+    },
   ]
 
   const columns: DataTableColumn<RepositoryResponse>[] = [
     {
       key: 'repository',
-      header: 'Repository',
+      header: t('gitConnectionDetail.table.repository'),
       render: (repo) => <RepositoryName repo={repo} />,
     },
     {
       key: 'visibility',
-      header: 'Visibility',
+      header: t('gitConnectionDetail.table.visibility'),
       className: 'hidden sm:table-cell',
       render: (repo) =>
         repo.private ? (
           <Badge variant="outline" className="gap-1">
             <Lock className="h-3 w-3" />
-            Private
+            {t('gitConnectionDetail.visibility.private')}
           </Badge>
         ) : (
           <Badge variant="outline" className="gap-1">
             <Unlock className="h-3 w-3" />
-            Public
+            {t('gitConnectionDetail.visibility.public')}
           </Badge>
         ),
     },
     {
       key: 'language',
-      header: 'Language',
+      header: t('gitConnectionDetail.table.language'),
       className: 'hidden md:table-cell',
       render: (repo) => (
         <span className="text-muted-foreground">{repo.language || '—'}</span>
@@ -474,7 +519,7 @@ export default function GitConnectionDetail() {
     },
     {
       key: 'branch',
-      header: 'Default branch',
+      header: t('gitConnectionDetail.table.defaultBranch'),
       className: 'hidden lg:table-cell',
       render: (repo) => (
         <span className="inline-flex items-center gap-1 font-mono text-xs">
@@ -485,26 +530,30 @@ export default function GitConnectionDetail() {
     },
     {
       key: 'pushed',
-      header: 'Last push',
+      header: t('gitConnectionDetail.table.lastPush'),
       className: 'hidden md:table-cell',
       render: (repo) => (
         <span
           className="text-muted-foreground"
-          title={fmtDateTime(repo.pushed_at)}
+          title={fmtDateTime(repo.pushed_at, locale)}
         >
-          {fmtRelativeTime(repo.pushed_at)}
+          {fmtRelativeTime(repo.pushed_at, undefined, locale)}
         </span>
       ),
     },
     {
       key: 'actions',
-      header: <span className="sr-only">Actions</span>,
+      header: (
+        <span className="sr-only">
+          {t('gitConnectionDetail.table.actions')}
+        </span>
+      ),
       className: 'w-0 text-right',
       render: (repo) => (
         <Button asChild size="sm" variant="outline" className="gap-1.5">
           <Link to={`/projects/import/${repo.id}`}>
             <Rocket className="h-3.5 w-3.5" />
-            Deploy
+            {t('gitConnectionDetail.action.deploy')}
           </Link>
         </Button>
       ),
@@ -519,15 +568,17 @@ export default function GitConnectionDetail() {
           id="repositories-heading"
           className="mr-auto text-base font-semibold"
         >
-          Repositories
+          {t('gitConnectionDetail.repositories.heading')}
         </h2>
         <div className="relative w-full sm:w-64">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={searchInput}
             onChange={(event) => setSearchInput(event.target.value)}
-            placeholder="Search repositories…"
-            aria-label="Search repositories"
+            placeholder={t(
+              'gitConnectionDetail.repositories.searchPlaceholder'
+            )}
+            aria-label={t('gitConnectionDetail.repositories.searchAria')}
             className="pl-8"
           />
         </div>
@@ -542,14 +593,22 @@ export default function GitConnectionDetail() {
         >
           <SelectTrigger
             className="w-full sm:w-[140px]"
-            aria-label="Filter by visibility"
+            aria-label={t(
+              'gitConnectionDetail.repositories.filterVisibilityAria'
+            )}
           >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All repositories</SelectItem>
-            <SelectItem value="public">Public</SelectItem>
-            <SelectItem value="private">Private</SelectItem>
+            <SelectItem value="all">
+              {t('gitConnectionDetail.visibility.all')}
+            </SelectItem>
+            <SelectItem value="public">
+              {t('gitConnectionDetail.visibility.public')}
+            </SelectItem>
+            <SelectItem value="private">
+              {t('gitConnectionDetail.visibility.private')}
+            </SelectItem>
           </SelectContent>
         </Select>
         <Select
@@ -561,13 +620,16 @@ export default function GitConnectionDetail() {
             })
           }
         >
-          <SelectTrigger className="w-full sm:w-[170px]" aria-label="Sort by">
+          <SelectTrigger
+            className="w-full sm:w-[170px]"
+            aria-label={t('gitConnectionDetail.repositories.sortByAria')}
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {Object.entries(REPOSITORY_SORTS).map(([value, spec]) => (
+            {Object.keys(REPOSITORY_SORTS).map((value) => (
               <SelectItem key={value} value={value}>
-                {spec.label}
+                {repositorySortLabel(value as RepositorySort, t)}
               </SelectItem>
             ))}
           </SelectContent>
@@ -575,15 +637,19 @@ export default function GitConnectionDetail() {
       </div>
 
       {repositoriesQuery.error ? (
-        <Callout tone="error" title="Repositories could not be loaded">
-          {problemDetail(repositoriesQuery.error) ?? 'The request failed.'}{' '}
+        <Callout
+          tone="error"
+          title={t('gitConnectionDetail.repositories.loadErrorTitle')}
+        >
+          {problemDetail(repositoriesQuery.error) ??
+            t('gitConnectionDetail.repositories.requestFailed')}{' '}
           <Button
             variant="link"
             size="sm"
             className="h-auto p-0"
             onClick={() => void repositoriesQuery.refetch()}
           >
-            Retry
+            {t('common.retry')}
           </Button>
         </Callout>
       ) : !repositoriesQuery.isLoading && total === 0 ? (
@@ -601,7 +667,7 @@ export default function GitConnectionDetail() {
         />
       ) : (
         <DataTable
-          aria-label="Repositories"
+          aria-label={t('gitConnectionDetail.repositories.heading')}
           columns={columns}
           rows={repositories?.repositories ?? []}
           rowKey={(repo) => repo.id}
@@ -612,8 +678,10 @@ export default function GitConnectionDetail() {
             total,
             totalPages,
             pageSizeOptions: REPOSITORY_PAGE_SIZE_OPTIONS,
-            ariaLabel: 'Repository list pagination',
-            pageSizeAriaLabel: 'Repositories per page',
+            ariaLabel: t('gitConnectionDetail.repositories.paginationAria'),
+            pageSizeAriaLabel: t(
+              'gitConnectionDetail.repositories.pageSizeAria'
+            ),
             onPageChange: (page) =>
               url.patch({ page: page === 1 ? undefined : page }),
             onPageSizeChange: (perPage) =>
@@ -642,7 +710,7 @@ export default function GitConnectionDetail() {
             <HeartPulse
               className={`mr-2 h-4 w-4 ${healthMutation.isPending ? 'animate-pulse' : ''}`}
             />
-            Check health
+            {t('gitConnectionDetail.action.checkHealth')}
           </Button>
           <Button
             size="sm"
@@ -657,8 +725,8 @@ export default function GitConnectionDetail() {
               className={`mr-2 h-4 w-4 ${syncMutation.isPending || connection.syncing || pendingSync ? 'animate-spin' : ''}`}
             />
             {connection.syncing || pendingSync
-              ? 'Syncing…'
-              : 'Sync repositories'}
+              ? t('gitConnectionDetail.action.syncing')
+              : t('gitConnectionDetail.action.syncRepositories')}
           </Button>
         </>
       }
@@ -667,7 +735,7 @@ export default function GitConnectionDetail() {
         <div className="space-y-4">
           {connectionQuery.error && (
             <ReadFailure
-              resource="Git connection"
+              resource={t('gitConnectionDetail.resource.connection')}
               error={connectionQuery.error}
               cached
               onRetry={() => connectionQuery.refetch()}
@@ -676,7 +744,7 @@ export default function GitConnectionDetail() {
           )}
           {providerQuery.error && (
             <ReadFailure
-              resource="Git provider"
+              resource={t('gitConnectionDetail.resource.provider')}
               error={providerQuery.error}
               cached
               onRetry={() => providerQuery.refetch()}
@@ -689,10 +757,13 @@ export default function GitConnectionDetail() {
             providerId={provider.id}
           />
           {connection.last_sync_error && !connection.syncing && (
-            <Callout tone="error" title="The last repository sync failed">
+            <Callout
+              tone="error"
+              title={t('gitConnectionDetail.sync.lastFailedTitle')}
+            >
               {connection.last_sync_error}
               {connection.last_sync_error_at &&
-                ` (${fmtRelativeTime(connection.last_sync_error_at)})`}
+                ` (${fmtRelativeTime(connection.last_sync_error_at, undefined, locale)})`}
               .{' '}
               <Button
                 variant="link"
@@ -705,7 +776,7 @@ export default function GitConnectionDetail() {
                   })
                 }
               >
-                Retry sync
+                {t('gitConnectionDetail.action.retrySync')}
               </Button>
             </Callout>
           )}
@@ -726,10 +797,16 @@ function problemDetail(error: unknown): string | undefined {
 }
 
 function LastSyncedValue({ connection }: { connection: ConnectionResponse }) {
+  const { locale, t } = useI18n()
   if (connection.syncing)
     return (
       <>
-        Syncing · {connection.synced_repository_count.toLocaleString()} so far
+        {t('gitConnectionDetail.sync.syncingSoFar', {
+          count: formatLocalizedNumber(
+            locale,
+            connection.synced_repository_count
+          ),
+        })}
       </>
     )
   const failedAt = connection.last_sync_error_at
@@ -744,32 +821,37 @@ function LastSyncedValue({ connection }: { connection: ConnectionResponse }) {
         className="text-destructive"
         title={connection.last_sync_error ?? ''}
       >
-        Failed · {fmtRelativeTime(failedAt)}
+        {t('gitConnectionDetail.sync.failedAt', {
+          time: fmtRelativeTime(failedAt, undefined, locale),
+        })}
       </span>
     )
   return (
     <>
       {connection.last_synced_at
-        ? fmtRelativeTime(connection.last_synced_at)
-        : 'Never'}
+        ? fmtRelativeTime(connection.last_synced_at, undefined, locale)
+        : t('gitConnectionDetail.sync.never')}
     </>
   )
 }
 
 function HealthValue({ connection }: { connection: ConnectionResponse }) {
+  const { locale, t } = useI18n()
   const status = displayedHealthStatus(connection)
   const label =
     status === 'healthy'
-      ? 'Healthy'
+      ? t('gitConnectionDetail.health.healthy')
       : status === 'unhealthy'
-        ? 'Unhealthy'
-        : 'Not checked'
+        ? t('gitConnectionDetail.health.unhealthy')
+        : t('gitConnectionDetail.health.notChecked')
   return (
     <span
       title={
         connection.last_health_check_at
-          ? `Last checked ${fmtDateTime(connection.last_health_check_at)}`
-          : 'No health check has run yet'
+          ? t('gitConnectionDetail.health.lastChecked', {
+              time: fmtDateTime(connection.last_health_check_at, locale),
+            })
+          : t('gitConnectionDetail.health.neverChecked')
       }
       className={
         status === 'unhealthy'
@@ -783,7 +865,7 @@ function HealthValue({ connection }: { connection: ConnectionResponse }) {
       {connection.last_health_check_at && (
         <span className="text-muted-foreground">
           {' · '}
-          {fmtRelativeTime(connection.last_health_check_at)}
+          {fmtRelativeTime(connection.last_health_check_at, undefined, locale)}
         </span>
       )}
     </span>
@@ -800,19 +882,23 @@ function ConnectionProblems({
   provider: ProviderResponse
   providerId: number
 }) {
+  const { t } = useI18n()
   const authorizationRejected = authorizationRejectedMessage(
     connection,
-    provider
+    provider,
+    t
   )
   if (!connection.is_active)
     return (
-      <Callout tone="warning" title="This connection is inactive">
-        Services can&apos;t deploy from it and its repositories won&apos;t sync.
-        Activate it from the{' '}
+      <Callout
+        tone="warning"
+        title={t('gitConnectionDetail.problem.inactiveTitle')}
+      >
+        {t('gitConnectionDetail.problem.inactivePrefix')}{' '}
         <Link to={`/git-providers/${providerId}`} className="underline">
-          provider&apos;s connections
+          {t('gitConnectionDetail.problem.providerConnectionsLink')}
         </Link>
-        .
+        {t('gitConnectionDetail.problem.inactiveSuffix')}
       </Callout>
     )
   if (authorizationRejected)
@@ -820,51 +906,57 @@ function ConnectionProblems({
       <Callout tone="error" title={authorizationRejected}>
         {providerSupportsReauthorization(provider) ? (
           <>
-            Syncing and deployments fail until the connection is reauthorized.
-            The user who connected it can use Reauthorize on the{' '}
+            {t('gitConnectionDetail.problem.reauthPrefix')}{' '}
             <Link to={`/git-providers/${providerId}`} className="underline">
-              provider&apos;s connections
+              {t('gitConnectionDetail.problem.providerConnectionsLink')}
             </Link>
-            .
+            {t('gitConnectionDetail.problem.reauthSuffix')}
           </>
         ) : (
           <>
-            Syncing and deployments fail until the account is connected again.
-            This provider&apos;s authentication method has no Reauthorize
-            action, so{' '}
+            {t('gitConnectionDetail.problem.noReauthPrefix')}{' '}
             <Link to={GITLAB_OAUTH_SETUP_PATH} className="underline">
-              add a GitLab OAuth provider
+              {t('gitConnectionDetail.problem.addGitlabOauthLink')}
             </Link>{' '}
-            and connect the account through it.
+            {t('gitConnectionDetail.problem.noReauthSuffix')}
           </>
         )}
       </Callout>
     )
   if (connection.is_expired)
     return (
-      <Callout tone="error" title="The access token has expired">
-        Syncing and deployments fail until the token is replaced. Update it from
-        the{' '}
+      <Callout
+        tone="error"
+        title={t('gitConnectionDetail.problem.expiredTitle')}
+      >
+        {t('gitConnectionDetail.problem.expiredPrefix')}{' '}
         <Link to={`/git-providers/${providerId}`} className="underline">
-          provider&apos;s connections
+          {t('gitConnectionDetail.problem.providerConnectionsLink')}
         </Link>
-        .
+        {t('gitConnectionDetail.problem.expiredSuffix')}
       </Callout>
     )
   if (connection.health_status === 'unhealthy')
     return (
-      <Callout tone="error" title="The last health check failed">
+      <Callout
+        tone="error"
+        title={t('gitConnectionDetail.problem.unhealthyTitle')}
+      >
         {connection.health_message ??
-          'The provider rejected a request made with this connection.'}
+          t('gitConnectionDetail.problem.unhealthyFallback')}
         {connection.consecutive_health_failures > 1 &&
-          ` (${connection.consecutive_health_failures} checks in a row)`}
+          t('gitConnectionDetail.problem.consecutiveFailures', {
+            count: connection.consecutive_health_failures,
+          })}
       </Callout>
     )
   if (!connection.has_authenticated_credentials)
     return (
-      <Callout tone="warning" title="No credentials on this connection">
-        Only public repositories can be read. Reconnect the account to sync
-        private repositories.
+      <Callout
+        tone="warning"
+        title={t('gitConnectionDetail.problem.noCredentialsTitle')}
+      >
+        {t('gitConnectionDetail.problem.noCredentialsBody')}
       </Callout>
     )
   return null
@@ -877,20 +969,27 @@ function ProviderPanel({
   provider: ProviderResponse
   connection: ConnectionResponse
 }) {
-  const rows: Array<[string, React.ReactNode]> = [
+  const { t } = useI18n()
+  const rows: Array<[string, string, React.ReactNode]> = [
     [
-      'Type',
+      'type',
+      t('gitConnectionDetail.providerPanel.type'),
       <span key="type" className="inline-flex items-center gap-1.5">
         <ProviderLogo
           providerType={provider.provider_type}
           className="h-4 w-4 shrink-0"
         />
-        {providerDisplayName(provider.provider_type)}
+        {providerDisplayName(provider.provider_type, t)}
       </span>,
     ],
-    ['Auth method', authMethodDisplayName(provider.auth_method)],
     [
-      'Base URL',
+      'authMethod',
+      t('gitConnectionDetail.providerPanel.authMethod'),
+      authMethodDisplayName(provider.auth_method, t),
+    ],
+    [
+      'baseUrl',
+      t('gitConnectionDetail.providerPanel.baseUrl'),
       provider.base_url ? (
         <span className="inline-flex min-w-0 items-center gap-1">
           <span className="truncate font-mono text-xs">
@@ -899,26 +998,37 @@ function ProviderPanel({
           <CopyAction value={provider.base_url} />
         </span>
       ) : (
-        'Default'
+        t('gitConnectionDetail.providerPanel.default')
       ),
     ],
-    ['Provider status', provider.is_active ? 'Active' : 'Inactive'],
+    [
+      'status',
+      t('gitConnectionDetail.providerPanel.status'),
+      provider.is_active
+        ? t('gitConnectionDetail.status.active')
+        : t('gitConnectionDetail.status.inactive'),
+    ],
     ...(connection.installation_id
       ? ([
           [
-            'Installation ID',
+            'installationId',
+            t('gitConnectionDetail.providerPanel.installationId'),
             <span key="installation-id" className="font-mono text-xs">
               {connection.installation_id}
             </span>,
           ],
-        ] as Array<[string, React.ReactNode]>)
+        ] as Array<[string, string, React.ReactNode]>)
       : []),
     [
-      'Credentials',
-      connection.has_authenticated_credentials ? 'Stored' : 'None',
+      'credentials',
+      t('gitConnectionDetail.providerPanel.credentials'),
+      connection.has_authenticated_credentials
+        ? t('gitConnectionDetail.providerPanel.credentialsStored')
+        : t('gitConnectionDetail.providerPanel.credentialsNone'),
     ],
     [
-      'Connection ID',
+      'connectionId',
+      t('gitConnectionDetail.providerPanel.connectionId'),
       <span key="connection-id" className="font-mono text-xs">
         {connection.id}
       </span>,
@@ -930,24 +1040,27 @@ function ProviderPanel({
       className="rounded-md border p-4"
     >
       <h2 id="provider-panel-heading" className="mb-3 text-sm font-semibold">
-        Git provider
+        {t('gitConnectionDetail.providerPanel.heading')}
       </h2>
       <dl className="space-y-2.5 text-sm">
-        {rows.map(([label, value]) => (
-          <div key={label} className="flex items-start justify-between gap-4">
+        {rows.map(([key, label, value]) => (
+          <div key={key} className="flex items-start justify-between gap-4">
             <dt className="shrink-0 text-muted-foreground">{label}</dt>
             <dd className="min-w-0 text-right">{value}</dd>
           </div>
         ))}
       </dl>
       <Button asChild variant="link" size="sm" className="mt-3 h-auto p-0">
-        <Link to={`/git-providers/${provider.id}`}>Provider settings</Link>
+        <Link to={`/git-providers/${provider.id}`}>
+          {t('gitConnectionDetail.providerPanel.settingsLink')}
+        </Link>
       </Button>
     </section>
   )
 }
 
 function RepositoryName({ repo }: { repo: RepositoryResponse }) {
+  const { t } = useI18n()
   const href = getRepositoryUrl(repo)
   return (
     <div className="min-w-0">
@@ -956,7 +1069,7 @@ function RepositoryName({ repo }: { repo: RepositoryResponse }) {
         {repo.private && (
           <Lock
             className="h-3 w-3 shrink-0 text-muted-foreground sm:hidden"
-            aria-label="Private"
+            aria-label={t('gitConnectionDetail.visibility.private')}
           />
         )}
         {href && (
@@ -965,7 +1078,9 @@ function RepositoryName({ repo }: { repo: RepositoryResponse }) {
             target="_blank"
             rel="noreferrer"
             className="shrink-0 text-muted-foreground hover:text-foreground"
-            aria-label={`Open ${repo.full_name} on the provider`}
+            aria-label={t('gitConnectionDetail.repositories.openOnProvider', {
+              repo: repo.full_name,
+            })}
           >
             <ExternalLink className="h-3.5 w-3.5" />
           </a>
@@ -993,17 +1108,20 @@ function RepositoriesEmpty({
   onSync: () => void
   onClearFilters: () => void
 }) {
+  const { t } = useI18n()
   if (filtered)
     return (
       <div className="rounded-md border border-dashed p-6 text-center text-sm">
-        <p className="font-medium">No repositories match these filters</p>
+        <p className="font-medium">
+          {t('gitConnectionDetail.empty.filteredTitle')}
+        </p>
         <Button
           variant="link"
           size="sm"
           className="mt-1 h-auto p-0"
           onClick={onClearFilters}
         >
-          Clear filters
+          {t('gitConnectionDetail.empty.clearFilters')}
         </Button>
       </div>
     )
@@ -1011,24 +1129,26 @@ function RepositoriesEmpty({
     <div className="rounded-md border border-dashed p-6 text-center text-sm">
       <p className="font-medium">
         {connection.syncing
-          ? 'Syncing repositories…'
+          ? t('gitConnectionDetail.empty.syncingTitle')
           : connection.last_sync_error
-            ? 'No repositories yet — the last sync failed'
+            ? t('gitConnectionDetail.empty.lastSyncFailedTitle')
             : connection.last_synced_at
-              ? 'The last sync found no repositories'
-              : 'Repositories have not been synced yet'}
+              ? t('gitConnectionDetail.empty.noneFoundTitle')
+              : t('gitConnectionDetail.empty.notSyncedTitle')}
       </p>
       <p className="mx-auto mt-1 max-w-md text-muted-foreground">
         {connection.syncing
-          ? 'They appear here as they arrive.'
-          : `Sync pulls every repository ${connection.account_name} can access, so you can deploy any of them.`}
+          ? t('gitConnectionDetail.empty.syncingDesc')
+          : t('gitConnectionDetail.empty.idleDesc', {
+              account: connection.account_name,
+            })}
       </p>
       {!connection.syncing && (
         <Button size="sm" className="mt-3" onClick={onSync} disabled={syncing}>
           <RefreshCw
             className={`mr-2 h-4 w-4 ${syncing ? 'animate-spin' : ''}`}
           />
-          Sync repositories
+          {t('gitConnectionDetail.action.syncRepositories')}
         </Button>
       )}
     </div>

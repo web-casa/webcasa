@@ -31,6 +31,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { useI18n } from '@/i18n'
 import { DisconnectRepositoryDialog } from './DisconnectRepositoryDialog'
 import { normalizeDirectory } from './repository-import'
 import { useInvalidateGroups } from './useProjectGroups'
@@ -51,16 +52,17 @@ export function GroupRepositoryPanel({
   onConnect,
   onImport,
 }: GroupRepositoryPanelProps) {
+  const { t } = useI18n()
   const repo = group.repository
   const invalidate = useInvalidateGroups()
   const [confirmDisconnect, setConfirmDisconnect] = useState(false)
   const reapply = useMutation({
     ...setGroupRepositoryMutation(),
-    meta: { errorTitle: 'Could not apply the repository again' },
+    meta: { errorTitle: t('groupRepo.toast.reapplyFailedTitle') },
   })
   const follow = useMutation({
     ...setRepositoryInheritanceMutation(),
-    meta: { errorTitle: 'Could not update the service' },
+    meta: { errorTitle: t('groupRepo.toast.updateServiceFailedTitle') },
   })
 
   if (!repo) {
@@ -74,17 +76,16 @@ export function GroupRepositoryPanel({
         </div>
         <div className="flex-1 space-y-1">
           <h2 id="group-repository" className="font-semibold">
-            Deploy several services from one repository
+            {t('groupRepo.panel.emptyTitle')}
           </h2>
           <p className="text-sm text-muted-foreground">
-            Using a monorepo? Connect it once, then add each app in it (for
-            example <code>apps/web</code> and <code>apps/api</code>) as a
-            service. Services follow the project&apos;s branch, so changing it
-            here changes it for all of them.
+            {t('groupRepo.panel.emptyDescPrefix')} <code>apps/web</code>{' '}
+            {t('groupRepo.panel.emptyDescAnd')} <code>apps/api</code>
+            {t('groupRepo.panel.emptyDescSuffix')}
           </p>
         </div>
         <Button onClick={onConnect} className="shrink-0">
-          Connect repository
+          {t('groupRepo.panel.connectAction')}
         </Button>
       </section>
     )
@@ -124,7 +125,10 @@ export function GroupRepositoryPanel({
         toast.error(`${failed[0].name}: ${failed[0].error}`)
       } else {
         toast.success(
-          `Every service now follows ${repoLabel}@${repo.main_branch}`
+          t('groupRepo.toast.reappliedAll', {
+            repo: repoLabel,
+            branch: repo.main_branch,
+          })
         )
       }
     } catch {
@@ -144,8 +148,14 @@ export function GroupRepositoryPanel({
       await invalidate()
       toast.success(
         inherit
-          ? `${service.name} now follows ${repoLabel}@${repo.main_branch}`
-          : `${service.name} keeps its settings and no longer follows the project's repository`
+          ? t('groupRepo.toast.serviceNowFollows', {
+              serviceName: service.name,
+              repo: repoLabel,
+              branch: repo.main_branch,
+            })
+          : t('groupRepo.toast.serviceStoppedFollowing', {
+              serviceName: service.name,
+            })
       )
     } catch {
       // The app-wide mutation handler already toasts this failure.
@@ -174,21 +184,28 @@ export function GroupRepositoryPanel({
             {isPublic && (
               <Badge variant="outline" className="gap-1 font-normal">
                 <Globe className="size-3" aria-hidden="true" />
-                Public
+                {t('groupRepo.panel.publicBadge')}
               </Badge>
             )}
           </h2>
           <p className="text-xs text-muted-foreground">
             {followers.length === 0
-              ? 'No service follows this repository yet.'
+              ? t('groupRepo.panel.noFollowers')
               : isPublic
-                ? `${followers.length} of ${group.projects.length} services deploy from it. Deploy them from each service; pushes to a public repository do not trigger deploys.`
-                : `${followers.length} of ${group.projects.length} services deploy from it. Pushes to ${repo.main_branch} deploy them.`}
+                ? t('groupRepo.panel.followersPublic', {
+                    followers: followers.length,
+                    total: group.projects.length,
+                  })
+                : t('groupRepo.panel.followersConnected', {
+                    followers: followers.length,
+                    total: group.projects.length,
+                    branch: repo.main_branch,
+                  })}
           </p>
         </div>
         <Button size="sm" onClick={onImport}>
           <Plus className="size-4" />
-          Add services from repository
+          {t('groupRepo.panel.addServicesAction')}
         </Button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -196,20 +213,20 @@ export function GroupRepositoryPanel({
               variant="ghost"
               size="icon"
               className="size-8"
-              aria-label="Repository actions"
+              aria-label={t('groupRepo.panel.actionsAria')}
             >
               <MoreHorizontal className="size-4" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem onSelect={onConnect}>
-              Change repository or branch…
+              {t('groupRepo.panel.changeRepoAction')}
             </DropdownMenuItem>
             <DropdownMenuItem
               className="text-destructive focus:text-destructive"
               onSelect={() => setConfirmDisconnect(true)}
             >
-              Disconnect repository…
+              {t('groupRepo.panel.disconnectRepoAction')}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -222,11 +239,10 @@ export function GroupRepositoryPanel({
         >
           <AlertTriangle className="size-4 shrink-0 text-destructive" />
           <p className="flex-1">
-            The git connection for {repoLabel} was removed, so its services
-            cannot be updated from here. Connect the repository again.
+            {t('groupRepo.panel.connectionMissing', { repo: repoLabel })}
           </p>
           <Button size="sm" variant="outline" onClick={onConnect}>
-            Connect again
+            {t('groupRepo.panel.connectAgainAction')}
           </Button>
         </div>
       )}
@@ -237,10 +253,16 @@ export function GroupRepositoryPanel({
         >
           <AlertTriangle className="size-4 shrink-0 text-warning" />
           <p className="flex-1">
-            {drifted.map((p) => p.name).join(', ')}{' '}
-            {drifted.length === 1 ? 'is' : 'are'} not on {repoLabel}@
-            {repo.main_branch}. A change could not be applied, or their git
-            settings were edited directly.
+            {t(
+              drifted.length === 1
+                ? 'groupRepo.panel.driftedSingle'
+                : 'groupRepo.panel.driftedMultiple',
+              {
+                names: drifted.map((p) => p.name).join(', '),
+                repo: repoLabel,
+                branch: repo.main_branch,
+              }
+            )}
           </p>
           <Button
             size="sm"
@@ -248,22 +270,24 @@ export function GroupRepositoryPanel({
             onClick={() => void retry()}
             disabled={reapply.isPending}
           >
-            {reapply.isPending ? 'Applying…' : 'Apply again'}
+            {reapply.isPending
+              ? t('groupRepo.panel.applying')
+              : t('groupRepo.panel.applyAgain')}
           </Button>
         </div>
       )}
 
       {group.projects.length === 0 ? (
         <p className="px-4 py-4 text-sm text-muted-foreground">
-          No services yet.{' '}
+          {t('groupRepo.panel.noServicesPrefix')}{' '}
           <button
             type="button"
             className="font-medium text-foreground underline"
             onClick={onImport}
           >
-            Add the apps in {repoLabel}
+            {t('groupRepo.panel.noServicesLink', { repo: repoLabel })}
           </button>{' '}
-          as services.
+          {t('groupRepo.panel.noServicesSuffix')}
         </p>
       ) : (
         <ul className="divide-y">
@@ -282,11 +306,11 @@ export function GroupRepositoryPanel({
               <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">
                 {sameRepo(p)
                   ? normalizeDirectory(p.directory) === '.'
-                    ? '(repository root)'
+                    ? t('groupRepo.panel.repositoryRoot')
                     : normalizeDirectory(p.directory)
                   : p.repo_owner
                     ? `${p.repo_owner}/${p.repo_name}`
-                    : 'Not deployed from Git'}
+                    : t('groupRepo.panel.notDeployedFromGit')}
               </span>
               <MemberStatus
                 member={p}
@@ -325,16 +349,19 @@ function MemberStatus({
   onFollow: () => void
   onUnfollow: () => void
 }) {
+  const { t } = useI18n()
   if (member.inherits_repository) {
     return (
       <span className="flex items-center gap-2 text-xs">
         {member.follows_repository === false ? (
           <span className="flex items-center gap-1 text-warning">
-            <AlertTriangle className="size-3.5" /> Not on {branch}
+            <AlertTriangle className="size-3.5" />{' '}
+            {t('groupRepo.panel.memberNotOnBranch', { branch })}
           </span>
         ) : (
           <span className="flex items-center gap-1 text-muted-foreground">
-            <Check className="size-3.5" /> Follows {branch}
+            <Check className="size-3.5" />{' '}
+            {t('groupRepo.panel.memberFollowsBranch', { branch })}
           </span>
         )}
         <Button
@@ -344,7 +371,7 @@ function MemberStatus({
           disabled={busy}
           onClick={onUnfollow}
         >
-          Stop following
+          {t('groupRepo.panel.stopFollowingAction')}
         </Button>
       </span>
     )
@@ -355,7 +382,9 @@ function MemberStatus({
   if (sameRepo) {
     return (
       <span className="flex items-center gap-2 text-xs text-muted-foreground">
-        On {member.main_branch}, set on the service
+        {t('groupRepo.panel.memberCustomBranch', {
+          branch: member.main_branch,
+        })}
         <Button
           variant="outline"
           size="sm"
@@ -363,17 +392,21 @@ function MemberStatus({
           disabled={busy}
           onClick={onFollow}
         >
-          Follow project
+          {t('groupRepo.panel.followProjectAction')}
         </Button>
       </span>
     )
   }
   if (member.source_type === 'git') {
     return (
-      <span className="text-xs text-muted-foreground">Its own repository</span>
+      <span className="text-xs text-muted-foreground">
+        {t('groupRepo.panel.memberOwnRepo')}
+      </span>
     )
   }
   return (
-    <span className="text-xs text-muted-foreground">Not deployed from Git</span>
+    <span className="text-xs text-muted-foreground">
+      {t('groupRepo.panel.notDeployedFromGit')}
+    </span>
   )
 }

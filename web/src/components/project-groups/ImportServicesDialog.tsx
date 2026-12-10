@@ -3,7 +3,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { useForm, useWatch } from 'react-hook-form'
+import { useForm, useWatch, type Path } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import * as z from 'zod/v4'
 import { toast } from 'sonner'
@@ -37,6 +37,8 @@ import {
   FormMessage,
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
+import { selectPluralKey, useI18n, type TranslateFn } from '@/i18n'
+import { serviceCount } from '@/lib/terminology'
 import { getErrorMessage } from '@/utils/errorHandling'
 import { ServicePresetIcon } from './ServicePresetIcon'
 import {
@@ -46,13 +48,14 @@ import {
 } from './follow-instantiation'
 import {
   defaultSelection,
+  formatImportRowFailure,
   fromPublicPreset,
   importedApp,
-  importRowStates,
+  importRowStatuses,
   isNestedApp,
   normalizeDirectory,
   suggestServiceName,
-  type ImportRowState,
+  type ImportRowStatus,
 } from './repository-import'
 import { useInvalidateGroups } from './useProjectGroups'
 
@@ -72,36 +75,108 @@ interface ActiveImport {
   id: number
   keys: string[]
   names: string[]
-  states: ImportRowState[]
+  states: ImportRowStatus[]
+}
+
+/**
+ * Structured import error state so switching locales re-translates client
+ * wording immediately while keeping server-provided `detail` intact.
+ */
+type ImportErrorState =
+  | { kind: 'timed_out'; id: number }
+  | { kind: 'interrupted' }
+  | { kind: 'stopped'; detail: string | null }
+  | { kind: 'poll_lost'; id: number }
+  | { kind: 'retry_failed'; id: number; error: unknown }
+  | { kind: 'start_failed'; error: unknown }
+
+function formatImportError(error: ImportErrorState, t: TranslateFn): string {
+  switch (error.kind) {
+    case 'timed_out':
+      return t('groupImport.error.timedOut', { id: error.id })
+    case 'interrupted':
+      return t('groupImport.error.interrupted')
+    case 'stopped':
+      return t('groupImport.error.stopped', {
+        reason: error.detail ?? t('groupImport.error.stepFailedFallback'),
+      })
+    case 'poll_lost':
+      return t('groupImport.error.pollLostTrack', { id: error.id })
+    case 'retry_failed':
+      return getErrorMessage(
+        error.error,
+        t('groupImport.error.retryFailed', { id: error.id }),
+        t
+      )
+    case 'start_failed':
+      return getErrorMessage(error.error, t('groupImport.error.startFailed'), t)
+  }
 }
 
 const keyOf = (app: ProjectPresetResponse) =>
   `${app.preset}::${normalizeDirectory(app.path)}`
 
 /** One scanned app: whether to add it and what to call the service. */
-const importFormSchema = z.object({
-  rows: z
-    .array(
-      z.object({
-        key: z.string(),
-        name: z.string(),
-        selected: z.boolean(),
-      })
-    )
-    .superRefine((rows, ctx) => {
-      rows.forEach((row, index) => {
-        if (row.selected && !row.name.trim()) {
-          ctx.addIssue({
-            code: 'custom',
-            path: [index, 'name'],
-            message: 'Give the service a name.',
-          })
-        }
-      })
-    }),
-})
+function createImportFormSchema(t: TranslateFn) {
+  return z.object({
+    rows: z
+      .array(
+        z.object({
+          key: z.string(),
+          name: z.string(),
+          selected: z.boolean(),
+        })
+      )
+      .superRefine((rows, ctx) => {
+        rows.forEach((row, index) => {
+          if (row.selected && !row.name.trim()) {
+            ctx.addIssue({
+              code: 'custom',
+              path: [index, 'name'],
+              message: t('groupImport.validation.nameRequired'),
+            })
+          }
+        })
+      }),
+  })
+}
 
-type ImportFormValues = z.infer<typeof importFormSchema>
+type ImportFormValues = z.infer<ReturnType<typeof createImportFormSchema>>
+
+function collectClientErrorPaths(
+  errorObj: unknown,
+  prefix = ''
+): Path<ImportFormValues>[] {
+  if (!errorObj || typeof errorObj !== 'object') return []
+  if (Array.isArray(errorObj)) {
+    const paths: Path<ImportFormValues>[] = []
+    errorObj.forEach((item, index) => {
+      if (!item) return
+      const next = prefix ? `${prefix}.${index}` : String(index)
+      paths.push(...collectClientErrorPaths(item, next))
+    })
+    return paths
+  }
+  const record = errorObj as Record<string, unknown>
+  if (typeof record.type === 'string') {
+    if (
+      prefix &&
+      record.type !== 'server' &&
+      record.type !== 'manual' &&
+      record.type !== 'root'
+    ) {
+      return [prefix as Path<ImportFormValues>]
+    }
+    return []
+  }
+  const paths: Path<ImportFormValues>[] = []
+  for (const [key, value] of Object.entries(record)) {
+    if (!value || key === 'ref' || key === 'root') continue
+    const next = prefix ? `${prefix}.${key}` : key
+    paths.push(...collectClientErrorPaths(value, next))
+  }
+  return paths
+}
 
 /** The names, checked rows and row states a freshly scanned list starts with. */
 function seedRows({
@@ -121,7 +196,7 @@ function seedRows({
 }): {
   names: Record<string, string>
   selected: Set<string>
-  status: Record<string, ImportRowState>
+  status: Record<string, ImportRowStatus>
 } {
   const taken = new Set(serviceNames.map((name) => name.toLowerCase()))
   const preselected = defaultSelection(allDirs, new Set(usedDirectories.keys()))
@@ -136,14 +211,14 @@ function seedRows({
   }
   // An import left half-done keeps its rows checked, so finishing it is
   // one click instead of a service stranded outside the project.
-  const status: Record<string, ImportRowState> = {}
+  const status: Record<string, ImportRowStatus> = {}
   if (unfinished) {
     unfinished.keys.forEach((key, i) => {
       names[key] = unfinished.names[i]
       selected.add(key)
       status[key] = unfinished.states[i] ?? {
         state: 'failed',
-        message: 'Not added yet. Retry to continue.',
+        failure: { kind: 'not_added_retry' },
       }
     })
   }
@@ -159,6 +234,7 @@ export function ImportServicesDialog({
   open,
   onOpenChange,
 }: ImportServicesDialogProps) {
+  const { t, locale } = useI18n()
   const invalidate = useInvalidateGroups()
   // Directories and names already taken in this project. The server plans
   // unique slugs itself, so services elsewhere need no client-side check.
@@ -217,9 +293,9 @@ export function ImportServicesDialog({
   // What the form starts from; replaced (and the form with it) whenever a
   // freshly scanned list is seeded below. Edits live in the form.
   const [seed, setSeed] = useState<ImportFormValues>({ rows: [] })
-  const [status, setStatus] = useState<Record<string, ImportRowState>>({})
+  const [status, setStatus] = useState<Record<string, ImportRowStatus>>({})
   const [running, setRunning] = useState(false)
-  const [importError, setImportError] = useState<string | null>(null)
+  const [importError, setImportError] = useState<ImportErrorState | null>(null)
   // Kept across retries and reopening the dialog, unlike `status`.
   const [active, setActive] = useState<ActiveImport | null>(null)
   // Stops following when the dialog closes or unmounts; the server keeps
@@ -233,8 +309,9 @@ export function ImportServicesDialog({
   )
 
   // Suggest a name for every app; check the ones worth adding by default.
-  // Recomputed when the scan result or dialog changes, not on every edit, by
-  // comparing the inputs while rendering rather than in an effect.
+  // Recomputed when the scan result or dialog changes, not on every edit or
+  // locale switch, by comparing the inputs while rendering rather than in an
+  // effect.
   const seedInputs = [
     open,
     apps,
@@ -264,10 +341,24 @@ export function ImportServicesDialog({
     }
   }
 
+  const resolver = useMemo(() => zodResolver(createImportFormSchema(t)), [t])
+
   const form = useForm<ImportFormValues>({
-    resolver: zodResolver(importFormSchema),
+    resolver,
     values: seed,
   })
+
+  const errorsRef = useRef(form.formState.errors)
+  useEffect(() => {
+    errorsRef.current = form.formState.errors
+  })
+  useEffect(() => {
+    const paths = collectClientErrorPaths(errorsRef.current)
+    if (paths.length > 0) {
+      void form.trigger(paths)
+    }
+  }, [locale, form])
+
   const watchedRows = useWatch({ control: form.control, name: 'rows' })
   // The form takes a new seed one commit after it is set; until it has, the
   // seed itself stands in, so a row is never looked up in the previous scan.
@@ -311,7 +402,7 @@ export function ImportServicesDialog({
         (await getInstantiation({ path: { id }, signal, throwOnError: true }))
           .data,
       onUpdate: (data) => {
-        const states = importRowStates(data)
+        const states = importRowStatuses(data)
         setActive((prev) =>
           prev?.id === current.id ? { ...prev, states } : prev
         )
@@ -336,7 +427,7 @@ export function ImportServicesDialog({
     setRunning(false)
     onOpenChange(false)
     toast.info(
-      `The import keeps running. Its progress is shown on ${group.name}'s overview.`
+      t('groupImport.toast.runningInBackground', { projectName: group.name })
     )
   }
 
@@ -373,7 +464,7 @@ export function ImportServicesDialog({
           id: data.id,
           keys: chosen.map(keyOf),
           names: chosen.map((app) => nameOf(keyOf(app)).trim()),
-          states: importRowStates(data),
+          states: importRowStatuses(data),
         }
         setActive(current)
         startedId = current.id
@@ -381,9 +472,7 @@ export function ImportServicesDialog({
       const outcome = await follow(current)
       if (outcome.kind === 'aborted') return
       if (outcome.kind === 'timed_out') {
-        setImportError(
-          `Import #${current.id} is taking longer than expected and keeps running on the server. Close this dialog; its progress is shown on the project overview.`
-        )
+        setImportError({ kind: 'timed_out', id: current.id })
         return
       }
       const result = outcome.instantiation
@@ -391,22 +480,25 @@ export function ImportServicesDialog({
         setActive(null)
         const added = result.services.length
         toast.success(
-          `Added ${added} ${added === 1 ? 'service' : 'services'} to ${group.name}`
+          t('groupImport.toast.addedServices', {
+            services: serviceCount(added, t, locale),
+            projectName: group.name,
+          })
         )
       } else {
         setImportError(
           result.status === 'interrupted'
-            ? 'The server restarted before the import finished. Retry to continue where it stopped.'
-            : `The import stopped: ${result.error ?? 'a step failed'}. Retrying continues where it stopped; services already added are kept.`
+            ? { kind: 'interrupted' }
+            : { kind: 'stopped', detail: result.error ?? null }
         )
       }
     } catch (err) {
       setImportError(
         err instanceof InstantiationPollError
-          ? err.message
+          ? { kind: 'poll_lost', id: err.instantiationId }
           : startedId !== null
-            ? getErrorMessage(err, `Import #${startedId} could not be retried.`)
-            : getErrorMessage(err, 'The import could not be started.')
+            ? { kind: 'retry_failed', id: startedId, error: err }
+            : { kind: 'start_failed', error: err }
       )
     } finally {
       setRunning(false)
@@ -432,13 +524,14 @@ export function ImportServicesDialog({
 
   let body: React.ReactNode
   if (repoQuery.isLoading) {
-    body = <Scanning label="Loading the project's repository…" />
+    body = <Scanning label={t('groupImport.scanning.loadingRepo')} />
   } else if (repoQuery.isError) {
     body = (
       <Problem
         message={getErrorMessage(
           repoQuery.error,
-          "The project's repository could not be loaded."
+          t('groupImport.error.loadRepoFailed'),
+          t
         )}
         onRetry={() => void repoQuery.refetch()}
       />
@@ -446,21 +539,24 @@ export function ImportServicesDialog({
   } else if (!repo) {
     body = (
       <p className="text-sm text-muted-foreground">
-        This project has no repository yet. Connect one first.
+        {t('groupImport.empty.noRepo')}
       </p>
     )
   } else if (!scannable) {
     body = (
       <p className="text-sm text-muted-foreground">
-        {repo.repo_owner}/{repo.repo_name} is not in its git connection&apos;s
-        repository list yet, so it cannot be scanned. Sync the connection under
-        Git providers, then try again.
+        {t('groupImport.empty.notScannable', {
+          repo: `${repo.repo_owner}/${repo.repo_name}`,
+        })}
       </p>
     )
   } else if (scan.isLoading) {
     body = (
       <Scanning
-        label={`Scanning ${repo.repo_owner}/${repo.repo_name}@${repo.main_branch} for apps…`}
+        label={t('groupImport.scanning.scanningRepo', {
+          repo: `${repo.repo_owner}/${repo.repo_name}`,
+          branch: repo.main_branch,
+        })}
       />
     )
   } else if (scan.isError) {
@@ -468,7 +564,8 @@ export function ImportServicesDialog({
       <Problem
         message={getErrorMessage(
           scan.error,
-          'The repository could not be scanned.'
+          t('groupImport.error.scanFailed'),
+          t
         )}
         onRetry={() => void scan.refetch()}
       />
@@ -476,22 +573,35 @@ export function ImportServicesDialog({
   } else if (apps.length === 0) {
     body = (
       <p className="text-sm text-muted-foreground">
-        No apps were detected in {repo.repo_owner}/{repo.repo_name}@
-        {repo.main_branch}. Apps are recognised by their framework files or a
-        Dockerfile.
+        {t('groupImport.empty.noApps', {
+          repo: `${repo.repo_owner}/${repo.repo_name}`,
+          branch: repo.main_branch,
+        })}
       </p>
     )
   } else {
     const selectable = apps.filter((a) => status[keyOf(a)]?.state !== 'done')
     const allChecked =
       selectable.length > 0 && selectable.every((a) => isSelected(keyOf(a)))
+    const foundText = t(
+      selectPluralKey(
+        locale,
+        apps.length,
+        'groupImport.list.appsFound.one',
+        'groupImport.list.appsFound.other'
+      ),
+      { count: apps.length }
+    )
     body = (
       <div className="space-y-2">
         <div className="flex items-center justify-between text-xs text-muted-foreground">
           <span>
-            {apps.length} {apps.length === 1 ? 'app' : 'apps'} found ·{' '}
-            {selectedCount} selected
-            {selectedCount === 0 && ' — check the ones to deploy'}
+            {selectedCount === 0
+              ? t('groupImport.list.summaryNone', { found: foundText })
+              : t('groupImport.list.summary', {
+                  found: foundText,
+                  count: selectedCount,
+                })}
           </span>
           <button
             type="button"
@@ -505,7 +615,9 @@ export function ImportServicesDialog({
               )
             }
           >
-            {allChecked ? 'Clear' : 'Select all'}
+            {allChecked
+              ? t('groupImport.list.clear')
+              : t('groupImport.list.selectAll')}
           </button>
         </div>
         <ul className="max-h-80 divide-y overflow-y-auto rounded-lg border">
@@ -529,7 +641,7 @@ export function ImportServicesDialog({
                           checked={isSelected(key)}
                           disabled={running || done || created}
                           onCheckedChange={() => toggle(key)}
-                          aria-label={`Add ${dir}`}
+                          aria-label={t('groupImport.list.addDirAria', { dir })}
                         />
                         <ServicePresetIcon
                           preset={app.preset}
@@ -537,26 +649,29 @@ export function ImportServicesDialog({
                         />
                         <div className="min-w-0 flex-1">
                           <p className="truncate font-mono text-sm">
-                            {dir === '.' ? '(repository root)' : dir}
+                            {dir === '.'
+                              ? t('groupRepo.panel.repositoryRoot')
+                              : dir}
                           </p>
                           <p className="truncate text-xs text-muted-foreground">
                             {app.presetLabel}
                             {isNestedApp(dir, allDirs) &&
-                              ' · inside another app'}
+                              ` · ${t('groupImport.list.nestedTag')}`}
                             {existing &&
                               !done &&
                               !created &&
-                              ` · already deployed as ${existing}`}
+                              ` · ${t('groupImport.list.alreadyDeployedTag', { name: existing })}`}
                           </p>
                         </div>
                         {done ? (
                           <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                            <Check className="size-3.5" /> Added
+                            <Check className="size-3.5" />{' '}
+                            {t('groupImport.rowStatus.added')}
                           </span>
                         ) : rowStatus?.state === 'running' ? (
                           <span className="flex items-center gap-1 text-xs text-muted-foreground">
                             <Loader2 className="size-3.5 animate-spin" />{' '}
-                            Adding…
+                            {t('groupImport.rowStatus.adding')}
                           </span>
                         ) : (
                           <FormControl>
@@ -565,7 +680,12 @@ export function ImportServicesDialog({
                               value={field.value ?? ''}
                               disabled={running || created || !isSelected(key)}
                               className="h-8 w-40"
-                              aria-label={`Service name for ${dir}`}
+                              aria-label={t(
+                                'groupImport.list.serviceNameAria',
+                                {
+                                  dir,
+                                }
+                              )}
                             />
                           </FormControl>
                         )}
@@ -576,7 +696,7 @@ export function ImportServicesDialog({
                           role="alert"
                           className="pl-7 text-xs text-destructive"
                         >
-                          {rowStatus.message}
+                          {formatImportRowFailure(rowStatus.failure, t)}
                         </p>
                       )}
                     </FormItem>
@@ -601,21 +721,21 @@ export function ImportServicesDialog({
     >
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Add services from the repository</DialogTitle>
+          <DialogTitle>{t('groupImport.dialog.title')}</DialogTitle>
           <DialogDescription>
             {repo ? (
               <>
-                Apps found in{' '}
+                {t('groupImport.dialog.descriptionPrefix')}{' '}
                 <span className="font-mono">
                   {repo.repo_owner}/{repo.repo_name}@{repo.main_branch}
                 </span>
-                . Each becomes a service of {group.name} that builds from its
-                directory and follows the project&apos;s branch.
-                {isPublic &&
-                  ' The repository is public and read without a connection, so they deploy when you deploy them, not on push.'}
+                {t('groupImport.dialog.descriptionSuffix', {
+                  projectName: group.name,
+                })}
+                {isPublic && ` ${t('groupImport.dialog.publicNote')}`}
               </>
             ) : (
-              'Each app in the repository becomes a service of this project.'
+              t('groupImport.dialog.descriptionNoRepo')
             )}
           </DialogDescription>
         </DialogHeader>
@@ -633,7 +753,7 @@ export function ImportServicesDialog({
             {body}
             {importError && (
               <p role="alert" className="text-sm text-destructive">
-                {importError}
+                {formatImportError(importError, t)}
               </p>
             )}
             <DialogFooter>
@@ -650,7 +770,7 @@ export function ImportServicesDialog({
                       scan.isFetching ? 'size-4 animate-spin' : 'size-4'
                     }
                   />
-                  Scan again
+                  {t('groupImport.dialog.scanAgain')}
                 </Button>
               )}
               {running && active ? (
@@ -659,7 +779,7 @@ export function ImportServicesDialog({
                   variant="outline"
                   onClick={keepInBackground}
                 >
-                  Keep running in background
+                  {t('groupImport.dialog.keepInBackground')}
                 </Button>
               ) : (
                 <Button
@@ -668,7 +788,7 @@ export function ImportServicesDialog({
                   onClick={() => onOpenChange(false)}
                   disabled={!canClose}
                 >
-                  {allDone ? 'Done' : 'Cancel'}
+                  {allDone ? t('common.done') : t('common.cancel')}
                 </Button>
               )}
               {!allDone && (
@@ -678,12 +798,15 @@ export function ImportServicesDialog({
                 >
                   {running ? (
                     <>
-                      <Loader2 className="size-4 animate-spin" /> Adding…
+                      <Loader2 className="size-4 animate-spin" />{' '}
+                      {t('groupImport.rowStatus.adding')}
                     </>
                   ) : active ? (
-                    'Retry'
+                    t('common.retry')
                   ) : (
-                    `Add ${pending} ${pending === 1 ? 'service' : 'services'}`
+                    t('groupImport.dialog.addServicesAction', {
+                      services: serviceCount(pending, t, locale),
+                    })
                   )}
                 </Button>
               )}
@@ -712,11 +835,12 @@ function Problem({
   message: string
   onRetry: () => void
 }) {
+  const { t } = useI18n()
   return (
     <div role="alert" className="flex items-center gap-3 text-sm">
       <p className="flex-1 text-destructive">{message}</p>
       <Button type="button" variant="outline" size="sm" onClick={onRetry}>
-        <RefreshCw className="size-4" /> Retry
+        <RefreshCw className="size-4" /> {t('common.retry')}
       </Button>
     </div>
   )

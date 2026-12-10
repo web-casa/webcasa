@@ -1,6 +1,15 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import {
+  selectPluralKey,
+  translate,
+  type Locale,
+  type TranslateFn,
+} from '@/i18n'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
+
 /**
  * User-facing names for the two levels of the project hierarchy.
  *
@@ -17,8 +26,33 @@ export const TERMS = {
   service: { singular: 'Service', plural: 'Services' },
 } as const
 
-export function serviceCount(n: number): string {
-  return `${n} ${n === 1 ? 'service' : 'services'}`
+export function getTerms(t: TranslateFn = defaultT) {
+  return {
+    group: {
+      singular: t('terminology.group.singular'),
+      plural: t('terminology.group.plural'),
+    },
+    service: {
+      singular: t('terminology.service.singular'),
+      plural: t('terminology.service.plural'),
+    },
+  }
+}
+
+export function serviceCount(
+  n: number,
+  t: TranslateFn = defaultT,
+  locale: Locale = 'en'
+): string {
+  return t(
+    selectPluralKey(
+      locale,
+      n,
+      'terminology.serviceCount.one',
+      'terminology.serviceCount.other'
+    ),
+    { count: n }
+  )
 }
 
 /** Console route of a project group's overview. */

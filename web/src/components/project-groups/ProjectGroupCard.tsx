@@ -15,7 +15,7 @@ import type {
   ProjectGroupMemberResponse,
   ProjectGroupResponse,
 } from '@/api/client'
-import { projectPresetLabel } from '@/components/dashboard/project-card-data'
+import { formatProjectPresetLabel } from '@/components/dashboard/project-card-data'
 import { TimeAgo } from '@/components/utils/TimeAgo'
 import { Button } from '@/components/ui/button'
 import {
@@ -24,7 +24,9 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { useI18n } from '@/i18n'
 import {
+  getTerms,
   groupHref,
   groupSettingsHref,
   groupVariablesHref,
@@ -64,6 +66,8 @@ export function ProjectGroupCard({
   group: ProjectGroupResponse
   live?: Record<number, GroupServiceLive>
 }) {
+  const { locale, t, tPlural } = useI18n()
+  const terms = getTerms(t)
   const [adding, setAdding] = useState(false)
   const services = group.projects
   const shown = services.slice(0, VISIBLE_SERVICES)
@@ -94,7 +98,7 @@ export function ProjectGroupCard({
                 </span>
               ) : (
                 group.description ||
-                `Project · ${serviceCount(services.length)}`
+                `${terms.group.singular} · ${serviceCount(services.length, t, locale)}`
               )}
             </p>
           </div>
@@ -105,7 +109,9 @@ export function ProjectGroupCard({
               variant="ghost"
               size="icon"
               className="relative z-10 size-7 shrink-0"
-              aria-label={`Actions for ${group.name}`}
+              aria-label={t('projectGroups.card.actionsAria', {
+                name: group.name,
+              })}
             >
               <MoreHorizontal className="size-4" />
             </Button>
@@ -113,13 +119,17 @@ export function ProjectGroupCard({
           <DropdownMenuContent align="end">
             <DropdownMenuItem onSelect={() => setAdding(true)}>
               <Plus className="size-4" />
-              Add services
+              {t('projectGroups.card.addServices')}
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
-              <Link to={groupVariablesHref(group.slug)}>Shared variables</Link>
+              <Link to={groupVariablesHref(group.slug)}>
+                {t('projectGroups.card.sharedVariables')}
+              </Link>
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
-              <Link to={groupSettingsHref(group.slug)}>Rename or delete</Link>
+              <Link to={groupSettingsHref(group.slug)}>
+                {t('projectGroups.card.renameOrDelete')}
+              </Link>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -127,7 +137,9 @@ export function ProjectGroupCard({
 
       {services.length === 0 ? (
         <div className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-dashed px-3 py-2.5">
-          <span className="text-sm text-muted-foreground">No services yet</span>
+          <span className="text-sm text-muted-foreground">
+            {t('projectGroups.card.noServicesYet')}
+          </span>
           <Button
             variant="outline"
             size="sm"
@@ -135,7 +147,7 @@ export function ProjectGroupCard({
             onClick={() => setAdding(true)}
           >
             <Plus className="size-4" />
-            Add services
+            {t('projectGroups.card.addServices')}
           </Button>
         </div>
       ) : (
@@ -163,7 +175,7 @@ export function ProjectGroupCard({
                       preset={service.preset}
                       className="size-4 rounded"
                     />
-                    {projectPresetLabel(service.preset)}
+                    {formatProjectPresetLabel(service.preset, t)}
                   </span>
                 )}
               </Link>
@@ -171,7 +183,11 @@ export function ProjectGroupCard({
           ))}
           {hidden > 0 && (
             <li className="px-1.5 py-1 text-xs text-muted-foreground">
-              +{hidden} more {hidden === 1 ? 'service' : 'services'}
+              {tPlural(
+                hidden,
+                'projectGroups.card.moreServices.one',
+                'projectGroups.card.moreServices.other'
+              )}
             </li>
           )}
         </ul>
@@ -180,7 +196,7 @@ export function ProjectGroupCard({
       <div className="mt-auto pt-3">
         <div className="border-t pt-3">
           <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-            Latest deployment
+            {t('projectGroups.card.latestDeployment')}
           </p>
           {latest?.last_deployment ? (
             <p className="mt-1 truncate text-xs text-muted-foreground">
@@ -189,7 +205,9 @@ export function ProjectGroupCard({
               <TimeAgo date={latest.last_deployment} />
             </p>
           ) : (
-            <p className="mt-1 text-xs text-muted-foreground">Not deployed</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {t('projectGroups.card.notDeployed')}
+            </p>
           )}
         </div>
       </div>
@@ -211,7 +229,8 @@ function ServiceLiveStatus({
   live: GroupServiceLive
   preset?: string | null
 }) {
-  const traffic = groupServiceTrafficLabel(live)
+  const { locale, t } = useI18n()
+  const traffic = groupServiceTrafficLabel(live, t, locale)
   // The same icons as a service card's "API requests" and "visitors" lines,
   // without the words: in a three-column grid the name needs that room. The
   // count has a fixed width so the sparklines line up from row to row.
@@ -243,6 +262,7 @@ function ServiceLiveStatus({
 
 /** The group's "logo": its services' preset logos, overlapping. */
 function PresetStack({ services }: { services: ProjectGroupMemberResponse[] }) {
+  const { t } = useI18n()
   if (services.length === 0) {
     return (
       <span className="flex size-10 shrink-0 items-center justify-center rounded-md border bg-muted/55 text-muted-foreground">
@@ -257,7 +277,9 @@ function PresetStack({ services }: { services: ProjectGroupMemberResponse[] }) {
   return (
     <span
       className="flex shrink-0 items-center -space-x-2"
-      title={presets.map(projectPresetLabel).join(', ')}
+      title={presets
+        .map((preset) => formatProjectPresetLabel(preset, t))
+        .join(', ')}
     >
       {shown.map((preset) => (
         <ServicePresetIcon

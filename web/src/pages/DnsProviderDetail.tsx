@@ -69,6 +69,7 @@ import {
   type ConflictDecisions,
 } from '@/components/domains/hostname-conflicts'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useI18n, type Locale, type TranslateFn } from '@/i18n'
 import {
   Button,
   Callout,
@@ -95,8 +96,8 @@ import {
   Trash2,
   XCircle,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useForm, type FieldValues, type UseFormReturn } from 'react-hook-form'
 import { Link, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
 import { z } from 'zod'
@@ -138,51 +139,77 @@ function formatProviderType(type: string): string {
   }
 }
 
-// Edit form schema
-const editFormSchema = z.object({
-  name: z.string().min(1, 'Name is required'),
-  description: z.string().optional(),
-  is_active: z.boolean(),
-})
+function revalidateClientFormErrors<T extends FieldValues>(
+  form: UseFormReturn<T>
+) {
+  const clientErrorFields = (
+    Object.entries(form.formState.errors) as Array<
+      [keyof T & string, { type?: string } | undefined]
+    >
+  )
+    .filter(([, err]) => err && err.type !== 'server' && err.type !== 'manual')
+    .map(([field]) => field)
+  if (clientErrorFields.length > 0) {
+    void form.trigger(clientErrorFields as Parameters<typeof form.trigger>[0])
+  }
+}
 
-type EditFormData = z.infer<typeof editFormSchema>
+// Edit form schema
+function createEditFormSchema(t: TranslateFn) {
+  return z.object({
+    name: z.string().min(1, t('dnsProviderDetail.validation.nameRequired')),
+    description: z.string().optional(),
+    is_active: z.boolean(),
+  })
+}
+
+type EditFormData = z.infer<ReturnType<typeof createEditFormSchema>>
 
 // Add domain form schema
-const addDomainFormSchema = z.object({
-  domain: z
-    .string()
-    .min(1, 'Choose a DNS zone')
-    .regex(
-      /^([a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}$/,
-      'Invalid DNS zone name'
-    ),
-  auto_manage: z.boolean(),
-  proxied_by_default: z.boolean(),
-})
+function createAddDomainFormSchema(t: TranslateFn) {
+  return z.object({
+    domain: z
+      .string()
+      .min(1, t('dnsProviderDetail.validation.zoneRequired'))
+      .regex(
+        /^([a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}$/,
+        t('dnsProviderDetail.validation.zoneInvalid')
+      ),
+    auto_manage: z.boolean(),
+    proxied_by_default: z.boolean(),
+  })
+}
 
-type AddDomainFormData = z.infer<typeof addDomainFormSchema>
+type AddDomainFormData = z.infer<ReturnType<typeof createAddDomainFormSchema>>
 
 // The record recipe's single verdict, derived from is_active / last_error
 // rather than inventing a new severity ordering: an inactive provider is an
 // intentional off-state (idle), an active one with a recent error is a
 // warning, and a healthy active provider is ok.
-function providerVerdict(provider: {
-  is_active: boolean
-  last_error?: string | null
-}): { tone: StatusTone; label: string } {
-  if (!provider.is_active) return { tone: 'idle', label: 'Inactive' }
-  if (provider.last_error) return { tone: 'warn', label: 'Active — error' }
-  return { tone: 'ok', label: 'Active' }
+function providerVerdict(
+  provider: {
+    is_active: boolean
+    last_error?: string | null
+  },
+  t: TranslateFn
+): { tone: StatusTone; label: string } {
+  if (!provider.is_active)
+    return { tone: 'idle', label: t('dnsProviderDetail.status.inactive') }
+  if (provider.last_error)
+    return { tone: 'warn', label: t('dnsProviderDetail.status.activeError') }
+  return { tone: 'ok', label: t('dnsProviderDetail.status.active') }
 }
 
 function providerFacts(
   provider: { provider_type: string; is_active: boolean; created_at: string },
   managedDomainsCount: number | undefined,
-  zonesCount: number | undefined
+  zonesCount: number | undefined,
+  locale: Locale,
+  t: TranslateFn
 ): DetailFact[] {
   return [
     {
-      label: 'Type',
+      label: t('dnsProviderDetail.facts.type'),
       value: (
         <span className="inline-flex items-center gap-1.5">
           {getProviderIcon(provider.provider_type, 'h-3.5 w-3.5')}
@@ -191,22 +218,22 @@ function providerFacts(
       ),
     },
     {
-      label: 'Managed zones',
+      label: t('dnsProviderDetail.facts.managedZones'),
       value: managedDomainsCount !== undefined ? managedDomainsCount : '—',
     },
     {
-      label: 'Available zones',
+      label: t('dnsProviderDetail.facts.availableZones'),
       value: !provider.is_active
-        ? 'Inactive'
+        ? t('dnsProviderDetail.status.inactive')
         : zonesCount !== undefined
           ? zonesCount
           : '—',
     },
     {
-      label: 'Added',
+      label: t('dnsProviderDetail.facts.added'),
       value: (
-        <span title={fmtDateTime(provider.created_at)}>
-          {fmtRelativeTime(provider.created_at)}
+        <span title={fmtDateTime(provider.created_at, locale)}>
+          {fmtRelativeTime(provider.created_at, Date.now(), locale)}
         </span>
       ),
     },
@@ -244,6 +271,7 @@ function DnsProviderDetailSkeleton({
 }
 
 export default function DnsProviderDetail() {
+  const { locale, t, tPlural } = useI18n()
   const { id } = useParams<{ id: string }>()
   const providerId = parseInt(id || '0', 10)
   const { setBreadcrumbs } = useBreadcrumbs()
@@ -267,7 +295,7 @@ export default function DnsProviderDetail() {
     queryKey: ['dnsProvider', providerId],
     queryFn: async () => {
       const response = await getProvider({ path: { id: providerId } })
-      return requireDeliveryData(response)
+      return requireDeliveryData(response, t)
     },
     enabled: !!providerId,
   })
@@ -281,7 +309,7 @@ export default function DnsProviderDetail() {
     queryKey: ['dnsProviderDomains', providerId],
     queryFn: async () => {
       const response = await listManagedDomains({ path: { id: providerId } })
-      return requireDeliveryData(response)
+      return requireDeliveryData(response, t)
     },
     enabled: !!providerId,
   })
@@ -296,7 +324,7 @@ export default function DnsProviderDetail() {
     queryKey: ['dnsProviderZones', providerId],
     queryFn: async () => {
       const response = await listProviderZones({ path: { id: providerId } })
-      return requireDeliveryData(response)
+      return requireDeliveryData(response, t)
     },
     enabled: !!providerId && !!provider?.is_active,
   })
@@ -316,16 +344,16 @@ export default function DnsProviderDetail() {
         is_active: data.is_active,
       }
       const response = await updateProvider({ path: { id: providerId }, body })
-      return requireDeliveryData(response)
+      return requireDeliveryData(response, t)
     },
     onSuccess: () => {
-      toast.success('Provider updated successfully')
+      toast.success(t('dnsProviderDetail.toast.updated'))
       queryClient.invalidateQueries({ queryKey: ['dnsProvider', providerId] })
       queryClient.invalidateQueries({ queryKey: ['dnsProviders'] })
       setIsEditDialogOpen(false)
     },
     onError: (err: Error) => {
-      toast.error('Failed to update provider', {
+      toast.error(t('dnsProviderDetail.toast.updateFailed'), {
         description: err.message,
       })
     },
@@ -334,15 +362,15 @@ export default function DnsProviderDetail() {
   const deleteProviderMut = useMutation({
     mutationFn: async () => {
       const response = await deleteProvider({ path: { id: providerId } })
-      if (response.error) throw new Error(deliveryError(response.error))
+      if (response.error) throw new Error(deliveryError(response.error, t))
     },
     onSuccess: () => {
-      toast.success('Provider deleted successfully')
+      toast.success(t('dnsProviderDetail.toast.deleted'))
       queryClient.invalidateQueries({ queryKey: ['dnsProviders'] })
       navigate('/dns-providers')
     },
     onError: (err: Error) => {
-      toast.error('Failed to delete provider', {
+      toast.error(t('dnsProviderDetail.toast.deleteFailed'), {
         description: err.message,
       })
     },
@@ -353,22 +381,22 @@ export default function DnsProviderDetail() {
       const response = await testProviderConnection({
         path: { id: providerId },
       })
-      return requireDeliveryData(response)
+      return requireDeliveryData(response, t)
     },
     onSuccess: (result) => {
       if (result?.success) {
-        toast.success('Connection test successful', {
+        toast.success(t('dnsProviderDetail.toast.connectionSuccess'), {
           description: result.message,
         })
       } else {
-        toast.error('Connection test failed', {
+        toast.error(t('dnsProviderDetail.toast.connectionFailed'), {
           description: result?.message,
         })
       }
       refetch()
     },
     onError: (err: Error) => {
-      toast.error('Connection test failed', {
+      toast.error(t('dnsProviderDetail.toast.connectionFailed'), {
         description: err.message,
       })
     },
@@ -388,19 +416,21 @@ export default function DnsProviderDetail() {
           sync_generated_records: data.proxied_by_default,
         },
       })
-      requireDeliveryData(response)
+      requireDeliveryData(response, t)
       return { tunnelError: null as string | null }
     },
     onSuccess: ({ tunnelError }) => {
       if (tunnelError) {
-        toast.warning('Zone added, but its tunnel was not created', {
-          description: `${tunnelError} Set it up from a worker's page.`,
+        toast.warning(t('dnsProviderDetail.toast.zoneAddedNoTunnel'), {
+          description: t('dnsProviderDetail.toast.zoneAddedNoTunnelDesc', {
+            error: tunnelError,
+          }),
         })
       } else {
         toast.success(
           zoneTunnel.mode === 'tunnel'
-            ? 'Zone and tunnel added. Apps under it go live through the tunnel.'
-            : 'Zone added successfully'
+            ? t('dnsProviderDetail.toast.zoneAndTunnelAdded')
+            : t('dnsProviderDetail.toast.zoneAdded')
         )
       }
       refetchDomains()
@@ -409,7 +439,7 @@ export default function DnsProviderDetail() {
       addDomainForm.reset()
     },
     onError: (err: Error) => {
-      toast.error('Failed to add zone', {
+      toast.error(t('dnsProviderDetail.toast.zoneAddFailed'), {
         description: err.message,
       })
     },
@@ -420,15 +450,15 @@ export default function DnsProviderDetail() {
       const response = await removeManagedDomain({
         path: { provider_id: providerId, domain },
       })
-      if (response.error) throw new Error(deliveryError(response.error))
+      if (response.error) throw new Error(deliveryError(response.error, t))
     },
     onSuccess: () => {
-      toast.success('Zone removed successfully')
+      toast.success(t('dnsProviderDetail.toast.zoneRemoved'))
       refetchDomains()
       setDomainToRemove(null)
     },
     onError: (err: Error) => {
-      toast.error('Failed to remove zone', {
+      toast.error(t('dnsProviderDetail.toast.zoneRemoveFailed'), {
         description: err.message,
       })
     },
@@ -439,26 +469,27 @@ export default function DnsProviderDetail() {
       const result = requireDeliveryData(
         await verifyManagedDomain({
           path: { provider_id: providerId, domain },
-        })
+        }),
+        t
       )
       return result
     },
     onSuccess: (result) => {
       if (result.verified) {
-        toast.success('Zone access verified')
+        toast.success(t('dnsProviderDetail.toast.zoneVerified'))
       } else {
-        toast.error('Zone access could not be verified', {
+        toast.error(t('dnsProviderDetail.toast.zoneVerifyFailed'), {
           description:
             result.zone_access_error ??
             result.verification_error ??
-            'Check this provider’s zone permissions and try again.',
+            t('dnsProviderDetail.toast.zoneVerifyFallbackDesc'),
         })
       }
       refetchDomains()
     },
     onError: (err: Error) => {
-      toast.error('Failed to verify zone access', {
-        description: deliveryError(err),
+      toast.error(t('dnsProviderDetail.toast.zoneVerifyError'), {
+        description: deliveryError(err, t),
       })
     },
   })
@@ -486,7 +517,8 @@ export default function DnsProviderDetail() {
         await previewHostnameMode({
           path: { provider_id: providerId, domain: vars.domain },
           query: { mode: vars.target, sync: vars.syncDns },
-        })
+        }),
+        t
       ),
     onSuccess: (result, vars) => {
       setConflictDecisions({})
@@ -494,7 +526,7 @@ export default function DnsProviderDetail() {
       setHostnamePreview({ ...vars, result })
     },
     onError: (err: Error) => {
-      toast.error('Failed to preview hostname change', {
+      toast.error(t('dnsProviderDetail.toast.previewFailed'), {
         description: err.message,
       })
     },
@@ -515,15 +547,16 @@ export default function DnsProviderDetail() {
             sync_dns: vars.syncDns,
             ...vars.decisions,
           },
-        })
+        }),
+        t
       ),
     onSuccess: () => {
-      toast.success('Hostname mode applied')
+      toast.success(t('dnsProviderDetail.toast.modeApplied'))
       closeHostnamePreview()
       refetchDomains()
     },
     onError: (err: Error) => {
-      toast.error('Failed to apply hostname mode', {
+      toast.error(t('dnsProviderDetail.toast.modeApplyFailed'), {
         description: err.message,
       })
       // An apply that stopped part-way may still have saved the new mode.
@@ -553,13 +586,14 @@ export default function DnsProviderDetail() {
         await updateManagedDomain({
           path: { provider_id: providerId, domain: vars.domain },
           body: { sync_generated_records: vars.enabled },
-        })
+        }),
+        t
       ),
     onSuccess: () => {
       refetchDomains()
     },
     onError: (err: Error) => {
-      toast.error('Failed to update DNS sync setting', {
+      toast.error(t('dnsProviderDetail.toast.syncUpdateFailed'), {
         description: err.message,
       })
     },
@@ -571,24 +605,33 @@ export default function DnsProviderDetail() {
         await updateManagedDomain({
           path: { provider_id: providerId, domain: vars.domain },
           body: { proxied_by_default: vars.enabled },
-        })
+        }),
+        t
       ),
     onSuccess: (_data, vars) => {
       toast.success(
-        vars.enabled ? 'Cloudflare proxy enabled' : 'Cloudflare proxy disabled'
+        vars.enabled
+          ? t('dnsProviderDetail.toast.proxyEnabled')
+          : t('dnsProviderDetail.toast.proxyDisabled')
       )
       refetchDomains()
     },
     onError: (err: Error) => {
-      toast.error('Failed to update proxy setting', {
+      toast.error(t('dnsProviderDetail.toast.proxyUpdateFailed'), {
         description: err.message,
       })
     },
   })
 
+  const editResolver = useMemo(() => zodResolver(createEditFormSchema(t)), [t])
+  const addDomainResolver = useMemo(
+    () => zodResolver(createAddDomainFormSchema(t)),
+    [t]
+  )
+
   // Forms
   const editForm = useForm<EditFormData>({
-    resolver: zodResolver(editFormSchema),
+    resolver: editResolver,
     defaultValues: {
       name: provider?.name || '',
       description: provider?.description || '',
@@ -597,13 +640,23 @@ export default function DnsProviderDetail() {
   })
 
   const addDomainForm = useForm<AddDomainFormData>({
-    resolver: zodResolver(addDomainFormSchema),
+    resolver: addDomainResolver,
     defaultValues: {
       domain: '',
       auto_manage: true,
       proxied_by_default: false,
     },
   })
+
+  // Re-translate active client-side validation messages on locale switch
+  // without clearing user input or overwriting server errors.
+  const previousLocaleRef = useRef(locale)
+  useEffect(() => {
+    if (previousLocaleRef.current === locale) return
+    previousLocaleRef.current = locale
+    revalidateClientFormErrors(editForm)
+    revalidateClientFormErrors(addDomainForm)
+  }, [locale, editForm, addDomainForm])
 
   // Update form values when provider loads
   useEffect(() => {
@@ -619,19 +672,22 @@ export default function DnsProviderDetail() {
   useEffect(() => {
     if (provider) {
       setBreadcrumbs([
-        { label: 'DNS providers', href: '/dns-providers' },
+        {
+          label: t('dnsProviderDetail.breadcrumbParent'),
+          href: '/dns-providers',
+        },
         { label: provider.name },
       ])
     }
-  }, [provider, setBreadcrumbs])
+  }, [provider, setBreadcrumbs, t])
 
-  usePageTitle(provider?.name || 'DNS Provider')
+  usePageTitle(provider?.name || t('dnsProviderDetail.fallbackTitle'))
 
   const backAction = (
     <Button variant="ghost" size="sm" asChild>
       <Link to="/dns-providers">
         <ArrowLeft className="mr-2 size-4" />
-        Back to providers
+        {t('dnsProviderDetail.backToProviders')}
       </Link>
     </Button>
   )
@@ -645,9 +701,11 @@ export default function DnsProviderDetail() {
       <PageState
         variant="failed"
         icon={AlertCircle}
-        title="Couldn't load DNS provider"
-        description="This provider may have been deleted, or you may not have permission to view it."
-        action={<Button onClick={() => void refetch()}>Retry</Button>}
+        title={t('dnsProviderDetail.loadError.title')}
+        description={t('dnsProviderDetail.loadError.description')}
+        action={
+          <Button onClick={() => void refetch()}>{t('common.retry')}</Button>
+        }
       />
     )
   }
@@ -655,7 +713,7 @@ export default function DnsProviderDetail() {
   const providerSupportsZoneSelection = ['cloudflare', 'bunny'].includes(
     provider.provider_type.toLowerCase()
   )
-  const verdict = providerVerdict(provider)
+  const verdict = providerVerdict(provider, t)
 
   return (
     <>
@@ -671,10 +729,10 @@ export default function DnsProviderDetail() {
               size="sm"
               onClick={() => testConnectionMut.mutate()}
               busy={testConnectionMut.isPending}
-              busyLabel="Testing…"
+              busyLabel={t('dnsProviderDetail.actions.testing')}
             >
               <TestTube2 className="mr-2 size-4" />
-              Test connection
+              {t('dnsProviderDetail.actions.testConnection')}
             </Button>
             <Button
               variant="outline"
@@ -682,7 +740,7 @@ export default function DnsProviderDetail() {
               onClick={() => setIsEditDialogOpen(true)}
             >
               <Edit className="mr-2 size-4" />
-              Edit
+              {t('common.edit')}
             </Button>
             <Button
               variant="destructive"
@@ -690,19 +748,24 @@ export default function DnsProviderDetail() {
               onClick={() => setIsDeleteDialogOpen(true)}
             >
               <Trash2 className="mr-2 size-4" />
-              Delete
+              {t('common.delete')}
             </Button>
           </>
         }
         facts={providerFacts(
           provider,
           managedDomains?.length,
-          zones?.zones.length
+          zones?.zones.length,
+          locale,
+          t
         )}
         main={
           <>
             {provider.last_error && (
-              <Callout tone="error" title="Last error">
+              <Callout
+                tone="error"
+                title={t('dnsProviderDetail.lastErrorTitle')}
+              >
                 <span className="break-all font-mono text-xs">
                   {provider.last_error}
                 </span>
@@ -713,14 +776,16 @@ export default function DnsProviderDetail() {
             <Card>
               <CardHeader className="flex flex-row items-center justify-between">
                 <div>
-                  <CardTitle>Managed zones</CardTitle>
+                  <CardTitle>
+                    {t('dnsProviderDetail.managedZones.title')}
+                  </CardTitle>
                   <CardDescription>
-                    DNS zones Temps can use to manage records for projects
+                    {t('dnsProviderDetail.managedZones.description')}
                   </CardDescription>
                 </div>
                 <div className="flex items-center gap-2">
                   <Button
-                    aria-label="Refresh"
+                    aria-label={t('common.refresh')}
                     variant="outline"
                     size="sm"
                     onClick={() => refetchDomains()}
@@ -732,7 +797,7 @@ export default function DnsProviderDetail() {
                     onClick={() => setIsAddDomainDialogOpen(true)}
                   >
                     <Plus className="mr-2 h-4 w-4" />
-                    Add zone
+                    {t('dnsProviderDetail.managedZones.addZone')}
                   </Button>
                 </div>
               </CardHeader>
@@ -740,9 +805,9 @@ export default function DnsProviderDetail() {
                 {domainsError ? (
                   <Alert variant="destructive">
                     <AlertDescription>
-                      {deliveryError(domainsError)}{' '}
+                      {deliveryError(domainsError, t)}{' '}
                       <Button variant="link" onClick={() => refetchDomains()}>
-                        Retry
+                        {t('common.retry')}
                       </Button>
                     </AlertDescription>
                   </Alert>
@@ -751,11 +816,9 @@ export default function DnsProviderDetail() {
                 ) : !managedDomains?.length ? (
                   <div className="text-center py-8 text-muted-foreground">
                     <Globe className="h-12 w-12 mx-auto mb-4 opacity-50" />
-                    <p>No managed zones yet</p>
+                    <p>{t('dnsProviderDetail.managedZones.emptyTitle')}</p>
                     <p className="text-sm">
-                      Choose Add zone, select an existing account zone, then
-                      verify access. Configure a hostname from your project’s
-                      Domains page.
+                      {t('dnsProviderDetail.managedZones.emptyDescription')}
                     </p>
                   </div>
                 ) : (
@@ -776,7 +839,7 @@ export default function DnsProviderDetail() {
                                 className="flex items-center gap-1"
                               >
                                 <CheckCircle2 className="h-3 w-3" />
-                                Verified
+                                {t('dnsProviderDetail.managedZones.verified')}
                               </Badge>
                             ) : (
                               <Badge
@@ -784,11 +847,17 @@ export default function DnsProviderDetail() {
                                 className="flex items-center gap-1"
                               >
                                 <XCircle className="h-3 w-3" />
-                                Not verified
+                                {t(
+                                  'dnsProviderDetail.managedZones.notVerified'
+                                )}
                               </Badge>
                             )}
                             {domain.auto_manage && (
-                              <Badge variant="outline">Auto-managed</Badge>
+                              <Badge variant="outline">
+                                {t(
+                                  'dnsProviderDetail.managedZones.autoManaged'
+                                )}
+                              </Badge>
                             )}
                             <Badge
                               variant={
@@ -798,8 +867,12 @@ export default function DnsProviderDetail() {
                               }
                             >
                               {domain.generated_hostname_mode === 'flat'
-                                ? 'Flat hostnames'
-                                : 'Standard hostnames'}
+                                ? t(
+                                    'dnsProviderDetail.managedZones.flatHostnames'
+                                  )
+                                : t(
+                                    'dnsProviderDetail.managedZones.standardHostnames'
+                                  )}
                             </Badge>
                             {domain.zone_access_ok === false && (
                               <Badge
@@ -807,13 +880,17 @@ export default function DnsProviderDetail() {
                                 className="flex items-center gap-1"
                               >
                                 <XCircle className="h-3 w-3" />
-                                Token lacks zone access
+                                {t(
+                                  'dnsProviderDetail.managedZones.tokenLacksAccess'
+                                )}
                               </Badge>
                             )}
                           </div>
                           {domain.zone_id && (
                             <p className="truncate text-sm text-muted-foreground">
-                              Zone ID: {domain.zone_id}
+                              {t('dnsProviderDetail.managedZones.zoneId', {
+                                id: domain.zone_id,
+                              })}
                             </p>
                           )}
                           {domain.verification_error && (
@@ -843,13 +920,14 @@ export default function DnsProviderDetail() {
                                     }
                                     disabled={previewModeMut.isPending}
                                   />
-                                  Flat hostnames
+                                  {t(
+                                    'dnsProviderDetail.managedZones.flatHostnames'
+                                  )}
                                 </label>
                                 <p className="pl-12 text-xs text-muted-foreground">
-                                  Keeps generated addresses one level below this
-                                  zone so Cloudflare Universal SSL can cover
-                                  them. Changing this previews the affected
-                                  routes before applying.
+                                  {t(
+                                    'dnsProviderDetail.managedZones.flatHostnamesDesc'
+                                  )}
                                 </p>
                               </div>
                               <div className="space-y-1">
@@ -864,13 +942,14 @@ export default function DnsProviderDetail() {
                                     }
                                     disabled={syncToggleMut.isPending}
                                   />
-                                  Sync DNS records
+                                  {t(
+                                    'dnsProviderDetail.managedZones.syncDnsRecords'
+                                  )}
                                 </label>
                                 <p className="pl-12 text-xs text-muted-foreground">
-                                  Lets Temps create and update DNS records for
-                                  generated project addresses in this zone.
-                                  Existing custom domains are managed
-                                  separately.
+                                  {t(
+                                    'dnsProviderDetail.managedZones.syncDnsRecordsDesc'
+                                  )}
                                 </p>
                               </div>
                               {provider.provider_type.toLowerCase() ===
@@ -885,10 +964,13 @@ export default function DnsProviderDetail() {
                                           'flat'
                                       ) {
                                         toast.error(
-                                          'Flat hostnames are required',
+                                          t(
+                                            'dnsProviderDetail.managedZones.flatRequiredTitle'
+                                          ),
                                           {
-                                            description:
-                                              'Enable Flat hostnames first so Cloudflare Universal SSL covers generated records.',
+                                            description: t(
+                                              'dnsProviderDetail.managedZones.flatRequiredDesc'
+                                            ),
                                           }
                                         )
                                         return
@@ -900,18 +982,18 @@ export default function DnsProviderDetail() {
                                     }}
                                     disabled={proxyToggleMut.isPending}
                                   />
-                                  Proxy through Cloudflare
+                                  {t(
+                                    'dnsProviderDetail.managedZones.proxyThroughCloudflare'
+                                  )}
                                 </label>
                               )}
                             </div>
                           )}
                           {domain.proxied_by_default && (
                             <p className="text-xs text-muted-foreground">
-                              Public TLS terminates at Cloudflare; Temps serves
-                              a self-signed origin certificate. Cloudflare Full
-                              does not authenticate the origin. Full (strict)
-                              needs a separately installed valid certificate for
-                              the exact hostname or a matching wildcard.
+                              {t(
+                                'dnsProviderDetail.managedZones.proxiedTlsNote'
+                              )}
                             </p>
                           )}
                         </div>
@@ -924,13 +1006,17 @@ export default function DnsProviderDetail() {
                                 verifyDomainMut.mutate(domain.domain)
                               }
                               busy={verifyDomainMut.isPending}
-                              busyLabel="Verifying…"
+                              busyLabel={t(
+                                'dnsProviderDetail.managedZones.verifying'
+                              )}
                             >
-                              Verify
+                              {t('dnsProviderDetail.managedZones.verify')}
                             </Button>
                           )}
                           <Button
-                            aria-label="Remove domain"
+                            aria-label={t(
+                              'dnsProviderDetail.managedZones.removeDomainAria'
+                            )}
                             variant="ghost"
                             size="icon"
                             onClick={() => setDomainToRemove(domain)}
@@ -951,9 +1037,11 @@ export default function DnsProviderDetail() {
             {/* Credentials (masked) */}
             <Card>
               <CardHeader>
-                <CardTitle>Credentials</CardTitle>
+                <CardTitle>
+                  {t('dnsProviderDetail.credentials.title')}
+                </CardTitle>
                 <CardDescription>
-                  Stored credentials for this provider (masked for security)
+                  {t('dnsProviderDetail.credentials.description')}
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -974,19 +1062,24 @@ export default function DnsProviderDetail() {
 
             {/* Zones */}
             {zonesError && (
-              <Callout tone="error" title="Available zones could not be loaded">
-                {deliveryError(zonesQueryError)}{' '}
+              <Callout
+                tone="error"
+                title={t('dnsProviderDetail.availableZones.loadErrorTitle')}
+              >
+                {deliveryError(zonesQueryError, t)}{' '}
                 <Button variant="link" onClick={() => refetchZones()}>
-                  Retry
+                  {t('common.retry')}
                 </Button>
               </Callout>
             )}
             {zones && zones.zones.length > 0 && (
               <Card>
                 <CardHeader>
-                  <CardTitle>Available zones</CardTitle>
+                  <CardTitle>
+                    {t('dnsProviderDetail.availableZones.title')}
+                  </CardTitle>
                   <CardDescription>
-                    DNS zones available in this provider account
+                    {t('dnsProviderDetail.availableZones.description')}
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
@@ -999,7 +1092,9 @@ export default function DnsProviderDetail() {
                         <div className="min-w-0">
                           <p className="truncate font-medium">{zone.name}</p>
                           <p className="truncate text-sm text-muted-foreground">
-                            ID: {zone.id}
+                            {t('dnsProviderDetail.availableZones.idLabel', {
+                              id: zone.id,
+                            })}
                           </p>
                         </div>
                         <Badge variant="outline" className="shrink-0">
@@ -1025,29 +1120,34 @@ export default function DnsProviderDetail() {
         <DialogContent className="max-w-2xl">
           <DialogHeader>
             <DialogTitle>
-              Switch {hostnamePreview?.domain} to{' '}
-              {hostnamePreview?.target === 'flat' ? 'Flat' : 'Standard'}{' '}
-              hostnames
+              {hostnamePreview?.target === 'flat'
+                ? t('dnsProviderDetail.hostnamePreview.titleFlat', {
+                    domain: hostnamePreview?.domain ?? '',
+                  })
+                : t('dnsProviderDetail.hostnamePreview.titleStandard', {
+                    domain: hostnamePreview?.domain ?? '',
+                  })}
             </DialogTitle>
             <DialogDescription>
-              This is a breaking change: generated hostnames are recomputed,
-              routes reload, and certificates re-issue. Existing nested
-              hostnames stop resolving. Custom domains are not affected.
+              {t('dnsProviderDetail.hostnamePreview.description')}
             </DialogDescription>
           </DialogHeader>
 
           {hostnamePreview?.result.zone_access_ok === false && (
-            <Callout tone="error" title="Token cannot access this zone">
-              DNS records will not be synced until the provider token is granted
-              access to the zone.
+            <Callout
+              tone="error"
+              title={t('dnsProviderDetail.hostnamePreview.tokenNoAccessTitle')}
+            >
+              {t('dnsProviderDetail.hostnamePreview.tokenNoAccessDesc')}
             </Callout>
           )}
 
           <div className="max-h-80 space-y-4 overflow-y-auto">
             <div>
               <p className="mb-1 text-sm font-medium">
-                Hostname changes (
-                {hostnamePreview?.result.hostname_changes.length ?? 0})
+                {t('dnsProviderDetail.hostnamePreview.hostnameChanges', {
+                  count: hostnamePreview?.result.hostname_changes.length ?? 0,
+                })}
               </p>
               {hostnamePreview?.result.hostname_changes.length ? (
                 <ul className="space-y-1 text-sm">
@@ -1059,7 +1159,7 @@ export default function DnsProviderDetail() {
                 </ul>
               ) : (
                 <p className="text-sm text-muted-foreground">
-                  No generated hostnames change.
+                  {t('dnsProviderDetail.hostnamePreview.noHostnameChanges')}
                 </p>
               )}
             </div>
@@ -1081,7 +1181,9 @@ export default function DnsProviderDetail() {
             {hostnamePreview?.syncDns && (
               <div>
                 <p className="mb-1 text-sm font-medium">
-                  DNS record changes ({plannedChanges.length})
+                  {t('dnsProviderDetail.hostnamePreview.dnsRecordChanges', {
+                    count: plannedChanges.length,
+                  })}
                 </p>
                 {plannedChanges.length ? (
                   <ul className="space-y-1 text-sm">
@@ -1094,7 +1196,7 @@ export default function DnsProviderDetail() {
                   </ul>
                 ) : (
                   <p className="text-sm text-muted-foreground">
-                    No DNS record changes.
+                    {t('dnsProviderDetail.hostnamePreview.noDnsRecordChanges')}
                   </p>
                 )}
               </div>
@@ -1102,22 +1204,28 @@ export default function DnsProviderDetail() {
           </div>
 
           {applyModeMut.isError && (
-            <Callout tone="error" title="Applying the hostname mode failed">
-              {deliveryError(applyModeMut.error)} Preview again to review the
-              zone’s current state before retrying.
+            <Callout
+              tone="error"
+              title={t('dnsProviderDetail.hostnamePreview.applyFailedTitle')}
+            >
+              {deliveryError(applyModeMut.error, t)}{' '}
+              {t('dnsProviderDetail.hostnamePreview.applyFailedRetryHint')}
             </Callout>
           )}
 
           <DialogFooter className="gap-2 sm:items-center">
             {undecidedConflicts.length > 0 && (
               <p className="text-sm text-muted-foreground sm:mr-auto">
-                Adopt or skip {undecidedConflicts.length} more conflicting{' '}
-                {undecidedConflicts.length === 1 ? 'record' : 'records'} to
-                apply.
+                {tPlural(
+                  undecidedConflicts.length,
+                  'dnsProviderDetail.hostnamePreview.undecided.one',
+                  'dnsProviderDetail.hostnamePreview.undecided.other',
+                  { count: undecidedConflicts.length }
+                )}
               </p>
             )}
             <Button variant="outline" onClick={closeHostnamePreview}>
-              Cancel
+              {t('common.cancel')}
             </Button>
             {applyModeMut.isError && hostnamePreview && (
               <Button
@@ -1130,9 +1238,9 @@ export default function DnsProviderDetail() {
                   })
                 }
                 busy={previewModeMut.isPending}
-                busyLabel="Previewing…"
+                busyLabel={t('dnsProviderDetail.hostnamePreview.previewing')}
               >
-                Preview again
+                {t('dnsProviderDetail.hostnamePreview.previewAgain')}
               </Button>
             )}
             <Button
@@ -1152,9 +1260,9 @@ export default function DnsProviderDetail() {
                 undecidedConflicts.length > 0 || previewModeMut.isPending
               }
               busy={applyModeMut.isPending}
-              busyLabel="Applying…"
+              busyLabel={t('dnsProviderDetail.hostnamePreview.applying')}
             >
-              Apply change
+              {t('dnsProviderDetail.hostnamePreview.applyChange')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1164,8 +1272,10 @@ export default function DnsProviderDetail() {
       <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Edit DNS provider</DialogTitle>
-            <DialogDescription>Update the provider settings</DialogDescription>
+            <DialogTitle>{t('dnsProviderDetail.editDialog.title')}</DialogTitle>
+            <DialogDescription>
+              {t('dnsProviderDetail.editDialog.description')}
+            </DialogDescription>
           </DialogHeader>
           <Form {...editForm}>
             <form
@@ -1179,7 +1289,9 @@ export default function DnsProviderDetail() {
                 name="name"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Name</FormLabel>
+                    <FormLabel>
+                      {t('dnsProviderDetail.editDialog.name')}
+                    </FormLabel>
                     <FormControl>
                       <Input {...field} />
                     </FormControl>
@@ -1193,7 +1305,9 @@ export default function DnsProviderDetail() {
                 name="description"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Description</FormLabel>
+                    <FormLabel>
+                      {t('dnsProviderDetail.editDialog.descriptionField')}
+                    </FormLabel>
                     <FormControl>
                       <Textarea {...field} />
                     </FormControl>
@@ -1208,9 +1322,11 @@ export default function DnsProviderDetail() {
                 render={({ field }) => (
                   <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
                     <div className="space-y-0.5">
-                      <FormLabel className="text-base">Active</FormLabel>
+                      <FormLabel className="text-base">
+                        {t('dnsProviderDetail.editDialog.active')}
+                      </FormLabel>
                       <FormDescription>
-                        Enable or disable this provider
+                        {t('dnsProviderDetail.editDialog.activeDesc')}
                       </FormDescription>
                     </div>
                     <FormControl>
@@ -1231,16 +1347,12 @@ export default function DnsProviderDetail() {
                     <FormItem className="flex flex-row items-center justify-between rounded-lg border border-orange-500/30 bg-orange-500/5 p-4">
                       <div className="space-y-0.5 pr-4">
                         <FormLabel className="text-base">
-                          Proxy through Cloudflare
+                          {t(
+                            'dnsProviderDetail.managedZones.proxyThroughCloudflare'
+                          )}
                         </FormLabel>
                         <FormDescription>
-                          Creates proxied records, enables flat hostnames, and
-                          uses self-signed origin TLS to avoid Let&apos;s
-                          Encrypt rate limits. Cloudflare Full does not
-                          authenticate this origin. Full (strict) needs a
-                          separately installed valid exact or wildcard
-                          certificate. This switch does not change Cloudflare
-                          SSL mode.
+                          {t('dnsProviderDetail.editDialog.proxyDesc')}
                         </FormDescription>
                       </div>
                       <FormControl>
@@ -1260,14 +1372,14 @@ export default function DnsProviderDetail() {
                   variant="outline"
                   onClick={() => setIsEditDialogOpen(false)}
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </Button>
                 <Button
                   type="submit"
                   busy={updateProviderMut.isPending}
-                  busyLabel="Saving…"
+                  busyLabel={t('dnsProviderDetail.editDialog.saving')}
                 >
-                  Save
+                  {t('common.save')}
                 </Button>
               </DialogFooter>
             </form>
@@ -1282,9 +1394,11 @@ export default function DnsProviderDetail() {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Add managed zone</DialogTitle>
+            <DialogTitle>
+              {t('dnsProviderDetail.addZoneDialog.title')}
+            </DialogTitle>
             <DialogDescription>
-              Choose a DNS zone this provider account can access.
+              {t('dnsProviderDetail.addZoneDialog.description')}
             </DialogDescription>
           </DialogHeader>
           <Form {...addDomainForm}>
@@ -1299,7 +1413,9 @@ export default function DnsProviderDetail() {
                 name="domain"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>DNS zone</FormLabel>
+                    <FormLabel>
+                      {t('dnsProviderDetail.addZoneDialog.dnsZone')}
+                    </FormLabel>
                     <FormControl>
                       {providerSupportsZoneSelection ? (
                         <SearchableSelect
@@ -1312,11 +1428,17 @@ export default function DnsProviderDetail() {
                           }))}
                           placeholder={
                             zonesPending
-                              ? 'Loading zones…'
-                              : 'Select an available DNS zone'
+                              ? t(
+                                  'dnsProviderDetail.addZoneDialog.loadingZones'
+                                )
+                              : t('dnsProviderDetail.addZoneDialog.selectZone')
                           }
-                          searchPlaceholder="Search available zones…"
-                          emptyText="No available zones found"
+                          searchPlaceholder={t(
+                            'dnsProviderDetail.addZoneDialog.searchZones'
+                          )}
+                          emptyText={t(
+                            'dnsProviderDetail.addZoneDialog.noZonesFound'
+                          )}
                           disabled={
                             zonesPending ||
                             zonesError ||
@@ -1329,18 +1451,18 @@ export default function DnsProviderDetail() {
                     </FormControl>
                     <FormDescription>
                       {providerSupportsZoneSelection
-                        ? 'Choose a zone from the connected provider account. Zones already managed here are omitted.'
-                        : 'Enter the DNS zone name (for example, example.com).'}
+                        ? t('dnsProviderDetail.addZoneDialog.selectZoneDesc')
+                        : t('dnsProviderDetail.addZoneDialog.manualZoneDesc')}
                     </FormDescription>
                     {providerSupportsZoneSelection && zonesError && (
                       <p className="text-sm text-destructive">
-                        {deliveryError(zonesQueryError)}{' '}
+                        {deliveryError(zonesQueryError, t)}{' '}
                         <Button
                           type="button"
                           variant="link"
                           onClick={() => refetchZones()}
                         >
-                          Retry
+                          {t('common.retry')}
                         </Button>
                       </p>
                     )}
@@ -1349,8 +1471,9 @@ export default function DnsProviderDetail() {
                       !zonesError &&
                       zones?.zones.length === 0 && (
                         <p className="text-sm text-muted-foreground">
-                          No accessible zones were returned. Check your API key
-                          or token and make sure the account has DNS zones.
+                          {t(
+                            'dnsProviderDetail.addZoneDialog.noAccessibleZones'
+                          )}
                         </p>
                       )}
                     <FormMessage />
@@ -1365,10 +1488,10 @@ export default function DnsProviderDetail() {
                   <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
                     <div className="space-y-0.5">
                       <FormLabel className="text-base">
-                        Auto-manage DNS
+                        {t('dnsProviderDetail.addZoneDialog.autoManage')}
                       </FormLabel>
                       <FormDescription>
-                        Automatically create and update DNS records
+                        {t('dnsProviderDetail.addZoneDialog.autoManageDesc')}
                       </FormDescription>
                     </div>
                     <FormControl>
@@ -1393,12 +1516,12 @@ export default function DnsProviderDetail() {
                   variant="outline"
                   onClick={() => setIsAddDomainDialogOpen(false)}
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </Button>
                 <Button
                   type="submit"
                   busy={addDomainMut.isPending}
-                  busyLabel="Adding…"
+                  busyLabel={t('dnsProviderDetail.addZoneDialog.adding')}
                   disabled={
                     (zoneTunnel.mode === 'tunnel' &&
                       zoneTunnel.nodeIds.length === 0) ||
@@ -1409,7 +1532,7 @@ export default function DnsProviderDetail() {
                         !addDomainForm.watch('domain')))
                   }
                 >
-                  Add zone
+                  {t('dnsProviderDetail.managedZones.addZone')}
                 </Button>
               </DialogFooter>
             </form>
@@ -1421,10 +1544,10 @@ export default function DnsProviderDetail() {
       <ConfirmDeleteDialog
         open={isDeleteDialogOpen}
         onOpenChange={setIsDeleteDialogOpen}
-        resourceType="DNS provider"
+        resourceType={t('dnsProviderDetail.deleteProvider.resourceType')}
         resourceName={provider.name}
-        confirmLabel="Delete Provider"
-        consequences="All managed zones associated with this provider are removed, and DNS records for them will no longer be automatically managed."
+        confirmLabel={t('dnsProviderDetail.deleteProvider.confirmLabel')}
+        consequences={t('dnsProviderDetail.deleteProvider.consequences')}
         isPending={deleteProviderMut.isPending}
         onConfirm={() => deleteProviderMut.mutate()}
       />
@@ -1435,11 +1558,13 @@ export default function DnsProviderDetail() {
         onOpenChange={(open) => {
           if (!open) setDomainToRemove(null)
         }}
-        resourceType="managed zone"
+        resourceType={t('dnsProviderDetail.removeZone.resourceType')}
         resourceName={domainToRemove?.domain ?? ''}
-        verb="Remove"
-        confirmLabel="Remove zone"
-        consequences={`It is removed from ${provider.name}; DNS records for it will no longer be automatically managed.`}
+        verb={t('dnsProviderDetail.removeZone.verb')}
+        confirmLabel={t('dnsProviderDetail.removeZone.confirmLabel')}
+        consequences={t('dnsProviderDetail.removeZone.consequences', {
+          provider: provider.name,
+        })}
         isPending={removeDomainMut.isPending}
         onConfirm={() => {
           if (domainToRemove) removeDomainMut.mutate(domainToRemove.domain)

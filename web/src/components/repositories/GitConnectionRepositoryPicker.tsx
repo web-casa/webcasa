@@ -16,6 +16,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { useI18n, type TranslateFn } from '@/i18n'
 
 /** The slice of a Git connection the picker needs. */
 export type PickerConnection = Pick<
@@ -34,6 +35,21 @@ interface GitConnectionRepositoryPickerProps {
   itemsPerPage?: number
 }
 
+function formatAccountType(accountType: string, t: TranslateFn): string {
+  switch (accountType.toLowerCase()) {
+    case 'organization':
+      return t('gitRepoPicker.accountType.organization')
+    case 'user':
+      return t('gitRepoPicker.accountType.user')
+    case 'group':
+      return t('gitRepoPicker.accountType.group')
+    case 'workspace':
+      return t('gitRepoPicker.accountType.workspace')
+    default:
+      return accountType
+  }
+}
+
 /**
  * The repository picker of the new-service flow: a Git connection selector
  * above the searchable, filterable, sortable and paginated repository list
@@ -48,6 +64,7 @@ export function GitConnectionRepositoryPicker({
   selectedRepositoryId,
   itemsPerPage = 15,
 }: GitConnectionRepositoryPickerProps) {
+  const { t } = useI18n()
   // Providers pick the right mark per connection (a GitLab connection must
   // not render the GitHub icon).
   const { data: providers } = useQuery({ ...listGitProvidersOptions() })
@@ -62,8 +79,11 @@ export function GitConnectionRepositoryPicker({
         value={connectionId === null ? undefined : String(connectionId)}
         onValueChange={(value) => onConnectionChange(Number(value))}
       >
-        <SelectTrigger className="w-full" aria-label="Git connection">
-          <SelectValue placeholder="Select Connection">
+        <SelectTrigger
+          className="w-full"
+          aria-label={t('gitRepoPicker.selectAria')}
+        >
+          <SelectValue placeholder={t('gitRepoPicker.selectPlaceholder')}>
             {selected && (
               <ConnectionLabel
                 connection={selected}
@@ -109,12 +129,13 @@ function ConnectionLabel({
   connection: PickerConnection
   providerType: string | undefined
 }) {
+  const { t } = useI18n()
   return (
     <div className="flex items-center gap-2">
       <ProviderLogo providerType={providerType} className="h-4 w-4" />
       <span className="font-medium">{connection.account_name}</span>
       <span className="text-xs text-muted-foreground">
-        ({connection.account_type})
+        ({formatAccountType(connection.account_type, t)})
       </span>
     </div>
   )

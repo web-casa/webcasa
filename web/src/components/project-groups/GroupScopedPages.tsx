@@ -37,11 +37,13 @@ import { ServiceIcon } from '@/components/project/ServiceIcon'
 import { TimeAgo } from '@/components/utils/TimeAgo'
 import { DeploymentStatusBadge } from '@/components/deployment/DeploymentStatusBadge'
 import { useGroupPageChrome } from './useGroupPageChrome'
+import { useI18n, type TranslationKey } from '@/i18n'
 import { SERVER_WIDE_LISTS, type ServerWideList } from '@/lib/console-scope'
 import { GROUP_FANOUT_LIMIT } from '@/lib/group-scoped-lists'
 import { formatBytesDecimal } from '@/lib/server-monitoring'
 import { projectRoot } from '@/lib/project-navigation'
 import { servicesWithSection } from '@/lib/service-kinds'
+import { getTerms } from '@/lib/terminology'
 import { newServiceInGroupHref } from './useJoinGroupAfterCreate'
 import {
   useGroupBackups,
@@ -51,35 +53,52 @@ import {
   type ScopedListState,
 } from './useGroupResources'
 
+const SERVER_WIDE_KEYS: Record<
+  string,
+  { labelKey: TranslationKey; titleKey: TranslationKey }
+> = {
+  '/storage': {
+    labelKey: 'groupScoped.serverWide.databasesLabel',
+    titleKey: 'groupScoped.serverWide.databasesTitle',
+  },
+  '/domains': {
+    labelKey: 'groupScoped.serverWide.domainsLabel',
+    titleKey: 'groupScoped.serverWide.domainsTitle',
+  },
+  '/backups': {
+    labelKey: 'groupScoped.serverWide.backupsLabel',
+    titleKey: 'groupScoped.serverWide.backupsTitle',
+  },
+}
+
 export function ServerWideButton({ list }: { list: ServerWideList }) {
+  const { t } = useI18n()
+  const keys = SERVER_WIDE_KEYS[list.url]
   return (
     <Button asChild variant="outline" size="sm">
-      <Link to={list.url} title={list.title}>
-        {list.label}
+      <Link to={list.url} title={keys ? t(keys.titleKey) : list.title}>
+        {keys ? t(keys.labelKey) : list.label}
       </Link>
     </Button>
   )
 }
 
 /** Why a page applies to none of the project's services, by page. */
-const NOT_APPLICABLE: Record<
+const NOT_APPLICABLE_KEYS: Record<
   'deployments' | 'domains' | 'databases',
-  { title: string; description: string }
+  { titleKey: TranslationKey; descriptionKey: TranslationKey }
 > = {
   deployments: {
-    title: "None of this project's services deploy here",
-    description:
-      'They are monitored only and run elsewhere. Add an app or a static site to deploy it from Temps.',
+    titleKey: 'groupScoped.notApplicable.deployments.title',
+    descriptionKey: 'groupScoped.notApplicable.deployments.description',
   },
   domains: {
-    title: "None of this project's services take a custom domain here",
-    description:
-      'They are monitored only, so their domains are managed where they run. Add an app or a static site to serve it on a domain.',
+    titleKey: 'groupScoped.notApplicable.domains.title',
+    descriptionKey: 'groupScoped.notApplicable.domains.description',
   },
   databases: {
-    title: "None of this project's services can use a database",
-    description:
-      'Databases link to apps. Static sites and monitored services run no process that could connect to one. Add an app to link a database.',
+    titleKey: 'groupScoped.notApplicable.databases.title',
+    descriptionKey: 'groupScoped.notApplicable.databases.description',
   },
 }
 
@@ -94,20 +113,23 @@ export function SectionNotApplicable({
   icon,
 }: {
   group: ProjectGroupResponse
-  page: keyof typeof NOT_APPLICABLE
+  page: keyof typeof NOT_APPLICABLE_KEYS
   icon: LucideIcon
 }) {
-  const copy = NOT_APPLICABLE[page]
+  const { t } = useI18n()
+  const copy = NOT_APPLICABLE_KEYS[page]
   return (
     <div className="rounded-lg border bg-card">
       <EmptyState
         size="compact"
         icon={icon}
-        title={copy.title}
-        description={copy.description}
+        title={t(copy.titleKey)}
+        description={t(copy.descriptionKey)}
         action={
           <Button asChild variant="outline">
-            <Link to={newServiceInGroupHref(group.id)}>Add service</Link>
+            <Link to={newServiceInGroupHref(group.id)}>
+              {t('groupScoped.notApplicable.addService')}
+            </Link>
           </Button>
         }
       />
@@ -128,7 +150,7 @@ export function ScopedList({
   emptyTitle,
   emptyDescription,
   emptyAction,
-  fanoutOf = 'services',
+  fanoutOf,
   children,
 }: {
   state: ScopedListState
@@ -143,13 +165,15 @@ export function ScopedList({
   fanoutOf?: string
   children: ReactNode
 }) {
+  const { t, tPlural } = useI18n()
+  const resolvedFanoutOf = fanoutOf ?? t('groupScoped.fanout.services')
   // Rows already loaded stay visible while other requests load or retry.
   if (state.loading && isEmpty) {
     return (
       <div
         className="space-y-2 rounded-lg border p-4"
         role="status"
-        aria-label={`Loading ${noun}`}
+        aria-label={t('groupScoped.loadingAria', { noun })}
       >
         {Array.from({ length: 4 }, (_, index) => (
           <Skeleton key={index} className="h-10 w-full" />
@@ -175,14 +199,28 @@ export function ScopedList({
     <Alert variant={state.failed > 0 ? 'destructive' : 'default'}>
       <AlertTitle>
         {isEmpty
-          ? `This project's ${noun} could not be read in full`
-          : 'This list may be incomplete'}
+          ? t('groupScoped.incompleteEmptyTitle', { noun })
+          : t('groupScoped.incompletePartialTitle')}
       </AlertTitle>
       <AlertDescription>
         <p>
           {state.failed > 0
-            ? `${state.failed} ${state.failed === 1 ? 'request' : 'requests'} for this project's ${noun} failed.`
-            : `Only the first ${GROUP_FANOUT_LIMIT} ${fanoutOf} are included${isEmpty ? `, and they have no ${noun}` : ''}.`}
+            ? tPlural(
+                state.failed,
+                'groupScoped.failedRequests.one',
+                'groupScoped.failedRequests.other',
+                { noun }
+              )
+            : isEmpty
+              ? t('groupScoped.truncatedEmpty', {
+                  limit: GROUP_FANOUT_LIMIT,
+                  fanoutOf: resolvedFanoutOf,
+                  noun,
+                })
+              : t('groupScoped.truncatedPartial', {
+                  limit: GROUP_FANOUT_LIMIT,
+                  fanoutOf: resolvedFanoutOf,
+                })}
         </p>
         {state.failed > 0 && (
           <Button
@@ -192,7 +230,7 @@ export function ScopedList({
             onClick={state.refetch}
           >
             <RefreshCw className="size-4" />
-            Retry
+            {t('common.retry')}
           </Button>
         )}
       </AlertDescription>
@@ -232,14 +270,16 @@ export function GroupDeploymentsPage({
 }: {
   group: ProjectGroupResponse
 }) {
-  useGroupPageChrome(group, 'Deployments')
+  const { t } = useI18n()
+  const terms = getTerms(t)
+  useGroupPageChrome(group, t('groupScoped.deployments.title'))
   const members = servicesWithSection(group.projects, 'deployments')
   const { deployments, ...state } = useGroupDeployments(members)
   return (
     <PageContainer innerClassName="space-y-6">
       <PageHeader
-        title="Deployments"
-        description="Recent deployments of this project's services."
+        title={t('groupScoped.deployments.title')}
+        description={t('groupScoped.deployments.description')}
       />
       {group.projects.length > 0 && members.length === 0 ? (
         <SectionNotApplicable
@@ -251,24 +291,26 @@ export function GroupDeploymentsPage({
         <ScopedList
           state={state}
           isEmpty={deployments.length === 0}
-          noun="deployments"
+          noun={t('groupScoped.noun.deployments')}
           icon={GitBranch}
-          emptyTitle="No deployments in this project yet"
-          emptyDescription="Deploy one of its services to see it here."
+          emptyTitle={t('groupScoped.deployments.emptyTitle')}
+          emptyDescription={t('groupScoped.deployments.emptyDescription')}
         >
           <div className="@container rounded-lg border">
             <Table density="compact">
               <TableHeader>
                 <TableRow>
-                  <TableHead>Service</TableHead>
-                  <TableHead>Status</TableHead>
+                  <TableHead>{terms.service.singular}</TableHead>
+                  <TableHead>{t('groupScoped.table.status')}</TableHead>
                   <TableHead className="hidden @xl:table-cell">
-                    Environment
+                    {t('groupScoped.table.environment')}
                   </TableHead>
                   <TableHead className="hidden @2xl:table-cell">
-                    Commit
+                    {t('groupScoped.table.commit')}
                   </TableHead>
-                  <TableHead className="text-right">Started</TableHead>
+                  <TableHead className="text-right">
+                    {t('groupScoped.table.started')}
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -287,7 +329,10 @@ export function GroupDeploymentsPage({
                             </Link>
                             <RecordLink
                               to={`${projectRoot(deployment.service.slug)}/deployments/${deployment.id}`}
-                              aria-label={`Deployment #${deployment.id} of ${deployment.service.name}`}
+                              aria-label={t('groupScoped.deployments.rowAria', {
+                                id: deployment.id,
+                                service: deployment.service.name,
+                              })}
                               className="text-muted-foreground"
                             >
                               #{deployment.id}
@@ -317,8 +362,7 @@ export function GroupDeploymentsPage({
             </Table>
           </div>
           <p className="text-xs text-muted-foreground">
-            The latest deployments of each service. A service&apos;s full
-            history is on its Deployments page.
+            {t('groupScoped.deployments.footerHint')}
           </p>
         </ScopedList>
       )}
@@ -327,15 +371,17 @@ export function GroupDeploymentsPage({
 }
 
 export function GroupDomainsPage({ group }: { group: ProjectGroupResponse }) {
-  useGroupPageChrome(group, 'Domains')
+  const { t, tLabel } = useI18n()
+  const terms = getTerms(t)
+  useGroupPageChrome(group, t('nav.domains'))
   const members = servicesWithSection(group.projects, 'domains')
   const { domains, ...state } = useGroupDomains(members)
   const first = members[0]
   return (
     <PageContainer innerClassName="space-y-6">
       <PageHeader
-        title="Domains"
-        description="Custom domains of this project's services."
+        title={t('nav.domains')}
+        description={t('groupScoped.domains.description')}
         actions={<ServerWideButton list={SERVER_WIDE_LISTS.domains} />}
       />
       {group.projects.length > 0 && members.length === 0 ? (
@@ -344,18 +390,20 @@ export function GroupDomainsPage({ group }: { group: ProjectGroupResponse }) {
         <ScopedList
           state={state}
           isEmpty={domains.length === 0}
-          noun="domains"
+          noun={t('groupScoped.noun.domains')}
           icon={Globe}
-          emptyTitle="No custom domains in this project yet"
-          emptyDescription="Domains are added to a service, per environment."
+          emptyTitle={t('groupScoped.domains.emptyTitle')}
+          emptyDescription={t('groupScoped.domains.emptyDescription')}
           emptyAction={
             first ? (
               <Button asChild variant="outline">
                 <Link
                   to={`${projectRoot(first.slug)}/domains`}
-                  title={`Add a domain to ${first.name}`}
+                  title={t('groupScoped.domains.addTitle', {
+                    service: first.name,
+                  })}
                 >
-                  Add domain
+                  {t('groupScoped.domains.addButton')}
                 </Link>
               </Button>
             ) : undefined
@@ -365,14 +413,16 @@ export function GroupDomainsPage({ group }: { group: ProjectGroupResponse }) {
             <Table density="compact">
               <TableHeader>
                 <TableRow>
-                  <TableHead>Domain</TableHead>
+                  <TableHead>{t('groupScoped.table.domain')}</TableHead>
                   <TableHead className="hidden @xl:table-cell">
-                    Service
+                    {terms.service.singular}
                   </TableHead>
                   <TableHead className="hidden @2xl:table-cell">
-                    Environment
+                    {t('groupScoped.table.environment')}
                   </TableHead>
-                  <TableHead className="text-right">Status</TableHead>
+                  <TableHead className="text-right">
+                    {t('groupScoped.table.status')}
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -395,7 +445,7 @@ export function GroupDomainsPage({ group }: { group: ProjectGroupResponse }) {
                       {domain.environment?.name ?? '—'}
                     </TableCell>
                     <TableCell className="text-right">
-                      <Badge variant="outline">{domain.status}</Badge>
+                      <Badge variant="outline">{tLabel(domain.status)}</Badge>
                     </TableCell>
                   </RecordRow>
                 ))}
@@ -409,7 +459,8 @@ export function GroupDomainsPage({ group }: { group: ProjectGroupResponse }) {
 }
 
 export function GroupBackupsPage({ group }: { group: ProjectGroupResponse }) {
-  useGroupPageChrome(group, 'Backups')
+  const { t, tLabel } = useI18n()
+  useGroupPageChrome(group, t('nav.backups'))
   // Backups are a page of Databases: the same services have both.
   const members = servicesWithSection(group.projects, 'databases')
   const { databases, ...databaseState } = useGroupDatabases(members)
@@ -426,8 +477,8 @@ export function GroupBackupsPage({ group }: { group: ProjectGroupResponse }) {
   return (
     <PageContainer innerClassName="space-y-6">
       <PageHeader
-        title="Backups"
-        description="Recent backups of the databases this project uses."
+        title={t('nav.backups')}
+        description={t('groupScoped.backups.description')}
         actions={<ServerWideButton list={SERVER_WIDE_LISTS.backups} />}
       />
       {group.projects.length > 0 && members.length === 0 ? (
@@ -440,27 +491,31 @@ export function GroupBackupsPage({ group }: { group: ProjectGroupResponse }) {
         <ScopedList
           state={state}
           isEmpty={backups.length === 0}
-          noun="backups"
-          fanoutOf="services or databases"
+          noun={t('groupScoped.noun.backups')}
+          fanoutOf={t('groupScoped.fanout.servicesOrDatabases')}
           icon={DatabaseBackup}
           emptyTitle={
             databases.length === 0
-              ? "This project's services use no databases yet"
-              : "No backups of this project's databases yet"
+              ? t('groupScoped.backups.emptyNoDbsTitle')
+              : t('groupScoped.backups.emptyNoBackupsTitle')
           }
-          emptyDescription="Backups are scheduled per database, from its page."
+          emptyDescription={t('groupScoped.backups.emptyDescription')}
         >
           <div className="@container rounded-lg border">
             <Table density="compact">
               <TableHeader>
                 <TableRow>
-                  <TableHead>Database</TableHead>
-                  <TableHead>State</TableHead>
+                  <TableHead>{t('groupScoped.table.database')}</TableHead>
+                  <TableHead>{t('groupScoped.table.state')}</TableHead>
                   <TableHead className="hidden @xl:table-cell">
-                    Destination
+                    {t('groupScoped.table.destination')}
                   </TableHead>
-                  <TableHead className="hidden @2xl:table-cell">Size</TableHead>
-                  <TableHead className="text-right">Started</TableHead>
+                  <TableHead className="hidden @2xl:table-cell">
+                    {t('groupScoped.table.size')}
+                  </TableHead>
+                  <TableHead className="text-right">
+                    {t('groupScoped.table.started')}
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -475,7 +530,7 @@ export function GroupBackupsPage({ group }: { group: ProjectGroupResponse }) {
                       </span>
                     </TableCell>
                     <TableCell>
-                      <Badge variant="outline">{backup.state}</Badge>
+                      <Badge variant="outline">{tLabel(backup.state)}</Badge>
                     </TableCell>
                     <TableCell className="hidden @xl:table-cell">
                       {backup.s3_source_name}
@@ -505,13 +560,16 @@ export function GroupObservePage({
   group: ProjectGroupResponse
   kind: GroupObserveKind
 }) {
+  const { t } = useI18n()
   return (
     <PageContainer>
       <EmptyState
         size="compact"
         icon={Database}
-        title="Not enabled in Web.Casa"
-        description={`Inspect runtime and request logs on each service under ${group.name}.`}
+        title={t('groupScoped.observe.notEnabledTitle')}
+        description={t('groupScoped.observe.notEnabledDescription', {
+          group: group.name,
+        })}
       />
     </PageContainer>
   )

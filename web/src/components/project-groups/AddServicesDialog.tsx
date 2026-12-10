@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/dialog'
 import { addProjectToGroupMutation } from '@/api/client/@tanstack/react-query.gen'
 import type { ProjectGroupResponse } from '@/api/client'
+import { useI18n } from '@/i18n'
 import { getErrorMessage } from '@/utils/errorHandling'
 import { ServicePicker, type PickedService } from './ServicePicker'
 import { newServiceInGroupHref } from './useJoinGroupAfterCreate'
@@ -55,6 +56,7 @@ function AddServicesForm({
   open,
   onOpenChange,
 }: AddServicesDialogProps) {
+  const { t, tPlural } = useI18n()
   const invalidate = useInvalidateGroups()
   const [selected, setSelected] = useState<PickedService[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -79,7 +81,11 @@ function AddServicesForm({
         })
       } catch (err) {
         failures.push(
-          `${service.name}: ${getErrorMessage(err, 'could not be added')}`
+          `${service.name}: ${getErrorMessage(
+            err,
+            t('projectGroups.addServices.itemErrorFallback'),
+            t
+          )}`
         )
       }
     }
@@ -87,7 +93,12 @@ function AddServicesForm({
     const added = selected.length - failures.length
     if (added > 0) {
       toast.success(
-        `Added ${added} ${added === 1 ? 'service' : 'services'} to ${group.name}`
+        tPlural(
+          added,
+          'projectGroups.addServices.toastAdded.one',
+          'projectGroups.addServices.toastAdded.other',
+          { group: group.name }
+        )
       )
     }
     if (failures.length > 0) {
@@ -98,13 +109,23 @@ function AddServicesForm({
     onOpenChange(false)
   }
 
+  const submitLabel =
+    selected.length === 0
+      ? t('projectGroups.card.addServices')
+      : tPlural(
+          selected.length,
+          'projectGroups.addServices.submitCount.one',
+          'projectGroups.addServices.submitCount.other'
+        )
+
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Add services to {group.name}</DialogTitle>
+        <DialogTitle>
+          {t('projectGroups.addServices.title', { group: group.name })}
+        </DialogTitle>
         <DialogDescription>
-          Added services inherit this project&apos;s shared variables on their
-          next deployment. Their own variables still win.
+          {t('projectGroups.addServices.description')}
         </DialogDescription>
       </DialogHeader>
 
@@ -115,19 +136,21 @@ function AddServicesForm({
         onChange={setSelected}
         emptyMessage={
           group.projects.length > 0
-            ? 'Every service is already in this project.'
-            : 'No services yet. Create one below; it is added to this project.'
+            ? t('projectGroups.addServices.emptyAllAdded')
+            : t('projectGroups.addServices.emptyNoneYet')
         }
       />
       <p className="text-sm text-muted-foreground">
-        Need a new one?{' '}
+        {t('projectGroups.addServices.createPromptBefore')}
         <Link
           to={newServiceInGroupHref(group.id)}
           className="font-medium text-foreground underline"
         >
-          Create a service
-        </Link>{' '}
-        and it is added to {group.name} when it is created.
+          {t('projectGroups.addServices.createLink')}
+        </Link>
+        {t('projectGroups.addServices.createPromptAfter', {
+          group: group.name,
+        })}
       </p>
 
       {error && (
@@ -141,20 +164,15 @@ function AddServicesForm({
 
       <DialogFooter>
         <Button variant="outline" onClick={() => onOpenChange(false)}>
-          Cancel
+          {t('common.cancel')}
         </Button>
         <Button
           onClick={() => void submit()}
           disabled={selected.length === 0 || add.isPending}
         >
-          {add.isPending ? 'Adding…' : addLabel(selected.length)}
+          {add.isPending ? t('groupRoutes.form.adding') : submitLabel}
         </Button>
       </DialogFooter>
     </>
   )
-}
-
-function addLabel(count: number): string {
-  if (count === 0) return 'Add services'
-  return `Add ${count} ${count === 1 ? 'service' : 'services'}`
 }

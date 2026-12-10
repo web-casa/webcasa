@@ -8,6 +8,7 @@ import { FolderGit2 } from 'lucide-react'
 import { setRepositoryInheritanceMutation } from '@/api/client/@tanstack/react-query.gen'
 import type { ProjectResponse } from '@/api/client'
 import { Button } from '@/components/ui/button'
+import { useI18n } from '@/i18n'
 import { groupHref } from '@/lib/terminology'
 import { useServiceGroup } from './ServiceGroupControl'
 import { useInvalidateGroups } from './useProjectGroups'
@@ -24,11 +25,12 @@ export function FollowedRepositoryNotice({
   project: ProjectResponse
   onChanged?: () => void
 }) {
+  const { t } = useI18n()
   const membership = useServiceGroup(project.id)
   const invalidate = useInvalidateGroups()
   const stop = useMutation({
     ...setRepositoryInheritanceMutation(),
-    meta: { errorTitle: 'Could not stop following the project' },
+    meta: { errorTitle: t('groupRepo.toast.stopFollowingFailedTitle') },
   })
   const group = membership.data?.group
   const self = group?.projects.find((p) => p.id === project.id)
@@ -43,7 +45,9 @@ export function FollowedRepositoryNotice({
       })
       await invalidate()
       onChanged?.()
-      toast.success(`${project.name} now manages its own repository and branch`)
+      toast.success(
+        t('groupRepo.toast.serviceNowManagesOwn', { serviceName: project.name })
+      )
     } catch {
       // The app-wide mutation handler already toasts this failure.
     }
@@ -51,26 +55,39 @@ export function FollowedRepositoryNotice({
 
   return (
     <div className="flex flex-col gap-3 rounded-lg border bg-muted/30 px-4 py-3 text-sm sm:flex-row sm:items-center">
-      <FolderGit2 className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      <FolderGit2
+        className="size-4 shrink-0 text-muted-foreground"
+        aria-hidden="true"
+      />
       <p className="flex-1">
-        Repository and branch come from project{' '}
-        <Link to={groupHref(group.slug)} className="font-medium hover:underline">
+        {t('groupRepo.followedNotice.prefix')}{' '}
+        <Link
+          to={groupHref(group.slug)}
+          className="font-medium hover:underline"
+        >
           {group.name}
         </Link>{' '}
-        (<span className="font-mono">
+        (
+        <span className="font-mono">
           {repo.repo_owner}/{repo.repo_name}@{repo.main_branch}
         </span>
-        ). Change them there; this service keeps its own directory and build
-        settings.
+        ){t('groupRepo.followedNotice.suffix')}
         {self.follows_repository === false &&
-          ' Right now it does not match the project; apply the repository again from the project.'}
+          ` ${t('groupRepo.followedNotice.driftedHint')}`}
       </p>
       <div className="flex shrink-0 gap-2">
         <Button asChild size="sm" variant="outline">
-          <Link to={groupHref(group.slug)}>Open project</Link>
+          <Link to={groupHref(group.slug)}>
+            {t('groupRepo.followedNotice.openProjectAction')}
+          </Link>
         </Button>
-        <Button size="sm" variant="ghost" disabled={stop.isPending} onClick={() => void stopFollowing()}>
-          Stop following
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={stop.isPending}
+          onClick={() => void stopFollowing()}
+        >
+          {t('groupRepo.panel.stopFollowingAction')}
         </Button>
       </div>
     </div>
