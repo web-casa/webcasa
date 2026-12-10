@@ -21,6 +21,11 @@ import { enDomainsDnsDetail } from './locales/en/domainsDnsDetail'
 import { enGitDeliveryDetail } from './locales/en/gitDeliveryDetail'
 import { enImportWizard } from './locales/en/importWizard'
 import { enMonitoringAlerts } from './locales/en/monitoringAlerts'
+import { enNodesIngress } from './locales/en/nodesIngress'
+import { enNodesJoin } from './locales/en/nodesJoin'
+import { enNodesMeshLifecycle } from './locales/en/nodesMeshLifecycle'
+import { enNodesShared } from './locales/en/nodesShared'
+import { enNodesWorkloads } from './locales/en/nodesWorkloads'
 import { enOnboarding } from './locales/en/onboarding'
 import { enOps } from './locales/en/ops'
 import { enProject } from './locales/en/project'
@@ -62,6 +67,11 @@ import { zhCNDomainsDnsDetail } from './locales/zh-CN/domainsDnsDetail'
 import { zhCNGitDeliveryDetail } from './locales/zh-CN/gitDeliveryDetail'
 import { zhCNImportWizard } from './locales/zh-CN/importWizard'
 import { zhCNMonitoringAlerts } from './locales/zh-CN/monitoringAlerts'
+import { zhCNNodesIngress } from './locales/zh-CN/nodesIngress'
+import { zhCNNodesJoin } from './locales/zh-CN/nodesJoin'
+import { zhCNNodesMeshLifecycle } from './locales/zh-CN/nodesMeshLifecycle'
+import { zhCNNodesShared } from './locales/zh-CN/nodesShared'
+import { zhCNNodesWorkloads } from './locales/zh-CN/nodesWorkloads'
 import { zhCNOnboarding } from './locales/zh-CN/onboarding'
 import { zhCNOps } from './locales/zh-CN/ops'
 import { zhCNProject } from './locales/zh-CN/project'
@@ -164,6 +174,11 @@ const EN_LOCALE_MODULES = {
   shieldReachability: enShieldReachability,
   apiKeysAuditUsers: enApiKeysAuditUsers,
   sharedShellWidgets: enSharedShellWidgets,
+  nodesShared: enNodesShared,
+  nodesJoin: enNodesJoin,
+  nodesIngress: enNodesIngress,
+  nodesWorkloads: enNodesWorkloads,
+  nodesMeshLifecycle: enNodesMeshLifecycle,
 } as const
 
 const ZH_CN_LOCALE_MODULES = {
@@ -208,6 +223,11 @@ const ZH_CN_LOCALE_MODULES = {
   shieldReachability: zhCNShieldReachability,
   apiKeysAuditUsers: zhCNApiKeysAuditUsers,
   sharedShellWidgets: zhCNSharedShellWidgets,
+  nodesShared: zhCNNodesShared,
+  nodesJoin: zhCNNodesJoin,
+  nodesIngress: zhCNNodesIngress,
+  nodesWorkloads: zhCNNodesWorkloads,
+  nodesMeshLifecycle: zhCNNodesMeshLifecycle,
 } as const
 
 describe('i18n dictionaries', () => {

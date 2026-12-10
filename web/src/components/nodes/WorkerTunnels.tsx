@@ -2,27 +2,43 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import type { NodeInfoResponse } from '@/api/client/types.gen'
+import { translate, type TranslateFn } from '@/i18n'
 import type { ConnectorNodeView } from '@/lib/tunnel-domains'
 
-/** What a replica's reported state means, for the operator. */
-export function replicaState(replica: ConnectorNodeView): {
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
+
+/** What a replica's reported state means, for the operator (localized). */
+// eslint-disable-next-line react-refresh/only-export-components -- pure helper co-located with WorkerTunnels
+export function formatReplicaState(
+  replica: ConnectorNodeView,
+  t: TranslateFn = defaultT
+): {
   label: string
   ok: boolean
 } {
   switch (replica.state) {
     case 'ready':
-      return { label: 'Connected', ok: true }
+      return { label: t('nodesIngress.replica.connected'), ok: true }
     case 'starting':
-      return { label: 'Starting', ok: false }
+      return { label: t('nodesIngress.replica.starting'), ok: false }
     case 'pending':
-      return { label: 'Waiting for the worker to pick it up', ok: false }
+      return { label: t('nodesIngress.replica.pending'), ok: false }
     case 'refused':
-      return { label: 'Refused by the worker', ok: false }
+      return { label: t('nodesIngress.replica.refused'), ok: false }
     case 'degraded':
-      return { label: 'Degraded', ok: false }
+      return { label: t('nodesIngress.replica.degraded'), ok: false }
     default:
-      return { label: 'Not running', ok: false }
+      return { label: t('nodesIngress.replica.notRunning'), ok: false }
   }
+}
+
+/** What a replica's reported state means, for the operator (single-arg `.map`-safe English default). */
+// eslint-disable-next-line react-refresh/only-export-components -- pure helper co-located with WorkerTunnels
+export function replicaState(replica: ConnectorNodeView): {
+  label: string
+  ok: boolean
+} {
+  return formatReplicaState(replica, defaultT)
 }
 
 export function WorkerTunnels(_props: {

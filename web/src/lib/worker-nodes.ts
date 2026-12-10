@@ -5,6 +5,9 @@
 // hook imports the poll policy from this module, and routing the type back
 // through it would make that a cycle.
 import type { NodeCapabilityResponse as NodeCapability } from '@/api/client/types.gen'
+import { translate, type TranslateFn } from '@/i18n'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
 
 /**
  * Console route for the Worker Nodes page.
@@ -336,25 +339,48 @@ export function nodeRemoval(
     : { kind: 'none' }
 }
 
-function plural(count: number, one: string, many: string): string {
-  return `${count} ${count === 1 ? one : many}`
+/**
+ * Localized reason why a node cannot be removed yet, in one short line, or
+ * `null` when nothing stands in the way (or the rule has nothing to say).
+ */
+export function formatNodeRemovalBlocker(
+  removal: NodeRemoval,
+  t: TranslateFn = defaultT
+): string | null {
+  switch (removal.kind) {
+    case 'drain-first':
+      if (removal.draining) {
+        return t(
+          removal.containers === 1
+            ? 'nodesLifecycle.removalBlocker.drainingOne'
+            : 'nodesLifecycle.removalBlocker.drainingOther',
+          { count: removal.containers }
+        )
+      }
+      return t(
+        removal.containers === 1
+          ? 'nodesLifecycle.removalBlocker.drainFirstOne'
+          : 'nodesLifecycle.removalBlocker.drainFirstOther',
+        { count: removal.containers }
+      )
+    case 'sandboxes':
+      return t(
+        removal.sandboxes === 1
+          ? 'nodesLifecycle.removalBlocker.sandboxesOne'
+          : 'nodesLifecycle.removalBlocker.sandboxesOther',
+        { count: removal.sandboxes }
+      )
+    default:
+      return null
+  }
 }
 
 /**
  * Why a node cannot be removed yet, in one short line, or `null` when nothing
- * stands in the way (or the rule has nothing to say).
+ * stands in the way (single-arg English default).
  */
 export function nodeRemovalBlocker(removal: NodeRemoval): string | null {
-  switch (removal.kind) {
-    case 'drain-first':
-      return removal.draining
-        ? `Draining — ${plural(removal.containers, 'container', 'containers')} left`
-        : `Drain first — it has ${plural(removal.containers, 'container', 'containers')}`
-    case 'sandboxes':
-      return `Hosts ${plural(removal.sandboxes, 'sandbox', 'sandboxes')} — destroy ${removal.sandboxes === 1 ? 'it' : 'them'} first (draining does not move sandboxes)`
-    default:
-      return null
-  }
+  return formatNodeRemovalBlocker(removal, defaultT)
 }
 
 /**
@@ -383,8 +409,7 @@ export function macWorkerHost(capacity: unknown): MacWorkerHost | null {
   const { os, docker_app: app } = host as Record<string, unknown>
   if (os !== 'macos') return null
   return {
-    dockerApp:
-      typeof app === 'string' ? (DOCKER_APP_NAMES[app] ?? null) : null,
+    dockerApp: typeof app === 'string' ? (DOCKER_APP_NAMES[app] ?? null) : null,
   }
 }
 

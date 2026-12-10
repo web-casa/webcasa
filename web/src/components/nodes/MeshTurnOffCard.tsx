@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Loader2, PowerOff } from 'lucide-react'
 import { toast } from 'sonner'
@@ -30,8 +30,9 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { useSensitiveActionVerification } from '@/hooks/useSensitiveActionVerification'
+import { useI18n } from '@/i18n'
 import { problemDetail } from '@/lib/api-problem'
-import { meshTurnOff } from '@/lib/wireguard-mesh'
+import { formatMeshTurnOff } from '@/lib/wireguard-mesh'
 
 /**
  * Turn the WireGuard mesh off. Shown whenever the mesh state is known; the
@@ -43,6 +44,11 @@ export function MeshTurnOffCard({
 }: {
   mesh: WireguardMeshStatusResponse | undefined
 }) {
+  const { t } = useI18n()
+  const tRef = useRef(t)
+  useEffect(() => {
+    tRef.current = t
+  }, [t])
   const queryClient = useQueryClient()
   const [confirmOpen, setConfirmOpen] = useState(false)
   const { handleSensitiveActionError, verificationDialog } =
@@ -50,14 +56,14 @@ export function MeshTurnOffCard({
   const disable = useMutation({
     ...wireguardMeshDisableMutation(),
     onSuccess: async (status) => {
+      const translate = tRef.current
       // A status read already in flight would land after this and show the
       // mesh as still on, so cancel it before writing the new state.
       const statusKey = wireguardMeshStatusGetOptions().queryKey
       await queryClient.cancelQueries({ queryKey: statusKey })
       queryClient.setQueryData(statusKey, status)
-      toast.success('WireGuard mesh turned off', {
-        description:
-          'The control plane stops tending its end; the interface goes away when temps restarts.',
+      toast.success(translate('nodesMesh.turnOff.toastSuccessTitle'), {
+        description: translate('nodesMesh.turnOff.toastSuccessDescription'),
       })
       await queryClient.invalidateQueries({
         queryKey: adminListNodesOptions().queryKey,
@@ -66,31 +72,32 @@ export function MeshTurnOffCard({
     onError: (error, variables) => {
       if (handleSensitiveActionError(error, () => disable.mutate(variables)))
         return
-      toast.error('Could not turn off the WireGuard mesh', {
+      const translate = tRef.current
+      toast.error(translate('nodesMesh.turnOff.toastErrorTitle'), {
         description: problemDetail(
           error,
-          'Check your permissions and try again.'
+          translate('nodesMesh.common.checkPermissions')
         ),
       })
     },
   })
 
-  const state = mesh ? meshTurnOff(mesh) : undefined
+  const state = mesh ? formatMeshTurnOff(mesh, t) : undefined
 
   return (
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <PowerOff className="h-5 w-5" />
-          Turn off the mesh
+          {t('nodesMesh.turnOff.title')}
         </CardTitle>
-        <CardDescription>
-          Possible only while no node, pairing or cluster network depends on it.
-        </CardDescription>
+        <CardDescription>{t('nodesMesh.turnOff.description')}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
         {state?.kind === 'off' ? (
-          <p className="text-muted-foreground">The WireGuard mesh is off.</p>
+          <p className="text-muted-foreground">
+            {t('nodesMesh.turnOff.alreadyOff')}
+          </p>
         ) : (
           <>
             {state?.kind === 'blocked' && (
@@ -106,7 +113,7 @@ export function MeshTurnOffCard({
               ) : (
                 <PowerOff className="mr-1 h-4 w-4" />
               )}
-              Turn off mesh
+              {t('nodesMesh.turnOff.action')}
             </Button>
           </>
         )}
@@ -115,17 +122,17 @@ export function MeshTurnOffCard({
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Turn off the WireGuard mesh?</AlertDialogTitle>
+            <AlertDialogTitle>
+              {t('nodesMesh.turnOff.confirmTitle')}
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              Nodes can no longer join over the internet until it is turned on
-              again. The control plane&apos;s WireGuard interface goes away the
-              next time temps restarts.
+              {t('nodesMesh.turnOff.confirmDescription')}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
             <AlertDialogAction onClick={() => disable.mutate({})}>
-              Turn off mesh
+              {t('nodesMesh.turnOff.action')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

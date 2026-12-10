@@ -9,20 +9,23 @@ import { CopyButton } from '@/components/ui/copy-button'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useI18n, type TranslationKey } from '@/i18n'
 import type { WorkerInstall, WorkerOs } from '@/lib/worker-join-script'
 
-const OS_CHOICES: { value: WorkerOs; label: string; description: string }[] = [
+const OS_CHOICES: {
+  value: WorkerOs
+  labelKey: TranslationKey
+  descriptionKey: TranslationKey
+}[] = [
   {
     value: 'linux',
-    label: 'Linux',
-    description:
-      'A server, VM or home machine. It dials this server over a WireGuard tunnel it sets up with the Linux kernel, and the agent runs as a systemd service. Installing and joining need sudo.',
+    labelKey: 'nodesJoin.script.os.linuxLabel',
+    descriptionKey: 'nodesJoin.script.os.linuxDescription',
   },
   {
     value: 'macos',
-    label: 'Mac',
-    description:
-      'A Mac with Docker Desktop, OrbStack, colima or Rancher Desktop running. Its containers and its end of the tunnel run in that app\u2019s VM, and nothing on the Mac is opened to the network. Runs as you, without sudo, and starts at login. Suited to development and personal use: it goes offline while the Mac sleeps and reconnects when it wakes.',
+    labelKey: 'nodesJoin.script.os.macosLabel',
+    descriptionKey: 'nodesJoin.script.os.macosDescription',
   },
 ]
 
@@ -39,10 +42,11 @@ export function WorkerOsChoice({
   value: WorkerOs
   onChange: (value: WorkerOs) => void
 }) {
+  const { t } = useI18n()
   return (
     <fieldset className="space-y-2">
       <legend className="text-sm font-medium">
-        What does the new machine run?
+        {t('nodesJoin.script.os.legend')}
       </legend>
       <RadioGroup
         value={value}
@@ -60,19 +64,20 @@ export function WorkerOsChoice({
               htmlFor={`join-os-${choice.value}`}
               className="grid gap-0.5 font-normal"
             >
-              <span className="text-sm">{choice.label}</span>
+              <span className="text-sm">{t(choice.labelKey)}</span>
               <span className="text-xs text-muted-foreground">
-                {choice.description}
+                {t(choice.descriptionKey)}
               </span>
             </Label>
           </div>
         ))}
       </RadioGroup>
       <p className="text-xs text-muted-foreground">
-        Windows cannot join this way.{' '}
-        <code>temps join --private-address &lt;ip&gt;</code> is for a machine
-        this server can reach at that address (see{' '}
-        <strong>Other ways to add a node</strong> below).
+        {t('nodesJoin.script.os.windowsPrefix')}
+        <code>temps join --private-address &lt;ip&gt;</code>
+        {t('nodesJoin.script.os.windowsMiddle')}
+        <strong>{t('nodesJoin.addWorker.otherWays')}</strong>
+        {t('nodesJoin.script.os.windowsSuffix')}
       </p>
     </fieldset>
   )
@@ -90,6 +95,7 @@ export function ForceJoinOption({
   checked: boolean
   onChange: (checked: boolean) => void
 }) {
+  const { t } = useI18n()
   return (
     <div className="space-y-2">
       <div className="flex items-start gap-2">
@@ -100,13 +106,13 @@ export function ForceJoinOption({
           className="mt-0.5"
         />
         <Label htmlFor="join-force" className="grid gap-0.5 font-normal">
-          <span className="text-sm">
-            It is already a worker of another Temps cluster: move it here
-          </span>
+          <span className="text-sm">{t('nodesJoin.script.force.label')}</span>
           <span className="text-xs text-muted-foreground">
-            Without this, <code>temps join</code> stops on such a machine (or
-            one whose old cluster it cannot verify) and changes nothing. With
-            it, the command adds <code>--force</code>.
+            {t('nodesJoin.script.force.descBefore')}
+            <code>temps join</code>
+            {t('nodesJoin.script.force.descMiddle')}
+            <code>--force</code>
+            {t('nodesJoin.script.force.descAfter')}
           </span>
         </Label>
       </div>
@@ -114,12 +120,10 @@ export function ForceJoinOption({
         <Alert className="border-amber-500/30 bg-amber-500/5">
           <AlertTriangle className="h-4 w-4 text-amber-500" />
           <AlertTitle className="text-amber-700 dark:text-amber-400">
-            The old cluster loses this worker
+            {t('nodesJoin.script.force.warningTitle')}
           </AlertTitle>
           <AlertDescription className="text-amber-700 dark:text-amber-300">
-            Joining replaces the machine&apos;s agent config, so it stops
-            answering its current control plane. Move or remove what that
-            cluster runs on it first, then remove the node there.
+            {t('nodesJoin.script.force.warningDescription')}
           </AlertDescription>
         </Alert>
       )}
@@ -140,11 +144,12 @@ export function WorkerJoinScript({
   pending?: boolean
   os?: WorkerOs
 }) {
+  const { t } = useI18n()
   if (pending) {
     return (
       <div className="space-y-2" aria-busy="true">
         <p className="text-sm text-muted-foreground">
-          Reading the version this server runs…
+          {t('nodesJoin.script.pending')}
         </p>
         <Skeleton className="h-20 w-full" />
       </div>
@@ -154,17 +159,17 @@ export function WorkerJoinScript({
     <div className="space-y-2">
       {os === 'macos' ? (
         <p className="text-sm text-muted-foreground">
-          Paste this in Terminal on the Mac, as yourself (no <code>sudo</code>
-          ), with your Docker app running. Each step runs only if the one before
-          it worked. Keep the Docker app starting at login so the worker comes
-          back after a restart.
+          {t('nodesJoin.script.pasteMacBefore')}
+          <code>sudo</code>
+          {t('nodesJoin.script.pasteMacAfter')}
         </p>
       ) : (
         <p className="text-sm text-muted-foreground">
-          Paste this on the new machine as a user who can use <code>sudo</code>:
-          installing, joining and starting the agent need root. Each step runs
-          only if the one before it worked. In a root shell without sudo, leave
-          out <code>sudo -H</code>.
+          {t('nodesJoin.script.pasteLinuxBefore')}
+          <code>sudo</code>
+          {t('nodesJoin.script.pasteLinuxMiddle')}
+          <code>sudo -H</code>
+          {t('nodesJoin.script.pasteLinuxAfter')}
         </p>
       )}
       <div className="flex items-start gap-2 rounded-md bg-muted px-3 py-2 font-mono text-xs">
@@ -183,22 +188,24 @@ export function WorkerJoinScript({
 
 /** Which release an install command takes, and why. */
 export function WorkerInstallNote({ install }: { install: WorkerInstall }) {
+  const { t } = useI18n()
   switch (install.kind) {
     case 'release':
       return (
         <p className="text-xs text-muted-foreground">
-          Installs <code>{install.tag}</code>, the version this server runs, so
-          the worker and the control plane match.
+          {t('nodesJoin.script.install.releaseBefore')}
+          <code>{install.tag}</code>
+          {t('nodesJoin.script.install.releaseAfter')}
         </p>
       )
     case 'nightly':
       return (
         <p className="text-xs text-muted-foreground">
-          This server runs a build made after <code>{install.after}</code>,
-          which no release contains, so this installs the newest nightly build
-          rather than the older <code>{install.after}</code>. Nightly builds are
-          cut every day from the main branch: one has everything merged before
-          it was cut.
+          {t('nodesJoin.script.install.nightlyBefore')}
+          <code>{install.after}</code>
+          {t('nodesJoin.script.install.nightlyMiddle')}
+          <code>{install.after}</code>
+          {t('nodesJoin.script.install.nightlyAfter')}
         </p>
       )
     default:
@@ -208,15 +215,16 @@ export function WorkerInstallNote({ install }: { install: WorkerInstall }) {
 
 /** Said wherever an install could not be pinned to this server's release. */
 export function UnpinnedInstallNote() {
+  const { t } = useI18n()
   return (
     <p className="text-xs text-amber-700 dark:text-amber-300">
-      This server&apos;s release could not be read, so the install takes the
-      newest stable release, which may not match it. To pin it, add the version
-      shown on the{' '}
+      {t('nodesJoin.script.install.unpinnedBefore')}
       <Link to="/settings/version" className="font-medium underline">
-        Version page
+        {t('nodesJoin.script.install.versionPageLink')}
       </Link>
-      : <code>bash -s -- &lt;version&gt;</code>.
+      {t('nodesJoin.script.install.unpinnedMiddle')}
+      <code>bash -s -- &lt;version&gt;</code>
+      {t('nodesJoin.script.install.unpinnedAfter')}
     </p>
   )
 }

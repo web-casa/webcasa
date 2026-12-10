@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { adminListNodesOptions } from '@/api/client/@tanstack/react-query.gen'
@@ -14,14 +14,17 @@ import { ConfirmDeleteDialog } from '@/components/ui/confirm-delete-dialog'
 import { NODE_HOSTS_SANDBOXES_TYPE } from '@/components/nodes/node-eviction'
 import { useInvalidateNodeCapability } from '@/hooks/useNodeCapability'
 import { useSensitiveActionVerification } from '@/hooks/useSensitiveActionVerification'
+import { translate, useI18n, type TranslateFn } from '@/i18n'
 import { problemDetail } from '@/lib/api-problem'
-import { describeUpdatedPlacements } from '@/lib/node-placements'
+import { formatUpdatedPlacements } from '@/lib/node-placements'
 import {
   servingOnUnreachableNode,
   type ServingOnUnreachableNode,
   unremovedNodeContainers,
   type UnremovedNodeContainers,
 } from '@/lib/worker-nodes'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
 
 /**
  * What removing a node affects. Plain inline content only: the dialog wraps it
@@ -30,55 +33,53 @@ import {
 export function removeNodeConsequences(
   pinnedPlacements: NodePlacementReference[] | null,
   unremovedContainers: UnremovedNodeContainers | null,
-  servingOnGoneNode: ServingOnUnreachableNode | null
+  servingOnGoneNode: ServingOnUnreachableNode | null,
+  t: TranslateFn = defaultT
 ): ReactNode {
   if (pinnedPlacements) {
     const targets = pinnedPlacements
       .map((placement) =>
         placement.environment_name
           ? `${placement.project_name} / ${placement.environment_name}`
-          : `${placement.project_name} (project default)`
+          : t('nodesLifecycle.placements.projectDefault', {
+              project: placement.project_name,
+            })
       )
       .join(', ')
-    return `The node was not removed: it is the only target node of ${targets}. Removing it would leave them with no target, so they could run on any node. Change their target nodes in each environment’s settings, then remove the node.`
+    return t('nodesLifecycle.remove.consequencesPinned', { targets })
   }
   if (servingOnGoneNode) {
-    return (
-      <>
-        This node stopped sending heartbeats, so a drain cannot move the{' '}
-        {servingOnGoneNode.count} container(s) live deployments still have on it
-        {servingOnGoneNode.environments.length > 0 && (
-          <>
-            {' '}
-            (
-            <span className="break-words">
-              {servingOnGoneNode.environments.join(', ')}
-            </span>
-            )
-          </>
-        )}
-        . If the host still exists, start its agent and drain it instead. If it
-        is gone for good, remove it anyway: those containers are recorded as
-        orphaned, and any of these environments with no replicas on another node
-        stops serving until you redeploy it.
-      </>
-    )
+    if (servingOnGoneNode.environments.length > 0) {
+      return (
+        <>
+          {t('nodesLifecycle.remove.consequencesServingWithEnvsPrefix', {
+            count: servingOnGoneNode.count,
+          })}
+          <span className="break-words">
+            {servingOnGoneNode.environments.join(', ')}
+          </span>
+          {t('nodesLifecycle.remove.consequencesServingWithEnvsSuffix')}
+        </>
+      )
+    }
+    return t('nodesLifecycle.remove.consequencesServingNoEnvs', {
+      count: servingOnGoneNode.count,
+    })
   }
   if (unremovedContainers) {
     return (
       <>
-        Temps could not confirm that {unremovedContainers.count} container(s) it
-        placed on this node are gone, so the node was not removed:{' '}
+        {t('nodesLifecycle.remove.consequencesUnremovedPrefix', {
+          count: unremovedContainers.count,
+        })}
         <span className="font-mono text-xs break-all">
           {unremovedContainers.lines.join(', ')}
         </span>
-        . Start the agent on the node and try again, or remove them on that host
-        with docker rm -f. If the host is gone for good, remove the node anyway:
-        these containers are then recorded as orphaned and never touched again.
+        {t('nodesLifecycle.remove.consequencesUnremovedSuffix')}
       </>
     )
   }
-  return 'Temps removes the containers it left on the node and takes it out of the target nodes of every environment that lists it. The node must host no sandboxes and run no deployment containers; drain it first if it still does.'
+  return t('nodesLifecycle.remove.consequencesDefault')
 }
 
 export interface UseNodeRemovalOptions {
@@ -117,6 +118,11 @@ export function useNodeRemoval({
   onRemoved,
   onShowSandboxes,
 }: UseNodeRemovalOptions): NodeRemovalFlow {
+  const { t } = useI18n()
+  const tRef = useRef(t)
+  useEffect(() => {
+    tRef.current = t
+  }, [t])
   const queryClient = useQueryClient()
   // Removing a node changes what this installation can schedule, so the
   // capability every page's banner reads is stale the moment it succeeds.
@@ -185,47 +191,59 @@ export function useNodeRemoval({
         // point straight at the place that can destroy them.
         const hostsSandboxes =
           (resp.error as { type?: unknown }).type === NODE_HOSTS_SANDBOXES_TYPE
-        toast.error('Could not remove node', {
+        const translate = tRef.current
+        toast.error(translate('nodesLifecycle.remove.toastErrorTitle'), {
           description: problemDetail(
             resp.error,
-            'Check your permissions and try again.'
+            translate('nodesMesh.common.checkPermissions')
           ),
           action:
             hostsSandboxes && onShowSandboxes
-              ? { label: 'Show sandboxes', onClick: onShowSandboxes }
+              ? {
+                  label: translate('nodesLifecycle.remove.showSandboxes'),
+                  onClick: onShowSandboxes,
+                }
               : undefined,
         })
         return
       }
+      const translate = tRef.current
       const removal = resp.data as RemoveNodeResponse | undefined
       const orphaned = removal?.orphaned_containers ?? []
       const lost = removal?.lost_environments ?? []
       // Environments whose target nodes listed this node no longer do; say
       // which, since a rejoined machine gets a new ID and is not targeted.
-      const placements = describeUpdatedPlacements(removal?.placements_updated)
+      const placements = formatUpdatedPlacements(
+        removal?.placements_updated,
+        translate
+      )
       if (lost.length > 0) {
-        toast.warning('Node removed', {
+        toast.warning(translate('nodesLifecycle.remove.toastRemovedTitle'), {
           description: [
-            `These environments were still serving from it; redeploy any with no replicas on another node: ${lost.join(', ')}.`,
-            'If the host comes back, remove its containers there with docker rm -f.',
+            translate('nodesLifecycle.remove.toastLostEnvs', {
+              environments: lost.join(', '),
+            }),
+            translate('nodesLifecycle.remove.toastHostComesBack'),
             placements,
           ]
             .filter(Boolean)
             .join(' '),
         })
       } else if (orphaned.length > 0) {
-        toast.warning('Node removed', {
+        toast.warning(translate('nodesLifecycle.remove.toastRemovedTitle'), {
           description: [
-            'Some containers could not be removed and were recorded as orphaned. If the host still exists, remove them there with docker rm -f.',
+            translate('nodesLifecycle.remove.toastOrphaned'),
             placements,
           ]
             .filter(Boolean)
             .join(' '),
         })
       } else if (placements) {
-        toast.warning('Node removed', { description: placements })
+        toast.warning(translate('nodesLifecycle.remove.toastRemovedTitle'), {
+          description: placements,
+        })
       } else {
-        toast.success('Node removed')
+        toast.success(translate('nodesLifecycle.remove.toastRemovedTitle'))
       }
       queryClient.invalidateQueries({
         queryKey: adminListNodesOptions().queryKey,
@@ -233,7 +251,7 @@ export function useNodeRemoval({
       invalidateCapability()
       onRemoved?.()
     } catch {
-      toast.error('Failed to remove node')
+      toast.error(tRef.current('nodesLifecycle.remove.toastFailed'))
     } finally {
       setPending(false)
       if (!keepDialogOpen) {
@@ -257,11 +275,16 @@ export function useNodeRemoval({
         resourceType="node"
         resourceName={nodeName}
         verb="Remove"
-        confirmLabel={forceable ? 'Remove anyway' : 'Remove node'}
+        confirmLabel={
+          forceable
+            ? t('nodesLifecycle.remove.confirmAnyway')
+            : t('nodesLifecycle.remove.confirmNode')
+        }
         consequences={removeNodeConsequences(
           pinnedPlacements,
           unremovedContainers,
-          servingOnGoneNode
+          servingOnGoneNode,
+          t
         )}
         isPending={pending}
         onConfirm={() => void handleRemove(forceable)}

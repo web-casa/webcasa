@@ -6,6 +6,7 @@ import { Tag } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { CopyButton } from '@/components/ui/copy-button'
+import { useI18n } from '@/i18n'
 import { nodeRoleChangeCommand } from '@/lib/node-role'
 
 function labelEntries(labels: unknown): Array<[string, unknown]> {
@@ -27,6 +28,7 @@ export function NodeLabelsCard({
   /** Workers report their own labels; other node kinds get no hint. */
   showChangeHint: boolean
 }) {
+  const { t } = useI18n()
   const entries = labelEntries(labels)
   if (entries.length === 0 && !showChangeHint) return null
   const command = nodeRoleChangeCommand(labels)
@@ -36,7 +38,7 @@ export function NodeLabelsCard({
       <CardHeader className="py-3 px-4">
         <CardTitle className="text-sm flex items-center gap-2">
           <Tag className="h-4 w-4" />
-          Labels
+          {t('nodesLifecycle.labels.title')}
         </CardTitle>
       </CardHeader>
       <CardContent className="px-4 pb-3 space-y-3">
@@ -53,21 +55,23 @@ export function NodeLabelsCard({
             ))}
           </div>
         ) : (
-          <p className="text-xs text-muted-foreground">No labels.</p>
+          <p className="text-xs text-muted-foreground">
+            {t('nodesLifecycle.labels.empty')}
+          </p>
         )}
         {showChangeHint && (
           <div className="space-y-1.5">
             <p className="text-xs text-muted-foreground">
-              Change labels on the worker itself, as the user the agent runs as.
-              An agent of this release reports them within seconds; an older one
-              is restarted to pick them up. Check them with{' '}
-              <code className="font-mono">temps agent labels list</code>.
+              {t('nodesLifecycle.labels.hintChangePrefix')}{' '}
+              <code className="font-mono">temps agent labels list</code>
+              {t('nodesLifecycle.labels.hintChangeSuffix')}
             </p>
             <p className="text-xs text-muted-foreground">
-              An agent started with <code className="font-mono">--labels</code>{' '}
-              or <code className="font-mono">TEMPS_NODE_LABELS</code> keeps
-              those labels: the command refuses and says where they are set.
-              Remove the override, restart the agent, then run it again.
+              {t('nodesLifecycle.labels.hintOverridePrefix')}{' '}
+              <code className="font-mono">--labels</code>{' '}
+              {t('nodesLifecycle.labels.hintOverrideOr')}{' '}
+              <code className="font-mono">TEMPS_NODE_LABELS</code>{' '}
+              {t('nodesLifecycle.labels.hintOverrideSuffix')}
             </p>
             <div className="flex items-center gap-2 rounded-md border bg-muted/40 px-2 py-1">
               <code className="min-w-0 flex-1 truncate font-mono text-xs">

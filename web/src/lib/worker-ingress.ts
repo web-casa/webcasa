@@ -1,7 +1,10 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import { translate, type TranslateFn } from '@/i18n'
 import type { WorkerOs } from './worker-join-script'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
 
 export interface WorkerIngressState {
   status: string
@@ -40,9 +43,10 @@ export function isStaleSnapshotReport(line?: string | null): boolean {
  * none, the same line is said from here: the last heartbeat, and the lease
  * it was granted, counted from it.
  */
-export function staleSnapshotLine(
+export function formatStaleSnapshotLine(
   node: WorkerIngressState,
-  now = Date.now()
+  now = Date.now(),
+  t: TranslateFn = defaultT
 ): string | null {
   if (!node.public_ingress_enabled) return null
   const heartbeat = node.last_heartbeat ? Date.parse(node.last_heartbeat) : NaN
@@ -62,27 +66,43 @@ export function staleSnapshotLine(
   if (!lease) return null
   const ends = heartbeat + lease * 1000
   if (now >= ends) {
-    return `No heartbeat since ${instant(heartbeat)}, and its lease ended at ${instant(ends)}: it no longer serves public traffic until it reconnects.`
+    return t('nodesShared.ingress.staleLeaseEnded', {
+      heartbeat: instant(heartbeat),
+      ends: instant(ends),
+    })
   }
-  return `${AGENT_STALE_PREFIX}${instant(heartbeat)}; control plane unreachable. If the worker is still up, it keeps serving until ${instant(ends)} unless it reconnects first.`
+  return t('nodesShared.ingress.staleServingUntil', {
+    heartbeat: instant(heartbeat),
+    ends: instant(ends),
+  })
 }
 
-export function workerIngressStatus(
+export function staleSnapshotLine(
   node: WorkerIngressState,
   now = Date.now()
+): string | null {
+  return formatStaleSnapshotLine(node, now, defaultT)
+}
+
+export function formatWorkerIngressStatus(
+  node: WorkerIngressState,
+  now = Date.now(),
+  t: TranslateFn = defaultT
 ) {
   if (!node.public_ingress_enabled) {
     return {
-      label: 'Disabled',
-      description:
-        'Enable public ingress to receive application traffic on this worker.',
+      label: t('nodesShared.ingress.status.disabledLabel'),
+      description: t('nodesShared.ingress.status.disabledDescription'),
     }
   }
   // Ahead of every healthy-looking state: what the worker serves is not
   // what the control plane holds now.
-  const stale = staleSnapshotLine(node, now)
+  const stale = formatStaleSnapshotLine(node, now, t)
   if (stale) {
-    return { label: 'Serving last snapshot', description: stale }
+    return {
+      label: t('nodesShared.ingress.status.staleLabel'),
+      description: stale,
+    }
   }
   const heartbeat = node.last_heartbeat ? Date.parse(node.last_heartbeat) : NaN
   if (
@@ -91,57 +111,61 @@ export function workerIngressStatus(
     now - heartbeat > HEARTBEAT_STALE_MS
   ) {
     return {
-      label: 'Unconfirmed',
-      description:
-        'No recent worker heartbeat. Check worker connectivity before pointing DNS here.',
+      label: t('nodesShared.ingress.status.unconfirmedLabel'),
+      description: t('nodesShared.ingress.status.unconfirmedDescription'),
     }
   }
   if (node.public_ingress_last_error) {
     return {
-      label: 'Needs attention',
+      label: t('nodesShared.ingress.status.needsAttentionLabel'),
       description: node.public_ingress_last_error,
     }
   }
   if (node.public_ingress_running == null) {
     return {
-      label: 'Waiting for worker',
-      description:
-        'This worker has not reported ingress support yet. Choose where it listens below; a worker on an older Temps needs an upgrade first.',
+      label: t('nodesShared.ingress.status.waitingForWorkerLabel'),
+      description: t('nodesShared.ingress.status.waitingForWorkerDescription'),
     }
   }
   if (!node.public_ingress_running) {
     return {
-      label: 'Starting',
-      description:
-        'Waiting for the worker to start its public listeners and apply configuration.',
+      label: t('nodesShared.ingress.status.startingLabel'),
+      description: t('nodesShared.ingress.status.startingDescription'),
     }
   }
   if (node.public_ingress_route_count === 0) {
     return {
-      label: 'No public routes',
-      description:
-        'The listeners are running, but no supported application routes have synchronized. Check your deployment and domain before changing DNS.',
+      label: t('nodesShared.ingress.status.noPublicRoutesLabel'),
+      description: t('nodesShared.ingress.status.noPublicRoutesDescription'),
     }
   }
   if (!node.public_ingress_certificate_count) {
     return {
-      label: 'Waiting for certificates',
-      description:
-        'Public listeners are running. Configure a domain and certificate before sending HTTPS traffic.',
+      label: t('nodesShared.ingress.status.waitingForCertificatesLabel'),
+      description: t(
+        'nodesShared.ingress.status.waitingForCertificatesDescription'
+      ),
     }
   }
   if ((node.public_ingress_unsupported_route_count ?? 0) > 0) {
     return {
-      label: 'Some routes unavailable',
-      description:
-        'The worker has public listeners, but some application routes require features it cannot serve. Review the exclusions below before changing DNS.',
+      label: t('nodesShared.ingress.status.someRoutesUnavailableLabel'),
+      description: t(
+        'nodesShared.ingress.status.someRoutesUnavailableDescription'
+      ),
     }
   }
   return {
-    label: 'Listeners running',
-    description:
-      'The worker reports public listeners and certificates. Verify your domain from outside the cluster before switching production traffic.',
+    label: t('nodesShared.ingress.status.listenersRunningLabel'),
+    description: t('nodesShared.ingress.status.listenersRunningDescription'),
   }
+}
+
+export function workerIngressStatus(
+  node: WorkerIngressState,
+  now = Date.now()
+) {
+  return formatWorkerIngressStatus(node, now, defaultT)
 }
 
 export type AddressScope = 'public' | 'private' | 'cgnat' | 'local'
@@ -182,17 +206,24 @@ export function addressScope(address: string): AddressScope | undefined {
   return 'public'
 }
 
-export function scopeLabel(scope: AddressScope): string {
+export function formatScopeLabel(
+  scope: AddressScope,
+  t: TranslateFn = defaultT
+): string {
   switch (scope) {
     case 'public':
-      return 'public'
+      return t('nodesShared.ingress.scope.public')
     case 'private':
-      return 'private (behind NAT)'
+      return t('nodesShared.ingress.scope.private')
     case 'cgnat':
-      return 'carrier-grade NAT'
+      return t('nodesShared.ingress.scope.cgnat')
     case 'local':
-      return 'local only'
+      return t('nodesShared.ingress.scope.local')
   }
+}
+
+export function scopeLabel(scope: AddressScope): string {
+  return formatScopeLabel(scope, defaultT)
 }
 
 /**
@@ -214,18 +245,26 @@ export function joinIngressFlag(choice: JoinIngressChoice): string {
  * agent runs as the user, so it cannot bind ports 80 and 443 on a specific
  * address, and Tailscale on macOS has no `tailscale0` interface to listen on.
  */
+export function formatJoinIngressUnavailable(
+  os: WorkerOs,
+  choice: JoinIngressChoice,
+  t: TranslateFn = defaultT
+): string | null {
+  if (os !== 'macos') return null
+  if (choice === 'fixed') {
+    return t('nodesShared.ingress.macFixedUnavailable')
+  }
+  if (choice === 'private') {
+    return t('nodesShared.ingress.macPrivateUnavailable')
+  }
+  return null
+}
+
 export function joinIngressUnavailable(
   os: WorkerOs,
   choice: JoinIngressChoice
 ): string | null {
-  if (os !== 'macos') return null
-  if (choice === 'fixed') {
-    return 'Not on a Mac: its agent runs as you and cannot open ports 80 and 443. Choose "managed from this console" and use a tunnel.'
-  }
-  if (choice === 'private') {
-    return 'Not on a Mac yet: Tailscale on macOS has no tailscale0 interface for the agent to listen on.'
-  }
-  return null
+  return formatJoinIngressUnavailable(os, choice, defaultT)
 }
 
 /** The command, run on the worker, that serves only its private network. */
@@ -236,22 +275,36 @@ export const PRIVATE_INGRESS_COMMAND =
  * A private-mode worker's listener in words: where it listens and whether
  * that is its Tailscale address (ADR 064 D5).
  */
+export function formatPrivateIngressSummary(
+  settings: {
+    mode?: string | null
+    private_listener?: string | null
+    private_on_tailscale?: boolean
+    listener_error?: string | null
+  },
+  t: TranslateFn = defaultT
+): string | null {
+  if (settings.mode !== 'private') return null
+  if (!settings.private_listener) {
+    return settings.listener_error
+      ? t('nodesShared.ingress.privateNotListeningWithError', {
+          error: settings.listener_error,
+        })
+      : t('nodesShared.ingress.privateNotListening')
+  }
+  const where = settings.private_on_tailscale
+    ? `${settings.private_listener} (Tailscale)`
+    : settings.private_listener
+  return t('nodesShared.ingress.privateListening', { where })
+}
+
 export function privateIngressSummary(settings: {
   mode?: string | null
   private_listener?: string | null
   private_on_tailscale?: boolean
   listener_error?: string | null
 }): string | null {
-  if (settings.mode !== 'private') return null
-  if (!settings.private_listener) {
-    return settings.listener_error
-      ? `Private network only, not listening: ${settings.listener_error}`
-      : 'Private network only, not listening yet.'
-  }
-  const where = settings.private_on_tailscale
-    ? `${settings.private_listener} (Tailscale)`
-    : settings.private_listener
-  return `Private network only: listening on ${where}, port 443; port 80 redirects to HTTPS.`
+  return formatPrivateIngressSummary(settings, defaultT)
 }
 
 /** The commands, run on the worker, that let it take public traffic. */

@@ -13,6 +13,14 @@ import type {
   SetNodeResourcesRequest,
   SystemReserved,
 } from '@/api/client'
+import {
+  formatLocalizedNumber,
+  translate,
+  type Locale,
+  type TranslateFn,
+} from '@/i18n'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
 
 /** Node `0` is the control plane in every per-node workload route. */
 export const CONTROL_PLANE_NODE_ID = 0
@@ -151,8 +159,12 @@ export const NODE_STATE_LAG_WARNING_MS = 5_000
 
 export type NodeStateTone = 'ok' | 'warning' | 'off'
 
-/** One-glance verdict for the stream's status line. */
-export function nodeStateStreamSummary(status: NodeStateStatus): {
+/** Localized one-glance verdict for the stream's status line. */
+export function formatNodeStateStreamSummary(
+  status: NodeStateStatus,
+  t: TranslateFn = defaultT,
+  locale: Locale = 'en'
+): {
   tone: NodeStateTone
   label: string
   detail: string
@@ -160,18 +172,16 @@ export function nodeStateStreamSummary(status: NodeStateStatus): {
   if (!status.configured) {
     return {
       tone: 'off',
-      label: 'Not running',
-      detail:
-        status.reason ??
-        'The workload plane does not run in this process, so nodes receive no desired-state stream.',
+      label: t('nodesLifecycle.stateStream.notRunning'),
+      detail: status.reason ?? t('nodesLifecycle.stateStream.notRunningDetail'),
     }
   }
-  const lag = formatLag(status.watermark_lag_ms)
+  const lag = formatNodeStateLag(status.watermark_lag_ms, t, locale)
   if (status.watermark_lag_ms >= NODE_STATE_LAG_WARNING_MS) {
     return {
       tone: 'warning',
-      label: `Lagging ${lag}`,
-      detail: `The visibility watermark is ${lag} behind: an old open transaction is holding changes back from nodes.`,
+      label: t('nodesLifecycle.stateStream.lagging', { lag }),
+      detail: t('nodesLifecycle.stateStream.laggingDetail', { lag }),
     }
   }
   // Reads are counted per process, so none means no node has asked yet: the
@@ -179,20 +189,49 @@ export function nodeStateStreamSummary(status: NodeStateStatus): {
   if (status.reads === 0) {
     return {
       tone: 'ok',
-      label: 'Ready',
-      detail: 'No node has asked for changes since Temps last started.',
+      label: t('nodesLifecycle.stateStream.ready'),
+      detail: t('nodesLifecycle.stateStream.readyDetail'),
     }
   }
   return {
     tone: 'ok',
-    label: 'Streaming',
-    detail: 'Nodes are picking up changes as they happen.',
+    label: t('nodesLifecycle.stateStream.streaming'),
+    detail: t('nodesLifecycle.stateStream.streamingDetail'),
   }
 }
 
-export function formatLag(ms: number): string {
-  if (ms < 1000) return `${ms} ms`
+/** One-glance verdict for the stream's status line (single-arg English default). */
+export function nodeStateStreamSummary(status: NodeStateStatus): {
+  tone: NodeStateTone
+  label: string
+  detail: string
+} {
+  return formatNodeStateStreamSummary(status, defaultT, 'en')
+}
+
+/** Localized duration format for the node state stream's watermark lag. */
+export function formatNodeStateLag(
+  ms: number,
+  t: TranslateFn = defaultT,
+  locale: Locale = 'en'
+): string {
+  if (ms < 1000) {
+    return t('nodesLifecycle.stateStream.lagMs', {
+      value: formatLocalizedNumber(locale, ms),
+    })
+  }
   const seconds = ms / 1000
-  if (seconds < 60) return `${seconds.toFixed(seconds < 10 ? 1 : 0)} s`
-  return `${Math.round(seconds / 60)} min`
+  if (seconds < 60) {
+    return t('nodesLifecycle.stateStream.lagSec', {
+      value: seconds.toFixed(seconds < 10 ? 1 : 0),
+    })
+  }
+  return t('nodesLifecycle.stateStream.lagMin', {
+    value: formatLocalizedNumber(locale, Math.round(seconds / 60)),
+  })
+}
+
+/** Format lag in milliseconds (single-arg English default). */
+export function formatLag(ms: number): string {
+  return formatNodeStateLag(ms, defaultT, 'en')
 }

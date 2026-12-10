@@ -15,6 +15,7 @@ import { ReadFailure } from '@/components/ui/read-failure'
 import { SettingsSection } from '@/components/ui/settings-section'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useIsInstanceAdmin } from '@/hooks/useIsInstanceAdmin'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { problemDetail } from '@/lib/api-problem'
 import {
   networkPolicyKeys,
@@ -28,15 +29,18 @@ import {
   type NodeNetworkPolicyModeList,
 } from '@/lib/network-policy'
 import {
+  CONTROL_PLANE_NODE_ID,
+  MAX_RESERVED_CPU_MILLIS,
+  MAX_RESERVED_MEMORY_MB,
+  SYSTEM_RESERVED_DEFAULTS,
   getNodeResources,
   nodeResourcesQueryKey,
   parseSystemReserved,
-  resourcePolicySummary,
   setNodeResources,
-  systemReservedDefaultsText,
   type NodeResourcePolicy,
   type NodeResources,
   type NodeResourcesUpdate,
+  type SystemReserved,
 } from '@/lib/node-workload'
 import { isForbiddenRead } from '@/lib/read-failure'
 import { cn } from '@/lib/utils'
@@ -47,41 +51,97 @@ interface ModeCard<T extends string> {
   description: string
 }
 
-const RESOURCE_POLICIES: ModeCard<NodeResourcePolicy>[] = [
-  {
-    value: 'best_effort',
-    title: 'Best effort',
-    description:
-      'Place by observed load (up to 90%). Requested CPU and memory are not reserved.',
-  },
-  {
-    value: 'enforced',
-    title: 'Enforced',
-    description:
-      "Refuse a placement whose requests don't fit the node's capacity minus the system reserve.",
-  },
-]
+function formatLocalizedSystemReserved(
+  reserved: SystemReserved,
+  t: TranslateFn
+): string {
+  const cpu =
+    reserved.cpu_millis % 1000 === 0
+      ? `${reserved.cpu_millis / 1000} vCPU`
+      : `${reserved.cpu_millis}m CPU`
+  const memory =
+    reserved.memory_mb >= 1024 && reserved.memory_mb % 512 === 0
+      ? `${reserved.memory_mb / 1024} GB`
+      : `${reserved.memory_mb} MB`
+  return t('nodesWorkloads.workloadSettings.reserve.summaryUnit', {
+    cpu,
+    memory,
+  })
+}
 
-const NETWORK_MODES: ModeCard<NodeNetworkPolicyMode>[] = [
-  {
-    value: 'off',
-    title: 'Off',
-    description:
-      'Nothing is filtered. The node still knows its workloads, so the egress proxy can tell who is calling.',
-  },
-  {
-    value: 'shadow',
-    title: 'Shadow',
-    description:
-      'The policy is computed and logged for every workload on this node, never applied.',
-  },
-  {
-    value: 'enforce',
-    title: 'Enforce',
-    description:
-      'Rules and egress profiles are applied: restricted workloads reach only what a rule or link allows.',
-  },
-]
+function localizedSystemReservedDefaultsText(
+  nodeId: number,
+  t: TranslateFn
+): string {
+  if (nodeId === CONTROL_PLANE_NODE_ID) {
+    return t('nodesWorkloads.workloadSettings.reserve.defaultsControlPlane', {
+      localDb: formatLocalizedSystemReserved(
+        SYSTEM_RESERVED_DEFAULTS.controlPlaneLocalDatabase,
+        t
+      ),
+      externalDb: formatLocalizedSystemReserved(
+        SYSTEM_RESERVED_DEFAULTS.controlPlaneExternalDatabase,
+        t
+      ),
+    })
+  }
+  return t('nodesWorkloads.workloadSettings.reserve.defaultsWorker', {
+    worker: formatLocalizedSystemReserved(SYSTEM_RESERVED_DEFAULTS.worker, t),
+  })
+}
+
+function localizedReserveError(
+  cpuMillis: string,
+  memoryMb: string,
+  t: TranslateFn
+): string {
+  const cpu = Number(cpuMillis.trim())
+  const memory = Number(memoryMb.trim())
+  if (cpuMillis.trim() === '' || !Number.isInteger(cpu) || cpu < 0) {
+    return t('nodesWorkloads.workloadSettings.reserve.error.cpuInvalid')
+  }
+  if (memoryMb.trim() === '' || !Number.isInteger(memory) || memory < 0) {
+    return t('nodesWorkloads.workloadSettings.reserve.error.memoryInvalid')
+  }
+  if (cpu > MAX_RESERVED_CPU_MILLIS) {
+    return t('nodesWorkloads.workloadSettings.reserve.error.cpuMax', {
+      cpu,
+      max: MAX_RESERVED_CPU_MILLIS,
+    })
+  }
+  return t('nodesWorkloads.workloadSettings.reserve.error.memoryMax', {
+    memory,
+    max: MAX_RESERVED_MEMORY_MB,
+  })
+}
+
+function localizedResourcePolicySummary(
+  resources: NodeResources,
+  t: TranslateFn
+): string {
+  const reserve = formatLocalizedSystemReserved(resources.system_reserved, t)
+  return resources.resource_policy === 'enforced'
+    ? t('nodesWorkloads.workloadSettings.resources.summaryEnforced', {
+        reserve,
+      })
+    : t('nodesWorkloads.workloadSettings.resources.summaryBestEffort', {
+        reserve,
+      })
+}
+
+function localizedNetworkPolicyModeLabel(mode: string, t: TranslateFn): string {
+  const normalized = normalizeNodeNetworkPolicyMode(mode)
+  switch (normalized) {
+    case 'off':
+      return t('nodesWorkloads.workloadSettings.network.mode.offTitle')
+    case 'shadow':
+      return t('nodesWorkloads.workloadSettings.network.mode.shadowTitle')
+    case 'enforce':
+      return t('nodesWorkloads.workloadSettings.network.mode.enforceTitle')
+    default:
+      return normalized
+  }
+}
 
 function ModeCards<T extends string>({
   modes,
@@ -133,9 +193,10 @@ function ModeCards<T extends string>({
 }
 
 function ReadOnlyNote() {
+  const { t } = useI18n()
   return (
     <p className="text-sm text-muted-foreground">
-      Read-only: only instance admins can change this setting.
+      {t('nodesWorkloads.workloadSettings.readOnlyNote')}
     </p>
   )
 }
@@ -151,10 +212,6 @@ function SectionSkeleton() {
 
 // ── Resource policy and system reserve ──────────────────────────────────────
 
-const RESOURCES_TITLE = 'Scheduling resources'
-const RESOURCES_DESCRIPTION =
-  'Whether placements must fit within reserved capacity, and how much capacity Temps keeps for the OS and itself.'
-
 function ReserveForm({
   nodeId,
   resources,
@@ -168,6 +225,7 @@ function ReserveForm({
   saving: boolean
   onSave: (update: NodeResourcesUpdate) => void
 }) {
+  const { t } = useI18n()
   const [cpu, setCpu] = useState(String(resources.system_reserved.cpu_millis))
   const [memory, setMemory] = useState(
     String(resources.system_reserved.memory_mb)
@@ -189,7 +247,9 @@ function ReserveForm({
       }}
     >
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-medium">System reserve</span>
+        <span className="font-medium">
+          {t('nodesWorkloads.workloadSettings.reserve.title')}
+        </span>
         <Badge
           variant={
             resources.system_reserved_is_default
@@ -197,16 +257,19 @@ function ReserveForm({
               : 'warning-subtle'
           }
         >
-          {resources.system_reserved_is_default ? 'Default' : 'Custom'}
+          {resources.system_reserved_is_default
+            ? t('nodesWorkloads.workloadSettings.reserve.defaultBadge')
+            : t('nodesWorkloads.workloadSettings.reserve.customBadge')}
         </Badge>
       </div>
       <p className="text-sm text-muted-foreground">
-        {systemReservedDefaultsText(nodeId)} It is a scheduling deduction, not a
-        CPU priority.
+        {localizedSystemReservedDefaultsText(nodeId, t)}
       </p>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="space-y-1.5">
-          <Label htmlFor={cpuId}>CPU (millicores)</Label>
+          <Label htmlFor={cpuId}>
+            {t('nodesWorkloads.workloadSettings.reserve.cpuLabel')}
+          </Label>
           <Input
             id={cpuId}
             inputMode="numeric"
@@ -217,7 +280,9 @@ function ReserveForm({
           />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor={memoryId}>Memory (MB)</Label>
+          <Label htmlFor={memoryId}>
+            {t('nodesWorkloads.workloadSettings.reserve.memoryLabel')}
+          </Label>
           <Input
             id={memoryId}
             inputMode="numeric"
@@ -230,14 +295,14 @@ function ReserveForm({
       </div>
       {parsed.ok ? null : (
         <p className="text-sm text-destructive" role="alert">
-          {parsed.error}
+          {localizedReserveError(cpu, memory, t)}
         </p>
       )}
       {canEdit ? (
         <div className="flex justify-end">
           <Button type="submit" size="sm" disabled={!changed || saving}>
             {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-            Save reserve
+            {t('nodesWorkloads.workloadSettings.reserve.saveButton')}
           </Button>
         </div>
       ) : null}
@@ -252,32 +317,65 @@ function NodeResourcesSection({
   nodeId: number
   canEdit: boolean
 }) {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const queryKey = nodeResourcesQueryKey(nodeId)
+  const resourcePolicies: ModeCard<NodeResourcePolicy>[] = [
+    {
+      value: 'best_effort',
+      title: t(
+        'nodesWorkloads.workloadSettings.resources.policy.bestEffortTitle'
+      ),
+      description: t(
+        'nodesWorkloads.workloadSettings.resources.policy.bestEffortDescription'
+      ),
+    },
+    {
+      value: 'enforced',
+      title: t(
+        'nodesWorkloads.workloadSettings.resources.policy.enforcedTitle'
+      ),
+      description: t(
+        'nodesWorkloads.workloadSettings.resources.policy.enforcedDescription'
+      ),
+    },
+  ]
   const query = useQuery({
     queryKey,
     queryFn: () => getNodeResources(nodeId),
-    meta: { errorTitle: 'Could not load the scheduling resources' },
+    meta: {
+      errorTitle: t('nodesWorkloads.workloadSettings.resources.loadErrorTitle'),
+    },
   })
   const update = useMutation({
     mutationFn: (change: NodeResourcesUpdate) =>
       setNodeResources(nodeId, change),
-    meta: { errorTitle: 'Could not update the scheduling resources' },
+    meta: {
+      errorTitle: t(
+        'nodesWorkloads.workloadSettings.resources.updateErrorTitle'
+      ),
+    },
     onSuccess: (resources) => {
       queryClient.setQueryData(queryKey, resources)
-      toast.success('Scheduling resources updated')
+      toast.success(t('nodesWorkloads.workloadSettings.resources.updatedToast'))
     },
     onError: (error) => {
-      toast.error('Could not update the scheduling resources', {
-        description: problemDetail(error, 'The server refused the change.'),
-      })
+      toast.error(
+        t('nodesWorkloads.workloadSettings.resources.updateErrorTitle'),
+        {
+          description: problemDetail(
+            error,
+            t('nodesWorkloads.workloadSettings.serverRefusedFallback')
+          ),
+        }
+      )
     },
   })
 
   return (
     <SettingsSection
-      title={RESOURCES_TITLE}
-      description={RESOURCES_DESCRIPTION}
+      title={t('nodesWorkloads.workloadSettings.resources.title')}
+      description={t('nodesWorkloads.workloadSettings.resources.description')}
       icon={Gauge}
       defaultOpen
     >
@@ -285,7 +383,7 @@ function NodeResourcesSection({
         <SectionSkeleton />
       ) : query.isError ? (
         <ReadFailure
-          resource="Scheduling resources"
+          resource={t('nodesWorkloads.workloadSettings.resources.title')}
           error={query.error}
           embedded
           onRetry={
@@ -298,14 +396,16 @@ function NodeResourcesSection({
       ) : (
         <div className="space-y-4">
           <ModeCards
-            label="Resource policy"
-            modes={RESOURCE_POLICIES}
+            label={t(
+              'nodesWorkloads.workloadSettings.resources.policyGroupLabel'
+            )}
+            modes={resourcePolicies}
             current={query.data.resource_policy}
             disabled={!canEdit || update.isPending}
             onSelect={(policy) => update.mutate({ resource_policy: policy })}
           />
           <p className="text-sm text-muted-foreground" role="status">
-            {resourcePolicySummary(query.data)}
+            {localizedResourcePolicySummary(query.data, t)}
           </p>
           <ReserveForm
             key={`${query.data.system_reserved.cpu_millis}-${query.data.system_reserved.memory_mb}`}
@@ -324,10 +424,6 @@ function NodeResourcesSection({
 
 // ── Network policy mode ─────────────────────────────────────────────────────
 
-const NETWORK_TITLE = 'Network policy'
-const NETWORK_DESCRIPTION =
-  'Whether this node applies the network policy rules and egress profiles to the workloads it runs.'
-
 function NetworkPolicyModeSection({
   nodeId,
   nodeName,
@@ -337,17 +433,45 @@ function NetworkPolicyModeSection({
   nodeName: string
   canEdit: boolean
 }) {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const [confirmEnforce, setConfirmEnforce] = useState(false)
+  const networkModes: ModeCard<NodeNetworkPolicyMode>[] = [
+    {
+      value: 'off',
+      title: t('nodesWorkloads.workloadSettings.network.mode.offTitle'),
+      description: t(
+        'nodesWorkloads.workloadSettings.network.mode.offDescription'
+      ),
+    },
+    {
+      value: 'shadow',
+      title: t('nodesWorkloads.workloadSettings.network.mode.shadowTitle'),
+      description: t(
+        'nodesWorkloads.workloadSettings.network.mode.shadowDescription'
+      ),
+    },
+    {
+      value: 'enforce',
+      title: t('nodesWorkloads.workloadSettings.network.mode.enforceTitle'),
+      description: t(
+        'nodesWorkloads.workloadSettings.network.mode.enforceDescription'
+      ),
+    },
+  ]
   const query = useQuery({
     queryKey: networkPolicyKeys.nodes,
     queryFn: listNodeNetworkPolicyModes,
-    meta: { errorTitle: 'Could not load the network policy modes' },
+    meta: {
+      errorTitle: t('nodesWorkloads.workloadSettings.network.loadErrorTitle'),
+    },
   })
   const update = useMutation({
     mutationFn: (mode: NodeNetworkPolicyMode) =>
       setNodeNetworkPolicyMode(nodeId, mode),
-    meta: { errorTitle: 'Could not change the network policy mode' },
+    meta: {
+      errorTitle: t('nodesWorkloads.workloadSettings.network.updateErrorTitle'),
+    },
     onSuccess: (entry) => {
       queryClient.setQueryData<NodeNetworkPolicyModeList>(
         networkPolicyKeys.nodes,
@@ -362,21 +486,29 @@ function NetworkPolicyModeSection({
       )
       void queryClient.invalidateQueries({ queryKey: networkPolicyKeys.all })
       toast.success(
-        `Network policy mode set to ${normalizeNodeNetworkPolicyMode(entry.mode)}`
+        t('nodesWorkloads.workloadSettings.network.updatedToast', {
+          mode: localizedNetworkPolicyModeLabel(entry.mode, t),
+        })
       )
     },
     onError: (error) => {
-      toast.error('Could not change the network policy mode', {
-        description: problemDetail(error, 'The server refused the change.'),
-      })
+      toast.error(
+        t('nodesWorkloads.workloadSettings.network.updateErrorTitle'),
+        {
+          description: problemDetail(
+            error,
+            t('nodesWorkloads.workloadSettings.serverRefusedFallback')
+          ),
+        }
+      )
     },
   })
   const entry = nodeNetworkPolicyMode(query.data, nodeId)
 
   return (
     <SettingsSection
-      title={NETWORK_TITLE}
-      description={NETWORK_DESCRIPTION}
+      title={t('nodesWorkloads.workloadSettings.network.title')}
+      description={t('nodesWorkloads.workloadSettings.network.description')}
       icon={Network}
       defaultOpen
     >
@@ -384,7 +516,7 @@ function NetworkPolicyModeSection({
         <SectionSkeleton />
       ) : query.isError ? (
         <ReadFailure
-          resource="Network policy mode"
+          resource={t('nodesWorkloads.workloadSettings.network.modeGroupLabel')}
           error={query.error}
           embedded
           onRetry={
@@ -397,8 +529,8 @@ function NetworkPolicyModeSection({
       ) : entry ? (
         <div className="space-y-4">
           <ModeCards
-            label="Network policy mode"
-            modes={NETWORK_MODES}
+            label={t('nodesWorkloads.workloadSettings.network.modeGroupLabel')}
+            modes={networkModes}
             current={normalizeNodeNetworkPolicyMode(entry.mode)}
             disabled={!canEdit || update.isPending}
             unavailable={(mode) =>
@@ -411,50 +543,57 @@ function NetworkPolicyModeSection({
           />
           {entry.supports_enforcement ? null : (
             <p className="text-sm text-muted-foreground">
-              Shadow and Enforce are unavailable on this node.{' '}
-              {networkPolicyModeUnavailableReason(entry, 'enforce')}
+              {t('nodesWorkloads.workloadSettings.network.unavailablePrefix')}{' '}
+              {entry.enforcement_unavailable_reason ??
+                t(
+                  'nodesWorkloads.workloadSettings.network.unavailableFallback'
+                )}
               {normalizeNodeNetworkPolicyMode(entry.mode) === 'off'
                 ? null
-                : ` Its stored mode “${entry.mode}” is not applied; select Off to clear it.`}
+                : ` ${t(
+                    'nodesWorkloads.workloadSettings.network.storedModeNotApplied',
+                    { mode: entry.mode }
+                  )}`}
             </p>
           )}
           {isNodeNetworkPolicyMode(entry.mode) ? null : (
             <p className="text-sm text-warning-strong">
-              The server reports an unknown mode &ldquo;{entry.mode}&rdquo;.
+              {t('nodesWorkloads.workloadSettings.network.unknownMode', {
+                mode: entry.mode,
+              })}
             </p>
           )}
           <p className="text-sm text-muted-foreground">
-            Rules are managed under{' '}
+            {t('nodesWorkloads.workloadSettings.network.rulesManagedBefore')}{' '}
             <Link
               to="/settings/network-policy"
               className="underline underline-offset-2"
             >
-              Settings → Network policy
+              {t('nodesWorkloads.workloadSettings.network.rulesManagedLink')}
             </Link>
-            . Off is the rollback.
+            {t('nodesWorkloads.workloadSettings.network.rulesManagedAfter')}
           </p>
           {canEdit ? null : <ReadOnlyNote />}
         </div>
       ) : (
         <p className="text-sm text-muted-foreground">
-          This node is not in the network policy node list, so its mode cannot
-          be set here.
+          {t('nodesWorkloads.workloadSettings.network.notInList')}
         </p>
       )}
       <ConfirmDialog
         open={confirmEnforce}
         onOpenChange={setConfirmEnforce}
-        title={`Enforce network policy on ${nodeName}?`}
-        description={
-          <>
-            Rules and egress profiles start being applied to every workload on{' '}
-            {nodeName}. Workloads with a restricted profile (sandboxes, by
-            default) can no longer reach services they are not linked to, and
-            unlinked services become unreachable from them. Switch back to Off
-            to roll back.
-          </>
-        }
-        confirmLabel="Enforce"
+        title={t(
+          'nodesWorkloads.workloadSettings.network.confirmEnforceTitle',
+          { nodeName }
+        )}
+        description={t(
+          'nodesWorkloads.workloadSettings.network.confirmEnforceDescription',
+          { nodeName }
+        )}
+        confirmLabel={t(
+          'nodesWorkloads.workloadSettings.network.mode.enforceTitle'
+        )}
         destructive={false}
         onConfirm={() => {
           setConfirmEnforce(false)
@@ -467,11 +606,6 @@ function NetworkPolicyModeSection({
 
 // ── Composite ───────────────────────────────────────────────────────────────
 
-/**
- * A node's workload-plane settings (ADR-055): scheduling resources, network
- * policy mode, and the desired-state stream it reads. `nodeId` 0 is the
- * control plane.
- */
 /**
  * How much of this node the scheduler may fill (ADR-055). Shown open: it is
  * the subject of the node's Scheduling page.

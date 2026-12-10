@@ -6,9 +6,10 @@ import { Loader2, Trash2 } from 'lucide-react'
 import type { NodeInfoResponse } from '@/api/client/types.gen'
 import { Button } from '@/components/ui/button'
 import { useNodeRemoval } from '@/components/nodes/useNodeRemoval'
+import { useI18n } from '@/i18n'
 import {
+  formatNodeRemovalBlocker,
   nodeRemoval,
-  nodeRemovalBlocker,
   type NodeRemoval,
 } from '@/lib/worker-nodes'
 
@@ -22,7 +23,8 @@ function stopRowNavigation(event: MouseEvent) {
 }
 
 function RemovalBlocker({ removal }: { removal: NodeRemoval }) {
-  const blocker = nodeRemovalBlocker(removal)
+  const { t } = useI18n()
+  const blocker = formatNodeRemovalBlocker(removal, t)
   if (!blocker) return null
   // Clicking it falls through to the row, which opens the node page where
   // the drain (or the sandboxes) can be dealt with.
@@ -47,6 +49,7 @@ export function NodeRowActions({
   /** Pinned in tests; defaults to the current time. */
   now?: number
 }) {
+  const { t } = useI18n()
   const { requestRemoval, pending, dialog } = useNodeRemoval({
     nodeId: node.id,
     nodeName: node.name,
@@ -63,14 +66,18 @@ export function NodeRowActions({
             className="h-7 gap-1.5 text-destructive hover:text-destructive"
             onClick={requestRemoval}
             disabled={pending}
-            aria-label={`Remove node ${node.name}`}
+            aria-label={t('nodesLifecycle.rowActions.removeAria', {
+              name: node.name,
+            })}
           >
             {pending ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
               <Trash2 className="h-4 w-4" />
             )}
-            <span className="max-sm:sr-only">Remove</span>
+            <span className="max-sm:sr-only">
+              {t('nodesLifecycle.rowActions.remove')}
+            </span>
           </Button>
         )}
         {dialog}

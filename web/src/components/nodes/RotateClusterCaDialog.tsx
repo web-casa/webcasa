@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -27,6 +27,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useClusterCaFingerprint } from '@/hooks/useClusterCaFingerprint'
 import { useSensitiveActionVerification } from '@/hooks/useSensitiveActionVerification'
+import { useI18n } from '@/i18n'
 
 const ROTATE_CLUSTER_CA_CONFIRMATION = 'ROTATE CLUSTER CA'
 
@@ -39,19 +40,26 @@ export function RotateClusterCaDialog({
   open,
   onOpenChange,
   description,
-  actionLabel = 'Rotate and disconnect workers',
+  actionLabel,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   description: ReactNode
   actionLabel?: string
 }) {
+  const { t, tPlural } = useI18n()
+  const i18nRef = useRef({ t, tPlural })
+  useEffect(() => {
+    i18nRef.current = { t, tPlural }
+  }, [t, tPlural])
   const queryClient = useQueryClient()
   const [confirmation, setConfirmation] = useState('')
   const [rotationPending, setRotationPending] = useState(false)
   const { handleSensitiveActionError, verificationDialog } =
     useSensitiveActionVerification()
   const { fingerprint } = useClusterCaFingerprint()
+  const resolvedActionLabel =
+    actionLabel ?? t('nodesLifecycle.rotateCa.defaultAction')
 
   const close = () => {
     onOpenChange(false)
@@ -86,7 +94,9 @@ export function RotateClusterCaDialog({
           title?: string
         }
         toast.error(
-          problem.detail ?? problem.title ?? 'Failed to rotate the cluster CA'
+          problem.detail ??
+            problem.title ??
+            i18nRef.current.t('nodesLifecycle.rotateCa.toastError')
         )
         return
       }
@@ -94,8 +104,14 @@ export function RotateClusterCaDialog({
       const result = response.data as
         | { new_fingerprint?: string; revoked_enrollment_tokens?: number }
         | undefined
+      const revoked = result?.revoked_enrollment_tokens ?? 0
       toast.success(
-        `Cluster CA rotated. ${result?.revoked_enrollment_tokens ?? 0} enrollment token(s) revoked.`
+        i18nRef.current.tPlural(
+          revoked,
+          'nodesLifecycle.rotateCa.toastSuccessOne',
+          'nodesLifecycle.rotateCa.toastSuccessOther',
+          { count: revoked }
+        )
       )
       close()
       // A new CA starts with certificate history, which can unblock the mesh.
@@ -108,7 +124,7 @@ export function RotateClusterCaDialog({
         }),
       ])
     } catch {
-      toast.error('Failed to rotate the cluster CA')
+      toast.error(i18nRef.current.t('nodesLifecycle.rotateCa.toastError'))
     } finally {
       setRotationPending(false)
     }
@@ -125,7 +141,9 @@ export function RotateClusterCaDialog({
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Rotate the cluster CA?</AlertDialogTitle>
+            <AlertDialogTitle>
+              {t('nodesLifecycle.rotateCa.dialogTitle')}
+            </AlertDialogTitle>
             <AlertDialogDescription>{description}</AlertDialogDescription>
           </AlertDialogHeader>
           <div className="space-y-3">
@@ -134,7 +152,8 @@ export function RotateClusterCaDialog({
             </p>
             <label className="space-y-2 text-sm font-medium">
               <span>
-                Type <ConfirmNameBadge value={ROTATE_CLUSTER_CA_CONFIRMATION} />
+                {t('nodesLifecycle.rotateCa.typeLabel')}{' '}
+                <ConfirmNameBadge value={ROTATE_CLUSTER_CA_CONFIRMATION} />
               </span>
               <Input
                 autoComplete="off"
@@ -146,7 +165,7 @@ export function RotateClusterCaDialog({
           </div>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={rotationPending} onClick={close}>
-              Cancel
+              {t('common.cancel')}
             </AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-white hover:bg-destructive/90"
@@ -163,7 +182,7 @@ export function RotateClusterCaDialog({
               {rotationPending && (
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
               )}
-              {actionLabel}
+              {resolvedActionLabel}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -183,27 +202,30 @@ export function MeshCaRotationRequired({
 }: {
   mesh: WireguardMeshStatusResponse
 }) {
+  const { t, tPlural } = useI18n()
   const [open, setOpen] = useState(false)
   const { fingerprint, isLoading } = useClusterCaFingerprint()
   const workers = mesh.nodes.length
   const cost =
     workers === 0
-      ? 'No workers are enrolled, so nothing needs re-enrolling.'
-      : `The ${workers} enrolled worker${workers === 1 ? '' : 's'} stop${workers === 1 ? 's' : ''} authenticating until re-enrolled with a new join command.`
+      ? t('nodesLifecycle.rotateCa.meshCostNone')
+      : tPlural(
+          workers,
+          'nodesLifecycle.rotateCa.meshCostOne',
+          'nodesLifecycle.rotateCa.meshCostOther',
+          { count: workers }
+        )
   return (
     <div className="space-y-2">
       <Alert className="border-amber-500/30 bg-amber-500/5">
         <AlertTriangle className="h-4 w-4 text-amber-500" />
         <AlertTitle className="text-amber-700 dark:text-amber-400">
-          Rotate the cluster CA first
+          {t('nodesLifecycle.rotateCa.meshTitle')}
         </AlertTitle>
         <AlertDescription className="text-amber-700 dark:text-amber-300">
-          The private network would use{' '}
-          <code className="font-mono">{mesh.pool_cidr}</code>, and that range is
-          fine. But this cluster&apos;s CA was created before Temps recorded
-          which addresses its worker certificates name, and those certificates
-          are never revoked, so Temps cannot prove none of them covers the
-          range. A new CA starts with a complete record. {cost}
+          {t('nodesLifecycle.rotateCa.meshDescPrefix')}{' '}
+          <code className="font-mono">{mesh.pool_cidr}</code>
+          {t('nodesLifecycle.rotateCa.meshDescSuffix', { cost })}
         </AlertDescription>
       </Alert>
       <Button
@@ -212,13 +234,17 @@ export function MeshCaRotationRequired({
         onClick={() => setOpen(true)}
         disabled={!fingerprint || isLoading}
       >
-        Rotate cluster CA
+        {t('nodesLifecycle.rotateCa.button')}
       </Button>
       <RotateClusterCaDialog
         open={open}
         onOpenChange={setOpen}
-        actionLabel={workers === 0 ? 'Rotate cluster CA' : undefined}
-        description={`${cost} Outstanding join commands stop working. Afterwards, turn on the private network.`}
+        actionLabel={
+          workers === 0 ? t('nodesLifecycle.rotateCa.button') : undefined
+        }
+        description={t('nodesLifecycle.rotateCa.meshDialogDescription', {
+          cost,
+        })}
       />
     </div>
   )

@@ -18,11 +18,12 @@ import type {
 } from '@/api/client/types.gen'
 import { Button } from '@/components/ui/button'
 import { TunnelLinks } from '@/components/nodes/TunnelLinks'
-import { replicaState } from '@/components/nodes/WorkerTunnels'
+import { formatReplicaState } from '@/components/nodes/WorkerTunnels'
 import { Link } from 'react-router'
 import { ingressSetupUrl } from '@/components/nodes/ingress-setup'
-import { ingressLeaseSummary } from '@/lib/ingress-lease'
-import { workerIngressStatus } from '@/lib/worker-ingress'
+import { formatLocalizedNumber, selectPluralKey, useI18n } from '@/i18n'
+import { formatLeaseSummary } from '@/lib/ingress-lease'
+import { formatWorkerIngressStatus } from '@/lib/worker-ingress'
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -55,6 +56,7 @@ function TunnelRow({
   nodeId: number
   providerName: string
 }) {
+  const { t, locale } = useI18n()
   const replica = connector.nodes.find((n) => n.node_id === nodeId)
   const hosts: HostnameView[] = []
   const live = hosts.filter((h) => h.state === 'published')
@@ -65,28 +67,43 @@ function TunnelRow({
   if (connector.status === 'error') {
     status = {
       ok: false,
-      label: connector.last_error ?? 'The provider refused the tunnel.',
+      label:
+        connector.last_error ?? t('nodesIngress.summary.providerRefusedTunnel'),
     }
   } else if (connector.status === 'pending' || !replica) {
-    status = { ok: false, label: 'Being created' }
+    status = { ok: false, label: t('nodesIngress.summary.beingCreated') }
   } else {
-    const replicaStatus = replicaState(replica)
+    const replicaStatus = formatReplicaState(replica, t)
     status = {
       ok: replicaStatus.ok,
       label: replica.last_error
-        ? `${replicaStatus.label}: ${replica.last_error}`
+        ? t('nodesIngress.common.labelWithDetail', {
+            label: replicaStatus.label,
+            detail: replica.last_error,
+          })
         : replicaStatus.label,
     }
   }
 
   return (
-    <Row label="Tunnel">
+    <Row label={t('nodesIngress.summary.tunnelRowLabel')}>
       <p>
         <span className="font-medium">{connector.name}</span>{' '}
         <span className="text-muted-foreground">
-          · {providerName} · apps under {connector.domain}
+          {t('nodesIngress.summary.tunnelMeta', {
+            provider: providerName,
+            domain: connector.domain,
+          })}
           {others > 0 &&
-            ` · also on ${others} other worker${others > 1 ? 's' : ''}`}
+            t(
+              selectPluralKey(
+                locale,
+                others,
+                'nodesIngress.summary.alsoOnOthers.one',
+                'nodesIngress.summary.alsoOnOthers.other'
+              ),
+              { count: formatLocalizedNumber(locale, others) }
+            )}
         </span>
       </p>
       <Status ok={status.ok}>{status.label}</Status>
@@ -112,12 +129,21 @@ function TunnelRow({
           ))}
         </p>
       ) : (
-        <p className="text-xs text-muted-foreground">No apps published yet.</p>
+        <p className="text-xs text-muted-foreground">
+          {t('nodesIngress.summary.noAppsPublished')}
+        </p>
       )}
       {failing > 0 && (
         <p className="text-xs text-destructive">
-          {failing} hostname{failing > 1 ? 's' : ''} could not be published.
-          Change shows why.
+          {t(
+            selectPluralKey(
+              locale,
+              failing,
+              'nodesIngress.summary.failingHostnames.one',
+              'nodesIngress.summary.failingHostnames.other'
+            ),
+            { count: formatLocalizedNumber(locale, failing) }
+          )}
         </p>
       )}
     </Row>
@@ -133,6 +159,7 @@ export function WorkerIngressSummary({
   settings: PublicIngressSettings
   onChange: () => void
 }) {
+  const { t, locale } = useI18n()
   const connectorsQuery = useQuery({
     ...allTunnelsOptions(),
     refetchInterval: 10_000,
@@ -141,26 +168,28 @@ export function WorkerIngressSummary({
     c.nodes.some((n) => n.node_id === node.id)
   )
   const providerName = (kind: string) => kind
-  const state = workerIngressStatus(node)
+  const state = formatWorkerIngressStatus(node, undefined, t)
+  const listenersRunning =
+    state.label === t('nodesShared.ingress.status.listenersRunningLabel')
   const workerOff = settings.mode === 'off'
   const listen =
     settings.listening_http ??
-    `${settings.listen_address ?? 'default address'}:${settings.http_port}`
+    `${settings.listen_address ?? t('nodesIngress.summary.defaultAddress')}:${settings.http_port}`
 
   if (!workerOff && here.length === 0 && !settings.enabled) {
     return (
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-dashed p-3">
         <p className="text-sm text-muted-foreground">
-          Visitors can&apos;t reach apps through this worker yet.
+          {t('nodesIngress.summary.unreachableYet')}
         </p>
         <div className="flex flex-wrap gap-2">
           <Button asChild size="sm">
             <Link to={ingressSetupUrl({ worker: node.id })}>
-              Set up ingress
+              {t('nodesIngress.summary.setUpIngress')}
             </Link>
           </Button>
           <Button size="sm" variant="outline" onClick={onChange}>
-            Configure here
+            {t('nodesIngress.summary.configureHere')}
           </Button>
         </div>
       </div>
@@ -177,40 +206,50 @@ export function WorkerIngressSummary({
           providerName={providerName(connector.provider)}
         />
       ))}
-      <Row label="Open ports">
+      <Row label={t('nodesIngress.summary.openPortsLabel')}>
         {workerOff ? (
           <p className="text-muted-foreground">
-            Off. The worker doesn&apos;t take public traffic.
+            {t('nodesIngress.summary.openPortsWorkerOff')}
           </p>
         ) : !settings.enabled ? (
-          <p className="text-muted-foreground">Off</p>
+          <p className="text-muted-foreground">
+            {t('nodesIngress.summary.openPortsOff')}
+          </p>
         ) : (
           <>
             <p>
               {listen}
-              {settings.listening_https && ` and ${settings.listening_https}`}
+              {settings.listening_https &&
+                t('nodesIngress.summary.andAddress', {
+                  address: settings.listening_https,
+                })}
               {settings.effective_public_address && (
                 <span className="text-muted-foreground">
-                  {' '}
-                  · public {settings.effective_public_address}
+                  {t('nodesIngress.summary.publicAddress', {
+                    address: settings.effective_public_address,
+                  })}
                 </span>
               )}
             </p>
-            <Status ok={state.label === 'Listeners running'}>
-              {state.label === 'Listeners running'
+            <Status ok={listenersRunning}>
+              {listenersRunning
                 ? state.label
-                : `${state.label}: ${state.description}`}
+                : t('nodesIngress.common.labelWithDetail', {
+                    label: state.label,
+                    detail: state.description,
+                  })}
             </Status>
           </>
         )}
       </Row>
       {!workerOff && (
-        <Row label="If the control plane is unreachable">
+        <Row label={t('nodesIngress.lease.heading')}>
           <p>
-            Keeps serving for {ingressLeaseSummary(settings)}
+            {t('nodesIngress.summary.keepsServingFor', {
+              lease: formatLeaseSummary(settings, t, locale),
+            })}
             <span className="text-muted-foreground">
-              {' '}
-              · a worker removed while unreachable serves until then
+              {t('nodesIngress.summary.removedWhileUnreachableHint')}
             </span>
           </p>
         </Row>

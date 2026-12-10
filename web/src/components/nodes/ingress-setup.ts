@@ -18,7 +18,29 @@ import type {
   ManagedDomainResponse,
   NodeInfoResponse,
 } from '@/api/client/types.gen'
+import {
+  deliveryError,
+  requireDeliveryData,
+} from '@/components/domains/delivery-errors'
+import { tunnelNameFor } from '@/components/domains/ZoneTunnelChoice'
+import { formatReplicaState } from '@/components/nodes/WorkerTunnels'
+import {
+  formatLocalizedNumber,
+  selectPluralKey,
+  translate,
+  type Locale,
+  type TranslateFn,
+} from '@/i18n'
 import type { ConnectorView } from '@/lib/tunnel-domains'
+import {
+  hostSuffixError,
+  MAX_HOST_SUFFIX_LEN,
+  normalizeHostSuffix,
+} from '@/lib/tunnel-host-suffix'
+import { ALLOW_INGRESS_COMMANDS, workerIngressWay } from '@/lib/worker-ingress'
+import { WORKER_NODES_URL } from '@/lib/worker-nodes'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
 
 export interface CreateConnectorRequest {
   auto_publish?: boolean | null
@@ -29,15 +51,6 @@ export interface CreateConnectorRequest {
   secrets?: Record<string, string>
   values?: Record<string, unknown>
 }
-import {
-  deliveryError,
-  requireDeliveryData,
-} from '@/components/domains/delivery-errors'
-import { tunnelNameFor } from '@/components/domains/ZoneTunnelChoice'
-import { replicaState } from '@/components/nodes/WorkerTunnels'
-import { hostSuffixError } from '@/lib/tunnel-host-suffix'
-import { ALLOW_INGRESS_COMMANDS, workerIngressWay } from '@/lib/worker-ingress'
-import { WORKER_NODES_URL } from '@/lib/worker-nodes'
 
 /** The page; under Worker Nodes, where the question comes up. */
 export const INGRESS_SETUP_URL = `${WORKER_NODES_URL}/ingress`
@@ -75,21 +88,47 @@ export function normalizeLabel(label: string): string {
   return label.trim().toLowerCase().replace(/\.+$/, '')
 }
 
-/** Why a subdomain label is unusable, or `undefined` when it is fine. */
-export function subdomainLabelError(label: string): string | undefined {
+/** Why a subdomain label is unusable (localized), or `undefined` when it is fine. */
+export function formatSubdomainLabelError(
+  label: string,
+  t: TranslateFn = defaultT
+): string | undefined {
   const value = normalizeLabel(label)
-  if (!value) return 'Enter the subdomain, for example lab.'
+  if (!value) return t('nodesIngress.setup.subdomainRequired')
   if (!DNS_LABELS.test(value)) {
-    return 'Use letters, digits, hyphens and dots only.'
+    return t('nodesIngress.setup.subdomainInvalid')
   }
   return undefined
 }
 
-/** Why the scheme's label is unusable, or `undefined` when it is fine. */
-export function schemeLabelError(scheme: HostnameScheme): string | undefined {
-  if (scheme.kind === 'suffix') return hostSuffixError(scheme.label)
-  if (scheme.kind === 'subdomain') return subdomainLabelError(scheme.label)
+/** Why a subdomain label is unusable, or `undefined` when it is fine (single-arg `.map`-safe). */
+export function subdomainLabelError(label: string): string | undefined {
+  return formatSubdomainLabelError(label, defaultT)
+}
+
+/** Why the scheme's label is unusable (localized), or `undefined` when it is fine. */
+export function formatSchemeLabelError(
+  scheme: HostnameScheme,
+  t: TranslateFn = defaultT
+): string | undefined {
+  if (scheme.kind === 'suffix') {
+    if (!hostSuffixError(scheme.label)) return undefined
+    if (!normalizeHostSuffix(scheme.label)) {
+      return t('nodesIngress.setup.hostSuffixRequired')
+    }
+    return t('nodesIngress.setup.hostSuffixInvalid', {
+      max: MAX_HOST_SUFFIX_LEN,
+    })
+  }
+  if (scheme.kind === 'subdomain') {
+    return formatSubdomainLabelError(scheme.label, t)
+  }
   return undefined
+}
+
+/** Why the scheme's label is unusable, or `undefined` when it is fine (single-arg `.map`-safe). */
+export function schemeLabelError(scheme: HostnameScheme): string | undefined {
+  return formatSchemeLabelError(scheme, defaultT)
 }
 
 /**
@@ -154,7 +193,7 @@ export interface WorkerEligibility {
   command?: string
 }
 
-export function workerEligibility(
+export function formatWorkerEligibility(
   node: Pick<
     NodeInfoResponse,
     | 'id'
@@ -164,7 +203,8 @@ export function workerEligibility(
     | 'public_ingress_running'
   >,
   mode: IngressMode | null | undefined,
-  tunnels: { provider: string; nodes: { node_id: number }[] }[]
+  tunnels: { provider: string; nodes: { node_id: number }[] }[],
+  t: TranslateFn = defaultT
 ): WorkerEligibility {
   const hasIngress = workerIngressWay(node, tunnels).kind !== 'none'
   if (node.role !== 'worker') {
@@ -172,7 +212,7 @@ export function workerEligibility(
       selectable: false,
       hasIngress,
       defaultOn: false,
-      reason: 'Only workers run tunnels.',
+      reason: t('nodesIngress.setup.onlyWorkersRunTunnels'),
     }
   }
   if (node.status !== 'active') {
@@ -180,7 +220,7 @@ export function workerEligibility(
       selectable: false,
       hasIngress,
       defaultOn: false,
-      reason: offlineWorkerReason(node.status),
+      reason: formatOfflineWorkerReason(node.status, t),
       // Only a stopped agent is fixed by starting it; a drained or disabled
       // worker is brought back from its page.
       command: node.status === 'offline' ? START_AGENT_COMMAND : undefined,
@@ -194,12 +234,27 @@ export function workerEligibility(
       defaultOn: false,
       reason:
         mode === 'off'
-          ? "It doesn't take public traffic, and only the worker can change that."
-          : 'It manages its own ingress, so Temps cannot add a tunnel to it.',
+          ? t('nodesIngress.setup.workerOffReason')
+          : t('nodesIngress.setup.workerFixedReason'),
       command: ALLOW_INGRESS_COMMANDS.delegated,
     }
   }
   return { selectable: true, hasIngress, defaultOn: !hasIngress }
+}
+
+export function workerEligibility(
+  node: Pick<
+    NodeInfoResponse,
+    | 'id'
+    | 'role'
+    | 'status'
+    | 'public_ingress_enabled'
+    | 'public_ingress_running'
+  >,
+  mode: IngressMode | null | undefined,
+  tunnels: { provider: string; nodes: { node_id: number }[] }[]
+): WorkerEligibility {
+  return formatWorkerEligibility(node, mode, tunnels, defaultT)
 }
 
 /**
@@ -230,19 +285,37 @@ export function controlPlaneEligibility(
   }
 }
 
-/** A picked node's name, with the control plane named as such. */
+/** A picked node's name (localized), with the control plane named as such. */
+export function formatPickedNodeName(
+  node: { id: number; name: string },
+  t: TranslateFn = defaultT
+): string {
+  return node.id === CONTROL_PLANE_NODE_ID
+    ? t('nodesIngress.setup.controlPlaneName')
+    : node.name
+}
+
+/** A picked node's name, with the control plane named as such (single-arg `.map`-safe). */
 export function pickedNodeName(node: { id: number; name: string }): string {
-  return node.id === CONTROL_PLANE_NODE_ID ? CONTROL_PLANE_NAME : node.name
+  return formatPickedNodeName(node, defaultT)
 }
 
 /** Starts a worker's agent where `temps agent service install` set it up. */
 export const START_AGENT_COMMAND = 'sudo systemctl start temps-agent'
 
-/** Why a worker that is not active cannot run a tunnel, and how to fix it. */
-export function offlineWorkerReason(status: string): string {
+/** Why a worker that is not active cannot run a tunnel, and how to fix it (localized). */
+export function formatOfflineWorkerReason(
+  status: string,
+  t: TranslateFn = defaultT
+): string {
   return status === 'offline'
-    ? 'It is offline, so it cannot run a tunnel. Start its agent on that machine: with the systemd service run the command below, otherwise start `temps agent` under its supervisor again. It shows as active here within a minute.'
-    : `It is ${status}, so it cannot run a tunnel. Bring it back from its page under Worker nodes.`
+    ? t('nodesIngress.setup.offlineWorkerReason')
+    : t('nodesIngress.setup.inactiveWorkerReason', { status })
+}
+
+/** Why a worker that is not active cannot run a tunnel, and how to fix it (single-arg `.map`-safe). */
+export function offlineWorkerReason(status: string): string {
+  return formatOfflineWorkerReason(status, defaultT)
 }
 
 // ----- the run --------------------------------------------------------------
@@ -330,73 +403,89 @@ export interface IngressSetupApi {
   sleep(ms: number, signal?: AbortSignal): Promise<void>
 }
 
-async function noContent(response: Promise<{ error?: unknown }>) {
+async function noContent(
+  response: Promise<{ error?: unknown }>,
+  t: TranslateFn = defaultT
+) {
   const { error } = await response
-  if (error) throw new Error(deliveryError(error))
+  if (error) throw new Error(deliveryError(error, t))
 }
 
-export const sdkIngressSetupApi: IngressSetupApi = {
-  addManagedDomain: async (providerId, domain) =>
-    requireDeliveryData(
-      await addManagedDomain({
-        path: { id: providerId },
-        body: { domain, auto_manage: true },
-      })
-    ),
-  enableAutoManage: async (providerId, domain, enabled) => {
-    requireDeliveryData(
-      await updateManagedDomain({
-        path: { provider_id: providerId, domain },
-        body: { auto_manage: enabled },
-      })
-    )
-  },
-  verifyManagedDomain: async (providerId, domain) =>
-    requireDeliveryData(
-      await verifyManagedDomain({
-        path: { provider_id: providerId, domain },
-      })
-    ),
-  removeManagedDomain: (providerId, domain) =>
-    noContent(
-      removeManagedDomain({ path: { provider_id: providerId, domain } })
-    ),
-  createConnector: async () => {
-    throw new Error('Tunnel ingress is not enabled in this build.')
-  },
-  findConnectorByName: async () => undefined,
-  getConnector: async () => {
-    throw new Error('Tunnel ingress is not enabled in this build.')
-  },
-  listNodes: async () => requireDeliveryData(await adminListNodes()).nodes,
-  deleteConnector: async () => {},
-  deleteDnsProvider: (id) => noContent(deleteDnsProvider({ path: { id } })),
-  sleep: (ms, signal) =>
-    new Promise((resolve) => {
-      const timer = setTimeout(resolve, ms)
-      signal?.addEventListener(
-        'abort',
-        () => {
-          clearTimeout(timer)
-          resolve()
-        },
-        { once: true }
+export function createSdkIngressSetupApi(
+  t: TranslateFn = defaultT
+): IngressSetupApi {
+  return {
+    addManagedDomain: async (providerId, domain) =>
+      requireDeliveryData(
+        await addManagedDomain({
+          path: { id: providerId },
+          body: { domain, auto_manage: true },
+        }),
+        t
+      ),
+    enableAutoManage: async (providerId, domain, enabled) => {
+      requireDeliveryData(
+        await updateManagedDomain({
+          path: { provider_id: providerId, domain },
+          body: { auto_manage: enabled },
+        }),
+        t
       )
-    }),
+    },
+    verifyManagedDomain: async (providerId, domain) =>
+      requireDeliveryData(
+        await verifyManagedDomain({
+          path: { provider_id: providerId, domain },
+        }),
+        t
+      ),
+    removeManagedDomain: (providerId, domain) =>
+      noContent(
+        removeManagedDomain({ path: { provider_id: providerId, domain } }),
+        t
+      ),
+    createConnector: async () => {
+      throw new Error(t('nodesIngress.setup.tunnelNotEnabled'))
+    },
+    findConnectorByName: async () => undefined,
+    getConnector: async () => {
+      throw new Error(t('nodesIngress.setup.tunnelNotEnabled'))
+    },
+    listNodes: async () => requireDeliveryData(await adminListNodes(), t).nodes,
+    deleteConnector: async () => {},
+    deleteDnsProvider: (id) =>
+      noContent(deleteDnsProvider({ path: { id } }), t),
+    sleep: (ms, signal) =>
+      new Promise((resolve) => {
+        const timer = setTimeout(resolve, ms)
+        signal?.addEventListener(
+          'abort',
+          () => {
+            clearTimeout(timer)
+            resolve()
+          },
+          { once: true }
+        )
+      }),
+  }
 }
+
+export const sdkIngressSetupApi: IngressSetupApi =
+  createSdkIngressSetupApi(defaultT)
 
 /** How long to wait for workers to connect before handing over. */
 export const CONNECT_TIMEOUT_MS = 180_000
 export const POLL_INTERVAL_MS = 2_000
 
-function message(error: unknown): string {
-  return error instanceof Error ? error.message : deliveryError(error)
+function message(error: unknown, t: TranslateFn = defaultT): string {
+  return deliveryError(error, t)
 }
 
-/** Remove what a run created, newest first. Never touches anything else. */
-export async function undoSetup(
+/** Remove what a run created, newest first (localized). Never touches anything else. */
+export async function runUndoSetup(
   created: SetupCreated,
-  api: IngressSetupApi
+  api: IngressSetupApi,
+  t: TranslateFn = defaultT
 ): Promise<UndoResult[]> {
   const results: UndoResult[] = []
   const attempt = async (
@@ -408,12 +497,12 @@ export async function undoSetup(
       await action()
       results.push({ what, label, ok: true })
     } catch (error) {
-      results.push({ what, label, ok: false, error: message(error) })
+      results.push({ what, label, ok: false, error: message(error, t) })
     }
   }
   if (created.connectorId != null) {
     const id = created.connectorId
-    await attempt('connector', 'Deleted the tunnel and its DNS records', () =>
+    await attempt('connector', t('nodesIngress.setup.undo.connector'), () =>
       api.deleteConnector(id)
     )
   }
@@ -421,51 +510,80 @@ export async function undoSetup(
     const { providerId, domain } = created.autoManageEnabled
     await attempt(
       'auto_manage',
-      `Turned automatic DNS for ${domain} back off`,
+      t('nodesIngress.setup.undo.autoManage', { domain }),
       () => api.enableAutoManage(providerId, domain, false)
     )
   }
   if (created.managedDomain) {
     const { providerId, domain } = created.managedDomain
-    await attempt('managed_domain', `Removed ${domain} from Temps`, () =>
-      api.removeManagedDomain(providerId, domain)
+    await attempt(
+      'managed_domain',
+      t('nodesIngress.setup.undo.managedDomain', { domain }),
+      () => api.removeManagedDomain(providerId, domain)
     )
   }
   if (created.providerId != null) {
     const id = created.providerId
-    await attempt(
-      'provider',
-      'Removed the Cloudflare account added on this page',
-      () => api.deleteDnsProvider(id)
+    await attempt('provider', t('nodesIngress.setup.undo.provider'), () =>
+      api.deleteDnsProvider(id)
     )
   }
   return results
 }
 
+/** Remove what a run created, newest first. Never touches anything else. */
+export async function undoSetup(
+  created: SetupCreated,
+  api: IngressSetupApi
+): Promise<UndoResult[]> {
+  return runUndoSetup(created, api, defaultT)
+}
+
 class StepFailure extends Error {}
 
-/** The first step's label: the workers checked, and the control plane. */
-export function availabilityLabel(
-  nodes: { id: number; name: string }[]
+/** The first step's label (localized): the workers checked, and the control plane. */
+export function formatAvailabilityLabel(
+  nodes: { id: number; name: string }[],
+  t: TranslateFn = defaultT
 ): string {
   const workers = nodes
     .filter((n) => n.id !== CONTROL_PLANE_NODE_ID)
     .map((n) => n.name)
   const onControlPlane = workers.length < nodes.length
-  if (!onControlPlane) return `Workers ${workers.join(', ')} online`
-  if (workers.length === 0) return `${CONTROL_PLANE_NAME} ready`
-  return `${CONTROL_PLANE_NAME} ready, workers ${workers.join(', ')} online`
+  const controlPlane = t('nodesIngress.setup.controlPlaneName')
+  if (!onControlPlane) {
+    return t('nodesIngress.setup.availability.workersOnly', {
+      workers: workers.join(', '),
+    })
+  }
+  if (workers.length === 0) {
+    return t('nodesIngress.setup.availability.controlPlaneOnly', {
+      controlPlane,
+    })
+  }
+  return t('nodesIngress.setup.availability.both', {
+    controlPlane,
+    workers: workers.join(', '),
+  })
+}
+
+/** The first step's label: the workers checked, and the control plane (single-arg `.map`-safe). */
+export function availabilityLabel(
+  nodes: { id: number; name: string }[]
+): string {
+  return formatAvailabilityLabel(nodes, defaultT)
 }
 
 /**
- * The first of `chosen` that cannot run a tunnel now, and why. The page's
- * node list can be minutes old, so the run reads it again before it creates
- * anything: a worker that went offline would otherwise fail only at the
+ * The first of `chosen` that cannot run a tunnel now, and why (localized).
+ * The page's node list can be minutes old, so the run reads it again before it
+ * creates anything: a worker that went offline would otherwise fail only at the
  * tunnel, after the domain was added.
  */
-export function unavailableWorker(
+export function formatUnavailableWorker(
   chosen: { id: number; name: string }[],
-  nodes: Pick<NodeInfoResponse, 'id' | 'name' | 'role' | 'status'>[]
+  nodes: Pick<NodeInfoResponse, 'id' | 'name' | 'role' | 'status'>[],
+  t: TranslateFn = defaultT
 ): string | undefined {
   for (const pick of chosen) {
     // The control plane is not in the node list; creating the tunnel says
@@ -473,60 +591,90 @@ export function unavailableWorker(
     if (pick.id === CONTROL_PLANE_NODE_ID) continue
     const node = nodes.find((n) => n.id === pick.id)
     if (!node) {
-      return `Worker '${pick.name}' is no longer in this cluster. Untick it under Workers and try again.`
+      return t('nodesIngress.setup.unavailable.removed', { name: pick.name })
     }
     if (node.role !== 'worker') {
-      return `Node '${node.name}' is a ${node.role}, not a worker; only workers run tunnels.`
+      return t('nodesIngress.setup.unavailable.wrongRole', {
+        name: node.name,
+        role: node.role,
+      })
     }
     if (node.status !== 'active') {
       const fix =
         node.status === 'offline'
-          ? `Start its agent on that machine (${START_AGENT_COMMAND} with the systemd service, otherwise \`temps agent\` under its supervisor)`
-          : 'Bring it back from its page under Worker nodes'
-      return `Worker '${node.name}' is ${node.status}, so it cannot run a tunnel. ${fix} or untick it under Workers, then try again.`
+          ? t('nodesIngress.setup.unavailable.fixOffline', {
+              command: START_AGENT_COMMAND,
+            })
+          : t('nodesIngress.setup.unavailable.fixOther')
+      return t('nodesIngress.setup.unavailable.inactive', {
+        name: node.name,
+        status: node.status,
+        fix,
+      })
     }
   }
   return undefined
 }
 
+export function unavailableWorker(
+  chosen: { id: number; name: string }[],
+  nodes: Pick<NodeInfoResponse, 'id' | 'name' | 'role' | 'status'>[]
+): string | undefined {
+  return formatUnavailableWorker(chosen, nodes, defaultT)
+}
+
 /**
- * Domain, tunnel, then each worker's connection, reporting every change.
+ * Domain, tunnel, then each worker's connection, reporting every change (localized).
  * A failure undoes what the run created; a worker that is merely slow is
  * not a failure, and the run hands over with everything kept.
  */
-export async function runTunnelSetup(
+export async function runLocalizedTunnelSetup(
   plan: SetupPlan,
   api: IngressSetupApi,
   report: (steps: SetupStep[]) => void,
-  signal?: AbortSignal,
-  now: () => number = Date.now
+  options: {
+    signal?: AbortSignal
+    now?: () => number
+    t?: TranslateFn
+    locale?: Locale
+  } = {}
 ): Promise<SetupOutcome> {
+  const { signal, now = Date.now, t = defaultT, locale = 'en' } = options
   const created: SetupCreated = plan.provider.createdThisRun
     ? { providerId: plan.provider.id }
     : {}
   const steps: SetupStep[] = [
     {
       key: 'account',
-      label: `Cloudflare account ${plan.provider.name}`,
+      label: t('nodesIngress.setup.step.account', { name: plan.provider.name }),
       status: 'done',
       detail: plan.provider.createdThisRun
-        ? 'Added with the token you pasted; Cloudflare accepted it.'
-        : 'Already in Temps.',
+        ? t('nodesIngress.setup.step.accountCreated')
+        : t('nodesIngress.setup.step.alreadyInTemps'),
     },
     {
       key: 'workers',
-      label: availabilityLabel(plan.nodes),
+      label: formatAvailabilityLabel(plan.nodes, t),
       status: 'pending',
     },
-    { key: 'domain', label: `Domain ${plan.zone}`, status: 'pending' },
+    {
+      key: 'domain',
+      label: t('nodesIngress.setup.step.domain', { zone: plan.zone }),
+      status: 'pending',
+    },
     {
       key: 'tunnel',
-      label: `Tunnel ${plan.tunnelName} for ${plan.tunnelDomain}`,
+      label: t('nodesIngress.setup.step.tunnel', {
+        name: plan.tunnelName,
+        domain: plan.tunnelDomain,
+      }),
       status: 'pending',
     },
     ...plan.nodes.map((node) => ({
       key: `node-${node.id}`,
-      label: `Connected on ${pickedNodeName(node)}`,
+      label: t('nodesIngress.setup.step.nodeConnected', {
+        name: formatPickedNodeName(node, t),
+      }),
       status: 'pending' as StepStatus,
     })),
   ]
@@ -540,7 +688,7 @@ export async function runTunnelSetup(
   }
   const fail = async (key: string, error: string): Promise<SetupOutcome> => {
     set(key, 'failed', error)
-    const undo = await undoSetup(created, api)
+    const undo = await runUndoSetup(created, api, t)
     return { kind: 'failed', error, created, undo }
   }
   // Nothing is undone here: the run has changed nothing yet, and an account
@@ -559,14 +707,18 @@ export async function runTunnelSetup(
 
   // 0. The workers, read again: nothing is created for a tunnel that
   // cannot run.
-  set('workers', 'running', 'Checking they are connected…')
+  set('workers', 'running', t('nodesIngress.setup.step.workersChecking'))
   try {
-    const unavailable = unavailableWorker(plan.nodes, await api.listNodes())
+    const unavailable = formatUnavailableWorker(
+      plan.nodes,
+      await api.listNodes(),
+      t
+    )
     if (unavailable) return stopBeforeChanges(unavailable)
   } catch (error) {
-    return stopBeforeChanges(message(error))
+    return stopBeforeChanges(message(error, t))
   }
-  set('workers', 'done', 'Connected.')
+  set('workers', 'done', t('nodesIngress.setup.step.workersConnected'))
 
   // A page that went away (or a new run) stops this one before it creates
   // anything, so nothing is made without a page to show it and undo it.
@@ -575,7 +727,7 @@ export async function runTunnelSetup(
   if (signal?.aborted) return { kind: 'aborted', created }
 
   // 1. The domain, managed and verified: a tunnel only takes one.
-  set('domain', 'running', 'Adding it to Temps…')
+  set('domain', 'running', t('nodesIngress.setup.step.domainAdding'))
   try {
     let managed = plan.managed
     if (!managed) {
@@ -592,7 +744,7 @@ export async function runTunnelSetup(
       }
     }
     if (!managed.verified) {
-      set('domain', 'running', 'Checking the token can manage it…')
+      set('domain', 'running', t('nodesIngress.setup.step.domainVerifying'))
       const verified = await api.verifyManagedDomain(
         plan.provider.id,
         plan.zone
@@ -601,22 +753,26 @@ export async function runTunnelSetup(
         throw new StepFailure(
           verified.zone_access_error ??
             verified.verification_error ??
-            `Cloudflare did not confirm the token can manage ${plan.zone}. Add the zone to the token's Zone Resources, then try again.`
+            t('nodesIngress.setup.step.domainVerifyFailed', {
+              zone: plan.zone,
+            })
         )
       }
     }
     set(
       'domain',
       'done',
-      created.managedDomain ? 'Added and verified.' : 'Already in Temps.'
+      created.managedDomain
+        ? t('nodesIngress.setup.step.domainAddedAndVerified')
+        : t('nodesIngress.setup.step.alreadyInTemps')
     )
   } catch (error) {
-    return fail('domain', message(error))
+    return fail('domain', message(error, t))
   }
 
   // 2. The tunnel. A save that fails afterwards still leaves a row, found
   // by its name: the name was free when the run started.
-  set('tunnel', 'running', 'Creating it in Cloudflare…')
+  set('tunnel', 'running', t('nodesIngress.setup.step.tunnelCreating'))
   let connector: ConnectorView
   try {
     connector = await api.createConnector({
@@ -636,19 +792,21 @@ export async function runTunnelSetup(
     } catch {
       // Without the list there is no row we know of to clean up.
     }
-    return fail('tunnel', message(error))
+    return fail('tunnel', message(error, t))
   }
   if (connector.status === 'error') {
     return fail(
       'tunnel',
-      connector.last_error ?? 'Cloudflare refused the tunnel.'
+      connector.last_error ?? t('nodesIngress.setup.step.tunnelRefused')
     )
   }
-  set('tunnel', 'done', 'Created, with its DNS records managed by Temps.')
+  set('tunnel', 'done', t('nodesIngress.setup.step.tunnelCreated'))
 
   // 3. Each worker picks it up and connects.
   const deadline = now() + CONNECT_TIMEOUT_MS
-  for (const node of plan.nodes) set(`node-${node.id}`, 'running', 'Waiting…')
+  for (const node of plan.nodes) {
+    set(`node-${node.id}`, 'running', t('nodesIngress.setup.step.nodeWaiting'))
+  }
   for (;;) {
     if (signal?.aborted) return { kind: 'aborted', created }
     try {
@@ -661,7 +819,9 @@ export async function runTunnelSetup(
           set(
             `node-${node.id}`,
             'running',
-            `Status unavailable: ${message(error)}`
+            t('nodesIngress.setup.step.statusUnavailable', {
+              error: message(error, t),
+            })
           )
         }
       }
@@ -669,7 +829,7 @@ export async function runTunnelSetup(
     if (connector.status === 'error') {
       return fail(
         'tunnel',
-        connector.last_error ?? 'Cloudflare refused the tunnel.'
+        connector.last_error ?? t('nodesIngress.setup.step.tunnelRefused')
       )
     }
     let settled = 0
@@ -682,12 +842,12 @@ export async function runTunnelSetup(
           key,
           'running',
           node.id === CONTROL_PLANE_NODE_ID
-            ? 'Waiting for the control plane to start it'
-            : 'Waiting for the worker to pick it up'
+            ? t('nodesIngress.setup.step.waitingControlPlane')
+            : t('nodesIngress.setup.step.waitingWorker')
         )
         continue
       }
-      const state = replicaState(replica)
+      const state = formatReplicaState(replica, t)
       if (replica.state === 'ready') {
         settled++
         connected++
@@ -696,7 +856,15 @@ export async function runTunnelSetup(
           key,
           'done',
           links
-            ? `${links} connection${links === 1 ? '' : 's'} to Cloudflare`
+            ? t(
+                selectPluralKey(
+                  locale,
+                  links,
+                  'nodesIngress.setup.step.connections.one',
+                  'nodesIngress.setup.step.connections.other'
+                ),
+                { count: formatLocalizedNumber(locale, links) }
+              )
             : undefined
         )
       } else if (replica.state === 'refused') {
@@ -705,7 +873,10 @@ export async function runTunnelSetup(
           key,
           'failed',
           replica.last_error
-            ? `${state.label}: ${replica.last_error}`
+            ? t('nodesIngress.common.labelWithDetail', {
+                label: state.label,
+                detail: replica.last_error,
+              })
             : state.label
         )
       } else {
@@ -713,7 +884,10 @@ export async function runTunnelSetup(
           key,
           'running',
           replica.last_error
-            ? `${state.label}: ${replica.last_error}`
+            ? t('nodesIngress.common.labelWithDetail', {
+                label: state.label,
+                detail: replica.last_error,
+              })
             : state.label
         )
       }
@@ -730,11 +904,36 @@ export async function runTunnelSetup(
     const reasons = view.nodes
       .map((n) => n.last_error)
       .filter((r): r is string => !!r)
-    const where = plan.nodes.some((n) => n.id === CONTROL_PLANE_NODE_ID)
-      ? 'No node'
-      : 'No worker'
-    const error = `${where} could run the tunnel${reasons.length ? `: ${reasons.join('; ')}` : '.'}`
-    const undo = await undoSetup(created, api)
+    const includesControlPlane = plan.nodes.some(
+      (n) => n.id === CONTROL_PLANE_NODE_ID
+    )
+    const error = includesControlPlane
+      ? reasons.length > 0
+        ? t('nodesIngress.setup.step.noNodeCouldRunWithReasons', {
+            reasons: reasons.join('; '),
+          })
+        : t('nodesIngress.setup.step.noNodeCouldRun')
+      : reasons.length > 0
+        ? t('nodesIngress.setup.step.noWorkerCouldRunWithReasons', {
+            reasons: reasons.join('; '),
+          })
+        : t('nodesIngress.setup.step.noWorkerCouldRun')
+    const undo = await runUndoSetup(created, api, t)
     return { kind: 'failed', error, created, undo }
   }
+}
+
+export async function runTunnelSetup(
+  plan: SetupPlan,
+  api: IngressSetupApi,
+  report: (steps: SetupStep[]) => void,
+  signal?: AbortSignal,
+  now: () => number = Date.now
+): Promise<SetupOutcome> {
+  return runLocalizedTunnelSetup(plan, api, report, {
+    signal,
+    now,
+    t: defaultT,
+    locale: 'en',
+  })
 }

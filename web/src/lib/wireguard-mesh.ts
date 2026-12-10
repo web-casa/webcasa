@@ -12,7 +12,10 @@ import type {
   WireguardMeshNodeStatus,
   WireguardMeshStatusResponse,
 } from '@/api/client/types.gen'
+import { translate, type TranslateFn } from '@/i18n'
 import { asRootTemps, shellWord } from '@/lib/worker-join-script'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
 
 /** How a worker reaches this control plane when it joins. */
 export type JoinPath = 'private' | 'internet'
@@ -88,14 +91,24 @@ export function joinUrlIsHttps(url: string): boolean {
  * no endpoint): through the mesh hub when one is chosen, otherwise not at
  * all until one is (ADR 048 D4).
  */
-export function outboundPeerReach(
-  hub: Pick<WireguardMeshStatusResponse, 'hub'>['hub']
+export function formatOutboundPeerReach(
+  hub: Pick<WireguardMeshStatusResponse, 'hub'>['hub'],
+  t: TranslateFn = defaultT
 ): { via: string } | { needsHub: true } {
   const target = hub?.target
   if (!target || target.kind === 'none') return { needsHub: true }
   return {
-    via: target.kind === 'control_plane' ? 'this server' : hub.name,
+    via:
+      target.kind === 'control_plane'
+        ? t('nodesShared.mesh.thisServer')
+        : hub.name,
   }
+}
+
+export function outboundPeerReach(
+  hub: Pick<WireguardMeshStatusResponse, 'hub'>['hub']
+): { via: string } | { needsHub: true } {
+  return formatOutboundPeerReach(hub, defaultT)
 }
 
 /**
@@ -115,44 +128,56 @@ export function controlPlaneMeshPort(
     : mesh.listen_port
 }
 
-/** Label and tone for a node's mesh connection. */
-export function meshConnectionLabel(connection: WireguardMeshNodeConnection): {
+/** Localized label and tone for a node's mesh connection. */
+export function formatMeshConnectionLabel(
+  connection: WireguardMeshNodeConnection,
+  t: TranslateFn = defaultT
+): {
   label: string
   tone: 'ok' | 'warn' | 'error' | 'muted'
   hint?: string
 } {
   switch (connection) {
     case 'connected':
-      return { label: 'Connected', tone: 'ok' }
+      return { label: t('nodesShared.mesh.connection.connected'), tone: 'ok' }
     case 'stale':
       return {
-        label: 'Stale',
+        label: t('nodesShared.mesh.connection.stale'),
         tone: 'warn',
-        hint: 'No handshake with the control plane in the last 3 minutes.',
+        hint: t('nodesShared.mesh.connection.staleHint'),
       }
     case 'never_connected':
       return {
-        label: 'Not connected',
+        label: t('nodesShared.mesh.connection.neverConnected'),
         tone: 'error',
-        hint: 'Registered but never reached the control plane — check that the mesh UDP port is open on both ends.',
+        hint: t('nodesShared.mesh.connection.neverConnectedHint'),
       }
     case 'not_registered':
       return {
-        label: 'Waiting for agent',
+        label: t('nodesShared.mesh.connection.notRegistered'),
         tone: 'muted',
-        hint: 'The node joins the mesh once its agent is running (temps agent).',
+        hint: t('nodesShared.mesh.connection.notRegisteredHint'),
       }
     case 'waiting_for_control_plane':
       return {
-        label: 'Waiting for control plane',
+        label: t('nodesShared.mesh.connection.waitingForControlPlane'),
         tone: 'muted',
-        hint: 'The node moves onto the mesh once the control plane brings its end up.',
+        hint: t('nodesShared.mesh.connection.waitingForControlPlaneHint'),
       }
     case 'unknown':
-      return { label: 'Unknown', tone: 'muted' }
+      return { label: t('nodesShared.mesh.connection.unknown'), tone: 'muted' }
     case 'mesh_off':
-      return { label: 'Mesh off', tone: 'muted' }
+      return { label: t('nodesShared.mesh.connection.meshOff'), tone: 'muted' }
   }
+}
+
+/** Label and tone for a node's mesh connection (single-arg English default). */
+export function meshConnectionLabel(connection: WireguardMeshNodeConnection): {
+  label: string
+  tone: 'ok' | 'warn' | 'error' | 'muted'
+  hint?: string
+} {
+  return formatMeshConnectionLabel(connection, defaultT)
 }
 
 /**
@@ -237,8 +262,11 @@ export function defaultInternetMethod(
   return 'url'
 }
 
-/** A pairing's progress, for the pending-pairings list. */
-export function pairingProgress(pairing: NodePairingResponse): {
+/** Localized pairing progress for the pending-pairings list. */
+export function formatPairingProgress(
+  pairing: NodePairingResponse,
+  t: TranslateFn = defaultT
+): {
   label: string
   tone: 'ok' | 'warn' | 'error' | 'muted'
   hint?: string
@@ -246,35 +274,52 @@ export function pairingProgress(pairing: NodePairingResponse): {
   switch (pairing.status) {
     case 'waiting':
       if (pairing.last_rejection)
-        return { label: 'Refused', tone: 'error', hint: pairing.last_rejection }
+        return {
+          label: t('nodesShared.mesh.pairing.refused'),
+          tone: 'error',
+          hint: pairing.last_rejection,
+        }
       return pairing.last_error
-        ? { label: 'Not reached yet', tone: 'warn', hint: pairing.last_error }
+        ? {
+            label: t('nodesShared.mesh.pairing.notReachedYet'),
+            tone: 'warn',
+            hint: pairing.last_error,
+          }
         : {
-            label: 'Waiting for the node',
+            label: t('nodesShared.mesh.pairing.waiting'),
             tone: 'muted',
-            hint: 'Run the pairing command on the node.',
+            hint: t('nodesShared.mesh.pairing.waitingHint'),
           }
     case 'key_received':
       return {
-        label: 'Registering',
+        label: t('nodesShared.mesh.pairing.registering'),
         tone: 'ok',
         hint: pairing.node_endpoint
-          ? 'The node answered and is registering over the mesh.'
-          : 'The node sent its key and is registering over the mesh.',
+          ? t('nodesShared.mesh.pairing.registeringAnsweredHint')
+          : t('nodesShared.mesh.pairing.registeringKeyHint'),
       }
     case 'completed':
-      return { label: 'Joined', tone: 'ok' }
+      return { label: t('nodesShared.mesh.pairing.joined'), tone: 'ok' }
     case 'expired':
       return {
-        label: 'Expired',
+        label: t('nodesShared.mesh.pairing.expired'),
         tone: 'error',
-        hint: 'The node never answered. Create a new pairing.',
+        hint: t('nodesShared.mesh.pairing.expiredHint'),
       }
     case 'cancelled':
-      return { label: 'Cancelled', tone: 'muted' }
+      return { label: t('nodesShared.mesh.pairing.cancelled'), tone: 'muted' }
     default:
       return { label: pairing.status, tone: 'muted' }
   }
+}
+
+/** A pairing's progress, for the pending-pairings list (single-arg English default). */
+export function pairingProgress(pairing: NodePairingResponse): {
+  label: string
+  tone: 'ok' | 'warn' | 'error' | 'muted'
+  hint?: string
+} {
+  return formatPairingProgress(pairing, defaultT)
 }
 
 /**
@@ -282,6 +327,10 @@ export function pairingProgress(pairing: NodePairingResponse): {
  * (`crates/temps-nodes/src/services/node_ssh.rs` and, for the last one,
  * `node_ssh_enrollment.rs`). Before the first step the server reports
  * `queued`, and `done` once it succeeded.
+ *
+ * Keep these canonical wire identifiers untranslated — `SshEnrollNode` matches
+ * `data.step` via `SSH_ENROLLMENT_STEPS.indexOf(data.step)`. Use
+ * `formatSshEnrollmentStepLabel` for display.
  */
 export const SSH_ENROLLMENT_STEPS = [
   'connecting',
@@ -293,24 +342,69 @@ export const SSH_ENROLLMENT_STEPS = [
   'waiting for the first heartbeat',
 ]
 
-/** An "add server over SSH" in a word, for the recent list. */
-/** Accepts a list summary or a full enrollment, which carries the same fields. */
-export function enrollmentProgress(enrollment: NodeSshEnrollmentSummary): {
+/** Localized display label for a canonical SSH enrollment step name. */
+export function formatSshEnrollmentStepLabel(
+  step: string,
+  t: TranslateFn = defaultT
+): string {
+  switch (step) {
+    case 'queued':
+      return t('nodesShared.mesh.sshStep.queued')
+    case 'connecting':
+      return t('nodesShared.mesh.sshStep.connecting')
+    case 'authenticating':
+      return t('nodesShared.mesh.sshStep.authenticating')
+    case 'checking the server':
+      return t('nodesShared.mesh.sshStep.checkingServer')
+    case 'installing temps':
+      return t('nodesShared.mesh.sshStep.installingTemps')
+    case 'pairing':
+      return t('nodesShared.mesh.sshStep.pairing')
+    case 'starting the agent':
+      return t('nodesShared.mesh.sshStep.startingAgent')
+    case 'waiting for the first heartbeat':
+      return t('nodesShared.mesh.sshStep.waitingHeartbeat')
+    case 'done':
+      return t('nodesShared.mesh.sshStep.done')
+    default:
+      return step
+  }
+}
+
+/** Localized "add server over SSH" summary for the recent list. */
+export function formatEnrollmentProgress(
+  enrollment: NodeSshEnrollmentSummary,
+  t: TranslateFn = defaultT
+): {
   label: string
   tone: 'ok' | 'warn' | 'error' | 'muted'
 } {
   switch (enrollment.status) {
     case 'running':
-      return { label: enrollment.step, tone: 'muted' }
+      return {
+        label: formatSshEnrollmentStepLabel(enrollment.step, t),
+        tone: 'muted',
+      }
     case 'succeeded':
       return enrollment.agent_mode === 'detached'
-        ? { label: 'Added, no service', tone: 'warn' }
-        : { label: 'Added', tone: 'ok' }
+        ? {
+            label: t('nodesShared.mesh.enrollment.addedNoService'),
+            tone: 'warn',
+          }
+        : { label: t('nodesShared.mesh.enrollment.added'), tone: 'ok' }
     case 'failed':
-      return { label: 'Failed', tone: 'error' }
+      return { label: t('nodesShared.mesh.enrollment.failed'), tone: 'error' }
     default:
       return { label: enrollment.status, tone: 'muted' }
   }
+}
+
+/** An "add server over SSH" in a word, for the recent list (single-arg English default). */
+export function enrollmentProgress(enrollment: NodeSshEnrollmentSummary): {
+  label: string
+  tone: 'ok' | 'warn' | 'error' | 'muted'
+} {
+  return formatEnrollmentProgress(enrollment, defaultT)
 }
 
 /** A node's mesh checks that need action, failures first. */
@@ -357,21 +451,32 @@ export function pendingPairings(
   )
 }
 
-/** Label and tone for how a pair of mesh members is connected. */
-export function meshLinkLabel(state: WireguardMeshLinkState): {
+/** Localized label and tone for how a pair of mesh members is connected. */
+export function formatMeshLinkLabel(
+  state: WireguardMeshLinkState,
+  t: TranslateFn = defaultT
+): {
   label: string
   tone: 'ok' | 'warn' | 'error' | 'muted'
 } {
   switch (state) {
     case 'direct':
-      return { label: 'Direct', tone: 'ok' }
+      return { label: t('nodesShared.mesh.link.direct'), tone: 'ok' }
     case 'via_hub':
-      return { label: 'Through the hub', tone: 'ok' }
+      return { label: t('nodesShared.mesh.link.viaHub'), tone: 'ok' }
     case 'connecting':
-      return { label: 'Connecting', tone: 'muted' }
+      return { label: t('nodesShared.mesh.link.connecting'), tone: 'muted' }
     case 'unreachable':
-      return { label: 'Cannot connect', tone: 'error' }
+      return { label: t('nodesShared.mesh.link.unreachable'), tone: 'error' }
   }
+}
+
+/** Label and tone for how a pair of mesh members is connected (single-arg English default). */
+export function meshLinkLabel(state: WireguardMeshLinkState): {
+  label: string
+  tone: 'ok' | 'warn' | 'error' | 'muted'
+} {
+  return formatMeshLinkLabel(state, defaultT)
 }
 
 /** Pairs that are not simply direct, the broken ones first. */
@@ -402,16 +507,24 @@ export function hubTargetFromOption(value: string): WireguardMeshHubTarget {
   return { kind: 'none' }
 }
 
-/** Members that can be the hub: the control plane and every node on the mesh. */
-export function hubCandidates(
-  mesh: Pick<WireguardMeshStatusResponse, 'nodes'>
+/** Localized hub candidates: control plane and every node on the mesh. */
+export function formatHubCandidates(
+  mesh: Pick<WireguardMeshStatusResponse, 'nodes'>,
+  t: TranslateFn = defaultT
 ): { value: string; label: string }[] {
   return [
-    { value: 'control-plane', label: 'Control plane' },
+    { value: 'control-plane', label: t('nodesShared.mesh.hub.controlPlane') },
     ...mesh.nodes
       .filter((node) => node.mesh_address)
       .map((node) => ({ value: `node:${node.node_id}`, label: node.name })),
   ]
+}
+
+/** Members that can be the hub: the control plane and every node on the mesh. */
+export function hubCandidates(
+  mesh: Pick<WireguardMeshStatusResponse, 'nodes'>
+): { value: string; label: string }[] {
+  return formatHubCandidates(mesh, defaultT)
 }
 
 /**
@@ -422,18 +535,27 @@ export function hubCandidates(
 export type MeshTurnOff =
   { kind: 'off' } | { kind: 'available' } | { kind: 'blocked'; reason: string }
 
-export function meshTurnOff(
+export function formatMeshTurnOff(
   mesh: Pick<
     WireguardMeshStatusResponse,
     'state' | 'can_disable' | 'disable_blocker'
-  >
+  >,
+  t: TranslateFn = defaultT
 ): MeshTurnOff {
   if (mesh.state === 'disabled') return { kind: 'off' }
   if (mesh.can_disable) return { kind: 'available' }
   return {
     kind: 'blocked',
     reason:
-      mesh.disable_blocker ??
-      'The server did not say why the mesh cannot be turned off.',
+      mesh.disable_blocker ?? t('nodesShared.mesh.turnOff.blockedFallback'),
   }
+}
+
+export function meshTurnOff(
+  mesh: Pick<
+    WireguardMeshStatusResponse,
+    'state' | 'can_disable' | 'disable_blocker'
+  >
+): MeshTurnOff {
+  return formatMeshTurnOff(mesh, defaultT)
 }

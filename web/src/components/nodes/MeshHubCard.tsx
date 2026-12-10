@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Loader2, Waypoints } from 'lucide-react'
 import { toast } from 'sonner'
@@ -43,13 +43,14 @@ import {
   WithCode,
 } from '@/components/nodes/mesh-ui'
 import { useSensitiveActionVerification } from '@/hooks/useSensitiveActionVerification'
+import { useI18n } from '@/i18n'
 import { problemDetail } from '@/lib/api-problem'
 import {
-  hubCandidates,
+  formatHubCandidates,
+  formatMeshLinkLabel,
   hubOptionValue,
   hubTargetFromOption,
   linksNeedingAttention,
-  meshLinkLabel,
 } from '@/lib/wireguard-mesh'
 
 /**
@@ -70,19 +71,15 @@ export function MeshHubCard({
   onRetry: () => void
   retrying?: boolean
 }) {
+  const { t } = useI18n()
   return (
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Waypoints className="h-5 w-5" />
-          Mesh hub
+          {t('nodesMesh.hub.title')}
         </CardTitle>
-        <CardDescription>
-          Two nodes that both sit behind NAT cannot dial each other. A hub — the
-          control plane or a node both reach — relays their traffic. Each hop
-          stays encrypted, but the hub decrypts what it relays: pick a machine
-          you control.
-        </CardDescription>
+        <CardDescription>{t('nodesMesh.hub.description')}</CardDescription>
       </CardHeader>
       <CardContent>
         {isLoading ? (
@@ -92,7 +89,7 @@ export function MeshHubCard({
           </div>
         ) : error || !mesh ? (
           <QueryErrorAlert
-            title="Could not read the WireGuard mesh state"
+            title={t('nodesMesh.hub.readError')}
             error={error}
             onRetry={onRetry}
             retrying={retrying}
@@ -104,8 +101,8 @@ export function MeshHubCard({
         ) : (
           <p className="text-sm text-muted-foreground">
             {mesh.state === 'starting'
-              ? 'Available once the WireGuard mesh is up.'
-              : 'Hubs relay traffic on the WireGuard mesh, which is off. Turn it on under “Over the internet” in Worker Nodes above; members that cannot reach each other then show here with how to connect them.'}
+              ? t('nodesMesh.hub.startingHint')
+              : t('nodesMesh.hub.offHint')}
           </p>
         )}
       </CardContent>
@@ -114,6 +111,11 @@ export function MeshHubCard({
 }
 
 function HubSettings({ mesh }: { mesh: WireguardMeshStatusResponse }) {
+  const { t, tPlural } = useI18n()
+  const tRef = useRef(t)
+  useEffect(() => {
+    tRef.current = t
+  }, [t])
   const queryClient = useQueryClient()
   const current = hubOptionValue(mesh.hub?.target)
   const [choice, setChoice] = useState(current)
@@ -123,32 +125,37 @@ function HubSettings({ mesh }: { mesh: WireguardMeshStatusResponse }) {
   const setHub = useMutation({
     ...wireguardMeshHubSetMutation(),
     onSuccess: (status) => {
+      const translate = tRef.current
       queryClient.setQueryData(wireguardMeshStatusGetOptions().queryKey, status)
       setChoice(hubOptionValue(status.hub?.target))
       toast.success(
-        status.hub ? `${status.hub.name} is the mesh hub` : 'Mesh hub removed',
+        status.hub
+          ? translate('nodesMesh.hub.toastSetTitle', { name: status.hub.name })
+          : translate('nodesMesh.hub.toastRemovedTitle'),
         {
           description: status.hub
-            ? 'Pairs that never connect move onto it within a few minutes.'
-            : 'Relayed pairs go back to trying the direct path.',
+            ? translate('nodesMesh.hub.toastSetDescription')
+            : translate('nodesMesh.hub.toastRemovedDescription'),
         }
       )
     },
     onError: (error, variables) => {
       if (handleSensitiveActionError(error, () => setHub.mutate(variables)))
         return
-      toast.error('Could not change the mesh hub', {
+      const translate = tRef.current
+      toast.error(translate('nodesMesh.hub.toastErrorTitle'), {
         description: problemDetail(
           error,
-          'Check your permissions and try again.'
+          translate('nodesMesh.common.checkPermissions')
         ),
       })
     },
   })
 
-  const candidates = hubCandidates(mesh)
+  const candidates = formatHubCandidates(mesh, t)
   const chosenLabel =
-    candidates.find((option) => option.value === choice)?.label ?? 'no hub'
+    candidates.find((option) => option.value === choice)?.label ??
+    t('nodesMesh.hub.noHubLower')
   const links = linksNeedingAttention(mesh.links)
   const unreachable = mesh.links.filter((link) => link.state === 'unreachable')
 
@@ -156,11 +163,11 @@ function HubSettings({ mesh }: { mesh: WireguardMeshStatusResponse }) {
     <div className="space-y-4 text-sm">
       <div className="flex flex-wrap items-center gap-2">
         <Select value={choice} onValueChange={setChoice}>
-          <SelectTrigger className="w-60" aria-label="Mesh hub">
+          <SelectTrigger className="w-60" aria-label={t('nodesMesh.hub.title')}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="none">No hub</SelectItem>
+            <SelectItem value="none">{t('nodesMesh.hub.noHub')}</SelectItem>
             {candidates.map((option) => (
               <SelectItem key={option.value} value={option.value}>
                 {option.label}
@@ -175,28 +182,37 @@ function HubSettings({ mesh }: { mesh: WireguardMeshStatusResponse }) {
           {setHub.isPending && (
             <Loader2 className="mr-1 h-4 w-4 animate-spin" />
           )}
-          Save
+          {t('common.save')}
         </Button>
         {!mesh.hub && unreachable.length > 0 && (
           <span className="text-muted-foreground">
-            {unreachable.length} pair(s) cannot connect: choose a member both
-            sides reach.
+            {tPlural(
+              unreachable.length,
+              'nodesMesh.hub.unreachableOne',
+              'nodesMesh.hub.unreachableOther',
+              { count: unreachable.length }
+            )}
           </span>
         )}
       </div>
 
       {mesh.links.length === 0 ? (
         <p className="rounded-md border border-dashed p-3 text-muted-foreground">
-          No other members on the mesh yet: add a node and its links show here.
+          {t('nodesMesh.hub.noOtherMembers')}
         </p>
       ) : links.length === 0 ? (
         <p className="text-muted-foreground">
-          All {mesh.links.length} pairs of mesh members connect directly.
+          {tPlural(
+            mesh.links.length,
+            'nodesMesh.hub.allDirectOne',
+            'nodesMesh.hub.allDirectOther',
+            { count: mesh.links.length }
+          )}
         </p>
       ) : (
         <ul className="divide-y rounded-md border">
           {links.map((link) => {
-            const { label, tone } = meshLinkLabel(link.state)
+            const { label, tone } = formatMeshLinkLabel(link.state, t)
             return (
               <li key={`${link.a}-${link.b}`} className="space-y-1 p-3">
                 <div className="flex items-center gap-2">
@@ -223,23 +239,27 @@ function HubSettings({ mesh }: { mesh: WireguardMeshStatusResponse }) {
           <AlertDialogHeader>
             <AlertDialogTitle>
               {choice === 'none'
-                ? 'Remove the mesh hub?'
-                : `Make ${chosenLabel} the mesh hub?`}
+                ? t('nodesMesh.hub.confirmRemoveTitle')
+                : t('nodesMesh.hub.confirmSetTitle', { name: chosenLabel })}
             </AlertDialogTitle>
             <AlertDialogDescription>
               {choice === 'none'
-                ? 'Members that only reach each other through the hub lose that link.'
-                : `${chosenLabel} relays — and can read — the traffic between members that cannot reach each other. Pick a machine you control.`}
+                ? t('nodesMesh.hub.confirmRemoveDescription')
+                : t('nodesMesh.hub.confirmSetDescription', {
+                    name: chosenLabel,
+                  })}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
             <AlertDialogAction
               onClick={() =>
                 setHub.mutate({ body: { hub: hubTargetFromOption(choice) } })
               }
             >
-              {choice === 'none' ? 'Remove hub' : 'Set hub'}
+              {choice === 'none'
+                ? t('nodesMesh.hub.removeAction')
+                : t('nodesMesh.hub.setAction')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

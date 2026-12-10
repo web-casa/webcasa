@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { Info } from 'lucide-react'
+import { useI18n } from '@/i18n'
 
 /**
  * What the two private ranges on the Worker Nodes page are for. A worker
@@ -23,6 +24,7 @@ export function NodeAddressRanges({
   computeCidr: string | null | undefined
   subnetPrefixLen: number | null | undefined
 }) {
+  const { t } = useI18n()
   if (!meshCidr && !computeCidr) return null
   return (
     <div className="flex gap-2 rounded-md border bg-muted/30 p-3 text-xs text-muted-foreground">
@@ -30,28 +32,30 @@ export function NodeAddressRanges({
       <div className="space-y-1">
         {meshCidr && (
           <p>
-            <code className="font-mono">{meshCidr}</code>: machines on the
-            private network. Each node gets one address from it, shown under{' '}
-            <strong>Mesh</strong>
-            {meshReady ? '' : ' once the network is up'}. A worker that joined
-            without an address of its own (it dials this server) is reached at
-            that address, so <strong>Node address</strong> shows the same one; a
-            worker joined at its own address (<code>--private-address</code>)
-            shows that one instead.
+            <code className="font-mono">{meshCidr}</code>
+            {t('nodesMesh.addressRanges.meshPrefix')}
+            <strong>{t('nodesMesh.addressRanges.meshColumn')}</strong>
+            {meshReady
+              ? t('nodesMesh.addressRanges.meshReadyMid')
+              : t('nodesMesh.addressRanges.meshStartingMid')}
+            <strong>{t('nodesMesh.addressRanges.nodeAddressColumn')}</strong>
+            {t('nodesMesh.addressRanges.meshOwnPrefix')}
+            <code>--private-address</code>
+            {t('nodesMesh.addressRanges.meshOwnSuffix')}
           </p>
         )}
         {computeCidr && (
           <p>
-            <code className="font-mono">{computeCidr}</code>: container
-            addresses
-            {subnetPrefixLen ? <>, a /{subnetPrefixLen} per node</> : null}.
+            <code className="font-mono">{computeCidr}</code>
+            {subnetPrefixLen
+              ? t('nodesMesh.addressRanges.computeWithPrefix', {
+                  prefixLen: subnetPrefixLen,
+                })
+              : t('nodesMesh.addressRanges.computePlain')}
           </p>
         )}
         {meshCidr && computeCidr && (
-          <p>
-            The two ranges never overlap: Temps refuses a container range that
-            overlaps the private network.
-          </p>
+          <p>{t('nodesMesh.addressRanges.noOverlap')}</p>
         )}
       </div>
     </div>

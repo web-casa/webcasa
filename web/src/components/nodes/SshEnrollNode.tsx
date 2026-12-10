@@ -26,6 +26,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import { QueryErrorAlert, TONE_CLASSES } from '@/components/nodes/mesh-ui'
 import { useSensitiveActionVerification } from '@/hooks/useSensitiveActionVerification'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { problemDetail } from '@/lib/api-problem'
 import { isStepUpRequired } from '@/lib/sensitiveActionProblem'
 import {
@@ -33,9 +34,30 @@ import {
   hostKeyFileForAlgorithm,
   parseSshPort,
 } from '@/lib/ssh-host-key'
-import { enrollmentProgress, SSH_ENROLLMENT_STEPS } from '@/lib/wireguard-mesh'
+import {
+  formatEnrollmentProgress,
+  formatSshEnrollmentStepLabel,
+  SSH_ENROLLMENT_STEPS,
+} from '@/lib/wireguard-mesh'
 
 type AuthMethod = NodeSshCredentials['method']
+
+function translateSshPortError(
+  error: string | null,
+  t: TranslateFn
+): string | null {
+  if (error === null) return null
+  switch (error) {
+    case 'Enter a port (usually 22)':
+      return t('nodesJoin.ssh.portError.empty')
+    case 'The port must be a whole number':
+      return t('nodesJoin.ssh.portError.wholeNumber')
+    case 'The port must be between 1 and 65535':
+      return t('nodesJoin.ssh.portError.range')
+    default:
+      return error
+  }
+}
 
 /**
  * Add a server over SSH (ADR 048 D2c): read and confirm its host key, then
@@ -43,6 +65,7 @@ type AuthMethod = NodeSshCredentials['method']
  * its agent. Credentials are sent once and never stored.
  */
 export function SshEnrollNode({ mesh }: { mesh: WireguardMeshStatusResponse }) {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const [host, setHost] = useState('')
   const [port, setPort] = useState('22')
@@ -59,6 +82,7 @@ export function SshEnrollNode({ mesh }: { mesh: WireguardMeshStatusResponse }) {
     useSensitiveActionVerification()
 
   const parsedPort = parseSshPort(port)
+  const portError = translateSshPortError(parsedPort.error, t)
   const target = { host: host.trim(), port: parsedPort.port ?? 0 }
 
   // gcTime 0: a mutation nobody observes any more (after `reset()` or
@@ -123,10 +147,9 @@ export function SshEnrollNode({ mesh }: { mesh: WireguardMeshStatusResponse }) {
   return (
     <div className="space-y-3">
       <p>
-        This server logs in to the worker over SSH, installs Temps if needed,
-        pairs it and starts its agent. The worker needs Linux and Docker, and
-        UDP <code>{mesh.listen_port}</code> open to this server. The credentials
-        are used for this once and never stored.
+        {t('nodesJoin.ssh.introBefore')}
+        <code>{mesh.listen_port}</code>
+        {t('nodesJoin.ssh.introAfter')}
       </p>
 
       <form
@@ -140,10 +163,12 @@ export function SshEnrollNode({ mesh }: { mesh: WireguardMeshStatusResponse }) {
       >
         <div className="grid gap-2 sm:grid-cols-[1fr_6rem_10rem]">
           <div className="space-y-1">
-            <Label htmlFor="ssh-host">Server</Label>
+            <Label htmlFor="ssh-host">
+              {t('nodesJoin.ssh.field.serverLabel')}
+            </Label>
             <Input
               id="ssh-host"
-              placeholder="203.0.113.10 or node.example.com"
+              placeholder={t('nodesJoin.ssh.field.serverPlaceholder')}
               value={host}
               onChange={(event) => {
                 setHost(event.target.value)
@@ -153,28 +178,32 @@ export function SshEnrollNode({ mesh }: { mesh: WireguardMeshStatusResponse }) {
             />
           </div>
           <div className="space-y-1">
-            <Label htmlFor="ssh-port">Port</Label>
+            <Label htmlFor="ssh-port">
+              {t('nodesJoin.ssh.field.portLabel')}
+            </Label>
             <Input
               id="ssh-port"
               inputMode="numeric"
               value={port}
-              aria-invalid={parsedPort.error !== null}
+              aria-invalid={portError !== null}
               aria-describedby={
-                parsedPort.error !== null ? 'ssh-port-error' : undefined
+                portError !== null ? 'ssh-port-error' : undefined
               }
               onChange={(event) => {
                 setPort(event.target.value)
                 resetHostKey()
               }}
             />
-            {parsedPort.error !== null && (
+            {portError !== null && (
               <p id="ssh-port-error" className="text-xs text-destructive">
-                {parsedPort.error}
+                {portError}
               </p>
             )}
           </div>
           <div className="space-y-1">
-            <Label htmlFor="ssh-user">User</Label>
+            <Label htmlFor="ssh-user">
+              {t('nodesJoin.ssh.field.userLabel')}
+            </Label>
             <Input
               id="ssh-user"
               value={user}
@@ -185,7 +214,7 @@ export function SshEnrollNode({ mesh }: { mesh: WireguardMeshStatusResponse }) {
         </div>
 
         <div className="space-y-2">
-          <Label>Log in with</Label>
+          <Label>{t('nodesJoin.ssh.field.loginWithLabel')}</Label>
           <RadioGroup
             className="flex flex-wrap gap-4"
             value={method}
@@ -193,15 +222,15 @@ export function SshEnrollNode({ mesh }: { mesh: WireguardMeshStatusResponse }) {
           >
             {(
               [
-                ['password', 'Password'],
-                ['private_key', 'Private key'],
-                ['agent', "This server's SSH agent"],
+                ['password', 'nodesJoin.ssh.auth.password'],
+                ['private_key', 'nodesJoin.ssh.auth.privateKey'],
+                ['agent', 'nodesJoin.ssh.auth.agent'],
               ] as const
-            ).map(([value, label]) => (
+            ).map(([value, labelKey]) => (
               <div key={value} className="flex items-center gap-1.5">
                 <RadioGroupItem value={value} id={`ssh-auth-${value}`} />
                 <Label htmlFor={`ssh-auth-${value}`} className="font-normal">
-                  {label}
+                  {t(labelKey)}
                 </Label>
               </div>
             ))}
@@ -210,7 +239,9 @@ export function SshEnrollNode({ mesh }: { mesh: WireguardMeshStatusResponse }) {
             <Input
               type="password"
               autoComplete="off"
-              placeholder={`Password for ${user || 'the user'}`}
+              placeholder={t('nodesJoin.ssh.field.passwordPlaceholder', {
+                user: user || t('nodesJoin.ssh.field.defaultUser'),
+              })}
               value={password}
               onChange={(event) => setPassword(event.target.value)}
             />
@@ -228,7 +259,7 @@ export function SshEnrollNode({ mesh }: { mesh: WireguardMeshStatusResponse }) {
               <Input
                 type="password"
                 autoComplete="off"
-                placeholder="Passphrase (if the key has one)"
+                placeholder={t('nodesJoin.ssh.field.passphrasePlaceholder')}
                 value={passphrase}
                 onChange={(event) => setPassphrase(event.target.value)}
               />
@@ -236,27 +267,35 @@ export function SshEnrollNode({ mesh }: { mesh: WireguardMeshStatusResponse }) {
           )}
           {method === 'agent' && (
             <p className="text-xs">
-              Uses the keys loaded in the SSH agent of this server&apos;s{' '}
-              <code>temps serve</code> process (<code>SSH_AUTH_SOCK</code>).
+              {t('nodesJoin.ssh.auth.agentNoteBefore')}
+              <code>temps serve</code>
+              {t('nodesJoin.ssh.auth.agentNoteMiddle')}
+              <code>SSH_AUTH_SOCK</code>
+              {t('nodesJoin.ssh.auth.agentNoteAfter')}
             </p>
           )}
           {method !== 'agent' && user !== 'root' && (
             <p className="text-xs">
-              {user || 'The user'} needs sudo.
               {method === 'password'
-                ? ' If sudo asks for a password, this one is used.'
-                : ' It must not ask for a password; log in with a password otherwise.'}
+                ? t('nodesJoin.ssh.auth.sudoPasswordNote', {
+                    user: user || t('nodesJoin.ssh.auth.defaultUserCap'),
+                  })
+                : t('nodesJoin.ssh.auth.sudoKeyNote', {
+                    user: user || t('nodesJoin.ssh.auth.defaultUserCap'),
+                  })}
             </p>
           )}
         </div>
 
         <details className="text-xs">
           <summary className="cursor-pointer">
-            Name and address (optional)
+            {t('nodesJoin.ssh.optional.summary')}
           </summary>
           <div className="mt-2 grid gap-2 sm:grid-cols-2">
             <div className="space-y-1">
-              <Label htmlFor="ssh-name">Node name</Label>
+              <Label htmlFor="ssh-name">
+                {t('nodesJoin.ssh.optional.nameLabel')}
+              </Label>
               <Input
                 id="ssh-name"
                 placeholder="worker-1"
@@ -266,7 +305,7 @@ export function SshEnrollNode({ mesh }: { mesh: WireguardMeshStatusResponse }) {
             </div>
             <div className="space-y-1">
               <Label htmlFor="ssh-node-address">
-                Public IP for WireGuard, if not the server address
+                {t('nodesJoin.ssh.optional.nodeAddressLabel')}
               </Label>
               <Input
                 id="ssh-node-address"
@@ -293,7 +332,7 @@ export function SshEnrollNode({ mesh }: { mesh: WireguardMeshStatusResponse }) {
             ) : (
               <KeyRound className="mr-1 h-4 w-4" />
             )}
-            Check the host key
+            {t('nodesJoin.ssh.checkHostKeyButton')}
           </Button>
         )}
       </form>
@@ -301,9 +340,9 @@ export function SshEnrollNode({ mesh }: { mesh: WireguardMeshStatusResponse }) {
       {probe.isError && !isStepUpRequired(probe.error) && (
         <Alert variant="destructive">
           <AlertTriangle className="h-4 w-4" />
-          <AlertTitle>Could not read the host key</AlertTitle>
+          <AlertTitle>{t('nodesJoin.ssh.probeErrorTitle')}</AlertTitle>
           <AlertDescription>
-            {problemDetail(probe.error, 'Check the address and port.')}
+            {problemDetail(probe.error, t('nodesJoin.ssh.probeErrorFallback'))}
           </AlertDescription>
         </Alert>
       )}
@@ -311,28 +350,29 @@ export function SshEnrollNode({ mesh }: { mesh: WireguardMeshStatusResponse }) {
       {hostKey && (
         <div className="space-y-2 rounded-md border bg-background p-3">
           <p className="text-foreground">
-            {hostKey.address} presents this {hostKey.algorithm} host key:
+            {t('nodesJoin.ssh.hostKey.presents', {
+              address: hostKey.address,
+              algorithm: hostKey.algorithm,
+            })}
           </p>
           <p className="break-all font-mono text-xs text-foreground">
             {hostKey.fingerprint}
           </p>
           <p className="text-xs">
-            Compare it with the server&apos;s own, from its console or a session
-            you trust:{' '}
+            {t('nodesJoin.ssh.hostKey.compareBefore')}
             <code className="break-all">
               {hostKeyCompareCommand(hostKey.algorithm)}
             </code>
-            .{' '}
             {hostKeyFileForAlgorithm(hostKey.algorithm)
-              ? 'If they differ, do not continue: something else answered.'
-              : 'If none of them matches, do not continue: something else answered.'}
+              ? t('nodesJoin.ssh.hostKey.compareKnownAfter')
+              : t('nodesJoin.ssh.hostKey.compareUnknownAfter')}
           </p>
           {create.isError && !isStepUpRequired(create.error) && (
             <Alert variant="destructive">
               <AlertTriangle className="h-4 w-4" />
-              <AlertTitle>Could not start</AlertTitle>
+              <AlertTitle>{t('nodesJoin.ssh.createErrorTitle')}</AlertTitle>
               <AlertDescription>
-                {problemDetail(create.error, 'Try again.')}
+                {problemDetail(create.error, t('nodesJoin.common.tryAgain'))}
               </AlertDescription>
             </Alert>
           )}
@@ -356,16 +396,20 @@ export function SshEnrollNode({ mesh }: { mesh: WireguardMeshStatusResponse }) {
               {create.isPending && (
                 <Loader2 className="mr-1 h-4 w-4 animate-spin" />
               )}
-              It matches: add the server
+              {t('nodesJoin.ssh.confirmAddButton')}
             </Button>
             <Button type="button" variant="outline" onClick={resetHostKey}>
-              Cancel
+              {t('common.cancel')}
             </Button>
           </div>
           {!credentialsReady && (
             <p className="text-xs">
-              Enter the {method === 'password' ? 'password' : 'private key'}{' '}
-              above first.
+              {t('nodesJoin.ssh.credentialsMissing', {
+                credential:
+                  method === 'password'
+                    ? t('nodesJoin.ssh.credential.password')
+                    : t('nodesJoin.ssh.credential.privateKey'),
+              })}
             </p>
           )}
         </div>
@@ -383,6 +427,7 @@ export function SshEnrollNode({ mesh }: { mesh: WireguardMeshStatusResponse }) {
 
 /** One enrollment's steps and log, polled while it runs. */
 function EnrollmentProgress({ id }: { id: number }) {
+  const { t } = useI18n()
   const { data, error, refetch, isFetching } = useQuery({
     ...nodeSshEnrollmentGetOptions({ path: { enrollment_id: id } }),
     refetchInterval: (query) =>
@@ -391,7 +436,7 @@ function EnrollmentProgress({ id }: { id: number }) {
   if (error) {
     return (
       <QueryErrorAlert
-        title="Could not read the progress"
+        title={t('nodesJoin.ssh.progress.loadErrorTitle')}
         error={error}
         onRetry={() => void refetch()}
         retrying={isFetching}
@@ -435,7 +480,7 @@ function EnrollmentProgress({ id }: { id: number }) {
                 <span className="inline-block h-3.5 w-3.5" />
               )}
               <span className={current ? 'text-foreground' : undefined}>
-                {step}
+                {formatSshEnrollmentStepLabel(step, t)}
               </span>
             </li>
           )
@@ -444,18 +489,21 @@ function EnrollmentProgress({ id }: { id: number }) {
       {data.status === 'succeeded' && (
         <Alert>
           <CheckCircle2 className="h-4 w-4 text-green-600" />
-          <AlertTitle>{data.name} was added</AlertTitle>
+          <AlertTitle>
+            {t('nodesJoin.ssh.progress.succeededTitle', { name: data.name })}
+          </AlertTitle>
           <AlertDescription>
             {data.agent_mode === 'detached' ? (
               <>
-                The server has no systemd, so its agent was started in the
-                background and will not come back after a reboot. Run{' '}
-                <code>temps agent</code> there under a supervisor.
+                {t('nodesJoin.ssh.progress.detachedBefore')}
+                <code>temps agent</code>
+                {t('nodesJoin.ssh.progress.detachedAfter')}
               </>
             ) : (
               <>
-                Its agent runs as <code>temps-agent.service</code> and restarts
-                on failure and at boot.
+                {t('nodesJoin.ssh.progress.systemdBefore')}
+                <code>temps-agent.service</code>
+                {t('nodesJoin.ssh.progress.systemdAfter')}
               </>
             )}
           </AlertDescription>
@@ -464,7 +512,9 @@ function EnrollmentProgress({ id }: { id: number }) {
       {data.status === 'failed' && data.error && (
         <Alert variant="destructive">
           <AlertTriangle className="h-4 w-4" />
-          <AlertTitle>Adding {data.name} failed</AlertTitle>
+          <AlertTitle>
+            {t('nodesJoin.ssh.progress.failedTitle', { name: data.name })}
+          </AlertTitle>
           <AlertDescription className="whitespace-pre-wrap">
             {data.error}
           </AlertDescription>
@@ -489,6 +539,7 @@ function RecentEnrollments({
   current: number | null
   onSelect: (id: number) => void
 }) {
+  const { t } = useI18n()
   const { data, error, refetch, isFetching } = useQuery({
     ...nodeSshEnrollmentListOptions(),
     refetchInterval: (query) =>
@@ -499,7 +550,7 @@ function RecentEnrollments({
   if (error) {
     return (
       <QueryErrorAlert
-        title="Could not read the servers added over SSH"
+        title={t('nodesJoin.ssh.recent.loadErrorTitle')}
         error={error}
         onRetry={() => void refetch()}
         retrying={isFetching}
@@ -514,10 +565,10 @@ function RecentEnrollments({
   return (
     <div className="space-y-1 rounded-md border bg-background p-3">
       <p className="text-xs font-medium text-foreground">
-        Recently added over SSH
+        {t('nodesJoin.ssh.recent.title')}
       </p>
       {others.map((enrollment) => {
-        const { label, tone } = enrollmentProgress(enrollment)
+        const { label, tone } = formatEnrollmentProgress(enrollment, t)
         return (
           <button
             key={enrollment.id}

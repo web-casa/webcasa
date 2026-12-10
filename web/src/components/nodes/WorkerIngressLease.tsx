@@ -7,8 +7,8 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
-import { useMemo } from 'react'
-import { useForm, useWatch } from 'react-hook-form'
+import { useEffect, useMemo, useRef } from 'react'
+import { useForm, useWatch, type FieldValues, type Path } from 'react-hook-form'
 import { toast } from 'sonner'
 import { z } from 'zod'
 import {
@@ -21,23 +21,48 @@ import type { PublicIngressSettings } from '@/api/client/types.gen'
 import { Button } from '@/components/ui/button'
 import { ChoiceList } from '@/components/ui/choice-list'
 import { useSensitiveActionVerification } from '@/hooks/useSensitiveActionVerification'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { problemDetail } from '@/lib/api-problem'
 import {
   type LeaseChoice,
-  formatLease,
+  formatLeaseDuration,
+  getLocalizedLeaseChoices,
   leaseChoiceOf,
-  leaseChoices,
   leaseSecsOf,
 } from '@/lib/ingress-lease'
 
-const schema = z.object({
-  choice: z.custom<LeaseChoice>(
-    (v) => typeof v === 'string' && (v === 'default' || /^\d+$/.test(v)),
-    'Pick how long the worker keeps serving.'
-  ),
-})
+function createLeaseSchema(t: TranslateFn) {
+  return z.object({
+    choice: z.custom<LeaseChoice>(
+      (v) => typeof v === 'string' && (v === 'default' || /^\d+$/.test(v)),
+      t('nodesIngress.lease.validationRequired')
+    ),
+  })
+}
 
-type Draft = z.infer<typeof schema>
+type Draft = { choice: LeaseChoice }
+
+/** Collect dot-paths of active client-side errors (skipping server/manual). */
+function collectClientErrorPaths<T extends FieldValues>(
+  errorObj: unknown,
+  prefix = ''
+): Path<T>[] {
+  if (!errorObj || typeof errorObj !== 'object') return []
+  const record = errorObj as Record<string, unknown>
+  if (typeof record.type === 'string') {
+    if (prefix && record.type !== 'server' && record.type !== 'manual') {
+      return [prefix as Path<T>]
+    }
+    return []
+  }
+  const paths: Path<T>[] = []
+  for (const [key, value] of Object.entries(record)) {
+    if (!value || key === 'ref') continue
+    const next = prefix ? `${prefix}.${key}` : key
+    paths.push(...collectClientErrorPaths<T>(value, next))
+  }
+  return paths
+}
 
 export function WorkerIngressLease({
   nodeId,
@@ -46,24 +71,48 @@ export function WorkerIngressLease({
   nodeId: number
   settings: PublicIngressSettings
 }) {
+  const { t, locale } = useI18n()
   const queryClient = useQueryClient()
   const { handleSensitiveActionError, verificationDialog } =
     useSensitiveActionVerification()
+  const schema = useMemo(() => createLeaseSchema(t), [t])
+  const resolver = useMemo(() => zodResolver(schema), [schema])
   const saved = leaseChoiceOf(settings.lease_secs, settings.default_lease_secs)
+  // Sync with the server's saved lease only — never reset on locale switches.
   const values = useMemo(() => ({ choice: saved }), [saved])
   const form = useForm<Draft>({
-    resolver: zodResolver(schema),
+    resolver,
     defaultValues: values,
     values,
   })
+  const prevLocaleRef = useRef(locale)
+  useEffect(() => {
+    if (prevLocaleRef.current === locale) return
+    prevLocaleRef.current = locale
+    const paths = collectClientErrorPaths<Draft>(form.formState.errors)
+    if (paths.length > 0) {
+      void form.trigger(paths)
+    }
+  }, [locale, form])
   const choice = useWatch({ control: form.control, name: 'choice' })
-  const choices = leaseChoices(settings.lease_secs, settings.default_lease_secs)
+  const choices = useMemo(
+    () =>
+      getLocalizedLeaseChoices(
+        settings.lease_secs,
+        settings.default_lease_secs,
+        t,
+        locale
+      ),
+    [settings.lease_secs, settings.default_lease_secs, t, locale]
+  )
 
   const update = useMutation({
     ...adminUpdateNodePublicIngressLeaseMutation(),
     onSuccess: async (next) => {
       toast.success(
-        `Saved. The worker keeps serving for ${formatLease(next.effective_lease_secs)} without the control plane, from its next sync.`
+        t('nodesIngress.lease.saveSuccess', {
+          duration: formatLeaseDuration(next.effective_lease_secs, t, locale),
+        })
       )
       queryClient.setQueryData(
         adminGetNodePublicIngressSettingsOptions({ path: { node_id: nodeId } })
@@ -82,10 +131,10 @@ export function WorkerIngressLease({
     onError: (error, variables) => {
       if (handleSensitiveActionError(error, () => update.mutate(variables)))
         return
-      toast.error('Could not save the lease', {
+      toast.error(t('nodesIngress.lease.saveErrorTitle'), {
         description: problemDetail(
           error,
-          'Check your permissions and try again.'
+          t('nodesIngress.common.checkPermissionsRetry')
         ),
       })
     },
@@ -106,17 +155,15 @@ export function WorkerIngressLease({
     >
       <div className="space-y-0.5">
         <h3 id={`ingress-lease-${nodeId}`} className="text-sm font-medium">
-          If the control plane is unreachable
+          {t('nodesIngress.lease.heading')}
         </h3>
         <p className="text-sm text-muted-foreground">
-          The worker keeps serving its last routes and certificates for this
-          long, then stops. A worker removed while unreachable keeps serving
-          until its lease ends, or until it reconnects and is refused.
+          {t('nodesIngress.lease.description')}
         </p>
       </div>
       <form onSubmit={save} className="space-y-3">
         <ChoiceList
-          label="If the control plane is unreachable"
+          label={t('nodesIngress.lease.heading')}
           value={choice}
           onValueChange={(next) =>
             form.setValue('choice', next, { shouldDirty: true })
@@ -124,6 +171,11 @@ export function WorkerIngressLease({
           choices={choices}
           disabled={update.isPending}
         />
+        {form.formState.errors.choice?.message && (
+          <p className="text-sm font-medium text-destructive" role="alert">
+            {form.formState.errors.choice.message}
+          </p>
+        )}
         <Button
           type="submit"
           size="sm"
@@ -132,7 +184,7 @@ export function WorkerIngressLease({
           {update.isPending && (
             <Loader2 className="mr-2 h-4 w-4 animate-spin" />
           )}
-          Save
+          {t('nodesIngress.common.save')}
         </Button>
       </form>
       {verificationDialog}

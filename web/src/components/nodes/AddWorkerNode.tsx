@@ -43,12 +43,13 @@ import { isForbiddenRead } from '@/lib/read-failure'
 import { useWireguardMesh } from '@/components/nodes/WorkerJoinGuide'
 import { MeshCaRotationRequired } from '@/components/nodes/RotateClusterCaDialog'
 import { useSensitiveActionVerification } from '@/hooks/useSensitiveActionVerification'
+import { useI18n, type TranslationKey } from '@/i18n'
 import { problemDetail } from '@/lib/api-problem'
 import { cn } from '@/lib/utils'
 import {
+  formatJoinIngressUnavailable,
   type JoinIngressChoice,
   joinIngressFlag,
-  joinIngressUnavailable,
 } from '@/lib/worker-ingress'
 import { type WorkerOs, workerJoinScript } from '@/lib/worker-join-script'
 import { usePlaneRelease } from '@/hooks/usePlaneRelease'
@@ -59,9 +60,9 @@ import {
 } from '@/components/nodes/WorkerJoinScript'
 import {
   controlPlaneMeshPort,
+  formatOutboundPeerReach,
   joinUrl,
   offersOutboundJoin,
-  outboundPeerReach,
 } from '@/lib/wireguard-mesh'
 
 /** A join command's token registers one worker and lasts an hour. */
@@ -76,6 +77,7 @@ const WAITING_POLL_MS = 5_000
  * under `otherWays`.
  */
 export function AddWorkerNode({ otherWays }: { otherWays: ReactNode }) {
+  const { t } = useI18n()
   const {
     data: mesh,
     isLoading,
@@ -96,11 +98,9 @@ export function AddWorkerNode({ otherWays }: { otherWays: ReactNode }) {
   return (
     <div className="space-y-4 rounded-lg border bg-muted/30 p-4">
       <div>
-        <p className="text-sm font-medium">Add a worker node</p>
+        <p className="text-sm font-medium">{t('nodesJoin.addWorker.title')}</p>
         <p className="text-sm text-muted-foreground">
-          Any Linux machine, on any provider or at home, or a Mac for
-          development. It connects to this server over an encrypted private
-          network and needs no public IP.
+          {t('nodesJoin.addWorker.subtitle')}
         </p>
       </div>
 
@@ -111,7 +111,7 @@ export function AddWorkerNode({ otherWays }: { otherWays: ReactNode }) {
         </div>
       ) : error || !mesh ? (
         <QueryErrorAlert
-          title="Could not read the private network state"
+          title={t('nodesJoin.addWorker.meshLoadErrorTitle')}
           error={error}
           onRetry={() => void refetch()}
           retrying={isFetching}
@@ -121,7 +121,7 @@ export function AddWorkerNode({ otherWays }: { otherWays: ReactNode }) {
           <WizardStep
             number={1}
             done={poolConfirmed}
-            title="Container address range"
+            title={t('nodesJoin.addWorker.step1Title')}
           >
             <PoolStep
               status={network.data}
@@ -135,7 +135,7 @@ export function AddWorkerNode({ otherWays }: { otherWays: ReactNode }) {
             number={2}
             done={meshReady}
             disabled={!poolConfirmed}
-            title="Private network"
+            title={t('nodesJoin.addWorker.step2Title')}
           >
             {poolConfirmed && <PrivateNetworkStep mesh={mesh} />}
           </WizardStep>
@@ -143,7 +143,7 @@ export function AddWorkerNode({ otherWays }: { otherWays: ReactNode }) {
             number={3}
             done={false}
             disabled={!poolConfirmed || !meshReady}
-            title="Connect the machine"
+            title={t('nodesJoin.addWorker.step3Title')}
           >
             {poolConfirmed &&
               meshReady &&
@@ -154,9 +154,7 @@ export function AddWorkerNode({ otherWays }: { otherWays: ReactNode }) {
                 </>
               ) : (
                 <p className="text-sm text-muted-foreground">
-                  This server is not reachable from the internet over HTTPS at a
-                  public mesh endpoint, so a worker cannot dial it. Use one of
-                  the other ways below.
+                  {t('nodesJoin.addWorker.notReachable')}
                 </p>
               ))}
           </WizardStep>
@@ -166,7 +164,7 @@ export function AddWorkerNode({ otherWays }: { otherWays: ReactNode }) {
       <Collapsible>
         <CollapsibleTrigger className="group inline-flex items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground">
           <ChevronDown className="h-4 w-4 transition-transform group-data-[state=open]:rotate-180" />
-          Other ways to add a node
+          {t('nodesJoin.addWorker.otherWays')}
         </CollapsibleTrigger>
         <CollapsibleContent className="mt-3">{otherWays}</CollapsibleContent>
       </Collapsible>
@@ -179,19 +177,19 @@ export function AddWorkerNode({ otherWays }: { otherWays: ReactNode }) {
  * only through the mesh hub (ADR 048 D4). Say so before a second one joins.
  */
 function OutboundPeerNote({ mesh }: { mesh: WireguardMeshStatusResponse }) {
-  const peers = outboundPeerReach(mesh.hub)
+  const { t } = useI18n()
+  const peers = formatOutboundPeerReach(mesh.hub, t)
   return (
     <p className="mt-2 text-xs text-muted-foreground">
       {'via' in peers ? (
-        <>
-          Workers joined this way reach each other through {peers.via}, the mesh
-          hub.
-        </>
+        t('nodesJoin.addWorker.outboundPeer.via', { via: peers.via })
       ) : (
         <>
-          Adding more than one worker this way? Choose a hub in{' '}
-          <strong>Advanced → Mesh hub</strong> on this page (this server is the
-          usual choice). Without one, these workers cannot reach each other.
+          {t('nodesJoin.addWorker.outboundPeer.needsHubBefore')}
+          <strong>
+            {t('nodesJoin.addWorker.outboundPeer.needsHubLocation')}
+          </strong>
+          {t('nodesJoin.addWorker.outboundPeer.needsHubAfter')}
         </>
       )}
     </p>
@@ -252,6 +250,7 @@ function PoolStep({
   onRetry: () => void
   retrying: boolean
 }) {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const [editing, setEditing] = useState(false)
   const { handleSensitiveActionError, verificationDialog } =
@@ -267,8 +266,8 @@ function PoolStep({
     onError: (failure, variables) => {
       if (handleSensitiveActionError(failure, () => confirm.mutate(variables)))
         return
-      toast.error('Could not confirm the address range', {
-        description: problemDetail(failure, 'Try again.'),
+      toast.error(t('nodesJoin.addWorker.pool.confirmErrorTitle'), {
+        description: problemDetail(failure, t('nodesJoin.common.tryAgain')),
       })
     },
   })
@@ -277,7 +276,7 @@ function PoolStep({
   if (error || !status) {
     return (
       <ReadFailure
-        resource="Cluster network"
+        resource={t('nodesJoin.addWorker.pool.resource')}
         error={error}
         onRetry={isForbiddenRead(error) ? undefined : onRetry}
         retrying={retrying}
@@ -286,7 +285,9 @@ function PoolStep({
   }
 
   const range = <code className="font-mono">{status.compute_pool_cidr}</code>
-  const perNode = `a /${status.subnet_prefix_len} per node`
+  const perNode = t('nodesJoin.addWorker.pool.perNode', {
+    prefix: status.subnet_prefix_len,
+  })
 
   if (editing) {
     return (
@@ -298,7 +299,7 @@ function PoolStep({
           size="sm"
           onClick={() => setEditing(false)}
         >
-          Cancel
+          {t('common.cancel')}
         </Button>
       </div>
     )
@@ -307,17 +308,19 @@ function PoolStep({
   if (status.pool_confirmed ?? true) {
     return (
       <p className="text-sm text-muted-foreground">
-        Containers get addresses from {range}, {perNode}.{' '}
+        {t('nodesJoin.addWorker.pool.confirmedBefore')}
+        {range}
+        {t('nodesJoin.addWorker.pool.confirmedAfter', { perNode })}
         {status.can_change ? (
           <button
             type="button"
             className="font-medium underline"
             onClick={() => setEditing(true)}
           >
-            Change
+            {t('nodesJoin.addWorker.pool.change')}
           </button>
         ) : (
-          <>Nodes use it, so it can no longer change.</>
+          t('nodesJoin.addWorker.pool.cannotChange')
         )}
       </p>
     )
@@ -326,9 +329,9 @@ function PoolStep({
   return (
     <div className="space-y-2">
       <p className="text-sm text-muted-foreground">
-        Containers on every node get private addresses from {range}, {perNode}.
-        Pick another range if your servers or VPN already use it: once a node
-        joins, it cannot change.
+        {t('nodesJoin.addWorker.pool.unconfirmedBefore')}
+        {range}
+        {t('nodesJoin.addWorker.pool.unconfirmedAfter', { perNode })}
       </p>
       <div className="flex flex-wrap gap-2">
         <Button
@@ -346,7 +349,9 @@ function PoolStep({
           {confirm.isPending && (
             <Loader2 className="mr-1 h-4 w-4 animate-spin" />
           )}
-          Use {status.compute_pool_cidr}
+          {t('nodesJoin.addWorker.pool.useCidr', {
+            cidr: status.compute_pool_cidr,
+          })}
         </Button>
         <Button
           size="sm"
@@ -354,7 +359,7 @@ function PoolStep({
           disabled={confirm.isPending}
           onClick={() => setEditing(true)}
         >
-          Choose another range
+          {t('nodesJoin.addWorker.pool.chooseAnother')}
         </Button>
       </div>
       {verificationDialog}
@@ -363,6 +368,7 @@ function PoolStep({
 }
 
 function PrivateNetworkStep({ mesh }: { mesh: WireguardMeshStatusResponse }) {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const { handleSensitiveActionError, verificationDialog } =
     useSensitiveActionVerification()
@@ -376,8 +382,8 @@ function PrivateNetworkStep({ mesh }: { mesh: WireguardMeshStatusResponse }) {
     onError: (error, variables) => {
       if (handleSensitiveActionError(error, () => enable.mutate(variables)))
         return
-      toast.error('Could not turn on the private network', {
-        description: problemDetail(error, 'Try again.'),
+      toast.error(t('nodesJoin.addWorker.privateNetwork.enableErrorTitle'), {
+        description: problemDetail(error, t('nodesJoin.common.tryAgain')),
       })
     },
   })
@@ -385,9 +391,18 @@ function PrivateNetworkStep({ mesh }: { mesh: WireguardMeshStatusResponse }) {
   if (mesh.state === 'ready') {
     return (
       <p className="text-sm text-muted-foreground">
-        On. This server is {mesh.control_plane?.address ?? 'on the mesh'}
-        {mesh.cidr && <> on {mesh.cidr}</>}, and workers reach it at UDP{' '}
-        <code>{controlPlaneMeshPort(mesh)}</code>.
+        {t('nodesJoin.addWorker.privateNetwork.readyPrefix', {
+          address:
+            mesh.control_plane?.address ??
+            t('nodesJoin.addWorker.privateNetwork.onMeshFallback'),
+        })}
+        {mesh.cidr &&
+          t('nodesJoin.addWorker.privateNetwork.readyCidr', {
+            cidr: mesh.cidr,
+          })}
+        {t('nodesJoin.addWorker.privateNetwork.readyPortBefore')}
+        <code>{controlPlaneMeshPort(mesh)}</code>
+        {t('nodesJoin.addWorker.privateNetwork.readyPortAfter')}
       </p>
     )
   }
@@ -400,7 +415,7 @@ function PrivateNetworkStep({ mesh }: { mesh: WireguardMeshStatusResponse }) {
         <Alert className="border-amber-500/30 bg-amber-500/5">
           <AlertTriangle className="h-4 w-4 text-amber-500" />
           <AlertTitle className="text-amber-700 dark:text-amber-400">
-            The private network is not up yet
+            {t('nodesJoin.addWorker.privateNetwork.notUpTitle')}
           </AlertTitle>
           <AlertDescription className="text-amber-700 dark:text-amber-300">
             {mesh.reason}
@@ -411,7 +426,7 @@ function PrivateNetworkStep({ mesh }: { mesh: WireguardMeshStatusResponse }) {
     return (
       <p className="flex items-center gap-2 text-sm text-muted-foreground">
         <Loader2 className="h-4 w-4 animate-spin" />
-        Starting the private network…
+        {t('nodesJoin.addWorker.privateNetwork.starting')}
       </p>
     )
   }
@@ -425,7 +440,7 @@ function PrivateNetworkStep({ mesh }: { mesh: WireguardMeshStatusResponse }) {
       <Alert className="border-amber-500/30 bg-amber-500/5">
         <AlertTriangle className="h-4 w-4 text-amber-500" />
         <AlertTitle className="text-amber-700 dark:text-amber-400">
-          This server cannot run the private network yet
+          {t('nodesJoin.addWorker.privateNetwork.blockedTitle')}
         </AlertTitle>
         <AlertDescription className="text-amber-700 dark:text-amber-300">
           {mesh.enable_blocker}
@@ -437,10 +452,11 @@ function PrivateNetworkStep({ mesh }: { mesh: WireguardMeshStatusResponse }) {
   return (
     <div className="space-y-2">
       <p className="text-sm text-muted-foreground">
-        Gives this server and every worker a private address from{' '}
-        <code className="font-mono">{mesh.pool_cidr}</code> on an encrypted
-        WireGuard network. This server must accept UDP{' '}
-        <code>{mesh.listen_port}</code> from the internet. Once on, it stays on.
+        {t('nodesJoin.addWorker.privateNetwork.enableDescBefore')}
+        <code className="font-mono">{mesh.pool_cidr}</code>
+        {t('nodesJoin.addWorker.privateNetwork.enableDescMiddle')}
+        <code>{mesh.listen_port}</code>
+        {t('nodesJoin.addWorker.privateNetwork.enableDescAfter')}
       </p>
       <Button
         size="sm"
@@ -448,7 +464,7 @@ function PrivateNetworkStep({ mesh }: { mesh: WireguardMeshStatusResponse }) {
         disabled={!mesh.can_enable}
       >
         <ShieldCheck className="mr-1 h-4 w-4" />
-        Turn on private network
+        {t('nodesJoin.addWorker.privateNetwork.turnOn')}
       </Button>
       {verificationDialog}
     </div>
@@ -456,6 +472,7 @@ function PrivateNetworkStep({ mesh }: { mesh: WireguardMeshStatusResponse }) {
 }
 
 function JoinCommandStep({ url }: { url: string }) {
+  const { t } = useI18n()
   const { handleSensitiveActionError, verificationDialog } =
     useSensitiveActionVerification()
   // The nodes present when the command was created; a new one is the worker.
@@ -465,8 +482,8 @@ function JoinCommandStep({ url }: { url: string }) {
     onError: (error, variables) => {
       if (handleSensitiveActionError(error, () => mint.mutate(variables)))
         return
-      toast.error('Could not create the join command', {
-        description: problemDetail(error, 'Try again.'),
+      toast.error(t('nodesJoin.addWorker.joinCommand.createErrorTitle'), {
+        description: problemDetail(error, t('nodesJoin.common.tryAgain')),
       })
     },
   })
@@ -491,7 +508,7 @@ function JoinCommandStep({ url }: { url: string }) {
   const selectOs = (next: WorkerOs) => {
     setOs(next)
     // A Mac cannot take every ingress choice: fall back to the default one.
-    if (joinIngressUnavailable(next, ingress)) setIngress('delegated')
+    if (formatJoinIngressUnavailable(next, ingress, t)) setIngress('delegated')
   }
   const choices = (
     <>
@@ -515,8 +532,7 @@ function JoinCommandStep({ url }: { url: string }) {
       <div className="space-y-3">
         {choices}
         <p className="text-sm text-muted-foreground">
-          Creates the commands to run on the new machine. They install the Temps
-          version this server runs, join this cluster and start the agent.
+          {t('nodesJoin.addWorker.joinCommand.description')}
         </p>
         <Button
           size="sm"
@@ -528,7 +544,7 @@ function JoinCommandStep({ url }: { url: string }) {
           ) : (
             <Key className="mr-1 h-4 w-4" />
           )}
-          Create join command
+          {t('nodesJoin.addWorker.joinCommand.createButton')}
         </Button>
         {verificationDialog}
       </div>
@@ -554,27 +570,29 @@ function JoinCommandStep({ url }: { url: string }) {
         os={os}
       />
       <p className="text-xs text-muted-foreground">
-        Shown once. It adds one machine and expires{' '}
-        <TimeAgo date={mint.data.expires_at} />.{' '}
+        {t('nodesJoin.addWorker.joinCommand.expiresBefore')}
+        <TimeAgo date={mint.data.expires_at} />
+        {t('nodesJoin.addWorker.joinCommand.expiresAfter')}
         <button
           type="button"
           className="font-medium underline"
           onClick={() => create({ another: true })}
           disabled={mint.isPending}
         >
-          Create another
+          {t('nodesJoin.addWorker.joinCommand.createAnother')}
         </button>
       </p>
       {joined.length > 0 ? (
         <p className="flex items-center gap-2 text-sm text-green-700 dark:text-green-400">
           <CheckCircle2 className="h-4 w-4" />
-          {joined.map((node) => node.name).join(', ')} joined. It appears in the
-          list below.
+          {t('nodesJoin.addWorker.joinCommand.joined', {
+            names: joined.map((node) => node.name).join(', '),
+          })}
         </p>
       ) : (
         <p className="flex items-center gap-2 text-sm text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" />
-          Waiting for the machine to connect…
+          {t('nodesJoin.addWorker.joinCommand.waiting')}
         </p>
       )}
       {verificationDialog}
@@ -584,32 +602,28 @@ function JoinCommandStep({ url }: { url: string }) {
 
 const INGRESS_CHOICES: {
   value: JoinIngressChoice
-  label: string
-  description: string
+  labelKey: TranslationKey
+  descriptionKey: TranslationKey
 }[] = [
   {
     value: 'delegated',
-    label: 'Yes, managed from this console (recommended)',
-    description:
-      'Opens nothing until you choose on its page: a tunnel (no public IP or port forward needed) or open ports.',
+    labelKey: 'nodesJoin.addWorker.ingress.delegatedLabel',
+    descriptionKey: 'nodesJoin.addWorker.ingress.delegatedDescription',
   },
   {
     value: 'fixed',
-    label: 'Yes, on its main address',
-    description:
-      'It listens on ports 80 and 443 of the address holding its default route, such as a VPS with a public IP. No tunnels.',
+    labelKey: 'nodesJoin.addWorker.ingress.fixedLabel',
+    descriptionKey: 'nodesJoin.addWorker.ingress.fixedDescription',
   },
   {
     value: 'private',
-    label: 'Only my private network (Tailscale)',
-    description:
-      'It listens only on its Tailscale address, on port 443 with 80 redirecting to HTTPS, for apps you make reachable on your tailnet. Nothing public.',
+    labelKey: 'nodesJoin.addWorker.ingress.privateLabel',
+    descriptionKey: 'nodesJoin.addWorker.ingress.privateDescription',
   },
   {
     value: 'off',
-    label: 'No',
-    description:
-      'Visitors reach its apps through another worker. It opens no public ports and runs no tunnels.',
+    labelKey: 'nodesJoin.addWorker.ingress.offLabel',
+    descriptionKey: 'nodesJoin.addWorker.ingress.offDescription',
   },
 ]
 
@@ -624,10 +638,11 @@ function IngressQuestion({
   onChange: (value: JoinIngressChoice) => void
   os: WorkerOs
 }) {
+  const { t } = useI18n()
   return (
     <fieldset className="space-y-2">
       <legend className="text-sm font-medium">
-        Can this worker take public traffic?
+        {t('nodesJoin.addWorker.ingress.legend')}
       </legend>
       <RadioGroup
         value={value}
@@ -635,7 +650,7 @@ function IngressQuestion({
         className="gap-2"
       >
         {INGRESS_CHOICES.map((choice) => {
-          const unavailable = joinIngressUnavailable(os, choice.value)
+          const unavailable = formatJoinIngressUnavailable(os, choice.value, t)
           return (
             <div key={choice.value} className="flex items-start gap-2">
               <RadioGroupItem
@@ -653,10 +668,10 @@ function IngressQuestion({
                     unavailable ? 'text-sm text-muted-foreground' : 'text-sm'
                   }
                 >
-                  {choice.label}
+                  {t(choice.labelKey)}
                 </span>
                 <span className="text-xs text-muted-foreground">
-                  {unavailable ?? choice.description}
+                  {unavailable ?? t(choice.descriptionKey)}
                 </span>
               </Label>
             </div>
@@ -664,7 +679,9 @@ function IngressQuestion({
         })}
       </RadioGroup>
       <p className="text-xs text-muted-foreground">
-        Change it later on the worker with <code>temps agent ingress</code>.
+        {t('nodesJoin.addWorker.ingress.changeLaterBefore')}
+        <code>temps agent ingress</code>
+        {t('nodesJoin.addWorker.ingress.changeLaterAfter')}
       </p>
     </fieldset>
   )

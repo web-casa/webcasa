@@ -3,7 +3,6 @@
 
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { formatDistanceToNow } from 'date-fns'
 import { Info, Loader2, Terminal, Trash2 } from 'lucide-react'
 import {
   useMutation,
@@ -46,15 +45,15 @@ import {
 } from '@/components/ui/table'
 import { useAuth } from '@/contexts/AuthContext-shared'
 import { useSensitiveActionVerification } from '@/hooks/useSensitiveActionVerification'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { problemDetail } from '@/lib/api-problem'
 import { WORKER_NODES_URL } from '@/lib/worker-nodes'
 import { PlatformFeatureNotice } from '@/components/platform/PlatformFeatureNotice'
 import { WorkerNodeRequiredAlert } from './WorkerNodeRequiredBanner'
 import { SANDBOX_SETTINGS_PATH } from '@/pages/sandbox-settings/sections'
 import {
-  CONTROL_PLANE_RUNS_NO_SANDBOXES_MESSAGE,
+  formatNodeSandboxesFailure,
   isControlPlaneWithoutWorkloads,
-  nodeSandboxesFailure,
 } from './node-sandboxes-state'
 import {
   evictionReportFromProblem,
@@ -103,6 +102,7 @@ export function NodeSandboxesPanel({
    */
   sandboxesLocal?: boolean
 }) {
+  const { t, formatRelativeTime } = useI18n()
   const { user } = useAuth()
   const queryClient = useQueryClient()
   const [confirmEvict, setConfirmEvict] = useState(false)
@@ -117,11 +117,11 @@ export function NodeSandboxesPanel({
   const evict = useMutation({
     // The generated mutation throws only the Problem body, which carries no
     // HTTP status; keep it so a 409 and a 503 can be told apart.
-    mutationFn: async (
-      _variables: { path: { node: string } }
-    ): Promise<NodeEvictionResponse> => {
+    mutationFn: async (_variables: {
+      path: { node: string }
+    }): Promise<NodeEvictionResponse> => {
       throw withHttpStatus(
-        { detail: 'Sandboxes are not enabled in this build.' },
+        { detail: t('nodesWorkloads.sandboxes.evict.notEnabled') },
         501
       )
     },
@@ -130,16 +130,24 @@ export function NodeSandboxesPanel({
       setReport(evictionReportNeedsAttention(result) ? result : null)
       if (result.containersUnconfirmed.length > 0) {
         toast.warning(
-          `Destroyed ${result.destroyed.length} sandbox(es) on ${data.node.name}, but the node did not confirm removing ${result.containersUnconfirmed.length} container(s)`,
+          t('nodesWorkloads.sandboxes.toast.evictUnconfirmedTitle', {
+            destroyedCount: result.destroyed.length,
+            nodeName: data.node.name,
+            unconfirmedCount: result.containersUnconfirmed.length,
+          }),
           {
-            description:
-              'They may still be running on the node. The Sandboxes tab lists them with the commands that remove them.',
+            description: t(
+              'nodesWorkloads.sandboxes.toast.evictUnconfirmedDescription'
+            ),
             duration: 15_000,
           }
         )
       } else {
         toast.success(
-          `Destroyed ${result.destroyed.length} sandbox(es) on ${data.node.name}`
+          t('nodesWorkloads.sandboxes.toast.evictSuccess', {
+            count: result.destroyed.length,
+            nodeName: data.node.name,
+          })
         )
       }
       onPageChange(1)
@@ -148,12 +156,17 @@ export function NodeSandboxesPanel({
       if (handleSensitiveActionError(error, () => evict.mutate(variables)))
         return
       if (isEvictionInProgress(error)) {
-        toast.info(`Sandboxes on ${nodeName} are already being destroyed`, {
-          description: problemDetail(
-            error,
-            'Another eviction of this node is still running. This list refreshes as it progresses.'
-          ),
-        })
+        toast.info(
+          t('nodesWorkloads.sandboxes.toast.evictInProgressTitle', {
+            nodeName,
+          }),
+          {
+            description: problemDetail(
+              error,
+              t('nodesWorkloads.sandboxes.toast.evictInProgressDescription')
+            ),
+          }
+        )
         return
       }
       const partial = evictionReportFromProblem(error)
@@ -161,18 +174,27 @@ export function NodeSandboxesPanel({
         setReport(partial)
         toast.error(
           partial.failed.length > 0
-            ? `Could not destroy ${partial.failed.length} sandbox(es) on ${nodeName}`
-            : `Some sandboxes on ${nodeName} could not be destroyed`,
+            ? t('nodesWorkloads.sandboxes.toast.evictPartialFailedCount', {
+                count: partial.failed.length,
+                nodeName,
+              })
+            : t('nodesWorkloads.sandboxes.toast.evictPartialFailedGeneric', {
+                nodeName,
+              }),
           {
-            description:
-              'The Sandboxes tab lists what was destroyed and what was left. Run Destroy all again to retry.',
+            description: t(
+              'nodesWorkloads.sandboxes.toast.evictPartialDescription'
+            ),
             duration: 15_000,
           }
         )
         return
       }
-      toast.error('Could not destroy the sandboxes on this node', {
-        description: problemDetail(error, 'Try again in a moment.'),
+      toast.error(t('nodesWorkloads.sandboxes.toast.evictFailedTitle'), {
+        description: problemDetail(
+          error,
+          t('nodesWorkloads.sandboxes.toast.evictFailedDescription')
+        ),
       })
     },
     onSettled: () => {
@@ -206,15 +228,19 @@ export function NodeSandboxesPanel({
     return (
       <Card>
         <CardContent className="py-8 text-center text-sm text-muted-foreground">
-          Only administrators can see the sandboxes on a node, because they
-          belong to every user.
+          {t('nodesWorkloads.sandboxes.adminOnly')}
         </CardContent>
       </Card>
     )
   }
 
   if (!sandboxesAvailable) {
-    return <PlatformFeatureNotice available={false} label="Sandboxes" />
+    return (
+      <PlatformFeatureNotice
+        available={false}
+        label={t('nodesWorkloads.sandboxes.featureLabel')}
+      />
+    )
   }
 
   if (query.isLoading) {
@@ -224,7 +250,7 @@ export function NodeSandboxesPanel({
   // A failed background refresh keeps showing the last good list (and any
   // open dialog); only a list that never loaded is replaced by the error.
   if (!query.data) {
-    const failure = nodeSandboxesFailure(query.error)
+    const failure = formatNodeSandboxesFailure(query.error, t)
     if (failure.kind === 'worker-node-required') {
       return (
         <WorkerNodeRequiredAlert
@@ -236,9 +262,13 @@ export function NodeSandboxesPanel({
     return (
       <Alert variant="destructive">
         <AlertDescription className="flex items-center justify-between gap-2">
-          <span>Could not load sandboxes on this node: {failure.message}</span>
+          <span>
+            {t('nodesWorkloads.sandboxes.loadError', {
+              message: failure.message,
+            })}
+          </span>
           <Button size="sm" variant="outline" onClick={() => query.refetch()}>
-            Retry
+            {t('common.retry')}
           </Button>
         </AlertDescription>
       </Alert>
@@ -254,7 +284,7 @@ export function NodeSandboxesPanel({
     sandboxesLocal
   )
   const refreshFailure = query.isError
-    ? nodeSandboxesFailure(query.error)
+    ? formatNodeSandboxesFailure(query.error, t)
     : undefined
 
   return (
@@ -263,13 +293,15 @@ export function NodeSandboxesPanel({
         {query.isError && (
           <div className="flex items-center justify-between gap-2 border-b px-4 py-2 text-xs text-destructive">
             <span>
-              Could not refresh this list:{' '}
-              {refreshFailure?.kind === 'message'
-                ? refreshFailure.message
-                : refreshFailure?.reason}
+              {t('nodesWorkloads.sandboxes.refreshError', {
+                message:
+                  refreshFailure?.kind === 'message'
+                    ? refreshFailure.message
+                    : (refreshFailure?.reason ?? ''),
+              })}
             </span>
             <Button size="sm" variant="outline" onClick={() => query.refetch()}>
-              Retry
+              {t('common.retry')}
             </Button>
           </div>
         )}
@@ -282,10 +314,14 @@ export function NodeSandboxesPanel({
         <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3 text-sm">
           <span className="text-muted-foreground">
             {noLocalWorkloads
-              ? CONTROL_PLANE_RUNS_NO_SANDBOXES_MESSAGE
+              ? t('nodesWorkloads.sandboxes.controlPlaneNoWorkloads')
               : node.eligible
-                ? 'This node accepts new sandboxes.'
-                : `This node does not accept new sandboxes: ${node.reason ?? 'not eligible'}. Existing sandboxes keep running.`}
+                ? t('nodesWorkloads.sandboxes.nodeAccepts')
+                : t('nodesWorkloads.sandboxes.nodeRejects', {
+                    reason:
+                      node.reason ??
+                      t('nodesWorkloads.sandboxes.notEligibleFallback'),
+                  })}
           </span>
           <div className="flex items-center gap-3">
             {noLocalWorkloads ? (
@@ -293,14 +329,14 @@ export function NodeSandboxesPanel({
                 to={WORKER_NODES_URL}
                 className="text-sm underline underline-offset-2"
               >
-                Worker nodes
+                {t('nodesWorkloads.sandboxes.workerNodesLink')}
               </Link>
             ) : (
               <Link
                 to={SANDBOX_SETTINGS_URL}
                 className="text-sm underline underline-offset-2"
               >
-                Sandbox placement settings
+                {t('nodesWorkloads.sandboxes.placementSettingsLink')}
               </Link>
             )}
             {total > 0 && (
@@ -311,7 +347,7 @@ export function NodeSandboxesPanel({
                 onClick={() => setConfirmEvict(true)}
               >
                 <Trash2 className="mr-1 h-4 w-4" />
-                Destroy all
+                {t('nodesWorkloads.sandboxes.destroyAll')}
               </Button>
             )}
           </div>
@@ -321,25 +357,25 @@ export function NodeSandboxesPanel({
           <div className="flex flex-col items-center justify-center px-4 py-8 text-center">
             <Info className="mb-2 h-8 w-8 text-muted-foreground" />
             <p className="text-sm text-muted-foreground">
-              No sandboxes run on this control plane.
+              {t('nodesWorkloads.sandboxes.emptyControlPlaneTitle')}
             </p>
             <p className="mt-1 text-xs text-muted-foreground">
-              A new sandbox is placed on a worker node:{' '}
+              {t('nodesWorkloads.sandboxes.emptyControlPlaneHintBefore')}{' '}
               <code className="font-mono">
                 bunx @temps-sdk/cli sandbox create
               </code>
-              . Each worker&rsquo;s page lists the sandboxes on it.
+              {t('nodesWorkloads.sandboxes.emptyControlPlaneHintAfter')}
             </p>
           </div>
         ) : sandboxes.length === 0 ? (
           <div className="flex flex-col items-center justify-center px-4 py-8 text-center">
             <Terminal className="mb-2 h-8 w-8 text-muted-foreground" />
             <p className="text-sm text-muted-foreground">
-              No sandboxes on this node.
+              {t('nodesWorkloads.sandboxes.emptyNodeTitle')}
             </p>
             {node.eligible && (
               <p className="mt-1 text-xs text-muted-foreground">
-                Run one here with{' '}
+                {t('nodesWorkloads.sandboxes.emptyNodeHint')}{' '}
                 <code className="font-mono">
                   bunx @temps-sdk/cli sandbox create --node {nodeName}
                 </code>
@@ -351,13 +387,23 @@ export function NodeSandboxesPanel({
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Sandbox</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="hidden md:table-cell">Kind</TableHead>
-                  <TableHead>Owner</TableHead>
-                  <TableHead className="hidden lg:table-cell">Image</TableHead>
+                  <TableHead>
+                    {t('nodesWorkloads.sandboxes.table.sandbox')}
+                  </TableHead>
+                  <TableHead>
+                    {t('nodesWorkloads.sandboxes.table.status')}
+                  </TableHead>
                   <TableHead className="hidden md:table-cell">
-                    Created
+                    {t('nodesWorkloads.sandboxes.table.kind')}
+                  </TableHead>
+                  <TableHead>
+                    {t('nodesWorkloads.sandboxes.table.owner')}
+                  </TableHead>
+                  <TableHead className="hidden lg:table-cell">
+                    {t('nodesWorkloads.sandboxes.table.image')}
+                  </TableHead>
+                  <TableHead className="hidden md:table-cell">
+                    {t('nodesWorkloads.sandboxes.table.created')}
                   </TableHead>
                 </TableRow>
               </TableHeader>
@@ -365,6 +411,7 @@ export function NodeSandboxesPanel({
                 {sandboxes.map(({ sandbox, owner_user_id, owner_email }) => {
                   // The sandbox page is owner-scoped; link only to our own.
                   const ownedByMe = user != null && owner_user_id === user.id
+                  const createdAgo = formatRelativeTime(sandbox.createdAt)
                   return (
                     <TableRow key={sandbox.id}>
                       <TableCell>
@@ -385,11 +432,16 @@ export function NodeSandboxesPanel({
                             readable here as secondary text. */}
                         <div className="mt-0.5 space-y-0.5 text-xs text-muted-foreground lg:hidden">
                           <p className="md:hidden">
-                            {kindLabel(sandbox.lifecycle)} · created{' '}
-                            {createdAgo(sandbox.createdAt)}
+                            {t('nodesWorkloads.sandboxes.mobileMeta', {
+                              kind: kindLabel(sandbox.lifecycle, t),
+                              createdAgo,
+                            })}
                           </p>
                           <p className="max-w-[220px] truncate font-mono">
-                            {sandbox.image ?? 'platform default'}
+                            {sandbox.image ??
+                              t(
+                                'nodesWorkloads.sandboxes.platformDefaultImage'
+                              )}
                           </p>
                         </div>
                       </TableCell>
@@ -406,25 +458,28 @@ export function NodeSandboxesPanel({
                               : ''
                           }`}
                         >
-                          {sandbox.status}
+                          {sandboxStatusLabel(sandbox.status, t)}
                         </Badge>
                       </TableCell>
                       <TableCell className="hidden md:table-cell text-sm">
-                        {kindLabel(sandbox.lifecycle)}
+                        {kindLabel(sandbox.lifecycle, t)}
                       </TableCell>
                       <TableCell className="text-sm">
                         {owner_email ??
                           (owner_user_id != null
-                            ? `User ${owner_user_id}`
-                            : 'System')}
+                            ? t('nodesWorkloads.sandboxes.ownerUser', {
+                                id: owner_user_id,
+                              })
+                            : t('nodesWorkloads.sandboxes.ownerSystem'))}
                       </TableCell>
                       <TableCell className="hidden lg:table-cell">
                         <span className="block max-w-[250px] truncate font-mono text-xs text-muted-foreground">
-                          {sandbox.image ?? 'platform default'}
+                          {sandbox.image ??
+                            t('nodesWorkloads.sandboxes.platformDefaultImage')}
                         </span>
                       </TableCell>
                       <TableCell className="hidden md:table-cell text-sm text-muted-foreground">
-                        {createdAgo(sandbox.createdAt)}
+                        {createdAgo}
                       </TableCell>
                     </TableRow>
                   )
@@ -439,7 +494,7 @@ export function NodeSandboxesPanel({
                   total={total}
                   totalPages={pages}
                   onPageChange={onPageChange}
-                  ariaLabel="Sandboxes on this node"
+                  ariaLabel={t('nodesWorkloads.sandboxes.paginationAriaLabel')}
                 />
               </div>
             )}
@@ -451,18 +506,18 @@ export function NodeSandboxesPanel({
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              Destroy all {total} sandbox(es) on {nodeName}?
+              {t('nodesWorkloads.sandboxes.confirmEvict.title', {
+                count: total,
+                nodeName,
+              })}
             </AlertDialogTitle>
             <AlertDialogDescription>
-              This destroys every sandbox on this node, including other
-              users&rsquo; sandboxes and their files. It works even if the node
-              is offline for good, so you can remove the node afterwards. This
-              cannot be undone.
+              {t('nodesWorkloads.sandboxes.confirmEvict.description')}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={evict.isPending}>
-              Cancel
+              {t('common.cancel')}
             </AlertDialogCancel>
             <AlertDialogAction
               disabled={evict.isPending}
@@ -475,7 +530,7 @@ export function NodeSandboxesPanel({
               {evict.isPending && (
                 <Loader2 className="mr-1 h-4 w-4 animate-spin" />
               )}
-              Destroy all
+              {t('nodesWorkloads.sandboxes.destroyAll')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -485,21 +540,51 @@ export function NodeSandboxesPanel({
   )
 }
 
-function kindLabel(lifecycle: string | undefined): string {
-  return lifecycle === 'workspace' ? 'Workspace' : 'Ephemeral'
+function kindLabel(lifecycle: string | undefined, t: TranslateFn): string {
+  return lifecycle === 'workspace'
+    ? t('nodesWorkloads.sandboxes.kind.workspace')
+    : t('nodesWorkloads.sandboxes.kind.ephemeral')
 }
 
-function createdAgo(createdAt: number): string {
-  return formatDistanceToNow(new Date(createdAt), { addSuffix: true })
+function sandboxStatusLabel(status: string, t: TranslateFn): string {
+  switch (status) {
+    case 'running':
+      return t('nodesWorkloads.sandboxes.status.running')
+    case 'stopped':
+      return t('nodesWorkloads.sandboxes.status.stopped')
+    case 'suspended':
+      return t('nodesWorkloads.sandboxes.status.suspended')
+    case 'creating':
+      return t('nodesWorkloads.sandboxes.status.creating')
+    case 'starting':
+      return t('nodesWorkloads.sandboxes.status.starting')
+    case 'stopping':
+      return t('nodesWorkloads.sandboxes.status.stopping')
+    case 'pending':
+      return t('nodesWorkloads.sandboxes.status.pending')
+    case 'failed':
+      return t('nodesWorkloads.sandboxes.status.failed')
+    case 'error':
+      return t('nodesWorkloads.sandboxes.status.error')
+    case 'paused':
+      return t('nodesWorkloads.sandboxes.status.paused')
+    case 'expired':
+      return t('nodesWorkloads.sandboxes.status.expired')
+    case 'destroyed':
+      return t('nodesWorkloads.sandboxes.status.destroyed')
+    default:
+      return status
+  }
 }
 
 /** Placeholder rows matching the loaded table, so the tab does not jump. */
 export function NodeSandboxesSkeleton() {
+  const { t } = useI18n()
   return (
     <Card
       role="status"
       aria-busy="true"
-      aria-label="Loading sandboxes on this node"
+      aria-label={t('nodesWorkloads.sandboxes.loadingAriaLabel')}
     >
       <CardContent className="px-0 pb-0 pt-0">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
@@ -510,12 +595,24 @@ export function NodeSandboxesSkeleton() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Sandbox</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="hidden md:table-cell">Kind</TableHead>
-                <TableHead>Owner</TableHead>
-                <TableHead className="hidden lg:table-cell">Image</TableHead>
-                <TableHead className="hidden md:table-cell">Created</TableHead>
+                <TableHead>
+                  {t('nodesWorkloads.sandboxes.table.sandbox')}
+                </TableHead>
+                <TableHead>
+                  {t('nodesWorkloads.sandboxes.table.status')}
+                </TableHead>
+                <TableHead className="hidden md:table-cell">
+                  {t('nodesWorkloads.sandboxes.table.kind')}
+                </TableHead>
+                <TableHead>
+                  {t('nodesWorkloads.sandboxes.table.owner')}
+                </TableHead>
+                <TableHead className="hidden lg:table-cell">
+                  {t('nodesWorkloads.sandboxes.table.image')}
+                </TableHead>
+                <TableHead className="hidden md:table-cell">
+                  {t('nodesWorkloads.sandboxes.table.created')}
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -561,6 +658,7 @@ export function EvictionReportAlert({
   report: EvictionReport
   onDismiss: () => void
 }) {
+  const { t } = useI18n()
   const { destroyed, containersUnconfirmed, failed } = report
   return (
     <Alert
@@ -571,9 +669,13 @@ export function EvictionReportAlert({
         {report.partial && (
           <p>
             {destroyed.length > 0
-              ? `Destroyed ${destroyed.length} sandbox(es), but not all of them.`
-              : 'Not every sandbox on this node could be destroyed.'}{' '}
-            Run Destroy all again to retry the rest.
+              ? t(
+                  'nodesWorkloads.sandboxes.evictionReport.partialSomeDestroyed',
+                  { count: destroyed.length }
+                )
+              : t(
+                  'nodesWorkloads.sandboxes.evictionReport.partialNoneDestroyed'
+                )}
           </p>
         )}
         {report.partial &&
@@ -584,7 +686,9 @@ export function EvictionReportAlert({
         {failed.length > 0 && (
           <div className="space-y-1">
             <p className="font-medium">
-              Could not destroy {failed.length} sandbox(es):
+              {t('nodesWorkloads.sandboxes.evictionReport.failedHeading', {
+                count: failed.length,
+              })}
             </p>
             <ul className="space-y-0.5">
               {failed.map((f) => (
@@ -599,11 +703,10 @@ export function EvictionReportAlert({
         {containersUnconfirmed.length > 0 && (
           <div className="space-y-2">
             <p>
-              The node did not confirm removing the containers of{' '}
-              {containersUnconfirmed.length} destroyed sandbox(es). They may
-              still be running there, and nothing in Temps tracks them any more.
-              If the node comes back, run these on it to remove them. If it is
-              gone for good, remove the node.
+              {t(
+                'nodesWorkloads.sandboxes.evictionReport.unconfirmedDescription',
+                { count: containersUnconfirmed.length }
+              )}
             </p>
             <ul className="space-y-1">
               {containersUnconfirmed.map((c) => (
@@ -614,7 +717,10 @@ export function EvictionReportAlert({
                     </code>
                     <CopyButton
                       value={c.cleanup_command}
-                      label={`Copy the command that removes ${c.sandbox_id}`}
+                      label={t(
+                        'nodesWorkloads.sandboxes.evictionReport.copyCleanupCommand',
+                        { sandboxId: c.sandbox_id }
+                      )}
                     />
                   </div>
                   <p className="text-xs text-muted-foreground">
@@ -628,11 +734,12 @@ export function EvictionReportAlert({
         )}
         {report.partial && destroyed.length > 0 && (
           <p className="text-xs text-muted-foreground">
-            Destroyed: <span className="font-mono">{destroyed.join(', ')}</span>
+            {t('nodesWorkloads.sandboxes.evictionReport.destroyedLabel')}{' '}
+            <span className="font-mono">{destroyed.join(', ')}</span>
           </p>
         )}
         <Button size="sm" variant="outline" onClick={onDismiss}>
-          Dismiss
+          {t('nodesWorkloads.sandboxes.evictionReport.dismiss')}
         </Button>
       </AlertDescription>
     </Alert>

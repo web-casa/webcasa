@@ -12,8 +12,8 @@ import {
   Radar,
   XCircle,
 } from 'lucide-react'
-import { useMemo, useState } from 'react'
-import { useForm, useWatch } from 'react-hook-form'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useForm, useWatch, type FieldValues, type Path } from 'react-hook-form'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { z } from 'zod'
@@ -65,55 +65,89 @@ import { WorkerTunnels } from '@/components/nodes/WorkerTunnels'
 import { ingressSetupUrl } from '@/components/nodes/ingress-setup'
 import { useSensitiveActionVerification } from '@/hooks/useSensitiveActionVerification'
 import { useFormBaseRevision } from '@/hooks/useFormBaseRevision'
+import {
+  formatLocalizedNumber,
+  selectPluralKey,
+  useI18n,
+  type TranslateFn,
+} from '@/i18n'
 import { problemDetail } from '@/lib/api-problem'
-import { isStaleRevision, STALE_REVISION_MESSAGE } from '@/lib/stale-revision'
+import { isStaleRevision } from '@/lib/stale-revision'
 import { AUTOMATIC_LISTEN, ingressSaveBody } from './worker-ingress-save'
 import {
   ALLOW_INGRESS_COMMANDS,
   PRIVATE_INGRESS_COMMAND,
   type AddressScope,
   addressScope,
-  privateIngressSummary,
-  scopeLabel,
-  workerIngressStatus,
+  formatPrivateIngressSummary,
+  formatScopeLabel,
+  formatWorkerIngressStatus,
 } from '@/lib/worker-ingress'
 
 const AUTOMATIC = AUTOMATIC_LISTEN
 
-const port = z
-  .string()
-  .trim()
-  .regex(/^\d+$/, 'Enter a port number.')
-  .refine(
-    (p) => Number(p) >= 1 && Number(p) <= 65535,
-    'Use a port from 1 to 65535.'
-  )
+function createPortSchema(t: TranslateFn) {
+  return z
+    .string()
+    .trim()
+    .regex(/^\d+$/, t('nodesIngress.card.validation.portNumber'))
+    .refine(
+      (p) => Number(p) >= 1 && Number(p) <= 65535,
+      t('nodesIngress.card.validation.portRange')
+    )
+}
 
 /** The open-ports settings, checked as the API checks them. */
-const draftSchema = z
-  .object({
-    enabled: z.boolean(),
-    listen: z.string(),
-    publicAddress: z
-      .string()
-      .trim()
-      .refine(
-        (a) => !a || addressScope(a) !== undefined,
-        'Enter an IP address: the one your DNS A or AAAA record points at.'
-      )
-      .refine((a) => {
-        const scope = a ? addressScope(a) : undefined
-        return scope === undefined || scope === 'public'
-      }, 'Visitors on the internet cannot reach this address. Use a public IP.'),
-    httpPort: port,
-    httpsPort: port,
-  })
-  .refine((d) => d.httpPort.trim() !== d.httpsPort.trim(), {
-    path: ['httpsPort'],
-    message: 'HTTP and HTTPS need two different ports.',
-  })
+function createDraftSchema(t: TranslateFn) {
+  const port = createPortSchema(t)
+  return z
+    .object({
+      enabled: z.boolean(),
+      listen: z.string(),
+      publicAddress: z
+        .string()
+        .trim()
+        .refine(
+          (a) => !a || addressScope(a) !== undefined,
+          t('nodesIngress.card.validation.publicAddressIp')
+        )
+        .refine((a) => {
+          const scope = a ? addressScope(a) : undefined
+          return scope === undefined || scope === 'public'
+        }, t('nodesIngress.card.validation.publicAddressPublic')),
+      httpPort: port,
+      httpsPort: port,
+    })
+    .refine((d) => d.httpPort.trim() !== d.httpsPort.trim(), {
+      path: ['httpsPort'],
+      message: t('nodesIngress.card.validation.portsDifferent'),
+    })
+}
 
-type Draft = z.infer<typeof draftSchema>
+type Draft = z.infer<ReturnType<typeof createDraftSchema>>
+
+/** Collect dot-paths of active client-side errors (skipping server/manual). */
+// eslint-disable-next-line react-refresh/only-export-components -- pure helper co-located with WorkerIngressCard for NodesIngress.i18n.test.tsx
+export function collectClientErrorPaths<T extends FieldValues>(
+  errorObj: unknown,
+  prefix = ''
+): Path<T>[] {
+  if (!errorObj || typeof errorObj !== 'object') return []
+  const record = errorObj as Record<string, unknown>
+  if (typeof record.type === 'string') {
+    if (prefix && record.type !== 'server' && record.type !== 'manual') {
+      return [prefix as Path<T>]
+    }
+    return []
+  }
+  const paths: Path<T>[] = []
+  for (const [key, value] of Object.entries(record)) {
+    if (!value || key === 'ref') continue
+    const next = prefix ? `${prefix}.${key}` : key
+    paths.push(...collectClientErrorPaths<T>(value, next))
+  }
+  return paths
+}
 
 const EMPTY_DRAFT: Draft = {
   enabled: false,
@@ -134,6 +168,7 @@ function draftFrom(settings: PublicIngressSettings): Draft {
 }
 
 export function WorkerIngressCard({ node }: { node: NodeInfoResponse }) {
+  const { t, locale } = useI18n()
   const queryClient = useQueryClient()
   const { handleSensitiveActionError, verificationDialog } =
     useSensitiveActionVerification()
@@ -152,8 +187,10 @@ export function WorkerIngressCard({ node }: { node: NodeInfoResponse }) {
     () => (settings ? draftFrom(settings) : undefined),
     [settings]
   )
+  const draftSchema = useMemo(() => createDraftSchema(t), [t])
+  const resolver = useMemo(() => zodResolver(draftSchema), [draftSchema])
   const form = useForm<Draft>({
-    resolver: zodResolver(draftSchema),
+    resolver,
     mode: 'onChange',
     defaultValues: EMPTY_DRAFT,
     // Follows what the worker reports, without overwriting the operator's
@@ -161,6 +198,15 @@ export function WorkerIngressCard({ node }: { node: NodeInfoResponse }) {
     values: reported,
     resetOptions: { keepDirtyValues: true },
   })
+  const prevLocaleRef = useRef(locale)
+  useEffect(() => {
+    if (prevLocaleRef.current === locale) return
+    prevLocaleRef.current = locale
+    const paths = collectClientErrorPaths<Draft>(form.formState.errors)
+    if (paths.length > 0) {
+      void form.trigger(paths)
+    }
+  }, [locale, form])
   // Refetches merge into unsaved edits (`keepDirtyValues`), but a save sends
   // the revision the edits started from: only a clean refresh, the re-read
   // after a refused save or a successful save moves it.
@@ -199,8 +245,8 @@ export function WorkerIngressCard({ node }: { node: NodeInfoResponse }) {
     onSuccess: async (saved) => {
       toast.success(
         saved.enabled
-          ? 'Saved. The worker applies it within a few seconds.'
-          : 'Public ingress turned off'
+          ? t('nodesIngress.card.saveSuccessEnabled')
+          : t('nodesIngress.card.saveSuccessDisabled')
       )
       queryClient.setQueryData(settingsQueryKey, saved)
       form.reset(draftFrom(saved))
@@ -219,15 +265,15 @@ export function WorkerIngressCard({ node }: { node: NodeInfoResponse }) {
               ?.revision
           )
         )
-        toast.error('Public ingress was changed by someone else', {
-          description: STALE_REVISION_MESSAGE,
+        toast.error(t('nodesIngress.card.staleRevisionTitle'), {
+          description: t('nodesIngress.card.staleRevisionDescription'),
         })
         return
       }
-      toast.error('Could not save public ingress', {
+      toast.error(t('nodesIngress.card.saveErrorTitle'), {
         description: problemDetail(
           error,
-          'Check your permissions and try again.'
+          t('nodesIngress.common.checkPermissionsRetry')
         ),
       })
     },
@@ -240,8 +286,11 @@ export function WorkerIngressCard({ node }: { node: NodeInfoResponse }) {
       await refresh()
     },
     onError: (error) =>
-      toast.error('Could not run the check', {
-        description: problemDetail(error, 'Try again in a moment.'),
+      toast.error(t('nodesIngress.card.checkErrorTitle'), {
+        description: problemDetail(
+          error,
+          t('nodesIngress.card.checkErrorFallback')
+        ),
       }),
   })
 
@@ -251,7 +300,7 @@ export function WorkerIngressCard({ node }: { node: NodeInfoResponse }) {
       body: ingressSaveBody(next, baseRevision),
     })
 
-  const state = workerIngressStatus(node)
+  const state = formatWorkerIngressStatus(node, undefined, t)
   const automatic = settings?.interfaces.find((i) => i.default_route)
   const listenIp =
     draft && draft.listen !== AUTOMATIC ? draft.listen : automatic?.address
@@ -295,31 +344,31 @@ export function WorkerIngressCard({ node }: { node: NodeInfoResponse }) {
     !tunnelHere &&
     !enabled
   const showEditor = editing || unconfigured
+  const unsupportedCount = node.public_ingress_unsupported_route_count ?? 0
 
   const tunnels = (
     <section className="space-y-3" aria-labelledby={`tunnels-${node.id}`}>
       <div className="space-y-0.5">
         <h3 id={`tunnels-${node.id}`} className="text-sm font-medium">
-          Through a tunnel
+          {t('nodesIngress.card.tunnelsHeading')}
         </h3>
         {!tunnelHere && (
           <p className="text-sm text-muted-foreground">
-            The worker connects out to a tunnel provider, and visitors come in
-            through it. No public IP, open port or router change.{' '}
+            {t('nodesIngress.card.tunnelsIntro')}{' '}
             <Link
               className="underline"
               to={ingressSetupUrl({ worker: node.id, via: 'tunnel' })}
             >
-              Set up Cloudflare Tunnel from your API token
+              {t('nodesIngress.card.tunnelsSetupLink')}
             </Link>
           </p>
         )}
       </div>
       {mode === 'fixed' ? (
         <p className="text-sm text-muted-foreground">
-          This worker manages its own ingress, so Temps can&apos;t add a tunnel
-          to it. Hand ingress to this page with{' '}
-          <code>{ALLOW_INGRESS_COMMANDS.delegated}</code> on the worker.
+          {t('nodesIngress.card.tunnelsFixedModePrefix')}
+          <code>{ALLOW_INGRESS_COMMANDS.delegated}</code>
+          {t('nodesIngress.card.tunnelsFixedModeSuffix')}
         </p>
       ) : (
         <WorkerTunnels
@@ -342,17 +391,15 @@ export function WorkerIngressCard({ node }: { node: NodeInfoResponse }) {
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0 space-y-1">
             <div className="flex items-center gap-2 text-sm font-medium">
-              <Globe className="h-4 w-4" /> How visitors reach this worker
+              <Globe className="h-4 w-4" /> {t('nodesIngress.card.heading')}
             </div>
             {showEditor && (
               <p className="text-sm text-muted-foreground">
-                Take application traffic on this worker and forward it to
-                containers on any worker in the cluster. Apps&apos; hostnames
-                and certificates are under{' '}
+                {t('nodesIngress.card.introPrefix')}
                 <Link className="underline" to="/domains">
-                  Domains
+                  {t('nodesIngress.card.introDomainsLink')}
                 </Link>
-                .
+                {t('nodesIngress.card.introSuffix')}
               </p>
             )}
           </div>
@@ -362,7 +409,9 @@ export function WorkerIngressCard({ node }: { node: NodeInfoResponse }) {
               variant={editing ? 'default' : 'outline'}
               onClick={() => setEditing(!editing)}
             >
-              {editing ? 'Done' : 'Change'}
+              {editing
+                ? t('nodesIngress.card.done')
+                : t('nodesIngress.card.change')}
             </Button>
           )}
         </div>
@@ -384,9 +433,13 @@ export function WorkerIngressCard({ node }: { node: NodeInfoResponse }) {
         {settings && privateOnly && (
           <div className="space-y-2 text-sm">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="secondary">Private network only</Badge>
+              <Badge variant="secondary">
+                {t('nodesIngress.card.privateOnlyBadge')}
+              </Badge>
               {settings.private_on_tailscale && (
-                <Badge variant="outline">Tailscale detected</Badge>
+                <Badge variant="outline">
+                  {t('nodesIngress.card.tailscaleDetectedBadge')}
+                </Badge>
               )}
             </div>
             <p
@@ -396,19 +449,18 @@ export function WorkerIngressCard({ node }: { node: NodeInfoResponse }) {
                   : 'text-destructive'
               }
             >
-              {privateIngressSummary(settings)}
+              {formatPrivateIngressSummary(settings, t)}
             </p>
             {!settings.private_listener && (
               <WorkerCommand
                 command={PRIVATE_INGRESS_COMMAND}
-                hint="Run as root on the worker once Tailscale is up."
+                hint={t('nodesIngress.card.privateCommandHint')}
               />
             )}
             <p className="text-xs text-muted-foreground">
-              Apps are reachable here only through addresses made private with
-              Make it reachable → Only my private network. To take public
-              traffic too, run <code>{ALLOW_INGRESS_COMMANDS.delegated}</code>{' '}
-              on the worker.
+              {t('nodesIngress.card.privateFootnotePrefix')}
+              <code>{ALLOW_INGRESS_COMMANDS.delegated}</code>
+              {t('nodesIngress.card.privateFootnoteSuffix')}
             </p>
           </div>
         )}
@@ -426,15 +478,10 @@ export function WorkerIngressCard({ node }: { node: NodeInfoResponse }) {
             {unconfigured && (
               <Alert className="border-amber-500/30 bg-amber-500/5">
                 <AlertDescription className="space-y-2 text-amber-700 dark:text-amber-300">
-                  <p>
-                    Visitors can&apos;t reach apps through this worker yet. Pick
-                    one way in: a tunnel works from anywhere, with no public IP
-                    or open port; open ports need a public IP that sends 80 and
-                    443 here.
-                  </p>
+                  <p>{t('nodesIngress.card.unconfiguredBody')}</p>
                   <Button asChild size="sm">
                     <Link to={ingressSetupUrl({ worker: node.id })}>
-                      Set up ingress step by step
+                      {t('nodesIngress.card.unconfiguredAction')}
                     </Link>
                   </Button>
                 </AlertDescription>
@@ -443,27 +490,22 @@ export function WorkerIngressCard({ node }: { node: NodeInfoResponse }) {
             {!settings.agent_reports && (
               <Alert>
                 <AlertDescription>
-                  This worker&apos;s agent hasn&apos;t reported its network
-                  addresses. Upgrade Temps on it to manage its listener from
-                  here; until then it listens only where its{' '}
-                  <code>--public-ingress-address</code> flag says.
+                  {t('nodesIngress.card.agentNotReportingPrefix')}
+                  <code>--public-ingress-address</code>
+                  {t('nodesIngress.card.agentNotReportingSuffix')}
                 </AlertDescription>
               </Alert>
             )}
             {workerOff && (
               <Alert>
                 <AlertDescription className="space-y-2">
-                  <p>
-                    This worker doesn&apos;t take public traffic, and only the
-                    worker can change that. Run this as root on it:
-                  </p>
+                  <p>{t('nodesIngress.card.workerOffIntro')}</p>
                   <WorkerCommand
                     command={ALLOW_INGRESS_COMMANDS.delegated}
-                    hint="Recommended: then pick a tunnel or open ports here."
+                    hint={t('nodesIngress.card.workerOffDelegatedHint')}
                   />
                   <p className="text-xs text-muted-foreground">
-                    Or keep the choice on the worker, listening on its main
-                    address on ports 80 and 443 (no tunnels):
+                    {t('nodesIngress.card.workerOffFixedIntro')}
                   </p>
                   <WorkerCommand command={ALLOW_INGRESS_COMMANDS.fixed} />
                 </AlertDescription>
@@ -484,15 +526,15 @@ export function WorkerIngressCard({ node }: { node: NodeInfoResponse }) {
                         id={`direct-${node.id}`}
                         className="text-sm font-medium"
                       >
-                        Directly, on open ports
+                        {t('nodesIngress.card.directHeading')}
                       </h3>
                       <Badge variant="outline">{state.label}</Badge>
                     </div>
                     {!enabled ? (
                       <p className="text-sm text-muted-foreground">
                         {tunnelHere
-                          ? 'Not needed while the tunnel carries this worker.'
-                          : 'Listen on ports 80 and 443, with DNS pointing at a public IP. Needs a public IP, or a router you can forward ports on.'}
+                          ? t('nodesIngress.card.directNotNeededWithTunnel')
+                          : t('nodesIngress.card.directIntro')}
                       </p>
                     ) : (
                       !showDirectSettings && (
@@ -500,13 +542,13 @@ export function WorkerIngressCard({ node }: { node: NodeInfoResponse }) {
                           {state.description}
                           {tunnelHere &&
                             node.public_ingress_last_error &&
-                            ' The tunnel already carries this worker, so you can turn this off.'}
+                            t('nodesIngress.card.directTurnOffHint')}
                         </p>
                       )
                     )}
                   </div>
                   <Switch
-                    aria-label="Take traffic on open ports"
+                    aria-label={t('nodesIngress.card.directSwitchAria')}
                     checked={enabled}
                     disabled={!draft || update.isPending}
                     onCheckedChange={(on) => {
@@ -529,19 +571,19 @@ export function WorkerIngressCard({ node }: { node: NodeInfoResponse }) {
                 >
                   <CollapsibleTrigger className="group flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
                     <ChevronRight className="h-4 w-4 transition-transform group-data-[state=open]:rotate-90" />
-                    Settings
+                    {t('nodesIngress.card.settingsTrigger')}
                   </CollapsibleTrigger>
                   <CollapsibleContent className="space-y-4 pt-3">
                     {mode === 'fixed' && (
                       <Alert>
                         <AlertDescription className="space-y-2">
                           <p>
-                            This worker chose its own listen address and ports
                             {settings.listening_http
-                              ? ` (${settings.listening_http} and ${settings.listening_https})`
-                              : ''}
-                            . Change them on the worker, or hand them to this
-                            page:
+                              ? t('nodesIngress.card.fixedModeWithPorts', {
+                                  http: settings.listening_http,
+                                  https: settings.listening_https ?? '',
+                                })
+                              : t('nodesIngress.card.fixedModeWithoutPorts')}
                           </p>
                           <WorkerCommand command="temps agent ingress fixed --listen <address|auto> --http-port 80 --https-port 443" />
                           <WorkerCommand
@@ -559,7 +601,9 @@ export function WorkerIngressCard({ node }: { node: NodeInfoResponse }) {
                             name="listen"
                             render={({ field }) => (
                               <FormItem>
-                                <FormLabel>Listen on</FormLabel>
+                                <FormLabel>
+                                  {t('nodesIngress.card.listenLabel')}
+                                </FormLabel>
                                 <Select
                                   value={field.value}
                                   onValueChange={field.onChange}
@@ -572,10 +616,17 @@ export function WorkerIngressCard({ node }: { node: NodeInfoResponse }) {
                                   </FormControl>
                                   <SelectContent>
                                     <SelectItem value={AUTOMATIC}>
-                                      Automatic
                                       {automatic
-                                        ? ` (${automatic.name} · ${automatic.address})`
-                                        : ''}
+                                        ? t(
+                                            'nodesIngress.card.listenAutomaticWithRoute',
+                                            {
+                                              name: automatic.name,
+                                              address: automatic.address,
+                                            }
+                                          )
+                                        : t(
+                                            'nodesIngress.card.listenAutomatic'
+                                          )}
                                     </SelectItem>
                                     {settings.interfaces.map((i) => (
                                       <SelectItem
@@ -583,7 +634,7 @@ export function WorkerIngressCard({ node }: { node: NodeInfoResponse }) {
                                         value={i.address}
                                       >
                                         {i.name} · {i.address} ·{' '}
-                                        {scopeLabel(i.scope)}
+                                        {formatScopeLabel(i.scope, t)}
                                       </SelectItem>
                                     ))}
                                     {field.value !== AUTOMATIC &&
@@ -591,15 +642,16 @@ export function WorkerIngressCard({ node }: { node: NodeInfoResponse }) {
                                         (i) => i.address === field.value
                                       ) && (
                                         <SelectItem value={field.value}>
-                                          {field.value} (not reported by the
-                                          worker)
+                                          {t(
+                                            'nodesIngress.card.listenNotReported',
+                                            { address: field.value }
+                                          )}
                                         </SelectItem>
                                       )}
                                   </SelectContent>
                                 </Select>
                                 <FormDescription className="text-xs">
-                                  An address of this machine. Automatic follows
-                                  the default route.
+                                  {t('nodesIngress.card.listenDescription')}
                                 </FormDescription>
                                 <FormMessage />
                               </FormItem>
@@ -610,19 +662,28 @@ export function WorkerIngressCard({ node }: { node: NodeInfoResponse }) {
                             name="publicAddress"
                             render={({ field }) => (
                               <FormItem>
-                                <FormLabel>Public address</FormLabel>
+                                <FormLabel>
+                                  {t('nodesIngress.card.publicAddressLabel')}
+                                </FormLabel>
                                 <FormControl>
                                   <Input
                                     placeholder={
                                       listenScope === 'public' && listenIp
-                                        ? `${listenIp} (same as listen address)`
-                                        : 'Your router’s public IP, e.g. 203.0.113.7'
+                                        ? t(
+                                            'nodesIngress.card.publicAddressSamePlaceholder',
+                                            { address: listenIp }
+                                          )
+                                        : t(
+                                            'nodesIngress.card.publicAddressRouterPlaceholder'
+                                          )
                                     }
                                     {...field}
                                   />
                                 </FormControl>
                                 <FormDescription className="text-xs">
-                                  The IP your DNS A record points at.
+                                  {t(
+                                    'nodesIngress.card.publicAddressDescription'
+                                  )}
                                 </FormDescription>
                                 <FormMessage />
                               </FormItem>
@@ -645,7 +706,7 @@ export function WorkerIngressCard({ node }: { node: NodeInfoResponse }) {
                         >
                           <CollapsibleTrigger className="group flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
                             <ChevronRight className="h-4 w-4 transition-transform group-data-[state=open]:rotate-90" />
-                            Local ports
+                            {t('nodesIngress.card.localPortsTrigger')}
                           </CollapsibleTrigger>
                           <CollapsibleContent className="grid gap-4 pt-3 md:grid-cols-2">
                             <FormField
@@ -653,7 +714,9 @@ export function WorkerIngressCard({ node }: { node: NodeInfoResponse }) {
                               name="httpPort"
                               render={({ field }) => (
                                 <FormItem>
-                                  <FormLabel>HTTP port</FormLabel>
+                                  <FormLabel>
+                                    {t('nodesIngress.card.httpPortLabel')}
+                                  </FormLabel>
                                   <FormControl>
                                     <Input
                                       inputMode="numeric"
@@ -670,7 +733,9 @@ export function WorkerIngressCard({ node }: { node: NodeInfoResponse }) {
                               name="httpsPort"
                               render={({ field }) => (
                                 <FormItem>
-                                  <FormLabel>HTTPS port</FormLabel>
+                                  <FormLabel>
+                                    {t('nodesIngress.card.httpsPortLabel')}
+                                  </FormLabel>
                                   <FormControl>
                                     <Input
                                       inputMode="numeric"
@@ -683,10 +748,7 @@ export function WorkerIngressCard({ node }: { node: NodeInfoResponse }) {
                               )}
                             />
                             <p className="text-xs text-muted-foreground md:col-span-2">
-                              Change these only when port 80 or 443 is taken on
-                              this machine, or the agent can&apos;t bind ports
-                              below 1024. Visitors still use 80 and 443: forward
-                              them to these ports.
+                              {t('nodesIngress.card.localPortsHint')}
                             </p>
                           </CollapsibleContent>
                         </Collapsible>
@@ -700,7 +762,9 @@ export function WorkerIngressCard({ node }: { node: NodeInfoResponse }) {
                             {update.isPending && (
                               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                             )}
-                            {settings.enabled ? 'Save' : 'Save and turn on'}
+                            {settings.enabled
+                              ? t('nodesIngress.common.save')
+                              : t('nodesIngress.card.saveAndTurnOn')}
                           </Button>
                           {dirty && (
                             <Button
@@ -709,7 +773,7 @@ export function WorkerIngressCard({ node }: { node: NodeInfoResponse }) {
                               variant="ghost"
                               onClick={() => form.reset(draftFrom(settings))}
                             >
-                              Discard
+                              {t('nodesIngress.card.discard')}
                             </Button>
                           )}
                           <Button
@@ -728,7 +792,7 @@ export function WorkerIngressCard({ node }: { node: NodeInfoResponse }) {
                             ) : (
                               <Radar className="mr-2 h-4 w-4" />
                             )}
-                            Check reachability
+                            {t('nodesIngress.card.checkReachability')}
                           </Button>
                         </div>
                       </form>
@@ -752,13 +816,20 @@ export function WorkerIngressCard({ node }: { node: NodeInfoResponse }) {
         )}
 
         {node.public_ingress_enabled &&
-          ((node.public_ingress_unsupported_route_count ?? 0) > 0 ||
+          (unsupportedCount > 0 ||
             node.public_ingress_unsupported_reasons.length > 0) && (
             <Alert>
               <AlertDescription className="space-y-2">
                 <p>
-                  {node.public_ingress_unsupported_route_count ?? 0} application
-                  routes are unavailable through this worker.
+                  {t(
+                    selectPluralKey(
+                      locale,
+                      unsupportedCount,
+                      'nodesIngress.card.unsupportedRoutes.one',
+                      'nodesIngress.card.unsupportedRoutes.other'
+                    ),
+                    { count: formatLocalizedNumber(locale, unsupportedCount) }
+                  )}
                 </p>
                 {node.public_ingress_unsupported_reasons.length > 0 && (
                   <ul className="list-disc space-y-1 pl-5">
@@ -775,31 +846,14 @@ export function WorkerIngressCard({ node }: { node: NodeInfoResponse }) {
           <Collapsible>
             <CollapsibleTrigger className="group flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
               <ChevronRight className="h-4 w-4 transition-transform group-data-[state=open]:rotate-90" />
-              Limits
+              {t('nodesIngress.card.limitsTrigger')}
             </CollapsibleTrigger>
             <CollapsibleContent className="pt-3">
               <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground">
-                <li>
-                  Supports container applications with domain-specific TLS
-                  certificates. Wildcard-only certificates are not distributed
-                  to workers. Routes that require static-file serving,
-                  redirects, wake-up, or security policies that workers cannot
-                  enforce stay unavailable through worker ingress.
-                </li>
-                <li>
-                  A single ingress worker is a single entry point; use a
-                  health-checking load balancer for ingress failover.
-                </li>
-                <li>
-                  Without the control plane, a worker keeps its last routes and
-                  certificates for its lease (above), then fails closed until it
-                  syncs again. Certificates do not renew in the meantime.
-                </li>
-                <li>
-                  Before turning ingress off, move DNS or load-balancer traffic
-                  to another ingress worker: turning it off releases the ports
-                  at once.
-                </li>
+                <li>{t('nodesIngress.card.limitsItem1')}</li>
+                <li>{t('nodesIngress.card.limitsItem2')}</li>
+                <li>{t('nodesIngress.card.limitsItem3')}</li>
+                <li>{t('nodesIngress.card.limitsItem4')}</li>
               </ul>
             </CollapsibleContent>
           </Collapsible>
@@ -826,6 +880,7 @@ function NetworkHint({
   httpPort: string
   httpsPort: string
 }) {
+  const { t } = useI18n()
   if (!listenIp) return null
   const http = `${listenIp}:${httpPort || 80}`
   const https = `${listenIp}:${httpsPort || 443}`
@@ -833,9 +888,9 @@ function NetworkHint({
     return (
       <Alert variant="destructive">
         <AlertDescription>
-          {publicIp ?? listenIp} is behind carrier-grade NAT (100.64.0.0/10):
-          the internet can&apos;t open connections to it and no port forward
-          helps. Use a tunnel for this worker instead.
+          {t('nodesIngress.card.networkHint.cgnat', {
+            address: publicIp ?? listenIp,
+          })}
         </AlertDescription>
       </Alert>
     )
@@ -844,9 +899,9 @@ function NetworkHint({
     return (
       <Alert variant="destructive">
         <AlertDescription>
-          {publicIp} is a private address, so visitors on the internet
-          can&apos;t reach it. Enter the public IP of the router in front of
-          this worker.
+          {t('nodesIngress.card.networkHint.privatePublicIp', {
+            address: publicIp ?? '',
+          })}
         </AlertDescription>
       </Alert>
     )
@@ -855,9 +910,11 @@ function NetworkHint({
     return (
       <Alert>
         <AlertDescription>
-          {listenIp} is a private address: this worker is behind a router. Enter
-          the router&apos;s public IP above, and on the router forward TCP 80 to{' '}
-          {http} and TCP 443 to {https}. No public IP? Use a tunnel instead.
+          {t('nodesIngress.card.networkHint.behindRouterNoPublicIp', {
+            listenIp,
+            http,
+            https,
+          })}
         </AlertDescription>
       </Alert>
     )
@@ -866,8 +923,11 @@ function NetworkHint({
     return (
       <Alert>
         <AlertDescription>
-          Behind NAT. On the router that owns {publicIp}, forward TCP 80 to{' '}
-          {http} and TCP 443 to {https}. Then point DNS at {publicIp}.
+          {t('nodesIngress.card.networkHint.behindNat', {
+            publicIp: publicIp ?? '',
+            http,
+            https,
+          })}
         </AlertDescription>
       </Alert>
     )
@@ -876,9 +936,7 @@ function NetworkHint({
     const target = publicIp ?? listenIp
     return (
       <p className="text-sm text-muted-foreground">
-        Visitors reach {target} directly: allow inbound TCP 80 and 443 in this
-        machine&apos;s firewall and your provider&apos;s security group, then
-        point DNS at {target}.
+        {t('nodesIngress.card.networkHint.publicDirect', { target })}
       </p>
     )
   }
@@ -886,18 +944,22 @@ function NetworkHint({
 }
 
 function ListenerStatus({ settings }: { settings: PublicIngressSettings }) {
+  const { t } = useI18n()
   if (settings.listening_http && settings.listening_https) {
     return (
       <p className="flex items-center gap-2 text-sm">
         <CheckCircle2 className="h-4 w-4 text-green-600" />
-        Listening on {settings.listening_http} and {settings.listening_https}
+        {t('nodesIngress.card.listener.listeningOn', {
+          http: settings.listening_http,
+          https: settings.listening_https,
+        })}
       </p>
     )
   }
   const reason =
     settings.listener_error ??
     (settings.agent_reports
-      ? 'Waiting for the worker to bind its listeners…'
+      ? t('nodesIngress.card.listener.waitingToBind')
       : null)
   if (!reason) return null
   return (
@@ -920,7 +982,7 @@ function CheckResult({ check }: { check: PublicIngressCheck }) {
                 {step.ok ? (
                   <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-600" />
                 ) : (
-                  <XCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
                 )}
                 <span>{step.message}</span>
               </li>
@@ -933,16 +995,22 @@ function CheckResult({ check }: { check: PublicIngressCheck }) {
 }
 
 function WorkerCommand({ command, hint }: { command: string; hint?: string }) {
+  const { t } = useI18n()
   return (
     <div className="space-y-1">
       <div className="flex items-center gap-2 rounded-md bg-muted px-3 py-1.5 font-mono text-xs">
         <ScrollRegion
           className="min-w-0 flex-1 overflow-x-auto"
-          regionLabel="Command, scrollable"
+          regionLabel={t('nodesIngress.card.commandRegionLabel')}
         >
           <code className="whitespace-pre">{command}</code>
         </ScrollRegion>
-        <CopyButton minimal className="h-6 w-6 shrink-0" value={command} />
+        <CopyButton
+          minimal
+          className="h-6 w-6 shrink-0"
+          value={command}
+          label={t('nodesIngress.card.copyCommand')}
+        />
       </div>
       {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
     </div>

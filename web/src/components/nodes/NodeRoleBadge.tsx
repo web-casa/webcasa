@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { Badge } from '@/components/ui/badge'
-import { NODE_ROLE_BADGE, nodeSchedulingRole } from '@/lib/node-role'
+import { useI18n } from '@/i18n'
+import { getNodeRoleBadge, nodeSchedulingRole } from '@/lib/node-role'
 
 /**
  * Badge for a node's scheduling role (`temps.sh/role=dedicated|builder|edge`).
@@ -15,9 +16,10 @@ export function NodeRoleBadge({
   labels: unknown
   className?: string
 }) {
+  const { t } = useI18n()
   const role = nodeSchedulingRole(labels)
   if (!role) return null
-  const { label, description } = NODE_ROLE_BADGE[role]
+  const { label, description } = getNodeRoleBadge(t)[role]
   return (
     <Badge
       variant={role === 'dedicated' ? 'default' : 'secondary'}

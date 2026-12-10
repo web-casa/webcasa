@@ -12,6 +12,11 @@ import { enDomainsDnsDetail } from './en/domainsDnsDetail'
 import { enGitDeliveryDetail } from './en/gitDeliveryDetail'
 import { enImportWizard } from './en/importWizard'
 import { enMonitoringAlerts } from './en/monitoringAlerts'
+import { enNodesIngress } from './en/nodesIngress'
+import { enNodesJoin } from './en/nodesJoin'
+import { enNodesMeshLifecycle } from './en/nodesMeshLifecycle'
+import { enNodesShared } from './en/nodesShared'
+import { enNodesWorkloads } from './en/nodesWorkloads'
 import { enOnboarding } from './en/onboarding'
 import { enOps } from './en/ops'
 import { enProject } from './en/project'
@@ -85,6 +90,11 @@ export const en = {
   ...enShieldReachability,
   ...enApiKeysAuditUsers,
   ...enSharedShellWidgets,
+  ...enNodesShared,
+  ...enNodesJoin,
+  ...enNodesIngress,
+  ...enNodesWorkloads,
+  ...enNodesMeshLifecycle,
 } as const
 
 export type TranslationKey = keyof typeof en

@@ -5,12 +5,14 @@
 // (ADR 063). Kept apart from the panel so every state is testable without
 // rendering.
 
+import { translate, type TranslateFn } from '@/i18n'
 import { problemSetupPath } from '@/lib/api-problem'
 import {
   isWorkerNodeRequiredProblem,
   sameOriginSetupPath,
-  WORKER_NODE_REQUIRED_MESSAGE,
 } from '@/lib/worker-nodes'
+
+const defaultT: TranslateFn = (key, values) => translate('en', key, values)
 
 /** Why the tab could not load, phrased for the operator. */
 export type NodeSandboxesFailure =
@@ -23,39 +25,50 @@ export type NodeSandboxesFailure =
   | { kind: 'message'; message: string }
 
 /**
- * Turn a failed listing into something the operator can act on. The server's
- * own `detail` is the most specific sentence there is, so it wins. Without
- * one, the response is a bare HTTP status (a proxy, an older server, a route
- * that is not served), and its reason phrase ("Not Found") is never shown
- * on its own: it says nothing about what to do.
+ * Localized variant of {@link nodeSandboxesFailure}. The server's own `detail`
+ * is the most specific sentence there is, so it wins verbatim. Without one,
+ * the response is a bare HTTP status and is translated with `t`.
  */
-export function nodeSandboxesFailure(error: unknown): NodeSandboxesFailure {
+export function formatNodeSandboxesFailure(
+  error: unknown,
+  t: TranslateFn = defaultT
+): NodeSandboxesFailure {
   if (isWorkerNodeRequiredProblem(error)) {
     return {
       kind: 'worker-node-required',
-      reason: detailOf(error) ?? WORKER_NODE_REQUIRED_MESSAGE,
+      reason:
+        detailOf(error) ??
+        t('nodesWorkloads.sandboxes.error.workerNodeRequired'),
       setupPath: sameOriginSetupPath(problemSetupPath(error)),
     }
   }
   const detail = detailOf(error)
   if (detail) return { kind: 'message', message: detail }
-  return { kind: 'message', message: statusMessage(statusOf(error)) }
+  return { kind: 'message', message: statusMessage(statusOf(error), t) }
 }
 
-function statusMessage(status: number | undefined): string {
+/**
+ * Turn a failed listing into something the operator can act on. Single-argument
+ * English helper safe to pass directly to `Array.map`.
+ */
+export function nodeSandboxesFailure(error: unknown): NodeSandboxesFailure {
+  return formatNodeSandboxesFailure(error, defaultT)
+}
+
+function statusMessage(status: number | undefined, t: TranslateFn): string {
   if (status === 404) {
-    return 'This server does not list the sandboxes on a node. Update Temps on the control plane, then reload this page.'
+    return t('nodesWorkloads.sandboxes.error.notFound')
   }
   if (status === 401) {
-    return 'Your session has ended. Sign in again to see the sandboxes on this node.'
+    return t('nodesWorkloads.sandboxes.error.unauthorized')
   }
   if (status === 403) {
-    return 'You are not allowed to see the sandboxes on this node. Ask an administrator.'
+    return t('nodesWorkloads.sandboxes.error.forbidden')
   }
   if (status !== undefined && status >= 500) {
-    return 'The server failed while listing the sandboxes on this node. Try again in a moment; if it keeps failing, check the Temps server logs.'
+    return t('nodesWorkloads.sandboxes.error.serverError')
   }
-  return 'The server could not be reached to list the sandboxes on this node. Check your connection and try again.'
+  return t('nodesWorkloads.sandboxes.error.networkError')
 }
 
 function detailOf(error: unknown): string | undefined {

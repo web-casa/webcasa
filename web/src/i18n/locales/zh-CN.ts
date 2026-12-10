@@ -13,6 +13,11 @@ import { zhCNDomainsDnsDetail } from './zh-CN/domainsDnsDetail'
 import { zhCNGitDeliveryDetail } from './zh-CN/gitDeliveryDetail'
 import { zhCNImportWizard } from './zh-CN/importWizard'
 import { zhCNMonitoringAlerts } from './zh-CN/monitoringAlerts'
+import { zhCNNodesIngress } from './zh-CN/nodesIngress'
+import { zhCNNodesJoin } from './zh-CN/nodesJoin'
+import { zhCNNodesMeshLifecycle } from './zh-CN/nodesMeshLifecycle'
+import { zhCNNodesShared } from './zh-CN/nodesShared'
+import { zhCNNodesWorkloads } from './zh-CN/nodesWorkloads'
 import { zhCNOnboarding } from './zh-CN/onboarding'
 import { zhCNOps } from './zh-CN/ops'
 import { zhCNProject } from './zh-CN/project'
@@ -86,4 +91,9 @@ export const zhCN = {
   ...zhCNShieldReachability,
   ...zhCNApiKeysAuditUsers,
   ...zhCNSharedShellWidgets,
+  ...zhCNNodesShared,
+  ...zhCNNodesJoin,
+  ...zhCNNodesIngress,
+  ...zhCNNodesWorkloads,
+  ...zhCNNodesMeshLifecycle,
 } as const satisfies TranslationDictionary

@@ -66,24 +66,25 @@ import {
   TONE_CLASSES,
   WithCode,
 } from '@/components/nodes/mesh-ui'
+import { useI18n } from '@/i18n'
 import { problemDetail } from '@/lib/api-problem'
 import { httpStatusOf } from '@/lib/http-error-status'
 import {
   controlPlaneMeshPort,
   defaultInternetMethod,
   defaultJoinPath,
+  formatMeshConnectionLabel,
+  formatOutboundPeerReach,
+  formatPairingProgress,
   joinCommand,
   joinUrl,
   joinUrlIsHttps,
   joinUrlReachableFromOutside,
-  meshConnectionLabel,
   meshProblems,
   offersOutboundJoin,
   outboundJoinCommand,
-  outboundPeerReach,
   pairingAsOf,
   pairingEnded,
-  pairingProgress,
   pendingPairings,
   type InternetJoinMethod,
   type JoinPath,
@@ -94,12 +95,17 @@ import {
   WorkerInstallNote,
   WorkerJoinScript,
 } from '@/components/nodes/WorkerJoinScript'
-const WITHOUT_SYSTEMD = (
-  <>
-    Without systemd, run <code>temps agent</code> under your own supervisor
-    instead.
-  </>
-)
+
+function WithoutSystemdNote() {
+  const { t } = useI18n()
+  return (
+    <>
+      {t('nodesJoin.guide.withoutSystemdBefore')}
+      <code>temps agent</code>
+      {t('nodesJoin.guide.withoutSystemdAfter')}
+    </>
+  )
+}
 
 /**
  * Install Temps as root, pinned to the release this server runs so the worker
@@ -121,6 +127,7 @@ function InstallCommandLine() {
 }
 
 /** Mesh state for the Worker Nodes page; polls faster while it comes up. */
+// eslint-disable-next-line react-refresh/only-export-components -- shared mesh status hook co-located with WorkerJoinGuide
 export function useWireguardMesh() {
   return useQuery({
     ...wireguardMeshStatusGetOptions(),
@@ -189,12 +196,10 @@ function Skeletons() {
 
 /** In place of a `temps join` command while there is no join token. */
 function GenerateTokenFirst({ missing }: { missing: MissingJoinToken }) {
+  const { t } = useI18n()
   return (
     <div className="mt-1 space-y-2 rounded-md border bg-background p-3">
-      <p>
-        Generate a join token first: the command includes it, and the worker
-        presents it to register.
-      </p>
+      <p>{t('nodesJoin.guide.generateTokenFirst.description')}</p>
       <Button
         type="button"
         size="sm"
@@ -206,7 +211,7 @@ function GenerateTokenFirst({ missing }: { missing: MissingJoinToken }) {
         ) : (
           <Key className="mr-1 h-4 w-4" />
         )}
-        Generate join token
+        {t('nodesJoin.guide.generateTokenFirst.button')}
       </Button>
     </div>
   )
@@ -225,6 +230,7 @@ export function WorkerJoinGuide({
   token: string | null
   missingToken?: MissingJoinToken
 }) {
+  const { t } = useI18n()
   const {
     data: mesh,
     isLoading,
@@ -239,9 +245,9 @@ export function WorkerJoinGuide({
   return (
     <div className="rounded-lg border bg-muted/30 p-4 space-y-4">
       <div>
-        <p className="text-sm font-medium">How to add a worker node</p>
+        <p className="text-sm font-medium">{t('nodesJoin.guide.title')}</p>
         <p className="text-sm text-muted-foreground">
-          Pick how the new machine reaches this server.
+          {t('nodesJoin.guide.subtitle')}
         </p>
       </div>
 
@@ -249,15 +255,14 @@ export function WorkerJoinGuide({
         <Alert className="border-amber-500/30 bg-amber-500/5">
           <AlertTriangle className="h-4 w-4 text-amber-500" />
           <AlertTitle className="text-amber-700 dark:text-amber-400">
-            No external URL configured
+            {t('nodesJoin.guide.noExternalUrl.title')}
           </AlertTitle>
           <AlertDescription className="text-amber-700 dark:text-amber-300">
-            These commands use this browser&apos;s address ({url}), which a
-            worker on another machine may not reach.{' '}
+            {t('nodesJoin.guide.noExternalUrl.beforeLink', { url })}
             <Link to="/settings" className="font-medium underline">
-              Set the external URL
-            </Link>{' '}
-            to the address workers can reach.
+              {t('nodesJoin.guide.noExternalUrl.link')}
+            </Link>
+            {t('nodesJoin.guide.noExternalUrl.afterLink')}
           </AlertDescription>
         </Alert>
       )}
@@ -268,10 +273,10 @@ export function WorkerJoinGuide({
       >
         <TabsList className="w-full">
           <TabsTrigger value="private" icon={Network}>
-            Same private network
+            {t('nodesJoin.guide.tab.private')}
           </TabsTrigger>
           <TabsTrigger value="internet" icon={Globe}>
-            Over the internet
+            {t('nodesJoin.guide.tab.internet')}
           </TabsTrigger>
         </TabsList>
 
@@ -279,32 +284,31 @@ export function WorkerJoinGuide({
           value="private"
           className="mt-4 space-y-3 text-sm text-muted-foreground"
         >
-          <p>
-            For machines in the same VPC, VLAN or datacenter network as this
-            server — for example a Hetzner vSwitch or an AWS VPC.
-          </p>
-          <Step number={1} title="Install Temps on the worker">
+          <p>{t('nodesJoin.guide.private.intro')}</p>
+          <Step number={1} title={t('nodesJoin.guide.step.installTemps')}>
             <InstallCommandLine />
           </Step>
-          <Step number={2} title="Join the cluster">
+          <Step number={2} title={t('nodesJoin.guide.step.joinCluster')}>
             {missingToken ? (
               <GenerateTokenFirst missing={missingToken} />
             ) : (
               <>
                 <CommandLine command={joinCommand(url, token, 'private')} />
                 <p className="mt-1 text-xs">
-                  Replace <code>&lt;worker-private-ip&gt;</code> with the
-                  worker&apos;s address on the network it shares with this
-                  server (for example <code>10.0.0.5</code>).
+                  {t('nodesJoin.guide.private.replaceIpBefore')}
+                  <code>&lt;worker-private-ip&gt;</code>
+                  {t('nodesJoin.guide.private.replaceIpMiddle')}
+                  <code>10.0.0.5</code>
+                  {t('nodesJoin.guide.private.replaceIpAfter')}
                 </p>
               </>
             )}
           </Step>
-          <Step number={3} title="Start the agent">
+          <Step number={3} title={t('nodesJoin.guide.step.startAgent')}>
             <CommandLine command={AGENT_SERVICE_COMMAND} />
             <p className="mt-1 text-xs">
-              Runs the worker as a systemd service that restarts on failure and
-              at boot. {WITHOUT_SYSTEMD}
+              {t('nodesJoin.guide.private.startAgentDesc')}{' '}
+              <WithoutSystemdNote />
             </p>
           </Step>
         </TabsContent>
@@ -317,7 +321,7 @@ export function WorkerJoinGuide({
             <Skeletons />
           ) : error || !mesh ? (
             <QueryErrorAlert
-              title="Could not read the WireGuard mesh state"
+              title={t('nodesJoin.guide.meshLoadErrorTitle')}
               error={error}
               onRetry={() => void refetch()}
               retrying={isFetching}
@@ -339,7 +343,7 @@ export function WorkerJoinGuide({
         rel="noopener noreferrer"
         className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
       >
-        Full documentation
+        {t('nodesJoin.guide.docsLink')}
         <ExternalLink className="h-3 w-3" />
       </a>
     </div>
@@ -357,13 +361,14 @@ function InternetJoin({
   token: string | null
   missingToken?: MissingJoinToken
 }) {
+  const { t } = useI18n()
   if (mesh.state === 'disabled') return <MeshOnboarding mesh={mesh} />
 
   if (mesh.state === 'starting') {
     return (
       <Alert>
         <Loader2 className="h-4 w-4 animate-spin" />
-        <AlertTitle>WireGuard mesh is starting</AlertTitle>
+        <AlertTitle>{t('nodesJoin.guide.internet.startingTitle')}</AlertTitle>
         <AlertDescription>{mesh.reason}</AlertDescription>
       </Alert>
     )
@@ -390,17 +395,14 @@ function InternetJoinReady({
   token: string | null
   missingToken?: MissingJoinToken
 }) {
+  const { t } = useI18n()
   const [method, setMethod] = useState<InternetJoinMethod | null>(null)
   const active = method ?? defaultInternetMethod(mesh, url)
   const urlReachable = joinUrlReachableFromOutside(url)
 
   return (
     <>
-      <p>
-        Machines on another provider or network join over an encrypted WireGuard
-        mesh ({mesh.cidr}). The control plane, the workers and their containers
-        reach each other on private mesh addresses.
-      </p>
+      <p>{t('nodesJoin.guide.internet.intro', { cidr: mesh.cidr ?? '' })}</p>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         <Button
           type="button"
@@ -409,7 +411,7 @@ function InternetJoinReady({
           onClick={() => setMethod('ssh')}
         >
           <KeyRound className="mr-1 h-4 w-4" />
-          Add it over SSH
+          {t('nodesJoin.guide.internet.method.ssh')}
         </Button>
         <Button
           type="button"
@@ -418,7 +420,7 @@ function InternetJoinReady({
           onClick={() => setMethod('pair')}
         >
           <Link2 className="mr-1 h-4 w-4" />
-          This server reaches the worker
+          {t('nodesJoin.guide.internet.method.pair')}
         </Button>
         <Button
           type="button"
@@ -427,7 +429,7 @@ function InternetJoinReady({
           onClick={() => setMethod('url')}
         >
           <Globe className="mr-1 h-4 w-4" />
-          The worker reaches this server
+          {t('nodesJoin.guide.internet.method.url')}
         </Button>
       </div>
       {active === 'ssh' ? (
@@ -461,6 +463,7 @@ function UrlJoin({
   missingToken?: MissingJoinToken
   urlReachable: boolean
 }) {
+  const { t } = useI18n()
   if (offersOutboundJoin(mesh, url)) {
     return <OutboundJoin mesh={mesh} url={url} />
   }
@@ -475,16 +478,16 @@ function UrlJoin({
         <Alert className="border-amber-500/30 bg-amber-500/5">
           <AlertTriangle className="h-4 w-4 text-amber-500" />
           <AlertTitle className="text-amber-700 dark:text-amber-400">
-            Joining without a worker address needs HTTPS
+            {t('nodesJoin.guide.urlJoin.httpsMissing.title')}
           </AlertTitle>
           <AlertDescription className="text-amber-700 dark:text-amber-300">
-            {url} is plain HTTP. A worker that joins with no address trusts what
-            this server answers, so <code>temps join</code> only does it over
-            HTTPS.{' '}
+            {t('nodesJoin.guide.urlJoin.httpsMissing.beforeCode', { url })}
+            <code>temps join</code>
+            {t('nodesJoin.guide.urlJoin.httpsMissing.beforeLink')}
             <Link to="/settings" className="font-medium underline">
-              Set an https:// external URL
-            </Link>{' '}
-            to join workers with no public IP; until then, use the steps below.
+              {t('nodesJoin.guide.urlJoin.httpsMissing.link')}
+            </Link>
+            {t('nodesJoin.guide.urlJoin.httpsMissing.afterLink')}
           </AlertDescription>
         </Alert>
       )}
@@ -492,15 +495,16 @@ function UrlJoin({
         <Alert className="border-amber-500/30 bg-amber-500/5">
           <AlertTriangle className="h-4 w-4 text-amber-500" />
           <AlertTitle className="text-amber-700 dark:text-amber-400">
-            Workers elsewhere cannot reach {url}
+            {t('nodesJoin.guide.urlJoin.notReachable.title', { url })}
           </AlertTitle>
           <AlertDescription className="text-amber-700 dark:text-amber-300">
-            That address only works on this machine or its private network. Use{' '}
-            <strong>This server reaches the worker</strong> instead, or{' '}
+            {t('nodesJoin.guide.urlJoin.notReachable.beforeStrong')}
+            <strong>{t('nodesJoin.guide.internet.method.pair')}</strong>
+            {t('nodesJoin.guide.urlJoin.notReachable.beforeLink')}
             <Link to="/settings" className="font-medium underline">
-              set a public external URL
+              {t('nodesJoin.guide.urlJoin.notReachable.link')}
             </Link>
-            .
+            {t('nodesJoin.guide.urlJoin.notReachable.afterLink')}
           </AlertDescription>
         </Alert>
       )}
@@ -508,64 +512,69 @@ function UrlJoin({
         <Alert className="border-amber-500/30 bg-amber-500/5">
           <AlertTriangle className="h-4 w-4 text-amber-500" />
           <AlertTitle className="text-amber-700 dark:text-amber-400">
-            Workers dial this server at a private address
+            {t('nodesJoin.guide.urlJoin.privateEndpoint.title')}
           </AlertTitle>
           <AlertDescription className="text-amber-700 dark:text-amber-300">
-            The mesh endpoint is {mesh.control_plane.endpoint}, which a machine
-            on the internet cannot reach. Pair workers from here instead (This
-            server reaches the worker), or start <code>temps serve</code> with{' '}
-            <code>--private-address &lt;this server&apos;s public IP&gt;</code>{' '}
-            (or <code>--wg-endpoint &lt;public-ip&gt;:&lt;port&gt;</code> when
-            it is behind NAT).
+            {t('nodesJoin.guide.urlJoin.privateEndpoint.beforeServe', {
+              endpoint: mesh.control_plane.endpoint ?? '',
+              pairMethod: t('nodesJoin.guide.internet.method.pair'),
+            })}
+            <code>temps serve</code>
+            {t('nodesJoin.guide.urlJoin.privateEndpoint.beforePrivateFlag')}
+            <code>--private-address &lt;this server&apos;s public IP&gt;</code>
+            {t('nodesJoin.guide.urlJoin.privateEndpoint.beforeWgFlag')}
+            <code>--wg-endpoint &lt;public-ip&gt;:&lt;port&gt;</code>
+            {t('nodesJoin.guide.urlJoin.privateEndpoint.afterWgFlag')}
           </AlertDescription>
         </Alert>
       )}
-      <Step number={1} title="Open the mesh port">
+      <Step number={1} title={t('nodesJoin.guide.urlJoin.step.openPort')}>
         <p className="mt-1">
           {controlPlaneMeshPort(mesh) === mesh.listen_port ? (
             <>
-              Allow UDP <code>{mesh.listen_port}</code> in from the other nodes
-              on this server and on the new worker (your provider&apos;s
-              firewall and any host firewall).
+              {t('nodesJoin.guide.urlJoin.openPortSameBefore')}
+              <code>{mesh.listen_port}</code>
+              {t('nodesJoin.guide.urlJoin.openPortSameAfter')}
             </>
           ) : (
             <>
-              Allow UDP <code>{controlPlaneMeshPort(mesh)}</code> in from the
-              other nodes on this server (forwarded to its port{' '}
-              <code>{mesh.listen_port}</code>), and UDP{' '}
-              <code>{mesh.listen_port}</code> on the new worker (your
-              provider&apos;s firewall and any host firewall).
+              {t('nodesJoin.guide.urlJoin.openPortForwardedBefore')}
+              <code>{controlPlaneMeshPort(mesh)}</code>
+              {t('nodesJoin.guide.urlJoin.openPortForwardedMiddle1')}
+              <code>{mesh.listen_port}</code>
+              {t('nodesJoin.guide.urlJoin.openPortForwardedMiddle2')}
+              <code>{mesh.listen_port}</code>
+              {t('nodesJoin.guide.urlJoin.openPortForwardedAfter')}
             </>
           )}
         </p>
       </Step>
-      <Step number={2} title="Install Temps on the worker">
+      <Step number={2} title={t('nodesJoin.guide.step.installTemps')}>
         <InstallCommandLine />
       </Step>
-      <Step number={3} title="Join the cluster">
+      <Step number={3} title={t('nodesJoin.guide.step.joinCluster')}>
         {missingToken ? (
           <GenerateTokenFirst missing={missingToken} />
         ) : (
           <>
             <CommandLine command={joinCommand(url, token, 'internet')} />
             <p className="mt-1 text-xs">
-              Replace <code>&lt;worker-public-ip&gt;</code> with the
-              worker&apos;s public IP. It is only used until the worker is on
-              the mesh.
+              {t('nodesJoin.guide.urlJoin.replacePublicIpBefore')}
+              <code>&lt;worker-public-ip&gt;</code>
+              {t('nodesJoin.guide.urlJoin.replacePublicIpAfter')}
             </p>
           </>
         )}
       </Step>
-      <Step number={4} title="Start the agent">
+      <Step number={4} title={t('nodesJoin.guide.step.startAgent')}>
         <CommandLine command={AGENT_SERVICE_COMMAND} />
         <p className="mt-1 text-xs">
-          The worker registers on the mesh and shows as Connected below within a
-          minute. {WITHOUT_SYSTEMD} Behind NAT or a different public IP? Start
-          it with{' '}
+          {t('nodesJoin.guide.urlJoin.startAgentBefore')} <WithoutSystemdNote />{' '}
+          {t('nodesJoin.guide.urlJoin.startAgentNatBefore')}
           <code>
             temps agent --wg-endpoint &lt;public-ip&gt;:{mesh.listen_port}
           </code>
-          .
+          {t('nodesJoin.guide.urlJoin.startAgentNatAfter')}
         </p>
       </Step>
     </>
@@ -578,6 +587,7 @@ function UrlJoin({
  * carries a fresh single-use token that expires in an hour.
  */
 function OutboundJoinCommand({ url }: { url: string }) {
+  const { t } = useI18n()
   const { handleSensitiveActionError, verificationDialog } =
     useSensitiveActionVerification()
   const mint = useMutation({
@@ -585,8 +595,8 @@ function OutboundJoinCommand({ url }: { url: string }) {
     onError: (error, variables) => {
       if (handleSensitiveActionError(error, () => mint.mutate(variables)))
         return
-      toast.error('Could not create the join command', {
-        description: problemDetail(error, 'Try again.'),
+      toast.error(t('nodesJoin.addWorker.joinCommand.createErrorTitle'), {
+        description: problemDetail(error, t('nodesJoin.common.tryAgain')),
       })
     },
   })
@@ -595,10 +605,7 @@ function OutboundJoinCommand({ url }: { url: string }) {
   if (!mint.data) {
     return (
       <div className="mt-1 space-y-2 rounded-md border bg-background p-3">
-        <p>
-          The command carries a single-use enrollment token for one worker. It
-          expires in an hour and is shown once.
-        </p>
+        <p>{t('nodesJoin.guide.outbound.commandPrompt')}</p>
         <Button
           type="button"
           size="sm"
@@ -610,7 +617,7 @@ function OutboundJoinCommand({ url }: { url: string }) {
           ) : (
             <Key className="mr-1 h-4 w-4" />
           )}
-          Create join command
+          {t('nodesJoin.addWorker.joinCommand.createButton')}
         </Button>
         {verificationDialog}
       </div>
@@ -620,8 +627,9 @@ function OutboundJoinCommand({ url }: { url: string }) {
     <>
       <CommandLine command={outboundJoinCommand(url, mint.data.token)} />
       <p className="mt-1 text-xs">
-        Shown once. The token registers one worker and expires{' '}
-        <TimeAgo date={mint.data.expires_at} />.{' '}
+        {t('nodesJoin.guide.outbound.expiresBefore')}
+        <TimeAgo date={mint.data.expires_at} />
+        {t('nodesJoin.guide.outbound.expiresAfter')}
         <Button
           type="button"
           variant="link"
@@ -630,7 +638,7 @@ function OutboundJoinCommand({ url }: { url: string }) {
           onClick={create}
           disabled={mint.isPending}
         >
-          Create another
+          {t('nodesJoin.addWorker.joinCommand.createAnother')}
         </Button>
       </p>
       {verificationDialog}
@@ -652,55 +660,59 @@ function OutboundJoin({
   mesh: WireguardMeshStatusResponse
   url: string
 }) {
+  const { t } = useI18n()
   const port = controlPlaneMeshPort(mesh)
-  const peers = outboundPeerReach(mesh.hub)
+  const peers = formatOutboundPeerReach(mesh.hub, t)
   return (
     <>
-      <Step number={1} title="Open the mesh port on this server">
+      <Step number={1} title={t('nodesJoin.guide.outbound.step.openPort')}>
         <p className="mt-1">
-          Allow UDP <code>{port}</code> in on this server
+          {t('nodesJoin.guide.outbound.openPortBefore')}
+          <code>{port}</code>
+          {t('nodesJoin.guide.outbound.openPortMiddle')}
           {port !== mesh.listen_port && (
             <>
-              {' '}
-              (forwarded to its port <code>{mesh.listen_port}</code>)
+              {t('nodesJoin.guide.outbound.openPortForwardedBefore')}
+              <code>{mesh.listen_port}</code>
+              {t('nodesJoin.guide.outbound.openPortForwardedAfter')}
             </>
-          )}{' '}
-          in your provider&apos;s firewall and any host firewall. Nothing has to
-          be opened on the worker: it dials out.
+          )}
+          {t('nodesJoin.guide.outbound.openPortAfter')}
         </p>
       </Step>
-      <Step number={2} title="Install Temps on the worker">
+      <Step number={2} title={t('nodesJoin.guide.step.installTemps')}>
         <InstallCommandLine />
       </Step>
-      <Step number={3} title="Join the cluster">
+      <Step number={3} title={t('nodesJoin.guide.step.joinCluster')}>
         <OutboundJoinCommand url={url} />
         <p className="mt-1 text-xs">
-          The worker sends its WireGuard key to this server over HTTPS, brings
-          the mesh up by dialing <code>{mesh.control_plane?.endpoint}</code> and
-          registers under its mesh address. It needs no public IP.
+          {t('nodesJoin.guide.outbound.joinNoteBefore')}
+          <code>{mesh.control_plane?.endpoint}</code>
+          {t('nodesJoin.guide.outbound.joinNoteAfter')}
         </p>
       </Step>
-      <Step number={4} title="Start the agent">
+      <Step number={4} title={t('nodesJoin.guide.step.startAgent')}>
         <CommandLine command={AGENT_SERVICE_COMMAND} />
         <p className="mt-1 text-xs">
-          The worker shows as Connected below within a minute. {WITHOUT_SYSTEMD}
+          {t('nodesJoin.guide.outbound.startAgentDesc')} <WithoutSystemdNote />
         </p>
         <p className="mt-1 text-xs">
           {'via' in peers ? (
-            <>Other workers reach it through {peers.via}, the mesh hub.</>
+            t('nodesJoin.guide.outbound.peerVia', { via: peers.via })
           ) : (
             <>
-              With more than one worker joined this way, choose a hub in{' '}
-              <strong>Mesh hub</strong> on this page (this server is the usual
-              choice, since every such worker reaches it); without one, these
-              workers cannot reach each other.
+              {t('nodesJoin.guide.outbound.peerNeedsHubBefore')}
+              <strong>
+                {t('nodesJoin.guide.outbound.peerNeedsHubLocation')}
+              </strong>
+              {t('nodesJoin.guide.outbound.peerNeedsHubAfter')}
             </>
-          )}{' '}
-          To let other workers connect to it directly instead, start it with{' '}
+          )}
+          {t('nodesJoin.guide.outbound.directConnectBefore')}
           <code>
             temps agent --wg-endpoint &lt;public-ip&gt;:{mesh.listen_port}
-          </code>{' '}
-          and open that UDP port on the worker.
+          </code>
+          {t('nodesJoin.guide.outbound.directConnectAfter')}
         </p>
       </Step>
     </>
@@ -728,6 +740,7 @@ function useNow(intervalMs: number): number {
 
 /** Pair a worker this server can reach (ADR 048 D2b): one command on it. */
 function PairNode({ mesh }: { mesh: WireguardMeshStatusResponse }) {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const [address, setAddress] = useState('')
   const [name, setName] = useState('')
@@ -748,8 +761,11 @@ function PairNode({ mesh }: { mesh: WireguardMeshStatusResponse }) {
     onError: (error, variables) => {
       if (handleSensitiveActionError(error, () => create.mutate(variables)))
         return
-      toast.error('Could not start pairing', {
-        description: problemDetail(error, 'Check the address and try again.'),
+      toast.error(t('nodesJoin.guide.pair.createErrorTitle'), {
+        description: problemDetail(
+          error,
+          t('nodesJoin.guide.pair.createErrorFallback')
+        ),
       })
     },
   })
@@ -760,25 +776,22 @@ function PairNode({ mesh }: { mesh: WireguardMeshStatusResponse }) {
 
   return (
     <div className="space-y-3">
-      <p>
-        For a worker this server can reach, when the worker cannot reach this
-        server — for example this server runs on a laptop or behind NAT. This
-        server dials the worker; no private key leaves either machine.
-      </p>
+      <p>{t('nodesJoin.guide.pair.intro')}</p>
       <p className="text-xs">
-        For a Linux worker. A Mac cannot be paired: its end of the mesh runs
-        inside its Docker app, which nothing can dial. Add a Mac with{' '}
-        <strong>Add worker</strong> and choose <strong>Mac</strong>; it dials
-        this server instead.
+        {t('nodesJoin.guide.pair.macNoteBefore')}
+        <strong>{t('nodesJoin.guide.pair.macNoteAddWorker')}</strong>
+        {t('nodesJoin.guide.pair.macNoteMiddle')}
+        <strong>{t('nodesJoin.script.os.macosLabel')}</strong>
+        {t('nodesJoin.guide.pair.macNoteAfter')}
       </p>
-      <Step number={1} title="Open the mesh port on the worker">
+      <Step number={1} title={t('nodesJoin.guide.pair.step1Title')}>
         <p className="mt-1">
-          Allow UDP <code>{mesh.listen_port}</code> in on the worker (your
-          provider&apos;s firewall and any host firewall). This server only
-          needs to reach out.
+          {t('nodesJoin.guide.pair.step1Before')}
+          <code>{mesh.listen_port}</code>
+          {t('nodesJoin.guide.pair.step1After')}
         </p>
       </Step>
-      <Step number={2} title="Create the pairing">
+      <Step number={2} title={t('nodesJoin.guide.pair.step2Title')}>
         <form
           className="mt-2 grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end"
           onSubmit={(event) => {
@@ -787,7 +800,9 @@ function PairNode({ mesh }: { mesh: WireguardMeshStatusResponse }) {
           }}
         >
           <div className="space-y-1">
-            <Label htmlFor="pair-address">Worker public IP</Label>
+            <Label htmlFor="pair-address">
+              {t('nodesJoin.guide.pair.addressLabel')}
+            </Label>
             <Input
               id="pair-address"
               placeholder="203.0.113.10"
@@ -797,7 +812,9 @@ function PairNode({ mesh }: { mesh: WireguardMeshStatusResponse }) {
             />
           </div>
           <div className="space-y-1">
-            <Label htmlFor="pair-name">Name (optional)</Label>
+            <Label htmlFor="pair-name">
+              {t('nodesJoin.guide.pair.nameLabel')}
+            </Label>
             <Input
               id="pair-name"
               placeholder="worker-1"
@@ -809,7 +826,7 @@ function PairNode({ mesh }: { mesh: WireguardMeshStatusResponse }) {
             {create.isPending && (
               <Loader2 className="mr-1 h-4 w-4 animate-spin" />
             )}
-            Create pairing
+            {t('nodesJoin.guide.pair.createButton')}
           </Button>
         </form>
       </Step>
@@ -849,6 +866,7 @@ function CreatedPairing({
   onCreateAgain: () => void
   creating: boolean
 }) {
+  const { t } = useI18n()
   const { data } = usePairings()
   const now = useNow(15_000)
   // The server pins the command to the release it runs; this reads the
@@ -856,7 +874,7 @@ function CreatedPairing({
   const release = usePlaneRelease()
   const listed = data?.pairings.find((pairing) => pairing.id === created.id)
   const pairing = pairingAsOf(listed ?? created, now)
-  const { label, tone, hint } = pairingProgress(pairing)
+  const { label, tone, hint } = formatPairingProgress(pairing, t)
   const badge = (
     <Badge variant="default" className={`${TONE_CLASSES[tone]} text-xs`}>
       {label}
@@ -865,26 +883,33 @@ function CreatedPairing({
 
   if (pairingEnded(pairing)) {
     return (
-      <Step number={3} title={`Run the pairing command on ${pairing.name}`}>
+      <Step
+        number={3}
+        title={t('nodesJoin.guide.pair.endedStepTitle', {
+          name: pairing.name,
+        })}
+      >
         <Alert className="mt-1 border-amber-500/30 bg-amber-500/5">
           <AlertTriangle className="h-4 w-4 text-amber-500" />
           <AlertTitle className="text-amber-700 dark:text-amber-400">
             {pairing.status === 'cancelled'
-              ? 'This pairing was cancelled: create a new one'
-              : 'This pairing expired: create a new one'}
+              ? t('nodesJoin.guide.pair.cancelledTitle')
+              : t('nodesJoin.guide.pair.expiredTitle')}
           </AlertTitle>
           <AlertDescription className="space-y-2 text-amber-700 dark:text-amber-300">
             <p>
-              Its command no longer works.{' '}
-              {pairing.status === 'expired' &&
-                'The node did not answer before it expired. '}
+              {t('nodesJoin.guide.pair.endedCommandInvalid')}{' '}
+              {pairing.status === 'expired' && (
+                <>{t('nodesJoin.guide.pair.expiredNoAnswer')} </>
+              )}
               {pairing.node_endpoint ? (
                 <>
-                  A new pairing for <code>{pairing.node_endpoint}</code> gives a
-                  new command.
+                  {t('nodesJoin.guide.pair.newPairingEndpointBefore')}
+                  <code>{pairing.node_endpoint}</code>
+                  {t('nodesJoin.guide.pair.newPairingEndpointAfter')}
                 </>
               ) : (
-                'A new pairing gives a new command.'
+                t('nodesJoin.guide.pair.newPairingGeneric')
               )}
             </p>
             <Button
@@ -899,7 +924,7 @@ function CreatedPairing({
               ) : (
                 <Link2 className="mr-1 h-4 w-4" />
               )}
-              Create a new pairing
+              {t('nodesJoin.guide.pair.createNewButton')}
             </Button>
           </AlertDescription>
         </Alert>
@@ -909,15 +934,21 @@ function CreatedPairing({
 
   if (pairing.status === 'completed') {
     return (
-      <Step number={3} title={`${pairing.name} joined`}>
+      <Step
+        number={3}
+        title={t('nodesJoin.guide.pair.completedStepTitle', {
+          name: pairing.name,
+        })}
+      >
         <div className="mt-1 flex items-center gap-2">
           <CheckCircle2 className="h-4 w-4 text-green-600" />
-          <span>{pairing.name} is on the mesh.</span>
+          <span>
+            {t('nodesJoin.guide.pair.completedMessage', { name: pairing.name })}
+          </span>
           {badge}
         </div>
         <p className="mt-1 text-xs">
-          The command starts the agent service once the worker has joined. If it
-          stopped before that, start it on the worker with:
+          {t('nodesJoin.guide.pair.completedAgentNote')}
         </p>
         <CommandLine command={AGENT_SERVICE_COMMAND} />
       </Step>
@@ -925,7 +956,10 @@ function CreatedPairing({
   }
 
   return (
-    <Step number={3} title={`Run this on ${pairing.name}`}>
+    <Step
+      number={3}
+      title={t('nodesJoin.guide.pair.activeStepTitle', { name: pairing.name })}
+    >
       <div className="mt-1">
         <WorkerJoinScript
           command={command}
@@ -936,7 +970,8 @@ function CreatedPairing({
       <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
         {badge}
         <span>
-          Expires <TimeAgo date={pairing.expires_at} />
+          {t('nodesJoin.guide.pair.expiresPrefix')}
+          <TimeAgo date={pairing.expires_at} />
         </span>
       </div>
       {hint && (
@@ -945,15 +980,14 @@ function CreatedPairing({
         </p>
       )}
       <p className="mt-1 text-xs">
-        It holds a one-time secret and is shown only now. It installs Temps,
-        then waits until this server reaches it at{' '}
-        <code>{pairing.node_endpoint}</code>, brings the mesh up and registers,
-        then starts the agent service.
+        {t('nodesJoin.guide.pair.secretNoteBefore')}
+        <code>{pairing.node_endpoint}</code>
+        {t('nodesJoin.guide.pair.secretNoteAfter')}
       </p>
       <p className="mt-1 text-xs">
-        The code is piped to <code>temps join --pair -</code>, so it never shows
-        in the process list or in sudo&apos;s log, and the leading space keeps
-        the command out of the shell history.
+        {t('nodesJoin.guide.pair.pipeNoteBefore')}
+        <code>temps join --pair -</code>
+        {t('nodesJoin.guide.pair.pipeNoteAfter')}
       </p>
     </Step>
   )
@@ -961,6 +995,7 @@ function CreatedPairing({
 
 /** Pairings in progress, with why a node has not been reached yet. */
 function PendingPairings() {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const { data, error, refetch, isFetching } = usePairings()
   const cancel = useMutation({
@@ -970,14 +1005,14 @@ function PendingPairings() {
         queryKey: nodePairingListOptions().queryKey,
       }),
     onError: (error) =>
-      toast.error('Could not cancel the pairing', {
-        description: problemDetail(error, 'Try again.'),
+      toast.error(t('nodesJoin.guide.pendingPairings.cancelErrorTitle'), {
+        description: problemDetail(error, t('nodesJoin.common.tryAgain')),
       }),
   })
   if (error) {
     return (
       <QueryErrorAlert
-        title="Could not read the pairings in progress"
+        title={t('nodesJoin.guide.pendingPairings.loadErrorTitle')}
         error={error}
         onRetry={() => void refetch()}
         retrying={isFetching}
@@ -990,17 +1025,19 @@ function PendingPairings() {
   return (
     <div className="space-y-2 rounded-md border bg-background p-3">
       <p className="text-xs font-medium text-foreground">
-        Pairings in progress
+        {t('nodesJoin.guide.pendingPairings.title')}
       </p>
       {pending.map((pairing) => {
-        const { label, tone, hint } = pairingProgress(pairing)
+        const { label, tone, hint } = formatPairingProgress(pairing, t)
+        const cancelTitle = t('nodesJoin.guide.pendingPairings.cancelTitle')
         return (
           <div key={pairing.id} className="flex items-start gap-2 text-xs">
             <div className="min-w-0 flex-1">
               <p className="font-medium text-foreground">
                 {pairing.name}{' '}
                 <span className="font-mono text-muted-foreground">
-                  {pairing.node_endpoint ?? 'joined outbound'}
+                  {pairing.node_endpoint ??
+                    t('nodesJoin.guide.pendingPairings.joinedOutbound')}
                 </span>
               </p>
               {hint && (
@@ -1020,7 +1057,8 @@ function PendingPairings() {
               size="icon"
               variant="ghost"
               className="h-6 w-6"
-              title="Cancel this pairing"
+              title={cancelTitle}
+              aria-label={cancelTitle}
               disabled={cancel.isPending}
               onClick={() =>
                 cancel.mutate({ path: { pairing_id: pairing.id } })
@@ -1036,6 +1074,7 @@ function PendingPairings() {
 }
 
 function MeshOnboarding({ mesh }: { mesh: WireguardMeshStatusResponse }) {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const [confirmOpen, setConfirmOpen] = useState(false)
   const { handleSensitiveActionError, verificationDialog } =
@@ -1043,9 +1082,8 @@ function MeshOnboarding({ mesh }: { mesh: WireguardMeshStatusResponse }) {
   const enable = useMutation({
     ...wireguardMeshEnableMutation(),
     onSuccess: async () => {
-      toast.success('WireGuard mesh enabled', {
-        description:
-          'The control plane and workers move onto it within a minute.',
+      toast.success(t('nodesJoin.guide.onboarding.enableSuccessTitle'), {
+        description: t('nodesJoin.guide.onboarding.enableSuccessDescription'),
       })
       await Promise.all([
         queryClient.invalidateQueries({
@@ -1059,10 +1097,10 @@ function MeshOnboarding({ mesh }: { mesh: WireguardMeshStatusResponse }) {
     onError: (error, variables) => {
       if (handleSensitiveActionError(error, () => enable.mutate(variables)))
         return
-      toast.error('Could not enable the WireGuard mesh', {
+      toast.error(t('nodesJoin.guide.onboarding.enableErrorTitle'), {
         description: problemDetail(
           error,
-          'Check your permissions and try again.'
+          t('nodesJoin.guide.onboarding.enableErrorFallback')
         ),
       })
     },
@@ -1074,33 +1112,24 @@ function MeshOnboarding({ mesh }: { mesh: WireguardMeshStatusResponse }) {
         <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" />
         <div className="space-y-1">
           <p className="font-medium text-foreground">
-            Turn on the WireGuard mesh to join machines over the internet
+            {t('nodesJoin.guide.onboarding.title')}
           </p>
-          <p>
-            A worker on another provider — or a box at home — only shares the
-            internet with this server. The mesh gives every node a private
-            address on an encrypted WireGuard tunnel, so a container on that
-            worker reaches your database here as if both sat on one network.
-          </p>
+          <p>{t('nodesJoin.guide.onboarding.description')}</p>
         </div>
       </div>
       <ul className="list-disc space-y-1 pl-5 text-xs">
         <li>
-          Nodes get mesh addresses from <code>{mesh.pool_cidr}</code>, separate
-          from the range containers use.
+          {t('nodesJoin.guide.onboarding.bulletCidrBefore')}
+          <code>{mesh.pool_cidr}</code>
+          {t('nodesJoin.guide.onboarding.bulletCidrAfter')}
         </li>
         <li>
-          Every node must accept UDP <code>{mesh.listen_port}</code> from the
-          other nodes.
+          {t('nodesJoin.guide.onboarding.bulletPortBefore')}
+          <code>{mesh.listen_port}</code>
+          {t('nodesJoin.guide.onboarding.bulletPortAfter')}
         </li>
-        <li>
-          Nodes run Linux with kernel WireGuard (5.6 or newer), or macOS with a
-          Docker app whose VM holds the node&apos;s end of the mesh.
-        </li>
-        <li>
-          Workers already on your private network keep using it. The mesh can be
-          turned off again only while no node is on it.
-        </li>
+        <li>{t('nodesJoin.guide.onboarding.bulletOs')}</li>
+        <li>{t('nodesJoin.guide.onboarding.bulletExisting')}</li>
       </ul>
 
       {mesh.ca_rotation_required ? (
@@ -1109,7 +1138,7 @@ function MeshOnboarding({ mesh }: { mesh: WireguardMeshStatusResponse }) {
         <Alert className="border-amber-500/30 bg-amber-500/5">
           <AlertTriangle className="h-4 w-4 text-amber-500" />
           <AlertTitle className="text-amber-700 dark:text-amber-400">
-            This server cannot run the mesh yet
+            {t('nodesJoin.guide.onboarding.blockedTitle')}
           </AlertTitle>
           <AlertDescription className="text-amber-700 dark:text-amber-300">
             {mesh.enable_blocker}
@@ -1125,30 +1154,31 @@ function MeshOnboarding({ mesh }: { mesh: WireguardMeshStatusResponse }) {
           ) : (
             <ShieldCheck className="h-4 w-4 mr-1" />
           )}
-          Enable WireGuard mesh
+          {t('nodesJoin.guide.onboarding.enableButton')}
         </Button>
       )}
 
       <div>
-        <p className="text-xs">Or on the control-plane host:</p>
+        <p className="text-xs">{t('nodesJoin.guide.onboarding.cliHint')}</p>
         <CommandLine command={mesh.enable_command} />
       </div>
 
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Enable the WireGuard mesh?</AlertDialogTitle>
+            <AlertDialogTitle>
+              {t('nodesJoin.guide.onboarding.confirmTitle')}
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              Every node must accept UDP {mesh.listen_port} from the others.
-              Cross-node traffic pauses for up to a minute while nodes switch
-              over. The mesh can be turned off again only while no node is on
-              it.
+              {t('nodesJoin.guide.onboarding.confirmDescription', {
+                port: mesh.listen_port,
+              })}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
             <AlertDialogAction onClick={() => enable.mutate({ body: {} })}>
-              Enable mesh
+              {t('nodesJoin.guide.onboarding.confirmAction')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -1169,7 +1199,8 @@ export function MeshConnectionBadge({
   /** The control plane's checks for this node; problems get a fix popover. */
   checks?: WireguardMeshCheck[]
 }) {
-  const { label, tone, hint } = meshConnectionLabel(connection)
+  const { t, tPlural, formatNumber } = useI18n()
+  const { label, tone, hint } = formatMeshConnectionLabel(connection, t)
   const problems = meshProblems(checks)
   return (
     <div className="min-w-0" title={problems.length > 0 ? undefined : hint}>
@@ -1189,9 +1220,12 @@ export function MeshConnectionBadge({
               className="mt-0.5 block text-xs text-amber-700 underline-offset-2 hover:underline dark:text-amber-400"
               onClick={(event) => event.stopPropagation()}
             >
-              {problems.length === 1
-                ? 'What to fix'
-                : `${problems.length} things to fix`}
+              {tPlural(
+                problems.length,
+                'nodesJoin.guide.connection.fixOne',
+                'nodesJoin.guide.connection.fixMany',
+                { count: formatNumber(problems.length) }
+              )}
             </button>
           </PopoverTrigger>
           <PopoverContent
@@ -1211,8 +1245,9 @@ export function MeshConnectionBadge({
               </div>
             ))}
             <p className="border-t pt-2 text-muted-foreground">
-              This is what the control plane can see. For the node&apos;s own
-              view, run <code>temps doctor mesh</code> on it.
+              {t('nodesJoin.guide.connection.doctorBefore')}
+              <code>temps doctor mesh</code>
+              {t('nodesJoin.guide.connection.doctorAfter')}
             </p>
           </PopoverContent>
         </Popover>

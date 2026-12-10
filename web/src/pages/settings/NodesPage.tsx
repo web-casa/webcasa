@@ -15,6 +15,7 @@ import { ClusterDnsOffNotice } from '@/components/settings/ClusterDnsOffNotice'
 import { ClusterNetworkCard } from '@/components/settings/ClusterNetworkCard'
 import { useClusterNetwork } from '@/hooks/useClusterNetwork'
 import {
+  formatNodeOverlayStatus,
   nodeOverlayStatus,
   type ClusterNetworkNode,
 } from '@/lib/cluster-network'
@@ -638,10 +639,11 @@ function NodeRoleDescription({ labels }: { labels: unknown }) {
 
 /** A node's cross-node overlay (ADR 056); the cause is in the title. */
 function OverlayBadge({ node }: { node: ClusterNetworkNode | undefined }) {
+  const { t } = useI18n()
   if (!node) {
     return <span className="text-xs text-muted-foreground">—</span>
   }
-  const view = nodeOverlayStatus(node)
+  const view = formatNodeOverlayStatus(node, t)
   const variant =
     view.tone === 'ok'
       ? 'success-subtle'
@@ -650,7 +652,7 @@ function OverlayBadge({ node }: { node: ClusterNetworkNode | undefined }) {
         : 'neutral-subtle'
   return (
     <Badge variant={variant} className="text-xs" title={view.description}>
-      {view.tone === 'warn' ? 'Unavailable' : view.label}
+      {view.tone === 'warn' ? t('common.unavailable') : view.label}
     </Badge>
   )
 }
@@ -846,6 +848,7 @@ interface EdgeOverview {
 }
 
 function EdgeAnalyticsSection({ nodeId }: { nodeId: number }) {
+  const { formatNumber } = useI18n()
   interface EdgeProxyResponse {
     node_id: number
     node_name: string
@@ -894,21 +897,21 @@ function EdgeAnalyticsSection({ nodeId }: { nodeId: number }) {
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
               <MiniStat
                 label="Total requests"
-                value={overview.total_requests.toLocaleString()}
+                value={formatNumber(overview.total_requests)}
               />
               <MiniStat
                 label="Cache hits"
-                value={overview.cache_hits.toLocaleString()}
+                value={formatNumber(overview.cache_hits)}
                 accent="green"
               />
               <MiniStat
                 label="Cache misses"
-                value={overview.cache_misses.toLocaleString()}
+                value={formatNumber(overview.cache_misses)}
                 accent="yellow"
               />
               <MiniStat
                 label="Bypassed"
-                value={overview.cache_bypasses.toLocaleString()}
+                value={formatNumber(overview.cache_bypasses)}
               />
             </div>
 
@@ -1982,7 +1985,7 @@ export function NodesPage() {
                     {overlayDown.map((node) => (
                       <li key={node.id} className="break-words">
                         <span className="font-medium">{node.name}:</span>{' '}
-                        {nodeOverlayStatus(node).description}
+                        {formatNodeOverlayStatus(node, t).description}
                       </li>
                     ))}
                   </ul>

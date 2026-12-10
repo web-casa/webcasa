@@ -7,9 +7,11 @@
 import { AlertTriangle, Loader2, RefreshCw } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { useI18n } from '@/i18n'
 import { problemDetail } from '@/lib/api-problem'
 
 /** Badge colors for the `tone` the wireguard-mesh helpers return. */
+// eslint-disable-next-line react-refresh/only-export-components -- shared tone classes co-located with mesh UI primitives
 export const TONE_CLASSES = {
   ok: 'bg-green-500/15 text-green-700 dark:text-green-400 border-green-500/20',
   warn: 'bg-amber-500/15 text-amber-800 dark:text-amber-400 border-amber-500/20',
@@ -46,12 +48,13 @@ export function QueryErrorAlert({
   onRetry: () => void
   retrying?: boolean
 }) {
+  const { t } = useI18n()
   return (
     <Alert variant="destructive">
       <AlertTriangle className="h-4 w-4" />
       <AlertTitle>{title}</AlertTitle>
       <AlertDescription className="space-y-2">
-        <p>{problemDetail(error, 'The server did not answer.')}</p>
+        <p>{problemDetail(error, t('nodesMesh.common.serverNoAnswer'))}</p>
         <Button
           type="button"
           size="sm"
@@ -64,7 +67,7 @@ export function QueryErrorAlert({
           ) : (
             <RefreshCw className="mr-1 h-4 w-4" />
           )}
-          Retry
+          {t('common.retry')}
         </Button>
       </AlertDescription>
     </Alert>
